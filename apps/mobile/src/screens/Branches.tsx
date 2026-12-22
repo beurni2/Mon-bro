@@ -246,9 +246,9 @@ export type DeniedProps = {
   header: ReactNode;
   /** "Maison Awa · Gounghin", above the way back. */
   place: string;
-  /** What's refused: the stock (F11), the requests, the branch's fiche (M20), its team (M21) or its
-   * sales (M12, M16). */
-  what: "stock" | "requests" | "storefront" | "staff" | "sales";
+  /** What's refused: the stock (F11), the requests, the branch's offers (M06), its fiche (M20), its
+   * team (M21) or its sales (M12, M16). */
+  what: "stock" | "requests" | "offers" | "storefront" | "staff" | "sales";
   role: string;
   onBack: () => void;
 };

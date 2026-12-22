@@ -2296,6 +2296,8 @@ const branchPurchaseSummaryOf = (one: FakeReservation) => {
     reference: one.reference,
     state,
     title: (one.product as { variant: { title: string } }).variant.title,
+    // Required since the api lane's PR #198, as M17's: the variant reserved, and its condition.
+    product: one.product,
     quantity: one.quantity,
     amount_due_xof: state === "ready" ? one.amount_due_xof : 0,
     on_hold: one.on_hold,
@@ -2856,6 +2858,42 @@ function offersAnswer(method: string, path: string, ifMatch: string | undefined,
   offer.state = "sent";
   tellLead(offer);
   return json(201, { ...offer, ...planted });
+}
+
+/** `getBranchDashboard` (M04; the api lane's services/api/src/dashboard.ts): the branch's counts from
+ * its rows here, each only for a capability the caller holds there and absent otherwise (T20); anyone
+ * not of the branch, NOT_FOUND (T7). What it would never send is planted beside them (T8). */
+function dashboardAnswer(method: string, path: string): Response | null {
+  const branchId = /^\/v1\/branches\/([^/]+)\/dashboard$/.exec(path)?.[1];
+  if (method !== "GET" || branchId === undefined) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  const may = (capability: string) => access.capabilities.includes(capability);
+  const purchases = world.reservations
+    .filter((one) => (one.branch as { id: string }).id === branchId)
+    .filter((one) => purchaseStateOf(one) === "ready");
+  const leads = (world.leads.get(branchId) ?? []).filter(leadOpen);
+  const offers = [...world.offers.values()].filter((offer) => offer.branch.id === branchId);
+  return json(200, {
+    branch: access.branch,
+    ...(may("confirm_pickups")
+      ? {
+          pickups_due: purchases.filter((one) => !one.on_hold).length,
+          on_hold: purchases.filter((one) => one.on_hold).length,
+        }
+      : {}),
+    ...(may("adjust_stock")
+      ? { stock_exceptions: (world.stock.get(branchId) ?? []).filter((line) => line.counts.uncovered).length }
+      : {}),
+    ...(may("answer_requests")
+      ? {
+          unanswered_leads: leads.filter((lead) => lead.offers.length === 0).length,
+          offers_to_reconfirm: offers.filter((offer) => offer.state === "to_reconfirm").length,
+        }
+      : {}),
+    server_time: world.intentTime,
+    ...planted,
+  });
 }
 
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
@@ -3791,6 +3829,7 @@ export function answer(
     theirOffersAnswer(method, path, query, ifMatch) ??
     reservationsAnswer(method, path, query, ifMatch, body) ??
     threadsAnswer(method, path, query, body) ??
+    dashboardAnswer(method, path) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     guidanceAnswer(method, path, ifMatch, body) ??

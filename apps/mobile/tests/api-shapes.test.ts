@@ -60,6 +60,7 @@ import {
   isPickupCodeReissue,
   isPurchase,
   isMyReview,
+  isBranchDashboard,
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
@@ -918,6 +919,20 @@ test("a purchase's review and the review made are read as the contract gives the
   expect(isPurchase({ ...reviewed, review: { ...review, service: 6 } })).toBe(false);
 });
 
+test("the branch's counts are read as the contract gives them, each absent for a role that can't act on it (app/st2-pro-dashboard)", () => {
+  const answers = examples("getBranchDashboard") as Record<string, unknown>[];
+  expect(answers.length).toBeGreaterThan(1);
+  for (const value of answers) expect(isBranchDashboard(value)).toBe(true);
+  const [owner] = answers as [Record<string, unknown>];
+  for (const count of ["pickups_due", "on_hold", "stock_exceptions", "unanswered_leads", "offers_to_reconfirm"]) {
+    expect([count, isBranchDashboard({ ...owner, [count]: undefined })]).toEqual([count, true]);
+    expect([count, isBranchDashboard({ ...owner, [count]: -1 })]).toEqual([count, false]);
+    expect([count, isBranchDashboard({ ...owner, [count]: "2" })]).toEqual([count, false]);
+  }
+  expect(isBranchDashboard({ ...owner, server_time: undefined })).toBe(false);
+  expect(isBranchDashboard({ ...owner, branch: undefined })).toBe(false);
+});
+
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {
   const pages = examples("listBranchPurchases") as { items: Record<string, unknown>[] }[];
   expect(pages.length).toBeGreaterThan(0);
@@ -927,8 +942,22 @@ test("the branch's purchases, one at the counter and its handover are read as th
   const onBoard = (fields: Record<string, unknown>) =>
     isBranchPurchasePage({ ...page, items: [{ ...card, ...fields }] });
   // What M16's card shows, each one required; when it was handed over only once it was.
-  for (const field of ["id", "reference", "state", "title", "quantity", "amount_due_xof", "on_hold", "deadline"])
+  for (const field of [
+    "id",
+    "reference",
+    "state",
+    "title",
+    "product",
+    "quantity",
+    "amount_due_xof",
+    "on_hold",
+    "deadline",
+  ])
     expect([field, onBoard({ [field]: undefined })]).toEqual([field, false]);
+  // Its product as reserved (the api lane's PR #198): its variant and its condition.
+  const product = card.product as Record<string, unknown>;
+  expect(onBoard({ product: { ...product, condition: undefined } })).toBe(false);
+  expect(onBoard({ product: { ...product, variant: undefined } })).toBe(false);
   expect(onBoard({ handed_over_at: "2026-12-03T09:00:00Z" })).toBe(true);
   expect(onBoard({ handed_over_at: "hier" })).toBe(false);
   expect(onBoard({ state: "reserved" })).toBe(false);

@@ -3,13 +3,10 @@
 // boutique when the person works at more than one branch); during M01's first step it says
 // "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
 // "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
-// M04 / Rien à traiter (F12, with D6's line), M05 / Aucune demande (F13), M06 / Aucune offre (F14) and
-// M16 / Aucune vente (F17), each naming the branch under its panel. M04's "Répondre aux recherches"
-// and M06's "Voir les demandes" open Demandes, M06's "Catalogue partagé" opens M07 (slice 6); F12's
-// "Créer un Plan d'offre" and "Confirmer mes Prix du Jour" come with the stages that build them, and
-// "Dernière actualisation" once the dashboard reads its queue (Stage 2). "Revenir à mes achats"
-// returns to the buyer's Moi, where the mode was entered: the frames draw no way back but Android's
-// Back, and iOS has none.
+// M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17), each naming the
+// branch under its panel (M04's is src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes
+// and its "Catalogue partagé" M07 (slice 6). "Revenir à mes achats" returns to the buyer's Moi, where
+// the mode was entered: the frames draw no way back but Android's Back, and iOS has none.
 //
 // M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
 // créée" and "Commencer l'inscription"; M01's first step kept on this phone, F18's own card with
@@ -29,15 +26,14 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
 
-export type ProTab = "home" | "requests" | "offers" | "sales";
+export type ProTab = "requests" | "offers" | "sales";
 
 /** The active branch: its business and its name, as the header and the panels name it. */
 export type ProScope = { business: string; branch: string };
 
 type Key = Parameters<typeof tp>[0];
 
-const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading?: Key }> = {
-  home: { icon: "check", title: "empty.homeTitle", body: "empty.homeBody" },
+const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading: Key }> = {
   requests: { icon: "search", title: "empty.requestsTitle", body: "empty.requestsBody", heading: "tabs.requests" },
   offers: { icon: "tag", title: "empty.offersTitle", body: "empty.offersBody", heading: "tabs.offers" },
   sales: { icon: "receipt", title: "empty.salesTitle", body: "empty.salesBody", heading: "tabs.sales" },
@@ -272,7 +268,7 @@ export function ProEmpty({
   tab: ProTab;
   scope?: ProScope | undefined;
   onBack?: () => void;
-  /** Opens Demandes (M04's "Répondre aux recherches", M06's "Voir les demandes"). */
+  /** Opens Demandes (M06's "Voir les demandes"). */
   onRequests?: () => void;
   /** Opens M07 · Catalogue partagé (M06, slice 6). */
   onCatalog?: () => void;
@@ -282,50 +278,26 @@ export function ProEmpty({
   header?: ReactNode;
 }) {
   const empty = EMPTY[tab];
-  const panel = (
-    <StatusCard icon={empty.icon} title={tp(empty.title)}>
-      <Txt>{tp(empty.body)}</Txt>
-      {scope && tab !== "home" ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
-    </StatusCard>
-  );
   return (
     <Screen
       testID={`pro-${tab}`}
       tabbed
       header={header ?? <ProHeader business={scope?.business} branch={scope?.branch} />}
     >
-      {tab === "home" ? (
-        <>
-          <Txt variant="title">{tp("home.title")}</Txt>
-          <Txt variant="section">{tp("home.todo")}</Txt>
-          {panel}
-          {onRequests ? (
-            <>
-              <Txt variant="section">{tp("home.actions")}</Txt>
-              <ActionCard
-                title={tp("home.answer")}
-                line={tp("home.answerLine")}
-                onPress={onRequests}
-                testID="pro-answer"
-              />
-            </>
-          ) : null}
-        </>
-      ) : (
-        <>
-          {empty.heading ? <Txt variant="title">{tp(empty.heading)}</Txt> : null}
-          {panel}
-          {tab === "offers" && onRequests ? (
-            <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
-          ) : null}
-          {tab === "offers" && onCatalog ? (
-            <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
-          ) : null}
-          {tab === "requests" && onProducts ? (
-            <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
-          ) : null}
-        </>
-      )}
+      <Txt variant="title">{tp(empty.heading)}</Txt>
+      <StatusCard icon={empty.icon} title={tp(empty.title)}>
+        <Txt>{tp(empty.body)}</Txt>
+        {scope ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
+      </StatusCard>
+      {tab === "offers" && onRequests ? (
+        <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
+      ) : null}
+      {tab === "offers" && onCatalog ? (
+        <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
+      ) : null}
+      {tab === "requests" && onProducts ? (
+        <Link label={tp("leads.toProducts")} onPress={onProducts} chevron testID="leads-to-products" />
+      ) : null}
       {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
     </Screen>
   );

@@ -1,0 +1,161 @@
+// Espace Pro's Accueil as a person uses it (M04; ux §16; spec §18; T1, T7, T20, T52;
+// docs/plans/stage-2-app-dashboard.md), under the active branch's header:
+// - someone with no business or no branch yet lands on Boutique, where M20 starts or finishes it
+//   (handoff 2's D3);
+// - `BranchHome`: the branch's counts (`getBranchDashboard`), each only for a right held now, read
+//   again each time Accueil shows, because what was just done elsewhere in Espace Pro changes them;
+//   kept for reading offline with the time of their last refresh. Each line opens where it's handled:
+//   Ventes at its filter, the stock, Demandes, Offres;
+// - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
+//   hand over from the list Ventes keeps, and nothing else is asked of the server;
+// - a role with neither (Finance) reads that nothing waits, and asks the server nothing.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Redirect, useRouter } from "expo-router";
+import { useEffect } from "react";
+
+import { useApi } from "../api/ApiContext.tsx";
+import { branchDashboardQuery } from "../api/dashboard.ts";
+import { keys } from "../api/keys.ts";
+import { useOnline } from "../api/online.ts";
+import { ProWaiting } from "../screens/Pro.tsx";
+import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
+import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { useShopPurchases } from "./CounterFlow.tsx";
+import { boardOf } from "./counterWords.ts";
+import { useReadOnReturn } from "./fresh.ts";
+import { useProHeader } from "./header.tsx";
+import { countsReadAt, homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
+import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
+import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
+import { hasCapability, rolesLine } from "./words.ts";
+
+/** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
+ * in Ventes. */
+const NEXT = 3;
+
+type HomeProps = { context: ProContextState; active: BranchAccess; onBack: () => void };
+
+export function ProHome() {
+  const context = useProContext();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const onBack = () => {
+    router.dismissTo("/moi");
+  };
+  if (context.pro && !context.reading && !context.active) return <Redirect href="/pro/boutique" />;
+  const active = context.active;
+  if (!active)
+    return (
+      <ProWaiting
+        header={header}
+        testID="pro-home-waiting"
+        stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
+        onBack={onBack}
+      />
+    );
+  const props = { context, active, onBack };
+  return homeViewOf(active.capabilities) === "counter" ? <CounterHome {...props} /> : <BranchHome {...props} />;
+}
+
+/** M04 / Tableau de bord and M04 / Rien à traiter. */
+function BranchHome({ context, active, onBack }: HomeProps) {
+  const header = useProHeader(context);
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const branchId = active.branch.id;
+  const reads = homeViewOf(active.capabilities) !== "none";
+  const counts = useQuery({
+    queryKey: keys.branch(branchId, "dashboard"),
+    queryFn: branchDashboardQuery(send, branchId),
+    enabled: reads,
+  });
+  useLost(counts.error);
+  useReadOnReturn(branchId, "dashboard", reads, true);
+  const kept = reads ? counts.data : undefined;
+  const retry = () => void counts.refetch();
+  // A right given while this page was open: its count is read now, and until it's there an empty list
+  // proves nothing, so « Rien à traiter » waits for it.
+  const unread = kept !== undefined && someUnread(kept.data, active.capabilities);
+  useEffect(() => {
+    if (!unread) return;
+    void client.refetchQueries(
+      { queryKey: keys.branch(branchId, "dashboard"), exact: true, type: "active" },
+      { cancelRefetch: false },
+    );
+  }, [unread, branchId, client]);
+  const lines = kept ? todosOf(kept.data, active.capabilities) : [];
+  const known =
+    !kept || (unread && lines.length === 0 && (counts.isError || counts.fetchStatus !== "idle")) ? null : kept;
+  const stale = known && (!online || counts.isError) ? { refreshedAt: known.at, onRetry: retry } : null;
+
+  // The list a line opens is read again with it, so it's never from before the count beside it.
+  const readAgain = (what: string) => {
+    void client.invalidateQueries({ queryKey: keys.branch(branchId, what), exact: true });
+  };
+  const open: Record<TodoKind, () => void> = {
+    pickups: () => {
+      readAgain("purchases");
+      router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+    },
+    held: () => {
+      readAgain("purchases");
+      router.navigate({ pathname: SALES, params: { filtre: "held" } });
+    },
+    stock: () => {
+      readAgain("stock");
+      router.navigate("/pro/boutique/stock", { withAnchor: true });
+    },
+    leads: () => {
+      readAgain("leads");
+      router.navigate("/pro/demandes");
+    },
+    offers: () => {
+      readAgain("offers");
+      router.navigate("/pro/offres");
+    },
+  };
+  return (
+    <Dashboard
+      header={header}
+      todos={reads && !known ? null : lines}
+      all={readsEverything(active.capabilities)}
+      refreshed={known && !stale ? countsReadAt(known.data.serverTime) : null}
+      stale={stale}
+      failed={known ? null : stopOf(counts, retry)}
+      onOpen={(kind) => {
+        open[kind]();
+      }}
+      onAnswer={hasCapability(active.capabilities, "answer_requests") ? open.leads : undefined}
+      onBack={onBack}
+    />
+  );
+}
+
+/** M04 / Caissier: its purchases are the list Ventes keeps, placed as of the server's time (T1). */
+function CounterHome({ context, active, onBack }: HomeProps) {
+  const header = useProHeader(context);
+  const router = useRouter();
+  const online = useOnline();
+  const { list, kept, now, retry } = useShopPurchases(context);
+  return (
+    <CounterDashboard
+      header={header}
+      role={rolesLine(active.roles)}
+      cards={kept ? boardOf(kept.data.items, now, "ready").cards.slice(0, NEXT) : null}
+      stale={kept && (!online || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}
+      failed={kept ? null : stopOf(list, retry)}
+      onOpen={(card) => {
+        router.push({ pathname: HANDOVER, params: { id: card.id } }, { withAnchor: true });
+      }}
+      onCounter={() => {
+        router.push(COUNTER, { withAnchor: true });
+      }}
+      onSales={() => {
+        router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+      }}
+      onBack={onBack}
+    />
+  );
+}

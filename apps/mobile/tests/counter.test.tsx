@@ -135,7 +135,7 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
   expect(badge(`${card}-state`)).toBe(tp("counter.badges.ready"));
   expect(screen.getByTestId(`${card}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(125_000)}`);
   expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Échéance · 9 décembre à 14 h");
-  expect(screen.getByText(tp("counter.quantity", { count: "1" }))).toBeTruthy();
+  expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1")).toBeTruthy();
   expect(screen.queryByTestId("counter-card-pur_done")).toBeNull();
   expect(screen.queryByTestId("counter-card-pur_held")).toBeNull();
   expect(screen.queryByTestId("counter-card-pur_lapsed")).toBeNull();
@@ -155,7 +155,19 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
   // Kept by the cards' fields alone: no code, no buyer (T9, T13).
   const kept = queryClient.getQueryData<{ data: ShopPurchases }>(keys.branch(BRANCH, "purchases"));
   expect(Object.keys(kept?.data.items[0] ?? {}).sort()).toEqual(
-    ["amountDue", "deadline", "handedOverAt", "id", "onHold", "quantity", "reference", "state", "title"].sort(),
+    [
+      "amountDue",
+      "attributes",
+      "condition",
+      "deadline",
+      "handedOverAt",
+      "id",
+      "onHold",
+      "quantity",
+      "reference",
+      "state",
+      "title",
+    ].sort(),
   );
   const saved = persisted();
   expect(saved).toContain(ready.reference);

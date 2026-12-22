@@ -69,15 +69,24 @@ export type BoardCardView = {
   spoken: string;
 };
 
-/** F30's line « quantité 1 » under the title: the board's answer names the product's title and the
- * quantity, not the variant's attributes or condition (M17 names them). */
-const quantityLine = (quantity: number) => tp("counter.quantity", { count: countText(quantity) });
+type Sold = Pick<ShopPurchase, "id" | "title" | "attributes" | "condition">;
+
+/** What the variant's card names, then its condition: « Taille M · Neuf », or « Neuf ». */
+function detailsOf(purchase: Sold) {
+  const named = cardLine({ id: purchase.id, title: purchase.title, attributes: purchase.attributes });
+  const condition = conditionWord(purchase.condition);
+  return named ? tp("reservations.details", { attributes: named, condition }) : condition;
+}
+
+/** F30's line under the title, as M17's: « Taille M · Neuf · quantité 1 ». */
+const productLine = (purchase: Sold & { quantity: number }) =>
+  tp("reservations.line", { details: detailsOf(purchase), count: countText(purchase.quantity) });
 
 export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView | null {
   const state = boardStateAt(purchase, now);
   if (state === "ended") return null;
   const reference = referenceLine(purchase.reference);
-  const line = quantityLine(purchase.quantity);
+  const line = productLine(purchase);
   const badge = tp(`counter.badges.${state}`);
   const amount = state === "collected" ? null : amountRow(tp("reservations.due"), purchase.amountDue);
   const time: Said | null =
@@ -147,17 +156,6 @@ export function boardOf(items: readonly ShopPurchase[], now: number, filter: Cou
     none: tp(`counter.none.${filter}`),
   };
 }
-
-/** What the variant's card names, then its condition: « Taille M · Neuf », or « Neuf ». */
-function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition">) {
-  const named = cardLine({ id: purchase.id, title: purchase.title, attributes: purchase.attributes });
-  const condition = conditionWord(purchase.condition);
-  return named ? tp("reservations.details", { attributes: named, condition }) : condition;
-}
-
-/** « Taille M · Neuf · quantité 1 ». */
-const productLine = (purchase: CounterPurchase) =>
-  tp("reservations.line", { details: detailsOf(purchase), count: countText(purchase.quantity) });
 
 /** M17 / Acquittement (F21): what the cashier checks before the code. */
 export type HandoverView = {

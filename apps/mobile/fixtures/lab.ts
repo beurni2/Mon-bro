@@ -1449,6 +1449,8 @@ const counterReady = {
   reference: "R3K8-4TXD",
   state: "ready" as const,
   title: poloM.title,
+  attributes: poloM.attributes,
+  condition: "new" as const,
   quantity: 1,
   amountDue: 2_500,
   onHold: false,
@@ -1469,6 +1471,7 @@ const counterHeld = {
   id: "pur_polo_s_1",
   reference: "H6PD-2QNC",
   title: poloS.title,
+  attributes: poloS.attributes,
   onHold: true,
   deadline: "2026-12-02T09:00:00.000Z",
 };
@@ -1532,6 +1535,18 @@ export const labCounter = {
   lastTry: "2026-12-02T14:10:00.000Z",
   /** Trop d’essais: the seconds the server gives to wait. */
   waitSeconds: 540,
+};
+
+/** M04 · Accueil (slice 8d) at Maison Awa · Gounghin on 2 December, for its owner, read at 15 h: the
+ * three lines handoff 0's F19 draws; all five (two pickups, a sale a case holds, a stock line short of
+ * what it promised, three requests without an answer, an offer to reconfirm); nothing at all, read at
+ * 08:40 as handoff 2's F12 draws it. The cashier's purchase to hand over is `labCounter`'s. */
+export const labDashboard = {
+  owner: ["answer_requests", "adjust_stock", "confirm_pickups"],
+  drawn: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, serverTime: "2026-12-02T15:00:00.000Z" },
+  some: { pickups: 2, held: 1, stock: 1, leads: 3, offers: 1, serverTime: "2026-12-02T15:00:00.000Z" },
+  nothing: { pickups: 0, held: 0, stock: 0, leads: 0, offers: 0, serverTime: "2026-12-02T08:40:00.000Z" },
+  keptAt: "2026-12-02T14:30:00.000Z",
 };
 
 /** B09 / Conversation and M06 / Conversation (slice 6c), as handoff 3's part 1 F35 and F36 and part 2

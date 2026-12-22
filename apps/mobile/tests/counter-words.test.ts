@@ -62,7 +62,7 @@ test("M16's three filters keep their own cards in the server's order, and an end
 test("a card to hand over names the amount to collect and its deadline; a handed-over one when, and opens its receipt", () => {
   const toHand = boardCardOf(ready, now);
   expect(toHand?.badge).toBe(tp("counter.badges.ready"));
-  expect(toHand?.line).toBe(`Quantité 1`);
+  expect(toHand?.line).toBe("Taille M · coton · Neuf · quantité 1");
   expect(toHand?.amount?.text).toBe(formatAmount(2_500));
   expect(toHand?.time?.text).toBe(`Échéance · 3${NBSP}décembre à 14${NBSP}h`);
   expect(toHand?.open.label).toBe(tp("reservations.open"));

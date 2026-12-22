@@ -163,11 +163,16 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["branch", "*", "reservations"],
   // Slice 8b (M16): the branch's purchases, so the counter's board reads offline with the time of its
   // last refresh; their fields whitelisted (src/api/purchases.ts `shopPurchase`): the reference,
-  // state, title, quantity, amount to collect, hold, deadline and time of the handover, never a code,
+  // state, title, card attributes, condition, quantity, amount to collect, hold, deadline and time of
+  // the handover, never a code,
   // a buyer's name or phone (T13). One purchase at the counter (`["branch", id, "purchase", id]`) and
   // the counter's search (`["branch", id, "purchase-reference", reference]`) stay in memory: M17 reads
   // the purchase before any action (spec §14).
   ["branch", "*", "purchases"],
+  // Slice 8d (M04): the branch's counts, so Accueil reads offline with the time of its last refresh:
+  // numbers and that time alone (src/api/dashboard.ts `shopCounts`). Shown only for a right held now
+  // (src/pro/homeWords.ts `todosOf`, T20).
+  ["branch", "*", "dashboard"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

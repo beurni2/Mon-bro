@@ -1065,6 +1065,9 @@
     "reference": "design/reference/screens/M03-acces-refuse-demandes.png"
   },
   {
+    "id": "M03-acces-refuse-offres"
+  },
+  {
     "id": "M03-acces-refuse-equipe",
     "reference": "design/reference/screens/M03-acces-refuse-equipe.png"
   },
@@ -1073,8 +1076,41 @@
     "reference": "design/reference/screens/M03-acces-refuse-ventes.png"
   },
   {
+    "id": "M04-tableau-de-bord",
+    "reference": "design/reference/screens/M04-tableau-de-bord.png"
+  },
+  {
+    "id": "M04-tableau-de-bord-complet"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
+  },
+  {
+    "id": "M04-hors-ligne"
+  },
+  {
+    "id": "M04-indisponible"
+  },
+  {
+    "id": "M04-chargement"
+  },
+  {
+    "id": "M04-finance"
+  },
+  {
+    "id": "M04-caissier",
+    "reference": "design/reference/screens/M04-caissier.png"
+  },
+  {
+    "id": "M04-caissier-bas",
+    "reference": "design/reference/screens/M04-caissier.png"
+  },
+  {
+    "id": "M04-caissier-rien"
+  },
+  {
+    "id": "M04-caissier-hors-ligne"
   },
   {
     "id": "M05-aucune-demande",
