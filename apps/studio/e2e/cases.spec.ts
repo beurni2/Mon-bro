@@ -649,7 +649,8 @@ test("S04 / Dossier / recours: an admin answers the appeal, and the resolution s
   await accessible(page);
   await shoot(page, "S04-dossier-recours");
 
-  const answer = "Nous avons réexaminé ton dossier : la décision est maintenue. Aucun paiement n’a été fait.";
+  // Typed over two lines, and sent so: a browser posts the line break as two characters (src/form.ts).
+  const answer = "Nous avons réexaminé ton dossier : la décision est maintenue.\nAucun paiement n’a été fait.";
   await page.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill(answer);
   await page.getByRole("textbox", { name: "Motif interne" }).fill("Aucun élément nouveau.");
   await page.getByRole("button", { name: "Répondre au recours" }).click();

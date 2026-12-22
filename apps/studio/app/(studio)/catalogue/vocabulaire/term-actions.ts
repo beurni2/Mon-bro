@@ -8,6 +8,7 @@
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { field as formField } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { baseOf, type TermTyped } from "../../../../src/term-form.ts";
 import { termHref, termIdOf } from "../../../../src/vocabulary.ts";
@@ -21,10 +22,7 @@ import {
   type SaveState,
 } from "./term-steps.ts";
 
-const field = (form: FormData, name: string): string => {
-  const value = form.get(name);
-  return typeof value === "string" ? value.slice(0, 2000) : "";
-};
+const field = (form: FormData, name: string): string => formField(form, name).slice(0, 2000);
 
 /** At most this many boxes are read: more than the contract's five categories, never unbounded. */
 const BOXES_READ_MAX = 50;

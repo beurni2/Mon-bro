@@ -5,13 +5,9 @@
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { createCategory, createStateOf, type CreateState } from "./create.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 export async function createStep(previous: unknown, form: FormData): Promise<CreateState> {
   // The state the browser sent back: its key and its doubt, checked (./create.ts).

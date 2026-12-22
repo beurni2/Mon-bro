@@ -364,4 +364,17 @@ export const VOCABULARY_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 201,
     body: { ...ventilo, version: 3, status: "retired", saved_at: SERVER_TIME },
   },
+  // The retirement's reason refused by the API (INVALID_REQUEST naming it).
+  "web-vocabulary-retire-reason-refused": {
+    operation: "retireStudioVocabularyTerm",
+    method: "POST",
+    path: `${LIST}/{term_id}/retirement`,
+    status: 422,
+    body: {
+      code: "INVALID_REQUEST",
+      message: "La demande est incomplète ou mal formée.",
+      request_id: "req_web_vocabulary_reason",
+      param: "reason",
+    },
+  },
 };

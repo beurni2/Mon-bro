@@ -9,10 +9,11 @@
 //   the page read it), and the refused state (F47): built from components.
 // What was typed is the form's own state, kept on every failure (`sendWith`). Focus moves to the
 // panel's title when the step changes, to how the last send ended when the form stays, or to the
-// reason when a send lacked it. Enter in the reason makes a new line: only the button retires.
+// reason when a send lacked it or the API refused it (the panel above the form is announced by itself). Enter in the reason makes a new line: only the button retires.
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
+import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
@@ -51,7 +52,8 @@ export function RetireFlow({ term, initial }: { readonly term: RetireTerm; reado
       return;
     }
     if (state.view !== "form" || state.last === undefined) return;
-    document.getElementById(state.last.result.kind === "missing" ? "field-reason" : "result-title")?.focus();
+    const { kind } = state.last.result;
+    document.getElementById(kind === "missing" || kind === "refusedReason" ? "field-reason" : "result-title")?.focus();
   }, [state, step]);
 
   if (state.view === "refused") {
@@ -135,6 +137,7 @@ function ResultPanel({ result, doubt }: { readonly result: Result; readonly doub
         </StatusPanel>
       );
     case "refused":
+    case "refusedReason":
       return (
         <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("vocabulary.retire.failedTitle")}>
           {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
@@ -172,7 +175,9 @@ function FormView({
   const result = state.last?.result;
   // A term gone ends the form: nothing more is sent until the page is read again.
   const ended = result?.kind === "gone";
-  const invalid = result?.kind === "missing" || (touched && reason.trim() === "");
+  // A reason missing (or too long) stays said until one is typed; a reason the API refused, until it's changed.
+  const refusedReason = result?.kind === "refusedReason" && reason === state.last?.typed.reason;
+  const invalid = refusedReason || (cleanReason(reason) === null && (touched || result?.kind === "missing"));
   return (
     <div className="stack">
       {result === undefined ? null : <ResultPanel result={result} doubt={state.unanswered !== undefined} />}
@@ -187,7 +192,7 @@ function FormView({
           <ReasonField
             label={t("vocabulary.retire.reason")}
             help={t("vocabulary.retire.reasonHelp")}
-            missing={t("vocabulary.retire.missingReason")}
+            missing={t(refusedReason ? "vocabulary.retire.refusedReason" : "vocabulary.retire.missingReason")}
             placeholder={t("vocabulary.retire.reasonPlaceholder")}
             value={reason}
             required

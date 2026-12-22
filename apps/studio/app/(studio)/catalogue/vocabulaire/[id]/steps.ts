@@ -11,8 +11,9 @@
 // - VERSION_CONFLICT (the term changed since the page read it) reads the page again (`reread`), so the
 //   term and its history shown are the API's now; what was typed is kept on every failure.
 //   STATE_CONFLICT (the term is retired already) ends the form; NOT_FOUND says the term is gone (T7);
-//   FORBIDDEN shows the refused state without signing out. 401 ends the session, which only the
-//   caller can act on.
+//   FORBIDDEN shows the refused state without signing out; INVALID_REQUEST naming `reason` (a reason
+//   Studio took that the API refuses) marks the reason's field and gives the refusal's reference. 401
+//   ends the session, which only the caller can act on.
 // - The retirement made reads the page again, which then shows the term retired with its history.
 import { randomUUID } from "node:crypto";
 
@@ -37,6 +38,8 @@ import { viewerRoles } from "../../../../../src/viewer.ts";
 export type Result =
   /** The reason the send lacked. */
   | { readonly kind: "missing" }
+  /** INVALID_REQUEST naming the reason: the API refused the reason sent. */
+  | { readonly kind: "refusedReason"; readonly reference: string }
   /** No answer: the retirement may have been made. */
   | { readonly kind: "unknown" }
   /** VERSION_CONFLICT: the term changed since the page read it, which is read again. */
@@ -183,7 +186,7 @@ export async function retire(
       // Not expected (keyFor changes the key with the body), but a new key is the way out.
       return ending({ kind: "refused", reference }, false, { ...base, command: { key: randomUUID(), sentFor: null } });
     case "INVALID_REQUEST":
-      if (result.error.param === "reason") return ending({ kind: "missing" });
+      if (result.error.param === "reason") return ending({ kind: "refusedReason", reference });
       return ending({ kind: "refused", reference });
     default:
       return ending({ kind: "refused", reference });

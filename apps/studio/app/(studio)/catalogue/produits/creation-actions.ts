@@ -8,13 +8,9 @@ import { redirect } from "next/navigation";
 import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { formValuesOf } from "../../../../src/entry-form.ts";
+import { field } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { create, createStateOf, parentOf, type CreateState } from "./creation.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 export async function createStep(previous: unknown, form: FormData): Promise<CreateState> {
   // The state the browser sent back: checked, never trusted (./creation.ts).

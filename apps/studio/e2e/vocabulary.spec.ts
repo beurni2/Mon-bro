@@ -311,6 +311,24 @@ test("S02 / Vocabulaire / Terme: a retirement with no answer is retried with the
   expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
 });
 
+test("S02 / Vocabulaire / Terme: a reason typed over two lines is counted and sent as it was typed", async ({
+  page,
+  context,
+}) => {
+  // The contract's 500 characters, the line break one of them: a browser posts it as two.
+  const typed = `${"Doublon. ".repeat(27)}\n${"Vérifié. ".repeat(27)}`.padEnd(499, ".") + "!";
+  expect(typed).toHaveLength(500);
+  await open(page, context, VENTILO, {
+    ...VENTILO_ANSWERS,
+    retireStudioVocabularyTerm: "example=web-vocabulary-ventilo-retired",
+  });
+  await reason(page).fill(typed);
+  await retireButton(page).click();
+  await expect(page.getByRole("heading", { name: "Terme retiré" })).toBeFocused();
+  const [retired] = await sent(RETIREMENT);
+  expect(retired?.body).toEqual({ reason: typed });
+});
+
 test("S02 / Vocabulaire / Terme: a version changed meanwhile reads the term again, and the retry sends it under a new key (T54)", async ({
   page,
   context,
@@ -378,6 +396,34 @@ test("S02 / Vocabulaire / Terme: the API's refusals of a retirement, each said",
     await check();
     await accessible(page);
   }
+
+  // The reason itself refused: said at its field, kept there, and said until it's changed.
+  const refusedReason = page.getByText("Le service a refusé ce motif. Modifiez-le, puis relancez le retrait.");
+  await open(page, context, VENTILO, {
+    ...VENTILO_ANSWERS,
+    retireStudioVocabularyTerm: "example=web-vocabulary-retire-reason-refused",
+  });
+  await reason(page).fill("Motif.");
+  await retireButton(page).click();
+  await expect(result(page)).toHaveText("Retrait non enregistré");
+  await expect(reason(page)).toBeFocused();
+  await expect(page.getByText("Référence req_web_vocabulary_reason")).toBeVisible();
+  await expect(reason(page)).toHaveValue("Motif.");
+  await expect(reason(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(refusedReason).toBeVisible();
+  await accessible(page);
+  await reason(page).fill("Doublon de « ventilateur ».");
+  await expect(refusedReason).toHaveCount(0);
+  await expect(reason(page)).not.toHaveAttribute("aria-invalid", "true");
+
+  // A reason missing is said until one is typed.
+  await open(page, context, VENTILO, VENTILO_ANSWERS);
+  await retireButton(page).click();
+  const missing = page.getByText("Indiquez le motif du retrait, en 500 caractères au plus.");
+  await expect(missing).toBeVisible();
+  await expect(reason(page)).toBeFocused();
+  await reason(page).fill("Doublon.");
+  await expect(missing).toHaveCount(0);
 });
 
 test("S02 / Vocabulaire / Terme retired: its history, and no retirement offered", async ({ page, context }) => {

@@ -10,6 +10,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { field } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import {
   decide,
@@ -25,11 +26,6 @@ import {
   type ReadOutcome,
   type VerificationState,
 } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function signedOut(): Promise<never> {
   await endSession();

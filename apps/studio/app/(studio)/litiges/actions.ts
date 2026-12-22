@@ -6,13 +6,9 @@
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
+import { field } from "../../../src/form.ts";
 import { endSession } from "../../../src/sign-out.ts";
 import { back, choose, open, search, stateOf, type Outcome, type SupportState } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function settle(outcome: Outcome): Promise<SupportState> {
   if (outcome.ended) {

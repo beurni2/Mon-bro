@@ -2961,6 +2961,7 @@
       "reasonHelp": "Le motif reste dans l’historique du terme.",
       "reasonPlaceholder": "Indiquer le motif",
       "missingReason": "Indiquez le motif du retrait, en 500 caractères au plus.",
+      "refusedReason": "Le service a refusé ce motif. Modifiez-le, puis relancez le retrait.",
       "submit": "Retirer",
       "sending": "Retrait en cours…",
       "note": "Le retrait du vocabulaire n’archive pas le produit et ne réindexe pas le catalogue.",

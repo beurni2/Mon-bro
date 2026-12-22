@@ -7,6 +7,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { reportIdOf } from "../../../../../src/review-reports.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { decide, stateOf, typedOf, type DecisionState } from "../../report-steps.ts";
@@ -22,7 +23,7 @@ export async function decisionStep(previous: unknown, form: FormData): Promise<D
     from,
     "message",
     report,
-    typedOf({ outcome: form.get("outcome"), reason: form.get("reason") }),
+    typedOf({ outcome: form.get("outcome"), reason: field(form, "reason") }),
     session.access_token,
     await mockCookie(),
   );

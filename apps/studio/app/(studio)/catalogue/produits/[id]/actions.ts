@@ -13,6 +13,7 @@ import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { formValuesOf } from "../../../../../src/entry-form.ts";
+import { field } from "../../../../../src/form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { save } from "./save.ts";
 import {
@@ -29,11 +30,6 @@ import {
   type EntryState,
   type StepOutcome,
 } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function settle(outcome: StepOutcome): Promise<EntryState> {
   if (outcome.ended) {
