@@ -213,8 +213,8 @@ const RATINGS = ["price_compliance", "accuracy", "availability", "service", "col
  * as the cursor (a hidden one too, so a review Studio hides between two pages leaves the paging whole),
  * any other cursor INVALID_REQUEST naming it, judged after the storefront (T7); with their summary,
  * read in the page's own statement, so the two agree: the visible reviews counted, and each rating
- * averaged to one decimal (half away from zero), absent with none. Anyone, the same; an unknown or
- * unpublished `public_id` NOT_FOUND alike (T7, T16).
+ * averaged to one decimal (half away from zero, but never up to 5: only a perfect average reads 5),
+ * absent with none. Anyone, the same; an unknown or unpublished `public_id` NOT_FOUND alike (T7, T16).
  */
 export async function listStorefrontReviews(
   deps: Deps,
@@ -239,8 +239,12 @@ export async function listStorefrontReviews(
     }
     // One statement, one snapshot: the summary and the page read the same reviews (READ COMMITTED reads
     // each statement afresh). The page in `review_by_branch`'s order (db/migrations/0030).
+    // 4.96 reads 4.9, or a page would show a perfect score for a shop someone rated 4. LEAST skips a NULL,
+    // so the no-review case stays outside it.
     const average = (column: (typeof RATINGS)[number]) =>
-      tx`pg_catalog.round(pg_catalog.avg(${tx(column)})::numeric, 1)::float8 AS ${tx(`avg_${column}`)}`;
+      tx`(CASE WHEN pg_catalog.avg(${tx(column)}) < 5
+               THEN LEAST(pg_catalog.round(pg_catalog.avg(${tx(column)})::numeric, 1), 4.9)
+               ELSE pg_catalog.avg(${tx(column)}) END)::float8 AS ${tx(`avg_${column}`)}`;
     const rows = await tx<PageRow[]>`
       SELECT s.*, page.*
       FROM (SELECT pg_catalog.count(*)::int4 AS reviews, ${average("price_compliance")}, ${average("accuracy")},

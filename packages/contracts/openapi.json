@@ -57599,7 +57599,7 @@
         }
       },
       "RatingSummary": {
-        "description": "The branch's visible reviews, counted, and averaged per rating to one decimal (W03). With none, the averages are absent.",
+        "description": "The branch's visible reviews, counted, and averaged per rating to one decimal (W03); only a perfect average reads 5 (4.96 reads 4.9). With none, the averages are absent.",
         "type": "object",
         "required": [
           "reviews"
