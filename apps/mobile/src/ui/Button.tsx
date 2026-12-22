@@ -21,6 +21,10 @@ type Props = {
   /** What a screen reader says when the words need their context (F16's "Voir cette demande",
    * one per card): "Voir la demande Téléviseur 43 pouces". */
   spoken?: string | undefined;
+  /** It opens a list under it (the city, handoff 4's part 5 F24): whether the list is open. */
+  expanded?: boolean | undefined;
+  /** Refused, with why under it: the field's critical edge. */
+  invalid?: boolean | undefined;
   testID?: string;
   /** For the reader's focus to come back to it (src/ui/a11y.ts `useFocusOnClose`). */
   ref?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
@@ -36,6 +40,8 @@ export function Button({
   icon,
   hint,
   spoken,
+  expanded,
+  invalid,
   testID,
   ref,
 }: Props) {
@@ -51,11 +57,12 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={busy && busyLabel ? busyLabel : (spoken ?? label)}
       accessibilityHint={hint}
-      accessibilityState={{ disabled: inactive, busy: Boolean(busy) }}
+      accessibilityState={{ disabled: inactive, busy: Boolean(busy), ...(expanded === undefined ? {} : { expanded }) }}
       style={({ pressed }) => [
         styles.base,
         styles[kind],
         disabled ? (kind === "text" ? styles.textDisabled : styles.disabled) : null,
+        invalid ? styles.invalid : null,
         pressed && !inactive ? styles.pressedFill[kind] : null,
       ]}
     >
@@ -110,6 +117,7 @@ const styles = {
     text: { backgroundColor: "transparent", borderColor: "transparent" },
     disabled: { backgroundColor: color.cream, borderColor: color.control, borderStyle: "dashed" },
     textDisabled: {},
+    invalid: { borderWidth: 2, borderColor: color.critical },
     textLabel: { fontFamily: "SourceSans3_600SemiBold" },
     underline: { textDecorationLine: "underline" },
     strike: { textDecorationLine: "line-through" },

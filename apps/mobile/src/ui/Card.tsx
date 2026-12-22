@@ -8,7 +8,7 @@ import { Button } from "./Button.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Link } from "./Link.tsx";
 import { color, font, hairline, radius, touch } from "./theme.ts";
-import { HANG, ROOM, ROOM_MARGIN, Txt } from "./Txt.tsx";
+import { HANG, Room, ROOM_MARGIN, Txt } from "./Txt.tsx";
 
 export function Card({
   children,
@@ -299,10 +299,12 @@ export function Rows({
         >
           <Txt variant="sub" style={stacked ? undefined : wideValues ? styles.rowLabelShort : styles.rowLabel}>
             {/* A box as wide as its word: the hair space keeps Android from breaking it (`HANG`). */}
-            {row.label + (wideValues && !stacked ? HANG : ROOM)}
+            {row.label}
+            {wideValues && !stacked ? HANG : <Room />}
           </Txt>
           <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
-            {row.value + ROOM}
+            {row.value}
+            <Room />
           </Txt>
         </View>
       ))}
@@ -398,7 +400,7 @@ const styles = StyleSheet.create({
   rowLabel: { flex: 1 },
   rowValue: { flex: 1, textAlign: "right", marginRight: ROOM_MARGIN },
   // Closer than the other rows' 12: F11's « 43 pouces · Smart TV · Wi-Fi · Full HD · neuf » and its
-  // `ROOM` keep to one line at 390 points, as the frame draws them.
+  // `Room` keep to one line at 390 points, as the frame draws them.
   rowTight: { gap: 8 },
   rowLabelShort: { flexShrink: 0 },
   rowValueWide: { flex: 1, textAlign: "right", marginRight: ROOM_MARGIN },

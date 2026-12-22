@@ -18,7 +18,8 @@ import { fixtures, labCatalog, labProducts, labReceipt, labSuggest } from "../fi
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
-import { LeaveQuestion } from "../src/screens/MyPreferences.tsx";
+import { GuestZones, LeaveQuestion, type ZonesEditor } from "../src/screens/MyPreferences.tsx";
+import { ZoneBoxes } from "../src/screens/Places.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
@@ -464,7 +465,8 @@ describe("Moi and Mes préférences", () => {
 
   test("an archived zone is named, with the others kept", async () => {
     await show("B29-zone-archivee");
-    expect(screen.getByText("Ouaga 2000 n’est plus proposée.")).toBeTruthy();
+    expect(screen.getByText("Pissy n’est plus proposée.")).toBeTruthy();
+    expect(screen.getByText("Gounghin · Patte d’Oie")).toBeTruthy();
     expect(screen.getByText("Tes autres zones restent enregistrées. Tu peux en choisir une autre.")).toBeTruthy();
   });
 
@@ -2245,10 +2247,10 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
   /** Whether a node or one under it is an icon (an SVG). */
   const holdsIcon = (node: TestInstance): boolean =>
     node.type === "RNSVGSvgView" || node.children.some((child) => typeof child !== "string" && holdsIcon(child));
-  /** The Text nodes under a node, in order. */
+  /** The texts under a node, each whole: the room at a text's end is inside it, not one of its own. */
   function textNodes(node: TestInstance): TestInstance[] {
-    const own = node.type === "Text" ? [node] : [];
-    return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)))];
+    if (node.type === "Text") return [node];
+    return node.children.flatMap((child) => (typeof child === "string" ? [] : textNodes(child)));
   }
   /** The testIDs under a node, in the order they're drawn. */
   function ids(node: TestInstance): string[] {
@@ -2284,7 +2286,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(included && texts(included)).toEqual(["Frais déjà inclus dans ce montant."]);
     expect(included && flat(included)).toMatchObject({ color: color.cream, fontSize: type.secondary.fontSize });
     const [feeLabel, feeAmount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(feeLabel && texts(feeLabel)).toEqual([`Frais · Installation${ROOM}`]);
+    expect(feeLabel && texts(feeLabel)).toEqual(["Frais · Installation", ROOM]);
     expect(feeLabel && flat(feeLabel)).toMatchObject({ fontSize: type.secondary.fontSize, flex: 1 });
     // The amount never breaks: the label takes more lines (part 5's V02).
     expect(feeAmount && flat(feeAmount)).toMatchObject({ fontFamily: font.bold, flexShrink: 0 });
@@ -2293,22 +2295,25 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
     expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
     expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
-    // Each value with its room (`ROOM`), given back at the right edge: within a pixel of its box the
+    // Each value with its room (`Room`), given back at the right edge: within a pixel of its box the
     // variant lost « neuf » on Android. The row's gap keeps both on one line at 390.
-    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([
-      `${tb("receipt.warranty")}\u200A`,
-      `12 mois${ROOM}`,
-    ]);
-    expect(variantValue && texts(variantValue).join("").endsWith(`neuf${ROOM}`)).toBe(true);
+    expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([`${tb("receipt.warranty")}\u200A`, "12 mois", ROOM]);
+    const [words, room] = variantValue ? texts(variantValue) : [];
+    expect([words?.endsWith("neuf"), room]).toEqual([true, ROOM]);
     expect(style("receipt-variant").gap).toBe(8);
+    // The narrow no-break space is 0.12 em in Source Sans 3: at its 6 points, wider than the 0.48 a
+    // bold « f » leans past its own at the body's 16, and no wider than the row gives back.
+    const small = variantValue?.children.find((child) => typeof child !== "string");
+    expect(small && typeof small !== "string" && flat(small).fontSize).toBe(6);
     expect(variantValue && flat(variantValue).marginRight).toBe(ROOM_MARGIN);
+    expect(ROOM_MARGIN).toBeCloseTo(-0.12 * 6);
     expect(ROOM).toBe("\u202F");
   });
 
   test("V02: a fee's long label whole, its amount never broken", async () => {
     await show("B24-frais-libelle-long");
     const [label, amount] = textNodes(screen.getByTestId("receipt-fee-0"));
-    expect(label && texts(label)).toEqual([`Frais · Installation et réglage du téléviseur${ROOM}`]);
+    expect(label && texts(label)).toEqual(["Frais · Installation et réglage du téléviseur", ROOM]);
     expect(label?.props.numberOfLines).toBeUndefined();
     expect(label && flat(label).flex).toBe(1);
     expect(amount && flat(amount).flexShrink).toBe(0);
@@ -2453,5 +2458,289 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(style("receipt-failed").borderLeftColor).toBe(color.control);
     expect(texts(screen.getByTestId("receipt-failed"))).not.toContain(tb("receipt.failedBody"));
     expect(style("receipt-failed-retry")).toMatchObject(outlined);
+  });
+});
+
+describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F27)", () => {
+  const window = Dimensions.get("window");
+  afterEach(async () => {
+    await act(() => {
+      Dimensions.set({ window });
+    });
+  });
+
+  // A 390-point phone at its own text size, as the frames are drawn.
+  beforeEach(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  });
+
+  const flat = (node: TestInstance): ViewStyle & TextStyle =>
+    StyleSheet.flatten(node.props.style as StyleProp<ViewStyle & TextStyle>) ?? {};
+  const style = (id: string) => flat(screen.getByTestId(id));
+  /** How many icons (SVGs) a node holds. */
+  const icons = (node: TestInstance): number =>
+    (node.type === "RNSVGSvgView" ? 1 : 0) +
+    node.children.reduce((sum, child) => sum + (typeof child === "string" ? 0 : icons(child)), 0);
+  /** Every text on the screen, its no-break spaces read as spaces. */
+  const all = () => texts(screen.root).map((text) => text.replace(/[\u00a0\u202f]/g, " ").trim());
+  /** Whether a node holds an icon, by its path. */
+  const draws = (node: TestInstance, path: string): boolean =>
+    node.props.d === path || node.children.some((child) => typeof child !== "string" && draws(child, path));
+  /** The words given, in the order the screen shows them. */
+  const inOrder = (words: string[]) => {
+    const shown = all();
+    const at = words.map((word) => shown.indexOf(word));
+    expect([words, at.every((index) => index >= 0)]).toEqual([words, true]);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  };
+  const outlined = { borderColor: color.forest, backgroundColor: color.surface };
+  const bare = { borderColor: "transparent", backgroundColor: "transparent" };
+  const secondary = { ...type.secondary, fontFamily: font.regular, color: color.secondary };
+  const small = { ...type.secondary, fontFamily: font.semibold, color: color.secondary };
+
+  test("F23: the step's lead and city in the secondary line, the search held under its label, the count, then the notice and « Réessayer » outlined", async () => {
+    await show("B03-hors-ligne");
+    inOrder([
+      "Étape 2 sur 3",
+      "Où fais-tu tes achats ?",
+      "Choisis les zones où tu peux te rendre.",
+      "Ville · Ouagadougou",
+      "Rechercher une zone",
+      "3 zones sélectionnées",
+      "Connexion impossible",
+      "Réessayer",
+      tb("prefs.offlineReason"),
+      "Enregistrer mes zones",
+    ]);
+    expect(flat(screen.getByText("Choisis les zones où tu peux te rendre."))).toMatchObject(secondary);
+    expect(flat(screen.getByText("Ville · Ouagadougou"))).toMatchObject(secondary);
+    expect(flat(screen.getByText("3 zones sélectionnées"))).toMatchObject(small);
+    const search = screen.getByTestId("prefs-zones-search");
+    expect(search.props.editable).toBe(false);
+    expect(search.props.placeholder).toBe("Rechercher une zone");
+    expect(flat(search).borderStyle).toBe("dashed");
+    expect(style("prefs-stopped").borderLeftColor).toBe(color.control);
+    expect(draws(screen.getByTestId("prefs-stopped"), ICONS.offline)).toBe(true);
+    expect(screen.getByTestId("prefs-stopped").props.accessibilityRole).toBe("alert");
+    expect(style("prefs-retry")).toMatchObject(outlined);
+    expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+    // No open zone is made up when the list couldn't be read (part 5's note on F23).
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+  });
+
+  test("V04: the service unavailable isn't said to be the phone's connection; the held save says when to try again", async () => {
+    await show("B03-service-indisponible");
+    inOrder([
+      "3 zones sélectionnées",
+      "Service indisponible",
+      "Réessayer",
+      "Réessaie plus tard.",
+      "Enregistrer mes zones",
+    ]);
+    expect(screen.queryByText(tb("prefs.offlineReason"))).toBeNull();
+    expect(screen.queryByText(tb("prefs.offlineTitle"))).toBeNull();
+    // V04 heads it with the information sign.
+    expect(draws(screen.getByTestId("prefs-stopped"), ICONS.info)).toBe(true);
+    expect(style("prefs-stopped").borderLeftColor).toBe(color.control);
+    expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  test("B03 / Zones, the same step with its zones read: the search answers under its label, no magnifier, and nothing's held", async () => {
+    await show("B03-zones");
+    const search = screen.getByTestId("prefs-zones-search");
+    expect(search.props.editable).toBe(true);
+    expect(flat(search).borderStyle).not.toBe("dashed");
+    expect(draws(screen.getByTestId("prefs-zones"), ICONS.search)).toBe(false);
+    // A keyboard that corrects « Gounghin » would find no zone.
+    expect(search.props.autoCorrect).toBe(false);
+    expect(flat(screen.getByText("Ville · Ouagadougou"))).toMatchObject(secondary);
+    const count = screen.getByText("3 zones sélectionnées");
+    expect(flat(count)).toMatchObject(small);
+    expect(count.props.accessibilityLiveRegion).toBe("polite");
+    expect(screen.queryByText("Réessaie plus tard.")).toBeNull();
+  });
+
+  test("F24: the city an outlined button with its pin, the search under its label, the count said again, the change on a pill", async () => {
+    await show("B29-modifier-mes-zones");
+    inOrder([
+      "Mes zones",
+      "Ville",
+      "Ouagadougou",
+      "Rechercher une zone",
+      "Gounghin",
+      "Ouaga 2000",
+      "4 zones sélectionnées",
+      "Modification en cours",
+      tb("settings.zonesInfo"),
+      "Enregistrer mes préférences",
+    ]);
+    const city = screen.getByTestId("settings-city");
+    expect(flat(city)).toMatchObject({ ...outlined, justifyContent: "center" });
+    expect(flat(city).minHeight).toBeGreaterThanOrEqual(48);
+    expect(city.props.accessibilityLabel).toBe("Ville, Ouagadougou");
+    expect(city.props.accessibilityState).toEqual({ expanded: false, disabled: false, busy: false });
+    expect(icons(city)).toBe(1);
+    expect(draws(city, ICONS.pin)).toBe(true);
+    expect(flat(screen.getByText("Ouagadougou")).color).toBe(color.forest);
+    expect(screen.getByTestId("settings-zones-search").props.editable).toBe(true);
+    const count = screen.getByText("4 zones sélectionnées");
+    expect(flat(count)).toMatchObject(small);
+    expect(count.props.accessibilityLiveRegion).toBe("polite");
+    expect(style("settings-pending")).toMatchObject({ borderRadius: 999, backgroundColor: color.cream });
+    // « Modifier mon profil » still there, centred, and « Modifier mes zones » gone once they're open.
+    expect(style("settings-edit-name")).toMatchObject({ ...bare, justifyContent: "center" });
+    expect(icons(screen.getByTestId("settings-edit-name"))).toBe(0);
+    expect(screen.queryByTestId("settings-edit-zones")).toBeNull();
+  });
+
+  test("Mes préférences' card: a name from data keeps its last word on Android, its end on the rule", async () => {
+    await show("B29-mes-zones");
+    const value = screen.getByText("Ben");
+    // The box is only as wide as its words: the hair space too (`HANG`).
+    expect(texts(value)).toEqual(["Ben\u200A", ROOM]);
+    expect(flat(value)).toMatchObject({ textAlign: "right", marginRight: ROOM_MARGIN });
+  });
+
+  test("F25: the zone no longer offered is a heading under the ones kept, then « Modifier mes zones » as a text button", async () => {
+    await show("B29-zone-archivee");
+    inOrder([
+      "Ouagadougou",
+      "Gounghin · Patte d’Oie",
+      "Pissy n’est plus proposée.",
+      tb("settings.archivedBody"),
+      "Modifier mes zones",
+    ]);
+    expect(screen.getByText("Pissy n’est plus proposée.").props.accessibilityRole).toBe("header");
+    expect(style("settings-edit-zones")).toMatchObject({ ...bare, justifyContent: "center" });
+    expect(icons(screen.getByTestId("settings-edit-zones"))).toBe(0);
+    expect(screen.queryByTestId("settings-pending")).toBeNull();
+  });
+
+  test("F26: a guest's lead in the secondary line, the city an outlined button, nothing said to be sent", async () => {
+    await show("B29-zones-invite");
+    inOrder([
+      "Tes zones sur ce téléphone",
+      tb("settings.guestLead"),
+      "Ville",
+      "Ouagadougou",
+      "Rechercher une zone",
+      "3 zones sélectionnées",
+      tb("settings.guestInfo"),
+      "Enregistrer mes zones",
+    ]);
+    expect(flat(screen.getByText(tb("settings.guestLead")))).toMatchObject(secondary);
+    expect(style("guest-city")).toMatchObject(outlined);
+    expect(flat(screen.getByText("3 zones sélectionnées"))).toMatchObject(small);
+  });
+
+  test("F27: offline, the notice says these are the last refresh's, with its time and « Réessayer » outlined; the save is held with its reason", async () => {
+    await show("B29-hors-connexion");
+    inOrder([
+      "Hors connexion",
+      "Ces informations sont celles de ta dernière actualisation.",
+      "Dernière actualisation · 2 décembre à 08:40",
+      "Réessayer",
+      "Profil",
+      "Mes zones",
+      tb("prefs.offlineReason"),
+      "Enregistrer mes préférences",
+    ]);
+    expect(screen.queryByText(tb("home.offlineBody"))).toBeNull();
+    expect(screen.getByLabelText("Dernière actualisation · mercredi 2 décembre 2026 à 08:40")).toBeTruthy();
+    expect(style("settings-stale").borderLeftColor).toBe(color.control);
+    expect(style("settings-retry")).toMatchObject(outlined);
+    expect(screen.getByTestId("settings-save").props.accessibilityState).toMatchObject({ disabled: true });
+    // The zones can still be opened offline: what was read is there to change.
+    expect(screen.getByTestId("settings-edit-zones").props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  const guestEditor = (change: Partial<ZonesEditor>): ZonesEditor => ({
+    cities: [fixtures.cities[0]],
+    city: fixtures.cities[0],
+    open: false,
+    onOpen: noop,
+    onCity: noop,
+    zones: fixtures.cityZones,
+    shown: fixtures.cityZones,
+    selected: [],
+    onToggle: noop,
+    search: "",
+    onSearch: noop,
+    cityClosed: false,
+    noCity: false,
+    none: false,
+    ...change,
+  });
+
+  test("the cities not read: the city's button is held, dashed, and doesn't open", async () => {
+    const onOpen = jest.fn();
+    await render(
+      <GuestZones
+        onBack={noop}
+        editor={guestEditor({ cities: null, city: null, onOpen })}
+        listStopped={{ kind: "offline", retry: noop }}
+        busy={false}
+        onSave={noop}
+      />,
+    );
+    const city = screen.getByTestId("guest-city");
+    expect(flat(city)).toMatchObject({ borderStyle: "dashed", borderColor: color.control });
+    expect(city.props.accessibilityState).toEqual({ expanded: false, disabled: true, busy: false });
+    await fireEvent.press(city);
+    expect(onOpen).not.toHaveBeenCalled();
+    // Nothing loads, and nothing can be kept yet: the save is held too, with what to do.
+    expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+    expect(screen.getByTestId("guest-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByText("Vérifie ta connexion puis réessaie.")).toBeTruthy();
+  });
+
+  test("a guest whose zones the service couldn't give: the save held, with when to try again", async () => {
+    await render(
+      <GuestZones
+        onBack={noop}
+        editor={guestEditor({ zones: null, shown: [] })}
+        listStopped={{ kind: "unavailable", retry: noop }}
+        busy={false}
+        onSave={noop}
+      />,
+    );
+    inOrder(["Service indisponible", "Réessayer", "Réessaie plus tard.", "Enregistrer mes zones"]);
+    expect(screen.getByTestId("guest-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId("guest-zones-search").props.editable).toBe(false);
+  });
+
+  test("the zones' search is held only once their read stopped, not while they load (B07's and B08's zones to add too)", async () => {
+    const boxes = (stopped: boolean) => (
+      <ZoneBoxes
+        zones={null}
+        shown={[]}
+        selected={[]}
+        onToggle={noop}
+        search=""
+        onSearch={noop}
+        stopped={stopped}
+        id="publish"
+      />
+    );
+    const { rerender } = await render(boxes(false));
+    expect(screen.getByTestId("publish-zones-search").props.editable).toBe(true);
+    expect(screen.getByText(tb("prefs.loading"))).toBeTruthy();
+    await rerender(boxes(true));
+    expect(screen.getByTestId("publish-zones-search").props.editable).toBe(false);
+    expect(screen.queryByText(tb("prefs.loading"))).toBeNull();
+  });
+
+  test("a city to choose (an error under it): the button's critical edge, its words under it", async () => {
+    await render(
+      <GuestZones
+        onBack={noop}
+        editor={guestEditor({ city: null, error: tb("prefs.cityMissing") })}
+        busy={false}
+        onSave={noop}
+      />,
+    );
+    expect(style("guest-city")).toMatchObject({ borderWidth: 2, borderColor: color.critical });
+    expect(screen.getByText("Choisis ta ville pour continuer.")).toBeTruthy();
+    expect(screen.getByTestId("guest-city").props.accessibilityLabel).toBe("Ville, Choisis ta ville");
   });
 });

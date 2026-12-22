@@ -33,7 +33,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, radius, touch } from "../ui/theme.ts";
-import { ROOM, Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { ProductHead } from "./Pickup.tsx";
 
 /** The review's form (F49), as its flow holds it. */
@@ -272,7 +272,8 @@ function PaidCard({ paid }: { paid: PaidView }) {
           testID={row.testID}
         >
           <Txt variant="sub" tone="cream" style={stacked ? undefined : styles.grow}>
-            {row.label + ROOM}
+            {row.label}
+            <Room />
           </Txt>
           <Txt variant="strong" tone="cream" style={stacked ? undefined : styles.keep}>
             {row.value}

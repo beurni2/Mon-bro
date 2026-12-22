@@ -170,8 +170,8 @@ test("B03's states each sit beside their own frame of handoff 1 (app/st1-prefere
   ]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // Built from the components and B02's failure panel: no frame yet.
-  expect(STATES.find((s) => s.id === "B03-hors-ligne")?.reference).toBeUndefined();
+  // Offline and unavailable were built from the components until handoff 4's part 5 drew them
+  // (app/st2a-frames-zones, below).
 });
 
 test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)", () => {
@@ -185,9 +185,8 @@ test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)
   ]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["B29-modifier-mes-zones", "B29-zone-archivee", "B29-zones-invite"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // The zones open for changes, one archived, a guest's and offline were built from the components
+  // until handoff 4's part 5 drew them (app/st2a-frames-zones, below).
 });
 
 test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
@@ -486,5 +485,20 @@ test("B24's receipt and review states are rebuilt from handoff 4's part 5, each 
   // Part 5's extra V02 (a fee's long label), beside the handoff's own picture.
   expect(STATES.find((s) => s.id === "B24-frais-libelle-long")?.reference).toMatch(
     /\/V02-B24-frais-libelle-long\.png$/,
+  );
+});
+
+test("B03 offline and B29's zones are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-zones)", () => {
+  for (const id of [
+    "B03-hors-ligne",
+    "B29-modifier-mes-zones",
+    "B29-zone-archivee",
+    "B29-zones-invite",
+    "B29-hors-connexion",
+  ])
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  // The service down, beside part 5's variant V04.
+  expect(STATES.find((s) => s.id === "B03-service-indisponible")?.reference).toMatch(
+    /\/V04-B03-service-indisponible\.png$/,
   );
 });
