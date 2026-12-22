@@ -53,6 +53,7 @@ const input = (words: string, overrides: Partial<ContextInput> = {}): ContextInp
   ],
   terms: firstTerms(null),
   words,
+  vocabulary: [],
   ...overrides,
 });
 const prompt = ACTIVE_PROMPTS.find((each) => each.mode === "individual_search");
@@ -102,6 +103,43 @@ describe("the fake's rules", () => {
     });
     expect(answerTo("téléviseur max 100 000, ou 150 000 F")).toMatchObject({
       clarification: { reason: "conflicting_values", field: "max_total_xof" },
+    });
+  });
+
+  it("reads Studio's vocabulary: a category term names its category, a value term its value, a clarify term asks", () => {
+    const frigo = { kind: "category" as const, phrase: "téloche", folded: "teloche", category_id: "cat_tv" };
+    const grand = {
+      kind: "attribute_value" as const,
+      phrase: "grand écran",
+      folded: "grand ecran",
+      category_id: "cat_tv",
+      value: { type: "number" as const, key: "ecran_pouces", value: 55 },
+    };
+    expect(answerTo("une téloche grand écran", { vocabulary: [frigo, grand] })).toEqual({
+      category: { id: "cat_tv", source: "explicit" },
+      requirements: [{ key: "ecran_pouces", value: 55, importance: "required", source: "explicit" }],
+      next: "retrieve_matches",
+    });
+    // A value the words state themselves stands over the term's.
+    expect(answerTo("une téloche grand écran 43 pouces", { vocabulary: [frigo, grand] })).toMatchObject({
+      requirements: [{ key: "ecran_pouces", value: 43, importance: "required", source: "explicit" }],
+    });
+    // A value term of another category gives nothing.
+    expect(answerTo("téléphone portable grand écran", { vocabulary: [grand] })).not.toHaveProperty("requirements");
+    const mobile = {
+      kind: "clarify" as const,
+      phrase: "mobile",
+      folded: "mobile",
+      category_ids: ["cat_phone", "cat_laptop"],
+    };
+    expect(answerTo("un mobile", { vocabulary: [mobile] })).toEqual({
+      next: "clarify",
+      clarification: { reason: "ambiguous_term", category_ids: ["cat_phone", "cat_laptop"] },
+    });
+    // Another word naming a category settles it.
+    expect(answerTo("un téléviseur mobile", { vocabulary: [mobile] })).toMatchObject({
+      category: { id: "cat_tv", source: "explicit" },
+      next: "retrieve_matches",
     });
   });
 

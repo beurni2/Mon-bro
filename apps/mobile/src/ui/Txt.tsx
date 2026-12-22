@@ -41,6 +41,17 @@ const tones = {
  * box; nothing reads it out. */
 export const HANG = "\u200A";
 
+/** A narrow no-break space to put after words from data in a box whose width is given (a row's value,
+ * a fee's label). Android 15 and later break a TextView's lines by the ink of its letters, React
+ * Native 0.88 measures them by their advances: a bold « f » leans past its own by 0.03 em, so words
+ * ending in « neuf » within that of their box were measured on one line, drawn on two, and the last
+ * word was lost (`docs/LIMITATIONS.md`, 2026-12-21). Unlike a space, or HANG, this one counts at a
+ * line's end, for both: the ink stays inside the words' own measure. Words set to the right get it
+ * back with `ROOM_MARGIN`. */
+export const ROOM = "\u202F";
+/** What `ROOM` takes at the body's size, given back to a box whose words end at its right edge. */
+export const ROOM_MARGIN = -2;
+
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
   const heading = variant === "title" || variant === "section" || variant === "amount";
   return (

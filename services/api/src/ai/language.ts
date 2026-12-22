@@ -3,7 +3,7 @@
 // server. Until slice 7c's Cloudflare adapter, every environment runs the test adapter, `fake`
 // (./models.ts): deterministic, free, and reading nothing but what it is given. Its rules read the context
 // the orchestrator built (./prompts.ts): the words, the offered categories, the published entries named,
-// their schemas and the terms; they answer in the response's shape (./validate.ts), which the server
+// their schemas, the terms and Studio's vocabulary the words hold; they answer in the response's shape (./validate.ts), which the server
 // validates as it would a real model's. Under test it keeps every call it received, for the leak scanner
 // (T68), and plays a script first: an answer, a failure, a timeout, or a wait until the test releases it.
 
@@ -118,7 +118,18 @@ interface Context {
   }[];
   readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly ContextAttribute[] }[];
   readonly terms: { readonly category_id?: string; readonly entry_id?: string };
+  readonly vocabulary: readonly ContextTerm[];
   readonly words: string;
+}
+
+/** Studio's term as the context gives it (./vocabulary.ts `contextTerm`). */
+interface ContextTerm {
+  readonly phrase: string;
+  readonly kind: "category" | "attribute_value" | "clarify";
+  readonly category_id?: string;
+  readonly key?: string;
+  readonly value?: string | number | boolean;
+  readonly category_ids?: readonly string[];
 }
 
 interface ContextAttribute {
@@ -198,27 +209,33 @@ const NUMBER_UNIT = /(\d+(?:[.,]\d+)?)\s*([\p{L}]+)/gu;
 type Ask = (value: Record<string, unknown>) => void;
 
 /**
- * The category the words name (one whose name a word starts, the deepest), else the one the named entries
- * share; two to five named, a question. `held` is the category the session holds: named again, nothing.
+ * The category the words name (one whose name a word starts, or a category term names, the deepest), else
+ * the one the named entries share; two to five named, a question; none named and no entry's category, a
+ * clarify term's question when the session holds no category. `held` is the category the session holds: named again, nothing.
  */
 function categoryOf(
-  context: Pick<Context, "categories" | "products">,
+  context: Pick<Context, "categories" | "products" | "vocabulary">,
   wanted: readonly string[],
   held: string | undefined,
   ask: Ask,
 ): { readonly id: string | undefined; readonly said?: Record<string, unknown> } {
-  const byName = context.categories.filter((category) => wanted.some((token) => startsAWord(category.name, token)));
+  const termed = new Set(context.vocabulary.flatMap((term) => (term.kind === "category" ? [term.category_id] : [])));
+  const byName = context.categories.filter(
+    (category) => termed.has(category.id) || wanted.some((token) => startsAWord(category.name, token)),
+  );
   const deepest = byName.filter((category) => !byName.some((other) => other.parent_id === category.id));
   const named = context.products.filter((product) => wanted.some((token) => startsAWord(product.title, token)));
   if (deepest.length === 1 && deepest[0]?.id !== held) {
     const id = deepest[0]?.id;
     return { id, said: { id, source: "explicit" } };
   }
+  const clarify = context.vocabulary.find((term) => term.kind === "clarify");
   if (deepest.length >= 2 && deepest.length <= 5) {
     ask({ reason: "ambiguous_term", category_ids: deepest.map((each) => each.id) });
   } else if (deepest.length === 0 && held === undefined) {
     const shared = [...new Set(named.map((product) => product.category_id))];
     if (shared.length === 1) return { id: shared[0], said: { id: shared[0], source: "inferred" } };
+    if (clarify?.category_ids !== undefined) ask({ reason: "ambiguous_term", category_ids: [...clarify.category_ids] });
   }
   return { id: held };
 }
@@ -265,6 +282,20 @@ function valuesOf(
   return values;
 }
 
+/** The values Studio's value terms the words hold give in `categoryId`, those of keys not found already. */
+function termValues(
+  vocabulary: readonly ContextTerm[],
+  categoryId: string | undefined,
+  found: readonly Record<string, unknown>[],
+): Record<string, unknown>[] {
+  const keys = new Set(found.map((value) => value["key"]));
+  return vocabulary.flatMap((term) => {
+    if (term.kind !== "attribute_value" || term.category_id !== categoryId || keys.has(term.key)) return [];
+    keys.add(term.key);
+    return [{ key: term.key, value: term.value, source: "explicit" }];
+  });
+}
+
 /** The condition the words say: neuf or occasion; both, a question. */
 function conditionOf(tokens: readonly string[], ask: Ask): Record<string, unknown> | undefined {
   const isNew = tokens.some((token) => ["neuf", "neuve", "neufs", "neuves"].includes(token));
@@ -306,7 +337,8 @@ export function fakeAnswer(call: LanguageCall): string {
   // The values: the schema of the product's category, else the category's.
   const schemaOf = product?.category_id ?? category;
   const schema = context.schemas.find((each) => each.category_id === schemaOf)?.attributes ?? [];
-  const requirements = valuesOf(schema, context.words, tokens, ask).map((value) => ({
+  const stated = valuesOf(schema, context.words, tokens, ask);
+  const requirements = [...stated, ...termValues(context.vocabulary, schemaOf, stated)].map((value) => ({
     key: value["key"],
     value: value["value"],
     importance: "required",
@@ -335,7 +367,7 @@ export function fakeAnswer(call: LanguageCall): string {
 }
 
 /** Mes produits' context, as the fake reads it (../ai/prompts.ts `selectionContextOf`). */
-interface SelectionContext extends Pick<Context, "categories" | "products" | "schemas" | "words"> {
+interface SelectionContext extends Pick<Context, "categories" | "products" | "schemas" | "vocabulary" | "words"> {
   readonly brands: readonly string[];
   readonly filters: { readonly category_id?: string; readonly brand?: string };
 }
@@ -359,7 +391,8 @@ function fakeSelectionAnswer(call: LanguageCall): string {
   const brand = brands.length === 1 ? brands[0] : undefined;
   if (brand !== undefined && brand !== context.filters.brand) answer["brand"] = { value: brand, source: "explicit" };
   const schema = context.schemas.find((each) => each.category_id === found.id)?.attributes ?? [];
-  const attributes = valuesOf(schema, context.words, tokens, ask);
+  const stated = valuesOf(schema, context.words, tokens, ask);
+  const attributes = [...stated, ...termValues(context.vocabulary, found.id, stated)];
   if (attributes.length > 0) answer["attributes"] = attributes;
   const condition = conditionOf(tokens, ask);
   if (condition !== undefined) answer["condition"] = condition;

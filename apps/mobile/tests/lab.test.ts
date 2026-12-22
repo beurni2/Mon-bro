@@ -465,6 +465,29 @@ test("B05's guidance and voice states and B29's consent are rebuilt from handoff
   }
 });
 
+test("B24's receipt and review states are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-receipt)", () => {
+  for (const id of [
+    "B24-paye-avec-frais",
+    "B24-avis-a-publier",
+    "B24-avis-refuse",
+    "B24-avis-non-confirme",
+    "B24-avis-masque",
+    "B24-avis-reponse",
+    "B24-sans-avis",
+    "B24-chargement",
+    "B24-hors-connexion",
+    "B24-hors-connexion-lu",
+    "B24-erreur",
+    "B24-introuvable",
+  ]) {
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  }
+  // Part 5's extra V02 (a fee's long label), beside the handoff's own picture.
+  expect(STATES.find((s) => s.id === "B24-frais-libelle-long")?.reference).toMatch(
+    /\/V02-B24-frais-libelle-long\.png$/,
+  );
+});
+
 test("B03 offline and B29's zones are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-zones)", () => {
   for (const id of [
     "B03-hors-ligne",

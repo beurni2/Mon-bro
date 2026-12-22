@@ -21,6 +21,9 @@ export type ReceiptRow = { label: string; value: string; testID: string };
 export type PaidView = {
   label: string;
   amount: string;
+  /** « Frais déjà inclus dans ce montant. » under the amount when the offer had fees (handoff 4's part
+   * 5 F11), so a fee's line never reads as more to pay; null without fees. */
+  included: string | null;
   rows: readonly { label: string; value: string; testID: string }[];
   /** The card heard as one. */
   spoken: string;
@@ -28,7 +31,10 @@ export type PaidView = {
 
 /** The review once given (F50): when, the five ratings, the text, and what happened to it since. */
 export type GivenView = {
+  /** « Ton avis · 3 décembre à 12:10 »: the author's own, outside what is public (part 5's F15, F16). */
   meta: Said;
+  /** The public badge's month, « Décembre 2026 » (FQ44): the purchase's month, never its day. */
+  month: string;
   rows: readonly ReceiptRow[];
   text: string | null;
   /** Studio hid it (FQ91): its author reads it, marked. */
@@ -67,6 +73,9 @@ const feeRows = (receipt: OwnReceipt) =>
     : receipt.fees.map((fee, index) => amountRow(feeLabel(fee.label), fee.amount, `receipt-fee-${String(index)}`));
 
 function paidOf(receipt: OwnReceipt): PaidView {
+  // Said only when the whole purchase was paid at the counter: with an amount paid online, this one
+  // may not hold the fees.
+  const included = receipt.fees.length > 0 && receipt.paidOnline === 0 ? tb("receipt.included") : null;
   const rows = [
     amountRow(tb("receipt.paidOnline"), receipt.paidOnline, "receipt-paid-online"),
     ...feeRows(receipt),
@@ -75,9 +84,12 @@ function paidOf(receipt: OwnReceipt): PaidView {
   return {
     label: tb("receipt.paidAtCounter"),
     amount: formatAmount(receipt.paidAtCounter),
+    included,
     rows: rows.map(({ label, value, testID }) => ({ label, value, testID })),
     spoken: [
       tb("receipt.spokenRow", { label: tb("receipt.paidAtCounter"), amount: spokenAmount(receipt.paidAtCounter) }),
+      // Its full stop comes with the join, as every row's.
+      ...(included ? [included.replace(/\.$/u, "")] : []),
       ...rows.map((one) => one.spoken),
     ].join(". "),
   };
@@ -100,6 +112,15 @@ const variantLine = (receipt: OwnReceipt) =>
     tb(`receipt.conditions.${receipt.product.condition}`),
   ].join(" · ");
 
+const MONTHS = ["m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09", "m10", "m11", "m12"] as const;
+
+/** « Décembre 2026 » from the contract's « 2026-12 » (FQ44's month, as the public pages write it). */
+export function monthWord(month: string): string {
+  const [year = "", number = ""] = month.split("-");
+  const name = MONTHS[Number(number) - 1];
+  return name ? tb("receipt.review.month", { month: tb(`receipt.review.months.${name}`), year }) : month;
+}
+
 /** The review's five ratings as F50 lists them (« 5 / 5 »), heard « 5 sur 5 ». */
 export const aspectLabel = (aspect: Aspect) => tb(`receipt.review.aspects.${aspect}`);
 
@@ -109,6 +130,7 @@ function givenOf(review: OwnReview, now: number): GivenView {
       text: tb("receipt.review.meta", { date: at(review.createdAt, now) }),
       spoken: tb("receipt.review.meta", { date: formatFullDateTime(review.createdAt) }),
     },
+    month: monthWord(review.month),
     rows: ASPECTS.map((aspect) => ({
       label: aspectLabel(aspect),
       value: tb("receipt.review.value", { score: String(review.ratings[aspect]) }),

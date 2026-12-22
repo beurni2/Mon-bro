@@ -77,7 +77,7 @@ describe("the AI spending's arithmetic", () => {
     expect(highestCrossed(month({ 50: 1n, 80: 2n, 100: 3n }))).toBe(100);
   });
 
-  it("uses the free test adapter for every role, and version 1 of every mode's prompt, until slice 7c", () => {
+  it("uses the free test adapter for every role until slice 7c, the searches' prompts at version 2 (the vocabulary), the offer's at 1", () => {
     expect(ACTIVE_MODELS.map((m) => m.role).sort()).toEqual(["embedding", "language", "speech"]);
     for (const model of ACTIVE_MODELS) {
       expect(model.provider).toBe("fake");
@@ -85,8 +85,8 @@ describe("the AI spending's arithmetic", () => {
     }
     expect(modelFor("speech").model).toBe("fake");
     expect(ACTIVE_PROMPTS.map((p) => [p.mode, p.promptVersion, p.responseVersion])).toEqual([
-      ["individual_search", 1, 1],
-      ["merchant_product_selection", 1, 1],
+      ["individual_search", 2, 1],
+      ["merchant_product_selection", 2, 1],
       ["merchant_private_offer", 1, 1],
     ]);
   });
