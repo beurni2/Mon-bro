@@ -485,6 +485,14 @@
     "unit": "{n} unité",
     "added": "+{units}",
     "removed": "−{units}",
+    "moved": {
+      "reserveOne": "{n} unité réservée",
+      "reserveMany": "{n} unités réservées",
+      "releaseOne": "{n} unité libérée",
+      "releaseMany": "{n} unités libérées",
+      "handoverOne": "{n} unité remise",
+      "handoverMany": "{n} unités remises"
+    },
     "by": "{who} · {when}",
     "byStudio": "Équipe Mon Bro",
     "byReservation": "Mon Bro",

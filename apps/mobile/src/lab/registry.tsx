@@ -208,7 +208,7 @@ import { cardOf } from "../pro/ProductsFlow.tsx";
 import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
 import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
-import { Lead, Leads } from "../screens/Leads.tsx";
+import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
   OfferCompose,
   OfferPage,
@@ -785,11 +785,16 @@ const shortLines = stockLines.map((line) =>
     ? { ...line, onHand: labUncovered.counts.on_hand, free: 0, uncovered: labUncovered.counts.uncovered }
     : line,
 );
+const stock = (lines: typeof stockLines) =>
+  shop(
+    <StockList header={awaHeader} role={awaManager} place={awaPlace} lines={lines} onLine={noop} onCatalog={noop} />,
+  );
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
 const history = (offline: boolean) =>
   shop(
     <StockHistory
       header={awaHeader}
+      role={awaManager}
       label={labCatalog.tv.label}
       condition={conditionWord("new")}
       place={awaPlace}
@@ -800,9 +805,28 @@ const history = (offline: boolean) =>
       onGap={noop}
       onCountOther={{ condition: "used", onPress: noop }}
       offline={offline}
-      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
+      // F30 of part 6: read at 09:30.
+      stale={offline ? { refreshedAt: "2026-12-02T09:30:00.000Z", onRetry: noop } : null}
     />,
   );
+
+/** Part 6's F34: that line with two reserved units missing. */
+const historyShort = shop(
+  <StockHistory
+    header={awaHeader}
+    role={awaManager}
+    label={labCatalog.tv.label}
+    condition={conditionWord("new")}
+    place={awaPlace}
+    counts={labUncovered.counts}
+    movements={labUncovered.movements.map(movementItem)}
+    now={labServerTime}
+    onCount={noop}
+    onGap={noop}
+    offline={false}
+    stale={null}
+  />,
+);
 
 /** M20 by state (handoff 2's D3, F18). */
 const noShop = (state: NoShop, header: ReactNode) =>
@@ -2453,7 +2477,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // With slice 5's way to Mes produits, for a role that registers products.
   "M05-aucune-demande": () => (
     <WithTabs active="demandes" pro>
-      <ProEmpty tab="requests" scope={fixtures.pro} onBack={noop} onRequests={noop} onProducts={noop} />
+      <ProEmpty
+        tab="requests"
+        scope={fixtures.pro}
+        head={<LeadsHead role={vente} zone={fixtures.pro.branch} />}
+        onBack={noop}
+        onRequests={noop}
+        onProducts={noop}
+      />
     </WithTabs>
   ),
   "M05-liste": () => leadsList(labLeads.list),
@@ -2664,35 +2695,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onKeep={noop}
       />,
     ),
-  "M11-aucun-article": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={[]} onLine={noop} onCatalog={noop} />),
-  "M11-stock": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={stockLines} onLine={noop} onCatalog={noop} />),
-  "M11-stock-manquant": () =>
-    shop(<StockList header={awaHeader} place={awaPlace} lines={shortLines} onLine={noop} onCatalog={noop} />),
+  "M11-aucun-article": () => stock([]),
+  "M11-stock": () => stock(stockLines),
+  "M11-stock-manquant": () => stock(shortLines),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
   "M11-hors-connexion": () => history(true),
-  "M11-historique-manquant": () =>
-    shop(
-      <StockHistory
-        header={awaHeader}
-        label={labCatalog.tv.label}
-        condition={conditionWord("new")}
-        place={awaPlace}
-        counts={labUncovered.counts}
-        movements={labUncovered.movements.map(movementItem)}
-        now={labServerTime}
-        onCount={noop}
-        onGap={noop}
-        offline={false}
-        stale={null}
-      />,
-    ),
+  "M11-hors-connexion-bas": () => atEnd(history(true)),
+  "M11-historique-manquant": () => historyShort,
+  "M11-historique-manquant-bas": () => atEnd(historyShort),
   "M11-comptage": () =>
     shop(
       <StockCount
         header={awaHeader}
+        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -2704,22 +2720,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
-  // A count of an article held in neither condition, which the catalog allows new and used: saved
-  // before one is chosen (src/pro/StockFlow.tsx `CountChoice`).
+  // A count of an article held in neither condition, which the catalog allows new and used, before
+  // one is chosen (src/pro/StockFlow.tsx `CountChoice`; part 6's F32).
   "M11-comptage-etat": () =>
     shop(
       <StockCount
         header={awaHeader}
-        label={labCatalog.unheld.label}
+        role={awaManager}
+        label={labProducts.cards.hisense.title}
+        product={cardOf(labProducts.cards.hisense)}
+        unstocked
         choice={{
           options: (["new", "used"] as const).map((value) => ({ value, label: conditionWord(value) })),
           value: null,
           onChoose: noop,
-          error: tp("stock.errors.chooseCondition"),
         }}
         place={awaPlace}
         counts={null}
-        counted="3"
+        counted=""
         onCounted={noop}
         note=""
         onNote={noop}
@@ -2730,6 +2748,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockGap
         header={awaHeader}
+        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -2742,30 +2761,29 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
-  // A count refused because Studio merged its reference meanwhile: the reference it became, and a way
-  // to it (src/pro/StockFlow.tsx `successorOf`).
+  // A count refused because Studio merged its reference meanwhile: the reference it became, and the
+  // way to it (src/pro/StockFlow.tsx `successorOf`; part 6's F31).
   "M11-reference-fusionnee": () =>
-    atEnd(
-      shop(
-        <StockCount
-          header={awaHeader}
-          label={labCatalog.tv.label}
-          condition={conditionWord("new")}
-          place={awaPlace}
-          counts={labCatalog.counts}
-          counted="50"
-          onCounted={noop}
-          note="Inventaire de contrôle"
-          onNote={noop}
-          refusal={{
-            title: tp("stock.errors.mergedTitle"),
-            body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
-            action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
-          }}
-          held
-          onSave={noop}
-        />,
-      ),
+    shop(
+      <StockCount
+        header={awaHeader}
+        role={awaManager}
+        label={labCatalog.tv.label}
+        condition={conditionWord("new")}
+        place={awaPlace}
+        counts={labCatalog.counts}
+        counted="50"
+        onCounted={noop}
+        note="Inventaire de contrôle"
+        onNote={noop}
+        refusal={{
+          title: tp("stock.errors.mergedTitle"),
+          body: tp("stock.errors.merged", { label: "Smart TV 43 pouces · écran plat" }),
+          action: { label: tp("stock.openNext"), onPress: noop, testID: "stock-open-next" },
+        }}
+        closed
+        onSave={noop}
+      />,
     ),
   "M11-allocation-refusee": () =>
     shop(

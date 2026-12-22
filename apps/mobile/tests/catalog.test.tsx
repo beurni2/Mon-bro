@@ -15,6 +15,7 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { AccessibilityInfo } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -407,7 +408,8 @@ test("a reservation's hold and release read in the history by their own words, n
   expect(await screen.findByText(tp("stock.reason.reserve"))).toBeTruthy();
   expect(screen.getByText(tp("stock.reason.release"))).toBeTruthy();
   // What was held and released, none of it off the shelf: never « +0 unités ».
-  expect(screen.getAllByText(`2${NBSP}unités`)).toHaveLength(2);
+  expect(screen.getByText(`2${NBSP}unités réservées`)).toBeTruthy();
+  expect(screen.getByText(`2${NBSP}unités libérées`)).toBeTruthy();
   expect(screen.queryByText(`+0${NBSP}unités`)).toBeNull();
   expect(screen.getAllByText(new RegExp(`^${tp("stock.byReservation")} · `))).toHaveLength(2);
   expect(screen.queryByText(new RegExp(tp("stock.byBranch")))).toBeNull();
@@ -415,7 +417,7 @@ test("a reservation's hold and release read in the history by their own words, n
   expect(savedCache()).not.toContain("SENTINEL_BUYER_NAME");
 });
 
-test("a reservation handed over at the counter reads in the history by its own words, its units off the shelf, by the person who confirmed it (the api lane's slice 6)", async () => {
+test("a reservation handed over at the counter reads in the history by its own words, its units handed over, by the person who confirmed it (the api lane's slice 6)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 8, free: 8 });
   world.movements.unshift({
@@ -439,8 +441,8 @@ test("a reservation handed over at the counter reads in the history by its own w
   signIn();
   await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
   expect(await screen.findByText(tp("stock.reason.handover"))).toBeTruthy();
-  // The units left the shelf with their buyer: signed, as any other movement off the shelf.
-  expect(screen.getByText(tp("stock.removed", { units: `2${NBSP}unités` }))).toBeTruthy();
+  // The units left the shelf with their buyer: said in words (part 6's R02), not signed.
+  expect(screen.getByText(`2${NBSP}unités remises`)).toBeTruthy();
   expect(screen.getByText(new RegExp("^Awa · "))).toBeTruthy();
   expect(screen.queryByText(new RegExp(tp("stock.byReservation")))).toBeNull();
   expect(screen.queryByText(/SENTINEL_/)).toBeNull();
@@ -618,15 +620,22 @@ test("a count on a reference Studio merged meanwhile names the reference it beca
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
 
   const survivor = mergeRice(2);
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
   await fireEvent.press(screen.getByTestId("stock-count-save"));
 
   expect(await screen.findByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  // The page is drawn again from its top with the panel (F31): said once, whatever is in view.
+  expect(said.mock.calls).toEqual([
+    [`${tp("stock.errors.mergedTitle")}. ${tp("stock.errors.merged", { label: survivor.label })}`],
+  ]);
   expect(screen.getByText(tp("stock.errors.merged", { label: survivor.label }))).toBeTruthy();
   expect(sent("GET", `/v1/catalog/variants/${RIZ.id}`)).toHaveLength(1);
   expect(sent("GET", "/v1/catalog/variants/var_riz_parfume_1")).toHaveLength(1);
   expect(sent("POST", MOVES)).toHaveLength(1);
-  // Nothing more to send on this reference: the save is held.
-  expect(screen.getByTestId("stock-count-save").props.accessibilityState).toMatchObject({ disabled: true });
+  // Nothing more to send on this reference: no save, the number typed held, one way on (F31).
+  expect(screen.queryByTestId("stock-count-save")).toBeNull();
+  expect(screen.getByTestId("stock-counted").props).toMatchObject({ value: "8", editable: false });
 
   await fireEvent.press(screen.getByTestId("stock-open-next"));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
@@ -703,8 +712,92 @@ test("a discrepancy on a merged reference: a failed or offline look-up says so w
   await fireEvent.press(screen.getByTestId("stock-gap-retry"));
   expect(await screen.findByText(tp("stock.errors.merged", { label: survivor.label }))).toBeTruthy();
   expect(screen.getByTestId("stock-gap-form")).toBeTruthy();
-  expect(screen.getByTestId("stock-gap-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.queryByTestId("stock-gap-save")).toBeNull();
+  expect(screen.queryByTestId("stock-gap-counts")).toBeNull();
+  expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
+  expect(screen.getByTestId("stock-motive").props).toMatchObject({ value: "Casse", editable: false });
+  expect(screen.getByTestId("stock-open-next")).toBeTruthy();
   expect(sent("POST", MOVES)).toHaveLength(3);
+});
+
+/** The phone loses the network, then has it back: every read on the screen is tried again. */
+async function backOnline() {
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await act(async () => {
+    onlineManager.setOnline(true);
+    await jest.advanceTimersByTimeAsync(1000);
+  });
+}
+
+test("a merged reference's page stands once the phone is back online, though its line reads as gone: what was typed and the way on (F31)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/ecart?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-present"), "8");
+  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+  mergeRice(1);
+  await fireEvent.press(screen.getByTestId("stock-gap-save"));
+  expect(await screen.findByTestId("stock-open-next")).toBeTruthy();
+  const reads = sent("GET", `/v1/branches/${BRANCH}/stock`).length;
+  await backOnline();
+  expect(sent("GET", `/v1/branches/${BRANCH}/stock`).length).toBeGreaterThan(reads);
+  expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(RIZ.label)).toBeTruthy();
+  expect(screen.getByTestId("stock-present").props.value).toBe("8");
+  expect(screen.getByTestId("stock-open-next")).toBeTruthy();
+  expect(screen.queryByTestId("stock-gap-save")).toBeNull();
+});
+
+test("the same for a count opened on an article the catalog doesn't publish, whose entry is read again too (F31)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, RIZ, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
+  mergeRice(1);
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-open-next")).toBeTruthy();
+  const again = held();
+  reply(`GET /v1/catalog/entries/${RIZ.id}`, again.reply);
+  const reads = sent("GET", `/v1/catalog/entries/${RIZ.id}`).length;
+  await backOnline();
+  expect(sent("GET", `/v1/catalog/entries/${RIZ.id}`).length).toBeGreaterThan(reads);
+  // The entry's read is on its way: the page stays, never the wait in its place.
+  expect(screen.getByTestId("stock-open-next")).toBeTruthy();
+  await again.release();
+  expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByTestId("stock-counted").props).toMatchObject({ value: "8", editable: false });
+  expect(screen.queryByTestId("stock-count-save")).toBeNull();
+});
+
+test("a count whose condition was chosen, its reference merged and its entry archived with it: the page names the condition and stands (F31)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  world.entries.push({ ...HISENSE, id: RIZ.id, title: RIZ.label, conditions: ["new", "used"] });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
+  await fireEvent.press(await screen.findByTestId("stock-condition-used"));
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "3");
+  await screen.findByTestId("stock-count-new");
+  mergeRice(1);
+  world.stock.set(BRANCH, []);
+  const entry = world.entries.find((one) => one.id === RIZ.id);
+  if (entry) entry.status = "archived";
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-open-next")).toBeTruthy();
+  // Past the entry's half minute, so it's read again.
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(31_000);
+  });
+  const reads = sent("GET", `/v1/catalog/entries/${RIZ.id}`).length;
+  await backOnline();
+  expect(sent("GET", `/v1/catalog/entries/${RIZ.id}`).length).toBeGreaterThan(reads);
+  expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(tp("stock.conditionOf", { condition: occasion }))).toBeTruthy();
+  expect(screen.queryByTestId("stock-condition-used")).toBeNull();
+  expect(screen.getByTestId("stock-counted").props).toMatchObject({ value: "3", editable: false });
 });
 
 test("a discrepancy on a reference Studio archived meanwhile says it's no longer active, with nowhere to go", async () => {
@@ -720,7 +813,9 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
   expect(await screen.findByText(tp("stock.errors.inactive"))).toBeTruthy();
   expect(screen.queryByTestId("stock-open-next")).toBeNull();
   expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toHaveLength(1);
+  // Nothing can land on it any more: the save and what was typed are held.
   expect(screen.getByTestId("stock-gap-save").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
 });
 
 test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07 inside Boutique, whose Back returns to the stock", async () => {
@@ -968,21 +1063,22 @@ test("a count of an article held in neither condition asks it when the catalog a
   expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   expect(router.getSearchParams()).toEqual({ variant: TV.id });
   expect(screen.getByText(tp("stock.conditionLabel"))).toBeTruthy();
-  // None chosen: no line read yet, and a save asks for one.
-  expect(screen.queryByTestId("stock-count-new")).toBeNull();
+  // None chosen (F32): no line read yet, the save held with its reason, the count's fields after.
+  // The branch holds the article in no condition: said already.
+  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
   expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).not.toContainEqual(
     expect.objectContaining({ variant_id: TV.id }),
   );
-  await fireEvent.changeText(screen.getByTestId("stock-counted"), "5");
-  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(screen.queryByTestId("stock-counted")).toBeNull();
   expect(screen.getByText(tp("stock.errors.chooseCondition"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(writesSent()).toEqual([]);
 
   await fireEvent.press(screen.getByTestId("stock-condition-used"));
   expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
   expect(screen.queryByText(tp("stock.errors.chooseCondition"))).toBeNull();
-  // What was typed stays across the choice; the chosen line is read afresh.
-  expect(screen.getByTestId("stock-counted").props.value).toBe("5");
+  // The chosen line is read afresh.
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "5");
   expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).toContainEqual({
     variant_id: TV.id,
     condition: "used",
@@ -1101,12 +1197,33 @@ test("a count on a used line Studio merged meanwhile opens the reference it beca
   expect(screen.getByText(tp("stock.conditionOf", { condition: occasion }))).toBeTruthy();
 });
 
-test("choosing a condition keeps the form, its chips and what was typed while that line is read; the save waits", async () => {
+test("a condition asked of an article the branch holds in the other: « Nouvel article » only once the one it doesn't hold is chosen (F32)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  tvBothWays();
+  stockAt(BRANCH, TV, { on_hand: 10 });
+  signIn();
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  expect(await screen.findByTestId("stock-condition-error")).toBeTruthy();
+  expect(await screen.findByTestId(`products-head-${TV.id}`)).toBeTruthy();
+  // The catalog's card names it: the reference isn't read for its name alone.
+  expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toHaveLength(0);
+  expect(screen.queryByTestId("stock-count-new")).toBeNull();
+  await fireEvent.press(screen.getByTestId("stock-condition-new"));
+  expect(await screen.findByTestId("stock-count-counts")).toBeTruthy();
+  expect(screen.queryByTestId("stock-count-new")).toBeNull();
+  await fireEvent.press(screen.getByTestId("stock-condition-used"));
+  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
+  expect(screen.queryByTestId("stock-count-counts")).toBeNull();
+});
+
+test("changing the condition keeps the form, its options and what was typed while that line is read; the save waits", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   tvBothWays();
   signIn();
   await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
+  await fireEvent.press(await screen.findByTestId("stock-condition-new"));
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "5");
+  await screen.findByTestId("stock-count-new");
   const line = held();
   reply(`GET /v1/branches/${BRANCH}/stock`, line.reply);
   await fireEvent.press(screen.getByTestId("stock-condition-used"));
@@ -1121,7 +1238,7 @@ test("choosing a condition keeps the form, its chips and what was typed while th
   expect(writesSent()).toEqual([]);
 });
 
-test("after a count whose answer was lost, the chips hold until it's settled, so the retry goes as the same move (T54)", async () => {
+test("after a count whose answer was lost, the options hold until it's settled, so the retry goes as the same move (T54)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   tvBothWays();
   signIn();

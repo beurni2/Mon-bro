@@ -53,7 +53,7 @@ test("the states rebuilt from handoff 2's frames each sit beside their own frame
   }
 });
 
-test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalog-stock)", () => {
+test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalog-stock; handoff 4's part 6, app/st2a-frames-pro-stock)", () => {
   const framed: [string, string][] = [
     ["M07-recherche", "M07-recherche"],
     ["M07-recherche-bas", "M07-recherche"],
@@ -62,17 +62,22 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
     ["M07-produit-propose-bas", "M07-produit-propose"],
     ["M07-en-revue", "M07-en-revue"],
     ["M11-aucun-article", "M11-aucun-article"],
+    ["M11-stock", "M11-stock"],
+    ["M11-stock-manquant", "M11-stock-manquant"],
     ["M11-historique", "M11-historique"],
     ["M11-historique-bas", "M11-historique"],
+    ["M11-hors-connexion", "M11-hors-connexion"],
+    ["M11-hors-connexion-bas", "M11-hors-connexion"],
+    ["M11-historique-manquant", "M11-historique-manquant"],
+    ["M11-historique-manquant-bas", "M11-historique-manquant"],
     ["M11-comptage", "M11-comptage"],
+    ["M11-comptage-etat", "M11-comptage-etat"],
+    ["M11-reference-fusionnee", "M11-reference-fusionnee"],
     ["M11-ecart", "M11-ecart"],
     ["M11-allocation-refusee", "M11-allocation-refusee"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
-  // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["M11-stock", "M11-hors-connexion", "M11-reference-fusionnee"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
 });
 
 test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2-mes-produits)", () => {
@@ -280,7 +285,7 @@ test("Accueil's pickup due today and Mes réservations sit beside their frames (
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
 });
 
-test("M12's list and release sit beside their frames; a case, a stock exception, the list kept offline and Ventes refused are built from components (app/st2-branch-reservations)", () => {
+test("M12's list and release sit beside their frames, and a case, a stock exception, the list kept offline, failed or without the reservation beside handoff 4's part 6 (app/st2-branch-reservations, app/st2a-frames-pro-stock)", () => {
   for (const id of ["M12-liste", "M12-liberee"]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
     expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
@@ -289,16 +294,17 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
   expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
     "design/reference/screens/M03-acces-refuse-ventes.png",
   );
-  for (const id of [
-    "M12-dossier-et-ecart",
-    "M12-dossier-et-ecart-bas",
-    "M12-dossier-ouvert-bas",
-    "M12-ecart-de-stock-bas",
-    "M12-hors-ligne",
-    "M12-echec",
-    "M12-introuvable",
-  ])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  const later: [string, string][] = [
+    ["M12-dossier-et-ecart", "M12-dossier-et-ecart"],
+    ["M12-dossier-et-ecart-bas", "M12-dossier-et-ecart"],
+    ["M12-dossier-ouvert-bas", "M12-dossier-et-ecart"],
+    ["M12-ecart-de-stock-bas", "M12-dossier-et-ecart"],
+    ["M12-hors-ligne", "M12-hors-ligne"],
+    ["M12-echec", "M12-echec"],
+    ["M12-introuvable", "M12-introuvable"],
+  ];
+  for (const [id, frame] of later)
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
 });
 
 test("M07's guided search and voice and M06's guided offer are rebuilt from handoff 4's part 1, each beside its own frame (app/st2a-frames-pro)", () => {
