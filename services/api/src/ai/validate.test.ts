@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import { contextOf, type ContextInput } from "./prompts.ts";
 import { firstTerms } from "./sessions.ts";
-import { numbersIn, validated } from "./validate.ts";
+import { validated } from "./validate.ts";
 
 const size: Attribute = {
   type: "number",
@@ -54,6 +54,7 @@ const input = (words: string, overrides: Partial<ContextInput> = {}): ContextInp
   ],
   terms: firstTerms(null),
   words,
+  vocabulary: [],
   ...overrides,
 });
 const check = (
@@ -247,6 +248,35 @@ describe("what fails validation (ai §12.2, §18.2)", () => {
     expect(problems({ ...GOOD, quantity: { value: 0, source: "inferred" } })).toEqual(["quantity"]);
     expect(problems({ ...GOOD, quantity: { value: 1001, source: "inferred" } })).toEqual(["quantity"]);
     expect(problems({ ...GOOD, condition: { value: "refurbished", source: "explicit" } })).toEqual(["condition"]);
+    // A number Studio's value term gives, the term held by the words, counts as said; only that value, in
+    // that term's category (docs/plans/stage-2a-studio-ai.md section 3).
+    const big = {
+      kind: "attribute_value",
+      phrase: "grand écran",
+      folded: "grand ecran",
+      category_id: "cat_tv",
+      value: { type: "number", key: "ecran_pouces", value: 55 },
+    } as const;
+    const termed = (value: number, category: string, vocabulary = [big]) =>
+      problems(
+        {
+          category: { id: category, source: "explicit" },
+          requirements: [{ key: "ecran_pouces", value, importance: "required", source: "explicit" }],
+          next: "retrieve_matches",
+        },
+        "un grand écran",
+        {
+          vocabulary,
+          schemas: [
+            { categoryId: "cat_tv", attributes: [size] },
+            { categoryId: "cat_phone", attributes: [size] },
+          ],
+        },
+      );
+    expect(termed(55, "cat_tv")).toEqual([]);
+    expect(termed(65, "cat_tv")).toEqual(["number_not_said"]);
+    expect(termed(55, "cat_phone")).toEqual(["number_not_said"]);
+    expect(termed(55, "cat_tv", [])).toEqual(["number_not_said"]);
     // A number taken out with the contact details is no longer said (T68).
     expect(
       problems(
@@ -264,14 +294,5 @@ describe("what fails validation (ai §12.2, §18.2)", () => {
       extra: "Achète chez Bobo",
     });
     expect(result).toEqual(["category", "next", "product", "unknown_key"]);
-  });
-});
-
-describe("the numbers the words hold", () => {
-  it("reads digits, groups of three and decimals as a buyer writes them", () => {
-    const found = numbersIn("Écran 43 pouces, 1,5 kg, 185 000 F ou 185.000 FCFA, 2 pièces");
-    for (const each of [43, 1.5, 185_000, 2]) expect(found.has(each)).toBe(true);
-    expect(found.has(55)).toBe(false);
-    expect(numbersIn("185\u202f000 F CFA").has(185_000)).toBe(true);
   });
 });

@@ -27,9 +27,11 @@ import Fastify, {
 } from "fastify";
 import Type from "typebox";
 import { bare, NO_STORE, problem } from "./answers.ts";
+import { afterReply, runAfterReplies } from "./after-reply.ts";
 import { authenticate, type Authenticated } from "./auth/sessions.ts";
 import { decide, type Request } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
+import { countDenial, leadNamed } from "./eligibility-denials.ts";
 import { errorKind } from "./health.ts";
 import { newId } from "./ids.ts";
 import { fastifyPath, HANDLERS } from "./routes.ts";
@@ -182,6 +184,15 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     if (param !== undefined) return problem(reply, "INVALID_REQUEST", { param });
     return undefined;
   });
+  // Work left for after an answer (./after-reply.ts): an attempt the predicate refused is counted there,
+  // never before the answer goes out (T7, T65). Its hook leaves the work before the next one starts it.
+  app.addHook("onResponse", (request, reply, done) => {
+    const refused = reply.statusCode === 404 || reply.statusCode === 409;
+    const lead = refused && request.authenticated ? leadNamed(request) : undefined;
+    if (lead !== undefined) afterReply(request, () => countDenial(deps, request, lead));
+    done();
+  });
+  runAfterReplies(app);
   app.addHook("onResponse", async (request, reply) => {
     request.log.info(
       {

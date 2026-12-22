@@ -717,6 +717,30 @@ describe("the words merged into the terms", () => {
     expect(moved.product).toBeNull();
   });
 
+  it("asks Studio's clarify term between its categories after a contradicted choice, before the model's question, never once the buyer chose a category", () => {
+    const clarify = ["cat_phone", "cat_laptop"];
+    const guessed = interpreted(firstTerms(null), words({ category: { id: "cat_tv", source: "inferred" } }), atNothing);
+    const asking = words({ next: "clarify", clarification: { reason: "negation", key: "wifi" } });
+    expect(stepAfterWords(guessed, asking, true, SCHEMA, two, clarify)).toEqual({
+      component: "choose_category",
+      question: "choose_category",
+      reason: "ambiguous_term",
+      category_ids: clarify,
+      skippable: false,
+    });
+    // Without the term, the model's question.
+    expect(stepAfterWords(guessed, asking, true, SCHEMA, two)).toMatchObject({ reason: "negation" });
+    const tapped = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
+    expect(stepAfterWords({ terms: tapped, product: null }, words({}), true, SCHEMA, two, clarify).reason).not.toBe(
+      "ambiguous_term",
+    );
+    const against = interpreted(tapped, words({ category: { id: "cat_phone", source: "explicit" } }), atNothing);
+    expect(stepAfterWords(against, words({}), true, SCHEMA, two, clarify)).toMatchObject({
+      reason: "conflicting_values",
+      category_ids: ["cat_tv", "cat_phone"],
+    });
+  });
+
   it("never moves the terms away from a category or a value the buyer chose: the question instead, merging nothing (T67)", () => {
     const tapped = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
     const phone: ProductFacts = { ...variant, categoryId: "cat_phone", schema: [wifi] };

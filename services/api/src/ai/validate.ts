@@ -1,14 +1,15 @@
 // A language model's answer, validated before anything reads it (ai §4.2, §12.2; CAT-09; T47, T67, T68;
 // docs/plans/stage-2a-messages.md section 4). The answer is a proposal: one JSON object of the response's
 // keys alone, every id among those the context gave, every key and value of the context's schema for its
-// category, every number said explicitly among the numbers the words hold, and the next action among the
+// category, every number said explicitly among the numbers the words hold (or the value of a Studio value
+// term the context holds), and the next action among the
 // mode's own. Nothing in it is text the app shows: ids, keys, values and enums only, so no sentence, link,
 // price, plan, campaign or commentary can pass (T47, T67). Anything else is a problem, named by a code that
 // carries none of the model's text, for the one repair (ai §12.2); a second failure is the manual form.
 
 import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
 import type { Attribute } from "../category-schema.ts";
-import { folded } from "./language.ts";
+import { numbersIn, wholeNumbersIn } from "./amounts.ts";
 import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
 import type { Importance, Wanted } from "./sessions.ts";
 
@@ -62,7 +63,7 @@ const FIELDS: readonly Field[] = ["condition", "quantity", "max_total_xof"];
 const SOURCES: readonly SaidSource[] = ["explicit", "inferred"];
 const CONDITIONS: readonly Wanted[] = ["new", "used", "either"];
 /** The contract's amountXof's ceiling (an attribute's number's too), and IntentGuidanceTerms' quantity's. */
-const MAX_AMOUNT = 1_000_000_000;
+export const MAX_AMOUNT = 1_000_000_000;
 const MAX_QUANTITY = 1000;
 const MAX_REQUIREMENTS = 40;
 
@@ -72,8 +73,34 @@ interface Given {
   readonly products: readonly { readonly entry_id: string; readonly version: number; readonly category_id: string }[];
   readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly Attribute[] }[];
   readonly terms: { readonly category_id?: string; readonly entry_id?: string };
+  readonly vocabulary?: readonly GivenTerm[];
   readonly words: string;
 }
+
+/** A Studio term as the context gave it (./vocabulary.ts `contextTerm`). */
+interface GivenTerm {
+  readonly kind: string;
+  readonly category_id?: string;
+  readonly key?: string;
+  readonly value?: unknown;
+}
+
+/**
+ * Whether a value term the context holds gives `key` the value `value` in `categoryId`: Studio's approved
+ * words for that value, which the words hold (docs/plans/stage-2a-studio-ai.md section 3), so a number the
+ * term gives counts as said.
+ */
+const termGives = (
+  vocabulary: readonly GivenTerm[] | undefined,
+  categoryId: string | undefined,
+  key: string,
+  value: unknown,
+) =>
+  categoryId !== undefined &&
+  (vocabulary ?? []).some(
+    (term) =>
+      term.kind === "attribute_value" && term.category_id === categoryId && term.key === key && term.value === value,
+  );
 
 export type Validated = { readonly ok: Interpretation } | { readonly problems: readonly string[] };
 
@@ -81,33 +108,6 @@ type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const only = (value: Json, keys: readonly string[]) => Object.keys(value).every((key) => keys.includes(key));
-
-/**
- * The numbers the words hold, as the buyer may write them: each run of digits, each in groups of three
- * ("185 000", "185.000"), and each with a decimal comma or point ("1,5").
- */
-export function numbersIn(words: string): Set<number> {
-  const found = new Set<number>();
-  const text = folded(words);
-  for (const match of text.matchAll(/\d{1,3}(?: \d{3})+|\d+/gu)) found.add(Number(match[0].replaceAll(" ", "")));
-  for (const match of text.matchAll(/\d+/gu)) found.add(Number(match[0]));
-  for (const match of words.normalize("NFKC").matchAll(/(\d+)[.,](\d+)/gu)) {
-    found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
-  }
-  return found;
-}
-
-/**
- * The whole numbers `words` hold, each as written: a grouped amount ("145 000") is one number, never its
- * groups (145, 0), so no number the shop didn't state passes as said (the private offer's, T67).
- */
-export function wholeNumbersIn(words: string): Set<number> {
-  const found = new Set<number>();
-  for (const match of folded(words).matchAll(/\d{1,3}(?: \d{3})+(?!\d)|\d+/gu)) {
-    found.add(Number(match[0].replaceAll(" ", "")));
-  }
-  return found;
-}
 
 /** `text`, the model's raw answer, against `context`, the JSON text it was given. */
 export function validated(text: string, context: string): Validated {
@@ -201,7 +201,12 @@ export function validated(text: string, context: string): Validated {
           problems.push("requirement_value");
           continue;
         }
-        if (value.type === "number" && item["source"] === "explicit" && !said.has(value.value)) {
+        if (
+          value.type === "number" &&
+          item["source"] === "explicit" &&
+          !said.has(value.value) &&
+          !termGives(given.vocabulary, categoryAfter, value.key, value.value)
+        ) {
           problems.push("number_not_said");
           continue;
         }
@@ -359,6 +364,7 @@ interface SelectionGiven {
   readonly brands: readonly string[];
   readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly Attribute[] }[];
   readonly filters: { readonly category_id?: string };
+  readonly vocabulary?: readonly GivenTerm[];
   readonly words: string;
 }
 
@@ -440,7 +446,12 @@ export function validatedSelection(text: string, context: string): ValidatedSele
           problems.push("attribute_value");
           continue;
         }
-        if (value.type === "number" && item["source"] === "explicit" && !said.has(value.value)) {
+        if (
+          value.type === "number" &&
+          item["source"] === "explicit" &&
+          !said.has(value.value) &&
+          !termGives(given.vocabulary, categoryAfter, value.key, value.value)
+        ) {
           problems.push("number_not_said");
           continue;
         }

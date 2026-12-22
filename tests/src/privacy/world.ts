@@ -75,7 +75,7 @@
 // Private offers' guidance (Stage 2A slice 5, part 2; docs/plans/stage-2a-merchant.md section 4): sessions on
 // the world's leads (`OfferSessions`), by the sales clerks of the branches that read them, in each state a
 // command meets, each id and draft for its maker alone, never another shop's (T10).
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
   FAKE_TRANSCRIPT,
@@ -530,6 +530,16 @@ export interface PlantedWorld extends World {
    */
   readonly shopTypes: { readonly shown: string; readonly updating: string };
   /**
+   * What the rows search and nothing published answers: a product's word, which holds no secret, and a
+   * person's name with a phone; and the terms the world wrote itself, for S13's list.
+   */
+  readonly unmet: {
+    readonly product: string;
+    readonly name: string;
+    readonly phone: string;
+    readonly written: readonly string[];
+  };
+  /**
    * The photo library (S02 / Photothèque; ADR-046), each image uploaded by the world's admin, its
    * checked original in the fake Storage once ready: `uploading` (its file not arrived), `review`
    * (checked, at version 1), `approved` (representative, its squares made, at version 2, its source
@@ -573,6 +583,20 @@ export interface PlantedWorld extends World {
   };
   /** An indexing job's version now. */
   indexJobVersion(jobId: string): Promise<number>;
+  /**
+   * Studio's vocabulary (S02 / Vocabulaire; ai §17; 0043), each term saved by the world's admin at version 1
+   * with its creation in the history, its phrase and reason planted for Studio's admin alone: a category
+   * term, a value term and a clarify term in the world's category; `retired`, retired at version 2. And one
+   * for each change the admin's cells make: `updating`, and `retiring`'s.
+   */
+  readonly vocabulary: {
+    readonly category: string;
+    readonly value: string;
+    readonly clarify: string;
+    readonly retired: string;
+    readonly updating: string;
+    readonly retiring: Readonly<Record<"retire" | "replay" | "mismatch", string>>;
+  };
   /** A live archive preview of a new published family, made by an operator who isn't one of the world's. */
   foreignArchivePreview(): Promise<string>;
 }
@@ -2000,6 +2024,7 @@ export async function plantWorld(
 
   const catalog = await plantCatalog();
   const indexing = await plantIndexing(catalog.variant);
+  const vocabulary = await plantVocabulary();
   const entries = await plantEntries();
   const shopTypes = await plantShopTypes();
   const images = await plantImages();
@@ -4036,6 +4061,62 @@ export async function plantWorld(
   }
 
   /**
+   * Studio's vocabulary (`PlantedWorld["vocabulary"]`), as createStudioVocabularyTerm and
+   * retireStudioVocabularyTerm write it: each term with its history, saved by the world's admin.
+   */
+  async function plantVocabulary(): Promise<PlantedWorld["vocabulary"]> {
+    const admin = studioUsers["studio.admin"];
+    const term = async (
+      label: string,
+      kind: "category" | "attribute_value" | "clarify",
+      retired = false,
+    ): Promise<string> => {
+      const id = random("voc");
+      const phrase = nameSentinel(`a vocabulary term's phrase (${label})`, ["studio.admin"]);
+      const reasons = [nameSentinel(`a vocabulary term's reason (${label})`, ["studio.admin"])];
+      if (retired) reasons.push(nameSentinel(`a vocabulary term's retirement reason (${label})`, ["studio.admin"]));
+      sentinels.push(phrase, ...reasons);
+      const value = kind === "attribute_value" ? { type: "number", key: "ecran_pouces", value: 55 } : null;
+      const categoryIds = kind === "clarify" ? [category, leaf] : null;
+      const shown = (status: "active" | "retired") => ({
+        phrase: phrase.name,
+        status,
+        ...(kind === "clarify" ? { category_ids: categoryIds } : { category_id: category }),
+        ...(value === null ? {} : { value, schema_number: 1 }),
+      });
+      await sql.begin(async (tx) => {
+        await tx`
+          INSERT INTO app.ai_vocabulary_term (id, kind, phrase, category_id, value, schema_number, category_ids,
+                                              status, version, created_at, saved_at, saved_by)
+          VALUES (${id}, ${kind}, ${phrase.name}, ${kind === "clarify" ? null : category},
+                  ${value === null ? null : tx.json(value)}, ${value === null ? null : 1}, ${categoryIds}::text[],
+                  'active', 1, ${AT}, ${AT}, ${admin})`;
+        await tx`
+          INSERT INTO app.ai_vocabulary_change (term_id, version, action, reason, term, changed_by, at)
+          VALUES (${id}, 1, 'created', ${reasons[0]?.name ?? ""}, ${tx.json(shown("active"))}, ${admin}, ${AT})`;
+        if (!retired) return;
+        await tx`UPDATE app.ai_vocabulary_term SET status = 'retired', version = 2 WHERE id = ${id}`;
+        await tx`
+          INSERT INTO app.ai_vocabulary_change (term_id, version, action, reason, term, changed_by, at)
+          VALUES (${id}, 2, 'retired', ${reasons[1]?.name ?? ""}, ${tx.json(shown("retired"))}, ${admin}, ${AT})`;
+      });
+      return id;
+    };
+    return {
+      category: await term("a category term", "category"),
+      value: await term("a value term", "attribute_value"),
+      clarify: await term("a clarify term", "clarify"),
+      retired: await term("a retired term", "category", true),
+      updating: await term("the term the admin changes", "category"),
+      retiring: {
+        retire: await term("the term the admin retires", "category"),
+        replay: await term("the term retired twice under one key", "category"),
+        mismatch: await term("the term retired under a key sent with another reason", "category"),
+      },
+    };
+  }
+
+  /**
    * The world's variant's indexing job, which its adoption queued (0040), and four new variants' jobs, failed
    * after their three tries as the worker leaves one (`PlantedWorld["indexing"]`).
    */
@@ -4730,6 +4811,41 @@ export async function plantWorld(
     }
   });
 
+  // S13's demand pages (ai §17; cat §13.3; FQ94; docs/plans/stage-2a-studio-ai.md section 4): this month, a
+  // term three accounts searched in the world's category, which Studio's admin and support read, one two
+  // accounts searched, which no one reads, and one report that a request isn't for the shop.
+  const searched = letters(5);
+  const tooFew = letters(5);
+  sentinels.push(
+    {
+      label: "a term three accounts searched in vain",
+      forms: [searched],
+      visibleTo: ["studio.admin", "studio.support"],
+      onlyIn: ["listStudioUnmetSearches"],
+    },
+    { label: "a term two accounts searched in vain", forms: [tooFew], visibleTo: [] },
+  );
+  const searchedName = nameSentinel("a person's name searched in vain", []);
+  const searchedPhone = phoneSentinel("a phone searched in vain");
+  sentinels.push(searchedName, searchedPhone);
+  await sql.begin(async (tx) => {
+    const now = await clock.sample(tx);
+    const day = new Date(Number(now.epochMicroseconds / 1000n)).toISOString().slice(0, 10);
+    for (const [term, accounts] of [
+      [searched, 3],
+      [tooFew, 2],
+    ] as const) {
+      const key = randomBytes(32);
+      await tx`
+        INSERT INTO app.unmet_term (key, month, category_id, term)
+        VALUES (${key}, ${`${day.slice(0, 7)}-01`}::date, ${category}, ${term})`;
+      for (let n = 0; n < accounts; n += 1) {
+        await tx`
+          INSERT INTO app.unmet_search (term_key, account, day) VALUES (${key}, ${randomBytes(32)}, ${day}::date)`;
+      }
+    }
+  });
+
   /** A person role's account. */
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
@@ -4867,6 +4983,7 @@ export async function plantWorld(
     mergeable: plantPair,
     archivable: plantArchivable,
     indexing,
+    vocabulary,
     async indexJobVersion(jobId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.catalog_index_job WHERE id = ${jobId}`;
       return row?.version ?? 0;
@@ -4993,6 +5110,12 @@ export async function plantWorld(
     categories: { leaf, taken: subcategoryName, closed: closedCategory, underClosed, unpublished, saved, publishing },
     entries,
     shopTypes,
+    unmet: {
+      product: letters(8),
+      name: searchedName.name,
+      phone: searchedPhone.e164,
+      written: [searched, tooFew],
+    },
     images,
     async remove() {
       await removeAccounts(sql, phones, installations);

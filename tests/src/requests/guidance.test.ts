@@ -726,7 +726,7 @@ describe("the session's own rules: at creation, at publication, in a race and in
       /versions and zones/u,
     );
     await refused(
-      kit.sql`UPDATE app.ai_session SET prompt_version = 2, version = 2 WHERE id = ${id}`,
+      kit.sql`UPDATE app.ai_session SET prompt_version = prompt_version + 1, version = 2 WHERE id = ${id}`,
       /versions and zones/u,
     );
     await refused(kit.sql`UPDATE app.ai_session SET version = 3 WHERE id = ${id}`, /one version up/u);

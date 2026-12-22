@@ -22,6 +22,7 @@ import {
   type StaffCommand,
 } from "@monbro/api";
 import type postgres from "postgres";
+import { checkCloudflareKeys, cloudflareKeys } from "./ai-keys.ts";
 import { runBootstrap } from "./bootstrap.ts";
 import { devClock, instantMicroseconds, instantText } from "./dev-clock.ts";
 import {
@@ -380,6 +381,24 @@ const testCodesScript: Script = {
   },
 };
 
+const aiKeysScript: Script = {
+  about:
+    "check CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN against Workers AI, listing a model, and stage them on monbro-api-dev (FQ59)",
+  async run(ctx) {
+    optionsOf(ctx.args, {}, "ai-keys");
+    const read = readVariables(ctx.env, ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN"]);
+    const keys = cloudflareKeys(read.CLOUDFLARE_ACCOUNT_ID, read.CLOUDFLARE_AI_TOKEN);
+    ctx.hold(keys.accountId);
+    ctx.hold(keys.token);
+    const fly = flyFor(ctx.spawn, ctx.env, "api");
+    await checkCloudflareKeys(ctx.fetch, keys);
+    await stageSecrets(fly, { CLOUDFLARE_ACCOUNT_ID: keys.accountId, CLOUDFLARE_AI_TOKEN: keys.token });
+    ctx.say(
+      `ai-keys: Workers AI takes them; staged CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on ${DEV_APPS.api.name}, for its next deploy`,
+    );
+  },
+};
+
 /**
  * The `position`-th number of DEV_TEST_CODES, from 1. The staff number comes from the secret, by its
  * position, never from an input: a workflow's inputs are public in a public repository (T13).
@@ -504,6 +523,7 @@ const deployScript: Script = {
 
 /** Every script, by the name it's run with. */
 export const SCRIPTS: Readonly<Record<string, Script>> = {
+  "ai-keys": aiKeysScript,
   bootstrap: bootstrapScript,
   deploy: deployScript,
   "dev-clock": devClockScript,

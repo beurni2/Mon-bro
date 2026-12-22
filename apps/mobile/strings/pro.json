@@ -252,9 +252,14 @@
     "stay": "Rester à {zone}",
     "drafts": {
       "answer": "réponse",
-      "proposal": "proposition de produit",
-      "count": "comptage de stock"
+      "proposal": "proposition de produit"
     },
+    "draftKinds": {
+      "answer": "Réponse à une demande",
+      "proposal": "Proposition de produit"
+    },
+    "draftCountOne": "{count} brouillon",
+    "draftCountMany": "{count} brouillons",
     "roleTitle": "Votre rôle dans cette boutique",
     "scope": "{business} · {zone}",
     "branchOnly": "Accès limité à cette boutique",
@@ -319,6 +324,8 @@
     "replace": "Remplacer",
     "remove": "Retirer",
     "actionOn": "{action}, {what}",
+    "documentTitle": "Document demandé",
+    "documentsTitle": "Documents demandés",
     "documentAdd": "Ajouter un document",
     "documentAsked": "Nécessaire à l’examen du dossier. PDF, JPEG ou PNG, 10 Mo au plus.",
     "documentChosen": "Document choisi, envoyé avec le dossier.",

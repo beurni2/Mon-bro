@@ -21,7 +21,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { lineQuery } from "../api/catalog.ts";
@@ -34,6 +33,7 @@ import { productsQuery } from "../api/products.ts";
 import type { Fetched } from "../api/query.ts";
 import { sendUpload, useProgress, type LocalFile } from "../api/uploads.ts";
 import { tp } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
 import {
   OfferCompose,
@@ -379,16 +379,7 @@ function ComposeForm({
   const proposals =
     guideView.kind === "form" && guide.guide.session ? proposalsOf(guide.guide.session.draft, lead, clock) : [];
   const proposed = (field: GuidedField) => proposals.find((one) => one.field === field)?.value ?? null;
-  useEffect(() => {
-    if (guideView.kind !== "explain") return undefined;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      guide.back();
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  });
+  useAndroidBack(guideView.kind === "explain" ? guide.back : null);
 
   const place = active ? placeOf(context, active) : "";
   const items = photos.map((photo, index) => photoItem(photo.key, index, photo.kept !== null));

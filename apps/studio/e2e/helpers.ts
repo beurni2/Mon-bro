@@ -124,6 +124,8 @@ export async function box(locator: Locator): Promise<{ x: number; y: number; wid
 }
 
 export async function shoot(page: Page, state: string, only?: readonly string[]): Promise<void> {
+  // The pointer off every control, so that no link is shot underlined by the hover of the last click.
+  await page.mouse.move((page.viewportSize()?.width ?? 1280) - 1, 0);
   for (const { suffix, width, height, text } of WIDTHS.filter((w) => only === undefined || only.includes(w.suffix))) {
     await page.setViewportSize({ width, height });
     await page.evaluate((scale) => {

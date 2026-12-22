@@ -120,9 +120,9 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/leads/{intent_id}/reports",
     summary: "Report a request",
     description:
-      "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it. A request Studio removed is no longer the branch's lead: NOT_FOUND, as for any lead it can't read. Counted: an account makes 20 reports of requests in ten minutes from the first, across its branches, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
+      "For the branch's staff holding `answer_requests`, through the predicate (T65): reports a request to Studio's moderation (S05; spec §19), with a reason. The buyer isn't told who reported it. `not_relevant` says the request isn't for this shop: it's counted in Studio's measures (cat §13.3) and never moderated (FQ102), so the shop isn't told Studio will look at it; a branch's second one on the same request counts once and answers the first's receipt. A request Studio removed is no longer the branch's lead: NOT_FOUND, as for any lead it can't read. Counted: an account makes 20 reports of requests in ten minutes from the first, across its branches, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
     idempotent: true,
-    body: i.ReportCreate,
+    body: i.IntentReportCreate,
     ok: { status: 201, json: i.ReportReceipt },
     errors: ["FORBIDDEN"],
   },

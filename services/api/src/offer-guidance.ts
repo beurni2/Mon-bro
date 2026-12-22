@@ -554,7 +554,6 @@ async function contextFor(
  */
 async function mergeWords(
   tx: postgres.TransactionSql,
-  _deps: Deps,
   row: OfferRow,
   said: OfferInterpretation,
   _heard: null,

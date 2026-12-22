@@ -599,9 +599,10 @@ export function askingWhy(
 
 /**
  * The step after the buyer's words, the first that applies: a chosen value the words contradict
- * (`conflicting_values`); the model's question, if the terms still have what it names; the manual form
- * when the model asked for it, or when nothing usable was understood and no category is known; otherwise
- * `nextStep`, as after a tap.
+ * (`conflicting_values`); Studio's clarify term the words hold, between its categories (`ambiguous_term`,
+ * ai §5.2), when nothing settled it and the buyer chose no category; the model's question, if the terms
+ * still have what it names; the manual form when the model asked for it, or when nothing usable was
+ * understood and no category is known; otherwise `nextStep`, as after a tap.
  */
 export function stepAfterWords(
   merged: Merged,
@@ -609,6 +610,7 @@ export function stepAfterWords(
   understood: boolean,
   schema: readonly Attribute[] | null,
   found: Found,
+  clarify?: readonly string[],
 ): Step {
   const { terms, product, conflict } = merged;
   const required = (key: string) => product?.kind === "family" && product.requiredKeys.includes(key);
@@ -633,6 +635,7 @@ export function stepAfterWords(
       return conflict.field === "condition" ? conditionStep("conflicting_values") : quantityStep("conflicting_values");
     }
   }
+  if (clarify !== undefined && !chosen(terms.category)) return clarifyStep(clarify);
   const asked = askedBy(said.clarification, onKey);
   if (asked !== null) return asked;
   if (said.next === "manual_input_required" || (!understood && terms.category === undefined)) {
@@ -640,6 +643,15 @@ export function stepAfterWords(
   }
   return nextStep(terms, product, found);
 }
+
+/** Studio's clarify term as a step: which of its categories the words mean (ai §5.2; T67). */
+export const clarifyStep = (categoryIds: readonly string[]): Step => ({
+  component: "choose_category",
+  question: "choose_category",
+  reason: "ambiguous_term",
+  category_ids: [...categoryIds],
+  skippable: false,
+});
 
 /** The model's question as a step, or null when it names nothing the terms still have. */
 function askedBy(

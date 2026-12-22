@@ -10,19 +10,23 @@
 // For a shop's proposal (slice 4c), the page gives the form's start (src/entry-form.ts
 // proposalValues), a notice that it's prefilled, the proposal's description beside it, and the
 // proposal's id, sent with the form so the draft opens with the way back to the proposal.
+// Rebuilt from handoff 4's part 7 in slice 6.3c (F13, F23, F24): the notice over the form and its
+// description, a variant's kind in its own card ("Type de variante") over the fields' card, and each
+// panel with its pictogram.
 import Link from "next/link";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 
 import type { Attribute, EntryKind } from "../../../../src/entries.ts";
 import { EMPTY, stillInvalid, type FormValues, type SchemaAttribute } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
+import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { sendWith } from "./[id]/flow.tsx";
 import { createStep } from "./creation-actions.ts";
 import type { CreateProblem, CreateState } from "./creation.ts";
-import { EntryFields, invalidText, placed, UNLOCKED } from "./entry-fields.tsx";
+import { EntryFields, invalidText, KindCard, placed, UNLOCKED } from "./entry-fields.tsx";
 
 const BACK = "/catalogue/produits";
 
@@ -42,6 +46,7 @@ function ProblemPanel({
       tone="critical"
       role="alert"
       titleId="problem-title"
+      icon={problem.kind === "unreachable" && unanswered ? "clock" : "warning"}
       title={t(
         problem.kind === "unreachable" && unanswered
           ? "catalog.entries.problem.unknownTitle"
@@ -158,6 +163,7 @@ export function CreationFlow({
     );
   }
   const unanswered = state.unanswered !== undefined;
+  const notices = notice === undefined ? [] : typeof notice === "string" ? [notice] : notice;
   const elsewhere = Object.entries(state.invalid ?? {}).filter(([name]) => !placed(name));
   return (
     <>
@@ -168,7 +174,7 @@ export function CreationFlow({
         <ProblemPanel kind={kind} problem={state.problem} unanswered={unanswered} here={here} />
       )}
       {state.problem === undefined && unanswered ? (
-        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.problem.unknownTitle")}>
+        <StatusPanel tone="neutral" role="status" icon="clock" title={t("catalog.entries.problem.unknownTitle")}>
           <p>{t("catalog.entries.create.unknown")}</p>
         </StatusPanel>
       ) : null}
@@ -177,6 +183,7 @@ export function CreationFlow({
           tone="critical"
           role="alert"
           titleId="problem-title"
+          icon="warning"
           title={t("catalog.entries.create.problemTitle")}
         >
           <p>{t("catalog.entries.create.invalid")}</p>
@@ -185,23 +192,34 @@ export function CreationFlow({
           ))}
         </StatusPanel>
       )}
+      {notices.length === 0 ? null : (
+        <div className="panel status neutral with-icon">
+          <Icon name="info" />
+          <div>
+            {notices.map((words) => (
+              <p key={words}>{words}</p>
+            ))}
+          </div>
+        </div>
+      )}
       <form action={act} onSubmit={sendWith(act)} className="recordgrid" noValidate>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="parent" value={parent} />
         {proposal === undefined ? null : <input type="hidden" name="proposal" value={proposal} />}
         <div className="stack">
+          {kind === "variant" ? (
+            <KindCard
+              generic={values.generic}
+              onChange={(generic) => {
+                setValues({ ...values, generic });
+              }}
+              familyNote={locked.length > 0}
+            />
+          ) : null}
           <section className="card" aria-labelledby="fields">
             <h2 id="fields" className="visually-hidden">
               {t("catalog.entries.create.fields")}
             </h2>
-            {(notice === undefined ? [] : typeof notice === "string" ? [notice] : notice).map((words) => (
-              <p key={words} className="notice">
-                {words}
-              </p>
-            ))}
-            {kind === "variant" && locked.length > 0 ? (
-              <p className="secondary">{t("catalog.entries.create.familyValues")}</p>
-            ) : null}
             <EntryFields
               kind={kind}
               generic={values.generic}
@@ -213,7 +231,6 @@ export function CreationFlow({
               locked={locked}
               category={category}
               another={null}
-              chooseGeneric={kind === "variant"}
               ready={false}
             />
           </section>

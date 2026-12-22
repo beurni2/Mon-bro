@@ -42,6 +42,9 @@ describe("the redactor", () => {
   it.each([
     ["a Supabase access token", `sbp_${"0a".repeat(20)}`],
     ["a Supabase secret key", "sb_secret_abcDEF123_xyz"],
+    ["a Cloudflare user token", `cfut_${"aB3-".repeat(11)}`],
+    ["a Cloudflare account token", `cfat_${"aB3-".repeat(11)}`],
+    ["a Cloudflare global key", `cfk_${"aB3-".repeat(11)}`],
     ["a Supabase publishable key", "sb_publishable_abcDEF123_xyz"],
     ["a JWT", "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.c2lnbmF0dXJlLXZhbHVl"],
     ["a Fly token", "FlyV1 fm2_lJPECAAAAAAAAMw0xBA=,fm2_lJPETQ=="],

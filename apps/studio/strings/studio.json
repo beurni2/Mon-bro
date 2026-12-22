@@ -1076,9 +1076,9 @@
         "categoryUnknown": "Catégorie inconnue",
         "photoFamily": "Image de la famille",
         "versionsTitle": "Versions conservées",
-        "versionPublished": "v{number} · publiée · {when}",
-        "versionDraft": "v{number} · brouillon · {when}",
-        "versionReview": "v{number} · brouillon prêt pour la revue · {when}",
+        "versionPublished": "v{number} · publiée",
+        "versionDraft": "v{number} · brouillon",
+        "versionReview": "v{number} · brouillon prêt pour la revue",
         "familyRow": "Famille",
         "variantsTitle": "Variantes de cette famille",
         "variantsNone": "Aucune variante dans cette famille pour l’instant.",
@@ -1333,7 +1333,6 @@
         "forProposalTitle": "Choisir la famille de la variante",
         "forProposal": "Pour la proposition {id} · {shop}",
         "familiesTitle": "Familles de la catégorie {category}",
-        "familiesHelp": "La variante indique les valeurs de sa famille : choisissez celle qui correspond à la proposition.",
         "familyPublished": "publiée",
         "familyDraft": "brouillon",
         "chooseFamily": "Ajouter la variante à cette famille",
@@ -1491,6 +1490,14 @@
         "changed": "Modifié : {label} ({what})",
         "order": "Ordre des attributs modifié",
         "none": "Aucun changement depuis la version {number}."
+      },
+      "pair": {
+        "term": "{what} · {label}",
+        "fromTo": "{before} → {after}",
+        "added": "Ajouté",
+        "removed": "Retiré",
+        "changed": "Modifié",
+        "order": "Ordre des attributs"
       },
       "what": {
         "label": "libellé",
@@ -3552,6 +3559,7 @@
       "duplicatesLine": "Variantes fusionnées dans une autre.",
       "irrelevant": "Demandes signalées hors sujet",
       "irrelevantLine": "Demandes qu’une boutique a signalées comme ne la concernant pas.",
+      "irrelevantNotYet": "Les boutiques ne peuvent pas encore envoyer ce signalement depuis l’application.",
       "denials": "Tentatives d’éligibilité refusées",
       "denialsLine": "Tentatives de voir ou de répondre à une demande que la règle d’éligibilité a refusées."
     }

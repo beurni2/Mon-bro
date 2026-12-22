@@ -1221,6 +1221,7 @@ const benPurchase = {
   review: null as {
     ratings: { priceCompliance: number; accuracy: number; availability: number; service: number; collection: number };
     text: string | null;
+    month: string;
     createdAt: string;
     hidden: boolean;
     response: { text: string; respondedAt: string } | null;
@@ -1231,6 +1232,7 @@ const benPurchase = {
 const benReview = {
   ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
   text: "Produit conforme, retrait bien organisé." as string | null,
+  month: "2026-12",
   createdAt: "2026-12-03T12:10:00.000Z",
   hidden: false,
   response: null as { text: string; respondedAt: string } | null,
@@ -1266,20 +1268,28 @@ export const labReceipt = {
   },
   answeredAt: "2026-12-03T18:00:00.000Z",
   notReviewable: { ...benPurchase, reviewable: false },
-  /** Built from components: the same Hisense with the offer's two fees, « Installation » and a long
-   * label as a shop may write one (ux §27's realistic lengths), in the 132 000 F CFA paid at the
-   * counter, and a year's warranty. */
+  /** Handoff 4's part 5 F11: the same Hisense with the offer's one fee, « Installation » at
+   * 5 000 F CFA, in the 130 000 F CFA paid at the counter, and a year's warranty (its notes: the
+   * brief's one fee prevails over the two the build's shot had). */
   withFees: {
     ...benPurchase,
     receipt: {
       ...benPurchase.receipt,
       warrantyMonths: 12,
-      fees: [
-        { label: "Installation", amount: 5_000 },
-        { label: "Livraison et mise en service à domicile dans Ouagadougou", amount: 2_000 },
-      ],
-      total: 132_000,
-      paidAtCounter: 132_000,
+      fees: [{ label: "Installation", amount: 5_000 }],
+      total: 130_000,
+      paidAtCounter: 130_000,
+    },
+  },
+  /** The same purchase, its fee under a long label a shop may write (part 5's V02). */
+  withLongFee: {
+    ...benPurchase,
+    receipt: {
+      ...benPurchase.receipt,
+      warrantyMonths: 12,
+      fees: [{ label: "Installation et réglage du téléviseur", amount: 5_000 }],
+      total: 130_000,
+      paidAtCounter: 130_000,
     },
   },
 };

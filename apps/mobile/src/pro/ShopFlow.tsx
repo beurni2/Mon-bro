@@ -31,13 +31,14 @@ import {
 import { FailureError } from "../api/query.ts";
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { ActiveRole, SwitchBranch, type BusinessBranches } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
 import { Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
-import { discardDraft, draftFor, draftsFor } from "./drafts.ts";
+import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
@@ -231,6 +232,7 @@ export function ShopHome() {
     return (
       <File
         header={header}
+        place={tp("scope", { business: read.data.business_name, branch: active.branch.zone.name })}
         tabbed
         savedAt={read.data.created_at}
         now={nowOf(read.at, shown.at)}
@@ -409,15 +411,23 @@ export function SwitchFlow() {
   const router = useRouter();
   const [picked, setPicked] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const stay = () => {
+    setAsking(false);
+  };
   const pro = context.pro;
   const active = context.active;
+  const drafts = active ? draftKindsFor(active.branch.id) : null;
+  // Asked about drafts that went meanwhile (sent or emptied in another tab): nothing left to ask, now
+  // or for a later draft.
+  if (asking && !drafts) setAsking(false);
+  // Android's Back closes the question and stays at the branch (F31's and F05's annotation).
+  useAndroidBack(asking && drafts ? stay : null);
   if (pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!pro || !active) return <ProWaiting header={header} testID="pro-switch-waiting" />;
   const target = pro.branches.find((one) => one.branch.id === picked) ?? active;
   const targetBusiness =
     pro.merchants.find((one) => one.id === target.branch.merchant_id)?.business_name ?? target.branch.name;
   const activeBusiness = context.merchant?.business_name ?? active.branch.name;
-  const draft = draftFor(active.branch.id);
 
   const open = () => {
     context.choose(target.branch.id);
@@ -433,14 +443,14 @@ export function SwitchFlow() {
       onPick={setPicked}
       target={{ business: targetBusiness, zone: target.branch.zone.name }}
       onOpen={() => {
-        if (target.branch.id !== active.branch.id && draft) setAsking(true);
+        if (target.branch.id !== active.branch.id && drafts) setAsking(true);
         else open();
       }}
       question={
-        asking && draft
+        asking && drafts
           ? {
-              draft: draft.kind,
-              count: draftsFor(active.branch.id),
+              drafts,
+              role: rolesLine(active.roles),
               business: activeBusiness,
               zone: active.branch.zone.name,
               onKeep: open,
@@ -448,9 +458,7 @@ export function SwitchFlow() {
                 discardDraft(active.branch.id);
                 open();
               },
-              onStay: () => {
-                setAsking(false);
-              },
+              onStay: stay,
             }
           : null
       }

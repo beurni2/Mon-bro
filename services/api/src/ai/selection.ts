@@ -16,6 +16,7 @@ import {
   asking,
   askingWhy,
   chosen,
+  clarifyStep,
   differing,
   heard,
   invalid,
@@ -306,9 +307,10 @@ export function interpretedSelection(
 
 /**
  * The step after the shop's words, the first that applies: a chosen value the words contradict
- * (`conflicting_values`); the model's question, if the filters still have what it names; the manual form
- * when the model asked for it, or when nothing usable was understood and neither a category nor a brand is
- * known; otherwise `nextSelectionStep`, as after a tap.
+ * (`conflicting_values`); Studio's clarify term the words hold, between its categories (`ambiguous_term`,
+ * ai §5.2), when nothing settled it and the shop chose no category; the model's question, if the filters
+ * still have what it names; the manual form when the model asked for it, or when nothing usable was
+ * understood and neither a category nor a brand is known; otherwise `nextSelectionStep`, as after a tap.
  */
 export function stepAfterSelectionWords(
   merged: MergedSelection,
@@ -316,6 +318,7 @@ export function stepAfterSelectionWords(
   understood: boolean,
   schema: readonly Attribute[] | null,
   found: Found,
+  clarify?: readonly string[],
 ): Step {
   const { filters, conflict } = merged;
   const onKey = (key: string, reason: string): Step | null => {
@@ -337,6 +340,7 @@ export function stepAfterSelectionWords(
     const step = onKey(conflict.key, "conflicting_values");
     if (step !== null) return step;
   }
+  if (clarify !== undefined && !chosen(filters.category)) return clarifyStep(clarify);
   const clarification = said.clarification;
   if (clarification !== undefined) {
     const { reason } = clarification;

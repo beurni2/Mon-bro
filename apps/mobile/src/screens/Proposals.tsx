@@ -33,8 +33,8 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { AttachAction, PhotoProblem, type PhotoCardProps } from "./Attachments.tsx";
-import { CardHead, Dock, EvidencePhoto, RoleLine, type CardView, type PhotoView } from "./Products.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { CardHead, EvidencePhoto, type CardView, type PhotoView } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The units a pack's amount can be in (the contract's). */

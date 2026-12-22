@@ -33,8 +33,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
-import { Dock, RoleLine } from "./Products.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
 /** One card of M16's board (F30, F31), or Contestés' two (F32). */

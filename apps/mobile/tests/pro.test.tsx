@@ -10,7 +10,8 @@
 //   longer listed is never active; sign-out deletes Espace Pro's notes.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -589,6 +590,36 @@ test("a role without the right to answer sees Demandes refused, with its role, a
   expect(router.getPathname()).toBe("/pro/boutique");
 });
 
+test("Android's Back on a refusal leads to Boutique, as its button does (handoff 4's part 6, F06)", async () => {
+  world.pro = {
+    merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
+    branches: [
+      {
+        branch: { id: "brn_awa", merchant_id: "mer_awa", name: "Maison Awa", zone: gounghin },
+        roles: ["finance"],
+        capabilities: ["view_settlements"],
+      },
+    ],
+    invitations: [],
+  };
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/demandes" });
+  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  // Another tab in view: the refusal kept behind it leaves Android's Back alone.
+  await act(() => {
+    navigation.navigate("/pro/accueil");
+  });
+  expect(router.getPathname()).toBe("/pro/accueil");
+  await pressBack();
+  expect(router.getPathname()).not.toBe("/pro/boutique");
+  await act(() => {
+    navigation.navigate("/pro/demandes");
+  });
+  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(router.getPathname()).toBe("/pro/boutique");
+});
+
 function twoBusinesses() {
   addMerchant("Maison Awa", [gounghin], "submitted");
   world.pro.merchants.push({ id: "mer_wend", business_name: "Wend Électronique" });
@@ -641,6 +672,8 @@ test("switching asks first when the active branch holds a draft: Rester keeps ev
       tp("branches.keepBody", { draft: tp("branches.drafts.answer"), business: "Wend Électronique", zone: "Pissy" }),
     ),
   ).toBeTruthy();
+  // Named, not counted, when there's one (F31); counted by kind when there are more (F05, below).
+  expect(screen.queryByTestId("switch-drafts")).toBeNull();
   await fireEvent.press(screen.getByTestId("switch-stay"));
   expect(await screen.findByTestId("switch")).toBeTruthy();
   expect(discard).not.toHaveBeenCalled();
@@ -651,6 +684,72 @@ test("switching asks first when the active branch holds a draft: Rester keeps ev
   expect(await screen.findByTestId("role")).toBeTruthy();
   expect(discard).toHaveBeenCalledTimes(1);
   expect(writesSent()).toEqual([]);
+});
+
+test("switching with several drafts counts them by kind (F05); Android's Back closes the question and keeps them, at the same branch; keeping them switches and deletes none", async () => {
+  twoBusinesses();
+  signIn();
+  const discards = [jest.fn(), jest.fn(), jest.fn()] as const;
+  registerDraft("brn_wend", { kind: "proposal", discard: discards[0] });
+  registerDraft("brn_wend", { kind: "answer", discard: discards[1] });
+  registerDraft("brn_wend", { kind: "answer", discard: discards[2] });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/changer" });
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_1"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("switch-keep")).toBeTruthy();
+  expect(screen.getByText(tp("branches.keepTitleMany", { zone: "Pissy" }))).toBeTruthy();
+  expect(screen.getByTestId("switch-drafts-answer").props.accessibilityLabel).toBe(
+    "Réponse à une demande, 2 brouillons",
+  );
+  expect(screen.getByTestId("switch-drafts-proposal").props.accessibilityLabel).toBe(
+    "Proposition de produit, 1 brouillon",
+  );
+
+  expect(await pressBack()).toBe(true);
+  expect(screen.queryByTestId("switch-keep")).toBeNull();
+  expect(screen.getByTestId("switch")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/changer");
+  expect(note("mb.pro.branch.v1")).toBeNull();
+
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  await fireEvent.press(await screen.findByTestId("switch-keep-draft"));
+  expect(await screen.findByTestId("role")).toBeTruthy();
+  for (const discard of discards) expect(discard).not.toHaveBeenCalled();
+  expect(writesSent()).toEqual([]);
+});
+
+test("a question whose draft went meanwhile is closed: the first Android Back leaves the page, and a later draft doesn't reopen it", async () => {
+  twoBusinesses();
+  signIn();
+  const sentMeanwhile = registerDraft("brn_wend", { kind: "answer", discard: jest.fn() });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_1"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("switch-keep")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("tab-accueil"));
+  expect(router.getPathname()).toBe("/pro/accueil");
+  sentMeanwhile();
+  await fireEvent.press(screen.getByTestId("tab-boutique"));
+  expect(router.getPathname()).toBe("/pro/boutique/changer");
+  expect(await screen.findByTestId("switch")).toBeTruthy();
+  registerDraft("brn_wend", { kind: "answer", discard: jest.fn() });
+  await fireEvent.press(screen.getByTestId("switch-branch-brn_wend"));
+  await fireEvent.press(screen.getByTestId("switch-branch-brn_mer_1_1"));
+  expect(screen.queryByTestId("switch-keep")).toBeNull();
+  await pressBack();
+  expect(router.getPathname()).toBe("/pro/boutique");
+});
+
+test("with no question asked, Android's Back leaves Changer de boutique, as any page of Boutique", async () => {
+  twoBusinesses();
+  signIn();
+  registerDraft("brn_wend", { kind: "answer", discard: jest.fn() });
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  expect(await screen.findByTestId("switch")).toBeTruthy();
+  await pressBack();
+  expect(router.getPathname()).toBe("/pro/boutique");
 });
 
 test("a branch the context no longer lists is never active: the first listed is", async () => {
@@ -791,10 +890,23 @@ test("a photo the check refuses: said on its card, step 2 stays with the place k
   expect(world.merchants.size).toBe(1);
   expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(0);
   expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
+  // The branch exists: the dock names it (handoff 4's part 6, F01).
+  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
   // The refused copy is deleted at once: another must be picked.
   expect(filesLeft()).not.toContain(first);
   await addPhoto("nette.jpg");
+  // While the next try goes, the place stays kept and the dock keeps naming the branch.
+  const gate = held();
+  reply("PATCH /v1/branches/brn_mer_1_1", gate.reply);
   await fireEvent.press(screen.getByTestId("register-submit"));
+  await waitFor(() => {
+    expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(1);
+  });
+  expect(screen.getByTestId("register-submit").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("register-place-kept")).toBeTruthy();
+  expect(screen.queryByTestId("register-zone")).toBeNull();
+  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  await gate.release();
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   expect(sent("POST", "/v1/merchants")).toHaveLength(1);
   expect(sent("POST", "/v1/uploads")).toHaveLength(2);
@@ -839,8 +951,12 @@ test("documents asked: F23 lists them, step 2 asks for each before sending, and 
   await fireEvent.press(screen.getByTestId("register-submit"));
   expect(await screen.findByTestId("file")).toBeTruthy();
   expect(screen.getByLabelText(`${tp("attach.kind.branch_document")}, ${tp("file.toAdd")}`)).toBeTruthy();
+  // The dock names the branch above « Compléter mon dossier » (F03), then above « Soumettre » (F02).
+  expect(within(screen.getByTestId("file")).getByText("Maison Awa · Gounghin")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("file-complete"));
   expect(await screen.findByTestId("register-document-identity_document")).toBeTruthy();
+  expect(screen.getByText(tp("attach.documentsTitle"))).toBeTruthy();
+  expect(within(screen.getByTestId("register-branch")).getByText("Maison Awa · Gounghin")).toBeTruthy();
   expect(screen.getByText(tp("attach.photoSaved"))).toBeTruthy();
 
   // Nothing goes until each document asked is chosen.
@@ -886,6 +1002,9 @@ test("a submission refused for its document (NOT_FOUND naming documents): its ca
   await fireEvent.press(screen.getByTestId("file-complete"));
   nextDocument({ name: "cnib.pdf", size: 180_000 });
   await fireEvent.press(await screen.findByTestId("register-document-identity_document-add"));
+  // One document asked for: its heading in the singular, as M02's « Pièce demandée ».
+  expect(screen.getByText(tp("attach.documentTitle"))).toBeTruthy();
+  expect(screen.queryByText(tp("attach.documentsTitle"))).toBeNull();
   reply("POST /v1/merchants/mer_1/verification-submissions", refusal(404, "NOT_FOUND", { param: "documents" }));
   await fireEvent.press(screen.getByTestId("register-submit"));
   expect(await screen.findByTestId("register-document-identity_document-error")).toBeTruthy();
@@ -1025,6 +1144,14 @@ test("F25 with documents asked: each sent for the merchant, then the submission 
   expect(screen.getByText(tp("verification.item.business_name"))).toBeTruthy();
   expect(screen.getByText(tp("resend.later"))).toBeTruthy();
   expect(screen.queryByTestId("verification-address")).toBeNull();
+  // Asked for by its kind until one is chosen, and again once it's taken back (F04).
+  const asked = tp("resend.documentAdd", { kind: tp("attach.kind.identity_document") });
+  expect(within(screen.getByTestId("verification-pieces")).getByText(asked)).toBeTruthy();
+  nextDocument();
+  await fireEvent.press(screen.getByTestId("verification-document-identity_document-add"));
+  expect(screen.queryByText(asked)).toBeNull();
+  await fireEvent.press(screen.getByTestId("verification-document-identity_document-remove"));
+  expect(screen.getByText(asked)).toBeTruthy();
   nextDocument();
   await fireEvent.press(screen.getByTestId("verification-document-identity_document-add"));
   await fireEvent.press(screen.getByTestId("verification-resend"));

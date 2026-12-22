@@ -61,6 +61,8 @@ export async function removeMerchants(
              WHERE b.merchant_id = ANY(${merchants})
        UNION SELECT r.intent_id FROM app.intent_report r JOIN app.branch b ON b.id = r.branch_id
              WHERE b.merchant_id = ANY(${merchants}) OR r.user_id = ANY(${users})
+       UNION SELECT x.intent_id FROM app.irrelevant_report x JOIN app.branch b ON b.id = x.branch_id
+             WHERE b.merchant_id = ANY(${merchants})
        UNION SELECT p.intent_id FROM app.intent_photo p JOIN app.upload u ON u.id = p.upload_id
              WHERE u.merchant_id = ANY(${merchants}) OR u.uploader_id = ANY(${users})
        UNION SELECT o.intent_id FROM app.offer o JOIN app.branch b ON b.id = o.branch_id
@@ -371,6 +373,7 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
                app.pickup_credential, app.purchase, app.reservation,
                app.thread_message_report,
                app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
+               app.irrelevant_report,
                app.intent_decision, app.intent_removal_preview,
                app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
     IN ACCESS EXCLUSIVE MODE`;
@@ -455,6 +458,9 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.intent_report DISABLE TRIGGER intent_report_kept`;
   await tx`DELETE FROM app.intent_report WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.intent_report ENABLE TRIGGER intent_report_kept`;
+  await tx`ALTER TABLE app.irrelevant_report DISABLE TRIGGER irrelevant_report_kept`;
+  await tx`DELETE FROM app.irrelevant_report WHERE intent_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.irrelevant_report ENABLE TRIGGER irrelevant_report_kept`;
   // Studio's decisions on them and the removals' previews (0035), kept as made.
   await tx`ALTER TABLE app.intent_decision DISABLE TRIGGER intent_decision_kept`;
   await tx`DELETE FROM app.intent_decision WHERE intent_id = ANY(${ids})`;
@@ -540,6 +546,16 @@ export async function removeCategories(tx: TransactionSql, roots: readonly strin
   await removeCatalog(tx, ids);
   await tx`DELETE FROM app.buyer_interest WHERE category_id = ANY(${ids})`;
   await tx`DELETE FROM app.shop_type_category WHERE category_id = ANY(${ids})`;
+  // What 0043 keeps: the vocabulary's terms naming these categories, with their history.
+  const terms = tx`SELECT id FROM app.ai_vocabulary_term
+                   WHERE category_id = ANY(${ids}) OR category_ids OPERATOR(pg_catalog.&&) ${ids}::text[]`;
+  await tx`ALTER TABLE app.ai_vocabulary_change DISABLE TRIGGER ai_vocabulary_change_kept`;
+  await tx`DELETE FROM app.ai_vocabulary_change WHERE term_id IN (${terms})`;
+  await tx`ALTER TABLE app.ai_vocabulary_change ENABLE TRIGGER ai_vocabulary_change_kept`;
+  await tx`ALTER TABLE app.ai_vocabulary_term DISABLE TRIGGER ai_vocabulary_term_not_deleted`;
+  await tx`DELETE FROM app.ai_vocabulary_term WHERE id IN (${terms})`;
+  await tx`ALTER TABLE app.ai_vocabulary_term ENABLE TRIGGER ai_vocabulary_term_not_deleted`;
+  await tx`DELETE FROM app.unmet_term WHERE category_id = ANY(${ids})`;
   await tx`LOCK TABLE app.category_schema IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.category_schema DISABLE TRIGGER category_schema_not_deleted`;
   await tx`DELETE FROM app.category_schema WHERE category_id = ANY(${ids})`;

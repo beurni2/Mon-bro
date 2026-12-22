@@ -55,6 +55,7 @@ import {
   meantProducts,
   MESSAGES,
   namedProducts,
+  nothingFound,
   offeredCategories,
   publishedCards,
   schemasOf,
@@ -66,6 +67,7 @@ import {
   toJson,
   turnAt,
   understandingNow,
+  vocabularyIn,
   written,
   type Change,
   type MessageMode,
@@ -528,8 +530,10 @@ export async function discardProductSelectionGuidance(
 
 /** What the context found the words name, for `asHeard`. */
 interface Heard {
-  /** The offered categories the words name by their name. */
+  /** The offered categories the words name by their name, or by Studio's category terms. */
   readonly categories: readonly string[];
+  /** A clarify term's categories, when nothing in the words settles which one they mean (`vocabularyIn`). */
+  readonly clarify?: readonly string[];
   /** The categories of the published variants the words name, by their words (not by meaning alone). */
   readonly named: readonly string[];
   /** The brands the words name, as the catalog spells them. */
@@ -540,9 +544,10 @@ interface Heard {
  * Mes produits' context (./ai/prompts.ts `selectionContextOf`, T68): the offered categories; the brands the
  * words name, then those of the filters' category, each as most of its variants spell it, at most BRANDS;
  * the published variants the words name, then those nearest the query's vector by meaning in the places left
- * of NAMED; the schemas of the filters' category, of the categories the words name and of those variants'
- * (at most five); the filters; and the words, cleaned there. Never the branch, the account, a registration,
- * a price or stock.
+ * of NAMED; the schemas of the filters' category, of the categories the words name (by their names or
+ * Studio's terms) and of those variants' (at most five); the filters; Studio's terms the words hold
+ * (`vocabularyIn`); and the words, cleaned there. Never the branch, the account, a registration, a price or
+ * stock.
  */
 async function contextFor(
   tx: postgres.TransactionSql,
@@ -551,8 +556,8 @@ async function contextFor(
   query: { readonly vector: readonly number[]; readonly model: string } | null,
 ): Promise<{ readonly context: string; readonly heard: Heard }> {
   const categories = await offeredCategories(tx);
-  const looked = await lookedFor(tx, words);
-  const named = await namedProducts(tx, looked, [], NAMED, "variants");
+  const said = await lookedFor(tx, words);
+  const named = await namedProducts(tx, said, [], NAMED, "variants");
   const meant =
     query === null
       ? []
@@ -565,7 +570,8 @@ async function contextFor(
           "variants",
         );
   const products = [...named, ...meant];
-  const byName = await categoriesNamed(tx, looked);
+  const vocabulary = await vocabularyIn(tx, words, said, row.terms.category, "variants");
+  const byName = [...new Set([...(await categoriesNamed(tx, said)), ...vocabulary.categories])];
   const category = row.terms.category?.id ?? null;
   // The published variants' brands, each by its folded key: named by the words, or the filters' category's.
   const brands = await tx<{ brand: string; named: boolean }[]>`
@@ -575,8 +581,9 @@ async function contextFor(
     ),
     keys AS (
       SELECT f.brand_key,
-             bool_or(EXISTS (SELECT 1 FROM pg_catalog.unnest(${looked}::text[]) AS w (word)
-                             WHERE app.starts_a_word(f.brand_key, w.word))) AS named,
+             f.brand_key = ANY (${[...said.short]}::text[])
+               OR bool_or(EXISTS (SELECT 1 FROM pg_catalog.unnest(${[...said.looked]}::text[]) AS w (word)
+                                  WHERE app.starts_a_word(f.brand_key, w.word))) AS named,
              bool_or(f.category_id IN (
                SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
                WHERE ${category} IN (c.id, c.parent_id, up.parent_id))) AS held
@@ -595,6 +602,7 @@ async function contextFor(
     ...new Set([
       ...(category === null ? [] : [category]),
       ...byName,
+      ...vocabulary.valueCategories,
       ...products.map((product) => product.category_id),
     ]),
   ].slice(0, CONTEXT_SCHEMAS);
@@ -606,12 +614,14 @@ async function contextFor(
       products,
       schemas,
       filters: row.terms,
+      vocabulary: vocabulary.terms,
       words,
     }),
     heard: {
       categories: byName,
       named: [...new Set(named.map((product) => product.category_id))],
       brands: brands.filter((each) => each.named).map((each) => each.brand),
+      ...(vocabulary.clarify === undefined ? {} : { clarify: vocabulary.clarify }),
     },
   };
 }
@@ -620,12 +630,20 @@ async function contextFor(
  * `said` as the server hears it (T67; ai §5.2, §15.1): a category the words don't name, that no variant the
  * words name is in, and that the filters don't already hold, is `inferred` whatever the model said, so it
  * waits for the shop's tap; so is a brand the words don't name and the filters don't hold. A category
- * guessed from a match by meaning, or a brand from the category's, is never taken as what the shop said.
+ * guessed from a match by meaning, or a brand from the category's, is never taken as what the shop said. While
+ * a clarify term asks (`clarify`), the category the model gave is `inferred` whatever the words name (ai §5.2).
  */
-function asHeard(said: SelectionInterpretation, filters: Filters, heard: Heard): SelectionInterpretation {
+function asHeard(
+  said: SelectionInterpretation,
+  filters: Filters,
+  heard: Heard,
+  clarify: readonly string[] | undefined,
+): SelectionInterpretation {
   let out = said;
   const category = said.category;
-  if (category?.source === "explicit") {
+  if (category?.source === "explicit" && clarify !== undefined) {
+    out = { ...out, category: { ...category, source: "inferred" } };
+  } else if (category?.source === "explicit") {
     const named = heard.categories.includes(category.id) || heard.named.includes(category.id);
     if (!named && filters.category?.id !== category.id) out = { ...out, category: { ...category, source: "inferred" } };
   }
@@ -651,13 +669,13 @@ const saysSomething = (said: SelectionInterpretation) =>
  */
 async function mergeWords(
   tx: postgres.TransactionSql,
-  _deps: Deps,
   row: ShopRow,
   answered: SelectionInterpretation,
   heard: Heard,
   spoken: boolean,
 ): Promise<Change<Filters, Kept>> {
-  const said = asHeard(answered, row.terms, heard);
+  const { clarify } = heard;
+  const said = asHeard(answered, row.terms, heard, clarify);
   const ids = [...new Set([row.terms.category?.id, said.category?.id].filter((id): id is string => id !== undefined))];
   const schemas = new Map<string, Attribute[]>();
   for (const { categoryId, attributes } of await schemasOf(tx, ids)) schemas.set(categoryId, attributes);
@@ -665,12 +683,13 @@ async function mergeWords(
   const held = merged.filters.category;
   const schema = held === undefined ? null : (schemas.get(held.id) ?? (await categorySchema(tx, held.id)));
   const found = await retrieve(tx, merged.filters, schema);
-  const step = stepAfterSelectionWords(merged, said, saysSomething(said), schema, found.found);
-  return { status: selectionStatusOf(step, false), terms: merged.filters, step, candidates: found.kept };
+  const step = stepAfterSelectionWords(merged, said, saysSomething(said), schema, found.found, clarify);
+  const after = { terms: merged.filters, step, candidates: found.kept };
+  return { status: selectionStatusOf(step, false), ...after, ...nothingFound(row.terms, said, after) };
 }
 
-/** Mes produits' mode, as the pipeline reads it: no turn at the counted reads, since nothing is counted (T73). */
-const WORDS: MessageMode<Filters, Kept, SelectionInterpretation, Heard> = {
+/** Mes produits' mode, as the pipeline and the evaluation (./ai/eval/run.ts) read it: no turn at the counted reads, since nothing is counted (T73). */
+export const SELECTION_WORDS: MessageMode<Filters, Kept, SelectionInterpretation, Heard> = {
   mode: MODE,
   operationId: "sendProductSelectionGuidanceMessage",
   switchKey: SWITCH,
@@ -694,7 +713,7 @@ export async function sendProductSelectionGuidanceMessage(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { sessionId, policy } = placeOf(deps, request);
-  return sendGuidanceMessage(deps, request, reply, sessionId, WORDS, policy);
+  return sendGuidanceMessage(deps, request, reply, sessionId, SELECTION_WORDS, policy);
 }
 
 // ---- The shop's recordings (./voice.ts, with this mode's policy).

@@ -14,6 +14,7 @@ import {
   contextOf,
   INDIVIDUAL_SEARCH_INSTRUCTIONS,
   PRIVATE_OFFER_INSTRUCTIONS,
+  PRODUCT_SELECTION_INSTRUCTIONS,
   type ContextInput,
 } from "./prompts.ts";
 import { firstTerms, type Terms } from "./sessions.ts";
@@ -50,6 +51,7 @@ const input = (overrides: Partial<ContextInput> = {}): ContextInput => ({
   schemas: [{ categoryId: "cat_tv", attributes: [wifi] }],
   terms,
   words: "une télé wifi, appelle-moi au 70 12 34 56 ou awa@example.com, https://wa.me/22670123456",
+  vocabulary: [],
   ...overrides,
 });
 const prompt = ACTIVE_PROMPTS.find((each) => each.mode === "individual_search");
@@ -65,8 +67,10 @@ describe("the context (T68)", () => {
       "products",
       "schemas",
       "terms",
+      "vocabulary",
       "words",
     ]);
+    expect(context["vocabulary"]).toEqual([]);
     expect(context["terms"]).toEqual({
       category_id: "cat_tv",
       category_chosen: true,
@@ -111,6 +115,33 @@ describe("the context (T68)", () => {
     const context = JSON.parse(text) as { products: unknown[]; schemas: unknown[] };
     expect(context.products).toHaveLength(CONTEXT_PRODUCTS);
     expect(context.schemas).toHaveLength(CONTEXT_SCHEMAS);
+  });
+
+  it("names Studio's terms the words hold by phrase, kind and ids alone, as data (T68)", () => {
+    const vocabulary = [
+      { kind: "category" as const, phrase: "Frigo", folded: "frigo", category_id: "cat_fridge", id: "voc_secret" },
+      {
+        kind: "attribute_value" as const,
+        phrase: "double puce",
+        folded: "double puce",
+        category_id: "cat_phone",
+        value: { type: "boolean" as const, key: "double_sim", value: true },
+        saved_by: "usr_secret",
+      },
+      { kind: "clarify" as const, phrase: "portable", folded: "portable", category_ids: ["cat_phone", "cat_laptop"] },
+    ];
+    const text = contextOf(input({ vocabulary }));
+    expect(text).not.toMatch(/voc_secret|usr_secret|saved_by|"folded"/u);
+    expect((JSON.parse(text) as { vocabulary: unknown }).vocabulary).toEqual([
+      { phrase: "Frigo", kind: "category", category_id: "cat_fridge" },
+      { phrase: "double puce", kind: "attribute_value", category_id: "cat_phone", key: "double_sim", value: true },
+      { phrase: "portable", kind: "clarify", category_ids: ["cat_phone", "cat_laptop"] },
+    ]);
+    // The two searches' instructions say what the list is; the offer's, which reads none, doesn't.
+    for (const instructions of [INDIVIDUAL_SEARCH_INSTRUCTIONS, PRODUCT_SELECTION_INSTRUCTIONS]) {
+      expect(instructions).toContain("`vocabulary` lists the local words Studio approved");
+    }
+    expect(PRIVATE_OFFER_INSTRUCTIONS).not.toContain("vocabulary");
   });
 });
 

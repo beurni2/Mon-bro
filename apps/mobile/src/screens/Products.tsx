@@ -32,7 +32,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** A photo of the product itself, or of its family (cat §4). */
@@ -136,28 +136,6 @@ export function CardHead({ card }: { card: CardView }) {
 
 const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
-
-/** The person's roles at the branch, as every M07 frame names them under the header. */
-export function RoleLine({ role }: { role?: string | undefined }) {
-  if (!role) return null;
-  return (
-    <View style={styles.badges}>
-      <Badge label={tp("branches.role", { role })} testID="products-role" />
-    </View>
-  );
-}
-
-/** The branch named above an action that changes its inventory (ux §16), then the action. */
-export function Dock({ place, children }: { place: string; children: ReactNode }) {
-  return (
-    <View style={styles.dock}>
-      <Txt variant="strong" tone="forest" style={styles.centred}>
-        {place}
-      </Txt>
-      {children}
-    </View>
-  );
-}
 
 export type ProductCardProps = {
   product: ProductView;
@@ -1274,7 +1252,6 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 6,
   },
-  dock: { gap: 8 },
   pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
   pageKept: { flexShrink: 1, textAlign: "right" },
   pageButtons: { flexDirection: "row", gap: 8 },

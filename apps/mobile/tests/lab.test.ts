@@ -170,8 +170,8 @@ test("B03's states each sit beside their own frame of handoff 1 (app/st1-prefere
   ]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // Built from the components and B02's failure panel: no frame yet.
-  expect(STATES.find((s) => s.id === "B03-hors-ligne")?.reference).toBeUndefined();
+  // Offline and unavailable were built from the components until handoff 4's part 5 drew them
+  // (app/st2a-frames-zones, below).
 });
 
 test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)", () => {
@@ -185,9 +185,8 @@ test("Home's and Moi's states each sit beside their own frame (app/st1-home-moi)
   ]) {
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // Built from the components: no frame yet, for the next handoff.
-  for (const id of ["B29-modifier-mes-zones", "B29-zone-archivee", "B29-zones-invite"])
-    expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+  // The zones open for changes, one archived, a guest's and offline were built from the components
+  // until handoff 4's part 5 drew them (app/st2a-frames-zones, below).
 });
 
 test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
@@ -197,7 +196,8 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     ["M21-droits-par-boutique", "M21-droits-par-boutique"],
     ["M21-acces-retire", "M21-acces-retire"],
     ["M21-invitation-recue", "M21-invitation-recue"],
-    ["M03-acces-refuse-equipe", "M03-acces-refuse"],
+    // Its own frame since handoff 4's part 6 (F07), where it sat beside F11 of handoff 2.
+    ["M03-acces-refuse-equipe", "M03-acces-refuse-equipe"],
   ];
   for (const [id, frame] of framed)
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
@@ -211,6 +211,31 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff)", () => {
     "M20-invitation-en-attente",
   ])
     expect(STATES.find((s) => s.id === id)?.reference).toBeUndefined();
+});
+
+test("M01's photo refused and documents, M02 while it's sent and M03's drafts and refusals are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-setup)", () => {
+  for (const id of [
+    "M01-photo-refusee",
+    "M01-pieces-demandees",
+    "M01-pieces-demandees-bas",
+    "M01-dossier-incomplet-pieces",
+    "M02-informations-demandees-envoi",
+    "M03-garder-les-brouillons",
+    "M03-acces-refuse-demandes",
+    "M03-acces-refuse-equipe",
+    "M03-acces-refuse-ventes",
+  ]) {
+    const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
+  }
+  // The states whose frames came with handoffs 1 and 2 keep them.
+  for (const id of [
+    "M01-dossier-incomplet",
+    "M02-informations-demandees",
+    "M03-garder-le-brouillon",
+    "M03-acces-refuse",
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
 });
 
 test("B09's states each sit beside their own frame (app/st2-offers-compare)", () => {
@@ -256,9 +281,9 @@ test("M12's list and release sit beside their frames; a case, a stock exception,
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
     expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
   }
-  // F11 of handoff 2, as the other refusals.
+  // Its own frame since handoff 4's part 6 (F08), where it sat beside F11 of handoff 2.
   expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
-    "design/reference/screens/M03-acces-refuse.png",
+    "design/reference/screens/M03-acces-refuse-ventes.png",
   );
   for (const id of [
     "M12-dossier-et-ecart",
@@ -489,4 +514,42 @@ test("B05's guidance and voice states and B29's consent are rebuilt from handoff
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
   }
+});
+
+test("B24's receipt and review states are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-receipt)", () => {
+  for (const id of [
+    "B24-paye-avec-frais",
+    "B24-avis-a-publier",
+    "B24-avis-refuse",
+    "B24-avis-non-confirme",
+    "B24-avis-masque",
+    "B24-avis-reponse",
+    "B24-sans-avis",
+    "B24-chargement",
+    "B24-hors-connexion",
+    "B24-hors-connexion-lu",
+    "B24-erreur",
+    "B24-introuvable",
+  ]) {
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  }
+  // Part 5's extra V02 (a fee's long label), beside the handoff's own picture.
+  expect(STATES.find((s) => s.id === "B24-frais-libelle-long")?.reference).toMatch(
+    /\/V02-B24-frais-libelle-long\.png$/,
+  );
+});
+
+test("B03 offline and B29's zones are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-zones)", () => {
+  for (const id of [
+    "B03-hors-ligne",
+    "B29-modifier-mes-zones",
+    "B29-zone-archivee",
+    "B29-zones-invite",
+    "B29-hors-connexion",
+  ])
+    expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
+  // The service down, beside part 5's variant V04.
+  expect(STATES.find((s) => s.id === "B03-service-indisponible")?.reference).toMatch(
+    /\/V04-B03-service-indisponible\.png$/,
+  );
 });
