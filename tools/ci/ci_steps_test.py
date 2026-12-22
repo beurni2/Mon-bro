@@ -302,7 +302,8 @@ class PnpmSettingsTest(StepsTest):
                                        "test:privacy"]})
 
     QUERIES = [["pnpm", "config", "get", "packages", "--json"],
-               ["pnpm", "config", "get", "allowBuilds", "--json"]]
+               ["pnpm", "config", "get", "allowBuilds", "--json"],
+               ["pnpm", "config", "get", "overrides", "--json"]]
 
     def assertEveryPnpmStepRefuses(self, *named, pnpm_reading=None):
         for step in self.PNPM_STEPS:
@@ -322,7 +323,7 @@ class PnpmSettingsTest(StepsTest):
                 self.assertEqual(code, 0, out)
                 # audit asks pnpm twice: the production dependencies, then the whole tree.
                 self.assertEqual(len(shell.commands), 2 if step == "audit" else 1)
-                # Each step asked pnpm for its own reading of both settings first.
+                # Each step asked pnpm for its own reading of the three settings first.
                 self.assertEqual(shell.queries, self.QUERIES)
 
     def test_a_setting_not_listed_is_refused(self):
@@ -393,6 +394,59 @@ class PnpmSettingsTest(StepsTest):
                 self.repo.write("pnpm-workspace.yaml", WORKSPACE + text)
                 self.assertEveryPnpmStepRefuses("can't read the line")
 
+    PINS = ("overrides:   # a security fix outside the parent's range\n"
+            '  "simple-plist>plist": 5.2.2\n'
+            '  "react-native-svg>css-select": 7.0.0  # a comment\n'
+            "\n"
+            '  "@x/parent>@y/child.js":   0.10.0\n')
+    PINNED = {"simple-plist>plist": "5.2.2", "react-native-svg>css-select": "7.0.0",
+              "@x/parent>@y/child.js": "0.10.0"}
+
+    def test_overrides_may_pin_one_parent_s_dependency_to_an_exact_release(self):
+        for text in [WORKSPACE + self.PINS, self.PINS + WORKSPACE,
+                     (WORKSPACE + self.PINS).replace("\n", "\r\n")]:
+            with self.subTest(text=text):
+                self.repo.write("pnpm-workspace.yaml", text)
+                self.test_the_workspace_s_own_settings_run_the_steps(
+                    pnpm_reading=dict(WORKSPACE_READING, overrides=self.PINNED))
+                self.assertEveryPnpmStepRefuses("pnpm reads pnpm-workspace.yaml's `overrides`",
+                                                pnpm_reading=WORKSPACE_READING)
+
+    def test_an_override_that_could_do_more_is_refused(self):
+        # Each would be a whole package replaced, or a version that isn't one release: other code
+        # could then run in a script's place (a runner's, the linter's) with ci's steps unchanged.
+        for entry in ['"vitest": 4.0.0', "vitest: 4.0.0", '"a>b>c": 1.0.0', '"a@1>b": 1.0.0', '"a>b@1": 1.0.0',
+                      "a>b: 1.0.0", "'a>b': 1.0.0", '"a>b": "1.0.0"', '"a>b": ^1.0.0', '"a>b": ">=1.0.0"',
+                      '"a>b": 1.0', '"a>b": 1', '"a>b": 01.0.0', '"a>b": 1.0.0-rc.1', '"a>b": 1.0.0+x',
+                      '"a>b": latest', '"a>b": "-"', '"a>b": -', '"a>b": npm:c@1.0.0', '"a>b": "npm:c@1.0.0"',
+                      '"a>b": file:../c', '"a>b": link:../c', '"a>b": workspace:*', '"a>b": "catalog:"',
+                      '"a>b": $c', '"a>b": https://x.test/c.tgz', '"a>b":1.0.0', '"a>b": 1.0.0#x',
+                      '"a>b": 1.0.0 x', '"a>b":', '"a>b": *x', '"a>b": &x 1.0.0', '"a>b": !!str 1.0.0',
+                      '"a\\">b": 1.0.0', '"${X}>b": 1.0.0', '"../a>b": 1.0.0', '"A>b": 1.0.0', '"a > b": 1.0.0',
+                      '"aB>b": 1.0.0', '".a>b": 1.0.0', '"_a>b": 1.0.0', '"-a>b": 1.0.0', '"a>.b": 1.0.0',
+                      '"a>b/c": 1.0.0', '"a/b>c": 1.0.0', '"@a>b": 1.0.0', '"@a/b/c>d": 1.0.0', '"a\\b>c": 1.0.0',
+                      '"a>b": 1.0.01', '"a>b": 1.00.1', '"a>b": 1.0.0.0', '"a>b": v1.0.0',
+                      "<<: *x", "- a", '  "a>b": 1.0.0', '"a>b": 1.0.0\n    "c>d": 1.0.0']:
+            with self.subTest(entry=entry):
+                self.repo.write("pnpm-workspace.yaml", WORKSPACE + "overrides:\n  " + entry + "\n")
+                self.assertEveryPnpmStepRefuses("overrides may only pin", "(T58)")
+        for text in ['overrides: {"a>b": 1.0.0}\n', "overrides: null\n"]:
+            with self.subTest(text=text):
+                self.repo.write("pnpm-workspace.yaml", WORKSPACE + text)
+                self.assertEveryPnpmStepRefuses("can't read the line")
+
+    def test_an_override_of_our_own_package_s_dependency_is_refused(self):
+        # The review's case: with `"monbro>prettier": 1.0.0`, whose lockfile pnpm accepts against
+        # package.json's 3.10.2, `format:check` passed on a badly formatted file.
+        self.repo.write("package.json", json.dumps({"name": "monbro"}))
+        self.repo.write("packages/domain/package.json", json.dumps({"name": "@monbro/domain"}))
+        for parent in ["monbro", "@monbro/domain", "tests"]:
+            with self.subTest(parent=parent):
+                pin = f"{parent}>vitest"
+                self.repo.write("pnpm-workspace.yaml", WORKSPACE + f'overrides:\n  "{pin}": 1.0.0\n')
+                self.assertEveryPnpmStepRefuses(f"overrides pins `{pin}`", "our own package",
+                                                pnpm_reading=dict(WORKSPACE_READING, overrides={pin: "1.0.0"}))
+
     def test_a_workspace_file_with_anything_but_printable_ascii_is_refused(self):
         # Python's splitlines(), strip() and \s treat these as line ends or spaces where pnpm's YAML
         # parser doesn't, so text this check took for a comment or a denial would reach pnpm as
@@ -438,17 +492,21 @@ class PnpmSettingsTest(StepsTest):
                  dict(WORKSPACE_READING, allowBuilds={"core-js": False, "esbuild": False}),
                  "`allowBuilds` is listed twice"),
                 (WORKSPACE + "allowBuilds:\n  core-js: false\n  'core-js': false\n",
-                 dict(WORKSPACE_READING, allowBuilds={"core-js": False}), "lists `core-js` twice")]:
+                 dict(WORKSPACE_READING, allowBuilds={"core-js": False}), "lists `core-js` twice"),
+                (WORKSPACE + 'overrides:\n  "a>b": 1.0.0\n  "a>b": 1.0.0\n',
+                 dict(WORKSPACE_READING, overrides={"a>b": "1.0.0"}), "lists `a>b` twice")]:
             with self.subTest(text=text):
                 self.repo.write("pnpm-workspace.yaml", text)
                 self.assertEveryPnpmStepRefuses(named, pnpm_reading=reading)
 
     def test_a_workspace_pnpm_reads_otherwise_is_refused(self):
-        # If pnpm's own reading of either setting differs from this check's, nothing runs.
+        # If pnpm's own reading of any of the three settings differs from this check's, nothing runs.
         for reading in [{"packages": ["apps/web", "packages/*", "services/api", "tests#x"]},
                         {"packages": None}, {},
                         dict(WORKSPACE_READING, allowBuilds={"esbuild": True}),
                         dict(WORKSPACE_READING, allowBuilds={}),
+                        dict(WORKSPACE_READING, overrides={"a>b": "1.0.0"}),
+                        dict(WORKSPACE_READING, overrides={}),
                         lambda cmd: (1, "ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS"),
                         lambda cmd: (0, "[WARN] ignored\n" + json.dumps(WORKSPACE_READING.get(cmd[3])))]:
             with self.subTest(reading=reading):
@@ -504,8 +562,10 @@ class PnpmReadingLiveTest(unittest.TestCase):
                    "  nx@21.6.0 || 21.6.1: false\n"
                    "\n"
                    "  esbuild : false\n")
-        for text in [WORKSPACE, WORKSPACE + denials, denials + WORKSPACE,
-                     (WORKSPACE + denials).replace("\n", "\r\n")]:
+        pins = PnpmSettingsTest.PINS
+        for text in [WORKSPACE, WORKSPACE + denials, denials + WORKSPACE, WORKSPACE + pins,
+                     pins + denials + WORKSPACE,
+                     (WORKSPACE + denials + pins).replace("\n", "\r\n")]:
             with self.subTest(text=text):
                 self.assertIsNone(self.problem(text))
 
