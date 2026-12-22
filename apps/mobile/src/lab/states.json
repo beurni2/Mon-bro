@@ -1437,43 +1437,50 @@
   },
   {
     "id": "M17-retrait-remise-confirmee",
-    "reference": "design/reference/screens/M17-retrait-deja-remis.png"
+    "reference": "design/reference/screens/M17-retrait-remise-confirmee.png"
   },
   {
     "id": "M17-retrait-montant-modifie",
-    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+    "reference": "design/reference/screens/M17-retrait-montant-modifie.png"
   },
   {
-    "id": "M17-retrait-remise-suspendue"
+    "id": "M17-retrait-remise-suspendue",
+    "reference": "design/reference/screens/M17-retrait-remise-suspendue.png"
   },
   {
     "id": "M17-retrait-trop-d-essais",
-    "reference": "design/reference/screens/M17-retrait-acquittement.png"
+    "reference": "design/reference/screens/M17-retrait-trop-d-essais.png"
   },
   {
-    "id": "M17-retrait-introuvable"
+    "id": "M17-retrait-introuvable",
+    "reference": "design/reference/screens/M17-retrait-introuvable.png"
   },
   {
     "id": "M17-comptoir",
-    "reference": "design/reference/screens/M17-retrait-mauvaise-boutique.png"
+    "reference": "design/reference/screens/M17-comptoir.png"
+  },
+  {
+    "id": "M17-comptoir-aucun-resultat",
+    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png"
   },
   {
     "id": "M20-aucune-boutique"
   },
   {
     "id": "M20-aucune-entreprise",
-    "reference": "design/reference/screens/M20-aucune-boutique.png"
+    "reference": "design/reference/screens/M20-aucune-entreprise.png"
   },
   {
     "id": "M20-entreprise-sur-ce-telephone",
-    "reference": "design/reference/screens/M20-aucune-boutique.png"
+    "reference": "design/reference/screens/M20-entreprise-sur-ce-telephone.png"
   },
   {
     "id": "M20-fiche",
     "reference": "design/reference/screens/M20-fiche.png"
   },
   {
-    "id": "M20-fiche-hors-connexion"
+    "id": "M20-fiche-hors-connexion",
+    "reference": "design/reference/screens/M20-fiche-hors-connexion.png"
   },
   {
     "id": "M20-horaires",
@@ -1484,45 +1491,52 @@
     "reference": "design/reference/screens/M20-apercu-public.png"
   },
   {
-    "id": "M20-apercu-restreint"
+    "id": "M20-apercu-restreint",
+    "reference": "design/reference/screens/M20-apercu-restreint.png"
   },
   {
     "id": "M20-ajouter-une-boutique",
-    "reference": "design/reference/screens/M01-premiere-boutique.png"
+    "reference": "design/reference/screens/M20-ajouter-une-boutique.png"
   },
   {
-    "id": "M20-invitation-en-attente"
+    "id": "M20-invitation-en-attente",
+    "reference": "design/reference/screens/M20-invitation-en-attente.png"
   },
   {
     "id": "M21-seul-membre",
     "reference": "design/reference/screens/M21-seul-membre.png"
   },
   {
-    "id": "M21-equipe"
+    "id": "M21-equipe",
+    "reference": "design/reference/screens/M21-equipe.png"
   },
   {
     "id": "M21-inviter",
     "reference": "design/reference/screens/M21-inviter.png"
   },
   {
-    "id": "M21-invitation-enregistree"
+    "id": "M21-invitation-enregistree",
+    "reference": "design/reference/screens/M21-invitation-enregistree.png"
   },
   {
     "id": "M21-droits-par-boutique",
     "reference": "design/reference/screens/M21-droits-par-boutique.png"
   },
   {
-    "id": "M21-droits-acces-retire"
+    "id": "M21-droits-acces-retire",
+    "reference": "design/reference/screens/M21-droits-acces-retire.png"
   },
   {
-    "id": "M21-retirer-l-acces"
+    "id": "M21-retirer-l-acces",
+    "reference": "design/reference/screens/M21-retirer-l-acces.png"
   },
   {
     "id": "M21-acces-retire",
     "reference": "design/reference/screens/M21-acces-retire.png"
   },
   {
-    "id": "M21-invitation-retiree"
+    "id": "M21-invitation-retiree",
+    "reference": "design/reference/screens/M21-invitation-retiree.png"
   },
   {
     "id": "M21-invitation-recue",

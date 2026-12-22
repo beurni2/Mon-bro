@@ -139,7 +139,7 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   expect(await screen.findByTestId("shop-reservations")).toBeTruthy();
   expect(sent("GET", LIST)[0]?.query).toBe("?limit=100");
   expect(screen.getByText(tp("reservations.title"))).toBeTruthy();
-  expect(badge("products-role")).toBe(tp("branches.role", { role: tp("roles.cashier") }).replace(/\s+/gu, " "));
+  expect(badge("pro-role")).toBe(tp("branches.role", { role: tp("roles.cashier") }).replace(/\s+/gu, " "));
 
   // F28's filters, each count as of the read.
   expect(chip("all")).toBe(tp("reservations.filters.all"));

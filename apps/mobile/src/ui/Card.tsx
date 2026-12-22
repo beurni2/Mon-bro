@@ -112,7 +112,11 @@ export function Notice({
  * and the time of the last refresh beside the clock (F26). Part 4's edit (F28, F29) heads a stop
  * that only informs with the information icon, and a way that isn't sending again (« Voir ma
  * recherche », « Modifier mes critères ») is the same outlined button without the refresh icon
- * (`retry.plain`). */
+ * (`retry.plain`).
+ *
+ * `look="outlined"` is how its Espace Pro frames draw it (part 6's F10, F21, F30, F36, F37, F47): the
+ * panel's own edges, critical for what stopped, the time of the last refresh in plain secondary words,
+ * and "Réessayer" the same outlined button across it, with the refresh icon. */
 export function FailurePanel({
   tone,
   icon,
@@ -141,8 +145,9 @@ export function FailurePanel({
         testID?: string;
       }
     | undefined;
-  /** "panel" (handoff 2's B02, the default) or "notice" (handoff 4's buyer frames). */
-  look?: "panel" | "notice" | undefined;
+  /** "panel" (handoff 2's B02, the default), "notice" (handoff 4's buyer frames) or "outlined" (its
+   * Espace Pro frames). */
+  look?: "panel" | "notice" | "outlined" | undefined;
   testID?: string | undefined;
 }) {
   const notice = look === "notice";
@@ -174,7 +179,7 @@ export function FailurePanel({
         </Txt>
       ) : null}
       {retry ? (
-        notice ? (
+        look !== "panel" ? (
           <Button
             kind="secondary"
             {...(retry.plain ? {} : { icon: "refresh" as const })}
@@ -239,6 +244,49 @@ export function ActionCard({
   );
 }
 
+/** A card that leads somewhere, as handoff 4's part 6 draws it (F50's invitation, F51's team): its
+ * title, the chevron beside it where the frame draws one, what it says, then its way in words,
+ * centred in forest. The whole card answers a touch; a screen reader hears its words one by one, then
+ * its one way, named in full (`open.spoken`). */
+export function WayCard({
+  title,
+  spoken,
+  variant = "strong",
+  chevron,
+  children,
+  open,
+  testID,
+}: {
+  title: string;
+  /** What a screen reader hears in place of the title ("Numéro finissant par 05" for its bullets). */
+  spoken?: string | undefined;
+  variant?: "strong" | "section" | undefined;
+  chevron?: boolean | undefined;
+  children: ReactNode;
+  open: { label: string; spoken: string; onPress: () => void };
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={open.onPress}
+      accessible={false}
+      // Android: a pressable is a stop of its own unless it says no; its words and its button are.
+      importantForAccessibility="no"
+      testID={testID}
+      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+    >
+      <View style={styles.wayHead}>
+        <Txt variant={variant} style={styles.headText} {...(spoken ? { accessibilityLabel: spoken } : {})}>
+          {title}
+        </Txt>
+        {chevron ? <Icon name="forward" color={color.ink} /> : null}
+      </View>
+      {children}
+      <Button kind="text" label={open.label} spoken={open.spoken} onPress={open.onPress} testID={`${testID}-open`} />
+    </Pressable>
+  );
+}
+
 /** Label and value in rows, a hairline between them, the value in bold at the row's end (handoff 1's
  * F23 "Entreprise · Maison Awa", F29 "Identité de règlement · En vérification"). Each row is read
  * as one: "Entreprise, Maison Awa". When the text is large for the screen (200 % at 390 points, or
@@ -253,7 +301,17 @@ export function Rows({
   testID,
 }: {
   title?: string | undefined;
-  rows: readonly { label: string; value: string; testID?: string }[];
+  /** `long`: the side of the row with the longer words, given five sevenths of it, so the hours
+   * (« Lundi–samedi · 8 h–18 h ») or a document's name stay on one line where the frame draws them
+   * so (handoff 4's part 6, F03). `spoken`: the value as a screen reader says it, when its words
+   * alone would be read wrong (a reference, letter by letter). */
+  rows: readonly {
+    label: string;
+    value: string;
+    long?: "label" | "value" | undefined;
+    spoken?: string;
+    testID?: string;
+  }[];
   /** Inside a card already (F33's result, F35's summary): the rows alone, without a card of their own. */
   bare?: boolean | undefined;
   /** Each label above its value whatever the text's size: in a card half the screen wide (B05's
@@ -278,14 +336,14 @@ export function Rows({
         <View
           key={row.label}
           accessible
-          accessibilityLabel={`${row.label}, ${row.value}`}
+          accessibilityLabel={`${row.label}, ${row.spoken ?? row.value}`}
           testID={row.testID}
           style={[stacked ? styles.rowStacked : styles.row, index > 0 && styles.rowRule]}
         >
-          <Txt variant="sub" style={stacked ? undefined : wideValues ? styles.rowLabelShort : styles.rowLabel}>
+          <Txt variant="sub" style={stacked ? undefined : SHARES[row.long ?? (wideValues ? "value" : "even")].label}>
             {row.label}
           </Txt>
-          <Txt variant="strong" style={stacked ? undefined : wideValues ? styles.rowValueWide : styles.rowValue}>
+          <Txt variant="strong" style={stacked ? undefined : SHARES[row.long ?? (wideValues ? "value" : "even")].value}>
             {row.value}
           </Txt>
         </View>
@@ -382,6 +440,8 @@ const styles = StyleSheet.create({
   rowValue: { flex: 1, textAlign: "right" },
   rowLabelShort: { flex: 2 },
   rowValueWide: { flex: 5, textAlign: "right" },
+  rowLabelWide: { flex: 5 },
+  rowValueShort: { flex: 2, textAlign: "right" },
   check: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 32 },
   badge: {
     alignSelf: "flex-start",
@@ -410,6 +470,7 @@ const styles = StyleSheet.create({
   headText: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   semibold: { fontFamily: font.semibold },
+  wayHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: touch },
   actionText: { flex: 1, gap: 4 },
   pressed: { opacity: 0.7 },
@@ -426,3 +487,10 @@ const styles = StyleSheet.create({
   // A wait's clock in handoff 4's notices: beside the title, no circle (part 3's F17, F20, F24).
   bare: { alignItems: "center", justifyContent: "center" },
 });
+
+/** How a row shares its width between its label and its value. */
+const SHARES = {
+  even: { label: styles.rowLabel, value: styles.rowValue },
+  value: { label: styles.rowLabelShort, value: styles.rowValueWide },
+  label: { label: styles.rowLabelWide, value: styles.rowValueShort },
+} as const;

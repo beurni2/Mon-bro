@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { fixtures, labCatalog, labProducts, labSuggest } from "../fixtures/lab.ts";
+import { fixtures, labCatalog, labCounter, labProducts, labSuggest } from "../fixtures/lab.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 import { Me } from "../src/screens/Me.tsx";
@@ -27,6 +27,7 @@ import { packWord, unitsWord } from "../src/pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../src/screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumber.tsx";
 import { pairs } from "../src/ui/fields.ts";
+import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { ICONS } from "../src/ui/Icon.tsx";
@@ -2219,5 +2220,170 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(style("pickup-reissue-retry")).toMatchObject(outlined);
     expect(screen.queryByTestId("pickup-reissue")).toBeNull();
     expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+  });
+});
+
+describe("the counter, the storefront and the team as handoff 4's part 6 draws them (F39 to F55, R07)", () => {
+  const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
+  const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
+  /** A screen's texts in the order drawn, a badge's or a button's hair space gone. */
+  const words = (id: string) => texts(screen.getByTestId(id)).map((one) => one.trim());
+  const role = (id: "owner" | "manager") => {
+    expect(screen.getByTestId("pro-role")).toHaveTextContent(
+      tp("branches.role", { role: tp(`roles.${id}`) }).replace(/\s+/gu, " "),
+      { exact: false },
+    );
+  };
+
+  test("the counter's search: the order found names its product, condition and quantity, its way in a button (F39)", async () => {
+    await show("M17-comptoir");
+    const line = "Taille M · coton · Neuf · quantité 1";
+    expect(screen.getByText(line)).toBeTruthy();
+    const open = screen.getByTestId(`counter-card-${labCounter.found.id}-open`);
+    expect(open.props.accessibilityRole).toBe("button");
+    expect(open.props.accessibilityLabel).toContain(spokenReference(labCounter.found.reference));
+    expect(screen.queryByTestId("counter-search-none")).toBeNull();
+  });
+
+  test("no order with that reference: said in a notice, with nothing to open (R07)", async () => {
+    await show("M17-comptoir-aucun-resultat");
+    expect(screen.getByTestId("counter-search-none")).toHaveTextContent(tp("counter.search.none"));
+    expect(style("counter-search-none")).toMatchObject({ borderLeftWidth: 3 });
+    expect(screen.queryByTestId(/^counter-card-/u)).toBeNull();
+  });
+
+  test("the order is one paragraph under the title, the amount due labelled small on the forest, the money online ending with a rule (F41, F43)", async () => {
+    for (const id of ["M17-retrait-montant-modifie", "M17-retrait-trop-d-essais"]) {
+      const { unmount } = await show(id);
+      const head = screen.getByTestId("handover-head");
+      expect(head.props.children).toBe(
+        tp("counter.handover.head", {
+          reference: shownReference(labCounter.ready.reference),
+          title: labCounter.ready.title,
+          line: "Taille M · coton · Neuf · quantité 1",
+        }),
+      );
+      expect(screen.queryByTestId("handover-line")).toBeNull();
+      expect(
+        StyleSheet.flatten(screen.getByText(tp("counter.handover.due")).props.style as StyleProp<TextStyle>),
+      ).toMatchObject({ fontSize: type.secondary.fontSize });
+      expect(screen.getByTestId("handover-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+      await unmount();
+    }
+  });
+
+  test("too many tries: no code can be typed while the server's wait runs, the receipt number and the tick kept (F43)", async () => {
+    await show("M17-retrait-trop-d-essais");
+    expect(screen.getByTestId("handover-code").props.editable).toBe(false);
+    expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test("handed over: the reservation's reference is the receipt's first row, heard letter by letter (F40)", async () => {
+    await show("M17-retrait-remise-confirmee");
+    const shown = words("handover-receipt");
+    const at = shown.indexOf(tp("counter.receipt.reservation"));
+    expect(at).toBeGreaterThan(-1);
+    expect(shown[at + 1]).toBe(shownReference(labCounter.collected.reference));
+    expect(screen.getByTestId("handover-receipt-reservation").props.accessibilityLabel).toBe(
+      `${tp("counter.receipt.reservation")}, ${spokenReference(labCounter.collected.reference)}`,
+    );
+    expect(at).toBeLessThan(shown.indexOf(tp("counter.receipt.paidAtCounter")));
+  });
+
+  test("another branch's or none: one way back, under the branch's name (F44)", async () => {
+    await show("M17-retrait-introuvable");
+    expect(words("handover-missing").slice(-2)).toEqual([awaPlace, tp("counter.back")]);
+  });
+
+  test("the fiche offline: the role first, why the save waits above it under the branch's name, the ways as buttons (F47)", async () => {
+    await show("M20-fiche-hors-connexion");
+    role("manager");
+    const shown = words("fiche");
+    expect(shown.slice(-3)).toEqual([awaPlace, tp("stopped.offlineReason"), tp("storefront.saveFiche")]);
+    expect(screen.getAllByText(tp("stopped.offlineReason"))).toHaveLength(1);
+    for (const id of ["fiche-hours", "fiche-preview"])
+      expect(screen.getByTestId(id).props.accessibilityRole).toBe("button");
+    // What's typed stays free: only the save waits (T52).
+    expect(screen.getByTestId("fiche-name").props.editable).not.toBe(false);
+  });
+
+  test("a restricted shop's preview says so in a panel with the shop's sign, the way back a button (F48)", async () => {
+    await show("M20-apercu-restreint");
+    role("manager");
+    expect(screen.getByTestId("preview-standing")).toHaveTextContent(tp("storefront.standing.restricted.title"), {
+      exact: false,
+    });
+    expect(style("preview-standing")).toMatchObject({ borderLeftWidth: 3 });
+    expect(screen.getByTestId("preview-back").props.accessibilityRole).toBe("button");
+  });
+
+  test("a further branch isn't one yet: « Aucune boutique » in the header, the owner's role over the form (F49)", async () => {
+    await show("M20-ajouter-une-boutique");
+    expect(screen.getByText(tp("header.none"))).toBeTruthy();
+    role("owner");
+  });
+
+  test("an invitation is a card whose whole answers a touch, heard by its words then its one way (F50)", async () => {
+    await show("M20-invitation-en-attente");
+    const open = screen.getByTestId("invitation-grt_lab-open");
+    expect(words("invitation-grt_lab").at(-1)).toBe(tp("staff.openInvitation"));
+    expect(open.props.accessibilityLabel).toBe(
+      tp("staff.openInvitationSpoken", { business: fixtures.pro.business, zone: fixtures.pro.branch }),
+    );
+    // Neither VoiceOver nor TalkBack stops on the card itself.
+    expect(screen.getByTestId("invitation-grt_lab").props).toMatchObject({
+      accessible: false,
+      importantForAccessibility: "no",
+    });
+  });
+
+  test("the team: « Vous », then each member with the role on a pill and one way in words; an invitation says it waits (F51)", async () => {
+    await show("M21-equipe");
+    role("owner");
+    expect(words("staff-owner").slice(0, 3)).toEqual([tp("staff.you"), tp("roles.owner"), awaPlace]);
+    expect(words("staff-member-grt_salif")).toEqual([
+      "Salif",
+      tp("roles.cashier"),
+      awaPlace,
+      tp("staff.seeRights", { name: "Salif" }),
+    ]);
+    expect(words("staff-member-grt_05").slice(1)).toEqual([
+      tp("roles.sales_clerk"),
+      tp("staff.invited"),
+      tp("staff.seeInvitation"),
+    ]);
+    expect(screen.getByTestId("staff-member-grt_05-open").props.accessibilityLabel).toBe(
+      tp("staff.seeInvitationSpoken", { name: "Numéro finissant par 05" }),
+    );
+    expect(words("staff-team").slice(-2)).toEqual([awaPlace, tp("staff.invite")]);
+  });
+
+  test("an invitation kept, a revocation asked, an access or an invitation ended: the role first, the branch over each action (F52 to F55)", async () => {
+    const last: [string, string, string[]][] = [
+      ["M21-invitation-enregistree", "staff-sent", [awaPlace, tp("staff.backToTeam")]],
+      ["M21-retirer-l-acces", "staff-ask", [awaPlace, tp("staff.confirmRevoke"), tp("staff.cancel")]],
+      ["M21-droits-acces-retire", "staff-member", [awaPlace, tp("staff.backToTeam")]],
+      ["M21-invitation-retiree", "staff-revoked", [awaPlace, tp("staff.backToTeam")]],
+    ];
+    for (const [id, page, end] of last) {
+      const { unmount } = await show(id);
+      role("owner");
+      expect([id, words(page).slice(-end.length)]).toEqual([id, end]);
+      await unmount();
+    }
+  });
+
+  test("what the person did stays: said when an access ends, never for an invitation nobody accepted (F53 to F55)", async () => {
+    for (const [id, said] of [
+      ["M21-retirer-l-acces", true],
+      ["M21-droits-acces-retire", true],
+      ["M21-invitation-retiree", false],
+    ] as const) {
+      const { unmount } = await show(id);
+      expect([id, screen.queryByTestId("staff-history") !== null]).toEqual([id, said]);
+      await unmount();
+    }
+    await show("M21-retirer-l-acces");
+    expect(style("staff-cancel")?.borderColor).toBe(color.forest);
   });
 });

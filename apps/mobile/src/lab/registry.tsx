@@ -803,14 +803,17 @@ const noShop = (state: NoShop, header: ReactNode) =>
   shop(<ProNoShop state={state} header={header} onStart={noop} onBack={noop} />);
 
 /** M21 for Maison Awa · Gounghin (slice 7b), as handoff 1's F43 to F45 and handoff 2's F19 and F20
- * draw it: Ben the owner, a member who accepted and one invited. */
+ * draw it, and handoff 4's part 6 F51 to F55: the owner, a member who accepted and one invited. */
 const awaScope = tp("branches.scope", { business: fixtures.pro.business, zone: fixtures.pro.branch });
+const ownerRole = rolesLine(["owner"]);
 const salif = memberName({ display_name: "Salif", phone_suffix: "42" });
 const team = (members: Parameters<typeof StaffTeam>[0]["members"]) =>
   shop(
     <StaffTeam
       header={awaHeader}
-      owner={{ name: memberName({ display_name: "Ben", phone_suffix: fixtures.phoneSuffix }), scope: awaScope }}
+      acting={ownerRole}
+      place={awaScope}
+      owner
       members={members}
       onMember={noop}
       onInvite={noop}
@@ -885,6 +888,8 @@ const piecesAsked = branchStepWith({
 const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
   <StorefrontFiche
     header={awaHeader}
+    role={rolesLine(["manager"])}
+    place={awaScope}
     name={fixtures.pro.business}
     onName={noop}
     city={ouagadougou.name}
@@ -900,6 +905,7 @@ const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
 const preview = (standing: "verified" | "restricted", published: boolean) => (
   <StorefrontPreview
     header={awaHeader}
+    role={rolesLine(["manager"])}
     published={published}
     name={fixtures.pro.business}
     zone={fixtures.pro.branch}
@@ -1497,6 +1503,7 @@ const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
       onReceipt={noop}
       acked
       onAck={noop}
+      waiting={false}
       busy={false}
       ready
       offline={false}
@@ -2786,10 +2793,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   // Too many tries (RATE_LIMITED): the wait the server gave; the code forgotten, the tick kept.
-  "M17-retrait-trop-d-essais": () => handover({ code: "", ready: false, notice: tooManyOf(labCounter.waitSeconds) }),
+  "M17-retrait-trop-d-essais": () =>
+    handover({ code: "", ready: false, waiting: true, notice: tooManyOf(labCounter.waitSeconds) }),
   // Another branch's, or gone (NOT_FOUND, T7): nothing of it shown.
   "M17-retrait-introuvable": () =>
-    sales(<HandoverMissing header={awaHeader} role={rolesLine(["cashier"])} onBack={noop} />),
+    sales(<HandoverMissing header={awaHeader} role={rolesLine(["cashier"])} place={awaPlace} onBack={noop} />),
   "M17-comptoir": () =>
     sales(
       <CounterSearch
@@ -2801,6 +2809,21 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         offline={false}
         onSearch={noop}
         found={counterFound}
+        onOpen={noop}
+        place={awaPlace}
+      />,
+    ),
+  "M17-comptoir-aucun-resultat": () =>
+    sales(
+      <CounterSearch
+        header={awaHeader}
+        role={rolesLine(["cashier"])}
+        value={labCounter.missing}
+        onChange={noop}
+        busy={false}
+        offline={false}
+        onSearch={noop}
+        found="none"
         onOpen={noop}
         place={awaPlace}
       />,
@@ -2988,6 +3011,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StorefrontHours
         header={awaHeader}
+        role={rolesLine(["manager"])}
+        place={awaScope}
         groups={groupsOf(workweek)}
         errors={{}}
         branch={fixtures.pro.business}
@@ -3003,7 +3028,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-apercu-public": () => shop(preview("verified", false)),
   "M20-apercu-restreint": () => shop(preview("restricted", true)),
   "M20-ajouter-une-boutique": () =>
-    shop(branchStepWith({ further: true, name: "Maison Awa", photo: photoCard("none"), address: "", hours: [] })),
+    shop(
+      branchStepWith({
+        header: <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
+        further: true,
+        role: ownerRole,
+        name: "Maison Awa",
+        photo: photoCard("none"),
+        address: "",
+        hours: [],
+      }),
+    ),
   "M20-invitation-en-attente": () =>
     shop(
       <ProNoShop
@@ -3032,6 +3067,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StaffInvite
         header={awaHeader}
+        acting={ownerRole}
         phone={fixtures.phone}
         onPhone={noop}
         branches={[{ id: "brn_lab", label: awaScope }]}
@@ -3046,6 +3082,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StaffInviteSent
         header={awaHeader}
+        acting={ownerRole}
         number={memberName({ phone_suffix: fixtures.phoneSuffix })}
         role={rolesLine(["cashier"])}
         scope={awaScope}
@@ -3056,6 +3093,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StaffMember
         header={awaHeader}
+        acting={ownerRole}
         name={salif}
         scope={awaScope}
         role={rolesLine(["cashier"])}
@@ -3063,12 +3101,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         granted={capabilityWords(["confirm_pickups"])}
         notGranted={notGrantedWords(["confirm_pickups"])}
         onRevoke={noop}
+        onBack={noop}
       />,
     ),
   "M21-droits-acces-retire": () =>
     shop(
       <StaffMember
         header={awaHeader}
+        acting={ownerRole}
         name={salif}
         scope={awaScope}
         role={rolesLine(["cashier"])}
@@ -3076,12 +3116,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         ended={{ kind: "revoked", at: "2026-12-02T09:05:00.000Z", now: labServerTime, invitation: false }}
         granted={[]}
         notGranted={[]}
+        onBack={noop}
       />,
     ),
   "M21-retirer-l-acces": () =>
     shop(
       <StaffRevokeAsk
         header={awaHeader}
+        acting={ownerRole}
         name={salif}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}
@@ -3093,6 +3135,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StaffRevoked
         header={awaHeader}
+        acting={ownerRole}
         name={salif}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}
@@ -3105,6 +3148,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StaffRevoked
         header={awaHeader}
+        acting={ownerRole}
         name={memberName({ phone_suffix: "05" })}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}
