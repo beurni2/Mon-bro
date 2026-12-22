@@ -20,8 +20,8 @@ export function CircleCard({
   readonly title: string;
   /** The title's level: 3 inside a card that has its own heading. */
   readonly level?: 2 | 3;
-  /** "alert" when a step's refusal brings the card. */
-  readonly role?: "alert";
+  /** "alert" when a step's refusal brings the card, "status" when its outcome does. */
+  readonly role?: "alert" | "status";
   readonly children?: ReactNode;
 }) {
   const Heading = level === 3 ? "h3" : "h2";

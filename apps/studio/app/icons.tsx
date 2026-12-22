@@ -5,8 +5,8 @@
 // F38-s03-file-filtree.html for the filter and the chevron, F39-s03-motif-d-ouverture.html for the
 // document, F42-s03-refuser.html for the information; and handoff 0's F05-b15-plans-d-offre.html for
 // the missing photo; and handoff 3's F16-s02-catalogue.html for the magnifier; and handoff 4's part 2,
-// F13-s13-ia-vue-d-ensemble-vide.html, for an empty list; they use handoff 0's
-// icon set): 24-point strokes in the text's colour, beside a word that says the same, so they're
+// F13-s13-ia-vue-d-ensemble-vide.html, for an empty list, and its part 8, F12-S04-dossier.html, for
+// "Copier"; they use handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same, so they're
 // hidden from assistive technology.
 /** Three lines, each with its dot: the catalog's pictogram, and an empty list's (handoff 4's F13, F16). */
 const LINES = "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1";
@@ -34,6 +34,7 @@ const PATHS = {
   search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   list: LINES,
   receipt: RECEIPT,
+  copy: "M8 7h12v14H8Z M16 4V2H4v14h2",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -278,6 +278,43 @@ const benTaken = {
   server_time: RECOVERY_TAKEN,
 };
 
+// The same case closed: its conclusion is the team's, never the buyer's.
+const RECOVERY_CLOSED = "2026-12-03T09:30:00Z";
+const recoveryConclusion = "Compte sécurisé : les anciens accès sont fermés.";
+const benClosed = {
+  ...benTaken,
+  state: "resolved",
+  history: [...benTaken.history, { kind: "resolved", at: RECOVERY_CLOSED, text: recoveryConclusion, by: ben }],
+  resolution: {
+    outcome: "closed",
+    message: recoveryConclusion,
+    reason: "Identité vérifiée par téléphone.",
+    by: ben,
+    decided_at: RECOVERY_CLOSED,
+  },
+  version: 3,
+  updated_at: RECOVERY_CLOSED,
+  server_time: RECOVERY_CLOSED,
+};
+// Debby's question about a reservation that expired, which no case holds.
+const EXPIRED_ASKED = "2026-12-03T18:00:00Z";
+const expiredStatement = "Je suis arrivée après la fermeture.";
+const debbyExpired = {
+  ...debbyHeld,
+  kind: "other",
+  state: "open",
+  subject: { ...subject, reservation_state: "expired", purchase_state: "cancelled", amount_due_xof: 0 },
+  statement: expiredStatement,
+  evidence: [],
+  on_hold: false,
+  assignee: undefined,
+  history: [{ kind: "opened", at: EXPIRED_ASKED, text: expiredStatement }],
+  version: 1,
+  opened_at: EXPIRED_ASKED,
+  updated_at: EXPIRED_ASKED,
+  server_time: EXPIRED_ASKED,
+};
+
 export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S04 / Dossiers: four cases, the held one first, and a second page.
   "web-cases-queue": {
@@ -301,6 +338,9 @@ export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-case-appealed": { ...read, body: debbyAppealed, inTurn: [debbyAppealed, debbyAnswered] },
   // Ben's recovery case, then taken.
   "web-case-recovery": { ...read, body: benRecovery, inTurn: [benRecovery, benTaken] },
+  "web-case-recovery-closed": { ...read, body: benClosed },
+  // A case about a reservation that expired.
+  "web-case-expired": { ...read, body: debbyExpired },
   // A case another operator's access can't reach, or none: missing (T7).
   "web-case-missing": {
     ...read,
