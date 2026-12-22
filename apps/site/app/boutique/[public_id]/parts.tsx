@@ -1,7 +1,7 @@
-// W03's parts, as F12, F13 and F15 draw them: the standing (FQ42), the photos or the labelled
-// missing-photo state (FQ19), the address and hours, an empty section, and the reviews from
-// completed purchases (FQ44). Each renders only the model's words (src/storefront.ts): no id, and
-// nothing of a buyer.
+// W03's parts, as handoff 4's part 8 draws them (F44 to F48), with handoff 3's F13 and F15: the
+// standing (FQ42), the photos or the labelled missing-photo state (FQ19), the address and hours, an
+// empty section, and the reviews from completed purchases under their summary (FQ44). Each renders
+// only the model's words (src/storefront.ts): no id, and nothing of a buyer.
 import type { Read } from "../../../src/api.ts";
 import {
   averageWords,
@@ -33,38 +33,50 @@ export function Standing({ standing }: { readonly standing: StandingKind }) {
   );
 }
 
-/** The branch's photos, read URLs the API signs under the Storage prefix (T14): the first loaded at
- * once, the others when they near the screen. None: the labelled missing-photo state. */
+/** The branch's photos, public copies under the Storage prefix (T14, ADR-056), one under the other,
+ * each whole in its own proportions with its caption (F45 to F47): the first loaded at once, the
+ * others when they near the screen. None: the labelled missing-photo state (F44). A caption says what
+ * its photo's `alt` says (or the box above it), so it's read once. */
 export function Photos({ photos, name }: { readonly photos: readonly Photo[]; readonly name: string }) {
   if (photos.length === 0) {
     return (
-      <div className="photo missing">
-        <Icon name="photo" />
-        <span>{t("storefront.photoMissing")}</span>
-      </div>
+      <figure className="branch-photo">
+        <div className="photo missing" aria-hidden="true">
+          <Icon name="photo" />
+          <span className="missing-title">{t("storefront.photoMissingTitle")}</span>
+          <span>{t("storefront.photoMissingLine")}</span>
+        </div>
+        <figcaption className="fine">{t("storefront.photoMissing")}</figcaption>
+      </figure>
     );
   }
   return (
     <div className="photos">
-      {photos.map((photo, index) => (
-        // A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={index}
-          className="photo shown"
-          src={photo.url}
-          width={photo.width}
-          height={photo.height}
-          alt={
-            photos.length === 1
-              ? t("storefront.photoAlt", { name })
-              : t("storefront.photoAltOf", { n: index + 1, count: photos.length, name })
-          }
-          loading={index === 0 ? "eager" : "lazy"}
-          decoding="async"
-          referrerPolicy="no-referrer"
-        />
-      ))}
+      {photos.map((photo, index) => {
+        const words =
+          photos.length === 1
+            ? t("storefront.photoAlt", { name })
+            : t("storefront.photoAltOf", { n: index + 1, count: photos.length, name });
+        return (
+          <figure key={index} className="branch-photo">
+            {/* A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="photo shown"
+              src={photo.url}
+              width={photo.width}
+              height={photo.height}
+              alt={words}
+              loading={index === 0 ? "eager" : "lazy"}
+              decoding="async"
+              referrerPolicy="no-referrer"
+            />
+            <figcaption className="fine" aria-hidden="true">
+              {words}
+            </figcaption>
+          </figure>
+        );
+      })}
     </div>
   );
 }
@@ -134,10 +146,10 @@ function Rows({
 
 function ReviewCard({ review }: { readonly review: Review }) {
   return (
-    <li className="card">
+    <li className="card review">
       <span className="badge">{t("storefront.verified")}</span>
       {/* Each review's own heading, so its response (h4) reads as that review's. */}
-      <h3 className="fine">{monthWords(review.month)}</h3>
+      <h3>{monthWords(review.month)}</h3>
       <Rows values={review.ratings} words={ratingWords} />
       {review.text === null ? null : <p>{review.text}</p>}
       {review.response === null ? null : (
@@ -177,9 +189,9 @@ export function ReviewsSection({ read }: { readonly read: Read<Reviews> }) {
     <section className="section">
       {heading}
       {averages === null ? null : (
-        <div className="card">
-          <h3 className="strong">{t("storefront.reviewsCount", { count })}</h3>
-          <p className="fine">{t("storefront.reviewsAverages")}</p>
+        <div className="card review-summary">
+          <h3 className="summary-title">{t("storefront.reviewsCount", { count })}</h3>
+          <h4 className="strong">{t("storefront.reviewsAverages")}</h4>
           <Rows values={averages} words={averageWords} />
         </div>
       )}

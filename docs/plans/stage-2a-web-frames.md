@@ -21,7 +21,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | 6.4b | `web/st2a-frames-case` | Part 8's support case, reported reviews and reported messages: 19 states, with R03 | part 8's F12 to F33 |
 | 6.4c | with 6.4b | Part 8's reported reviews and messages | part 8's F22 to F33 |
 | 6.4d | `web/st2a-frames-request` | Part 8's reported request: 9 states, with R04 | part 8's F34 to F43 |
-| 6.4e | named when it starts | Part 8's public storefront: 4 states | part 8's F44 to F49 |
+| 6.4e | `web/st2a-frames-storefront` | Part 8's public storefront: 4 states | part 8's F44 to F49 |
 
 ## Rules for every part
 
@@ -297,3 +297,20 @@ Written on 22 December 2026, on 6.4b's branch and the slices before it; its bran
 - **Kept, as differences:** "Dernière actualisation" under the title (F37's page has none: nothing is read there, and its card says when the decision was recorded); the shops concerned under "Personnes concernées" (ux §19), where F35 names the buyer alone; the countdown "Aperçu valable encore …" and "Dernier aperçu · …"; "Relisez la demande avant de décider."; each photo's box holds its link and its expiry (T14); the primary button enabled, its refusals said on the press; the removal's own recorded page keeps its table, F11's of handoff 3; the operator's name once the API gives it.
 - **Tests:** `src/moderation-steps.test.ts`: the reason carried into a request that changed. `e2e/moderation.spec.ts`: each card and list a named region with its headings; an amount never broken over two lines at 320 points and at 200 % text; the reason, its field and the focus through an expiry; the reason kept when the request changed, for a removal and for a dismissal, in doubt and not; one way back.
 - **Inventory:** nine rows `built`, with their differences, and S05 / Demande's with F35.
+
+## 6.4e: W03's public storefront
+
+Written on 22 December 2026, on 6.4d's branch and the slices before it; its branch starts from `main` once 6.4d is merged. It is the only part of slice 6 on the public site (`apps/site`). F44 to F49 draw a shop branch's page with its reviews' summary, with three photos at 390 and 320 points and at 200 % text, with its reviews not loading, and not loading itself; and with them the header and the footer every page of the site shares.
+
+| Frame | State | What changes |
+|---|---|---|
+| F44 | W03 / Fiche | The header 64 points high, its hairline and the footer's darker; the footer's links one under the other; "La boutique" and the page's fine lines semibold; the business name on a line of its own; the missing photo a figure, its box titled "Photo de la boutique" over "Visuel non disponible", its caption under it; "24 avis" as large as a section's title, over "Moyenne de chaque note"; an average whose decimal is a zero written without it ("5 / 5"); the months bold. |
+| F45, F46, F47 | W03 / Photos | One column at every width, each photo whole in its own proportions with its caption under it, where the page drew them in 4:3 boxes, two by two. |
+| F48 | W03 / Avis indisponibles | The shared pieces above. |
+| F49 | W03 / Service indisponible | "Réessayer" the outlined button, as wide as the card; still a plain link, so it works without JavaScript. |
+
+- **Words, new:** "Photo de la boutique" and "Visuel non disponible", in the missing photo's box (F44's; the caption had both already).
+- **Kept, as differences:** a photo taller than the screen is fitted into its height, still whole (the frames draw none; an upright photo ran several screens long, before the address and the hours); at 200 % text a rating and its value stay on one line where they fit, and "La boutique" goes under the wordmark (F47 stacks the one and squeezes the other); the caption is read once, from the photo's `alt`; the shots answer the photos with blanks of their sizes (no imagery, T50), and name the fixture's shop "Boutique A" on the pages without photos.
+- **An average the API rounded up to 5** reads "5 / 5" though one review gave less (24 fives and a four average 4,96): the API gives one decimal, so the site can't tell. Asked of the api lane: round down there, so that only a perfect average reads 5.
+- **Tests:** `src/storefront.test.ts`: the averages' words. `e2e/storefront.spec.ts`: the photos one under the other, as wide as each other and whole at 390, 320 and 1280 points, none taller than the screen; their captions and the missing photo's box hidden from the accessibility tree, which reads the `alt` or the caption; the photos without JavaScript; the summary's headings and averages. The whole site's suite (the header, the footer and the CSS are shared).
+- **Inventory:** four rows `built`, with their differences.
