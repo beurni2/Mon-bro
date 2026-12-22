@@ -19,11 +19,9 @@ import type { VariantBody } from "../../../../src/api.ts";
 import { MERGE_CHECKS, mergeBody, variantLine, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
 import { secondsLeft } from "../../../../src/command.ts";
 import { duration } from "../../../../src/format.ts";
-import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import { Icon } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
-import { AccessCard } from "../../access.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
@@ -31,6 +29,7 @@ import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { mergeStep } from "./actions.ts";
 import type { MergeState, Previewed, Problem } from "./steps.ts";
+import { OperatorLine } from "../../viewer-access.tsx";
 
 /** A variant named in the address, as getVariant answered it. */
 export type Loaded =
@@ -49,7 +48,6 @@ type Act = (form: FormData) => void;
 
 interface Shared {
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -63,13 +61,11 @@ const usable = (loaded: Loaded | null) =>
 
 export function MergeFlow({
   badge,
-  roles,
   source,
   target,
   found,
 }: {
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** The duplicate named in the address (`?doublon=`), or null. */
   readonly source: Loaded | null;
   /** The variant kept named in the address (`?cible=`), or null. */
@@ -91,7 +87,7 @@ export function MergeFlow({
     else if (moved) title.current?.focus();
   }, [state, step]);
 
-  const shared: Shared = { badge, roles, act, pending, titleRef: title };
+  const shared: Shared = { badge, act, pending, titleRef: title };
   switch (state.view) {
     case "choose":
       return <ChooseView {...shared} source={source} target={target} found={found} problem={state.problem} />;
@@ -373,7 +369,6 @@ function ChooseView({
               </Link>
             </form>
           </section>
-          <AccessCard operation="mergeVariants" roles={shared.roles} />
         </div>
       </div>
     </>
@@ -561,6 +556,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
                 <Icon name="clock" />
                 {expired ? t("catalog.merge.expired") : t("catalog.merge.validFor", { time: duration(left) })}
               </p>
+              <OperatorLine operation="mergeVariants" />
               <button
                 type="submit"
                 name="intent"
@@ -575,7 +571,6 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
               </button>
             </div>
           </section>
-          <AccessCard operation="mergeVariants" roles={shared.roles} />
         </div>
       </form>
     </>

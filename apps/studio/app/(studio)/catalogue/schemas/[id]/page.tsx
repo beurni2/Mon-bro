@@ -207,7 +207,6 @@ export default async function CategoryPage({
               categoryId={category.id}
               version={category.version}
               draft={draft?.number ?? null}
-              roles={roles}
               initial={{ state: startPublish() }}
             />
           ) : null}

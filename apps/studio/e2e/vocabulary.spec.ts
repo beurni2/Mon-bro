@@ -8,7 +8,18 @@
 // never reaching a page (T9).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  confirmedBy,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 import { PLANTED_VOCABULARY } from "./vocabulary-fixtures.ts";
 
 const NBSP = "\u00A0";
@@ -240,9 +251,9 @@ test("S02 / Vocabulaire / Terme: the term, who saved it and its history, newest 
   expect(Math.abs(table.x - termCard.x)).toBeLessThan(1);
   const retire = page.getByRole("form", { name: "Retirer le terme" });
   await expect(retire).toContainText("Le terme ne servira plus aux nouvelles interprétations.");
-  await expect(page.getByRole("region", { name: "Accès à la décision" })).toBeVisible();
   await expect(page.getByText("Le retrait du vocabulaire n’archive pas le produit")).toBeVisible();
   await nothingPlanted(page);
+  await confirmedBy(page, page.getByRole("button", { name: "Retirer", exact: true }));
   await accessible(page);
   await shoot(page, "S02-vocabulaire-terme");
 });

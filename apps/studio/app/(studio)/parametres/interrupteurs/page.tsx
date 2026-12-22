@@ -144,7 +144,6 @@ export default async function SwitchesPage({
       refreshed={answeredAt === undefined ? null : formatDateTime(answeredAt, { now: answeredAt })}
       now={answeredAt ?? null}
       canChange={canChange}
-      roles={roles}
       initial={initial}
       fromLink={asked !== undefined}
     />

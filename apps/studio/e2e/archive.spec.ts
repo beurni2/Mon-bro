@@ -6,7 +6,7 @@
 // and the refused and missing states. Each test shows what Studio's server sent the API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -66,7 +66,7 @@ test("“Archiver l’entrée” previews what archiving touches, and the archiv
       "Les références, versions convenues et dossiers de litige sont conservés. Aucun engagement existant n’est réécrit.",
     ),
   ).toBeVisible();
-  await expect(page.getByText("À la confirmation")).toBeVisible();
+  await expect(page.getByText("À la confirmation", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Aperçu valable encore 9\s+min/u)).toBeVisible();
   // A duplicate is merged, not archived.
   await expect(page.getByText("Pour rattacher un doublon, utiliser le parcours Fusion.")).toBeVisible();
@@ -76,6 +76,7 @@ test("“Archiver l’entrée” previews what archiving touches, and the archiv
   );
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
   await reason(page).fill(REASON);
+  await confirmedBy(page, page.getByRole("button", { name: "Archiver l’entrée", exact: true }));
   await accessible(page);
   await shoot(page, "S02-archivage");
 

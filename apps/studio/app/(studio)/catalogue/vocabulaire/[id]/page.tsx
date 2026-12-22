@@ -221,7 +221,6 @@ export default async function VocabularyTermPage({
           <RetireFlow
             key={term.id}
             term={{ id: term.id, version: term.version, phrase: term.phrase, retired: term.status === "retired" }}
-            roles={roles}
             initial={unsent(term.id)}
           />
         ) : null}

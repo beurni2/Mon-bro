@@ -132,7 +132,6 @@ export default async function SuggestionPage({
       category={category}
       categoriesAvailable={known !== null}
       badge={badge}
-      roles={roles}
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}

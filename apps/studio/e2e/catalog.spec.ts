@@ -6,7 +6,17 @@
 // Studio's server sent the API: each merge's body, and its Idempotency-Key kept across a retry.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  confirmedBy,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const MERGES = "/v1/studio/variant-merges";
@@ -195,6 +205,7 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await reason.blur();
   await expect(page.getByText("Cochez les trois contrôles avant de fusionner.")).toBeVisible();
   await page.getByRole("checkbox", { name: "Même marque" }).check();
+  await confirmedBy(page, page.getByRole("button", { name: "Fusionner les références", exact: true }));
   await accessible(page);
   await shoot(page, "S02-fusion-apercu");
   await page.getByRole("checkbox", { name: "Même variante" }).check();

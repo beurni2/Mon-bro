@@ -33,9 +33,27 @@ export async function resetSeen(): Promise<void> {
   await fetch(`${FRONT}/__test/reset`);
 }
 
-/** Chooses the mock's fixture per operation (Prism's `Prefer` header, through `mb_mock`). */
+/** Chooses the mock's fixture per operation (Prism's `Prefer` header, through `mb_mock`). Who is
+ * looking is the frames' operator, Ben, an administrator, unless the test says otherwise; without a
+ * call here it's the contract's first example, an administrator whose account has no name. */
 export async function mock(context: BrowserContext, choices: Readonly<Record<string, string>>): Promise<void> {
-  await context.addCookies([{ name: "mb_mock", value: JSON.stringify(choices), url: BASE }]);
+  const chosen = { getStudioOverview: "example=web-admin", ...choices };
+  await context.addCookies([{ name: "mb_mock", value: JSON.stringify(chosen), url: BASE }]);
+}
+
+/** Who confirms a decision and when it takes effect, said once, right over its button (handoff 4's
+ * parts 2 and 8), in place of the card "Accès à la décision". */
+export async function confirmedBy(
+  page: Page,
+  button: Locator,
+  words = "Ben · Administration · à la confirmation",
+): Promise<void> {
+  const line = page.getByText(words, { exact: true });
+  await expect(line).toHaveCount(1);
+  const [above, below] = [await box(line), await box(button)];
+  expect(above.y + above.height).toBeLessThanOrEqual(below.y);
+  expect(below.y - (above.y + above.height)).toBeLessThan(40);
+  await expect(page.getByRole("region", { name: "Accès à la décision" })).toHaveCount(0);
 }
 
 /** The cookies Studio seals (src/cookies.ts); the installation id isn't. */

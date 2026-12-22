@@ -28,10 +28,8 @@ import {
   type PhotoKind,
 } from "../../../../../../src/photos.ts";
 import type { RevokeField } from "../../../../../../src/revocation.ts";
-import type { StudioRole } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { Icon } from "../../../../../icons.tsx";
-import { AccessCard } from "../../../../access.tsx";
 import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
@@ -42,6 +40,7 @@ import { CatalogPhoto } from "../../../produits/catalog-photo.tsx";
 import { ChoiceImage, choiceLine } from "../../photo-choice.tsx";
 import { revokeStep } from "./actions.ts";
 import type { Result, RevokeState } from "./steps.ts";
+import { OperatorLine } from "../../../../viewer-access.tsx";
 
 /** The image as the page read it, only what the form shows (T9). */
 export interface RevokeImage {
@@ -79,7 +78,6 @@ export function RevokeFlow({
   replacements,
   more,
   badge,
-  roles,
   initial,
 }: {
   readonly image: RevokeImage;
@@ -90,7 +88,6 @@ export function RevokeFlow({
   /** More approved images than the page read. */
   readonly more: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   readonly initial: RevokeState;
 }) {
   const [state, act, pending] = useActionState(revokeStep, initial);
@@ -141,7 +138,6 @@ export function RevokeFlow({
       replacements={replacements}
       more={more}
       badge={badge}
-      roles={roles}
       act={act}
       pending={pending}
       titleRef={title}
@@ -266,7 +262,6 @@ function FormView({
   replacements,
   more,
   badge,
-  roles,
   act,
   pending,
   titleRef,
@@ -277,7 +272,6 @@ function FormView({
   readonly replacements: readonly PhotoChoice[] | null;
   readonly more: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -495,6 +489,7 @@ function FormView({
                 {t("photos.revoke.maybeDone")}
               </p>
             ) : null}
+            <OperatorLine operation="revokeCatalogImage" />
             <button type="submit" className="primary wide-button" disabled={pending || ended}>
               {pending ? t("photos.revoke.sending") : t("photos.revoke.submit")}
             </button>
@@ -502,7 +497,6 @@ function FormView({
               {t("photos.revoke.cancel")}
             </Link>
           </section>
-          <AccessCard operation="revokeCatalogImage" roles={roles} />
         </div>
       </form>
     </>

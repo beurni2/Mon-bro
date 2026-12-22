@@ -76,5 +76,5 @@ export default async function MergePage({
       </>
     );
   }
-  return <MergeFlow badge={badge} roles={roles} source={source} target={target} found={found} />;
+  return <MergeFlow badge={badge} source={source} target={target} found={found} />;
 }

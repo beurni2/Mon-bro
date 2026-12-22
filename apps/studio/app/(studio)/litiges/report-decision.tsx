@@ -23,6 +23,7 @@ import { CircleCard } from "../circle-card.tsx";
 import { ReasonField } from "../reason-field.tsx";
 import { Refused } from "../refused.tsx";
 import { StatusPanel } from "../status.tsx";
+import { OperatorLine } from "../viewer-access.tsx";
 import type { DecisionState, ReportKind, Result } from "./report-steps.ts";
 
 /** Each kind's own words, and the operation a refusal names. */
@@ -285,7 +286,7 @@ export function ReportFlow({
                     {t(WORDS[kind].note)}
                   </p>
                 )}
-                <p className="secondary">{t("reviews.decision.footer")}</p>
+                <OperatorLine operation={WORDS[kind].operation} effect="access.takesEffect" />
                 <button
                   type="submit"
                   className="primary wide-button"

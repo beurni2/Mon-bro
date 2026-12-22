@@ -13,16 +13,15 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
-import type { StudioRole } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
-import { AccessCard } from "../../../access.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { sendWith } from "../../produits/[id]/flow.tsx";
 import { retireStep } from "./actions.ts";
 import type { Result, RetireState } from "./steps.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 /** The term as the page read it, only what the form shows (T9). */
 export interface RetireTerm {
@@ -38,15 +37,7 @@ const LIST = "/catalogue/vocabulaire";
 const stepOf = (state: RetireState, term: RetireTerm): string =>
   state.view === "form" && term.retired ? "retired" : state.view;
 
-export function RetireFlow({
-  term,
-  roles,
-  initial,
-}: {
-  readonly term: RetireTerm;
-  readonly roles: readonly StudioRole[] | null;
-  readonly initial: RetireState;
-}) {
+export function RetireFlow({ term, initial }: { readonly term: RetireTerm; readonly initial: RetireState }) {
   const [state, act, pending] = useActionState(retireStep, initial);
   const shown = useRef<string | null>(null);
   const step = stepOf(state, term);
@@ -114,7 +105,7 @@ export function RetireFlow({
       </div>
     );
   }
-  return <FormView key={term.id} state={state} term={term} roles={roles} act={act} pending={pending} />;
+  return <FormView key={term.id} state={state} term={term} act={act} pending={pending} />;
 }
 
 /** How the last send ended, above the form: nothing for a reason it lacked, which is said at its field. */
@@ -168,13 +159,11 @@ function RetireNote() {
 function FormView({
   state,
   term,
-  roles,
   act,
   pending,
 }: {
   readonly state: Extract<RetireState, { view: "form" }>;
   readonly term: RetireTerm;
-  readonly roles: readonly StudioRole[] | null;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
 }) {
@@ -214,11 +203,11 @@ function FormView({
             {t("vocabulary.retire.maybeDone")}
           </p>
         ) : null}
+        <OperatorLine operation="retireStudioVocabularyTerm" />
         <button type="submit" className="primary wide-button" disabled={pending || ended}>
           {pending ? t("vocabulary.retire.sending") : t("vocabulary.retire.submit")}
         </button>
       </form>
-      <AccessCard operation="retireStudioVocabularyTerm" roles={roles} />
       <RetireNote />
     </div>
   );

@@ -7,7 +7,10 @@
 // decided meanwhile (F33), a variant the API won't take, and the refused state (F47).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, box, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+
+/** Who confirms, as handoff 3's F28 and F32 write it over a proposal's decision. */
+const TAKES_EFFECT = "Ben · Administration · prise d’effet à la confirmation";
 import { ASKED_AGAIN, ASKED_NOTE, PLANTED_BUYER, REJECTED_REASON } from "./submission-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -118,6 +121,7 @@ test("an approval names the published variant Studio prepared, ticked as describ
   );
   await accessible(page);
   // F07 as drawn, before anything is said missing.
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer l’approbation", exact: true }), TAKES_EFFECT);
   await shoot(page, "S02-approbation", ["1280", "390"]);
   await note.focus();
   await note.blur();
@@ -202,6 +206,7 @@ test("a match chooses a close reference, not ticked as described: nothing regist
   await expect(page.getByText(/État après confirmation\s*Rattachée à une référence existante/u)).toBeVisible();
   await close.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur ; la taille reste à vérifier.");
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le rattachement", exact: true }), TAKES_EFFECT);
   await accessible(page);
   await shoot(page, "S02-rattachement");
   await page.getByRole("button", { name: "Confirmer le rattachement" }).click();
@@ -241,6 +246,11 @@ test("a request for information sends the message the shop reads and Studio's ow
   // Studio's own note is optional.
   await expect(page.getByText("Indiquez le motif pour le dossier", { exact: false })).toHaveCount(0);
   await expect(page.getByText("La boutique conserve sa proposition et peut répondre dans son suivi.")).toBeVisible();
+  await confirmedBy(
+    page,
+    page.getByRole("button", { name: "Envoyer la demande de précision", exact: true }),
+    TAKES_EFFECT,
+  );
   await accessible(page);
   await shoot(page, "S02-informations-demandees");
   await message.fill(ASKED_AGAIN);
@@ -272,6 +282,7 @@ test("a rejection's reason is what the shop reads, and says what's missing (F34;
   await expect(title(page)).toHaveText("Refuser la proposition");
   await expect(page.getByRole("region", { name: "La boutique recevra ce motif" })).toBeVisible();
   await expect(page.getByText(/Dites ce qui manque ou ce qui ne convient pas/u)).toBeVisible();
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le refus", exact: true }), TAKES_EFFECT);
   await accessible(page);
   await shoot(page, "S02-refus");
   await page.getByRole("textbox", { name: "Motif du refus" }).fill(REJECTED_REASON);

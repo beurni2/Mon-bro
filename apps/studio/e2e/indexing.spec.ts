@@ -11,7 +11,18 @@
 // never reaching a page (T9, T57).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  confirmedBy,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 import { PLANTED_INDEXING } from "./indexing-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -426,12 +437,12 @@ test("S02 / Indexation / Job: a failed job, its reason in Studio's words, and no
     "/catalogue/produits/var_telesahel_43ts",
   );
   await expect(page.getByRole("heading", { name: "Relancer le job" })).toBeVisible();
-  // F25's "Motif", kept in the job's history, and the access it takes.
+  // F25's "Motif", kept in the job's history.
   await expect(reasonField(page)).toHaveValue("");
   await expect(page.getByText("Le motif reste dans l’historique du job.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Accès à la décision" })).toContainText("Administration");
   await expect(retryButton(page)).toBeEnabled();
   await nothingPlanted(page);
+  await confirmedBy(page, page.getByRole("button", { name: "Relancer", exact: true }));
   await accessible(page);
   await shoot(page, "S02-indexation-echec");
 

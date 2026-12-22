@@ -127,7 +127,6 @@ export default async function EditTermPage({ params }: { readonly params: Promis
       head={head}
       term={{ id: term.id, kind: term.kind, ...startOf(term) }}
       categories={formCategories(categories.data.items)}
-      roles={roles}
       initial={{ view: "form" }}
     />
   );

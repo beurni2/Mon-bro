@@ -271,6 +271,11 @@ test("a draft is checked, previewed as buyers and shops will read it, and publis
   await expect(shop).toContainText("Actif");
   await expect(shop).toContainText("Neuf ou occasion");
   await expect(shop).toContainText("Inconnue");
+  // Who publishes, under the reason and its button's row, as F20 draws it.
+  const line = page.getByText("Ben · Administration · prise d’effet à la confirmation", { exact: true });
+  await expect(line).toHaveCount(1);
+  const button = await box(page.getByRole("button", { name: /^Publier/u }));
+  expect((await box(line)).y).toBeGreaterThanOrEqual(button.y + button.height);
   await accessible(page);
   await shoot(page, "S02-apercu-mobile");
 

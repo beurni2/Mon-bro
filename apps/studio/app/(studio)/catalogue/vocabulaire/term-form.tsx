@@ -1,7 +1,7 @@
 "use client";
 // S02 / Vocabulaire / Nouveau terme and Modifier's form (handoff 4's F20 and F21; ai §17; ADR-041; T51,
 // T54, T68), from F20's frame: "Terme local", "Type" and what the term stands for in one card; beside
-// it "Motif", "Créer le terme" (or "Enregistrer") and "Annuler", the access, and F20's note that the
+// it "Motif", who confirms, "Créer le terme" (or "Enregistrer") and "Annuler", and F20's note that the
 // server checks clashes and references. What the term stands for follows its kind: "Terme du
 // catalogue" (a category) for a synonym; a category, one of its published schema's attributes and the
 // value for a value's synonym; two to five categories, as boxes, for a phrase to clarify. A term's kind
@@ -18,7 +18,6 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
   attributeOf,
@@ -38,7 +37,6 @@ import {
 } from "../../../../src/term-form.ts";
 import { KINDS, kindWords, termHref, type VocabularyKind } from "../../../../src/vocabulary.ts";
 import { Icon } from "../../../icons.tsx";
-import { AccessCard } from "../../access.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
@@ -46,6 +44,7 @@ import { StatusPanel } from "../../status.tsx";
 import { sendWith } from "../produits/[id]/flow.tsx";
 import { createTermStep, saveTermStep } from "./term-actions.ts";
 import type { CreateState, SaveState, TermProblem } from "./term-steps.ts";
+import { OperatorLine } from "../../viewer-access.tsx";
 
 const LIST = "/catalogue/vocabulaire";
 
@@ -625,7 +624,6 @@ function TermFields({
   state,
   act,
   pending,
-  roles,
 }: {
   readonly mode: "create" | "save";
   readonly head: Head;
@@ -635,7 +633,6 @@ function TermFields({
   readonly state: Extract<CreateState | SaveState, { view: "form" }>;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
-  readonly roles: readonly StudioRole[] | null;
 }) {
   // What was typed, when the page is the answer to a press before its scripts ran; read at the start.
   const [values, setValues] = useState<TermTyped>(() => state.typed ?? edited?.typed ?? BLANK);
@@ -835,6 +832,7 @@ function TermFields({
                 {t(`vocabulary.form.${mode}.maybeDone`)}
               </p>
             ) : null}
+            <OperatorLine operation={operation} />
             <button type="submit" className="primary wide-button" disabled={pending || state.problem?.kind === "gone"}>
               {pending ? t(`vocabulary.form.${mode}.sending`) : t(`vocabulary.form.${mode}.submit`)}
             </button>
@@ -846,7 +844,6 @@ function TermFields({
               {t("vocabulary.form.cancel")}
             </Link>
           </section>
-          <AccessCard operation={operation} roles={roles} />
           <section className="panel status neutral with-icon centred">
             <Icon name="info" />
             <p>{t(`vocabulary.form.${mode}.note`)}</p>
@@ -861,12 +858,10 @@ function TermFields({
 export function NewTermForm({
   head,
   categories,
-  roles,
   initial,
 }: {
   readonly head: Head;
   readonly categories: readonly FormCategory[];
-  readonly roles: readonly StudioRole[] | null;
   readonly initial: CreateState;
 }) {
   const [state, act, pending] = useActionState(createTermStep, initial, `${LIST}/nouveau`);
@@ -903,7 +898,6 @@ export function NewTermForm({
       state={state}
       act={act}
       pending={pending}
-      roles={roles}
     />
   );
 }
@@ -913,13 +907,11 @@ export function EditTermForm({
   head,
   term,
   categories,
-  roles,
   initial,
 }: {
   readonly head: Head;
   readonly term: EditedTerm;
   readonly categories: readonly FormCategory[];
-  readonly roles: readonly StudioRole[] | null;
   readonly initial: SaveState;
 }) {
   const permalink = `${termHref(term.id)}/modifier`;
@@ -972,7 +964,6 @@ export function EditTermForm({
       state={state}
       act={act}
       pending={pending}
-      roles={roles}
     />
   );
 }

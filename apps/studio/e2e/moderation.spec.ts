@@ -10,7 +10,7 @@
 // Administration decides.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -316,6 +316,7 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   }
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   await nothingUnshown(page, OTHER_ZONES, [previewAnswer]);
+  await confirmedBy(page, page.getByRole("button", { name: /^Confirmer le retrait/u }));
   await accessible(page);
   await shoot(page, "S05-demande");
 
@@ -494,6 +495,7 @@ test("S05 / Demande / classement: an admin dismisses the open reports the page r
     await expect(page.getByRole("region", { name, exact: true })).toHaveCount(0);
   }
   expect(await sent(DISMISSALS, "POST")).toHaveLength(0);
+  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le classement", exact: true }));
   await accessible(page);
   await shoot(page, "S05-demande-classement", ["390", "1280"]);
 

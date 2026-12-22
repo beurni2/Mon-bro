@@ -200,12 +200,7 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
           </section>
         </div>
         {retrier ? (
-          <RetryFlow
-            key={job.id}
-            job={{ id: job.id, version: job.version, failed }}
-            roles={roles}
-            initial={unsent(job.id)}
-          />
+          <RetryFlow key={job.id} job={{ id: job.id, version: job.version, failed }} initial={unsent(job.id)} />
         ) : null}
       </div>
       <p>

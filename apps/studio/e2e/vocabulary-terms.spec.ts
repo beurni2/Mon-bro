@@ -7,7 +7,18 @@
 // loading, and the keyboard.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  confirmedBy,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -82,11 +93,11 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
     "Électronique · Téléviseur",
   ]);
   await expect(page.getByText("Le serveur vérifie les conflits et la disponibilité des références")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Accès à la décision" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", LIST);
   await phrase(page).fill("brasseur");
   await catalog(page).selectOption({ label: "Électroménager · Ventilateur" });
   await reason(page).fill("Mot courant au marché.");
+  await confirmedBy(page, page.getByRole("button", { name: "Créer le terme", exact: true }));
   await accessible(page);
   await shoot(page, "S02-vocabulaire-nouveau-terme", ["1280", "390"]);
 
@@ -332,6 +343,7 @@ test("S02 / Vocabulaire / Modifier: the term restated whole under If-Match and n
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", VENTILO);
   await catalog(page).selectOption({ label: "Électroménager · Réfrigérateur" });
   await reason(page).fill("Rattacher aux réfrigérateurs.");
+  await confirmedBy(page, page.getByRole("button", { name: /^Enregistrer/u }));
   await accessible(page);
   await shoot(page, "S02-vocabulaire-modifier", ["1280", "390"]);
 

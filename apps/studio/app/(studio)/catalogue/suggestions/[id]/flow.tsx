@@ -33,12 +33,10 @@ import {
   type SuggestionDraft,
   type SuggestionMissing,
 } from "../../../../../src/catalog.ts";
-import type { StudioRole } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { isDecided, statusWord, suggestedLine, type QueueFilters } from "../../../../../src/submissions.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
-import { AccessCard } from "../../../access.tsx";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
@@ -48,6 +46,7 @@ import { ExchangesCard } from "../../exchanges.tsx";
 import { GroupCard } from "../../group.tsx";
 import { suggestionStep } from "./actions.ts";
 import type { Choice, FormState, Problem, SuggestionState } from "./steps.ts";
+import { OperatorLine } from "../../../viewer-access.tsx";
 
 type Act = (form: FormData) => void;
 type Status = SuggestionBody["status"];
@@ -58,7 +57,6 @@ interface Shared {
   readonly category: string;
   readonly categoriesAvailable: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
   /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
@@ -88,7 +86,6 @@ export function SuggestionFlow({
   category,
   categoriesAvailable,
   badge,
-  roles,
   now,
   back,
   filters,
@@ -98,7 +95,6 @@ export function SuggestionFlow({
   readonly category: string;
   readonly categoriesAvailable: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly back: string;
@@ -132,7 +128,6 @@ export function SuggestionFlow({
     category,
     categoriesAvailable,
     badge,
-    roles,
     today,
     now,
     back,
@@ -501,6 +496,7 @@ function FormButtons({
     <>
       <input type="hidden" name="suggestion" value={shared.suggestion.id} />
       <input type="hidden" name="version" value={shared.suggestion.version} />
+      <OperatorLine operation="decideCatalogSuggestion" />
       <button type="submit" name="intent" value="decide" className="primary" disabled={shared.pending || blocked}>
         {shared.pending ? t("catalog.form.saving") : label}
       </button>
@@ -701,7 +697,6 @@ function ResolveView({ state, ...shared }: Shared & { readonly state: FormState 
               />
             </div>
           </section>
-          <AccessCard operation="decideCatalogSuggestion" roles={shared.roles} />
         </div>
       </form>
     </>
@@ -774,7 +769,6 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
               />
             </div>
           </section>
-          <AccessCard operation="decideCatalogSuggestion" roles={shared.roles} />
         </div>
       </form>
     </>
@@ -826,7 +820,6 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
               />
             </div>
           </section>
-          <AccessCard operation="decideCatalogSuggestion" roles={shared.roles} />
         </div>
       </form>
     </>

@@ -39,7 +39,6 @@ import {
   type Missing,
   type ProposalStatus,
 } from "../../../../src/catalog.ts";
-import type { StudioRole } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
   conditionWord,
@@ -54,7 +53,6 @@ import {
 } from "../../../../src/submissions.ts";
 import { Icon, type IconName } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
-import { AccessCard } from "../../access.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { DescribedCard, productLine } from "../described.tsx";
 import { ExchangesCard } from "../exchanges.tsx";
@@ -65,6 +63,7 @@ import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { proposalStep } from "./actions.ts";
 import type { Choice, FormState, Prepared, Problem, ProposalState } from "./steps.ts";
+import { OperatorLine } from "../../viewer-access.tsx";
 
 type Act = (form: FormData) => void;
 
@@ -74,7 +73,6 @@ interface Shared {
   readonly category: string;
   readonly categoriesAvailable: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
   /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
@@ -109,7 +107,6 @@ export function ProposalFlow({
   category,
   categoriesAvailable,
   badge,
-  roles,
   now,
   back,
   filters,
@@ -121,7 +118,6 @@ export function ProposalFlow({
   readonly category: string;
   readonly categoriesAvailable: boolean;
   readonly badge: string | null;
-  readonly roles: readonly StudioRole[] | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly back: string;
@@ -168,7 +164,6 @@ export function ProposalFlow({
     category,
     categoriesAvailable,
     badge,
-    roles,
     today,
     now,
     back,
@@ -728,6 +723,7 @@ function FormButtons({
       <input type="hidden" name="proposal" value={shared.proposal.id} />
       <input type="hidden" name="version" value={shared.proposal.version ?? ""} />
       {noVersion ? <p className="notice">{t("catalog.proposal.noVersion")}</p> : null}
+      <OperatorLine operation="decideCatalogSubmission" effect="access.takesEffect" />
       <button
         type="submit"
         name="intent"
@@ -1062,7 +1058,6 @@ function VariantView({ state, ...shared }: Shared & { readonly state: VariantFor
             </div>
           </section>
           <ConsentCard shared={shared} />
-          <AccessCard operation="decideCatalogSubmission" roles={shared.roles} />
         </div>
       </form>
     </>
@@ -1131,7 +1126,6 @@ function AskView({ state, ...shared }: Shared & { readonly state: FormState }) {
               />
             </div>
           </section>
-          <AccessCard operation="decideCatalogSubmission" roles={shared.roles} />
         </div>
       </form>
     </>
@@ -1191,7 +1185,6 @@ function RejectView({ state, ...shared }: Shared & { readonly state: FormState }
               />
             </div>
           </section>
-          <AccessCard operation="decideCatalogSubmission" roles={shared.roles} />
         </div>
       </form>
     </>

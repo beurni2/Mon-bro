@@ -28,6 +28,12 @@ export async function viewerRoles(): Promise<readonly StudioRole[] | null> {
   return result?.ok === true ? result.data.viewer_roles : null;
 }
 
+/** The viewer's own name, or null while their account has none or when the overview didn't answer. */
+export async function viewerName(): Promise<string | null> {
+  const result = await overview();
+  return result?.ok === true ? (result.data.viewer_display_name ?? null) : null;
+}
+
 /** The environment's badge for the page's head: "Environnement dev" when the API says it's `dev`,
  * none on `prod` or when the overview didn't answer (handoff 2's check, D2). */
 export async function environmentBadge(): Promise<string | null> {

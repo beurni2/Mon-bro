@@ -157,5 +157,5 @@ export default async function ArchivePage({ params }: { readonly params: Promise
       </>
     );
   }
-  return <ArchiveFlow entry={card} badge={badge} roles={roles} initial={outcome.state} />;
+  return <ArchiveFlow entry={card} badge={badge} initial={outcome.state} />;
 }
