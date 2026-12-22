@@ -1,26 +1,39 @@
 // One evaluation case through the guidance's own pipeline (docs/plans/stage-2a-evaluation.md section 5; ai
 // §18.1; ADR-047; FQ62, FQ93; T67, T68): the mode's context in one transaction, the model's call and its one
-// repair with none open (`readWords`, the function a message uses), the mode's merge in a second. No session,
-// no account and no zone: nothing is written, and the lease, the cache and the charge are the caller's. The
-// words are the case's own, from the code.
+// repair with none open (`readWords`, the function a message uses), the mode's merge in a second; before them,
+// as for a message, the words without contact details, and their vector for the search by meaning when the
+// index serves the adapter's model (T68). No session, no account and no zone: nothing is written, and the
+// lease, the cache and the charge are the caller's. The words are the case's own, from the code.
 
 import { performance } from "node:perf_hooks";
+import { withoutContactDetails } from "@monbro/domain/text";
 import type postgres from "postgres";
 import { attributesFit, type ValueInput } from "../../catalog-entry-rules.ts";
-import { categorySchema, readWords, type MessageMode, type SessionRow } from "../../guidance-messages.ts";
+import {
+  categorySchema,
+  meaningServed,
+  queryVector,
+  readWords,
+  type MessageMode,
+  type SessionRow,
+} from "../../guidance-messages.ts";
 import { SEARCH_WORDS } from "../../intent-guidance.ts";
 import { SELECTION_WORDS } from "../../product-guidance.ts";
 import type { Clock } from "../../time/clock.ts";
+import { pgInstant } from "../../time/instants.ts";
 import type { Usage } from "../budget.ts";
+import type { EmbeddingAdapter } from "../embedding.ts";
 import type { LanguageAdapter } from "../language.ts";
+import { queryText } from "../query.ts";
 import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
 import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } from "./case.ts";
 
-/** What a run uses: the server's clock (T1), the model's adapter, and where its transactions come from. */
+/** What a run uses: the server's clock (T1), the two models' adapters, and where its transactions come from. */
 export interface EvalDeps {
   readonly clock: Pick<Clock, "sample">;
   readonly language: LanguageAdapter;
+  readonly embedding: EmbeddingAdapter;
   /** Runs `body` in a transaction of its own: `sql.begin` on `dev`, one rolled back under test. */
   readonly within: <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => Promise<T>;
 }
@@ -41,6 +54,8 @@ export interface Ran {
   readonly outcome: "read" | "manual" | "unavailable" | "unpublished";
   readonly reading?: Reading;
   readonly usages: readonly Usage[];
+  /** Why the server refused an answer, by its codes (./validate.ts), never the answer. */
+  readonly refused: readonly string[];
   readonly contextMs: number;
   readonly mergeMs: number;
 }
@@ -153,25 +168,43 @@ export async function published(tx: postgres.TransactionSql, labels: Labels, cho
 const since = (started: number) => Math.round(performance.now() - started);
 
 async function through<T, C extends { readonly entry_id: string }, I, H>(
-  { clock, language, within }: EvalDeps,
-  mode: Pick<MessageMode<T, C, I, H>, "mode" | "context" | "validate" | "merge">,
+  { clock, language, embedding, within }: EvalDeps,
+  mode: Pick<MessageMode<T, C, I, H>, "mode" | "embeds" | "context" | "validate" | "merge">,
   before: T,
-  words: string,
+  written: string,
+  usages: Usage[],
 ): Promise<Omit<Ran, "reading"> & { readonly after?: { readonly terms: T; readonly step: Step; found: string[] } }> {
-  const usages: Usage[] = [];
+  const refused: string[] = [];
   const row: SessionRow<T, C> = rowOf(mode.mode, before);
+  const words = withoutContactDetails(written);
+  const text = queryText(words);
+  const { model } = embedding.model;
+  const embeds =
+    mode.embeds &&
+    text !== "" &&
+    (await within(async (tx) =>
+      meaningServed(tx, embedding.model, pgInstant((await clock.sample(tx)).epochMicroseconds)),
+    ));
+  const vector = embeds ? await queryVector(embedding, mode.mode, text, usages) : null;
   const reading = performance.now();
-  // By name alone: the words' vector is part 2's, once the run knows which model the index serves.
-  const { context, heard } = await within((tx) => mode.context(tx, row, words, null));
+  const { context, heard } = await within((tx) =>
+    mode.context(tx, row, words, vector === null ? null : { vector, model }),
+  );
   const contextMs = since(reading);
-  const read = await readWords({ language }, mode, { context, hit: null }, usages);
-  if ("unavailable" in read) return { outcome: "unavailable", usages, contextMs, mergeMs: 0 };
-  if ("manual" in read) return { outcome: "manual", usages, contextMs, mergeMs: 0 };
+  const validate = (answer: string, given: string) => {
+    const checked = mode.validate(answer, given);
+    if ("problems" in checked) refused.push(...checked.problems);
+    return checked;
+  };
+  const read = await readWords({ language }, { mode: mode.mode, validate }, { context, hit: null }, usages);
+  if ("unavailable" in read) return { outcome: "unavailable", usages, refused, contextMs, mergeMs: 0 };
+  if ("manual" in read) return { outcome: "manual", usages, refused, contextMs, mergeMs: 0 };
   const merging = performance.now();
   const change = await within(async (tx) => mode.merge(tx, row, read.said, heard, false, await clock.sample(tx)));
   return {
     outcome: "read",
     usages,
+    refused,
     contextMs,
     mergeMs: since(merging),
     after: {
@@ -182,15 +215,15 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   };
 }
 
-/** One case's run. */
-export async function evaluated(deps: EvalDeps, each: EvalCase): Promise<Ran> {
+/** One case's run. Each call's usage is added to `usages` as it's made, so a run that throws still says them. */
+export async function evaluated(deps: EvalDeps, each: EvalCase, usages: Usage[] = []): Promise<Ran> {
   if (!(await deps.within((tx) => published(tx, each.labels, each.chosen)))) {
-    return { outcome: "unpublished", usages: [], contextMs: 0, mergeMs: 0 };
+    return { outcome: "unpublished", usages: [], refused: [], contextMs: 0, mergeMs: 0 };
   }
   if (each.mode === "individual_search") {
-    const { after, ...ran } = await through(deps, SEARCH_WORDS, termsBefore(each.chosen), each.words);
+    const { after, ...ran } = await through(deps, SEARCH_WORDS, termsBefore(each.chosen), each.words, usages);
     return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
   }
-  const { after, ...ran } = await through(deps, SELECTION_WORDS, filtersBefore(each.chosen), each.words);
+  const { after, ...ran } = await through(deps, SELECTION_WORDS, filtersBefore(each.chosen), each.words, usages);
   return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
 }

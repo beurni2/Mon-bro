@@ -74,6 +74,32 @@ export async function rolledBack<T>(sql: Sql, body: (tx: TransactionSql) => Prom
   return result as T;
 }
 
+/**
+ * `tx` as a pool, for code that opens transactions of its own: each is a savepoint of `tx`, so everything it
+ * commits is rolled back with `tx`. A read-only one is rolled back at its end: it has nothing to keep, and
+ * postgres.js never releases a savepoint, so what came after would still be inside it, read-only.
+ */
+export function asPool(tx: TransactionSql): Sql {
+  const begin = async (...given: unknown[]) => {
+    const body = given.at(-1) as (sp: TransactionSql) => Promise<unknown>;
+    if (given[0] !== "read only") return tx.savepoint(body);
+    let result: unknown;
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`SET TRANSACTION READ ONLY`;
+        result = await body(sp);
+        throw new Rollback();
+      });
+    } catch (error) {
+      if (!(error instanceof Rollback)) throw error;
+    }
+    return result;
+  };
+  return new Proxy(tx, {
+    get: (target, name): unknown => (name === "begin" ? begin : Reflect.get(target, name)),
+  }) as unknown as Sql;
+}
+
 /** The SQLSTATE of what `run` throws, or "none" if it doesn't, inside a savepoint so the transaction goes on. */
 export async function sqlState(tx: TransactionSql, run: (sp: TransactionSql) => Promise<unknown>): Promise<string> {
   try {

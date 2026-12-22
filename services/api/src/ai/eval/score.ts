@@ -4,6 +4,7 @@
 // to count is absent, never a perfect score.
 
 import type { ValueInput } from "../../catalog-entry-rules.ts";
+import { costOf } from "../models.ts";
 import type { Sourced, Step } from "../sessions.ts";
 import { categoriesOf, importanceOf, type EvalCase, type Family, type Question, type Settled } from "./case.ts";
 import { BRANDED, DESCRIBED } from "./cases/catalog.ts";
@@ -40,12 +41,20 @@ export interface CaseScore {
   /** Terms held at once that the labels don't give, by name; and the same among values that wait for the user's tap. */
   readonly invented: readonly string[];
   readonly proposed: readonly string[];
-  /** Each model call's time; the server's own two parts. */
+  /** Why the server refused an answer, by its codes. */
+  readonly refused: readonly string[];
+  /** Each language call's time, the words' embedding when they had one, and the server's own two parts. */
   readonly callsMs: readonly number[];
+  readonly embedMs?: number;
+  /** The words were embedded: the search by meaning had something to search with. */
+  readonly embedded?: true;
   readonly contextMs: number;
   readonly mergeMs: number;
+  /** The language model's tokens; the embedding's; both models' cost, at their prices (../models.ts). */
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly embeddingTokens: number;
+  readonly costUsdMicros: number;
 }
 
 /** The candidates recall counts (ai §18.1's recall@5). */
@@ -155,19 +164,28 @@ export function asksIt(step: Step, question: Question): boolean {
   return step.question === (question.field === "condition" ? "choose_condition" : "enter_quantity");
 }
 
+const total = <T>(all: readonly T[], of: (each: T) => number) => all.reduce((sum, each) => sum + of(each), 0);
+
 /** `each`'s scores from its run; an unpublished case scores nothing. */
 export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   const { labels } = each;
-  const answers = ran.usages.filter((usage) => usage.outcome === "ok" || usage.outcome === "policy_reject");
+  const calls = ran.usages.filter((usage) => usage.model.role === "language");
+  const embeddings = ran.usages.filter((usage) => usage.model.role === "embedding");
+  const answers = calls.filter((usage) => usage.outcome === "ok" || usage.outcome === "policy_reject");
   const common = {
     id: each.id,
     family: each.family,
     outcome: ran.outcome,
-    callsMs: ran.usages.map((usage) => usage.latencyMs),
+    refused: ran.refused,
+    callsMs: calls.map((usage) => usage.latencyMs),
+    ...(embeddings.length === 0 ? {} : { embedMs: total(embeddings, (usage) => usage.latencyMs) }),
+    ...(embeddings.some((usage) => usage.outcome === "ok") ? { embedded: true as const } : {}),
     contextMs: ran.contextMs,
     mergeMs: ran.mergeMs,
-    inputTokens: ran.usages.reduce((sum, usage) => sum + usage.inputTokens, 0),
-    outputTokens: ran.usages.reduce((sum, usage) => sum + usage.outputTokens, 0),
+    inputTokens: total(calls, (usage) => usage.inputTokens),
+    outputTokens: total(calls, (usage) => usage.outputTokens),
+    embeddingTokens: total(embeddings, (usage) => usage.inputTokens),
+    costUsdMicros: total(ran.usages, (usage) => costOf(usage.model, usage)),
     ...(answers.length === 0
       ? {}
       : { firstValid: answers[0]?.outcome === "ok", valid: answers.some((usage) => usage.outcome === "ok") }),
@@ -252,6 +270,17 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   };
 }
 
+/** What a score got wrong, by name: the figures it brings down. */
+export const missedBy = (score: CaseScore): string[] => [
+  ...(score.outcome === "read" ? [] : [score.outcome]),
+  ...(["category", "budget", "question", "direct", "recall", "valid", "firstValid"] as const).filter(
+    (part) => score[part] === false,
+  ),
+  ...(score.mandatory.right === score.mandatory.of ? [] : ["mandatory"]),
+  ...score.invented.map((name) => `invented ${name}`),
+  ...score.proposed.map((name) => `proposed ${name}`),
+];
+
 /** The value at `quantile` of `values`, one of them (as `percentile_disc`); absent with none. */
 export function percentile(values: readonly number[], quantile: number): number | undefined {
   const sorted = [...values].sort((a, b) => a - b);
@@ -276,11 +305,22 @@ export interface Figures {
   /** Terms no label gives, held at once or waiting for a tap: the target is none of either. */
   readonly invented: number;
   readonly proposed: number;
+  /** Cases whose words the model answered, whatever it said: with none, nothing was fabricated or not. */
+  readonly answered: number;
+  /** Cases whose words were embedded, for the search by meaning. */
+  readonly embedded: number;
+  /** How many times each code refused an answer, the most first. */
+  readonly refused: readonly (readonly [code: string, times: number])[];
+  /** Each language call; and a case's calls together, its repair included, which is what a user waits for. */
   readonly callMs: Times;
+  readonly interpretationMs: Times;
+  readonly embedMs: Times;
   readonly contextMs: Times;
   readonly mergeMs: Times;
   readonly inputTokens: number;
   readonly outputTokens: number;
+  readonly embeddingTokens: number;
+  readonly costUsdMicros: number;
 }
 
 const shareOf = (marks: readonly (boolean | undefined)[]): Share => {
@@ -296,7 +336,9 @@ const timesOf = (values: readonly number[]): Times => {
 
 export function figuresOf(scores: readonly CaseScore[]): Figures {
   const run = scores.filter((score) => score.outcome !== "unpublished");
-  const sum = (of: (score: CaseScore) => number) => run.reduce((total, score) => total + of(score), 0);
+  const sum = (of: (score: CaseScore) => number) => total(run, of);
+  const codes = new Map<string, number>();
+  for (const code of run.flatMap((score) => score.refused)) codes.set(code, (codes.get(code) ?? 0) + 1);
   return {
     cases: run.length,
     unpublished: scores.length - run.length,
@@ -314,10 +356,19 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     },
     invented: sum((score) => score.invented.length),
     proposed: sum((score) => score.proposed.length),
+    refused: [...codes].sort(([a, times], [b, others]) => others - times || (a < b ? -1 : 1)),
+    answered: run.filter((score) => score.outcome !== "unavailable").length,
+    embedded: run.filter((score) => score.embedded === true).length,
     callMs: timesOf(run.flatMap((score) => score.callsMs)),
+    interpretationMs: timesOf(
+      run.flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
+    ),
+    embedMs: timesOf(run.flatMap((score) => (score.embedMs === undefined ? [] : [score.embedMs]))),
     contextMs: timesOf(run.map((score) => score.contextMs)),
     mergeMs: timesOf(run.filter((score) => score.outcome === "read").map((score) => score.mergeMs)),
     inputTokens: sum((score) => score.inputTokens),
     outputTokens: sum((score) => score.outputTokens),
+    embeddingTokens: sum((score) => score.embeddingTokens),
+    costUsdMicros: sum((score) => score.costUsdMicros),
   };
 }

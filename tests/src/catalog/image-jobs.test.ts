@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import {
   fakeEmbedding,
+  fakeLanguage,
   derivativePath,
   imageFacts,
   jobDue,
@@ -27,7 +28,13 @@ import { randomId } from "../random.ts";
 const kit = makeKit();
 const logs: string[] = [];
 const log = { write: (line: string) => void logs.push(line) };
-const deps: WorkerDeps = { sql: kit.sql, clock: kit.clock, storage: kit.storage, embedding: fakeEmbedding() };
+const deps: WorkerDeps = {
+  sql: kit.sql,
+  clock: kit.clock,
+  storage: kit.storage,
+  language: fakeLanguage(),
+  embedding: fakeEmbedding(),
+};
 let operator = "";
 
 beforeAll(async () => {
