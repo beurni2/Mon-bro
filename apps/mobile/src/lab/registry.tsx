@@ -137,6 +137,7 @@ import {
   proposedName,
   type ProposalActions,
   type RegistrationShown,
+  type VariantShown,
 } from "../pro/proposalWords.ts";
 import {
   ProductChanges,
@@ -169,7 +170,7 @@ import {
   packWord,
   proposalStatusWord,
   recordedBy,
-  variantLine,
+  variantHead,
 } from "../pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
@@ -377,33 +378,29 @@ const shop = (children: ReactNode) => (
 
 /** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
  * and F16 draw them. */
-const offers = (children: ReactNode) => (
-  <WithTabs active="offres" pro>
-    {children}
-  </WithTabs>
-);
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
 /** Every M07 frame names the role under the header: "Rôle · Responsable". */
 const awaManager = rolesLine(["manager"]);
 const rizResult: ResultItem = {
   id: labCatalog.riz.id,
-  product: labCatalog.riz.product_name,
-  line: variantLine(labCatalog.riz),
+  ...variantHead(labCatalog.riz),
   brand: { label: tp("catalog.brand"), value: labCatalog.riz.brand },
   pack: capitalized(packWord(labCatalog.riz.pack)),
-  stocked: false,
+  stocked: true,
 };
 const mine = labCatalog.mine.map((one) => ({ ...one, status: proposalStatusWord(one.status) }));
-const search = (atFoot: boolean) =>
-  offers(
+/** F23 of handoff 4's part 6: the shared catalogue, opened from the stock. */
+const sharedCatalog = () =>
+  shop(
     <CatalogSearch
       header={awaHeader}
+      role={awaManager}
       words={labCatalog.riz.product_name}
       onWords={noop}
       state={{ kind: "results", items: [rizResult] }}
       onChoose={noop}
       onNotFound={noop}
-      proposals={atFoot ? mine : null}
+      proposals={mine}
       onProposal={noop}
     />,
   );
@@ -669,7 +666,7 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
       onChangeSearch={noop}
     />,
   );
-/** F06, or F06 with the condition chosen already in Mes produits (built from components). */
+/** F06, or handoff 4's part 6 R06: the condition chosen already in Mes produits. */
 const variantCheck = (held: boolean) =>
   shop(
     <VariantCheck
@@ -686,6 +683,7 @@ const variantCheck = (held: boolean) =>
       availability="unknown"
       onAvailability={noop}
       held={held}
+      onProducts={noop}
       gone={false}
       onConfirm={noop}
     />,
@@ -752,14 +750,19 @@ const proposalTimes = (proposal: OwnProposal) => ({
 });
 const polosName = labProposals.polos;
 /** A proposal in one of its states, built by the flow's own `proposalViewOf` (F15's components). */
-const proposalView = (proposal: OwnProposal, actions: Omit<ProposalActions, "onProducts">, shown?: RegistrationShown) =>
+const proposalView = (
+  proposal: OwnProposal,
+  actions: Omit<ProposalActions, "onProducts">,
+  shown?: RegistrationShown,
+  became?: VariantShown,
+) =>
   shop(
     <ProposalView
       header={awaHeader}
       role={awaManager}
       place={awaPlace}
       {...proposalTimes(proposal)}
-      {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName)}
+      {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName, became)}
     />,
   );
 const registered = labProposals.registered;
@@ -2490,9 +2493,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  // Stage 1's shared catalog stays for M11's stock count until slice 3b (search(true): Mes
-  // propositions at its foot).
-  "M07-catalogue-partage": () => atEnd(search(true)),
+  "M07-catalogue-partage": () => sharedCatalog(),
+  "M07-catalogue-partage-bas": () => atEnd(sharedCatalog()),
   "M07-mes-produits": () => products(false),
   "M07-mes-produits-bas": () => atEnd(products(false)),
   "M07-mes-produits-hors-connexion": () => products(true),
@@ -2521,8 +2523,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-guidage-indisponible": () => productSearch(false, "closed", true),
   "M07-aucun-resultat": () => productSearch(true),
   "M07-variante-et-etat": () => variantCheck(false),
-  // At its foot, where the held condition's line sits under the availability rows.
-  "M07-variante-deja-enregistree": () => atEnd(variantCheck(true)),
+  "M07-variante-deja-enregistree": () => variantCheck(true),
   "M07-verifier-la-selection": () =>
     shop(
       <SelectionReview
@@ -2617,7 +2618,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       },
     ),
   "M07-ma-proposition": () => proposalView(labProposals.answered, { onWithdraw: noop }),
-  "M07-proposition-non-enregistree": () => proposalView(labProposals.unregistered, { onChoose: noop }),
+  "M07-ma-proposition-bas": () => atEnd(proposalView(labProposals.answered, { onWithdraw: noop })),
+  "M07-proposition-non-enregistree": () =>
+    proposalView(labProposals.unregistered, { onChoose: noop }, undefined, cardOf(registered.variant)),
   "M07-proposition-rejetee": () => proposalView(labProposals.rejected, { onAgain: noop }),
   "M07-proposition-retiree": () => proposalView(labProposals.withdrawn, { onAgain: noop }),
   "M07-retirer-proposition": () =>
@@ -2627,6 +2630,18 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         role={awaManager}
         place={awaPlace}
         product={proposedName(labProposals.submitted.proposed)}
+        onConfirm={noop}
+        onKeep={noop}
+      />,
+    ),
+  "M07-retirer-proposition-sans-reponse": () =>
+    shop(
+      <ProposalWithdraw
+        header={awaHeader}
+        role={awaManager}
+        place={awaPlace}
+        product={proposedName(labProposals.submitted.proposed)}
+        stopped={{ kind: "unavailable", retry: noop, nothingKept: true }}
         onConfirm={noop}
         onKeep={noop}
       />,

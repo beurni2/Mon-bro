@@ -367,13 +367,12 @@
   "catalogEntry": "Catalogue partagé",
   "catalog": {
     "title": "Catalogue partagé",
+    "field": "Rechercher un produit",
     "search": "Produit, marque ou conditionnement",
     "searchHint": "Saisissez au moins 2 caractères pour chercher une référence exacte.",
     "brand": "Marque",
     "grade": "Qualité",
     "pack": "Conditionnement",
-    "photo": "Photo du produit",
-    "photoNone": "Aucune photo du produit",
     "choose": "Choisir cette référence",
     "chooseOn": "Choisir cette référence, {label}",
     "stocked": "Déjà dans le stock de cette boutique",
@@ -437,6 +436,7 @@
     "sentAt": "Proposition envoyée · {when}",
     "follow": "Vous pourrez suivre la réponse ici.",
     "see": "Voir ma proposition",
+    "seeOn": "Voir ma proposition, {product}",
     "viewTitle": "Ma proposition",
     "branch": "Boutique",
     "statusLabel": "Statut",
@@ -781,6 +781,7 @@
       "exact": "Variante exacte",
       "condition": "État vendu dans cette boutique",
       "note": "Vous confirmerez la disponibilité avant de préparer une offre. Aucun prix ni comptage de stock n’est demandé ici.",
+      "registered": "{condition} · Déjà dans Mes produits",
       "availabilityHeld": "Cet état est déjà dans Mes produits : sa disponibilité se change depuis Mes produits.",
       "confirm": "Confirmer ce choix",
       "unpick": "Retirer de ma sélection",
@@ -992,7 +993,8 @@
       "elsewhere": "Seule la boutique {place} peut répondre à cette proposition ou la retirer : choisissez-la dans Changer de boutique.",
       "role": "Votre rôle dans cette boutique ne permet pas de répondre à cette proposition ni de la retirer.",
       "back": "Revenir à Mes produits",
-      "decidedAt": "Réponse · {when}"
+      "decidedAt": "Réponse · {when}",
+      "undecided": "Réponse · En attente"
     },
     "withdraw": {
       "title": "Retirer cette proposition ?",

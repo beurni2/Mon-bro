@@ -216,7 +216,7 @@ export function StockListFlow() {
         router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
       }}
       onCatalog={() => {
-        router.navigate("/pro/offres/catalogue");
+        router.navigate("/pro/boutique/catalogue");
       }}
     />
   );

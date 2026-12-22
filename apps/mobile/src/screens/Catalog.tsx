@@ -1,11 +1,14 @@
-// M07 · Catalogue partagé, in Espace Pro's Offres tab (ux §16: "Search exact reference, assign
-// branch items and propose a missing product. Track review."; docs/plans/stage-1-app-pro-catalog-stock.md):
-// - F33 · Recherche: the search field for the exact product and pack; each result a card with its
-//   product, its brand or grade and pack, the "Marque" and "Conditionnement" rows, the labelled
-//   missing-photo state (FQ19: the catalog has no photo), and "Choisir cette référence" for someone
-//   who may count the branch's stock; F33's check line, and "Je ne trouve pas mon produit".
+// M07 · Catalogue partagé, opened from the stock in Espace Pro's Boutique tab, or from M06 / Aucune
+// offre in Offres (ux §16: "Search exact reference, assign branch items and propose a missing product.
+// Track review."; docs/plans/stage-1-app-pro-catalog-stock.md; docs/plans/stage-2a-app-frames.md):
+// - F23 of handoff 4's part 6 (after F33 of handoff 1) · the search field for the exact product and
+//   pack, its label over it and its hint under; each result a card headed by its product with its brand
+//   or grade, what tells it apart and its pack, beside the labelled missing-photo state (FQ19: this
+//   search's variants carry no photo), then the "Marque" and "Conditionnement" rows, and "Choisir
+//   cette référence" for someone who may count the branch's stock; F33's check line, and "Je ne trouve
+//   pas mon produit".
 // - F15 · Aucun résultat (F50 at 320 points): the panel, and "Je ne trouve pas mon produit".
-// - Mes propositions, under the search (built from components): each proposal with its status.
+// - Mes propositions, under the search: each proposal a card with its status and its way in.
 // Stage 1's F34 and F35 (a product proposed, and its review) gave way to Mes produits' F12 to F15 in
 // slice 3b (src/screens/Proposals.tsx).
 import type { ReactNode } from "react";
@@ -13,21 +16,20 @@ import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
+import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { SearchField } from "../ui/TextField.tsx";
-import { color, radius } from "../ui/theme.ts";
+import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { CardHead, RoleLine } from "./Products.tsx";
 import { Problems, type Stopped } from "./Register.tsx";
 
 /** A variant as a result card shows it. */
 export type ResultItem = {
   id: string;
-  product: string;
-  /** Its brand or grade, its specs and its pack: "Marque du Marché · sac de 25 kg". */
+  /** Its product with its brand or grade: "Riz parfumé · Marque du Marché". */
+  title: string;
+  /** What tells it apart, then its pack: "Grain long · sac de 25 kg". */
   line: string;
   /** "Marque" or "Qualité", and its value; none for a variant with neither. */
   brand?: { label: string; value: string } | undefined;
@@ -46,23 +48,11 @@ export type SearchState =
   | { kind: "none" }
   | { kind: "stopped"; stopped: Stopped };
 
-/** The missing-photo state, labelled (FQ19; F33's dashed box). */
-function NoPhoto() {
-  return (
-    <View style={styles.photo} accessible accessibilityLabel={tp("catalog.photoNone")}>
-      <Icon name="image" color={color.ink} size={28} />
-      <Txt variant="sub" style={styles.photoText}>
-        {tp("catalog.photo")}
-      </Txt>
-    </View>
-  );
-}
-
 function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) | undefined }) {
+  const label = [item.title, item.line].filter(Boolean).join(" · ");
   return (
     <Card testID={`catalog-result-${item.id}`}>
-      <Txt variant="strong">{item.product}</Txt>
-      {item.line ? <Txt variant="sub">{item.line}</Txt> : null}
+      <CardHead card={{ id: item.id, title: item.title, line: item.line, named: label, photo: null }} />
       <Rows
         bare
         rows={[
@@ -70,13 +60,12 @@ function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) 
           { label: tp("catalog.pack"), value: item.pack },
         ]}
       />
-      <NoPhoto />
       {item.stocked ? <Txt variant="sub">{tp("catalog.stocked")}</Txt> : null}
       {onChoose ? (
         <Button
           kind="secondary"
           label={tp("catalog.choose")}
-          hint={tp("catalog.chooseOn", { label: [item.product, item.line].filter(Boolean).join(" · ") })}
+          hint={tp("catalog.chooseOn", { label })}
           onPress={onChoose}
           testID={`catalog-choose-${item.id}`}
         />
@@ -87,6 +76,8 @@ function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) 
 
 export type CatalogSearchProps = {
   header: ReactNode;
+  /** The person's roles at the branch ("Responsable"). */
+  role?: string | undefined;
   words: string;
   onWords: (words: string) => void;
   state: SearchState;
@@ -100,21 +91,26 @@ export type CatalogSearchProps = {
   stale?: ProStale | null | undefined;
 };
 
-/** F33 · Recherche, F15 · Aucun résultat, and Mes propositions. */
+/** F23 · Catalogue partagé, F15 · Aucun résultat, and Mes propositions. */
 export function CatalogSearch(props: CatalogSearchProps) {
   const { state, onChoose } = props;
   return (
     <Screen testID={`catalog-${state.kind}`} tabbed header={props.header}>
+      <RoleLine role={props.role} />
       <Txt variant="title">{tp("catalog.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="catalog" /> : null}
-      <SearchField
-        label={tp("catalog.search")}
+      <TextField
+        label={tp("catalog.field")}
+        placeholder={tp("catalog.search")}
+        hint={tp("catalog.searchHint")}
         value={props.words}
         onChange={props.onWords}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
         maxLength={100}
         testID="catalog-search"
       />
-      {state.kind === "short" ? <Txt variant="sub">{tp("catalog.searchHint")}</Txt> : null}
       {state.kind === "loading" ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {state.kind === "stopped" ? <Problems stopped={state.stopped} id="catalog" /> : null}
       {state.kind === "results"
@@ -148,21 +144,27 @@ export function CatalogSearch(props: CatalogSearchProps) {
           ) : null}
         </>
       ) : props.onNotFound ? (
-        <Link label={tp("catalog.notFound")} onPress={props.onNotFound} chevron testID="catalog-not-found" />
+        <Button kind="text" label={tp("catalog.notFound")} onPress={props.onNotFound} testID="catalog-not-found" />
       ) : null}
       {props.proposals && props.proposals.length > 0 ? (
         <>
           <Txt variant="section">{tp("catalog.mine")}</Txt>
           {props.proposals.map((proposal) => (
-            <ActionCard
-              key={proposal.id}
-              title={proposal.product}
-              line={proposal.status}
-              onPress={() => {
-                props.onProposal(proposal.id);
-              }}
-              testID={`catalog-proposal-${proposal.id}`}
-            />
+            <Card key={proposal.id} testID={`catalog-proposal-${proposal.id}`}>
+              <Txt variant="strong">{proposal.product}</Txt>
+              <View style={styles.badges}>
+                <Badge label={proposal.status} testID={`catalog-proposal-status-${proposal.id}`} />
+              </View>
+              <Button
+                kind="text"
+                label={tp("catalog.see")}
+                spoken={tp("catalog.seeOn", { product: proposal.product })}
+                onPress={() => {
+                  props.onProposal(proposal.id);
+                }}
+                testID={`catalog-proposal-see-${proposal.id}`}
+              />
+            </Card>
           ))}
         </>
       ) : null}
@@ -171,19 +173,5 @@ export function CatalogSearch(props: CatalogSearchProps) {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 8 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  photo: {
-    aspectRatio: 4 / 3,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: color.control,
-    borderRadius: radius.control,
-    backgroundColor: color.cream,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    padding: 6,
-  },
-  photoText: { textAlign: "center" },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

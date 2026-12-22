@@ -9,10 +9,12 @@
 //   person ticks it; the branch above "Envoyer ma proposition" and "Garder le brouillon" (ux §16).
 // - F13 · En revue, after sending; F14 · Informations demandées: Studio's question, "Votre réponse",
 //   one more private photo, "Envoyer ma réponse"; F15 · Ma proposition: approved and registered once
-//   (the registration's own state and availability). Built from F15's components: approved or merged
-//   but not registered, with the reason and the way to choose it in Mes produits; refused with
-//   Studio's reason, and withdrawn, each with "Proposer à nouveau"; the proposal waiting, with its
-//   exchanges and "Retirer ma proposition"; the withdrawal, asked first.
+//   (the registration's own state and availability).
+// - Handoff 4's part 6 (docs/plans/stage-2a-app-frames.md): F24, the proposal waiting, with its
+//   exchanges and "Retirer ma proposition"; F25, approved or merged but not registered, with the
+//   reason and the way to choose it in Mes produits; F26, refused with Studio's reason, and F27,
+//   withdrawn, each with "Proposer à nouveau"; F28, the withdrawal, asked first. Under the state's
+//   card, when it was sent and answered; the product in one card beside its photo.
 // - F02's pending card is in src/screens/Products.tsx (`PendingCard`).
 // No proposal shows a reference like F13's "CAT-4827": the contract has none (FQ48's reading). Every
 // state comes from the flow (src/pro/ProposalsFlow.tsx); these screens only draw it.
@@ -67,11 +69,24 @@ export const whenOf = (at: string, now: string): When => ({
   spoken: formatFullDateTime(new Date(at)),
 });
 
-function AtLine({ words, at, testID }: { words: (when: string) => string; at: When; testID?: string }) {
+function AtLine({ words, at }: { words: (when: string) => string; at: When }) {
   return (
-    <Txt variant="sub" accessibilityLabel={words(at.spoken)} testID={testID}>
+    <Txt variant="sub" accessibilityLabel={words(at.spoken)}>
       {words(at.text)}
     </Txt>
+  );
+}
+
+/** A time beside its clock, in semibold small words, as part 6's frames write when the proposal was
+ * sent and answered. */
+function AtRow({ words, at, testID }: { words: (when: string) => string; at: When; testID: string }) {
+  return (
+    <View style={styles.inline} accessible accessibilityLabel={words(at.spoken)} testID={testID}>
+      <Icon name="clock" size={20} color={color.ink} />
+      <Txt variant="fine" style={styles.grow}>
+        {words(at.text)}
+      </Txt>
+    </View>
   );
 }
 
@@ -461,32 +476,32 @@ export function ProposalForm(props: ProposalFormProps) {
   );
 }
 
-/** A proposal's product as its screens show it (F13 to F15): its name, its line, and its rows. */
+/** A proposal's product as its screens show it: its name, its line, and its rows. */
 export type ProposalCardView = {
   title: string;
   line: string;
   rows: readonly { label: string; value: string; testID?: string }[];
-  /** The catalog's photo of the product a proposal became, beside its name, as F15 draws it (null:
-   * the labelled missing-photo state); left out while the proposal is only a description. */
-  photo?: PhotoView | undefined;
+  /** The catalog's photo of the product a proposal became; null for the labelled missing-photo state,
+   * and for a product only described yet (the shop's own photo is private evidence, T71); undefined
+   * while the catalog's product isn't read: nothing is said of its photo. */
+  photo: PhotoView | undefined;
 };
 
 function ProposalCard({ product, place }: { product: ProposalCardView; place: string }) {
-  const named = product.line ? tp("products.named", { title: product.title, line: product.line }) : product.title;
+  const { title, line, photo } = product;
+  const named = line ? tp("products.named", { title, line }) : title;
   return (
     <Card testID="proposal-summary">
-      {product.photo === undefined ? (
+      {photo === undefined ? (
         <>
-          <Txt variant="section">{product.title}</Txt>
-          {product.line ? <Txt variant="sub">{product.line}</Txt> : null}
+          <Txt variant="section">{title}</Txt>
+          {line ? <Txt variant="sub">{line}</Txt> : null}
         </>
       ) : (
-        <CardHead card={{ id: "proposal", title: product.title, line: product.line, named, photo: product.photo }} />
+        <CardHead card={{ id: "proposal", title, line, named, photo }} />
       )}
       <Rows bare rows={product.rows} />
-      <Txt variant="sub" tone="forest">
-        {place}
-      </Txt>
+      <Txt variant="sub">{place}</Txt>
     </Card>
   );
 }
@@ -531,17 +546,20 @@ export function ProposalSent(props: ProposalSentProps) {
 /** One of Studio's requests or the shop's answers, as the exchanges list it. */
 export type ExchangeView = { kind: "request" | "answer"; message: string; at: When };
 
+/** "Équipe catalogue · 2 décembre à 09:15", "Votre réponse · 2 décembre à 09:20". */
+const exchangeHead = (one: ExchangeView, when: string) =>
+  tp(one.kind === "request" ? "proposals.view.request" : "proposals.view.answer", { when });
+
 function Exchanges({ exchanges }: { exchanges: readonly ExchangeView[] }) {
   if (exchanges.length === 0) return null;
   return (
     <View style={styles.stack} testID="proposal-exchanges">
       <Txt variant="section">{tp("proposals.view.exchanges")}</Txt>
       {exchanges.map((one, index) => (
-        <Card key={`${one.kind}-${String(index)}`} tone={one.kind === "request" ? "neutral" : "plain"}>
-          <AtLine
-            words={(when) => tp(one.kind === "request" ? "proposals.view.request" : "proposals.view.answer", { when })}
-            at={one.at}
-          />
+        <Card key={`${one.kind}-${String(index)}`}>
+          <Txt variant="fine" accessibilityLabel={exchangeHead(one, one.at.spoken)}>
+            {exchangeHead(one, one.at.text)}
+          </Txt>
           <Txt>{one.message}</Txt>
         </Card>
       ))}
@@ -680,28 +698,29 @@ export type ProposalViewProps = {
   testID: string;
   title: string;
   status: { icon: IconName; title: string; lines: readonly string[] };
-  /** When it was sent, and when Studio decided. */
+  /** When it was sent, and when Studio decided; `undecided` while it waits for Studio. */
   sentAt: When;
   decidedAt?: When | undefined;
+  undecided?: boolean | undefined;
   product: ProposalCardView;
   /** Studio's reason, with a refusal only. */
   reason?: string | undefined;
   exchanges: readonly ExchangeView[];
-  /** A line under the product: the consent's reach, or where its availability is managed. */
+  /** The page's last line: the consent's reach, or where its availability is managed. */
   foot?: string | undefined;
   said?: string | null | undefined;
   elsewhere?: string | undefined;
   stale?: ProStale | null | undefined;
   /** The dock's action ("Voir dans Mes produits", "Proposer à nouveau", "Choisir ce produit…"). */
   action?: { label: string; onPress: () => void; testID: string } | undefined;
-  /** "Retirer ma proposition", while it waits for Studio. */
+  /** "Retirer ma proposition" in the dock, while it waits for Studio. */
   onWithdraw?: (() => void) | undefined;
   offline?: boolean | undefined;
 };
 
-/** F15 · Ma proposition, and the proposal in each other state (built from F15's components). */
+/** Ma proposition, waiting for Studio, decided or withdrawn (F15; handoff 4's part 6, F24 to F27). */
 export function ProposalView(props: ProposalViewProps) {
-  const { action } = props;
+  const { action, onWithdraw } = props;
   return (
     <Screen
       testID={props.testID}
@@ -711,6 +730,15 @@ export function ProposalView(props: ProposalViewProps) {
         action ? (
           <Dock place={props.place}>
             <Button label={action.label} onPress={action.onPress} testID={action.testID} />
+          </Dock>
+        ) : onWithdraw ? (
+          <Dock place={props.place}>
+            <Button
+              label={tp("proposals.view.withdraw")}
+              onPress={onWithdraw}
+              disabled={Boolean(props.offline)}
+              testID="proposal-withdraw"
+            />
           </Dock>
         ) : undefined
       }
@@ -723,34 +751,35 @@ export function ProposalView(props: ProposalViewProps) {
         {props.status.lines.map((line) => (
           <Txt key={line}>{line}</Txt>
         ))}
-        <AtLine words={(when) => tp("proposals.sent.at", { when })} at={props.sentAt} />
-        {props.decidedAt ? (
-          <AtLine words={(when) => tp("proposals.view.decidedAt", { when })} at={props.decidedAt} />
-        ) : null}
       </StatusCard>
+      <View style={styles.stack}>
+        <AtRow words={(when) => tp("proposals.sent.at", { when })} at={props.sentAt} testID="proposal-sent-at" />
+        {props.decidedAt ? (
+          <AtRow
+            words={(when) => tp("proposals.view.decidedAt", { when })}
+            at={props.decidedAt}
+            testID="proposal-decided-at"
+          />
+        ) : props.undecided ? (
+          <Txt variant="sub" testID="proposal-undecided">
+            {tp("proposals.view.undecided")}
+          </Txt>
+        ) : null}
+      </View>
       {props.reason ? (
-        <Card tone="neutral" testID="proposal-reason">
-          <Txt variant="strong">{tp("proposals.rejected.reason")}</Txt>
+        <Card testID="proposal-reason">
+          <Txt variant="section">{tp("proposals.rejected.reason")}</Txt>
           <Txt>{props.reason}</Txt>
         </Card>
       ) : null}
       <ProposalCard product={props.product} place={props.place} />
+      <Exchanges exchanges={props.exchanges} />
       {props.foot ? (
         <Txt variant="sub" testID="proposal-foot">
           {props.foot}
         </Txt>
       ) : null}
-      <Exchanges exchanges={props.exchanges} />
       <Elsewhere text={props.elsewhere} />
-      {props.onWithdraw ? (
-        <Link
-          role="button"
-          label={tp("proposals.view.withdraw")}
-          onPress={props.onWithdraw}
-          disabled={Boolean(props.offline)}
-          testID="proposal-withdraw"
-        />
-      ) : null}
       <Offline offline={props.offline && !props.stale} />
     </Screen>
   );
@@ -769,7 +798,8 @@ export type ProposalWithdrawProps = {
   onKeep: () => void;
 };
 
-/** "Retirer cette proposition ?", asked before the withdrawal (built from components). */
+/** F28 of handoff 4's part 6 · "Retirer cette proposition ?", asked before the withdrawal. After a try
+ * nobody knows the end of, "Réessayer" is the way to send it again (T54). */
 export function ProposalWithdraw(props: ProposalWithdrawProps) {
   return (
     <Screen
@@ -783,11 +813,11 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
             onPress={props.onConfirm}
             busy={Boolean(props.busy)}
             busyLabel={tp("proposals.withdraw.busy")}
-            disabled={Boolean(props.offline)}
+            disabled={Boolean(props.offline) || Boolean(props.stopped)}
             testID="proposal-withdraw-confirm"
           />
           <Button
-            kind="text"
+            kind="secondary"
             label={tp("proposals.withdraw.keep")}
             onPress={props.onKeep}
             disabled={Boolean(props.busy)}
@@ -798,9 +828,14 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
     >
       <RoleLine role={props.role} />
       <Txt variant="title">{tp("proposals.withdraw.title")}</Txt>
-      <Txt variant="section">{props.product}</Txt>
-      <Notice icon="warning">{tp("proposals.withdraw.body")}</Notice>
+      {/* Above the cards: while it stands, its "Réessayer" is the only way to send again. */}
       <Problems stopped={props.stopped} refusal={props.refusal} id="proposal-withdraw" />
+      <Card>
+        <Txt variant="strong">{props.product}</Txt>
+      </Card>
+      <StatusCard icon="warning" title={tp("proposals.withdraw.confirm")}>
+        <Txt>{tp("proposals.withdraw.body")}</Txt>
+      </StatusCard>
       <Offline offline={props.offline} />
     </Screen>
   );
@@ -808,6 +843,7 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
 
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  grow: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

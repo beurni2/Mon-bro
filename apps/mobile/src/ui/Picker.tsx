@@ -1,9 +1,11 @@
 // A field that opens its choices under it (M07's filters and a card's availability, slice 3a;
 // B06's minimum warranty, part 4b): the field shows the choice made, behind the chevron, and opens
-// its choices as one list of radio rows under it; focus comes back to the field when it closes.
+// its choices under it, as one list of radio rows in a card (handoff 4's part 6, R04), or on the card
+// the field is already in (`bare`); focus comes back to the field when it closes.
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { Card } from "./Card.tsx";
 import { RadioRow } from "./Choice.tsx";
 import { Icon } from "./Icon.tsx";
 import { useFocusOnClose } from "./a11y.ts";
@@ -24,6 +26,8 @@ export function Picker<T extends string>({
   disabled,
   spoken,
   placeholder,
+  bare,
+  unlisted,
   foot,
   id,
 }: {
@@ -41,6 +45,10 @@ export function Picker<T extends string>({
   spoken?: string | undefined;
   /** What the field shows before anything is chosen (M06's warranty: « À choisir »). */
   placeholder?: string | undefined;
+  /** The field is in a card already (a product's availability): the choices sit on it. */
+  bare?: boolean | undefined;
+  /** There's no list to choose from yet: the open field shows only its `foot`. */
+  unlisted?: boolean | undefined;
   /** Under the open choices, outside them: the list still being read, or not read, with its way
    * to read it again. */
   foot?: ReactNode;
@@ -50,6 +58,21 @@ export function Picker<T extends string>({
   useFocusOnClose(open, field);
   const shown = options.find((one) => one.value === value)?.label ?? placeholder ?? "";
   const held = Boolean(busy) || Boolean(disabled);
+  const choices = (
+    <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
+      {options.map((one) => (
+        <RadioRow
+          key={one.value}
+          label={one.label}
+          checked={one.value === value}
+          onPress={() => {
+            onChoose(one.value);
+          }}
+          testID={`${id}-${one.value}`}
+        />
+      ))}
+    </View>
+  );
   return (
     <View style={styles.stack}>
       <Txt variant="strong">{label}</Txt>
@@ -67,19 +90,7 @@ export function Picker<T extends string>({
       </Pressable>
       {open ? (
         <>
-          <View accessibilityRole="radiogroup" accessibilityLabel={spoken ?? label} testID={`${id}-options`}>
-            {options.map((one) => (
-              <RadioRow
-                key={one.value}
-                label={one.label}
-                checked={one.value === value}
-                onPress={() => {
-                  onChoose(one.value);
-                }}
-                testID={`${id}-${one.value}`}
-              />
-            ))}
-          </View>
+          {unlisted ? null : bare ? choices : <Card>{choices}</Card>}
           {foot}
         </>
       ) : null}

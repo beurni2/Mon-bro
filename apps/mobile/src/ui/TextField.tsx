@@ -36,6 +36,8 @@ type Props = {
   placeholder?: string | undefined;
   /** "words" for a name (the default), "sentences" for a note or a variant. */
   autoCapitalize?: TextInputProps["autoCapitalize"];
+  /** False for words searched as typed (M07 / Catalogue partagé): a mark isn't "corrected". */
+  autoCorrect?: boolean | undefined;
   /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
    * à samedi"); the label still shows. */
   spoken?: string | undefined;
@@ -70,6 +72,7 @@ export function TextField({
   keyboardType,
   placeholder,
   autoCapitalize = "words",
+  autoCorrect,
   spoken,
   multiline,
   suffix,
@@ -115,6 +118,7 @@ export function TextField({
             autoComplete={autoComplete}
             textContentType={textContentType}
             autoCapitalize={autoCapitalize}
+            {...(autoCorrect === undefined ? {} : { autoCorrect })}
             keyboardType={keyboardType}
             placeholder={placeholder}
             placeholderTextColor={color.secondary}
