@@ -294,6 +294,30 @@ describe("a storefront's reviews (spec §20; FQ44; T9)", () => {
   });
 });
 
+describe("an average close to 5 (spec §20)", () => {
+  it("reads 4.9 when one review gave less, and 5 only when every review gave 5", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 20);
+    // Nineteen fives and a four average 4.95, which one decimal alone would round up to 5.
+    const bought = [];
+    for (let n = 0; n < 20; n += 1) bought.push(await handed(at, zone.id));
+    for (const [n, { awa, purchaseId }] of bought.entries()) {
+      const service = n === 0 ? 4 : 5;
+      const ratings = { price_compliance: 5, accuracy: 5, availability: 5, service, collection: 5 };
+      made(await review(awa, purchaseId, ratings));
+    }
+    const answer = await reviewsOf(undefined, await publicIdOf(at.branchId), "?limit=1");
+    expect(answer.json<Json>()["summary"]).toEqual({
+      reviews: 20,
+      price_compliance: 5,
+      accuracy: 5,
+      availability: 5,
+      service: 4.9,
+      collection: 5,
+    });
+  });
+});
+
 /** A review of a purchase at another shop: its id is no cursor of this storefront's. */
 async function reviewElsewhere(): Promise<[Who, string, Json]> {
   const zone = await counter.area();

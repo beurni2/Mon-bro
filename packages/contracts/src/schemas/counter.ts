@@ -281,7 +281,7 @@ const average = (description: string) => opt(Type.Number({ minimum: 1, maximum: 
 
 export const RatingSummary = named(
   "RatingSummary",
-  "The branch's visible reviews, counted, and averaged per rating to one decimal (W03). With none, the averages are absent.",
+  "The branch's visible reviews, counted, and averaged per rating to one decimal (W03); only a perfect average reads 5 (4.96 reads 4.9). With none, the averages are absent.",
   Type.Object({
     reviews: count("Visible reviews."),
     price_compliance: average("Price compliance's average."),
