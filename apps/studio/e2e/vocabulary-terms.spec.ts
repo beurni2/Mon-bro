@@ -1,7 +1,6 @@
-// Stage 2A, S02 / Vocabulaire / Nouveau terme and Modifier against the contract's mock (ai §16.2, §17;
-// ADR-041; T6, T7, T9, T51, T54, T68; the web lane's Stage 2A plan, slice 4, part b), built from handoff
-// 4's F20 and F21 (F21's warning beside its title from slice 6.2c): a term's kind and what it stands for,
-// created under one key kept while the form is the same and in doubt until its own key answers; a term
+// S02 / Vocabulaire: a word added and one changed, against the contract's mock (ai §16.2, §17;
+// ADR-041; T6, T7, T9, T51, T54, T68; docs/plans/studio-redesign.md, slice 5b): a word and what it stands
+// for, created under one key kept while the form is the same and in doubt until its own key answers; a term
 // restated whole under If-Match and no key, read first so one changed meanwhile sends nothing; each refusal
 // at its field, the phrase's holder named and linked; who may add or change one (the administration), the
 // loading, and the keyboard.
@@ -10,8 +9,8 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   accessible,
   BASE,
-  box,
   confirmedBy,
+  fact,
   mock,
   plant,
   resetSeen,
@@ -31,13 +30,15 @@ const API = "/v1/studio/ai/vocabulary";
 const CATEGORIES = { listStudioCategories: "example=web-vocabulary-categories" } as const;
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
-const phrase = (page: Page) => page.getByRole("textbox", { name: "Terme local" });
-const kind = (page: Page) => page.getByRole("combobox", { name: "Type", exact: true });
-const catalog = (page: Page) => page.getByRole("combobox", { name: "Terme du catalogue" });
+const phrase = (page: Page) => page.getByRole("textbox", { name: "Mot ou expression" });
+const kind = (page: Page) => page.getByRole("combobox", { name: "Désigne", exact: true });
+const catalog = (page: Page) => page.getByRole("combobox", { name: "Catégorie", exact: true });
 const reason = (page: Page) => page.getByRole("textbox", { name: "Motif" });
-const createButton = (page: Page) => page.getByRole("button", { name: "Créer le terme" });
+const createButton = (page: Page) => page.getByRole("button", { name: "Ajouter ce mot" });
 const saveButton = (page: Page) => page.getByRole("button", { name: "Enregistrer", exact: true });
 const problem = (page: Page) => page.locator("#problem-title");
+const fixFields = (page: Page) =>
+  page.getByRole("status").getByText(`Corrigez les champs signalés${NBSP}: rien n’a été enregistré.`);
 
 async function open(
   page: Page,
@@ -64,23 +65,19 @@ async function asked(prefix: string): Promise<string[]> {
 const optionsOf = async (page: Page, name: string) =>
   page.getByRole("combobox", { name, exact: true }).locator("option").allTextContents();
 
-test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one key, and its page says so (T54)", async ({
-  page,
-  context,
-}) => {
+test("S02 / Vocabulaire / a word added under one key, and its page says so (T54)", async ({ page, context }) => {
   await open(page, context, LIST, {
     ...CATEGORIES,
     createStudioVocabularyTerm: "example=web-vocabulary-brasseur-created",
     getStudioVocabularyTerm: "example=web-vocabulary-term-brasseur",
   });
-  await page.getByRole("link", { name: "Nouveau terme" }).click();
+  await page.getByRole("link", { name: "Ajouter un mot" }).click();
   await expect(page).toHaveURL(`${BASE}${NEW}`);
-  await expect(title(page)).toHaveText("Nouveau terme");
+  await expect(title(page)).toHaveText("Ajouter un mot");
   await standsIn(page, "Catalogue", { back: "Vocabulaire" });
-  await expect(phrase(page)).toHaveAttribute("placeholder", "Saisir le terme");
   await expect(kind(page)).toHaveValue("category");
-  expect(await optionsOf(page, "Type")).toEqual(["Synonyme", "Synonyme de valeur", "Phrase à clarifier"]);
-  expect(await optionsOf(page, "Terme du catalogue")).toEqual([
+  expect(await optionsOf(page, "Désigne")).toEqual(["Une catégorie", "Une valeur", "Plusieurs catégories, au choix"]);
+  expect(await optionsOf(page, "Catégorie")).toEqual([
     "Choisir une catégorie",
     "Électroménager",
     "Électroménager · Réfrigérateur",
@@ -90,12 +87,11 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
     "Électronique · Téléphone",
     "Électronique · Téléviseur",
   ]);
-  await expect(page.getByText("Le serveur vérifie les conflits et la disponibilité des références")).toBeVisible();
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", LIST);
   await phrase(page).fill("brasseur");
   await catalog(page).selectOption({ label: "Électroménager · Ventilateur" });
   await reason(page).fill("Mot courant au marché.");
-  await confirmedBy(page, page.getByRole("button", { name: "Créer le terme", exact: true }));
+  await confirmedBy(page, createButton(page));
   await accessible(page);
   await shoot(page, "S02-vocabulaire-nouveau-terme", ["1280", "390"]);
 
@@ -104,17 +100,18 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
   // The step leads to the term's page with `?cree=1`, whose notice is said once: the address then
   // loses it, so a reload or a shared link says nothing.
   await expect(page).toHaveURL(`${BASE}${LIST}/voc_brasseur`);
-  await expect(title(page)).toHaveText("Terme · brasseur");
-  const done = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Terme créé" }) });
-  await expect(done).toContainText(/Version 1 · Ben · 2\sdécembre à 08:40/u);
+  await expect(title(page)).toHaveText(`«${NBSP}brasseur${NBSP}»`);
+  const done = page.getByRole("status").getByRole("heading", { name: "Mot ajouté" });
+  await expect(done).toBeFocused();
+  await expect(fact(page, "Désigne")).toHaveText("Ventilateur");
   await page.reload();
-  await expect(title(page)).toHaveText("Terme · brasseur");
-  await expect(page.getByRole("heading", { name: "Terme créé" })).toHaveCount(0);
-  // Nor on a page that doesn't read so: a term past version 1 isn't "créé".
+  await expect(title(page)).toHaveText(`«${NBSP}brasseur${NBSP}»`);
+  await expect(page.getByRole("heading", { name: "Mot ajouté" })).toHaveCount(0);
+  // Nor on a page that doesn't read so: a term past version 1 isn't "ajouté".
   await mock(context, { getStudioVocabularyTerm: "example=web-vocabulary-term-ventilo" });
   await page.goto(`${VENTILO}?cree=1`);
-  await expect(title(page)).toHaveText("Terme · ventilo");
-  await expect(page.getByRole("heading", { name: "Terme créé" })).toHaveCount(0);
+  await expect(title(page)).toHaveText(`«${NBSP}ventilo${NBSP}»`);
+  await expect(page.getByRole("heading", { name: "Mot ajouté" })).toHaveCount(0);
   const [created, ...more] = await sent("POST", API);
   expect(more).toHaveLength(0);
   expect(created?.idempotencyKey).toMatch(UUID);
@@ -129,18 +126,18 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
   await shoot(page, "S02-vocabulaire-terme-cree", ["1280"]);
 });
 
-test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clarify, each kind's fields and body", async ({
+test("S02 / Vocabulaire, a word added: a value, and a choice of categories, each kind's fields and body", async ({
   page,
   context,
 }) => {
   await open(page, context, NEW, { ...CATEGORIES, createStudioVocabularyTerm: "code=502" });
-  await kind(page).selectOption({ label: "Synonyme de valeur" });
+  await kind(page).selectOption({ label: "Une valeur" });
   const category = page.getByRole("combobox", { name: "Catégorie", exact: true });
   const attribute = page.getByRole("combobox", { name: "Attribut" });
   await expect(page.getByRole("combobox", { name: "Valeur" })).toBeDisabled();
   await category.selectOption({ label: "Électroménager" });
   await expect(
-    page.getByText(`Cette catégorie n’a pas de schéma publié${NBSP}: choisissez-en une autre.`),
+    page.getByText("Cette catégorie n’a pas encore d’attributs publiés. Choisissez-en une autre."),
   ).toBeVisible();
   await category.selectOption({ label: "Électronique · Téléviseur" });
   expect(await optionsOf(page, "Attribut")).toEqual([
@@ -159,9 +156,8 @@ test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clari
   await reason(page).fill("Mot courant.");
   await resetSeen();
   await createButton(page).click();
-  await expect(title(page)).toHaveText("Corriger le terme");
-  await expect(page.getByText("La validation a refusé un champ.")).toBeVisible();
-  await expect(page.locator("#field-value-error")).toHaveText("Saisissez un nombre, par exemple 43 ou 2,5.");
+  await expect(fixFields(page)).toBeVisible();
+  await expect(page.locator("#field-value-error")).toHaveText("Écrivez un nombre, par exemple 43 ou 2,5.");
   await expect(number).toBeFocused();
   expect(await sent("POST", API)).toHaveLength(0);
 
@@ -170,9 +166,9 @@ test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clari
   expect(await optionsOf(page, "Valeur")).toEqual(["Choisir une valeur", "HD", "Full HD", "4K"]);
   await page.getByRole("combobox", { name: "Valeur" }).selectOption({ label: "Full HD" });
   await phrase(page).fill("full hd");
-  await expect(title(page)).toHaveText("Nouveau terme");
+  await expect(fixFields(page)).toHaveCount(0);
   await createButton(page).click();
-  await expect(problem(page)).toHaveText("Création sans réponse");
+  await expect(problem(page)).toHaveText("Mot peut-être ajouté");
   const [valueSent] = await sent("POST", API);
   expect(valueSent?.body).toEqual({
     kind: "attribute_value",
@@ -184,9 +180,9 @@ test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clari
 
   // A phrase to clarify: two to five categories, as boxes.
   await open(page, context, NEW, { ...CATEGORIES, createStudioVocabularyTerm: "code=502" });
-  await kind(page).selectOption({ label: "Phrase à clarifier" });
-  const choices = page.getByRole("group", { name: "Catégories proposées" });
-  await expect(choices).toContainText(`Entre 2 et 5 catégories${NBSP}: l’acheteur précise sa recherche`);
+  await kind(page).selectOption({ label: "Plusieurs catégories, au choix" });
+  const choices = page.getByRole("group", { name: "Catégories au choix" });
+  await expect(choices).toContainText("Entre 2 et 5. L’acheteur choisit celle qu’il cherche.");
   await phrase(page).fill("portable");
   await choices.getByRole("checkbox", { name: "Électronique · Téléphone" }).check();
   await reason(page).fill("Ambigu en ville.");
@@ -200,7 +196,7 @@ test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clari
   await accessible(page);
   await shoot(page, "S02-vocabulaire-nouveau-terme-clarifier", ["390"]);
   await createButton(page).click();
-  await expect(problem(page)).toHaveText("Création sans réponse");
+  await expect(problem(page)).toHaveText("Mot peut-être ajouté");
   const [clarifySent] = await sent("POST", API);
   expect(clarifySent?.body).toEqual({
     kind: "clarify",
@@ -211,16 +207,12 @@ test("S02 / Vocabulaire / Nouveau terme: a value's synonym and a phrase to clari
   });
 });
 
-test("S02 / Vocabulaire / Nouveau terme: Studio's own checks at each field, nothing sent", async ({
-  page,
-  context,
-}) => {
+test("S02 / Vocabulaire, a word added: Studio's own checks at each field, nothing sent", async ({ page, context }) => {
   await open(page, context, NEW, CATEGORIES);
   await createButton(page).click();
-  await expect(title(page)).toHaveText("Corriger le terme");
-  await expect(page.getByText("La validation a refusé trois champs.")).toBeVisible();
+  await expect(fixFields(page)).toBeVisible();
   await expect(phrase(page)).toBeFocused();
-  await expect(page.locator("#field-phrase-error")).toHaveText("Saisissez le terme.");
+  await expect(page.locator("#field-phrase-error")).toHaveText("Écrivez le mot.");
   await expect(page.locator("#field-category-error")).toHaveText("Choisissez une catégorie.");
   await expect(page.locator("#reason-error")).toHaveText("Indiquez le motif, en 500 caractères au plus.");
   await expect(phrase(page)).toHaveAttribute("aria-invalid", "true");
@@ -229,11 +221,11 @@ test("S02 / Vocabulaire / Nouveau terme: Studio's own checks at each field, noth
   // A field typed in again lets its refusal go.
   await phrase(page).fill("brasseur");
   await expect(page.locator("#field-phrase-error")).toHaveText("");
-  await expect(page.getByText("La validation a refusé deux champs.")).toBeVisible();
+  await expect(fixFields(page)).toBeVisible();
   expect(await sent("POST", API)).toHaveLength(0);
 });
 
-test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked at its field, then a category no longer active (F21)", async ({
+test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked at its field, then a category no longer active", async ({
   page,
   context,
 }) => {
@@ -246,42 +238,53 @@ test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked 
   await catalog(page).selectOption({ label: "Électroménager · Ventilateur" });
   await reason(page).fill("Ajouter une expression locale approuvée.");
   await createButton(page).click();
-  await expect(title(page)).toHaveText("Corriger le terme");
-  await expect(page.getByText("La validation a refusé un champ.")).toBeVisible();
+  await expect(fixFields(page)).toBeVisible();
   await expect(page.locator("#field-phrase-error")).toContainText(
-    "Ce terme existe déjà comme synonyme de Ventilateur.",
+    "Ce mot est déjà dans le vocabulaire, pour Ventilateur.",
   );
   await expect(
     page.locator("#field-phrase-error").getByRole("link", { name: `Ouvrir «${NBSP}ventilo${NBSP}»` }),
   ).toHaveAttribute("href", VENTILO);
   await expect(phrase(page)).toBeFocused();
-  const refused = page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Terme non enregistré" }) });
-  await expect(refused).toContainText("La validation a refusé l’enregistrement. Aucun changement de vocabulaire.");
-  // F21's warning, in a cream circle beside the title, which keeps its id for the focus.
-  const circle = refused.locator(".with-circle > .circle");
-  await expect(circle.locator("svg")).toHaveCount(1);
-  const [mark, heading] = await Promise.all([box(circle), box(refused.locator("#problem-title"))]);
-  expect(mark.x + mark.width).toBeLessThanOrEqual(heading.x);
   expect(await asked(`${API}?`)).toEqual([`${API}?status=active&q=Ventilo`]);
   await accessible(page);
   await shoot(page, "S02-vocabulaire-conflit", ["1280", "390"]);
 
-  await mock(context, { ...CATEGORIES, createStudioVocabularyTerm: "example=web-vocabulary-category-inactive" });
+  // The phrase changed while it was sent: the refusal isn't of what the field says now, so the form says
+  // it wasn't recorded, and takes the focus.
+  await mock(context, {
+    ...CATEGORIES,
+    createStudioVocabularyTerm: "wait=1, example=web-vocabulary-phrase-taken",
+    listStudioVocabulary: "example=web-vocabulary-first-page",
+  });
+  const notSaved = page.getByRole("alert", { name: "Mot non enregistré" });
+  await phrase(page).fill("Ventilos");
+  // Corrected once refused: the field's words go, and nothing new is announced.
+  await expect(page.locator("#field-phrase-error")).toHaveText("");
+  await expect(notSaved).toHaveCount(0);
+  await createButton(page).click();
   await phrase(page).fill("brasseur");
+  await expect(notSaved).toContainText(/Rien n’a été modifié\./u);
+  await expect(notSaved.getByRole("heading")).toBeFocused();
+  await expect(page.locator("#field-phrase-error")).toHaveText("");
+  await expect(fixFields(page)).toHaveCount(0);
+  await accessible(page);
+
+  await mock(context, { ...CATEGORIES, createStudioVocabularyTerm: "example=web-vocabulary-category-inactive" });
   await createButton(page).click();
   await expect(page.locator("#field-category-error")).toHaveText(
-    "Cette catégorie n’est plus active. Choisissez une catégorie active.",
+    "Cette catégorie n’est plus active. Choisissez-en une autre.",
   );
   await expect(catalog(page)).toBeFocused();
   await expect(page.locator("#field-phrase-error")).toHaveText("");
   const tries = await sent("POST", API);
-  expect(tries).toHaveLength(2);
+  expect(tries).toHaveLength(3);
   // Two bodies, two keys: the first was answered, so nothing of it is in doubt.
   expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
-  await expect(page.getByText("le terme a peut-être été créé")).toHaveCount(0);
+  await expect(page.getByText("le mot a peut-être été ajouté")).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire / Nouveau terme: a creation with no answer is sent again under its key, and no other form meanwhile (T54)", async ({
+test("S02 / Vocabulaire, a word added: a creation with no answer is sent again under its key, and no other form meanwhile (T54)", async ({
   page,
   context,
 }) => {
@@ -290,10 +293,10 @@ test("S02 / Vocabulaire / Nouveau terme: a creation with no answer is sent again
   await catalog(page).selectOption({ label: "Électroménager · Ventilateur" });
   await reason(page).fill("Mot courant au marché.");
   await createButton(page).click();
-  await expect(problem(page)).toHaveText("Création sans réponse");
+  await expect(problem(page)).toHaveText("Mot peut-être ajouté");
   await expect(problem(page)).toBeFocused();
-  await expect(page.getByRole("alert").filter({ hasText: "Création sans réponse" })).toContainText(
-    "Le terme a peut-être été créé.",
+  await expect(page.getByRole("alert").filter({ hasText: "Mot peut-être ajouté" })).toContainText(
+    `Envoyez à nouveau sans rien modifier${NBSP}: le mot ne sera ajouté qu’une fois.`,
   );
   await accessible(page);
   await shoot(page, "S02-vocabulaire-creation-sans-reponse", ["390"]);
@@ -301,7 +304,7 @@ test("S02 / Vocabulaire / Nouveau terme: a creation with no answer is sent again
   // Another form while the first is in doubt: nothing sent.
   await phrase(page).fill("brasseurs");
   await createButton(page).click();
-  await expect(problem(page)).toHaveText("Création toujours sans réponse");
+  await expect(problem(page)).toHaveText("Un envoi reste sans réponse");
   expect(await sent("POST", API)).toHaveLength(1);
 
   // The same form again: the same key, whose receipt opens the term.
@@ -318,7 +321,7 @@ test("S02 / Vocabulaire / Nouveau terme: a creation with no answer is sent again
   expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
 });
 
-test("S02 / Vocabulaire / Modifier: the term restated whole under If-Match and no key, read first, and said saved", async ({
+test("S02 / Vocabulaire, a word changed: the term restated whole under If-Match and no key, read first, and said saved", async ({
   page,
   context,
 }) => {
@@ -327,16 +330,16 @@ test("S02 / Vocabulaire / Modifier: the term restated whole under If-Match and n
     getStudioVocabularyTerm: "example=web-vocabulary-term-ventilo-then-saved",
     updateStudioVocabularyTerm: "example=web-vocabulary-ventilo-saved",
   });
-  const change = page.getByRole("link", { name: `Modifier${NBSP}: ventilo` });
+  const change = page.getByRole("link", { name: "Modifier" });
   await expect(change).toHaveAttribute("href", EDIT);
   await resetSeen();
   await change.click();
   await expect(page).toHaveURL(`${BASE}${EDIT}`);
-  await expect(title(page)).toHaveText("Modifier le terme");
-  await expect(page.getByText("ventilo · version 2")).toBeVisible();
+  await expect(title(page)).toHaveText(`Modifier «${NBSP}ventilo${NBSP}»`);
+  await standsIn(page, "Catalogue", { back: "Mot" });
   await expect(phrase(page)).toHaveValue("ventilo");
   await expect(kind(page)).toHaveCount(0);
-  await expect(page.getByText(`Le type d’un terme ne change pas${NBSP}:`)).toBeVisible();
+  await expect(page.getByText("Ce choix ne se modifie pas.")).toBeVisible();
   await expect(catalog(page)).toHaveValue("cat_ventilateurs");
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", VENTILO);
   await catalog(page).selectOption({ label: "Électroménager · Réfrigérateur" });
@@ -347,9 +350,8 @@ test("S02 / Vocabulaire / Modifier: the term restated whole under If-Match and n
 
   await saveButton(page).click();
   await expect(page).toHaveURL(`${BASE}${VENTILO}`);
-  const done = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Terme enregistré" }) });
-  await expect(done).toContainText(/Version 3 · Ben · 2\sdécembre à 08:40/u);
-  await expect(page.getByRole("region", { name: "Le terme" })).toContainText(/Terme du catalogue\s*Réfrigérateur/u);
+  await expect(page.getByRole("status").getByRole("heading", { name: "Mot enregistré" })).toBeFocused();
+  await expect(fact(page, "Désigne")).toHaveText("Réfrigérateur");
   const reads = (await seenByApi()).filter((seen) => seen.path === `${API}/voc_ventilo`).map((seen) => seen.method);
   expect(reads).toEqual(["GET", "GET", "PUT", "GET"]);
   const [saved] = await sent("PUT", `${API}/voc_ventilo`);
@@ -363,7 +365,7 @@ test("S02 / Vocabulaire / Modifier: the term restated whole under If-Match and n
   });
 });
 
-test("S02 / Vocabulaire / Modifier: a term changed meanwhile sends nothing, is laid under the fields left alone, and the next press sends at its version", async ({
+test("S02 / Vocabulaire, a word changed: a term changed meanwhile sends nothing, is laid under the fields left alone, and the next press sends at its version", async ({
   page,
   context,
 }) => {
@@ -375,15 +377,14 @@ test("S02 / Vocabulaire / Modifier: a term changed meanwhile sends nothing, is l
   await catalog(page).selectOption({ label: "Électroménager · Réfrigérateur" });
   await reason(page).fill("Rattacher aux réfrigérateurs.");
   await saveButton(page).click();
-  await expect(problem(page)).toHaveText("Le terme a changé");
+  await expect(problem(page)).toHaveText("Le mot a changé");
   await expect(problem(page)).toBeFocused();
-  await expect(page.getByRole("alert").filter({ hasText: "Le terme a changé" })).toContainText(
-    `Il dit maintenant «${NBSP}ventilos${NBSP}» · Ventilateur, en version 3.`,
+  await expect(page.getByRole("alert").filter({ hasText: "Le mot a changé" })).toContainText(
+    `Il dit maintenant «${NBSP}ventilos${NBSP}», pour Ventilateur.`,
   );
-  await expect(page.getByRole("alert").filter({ hasText: "Le terme a changé" })).toContainText(
-    "Les champs que vous avez modifiés sont gardés, les autres reprennent le terme tel qu’il est maintenant.",
+  await expect(page.getByRole("alert").filter({ hasText: "Le mot a changé" })).toContainText(
+    "Vos champs modifiés sont gardés, les autres suivent le mot.",
   );
-  await expect(page.getByText("ventilos · version 3")).toBeVisible();
   // The phrase, left alone, is the one now read; the category the operator chose stays, with the reason.
   await expect(phrase(page)).toHaveValue("ventilos");
   await expect(catalog(page)).toHaveValue("cat_refrigerateurs");
@@ -404,7 +405,7 @@ test("S02 / Vocabulaire / Modifier: a term changed meanwhile sends nothing, is l
   });
 });
 
-test("S02 / Vocabulaire / Modifier: nothing to save, no answer, a term retired meanwhile, and one retired already", async ({
+test("S02 / Vocabulaire, a word changed: nothing to save, no answer, a term retired meanwhile, and one retired already", async ({
   page,
   context,
 }) => {
@@ -412,25 +413,25 @@ test("S02 / Vocabulaire / Modifier: nothing to save, no answer, a term retired m
   await open(page, context, EDIT, answers);
   await reason(page).fill("Rien.");
   await saveButton(page).click();
-  await expect(problem(page)).toHaveText("Rien à enregistrer");
+  await expect(problem(page)).toHaveText("Aucune modification");
   expect(await sent("PUT", `${API}/voc_ventilo`)).toHaveLength(0);
 
   // The term unread before the change, nothing in doubt: nothing sent, and nothing claimed.
   await mock(context, { ...CATEGORIES, getStudioVocabularyTerm: "code=502" });
   await catalog(page).selectOption({ label: "Électroménager · Réfrigérateur" });
   await saveButton(page).click();
-  await expect(problem(page)).toHaveText("Terme indisponible");
-  await expect(page.getByRole("alert").filter({ hasText: "Terme indisponible" })).toContainText(
-    `Le terme n’a pas pu être relu avant l’enregistrement${NBSP}: rien n’a été envoyé.`,
+  await expect(problem(page)).toHaveText("Mot indisponible");
+  await expect(page.getByRole("alert").filter({ hasText: "Mot indisponible" })).toContainText(
+    `Le mot n’a pas pu être relu${NBSP}: rien n’a été envoyé.`,
   );
-  await expect(page.getByText("peut-être été enregistrée")).toHaveCount(0);
+  await expect(page.getByText(/peut-être\s(?:été\s)?enregistré/u)).toHaveCount(0);
   expect(await sent("PUT", `${API}/voc_ventilo`)).toHaveLength(0);
 
   await mock(context, { ...answers, updateStudioVocabularyTerm: "code=502" });
   await saveButton(page).click();
-  await expect(problem(page)).toHaveText("Modification sans réponse");
-  await expect(page.getByRole("alert").filter({ hasText: "Modification sans réponse" })).toContainText(
-    "La modification a peut-être été enregistrée.",
+  await expect(problem(page)).toHaveText("Changements peut-être enregistrés");
+  await expect(page.getByRole("alert").filter({ hasText: "Changements peut-être enregistrés" })).toContainText(
+    "rien n’est envoyé s’il est déjà à jour.",
   );
   // Again: the term read first, still at the form's version, so the change is sent again.
   await resetSeen();
@@ -442,28 +443,30 @@ test("S02 / Vocabulaire / Modifier: nothing to save, no answer, a term retired m
     )
     .toEqual(["GET", "PUT"]);
   await expect(saveButton(page)).toBeEnabled();
-  await expect(problem(page)).toHaveText("Modification sans réponse");
+  await expect(problem(page)).toHaveText("Changements peut-être enregistrés");
 
   await mock(context, { ...answers, updateStudioVocabularyTerm: "code=409, example=STATE_CONFLICT" });
   await saveButton(page).click();
-  const retired = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Terme retiré" }) });
-  await expect(retired).toContainText(`Ce terme est retiré${NBSP}: il ne se modifie plus.`);
-  await expect(page.getByRole("heading", { name: "Terme retiré" })).toBeFocused();
+  const retired = page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Mot retiré" }) });
+  await expect(retired).toContainText("Il ne se modifie plus.");
+  await expect(page.getByRole("heading", { name: "Mot retiré" })).toBeFocused();
   await expect(saveButton(page)).toHaveCount(0);
-  await expect(retired.getByRole("link", { name: "Retour au terme" })).toHaveAttribute("href", VENTILO);
+  await expect(retired.getByRole("link", { name: "Revenir au mot" })).toHaveAttribute("href", VENTILO);
 
   // A term retired already: no form, and no "Modifier" on its page.
   await open(page, context, `${LIST}/voc_glacier/modifier`, {
     ...CATEGORIES,
     getStudioVocabularyTerm: "example=web-vocabulary-term-retired",
   });
-  await expect(page.getByRole("region", { name: "Terme retiré" })).toContainText("il ne se modifie plus");
+  await expect(
+    page.getByText("Ce mot ne sert plus à comprendre les nouvelles recherches. Il ne se modifie plus."),
+  ).toBeVisible();
   await expect(saveButton(page)).toHaveCount(0);
   await page.goto(`${LIST}/voc_glacier`);
   await expect(page.getByRole("link", { name: /^Modifier/u })).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire / Nouveau terme and Modifier: a role they're not for, the API refusing, the categories unread, and loading", async ({
+test("S02 / Vocabulaire, a word added or changed: a role they're not for, the API refusing, the categories unread, and loading", async ({
   page,
   context,
 }) => {
@@ -484,7 +487,7 @@ test("S02 / Vocabulaire / Nouveau terme and Modifier: a role they're not for, th
   await expect(title(page)).toHaveText("Accès refusé");
   // The refusal replaces the form: its title takes the focus the button had (T51).
   await expect(problem(page)).toBeFocused();
-  await expect(page.getByRole("link", { name: "Retour au vocabulaire" })).toHaveAttribute("href", LIST);
+  await expect(page.getByRole("link", { name: "Voir le vocabulaire" })).toHaveAttribute("href", LIST);
 
   // The categories unread: no form, and the way to try again.
   await open(page, context, NEW, { listStudioCategories: "code=502" });
@@ -497,7 +500,7 @@ test("S02 / Vocabulaire / Nouveau terme and Modifier: a role they're not for, th
     ...CATEGORIES,
     getStudioVocabularyTerm: "code=404, example=NOT_FOUND",
   });
-  await expect(title(page)).toHaveText("Terme introuvable");
+  await expect(title(page)).toHaveText("Mot introuvable");
 
   for (const [path, operation] of [
     [NEW, "listStudioCategories"],
@@ -510,13 +513,13 @@ test("S02 / Vocabulaire / Nouveau terme and Modifier: a role they're not for, th
   }
 });
 
-test("S02 / Vocabulaire / Nouveau terme from the keyboard alone", async ({ page, context }) => {
+test("S02 / Vocabulaire, a word added from the keyboard alone", async ({ page, context }) => {
   await open(page, context, NEW, {
     ...CATEGORIES,
     createStudioVocabularyTerm: "example=web-vocabulary-brasseur-created",
     getStudioVocabularyTerm: "example=web-vocabulary-term-brasseur",
   });
-  await expect(title(page)).toHaveText("Nouveau terme");
+  await expect(title(page)).toHaveText("Ajouter un mot");
   await phrase(page).focus();
   await page.keyboard.type("brasseur");
   await page.keyboard.press("Tab");

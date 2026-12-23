@@ -122,7 +122,7 @@ test("a page below a list leads back to it, and a short list's pages lead back t
 }) => {
   await signedIn(context, { ...FAILED_JOB, listStudioIndexingJobs: "example=web-indexing-first-page" });
   await page.goto(JOB);
-  await expect(title(page)).toHaveText("Job d’indexation en échec");
+  await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
   await standsIn(page, "Catalogue", { back: "Indexation" });
   const [back, heading] = [await box(wayBack(page)), await box(title(page))];
   expect(back.y + back.height).toBeLessThanOrEqual(heading.y);
@@ -135,10 +135,10 @@ test("a page below a list leads back to it, and a short list's pages lead back t
   await expect(title(page)).toHaveText("Recherche et indexation");
   await standsIn(page, "Catalogue", { tab: "Recherche et indexation" });
   await expect(page.locator("main").getByRole("listitem")).toHaveText([
-    /^Indexation\s*Les traitements/u,
+    /^Indexation\s*Où en est/u,
     /^Vocabulaire\s*Les mots/u,
-    /^Recherches sans résultat\s*Les termes/u,
-    /^Catalogue et demande\s*Les comptes/u,
+    /^Recherches sans résultat\s*Ce qui a/u,
+    /^Catalogue et demande\s*Ce que/u,
   ]);
   await accessible(page);
   await shoot(page, "S02-recherche-et-indexation");

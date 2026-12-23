@@ -15,7 +15,6 @@ import {
   holderIn,
   numberOf,
   rebasedTerm,
-  refusedWords,
   sameAsBody,
   startOf,
   takenWords,
@@ -281,7 +280,6 @@ describe("a phrase another term holds", () => {
     expect(holderIn(page, "Ventilo", null)).toEqual({
       id: "voc_ventilo",
       phrase: "ventilo",
-      kind: "category",
       catalog: "Ventilateurs",
     });
     expect(holderIn(page, "ventilo", "voc_ventilo")).toBeNull();
@@ -291,23 +289,12 @@ describe("a phrase another term holds", () => {
     expect(holderIn(retired, "ventilo", null)).toBeNull();
   });
 
-  it("names the holder in F21's words, by its kind", () => {
+  it("names what the holder stands for, when it's found", () => {
     const holder = { id: "voc_ventilo", phrase: "ventilo", catalog: "Ventilateurs" };
-    expect(takenWords({ ...holder, kind: "category" })).toBe("Ce terme existe déjà comme synonyme de Ventilateurs.");
-    expect(takenWords({ ...holder, kind: "attribute_value", catalog: "Téléviseurs · Résolution\u00a0: Full HD" })).toBe(
-      "Ce terme existe déjà comme synonyme de Téléviseurs · Résolution\u00a0: Full HD.",
+    expect(takenWords(holder)).toBe("Ce mot est déjà dans le vocabulaire, pour Ventilateurs.");
+    expect(takenWords({ ...holder, catalog: "Téléphones ou Ordinateurs" })).toBe(
+      "Ce mot est déjà dans le vocabulaire, pour Téléphones ou Ordinateurs.",
     );
-    expect(takenWords({ ...holder, kind: "clarify", catalog: "Téléphones · Ordinateurs" })).toBe(
-      "Ce terme existe déjà comme phrase à clarifier\u00a0: Téléphones · Ordinateurs.",
-    );
-    expect(takenWords(null)).toBe("Ce terme existe déjà dans le vocabulaire.");
-  });
-});
-
-describe("F21's words", () => {
-  it("counts the fields refused in words", () => {
-    expect(refusedWords(1)).toBe("La validation a refusé un champ.");
-    expect(refusedWords(2)).toBe("La validation a refusé deux champs.");
-    expect(refusedWords(7)).toBe("La validation a refusé sept champs.");
+    expect(takenWords(null)).toBe("Ce mot est déjà dans le vocabulaire.");
   });
 });

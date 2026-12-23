@@ -1,17 +1,15 @@
-// S13 / Recherches sans résultat and its empty state (ai §17; cat §3.1; T68; FQ94), under Catalogue,
-// built from handoff 4's part 2 (F14 to F16): this month's searches that found nothing published, as
-// FQ94 lets Studio see them: by category and normalized term, the category first as F14 draws it, with
-// how many searches and the day of the last one, each only once three accounts or more searched it, in
-// the API's order (the most searched first), naming no account, zone or time of day; a term with a
-// digit or anything like a contact detail refuses the answer (FQ94, checked again here). Below 1024
-// points, F15's cards: the category, the term, each figure after its word, the button the whole width.
-// For the administration, F14's "Ouvrir l’éditeur" opens the catalog's editor on a new family in the
-// search's category: the founder decides there, and nothing is created from a search (cat §3.1), as the
-// note under the rows says; with no row, F16 has no note. Pages follow the API's cursor (`?curseur=`),
-// opaque to Studio; one the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Admin
-// and support read it (the contract's roles, FQ94); a session the API no longer takes (401) is signed
-// out at /deconnexion; a role the page lacks (403) shows the refused state and keeps the session. Each
-// field is picked (src/usage.ts pickUnmetPage; T9).
+// S13 / Recherches sans résultat (studio §6.5, §14.3; ai §17; cat §3.1; T68; FQ94;
+// docs/plans/studio-redesign.md, slice 5b): this month's searches that found nothing published, as FQ94
+// lets Studio see them: the term as the API writes it, its category, how many searches and the day of the
+// last one, each only once three accounts or more searched it, in the API's order (the most searched
+// first), naming no account, zone or time of day; a term with a digit or anything like a contact detail
+// refuses the answer (FQ94, checked again here). For the administration, "Ajouter un produit" opens the
+// catalog's own way to add one, in the search's category: the founder decides there, and nothing is
+// created from a search (cat §3.1). Pages follow the API's cursor (`?curseur=`), opaque to Studio: one it
+// refuses (INVALID_REQUEST naming `cursor`), or one with nothing left, reads the first page. Admin and
+// support read it (the contract's roles, FQ94); a session the API no longer takes (401) is signed out at
+// /deconnexion; a role the page lacks (403) shows the refused state and keeps the session. Each field is
+// picked (src/usage.ts pickUnmetPage; T9).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -24,9 +22,9 @@ import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { cursorOf, dayWords, editorHref, pickUnmetPage, unmetHref, unmetPath, whole } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
-import { Icon } from "../../../icons.tsx";
-import { CircleCard } from "../../circle-card.tsx";
+import { Empty } from "../../empty.tsx";
 import { PageHead } from "../../head.tsx";
+import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 
@@ -89,65 +87,49 @@ export default async function UnmetSearchesPage({
     );
   }
 
-  const now = page.serverTime;
-  // The catalog's editor is the administration's (cat §13.1): support reads the searches alone.
-  const editor = roles === null || allows(roles, "createCatalogFamily");
+  const { items, next, serverTime: now } = page;
+  if (cursor !== null && items.length === 0) redirect(unmetHref());
+  // The catalog is the administration's to change (cat §13.1): support reads the searches alone.
+  const adds = roles === null || allows(roles, "createCatalogFamily");
   return (
     <>
       <PageHead title={t("usage.unmet.title")}>
-        <p className="secondary">{t("usage.unmet.subtitle", { month: monthWords(now.slice(0, 7)) })}</p>
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(now, { now }) })}</p>
       </PageHead>
-      {page.items.length === 0 ? (
-        cursor === null ? (
-          <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.unmet.emptyTitle")}>
-            <p>{t("usage.unmet.empty")}</p>
-          </CircleCard>
-        ) : (
-          // A later page with nothing left: the month's terms were all on the pages before.
-          <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.unmet.emptyLaterTitle")} />
-        )
+      <p>{t("usage.unmet.about", { month: monthWords(now.slice(0, 7)) })}</p>
+      {items.length === 0 ? (
+        <Empty title={t("usage.unmet.emptyTitle")} words={t("usage.unmet.empty")} />
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 1024
-        // points into F15's cards (globals.css).
-        <table className="datatable cards pairs unmet" role="table">
-          <caption className="visually-hidden">{t("usage.unmet.caption")}</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                {t("usage.unmet.colGroup")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("usage.unmet.colSearches")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("usage.unmet.colLast")}
-              </th>
-              {editor ? (
-                <th scope="col" role="columnheader">
-                  {t("usage.unmet.colAction")}
+        <table className="datatable worklist" aria-label={t("usage.unmet.list")}>
+          <thead>
+            <tr>
+              <th scope="col">{t("usage.unmet.colTerm")}</th>
+              <th scope="col">{t("usage.unmet.colCategory")}</th>
+              <th scope="col">{t("usage.unmet.colSearches")}</th>
+              <th scope="col">{t("usage.unmet.colLast")}</th>
+              {adds ? (
+                <th scope="col">
+                  <span className="visually-hidden">{t("usage.unmet.colAction")}</span>
                 </th>
               ) : null}
             </tr>
           </thead>
-          <tbody role="rowgroup">
-            {page.items.map((item) => (
-              <tr key={`${item.category?.id ?? ""} ${item.term}`} role="row">
-                <th scope="row" role="rowheader">
-                  <span className="category">{item.category?.name ?? t("usage.unmet.noCategory")}</span>
-                  <span className="cell-line term">{item.term}</span>
+          <tbody>
+            {items.map((item) => (
+              <tr key={`${item.category?.id ?? ""} ${item.term}`}>
+                <th scope="row">
+                  <span className="strong">{item.term}</span>
                 </th>
-                <td role="cell" data-label={t("usage.unmet.colSearches")}>
-                  {whole(item.searches)}
-                </td>
-                <td role="cell" data-label={t("usage.unmet.colLast")}>
-                  {dayWords(item.lastSearchedOn)}
-                </td>
-                {editor ? (
-                  <td role="cell" className="change">
-                    <Link className="secondary-button" href={editorHref(item)} prefetch={false}>
-                      {t("usage.unmet.add")}
-                      <span className="visually-hidden">{t("usage.unmet.addFor", { term: item.term })}</span>
+                <td data-label={t("usage.unmet.colCategory")}>{item.category?.name ?? t("usage.unmet.noCategory")}</td>
+                <td data-label={t("usage.unmet.colSearches")}>{whole(item.searches)}</td>
+                <td data-label={t("usage.unmet.colLast")}>{dayWords(item.lastSearchedOn)}</td>
+                {adds ? (
+                  <td className="open">
+                    <Link className="link-button" href={editorHref(item)} prefetch={false}>
+                      <span>
+                        {t("usage.unmet.add")}
+                        <span className="visually-hidden"> {t("usage.unmet.addFor", { term: item.term })}</span>
+                      </span>
                     </Link>
                   </td>
                 ) : null}
@@ -156,26 +138,7 @@ export default async function UnmetSearchesPage({
           </tbody>
         </table>
       )}
-      {page.next === null && cursor === null ? null : (
-        <nav className="actions-row" aria-label={t("usage.unmet.pages")}>
-          {page.next === null ? null : (
-            <Link className="link-button" href={unmetHref(page.next)} prefetch={false}>
-              {t("usage.unmet.next")}
-              <Icon name="chevron" />
-            </Link>
-          )}
-          {cursor === null ? null : (
-            <Link className="link-button" href={unmetHref()} prefetch={false}>
-              {t("usage.unmet.first")}
-            </Link>
-          )}
-        </nav>
-      )}
-      {page.items.length === 0 ? null : (
-        <CircleCard id="nothing-created" icon="info" tone="neutral" title={t("usage.unmet.noteTitle")}>
-          <p>{t("usage.unmet.note")}</p>
-        </CircleCard>
-      )}
+      <PagesOfList next={next === null ? null : unmetHref(next)} first={cursor === null ? null : unmetHref()} />
     </>
   );
 }

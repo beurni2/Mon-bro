@@ -1,18 +1,29 @@
 // Stage 2A, S13's pages, under Réglages and Catalogue, against the contract's mock (ai §3, §17; cat §3.1, §13.3; T67,
-// T68; FQ94, FQ95; the web lane's Stage 2A plan, slice 3), built from handoff 4's part 2 (F11 to F17)
-// where the contract allows (slice 6.2b): Usage IA over each of the API's periods, chosen at the
+// T68; FQ94, FQ95; the web lane's Stage 2A plan, slice 3; docs/plans/studio-redesign.md, slice 5b): Usage IA over each of the API's periods, chosen at the
 // title's right, its summary and its tables by mode and by model as the API counts them, one under the
 // other (F12's cards on a phone), the test adapter apart at no cost, empty, and with only the test
-// adapter; Recherches sans résultat by category and term with the way to the catalog's editor for the
-// administration (F15's cards on a phone), its pages and its empty state; Catalogue et demande's
-// measures and their note under them; who may read each page (admin and finance the usage, admin and
+// adapter, built from handoff 4's part 2 (F11 to F13); Recherches sans résultat, each term with its category
+// and the way to add a product for the administration, its pages and its empty state; Catalogue et
+// demande's measures, those that stand now and those over a period; who may read each page (admin and finance the usage, admin and
 // support the searches, admin the measures), the refusal, the loading, the API not answering, and a
 // search's words, a transcript, a budget, a phone and an account planted in the answers never reaching
 // a page (T9, T68).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { PLANTED_USE } from "./ai-fixtures.ts";
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, standsIn, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  fact,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const NNBSP = "\u202F";
@@ -50,7 +61,6 @@ const usageTables = (page: Page) => page.locator("main table.usage-wide");
 const byMode = (page: Page) => page.getByRole("table", { name: /par mode/u });
 const byModel = (page: Page) => page.getByRole("table", { name: /par modèle/u });
 const rows = (page: Page) => page.getByRole("table").getByRole("rowgroup").nth(1).getByRole("row");
-const figures = (page: Page) => page.locator("main ul.tiles > li");
 
 /** F11's measures, in its order, as each table's rows and each card's lines name them. */
 const MEASURE_LABELS = [
@@ -381,75 +391,49 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
   await expect(title(page)).toHaveText("Recherches sans résultat");
   await expect(
     page.getByText(
-      `Mois de décembre${NBSP}2026 · les termes cherchés par au moins 3 comptes sans rien trouver de publié`,
+      `Ce que des comptes ont cherché en décembre${NBSP}2026 sans rien trouver de publié, à partir de 3 comptes.`,
     ),
   ).toBeVisible();
   expect(await asked("/v1/studio/ai/unmet-searches")).toEqual(["/v1/studio/ai/unmet-searches"]);
-  // F14: each row's category first, its term under it.
   await expect(page.getByRole("columnheader")).toHaveText([
-    "Catégorie et terme normalisé",
+    "Mot cherché",
+    "Catégorie",
     "Recherches",
     "Dernière recherche",
-    "Catalogue",
+    "Action",
   ]);
   await expect(rows(page)).toHaveText([
     new RegExp(
-      `^Électroménager\\s*ventilateur sur pied\\s*7\\s*1er${NBSP}décembre${NBSP}2026\\s*Ouvrir l’éditeur`,
+      `^ventilateur sur pied\\s*Électroménager\\s*7\\s*1er${NBSP}décembre${NBSP}2026\\s*Ajouter un produit`,
       "u",
     ),
-    new RegExp(`^Électronique\\s*chargeur rapide\\s*4\\s*1er${NBSP}décembre${NBSP}2026\\s*Ouvrir l’éditeur`, "u"),
+    new RegExp(`^chargeur rapide\\s*Électronique\\s*4\\s*1er${NBSP}décembre${NBSP}2026\\s*Ajouter un produit`, "u"),
   ]);
-  await expect(page.getByRole("rowheader").first().locator(".category")).toHaveCSS("font-weight", "700");
-  const add = page.getByRole("link", { name: `Ouvrir l’éditeur${NBSP}: ventilateur sur pied` });
-  await expect(add).toHaveAttribute("href", "/catalogue/produits/nouvelle-famille?categorie=cat_electromenager");
-  await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toContainText(
-    "par l’administration",
-  );
-  await expect(page.getByRole("navigation", { name: "Pages des recherches sans résultat" })).toHaveCount(0);
+  const add = page.getByRole("link", { name: "Ajouter un produit pour ventilateur sur pied" });
+  await expect(add).toHaveAttribute("href", "/catalogue/produits/nouveau?categorie=cat_electromenager");
+  await expect(page.getByText("Rien ne s’ajoute tout seul au catalogue.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Pages de la liste" })).toHaveCount(0);
   await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   await accessible(page);
   await shoot(page, "S13-recherches-sans-resultat");
-  // F15: below 1024 points, a card a row: its category a heading's size, its term in bold, each figure
-  // after its word, the editor's button the whole width.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const card = rows(page).first();
-  const [category, term] = [
-    page.getByRole("rowheader").first().locator(".category"),
-    page.getByRole("rowheader").first().locator(".term"),
-  ];
-  await expect(category).toHaveCSS("font-size", "20px");
-  await expect(term).toHaveCSS("font-weight", "700");
-  const [row, button] = await Promise.all([box(card), box(add)]);
-  // The card's padding and edge on each side.
-  expect(button.width).toBeGreaterThan(row.width - 2 * (16 + 1) - 1);
-  await accessible(page);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  // The editor opens on a new family in the category: nothing was created on the way.
+  // Where a product is added, in the category: nothing was created on the way.
   await add.click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/produits/nouvelle-famille?categorie=cat_electromenager`);
+  await expect(page).toHaveURL(`${BASE}/catalogue/produits/nouveau?categorie=cat_electromenager`);
+  await expect(title(page)).toHaveText("Ajouter un produit");
   expect((await seenByApi()).filter((seen) => seen.method !== "GET")).toEqual([]);
 });
 
 test("Recherches sans résultat with none to show this month", async ({ page, context }) => {
   await open(page, context, "/catalogue/recherches-sans-resultat", { listStudioUnmetSearches: "example=empty" });
-  await expect(page.getByRole("region", { name: "Aucune recherche sans résultat à montrer ce mois-ci" })).toContainText(
-    "au moins 3 comptes",
-  );
+  await expect(page.getByRole("region", { name: "Rien à montrer ce mois-ci" })).toContainText("au moins 3 comptes");
   await expect(page.getByRole("table")).toHaveCount(0);
-  // F16: with no row, no editor, and no note on what it creates.
-  await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S13-recherches-sans-resultat-vide");
 
-  // A later page with none left: said so, and the way back to the first.
+  // A later page with none left: the first page.
   await page.goto("/catalogue/recherches-sans-resultat?curseur=page-2");
-  expect((await asked("/v1/studio/ai/unmet-searches")).at(-1)).toBe("/v1/studio/ai/unmet-searches?cursor=page-2");
-  await expect(page.getByRole("region", { name: "Aucune autre recherche sans résultat ce mois-ci" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir au début" })).toHaveAttribute(
-    "href",
-    "/catalogue/recherches-sans-resultat",
-  );
+  await expect(page).toHaveURL(`${BASE}/catalogue/recherches-sans-resultat`);
+  expect((await asked("/v1/studio/ai/unmet-searches")).at(-2)).toBe("/v1/studio/ai/unmet-searches?cursor=page-2");
   await accessible(page);
 });
 
@@ -474,15 +458,15 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
     listStudioUnmetSearches: "example=web-unmet-first-page",
   });
   await expect(rows(page)).toHaveText([
-    new RegExp(`^Ventilateurs\\s*ventilateur sur pied\\s*1${NNBSP}204\\s*2${NBSP}décembre${NBSP}2026`, "u"),
-    new RegExp(`^Sans catégorie\\s*pagne wax hollandais\\s*3\\s*1er${NBSP}décembre${NBSP}2026`, "u"),
+    new RegExp(`^ventilateur sur pied\\s*Ventilateurs\\s*1${NNBSP}204\\s*2${NBSP}décembre${NBSP}2026`, "u"),
+    new RegExp(`^pagne wax hollandais\\s*Aucune\\s*3\\s*1er${NBSP}décembre${NBSP}2026`, "u"),
   ]);
-  await expect(page.getByRole("link", { name: `Ouvrir l’éditeur${NBSP}: pagne wax hollandais` })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Ajouter un produit pour pagne wax hollandais" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/nouvelle-famille",
+    "/catalogue/produits/nouveau",
   );
   await nothingPlanted(page);
-  const next = page.getByRole("link", { name: "Recherches suivantes" });
+  const next = page.getByRole("link", { name: "Page suivante" });
   await expect(next).toHaveAttribute("href", "/catalogue/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax");
   await resetSeen();
   await next.click();
@@ -490,7 +474,7 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
   expect(await asked("/v1/studio/ai/unmet-searches")).toEqual([
     "/v1/studio/ai/unmet-searches?cursor=page-2%2Fafter%2Bwax",
   ]);
-  await expect(page.getByRole("link", { name: "Revenir au début" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute(
     "href",
     "/catalogue/recherches-sans-resultat",
   );
@@ -513,12 +497,14 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
   );
 });
 
-test("support reads the searches without the editor; finance the usage alone (FQ94)", async ({ page, context }) => {
+test("support reads the searches without adding a product; finance the usage alone (FQ94)", async ({
+  page,
+  context,
+}) => {
   await open(page, context, "/catalogue/recherches-sans-resultat", { getStudioOverview: "example=web-support" });
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByRole("columnheader", { name: "Catalogue" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Ouvrir l’éditeur/u })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toBeVisible();
+  await expect(page.getByRole("columnheader")).toHaveCount(4);
+  await expect(page.getByRole("link", { name: /^Ajouter un produit/u })).toHaveCount(0);
   await standsIn(page, "Catalogue", null);
   await expect(page.getByRole("link", { name: "Usage IA" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveCount(0);
@@ -562,66 +548,73 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
 }) => {
   await open(page, context, "/catalogue/demande");
   await expect(title(page)).toHaveText("Catalogue et demande");
-  await expect(page.locator(".page-head > p").getByText("Ce mois-ci", { exact: true })).toBeVisible();
   expect(await asked("/v1/studio/catalog-measures")).toEqual(["/v1/studio/catalog-measures?period=this_month"]);
-  await expect(figures(page)).toHaveText([
-    /^Entrées publiées\s*33\s*Familles et variantes publiées/u,
-    /^Variantes enregistrées\s*21\s*Variantes publiées qu’au moins une boutique active a enregistrées\.$/u,
-    /^Sélections terminées\s*29 sur 40\s*Sessions de Mes produits/u,
-    /^Recherches sans résultat\s*18\s*Recherches de la période qui n’ont rien trouvé de publié\.\s*Voir les termes de ce mois-ci$/u,
-    new RegExp(
-      `^Propositions en attente\\s*2\\s*La plus ancienne${NBSP}: 29${NBSP}novembre à 10${NBSP}h\\s*Ouvrir les propositions$`,
-      "u",
-    ),
-    /^Doublons fusionnés\s*1\s*/u,
-    /^Demandes signalées hors sujet\s*1\s*Demandes qu’une boutique a signalées comme ne la concernant pas\.$/u,
-    /^Tentatives d’éligibilité refusées\s*3\s*/u,
+  // What stands now, whatever the period, then what happened over the period chosen.
+  const now = page.getByRole("region", { name: "En ce moment" });
+  const over = page.getByRole("region", { name: "Ce mois-ci" });
+  const period = over.getByRole("combobox", { name: "Période" });
+  await expect(period).toHaveValue("this_month");
+  await expect(now.getByRole("term")).toHaveText([
+    "Produits publiés",
+    "Variantes en boutique",
+    "Propositions en attente",
   ]);
-  await expect(page.getByRole("link", { name: "Voir les termes de ce mois-ci" })).toHaveAttribute(
+  await expect(fact(now, "Produits publiés")).toHaveText(/^33\s*Familles et variantes comprises\.$/u);
+  await expect(fact(now, "Variantes en boutique")).toHaveText(
+    /^21\s*Enregistrées par au moins une boutique active\.$/u,
+  );
+  await expect(fact(now, "Propositions en attente")).toHaveText(
+    /^2\s*La plus ancienne\s: 29\snovembre à 10\sh\s*Voir les propositions$/u,
+  );
+  await expect(over.getByRole("term")).toHaveText([
+    "Recherches sans résultat",
+    "Choix dans Mes produits",
+    "Doublons fusionnés",
+    "Demandes signalées hors sujet",
+    "Essais refusés",
+  ]);
+  await expect(fact(over, "Recherches sans résultat")).toHaveText(
+    /^18\s*Rien de publié n’a été trouvé\.\s*Voir celles de ce mois-ci \(3 comptes au moins\)$/u,
+  );
+  // The contract's own reading: at most, never an exact count.
+  await expect(fact(over, "Choix dans Mes produits")).toHaveText(
+    /^29 au plus sur 40\s*Ceux qui ont mené à un produit enregistré\.$/u,
+  );
+  await expect(fact(over, "Doublons fusionnés").locator(".strong")).toHaveText("1");
+  await expect(fact(over, "Demandes signalées hors sujet").locator(".strong")).toHaveText("1");
+  await expect(fact(over, "Essais refusés").locator(".strong")).toHaveText("3");
+  await expect(page.getByRole("link", { name: "Voir celles de ce mois-ci (3 comptes au moins)" })).toHaveAttribute(
     "href",
     "/catalogue/recherches-sans-resultat",
   );
-  await expect(page.getByRole("link", { name: "Ouvrir les propositions" })).toHaveAttribute("href", "/catalogue");
+  await expect(page.getByRole("link", { name: "Voir les propositions" })).toHaveAttribute("href", "/catalogue");
   // Counts side by side, never a share Studio would have worked out (T67).
   await expect(page.locator("main")).not.toContainText(/%/u);
-  // F17's note on what the figures are, under them; the period at the title's right.
-  const note = page.getByText("Des comptes faits par l’API, jamais une demande, une recherche ni une personne.");
-  const [last, said, heading, period] = await Promise.all([
-    box(figures(page).last()),
-    box(note),
-    box(title(page)),
-    box(page.getByRole("form", { name: "Période" })),
-  ]);
-  expect(said.y).toBeGreaterThan(last.y + last.height);
-  expect(period.x).toBeGreaterThan(heading.x + heading.width);
-  expect(period.y).toBeLessThan(heading.y + heading.height);
   await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   await accessible(page);
   await shoot(page, "S13-catalogue-et-demande");
 
   await mock(context, { getStudioCatalogMeasures: "example=web-catalog-measures-last-month" });
-  await page.getByRole("combobox", { name: "Période" }).selectOption({ label: "Le mois dernier" });
+  await period.selectOption({ label: "Le mois dernier" });
+  // Chosen but not yet asked for: the figures still say what they cover.
+  await expect(fact(over, "Doublons fusionnés")).toBeVisible();
   await page.getByRole("button", { name: "Afficher" }).click();
   await expect(page).toHaveURL(`${BASE}/catalogue/demande?periode=last_month`);
-  await expect(page.locator(".page-head > p").getByText("Le mois dernier", { exact: true })).toBeVisible();
-  await expect(figures(page).nth(0)).toContainText(`1${NNBSP}250`);
-  await expect(figures(page).nth(2)).toContainText("0 sur 0");
-  await expect(figures(page).nth(4)).toContainText("Aucune proposition en attente.");
-  await expect(page.getByRole("link", { name: "Ouvrir les propositions" })).toHaveCount(0);
+  const last = page.getByRole("region", { name: "Le mois dernier" });
+  await expect(last.getByRole("combobox", { name: "Période" })).toHaveValue("last_month");
+  await expect(fact(now, "Produits publiés").locator(".strong")).toHaveText(`1${NNBSP}250`);
+  await expect(fact(last, "Choix dans Mes produits").locator(".strong")).toHaveText("0 au plus sur 0");
+  // None waiting: a zero, and nowhere to go.
+  await expect(fact(now, "Propositions en attente")).toHaveText("0");
   await nothingPlanted(page);
 
-  // Today, submissions waiting with no oldest one given: the count and the way to them, no date and
-  // never "none waiting".
+  // Today, submissions waiting with no oldest one given: the count and the way to them, no date.
   await mock(context, { getStudioCatalogMeasures: "example=web-catalog-measures-today" });
   await page.goto("/catalogue/demande?periode=today");
-  await expect(figures(page).nth(4)).toHaveText(/^Propositions en attente\s*3\s*Ouvrir les propositions$/u);
-  await expect(page.getByText("Aucune proposition en attente.")).toHaveCount(0);
-  await expect(page.getByText(/La plus ancienne/u)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Ouvrir les propositions" })).toHaveAttribute("href", "/catalogue");
-  // A shop reports a request from Espace Pro (M05): a zero is only a zero.
-  await expect(figures(page).nth(6)).toHaveText(
-    /^Demandes signalées hors sujet\s*0\s*Demandes qu’une boutique a signalées comme ne la concernant pas\.$/u,
-  );
+  await expect(fact(now, "Propositions en attente")).toHaveText(/^3\s*Voir les propositions$/u);
+  await expect(
+    fact(page.getByRole("region", { name: "Aujourd’hui" }), "Demandes signalées hors sujet").locator(".strong"),
+  ).toHaveText("0");
   await accessible(page);
   await shoot(page, "S13-catalogue-et-demande-aujourd-hui", ["390", "1280"]);
 });
@@ -669,7 +662,7 @@ test("S13's pages while they load, and the API not answering or refusing the req
   await shoot(page, "S13-catalogue-et-demande-indisponible", ["390", "1280"]);
 });
 
-test("S13's pages from the keyboard alone: the period, the editor's links and the next page", async ({
+test("S13's pages from the keyboard alone: the period, a product to add and the next page", async ({
   page,
   context,
 }) => {
@@ -696,9 +689,9 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   for (const name of [
-    `Ouvrir l’éditeur${NBSP}: ventilateur sur pied`,
-    `Ouvrir l’éditeur${NBSP}: pagne wax hollandais`,
-    "Recherches suivantes",
+    "Ajouter un produit pour ventilateur sur pied",
+    "Ajouter un produit pour pagne wax hollandais",
+    "Page suivante",
   ]) {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name })).toBeFocused();

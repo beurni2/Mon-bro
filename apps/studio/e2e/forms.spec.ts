@@ -142,13 +142,13 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/vocabulaire",
-    heading: "Vocabulaire local",
-    forms: 1,
+    heading: "Vocabulaire",
+    forms: 2,
     choices: { listStudioVocabulary: "example=web-vocabulary-first-page" },
   },
   {
     path: "/catalogue/vocabulaire/voc_ventilo",
-    heading: "Terme · ventilo",
+    heading: "« ventilo »",
     forms: 1,
     choices: { getStudioVocabularyTerm: "example=web-vocabulary-term-ventilo" },
   },
@@ -282,8 +282,8 @@ const PAGES: readonly Shown[] = [
   // S02 / Indexation: the states are links; a failed job's retry posts to Studio's server.
   {
     path: "/catalogue/indexation",
-    heading: "Indexation du catalogue",
-    forms: 0,
+    heading: "Indexation",
+    forms: 2,
     choices: {
       listStudioIndexingJobs: "example=web-indexing-first-page",
       listFeatureSwitches: "example=web-switches-ai-on",
@@ -291,7 +291,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/indexation/idx_telesahel_43ts_2",
-    heading: "Job d’indexation en échec",
+    heading: "Télésahel 43TS · 43 pouces",
     forms: 1,
     choices: { getStudioIndexingJob: "example=web-indexing-job-failed" },
   },

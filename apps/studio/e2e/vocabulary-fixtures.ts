@@ -300,6 +300,14 @@ export const VOCABULARY_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ],
     },
   },
+  // "portable" as its page reads it: a buyer chooses between its categories.
+  "web-vocabulary-term-portable": {
+    ...termRead,
+    body: {
+      term: portable,
+      changes: [{ version: 1, action: "created", reason: "Deux sens en ville.", by: ben, at: "2026-11-02T09:00:00Z" }],
+    },
+  },
   // The categories a term's form offers.
   "web-vocabulary-categories": {
     operation: "listStudioCategories",

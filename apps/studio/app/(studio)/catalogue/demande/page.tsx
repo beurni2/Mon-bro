@@ -1,14 +1,13 @@
-// S13 / Catalogue et demande (cat §13.3), under Catalogue, built from handoff 4's part 2 (F17) where the
-// contract allows: cat §13.3's measures over a period chosen among the API's (./../period.tsx, at the
-// title's right as on F11), as the API counts them (the plan's section 3, after T67), each a figure
-// with what it counts, and F17's note on what they are under them: the entries published (families and
-// variants) and the variants a branch registered, side by side and never divided, since they don't
-// count the same things (F17's "Couverture du catalogue" isn't the contract's); Mes produits' sessions
-// ended by a registration, out of those started; the searches that found nothing over the period,
-// leading to this month's terms (the list FQ94 allows); the submissions waiting, with the oldest when
-// the API gives it, leading to the queue; the duplicates merged; the requests shops reported as not
-// theirs; the attempts the eligibility rule refused (T65). Counts only: never a request, a search's
-// words or a person (T68).
+// S13 / Catalogue et demande (studio §6.5, §14.3; cat §13.3; docs/plans/studio-redesign.md, slice 5b): cat
+// §13.3's measures, as the API counts them, each figure with what it counts. Those that stand now, whatever
+// the period: the families and variants published, the variants a branch registered, side by side and never
+// divided, since they don't count the same things, and the proposals waiting, with the oldest when the API
+// gives it and the way to them. Then those over a period chosen among the API's (../../period.tsx), under
+// the name of the period the answer covers: the searches that found nothing, with the way to this month's
+// (the list FQ94 allows); Mes produits' sessions that ended in a registration, at most (the contract's
+// own reading), out of those started; the duplicates
+// merged; the requests shops reported as not theirs; and the attempts the eligibility rule refused (T65).
+// Counts only: never a request, a search's words or a person (T68).
 // Admin reads it (the contract's role); a session the API no longer takes (401) is signed out at
 // /deconnexion; a role the page lacks (403) shows the refused state and keeps the session. Each field
 // is picked (src/usage.ts pickMeasures; T9).
@@ -16,7 +15,6 @@ import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { call, type CatalogMeasuresBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
@@ -24,6 +22,7 @@ import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { periodOf, periodWords, pickMeasures, unmetHref, whole } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
+import { Facts, type Fact } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -68,9 +67,7 @@ export default async function CatalogMeasuresPage({
   if (view === null) {
     return (
       <>
-        <PageHead title={t("usage.measures.title")}>
-          <PeriodChoice action={HERE} period={period} />
-        </PageHead>
+        <PageHead title={t("usage.measures.title")} />
         <StatusPanel tone="critical" title={t("usage.measures.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -85,6 +82,7 @@ export default async function CatalogMeasuresPage({
             {t("common.retry")}
           </Link>
         </StatusPanel>
+        <PeriodChoice action={HERE} period={period} className="filters" />
       </>
     );
   }
@@ -95,78 +93,76 @@ export default async function CatalogMeasuresPage({
   return (
     <>
       <PageHead title={t("usage.measures.title")}>
-        <p className="secondary">{periodWords(view.period)}</p>
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(now, { now }) })}</p>
-        <PeriodChoice action={HERE} period={period} />
       </PageHead>
-      <ul className="tiles">
-        <Figure title={t("usage.measures.published")} value={whole(view.publishedEntries)}>
-          <p className="secondary">{t("usage.measures.publishedLine")}</p>
-        </Figure>
-        <Figure title={t("usage.measures.registered")} value={whole(view.registeredEntries)}>
-          <p className="secondary">{t("usage.measures.registeredLine")}</p>
-        </Figure>
-        <Figure
-          title={t("usage.measures.selections")}
-          value={t("usage.measures.selectionsValue", {
-            completed: whole(view.selectionCompleted),
-            sessions: whole(view.selectionSessions),
-          })}
-        >
-          <p className="secondary">{t("usage.measures.selectionsLine")}</p>
-        </Figure>
-        <Figure title={t("usage.measures.unmet")} value={whole(view.unmetSearches)}>
-          <p className="secondary">{t("usage.measures.unmetLine")}</p>
-          {canUnmet ? (
-            <Link className="link-button" href={unmetHref()} prefetch={false}>
-              {t("usage.measures.unmetLink")}
-            </Link>
-          ) : null}
-        </Figure>
-        <Figure title={t("usage.measures.submissions")} value={whole(view.submissionsOpen)}>
-          {view.submissionsOpen === 0 ? (
-            <p className="secondary">{t("usage.measures.submissionsNone")}</p>
-          ) : view.oldestSubmissionAt === null ? null : (
-            <p className="secondary">
-              {t("usage.measures.submissionsOldest", { time: formatDateTime(view.oldestSubmissionAt, { now }) })}
-            </p>
-          )}
-          {canQueue && view.submissionsOpen > 0 ? (
-            <Link className="link-button" href="/catalogue" prefetch={false}>
-              {t("usage.measures.submissionsLink")}
-            </Link>
-          ) : null}
-        </Figure>
-        <Figure title={t("usage.measures.duplicates")} value={whole(view.duplicatesMerged)}>
-          <p className="secondary">{t("usage.measures.duplicatesLine")}</p>
-        </Figure>
-        <Figure title={t("usage.measures.irrelevant")} value={whole(view.irrelevantReports)}>
-          <p className="secondary">{t("usage.measures.irrelevantLine")}</p>
-        </Figure>
-        <Figure title={t("usage.measures.denials")} value={whole(view.eligibilityDenials)}>
-          <p className="secondary">{t("usage.measures.denialsLine")}</p>
-        </Figure>
-      </ul>
-      <p className="secondary">{t("usage.measures.intro")}</p>
+      <p>{t("usage.measures.about")}</p>
+      <section className="stack" aria-labelledby="now-title">
+        <h2 id="now-title">{t("usage.measures.now")}</h2>
+        <Facts
+          facts={[
+            figure(t("usage.measures.published"), whole(view.publishedEntries), t("usage.measures.publishedLine")),
+            figure(t("usage.measures.registered"), whole(view.registeredEntries), t("usage.measures.registeredLine")),
+            figure(
+              t("usage.measures.submissions"),
+              whole(view.submissionsOpen),
+              view.oldestSubmissionAt === null
+                ? null
+                : t("usage.measures.submissionsOldest", { time: formatDateTime(view.oldestSubmissionAt, { now }) }),
+              canQueue && view.submissionsOpen > 0
+                ? { href: "/catalogue", words: t("usage.measures.submissionsLink") }
+                : null,
+            ),
+          ]}
+        />
+      </section>
+      <section className="stack" aria-labelledby="over-title">
+        <h2 id="over-title">{periodWords(view.period)}</h2>
+        <PeriodChoice action={HERE} period={period} className="filters" />
+        <Facts
+          facts={[
+            figure(
+              t("usage.measures.unmet"),
+              whole(view.unmetSearches),
+              t("usage.measures.unmetLine"),
+              canUnmet ? { href: unmetHref(), words: t("usage.measures.unmetLink") } : null,
+            ),
+            figure(
+              t("usage.measures.selections"),
+              t("usage.measures.selectionsValue", {
+                completed: whole(view.selectionCompleted),
+                sessions: whole(view.selectionSessions),
+              }),
+              t("usage.measures.selectionsLine"),
+            ),
+            figure(t("usage.measures.duplicates"), whole(view.duplicatesMerged), t("usage.measures.duplicatesLine")),
+            figure(t("usage.measures.irrelevant"), whole(view.irrelevantReports), t("usage.measures.irrelevantLine")),
+            figure(t("usage.measures.denials"), whole(view.eligibilityDenials), t("usage.measures.denialsLine")),
+          ]}
+        />
+      </section>
     </>
   );
 }
 
-/** One measure: what it counts, the API's figure, and what it means. */
-function Figure({
-  title,
-  value,
-  children,
-}: {
-  readonly title: string;
-  readonly value: string;
-  readonly children: ReactNode;
-}) {
-  return (
-    <li className="card tile">
-      <h2 className="card-lead">{title}</h2>
-      <p className="amount">{value}</p>
-      {children}
-    </li>
-  );
+/** One measure: what it counts, the API's figure, what it means, and where to see more. */
+function figure(
+  label: string,
+  value: string,
+  line: string | null,
+  link: { readonly href: string; readonly words: string } | null = null,
+): Fact {
+  return {
+    label,
+    value: (
+      <>
+        <span className="block strong">{value}</span>
+        {line === null ? null : <span className="block secondary">{line}</span>}
+        {link === null ? null : (
+          <Link href={link.href} prefetch={false}>
+            {link.words}
+          </Link>
+        )}
+      </>
+    ),
+  };
 }

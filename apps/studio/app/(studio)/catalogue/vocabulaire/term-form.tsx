@@ -1,20 +1,16 @@
 "use client";
-// S02 / Vocabulaire / Nouveau terme and Modifier's form (handoff 4's F20 and F21; ai §17; ADR-041; T51,
-// T54, T68), from F20's frame: "Terme local", "Type" and what the term stands for in one card; beside
-// it "Motif", who confirms, "Créer le terme" (or "Enregistrer") and "Annuler", and F20's note that the
-// server checks clashes and references. What the term stands for follows its kind: "Terme du
-// catalogue" (a category) for a synonym; a category, one of its published schema's attributes and the
-// value for a value's synonym; two to five categories, as boxes, for a phrase to clarify. A term's kind
-// doesn't change (the contract's), so the change form shows it as text.
-// A refusal shows at its field while the field is as sent, as F21 does, with the page's title "Corriger
-// le terme" and how many fields were refused; a phrase another term holds names that term and links to
-// it. F21's "Terme non enregistré" panel says the API refused the send, and nothing changed unless an
-// earlier send is in doubt. A change's form sends back what it started from (`base-*`), so a change
-// made meanwhile is laid under the fields the operator didn't touch; the form then starts from the term
-// as read again. The form posts before the page's scripts run (`action`), and through them
-// without React's reset (`sendWith`), to ./term-actions.ts, which checks every field (./term-steps.ts).
-// Focus moves, after a press, to the problem's title or to the first refused field: the button pressed
-// was disabled while the step ran, so focus would otherwise be lost (T51).
+// S02 / Vocabulaire: a word added, and one changed (studio §4.4; ai §17; ADR-041; T51, T54, T68): the
+// word, what it stands for, and the reason. What follows the kind chosen: a category; a category, one
+// of its published attributes and the value; or two to five categories, as boxes. A word's kind doesn't
+// change (the contract's), so the change form shows it as text.
+// A refusal shows at its field while the field is as sent, with one line above the form; a word
+// another holds names what that one stands for and links to it. A change's form sends back what it
+// started from (`base-*`), so a change made meanwhile is laid under the fields the operator didn't
+// touch; the form then starts from the word as read again. The form posts before the page's scripts run
+// (`action`), and through them without React's reset (`sendWith`), to ./term-actions.ts, which checks
+// every field (./term-steps.ts). Focus moves, after a press, to the first refused field or the
+// problem's title: the button pressed was disabled while the step ran, so focus would otherwise be
+// lost (T51).
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -25,7 +21,6 @@ import {
   CLARIFY_MIN,
   FIELDS,
   PHRASE_MAX,
-  refusedWords,
   takenWords,
   type FormAttribute,
   type FormCategory,
@@ -35,8 +30,14 @@ import {
   type TermStart,
   type TermTyped,
 } from "../../../../src/term-form.ts";
-import { KINDS, kindWords, termHref, type VocabularyKind } from "../../../../src/vocabulary.ts";
-import { Icon } from "../../../icons.tsx";
+import {
+  KINDS,
+  kindWords,
+  termHref,
+  vocabularyPlaceQuery,
+  type VocabularyKind,
+  type VocabularyPlace,
+} from "../../../../src/vocabulary.ts";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
@@ -142,6 +143,8 @@ function refusalsOf(
   return shown;
 }
 
+const says = (refused: Partial<Record<TermField, string>>) => FIELDS.some((field) => refused[field] !== undefined);
+
 /** The ids each field's control has: the first refused one takes the focus after a press. */
 const FIELD_IDS: Readonly<Record<TermField, string>> = {
   kind: "field-kind",
@@ -167,7 +170,7 @@ function useFocusAfter(state: unknown, problem: boolean, refused: Partial<Record
   }, [state]);
 }
 
-/** A field's label, control, help and the words of its refusal. */
+/** A field's label, control, the words of its refusal and its help. */
 function FieldBox({
   id,
   label,
@@ -183,33 +186,29 @@ function FieldBox({
 }) {
   return (
     <div className="fieldbox">
-      <label htmlFor={id} className="card-lead">
-        {label}
-      </label>
+      <label htmlFor={id}>{label}</label>
       {children}
+      <p id={`${id}-error`} className="field-error">
+        {refused}
+      </p>
       {help === undefined ? null : (
         <p id={`${id}-help`} className="secondary">
           {help}
         </p>
       )}
-      <p id={`${id}-error`} className="field-error">
-        {refused}
-      </p>
     </div>
   );
 }
 
-const describedBy = (id: string, help: boolean) => (help ? `${id}-help ${id}-error` : `${id}-error`);
+const describedBy = (id: string, help: boolean) => (help ? `${id}-error ${id}-help` : `${id}-error`);
 
 function CategorySelect({
-  label,
   categories,
   named,
   value,
   refused,
   onChange,
 }: {
-  readonly label: string;
   readonly categories: readonly FormCategory[];
   readonly named: readonly NamedCategory[];
   readonly value: string;
@@ -218,7 +217,7 @@ function CategorySelect({
 }) {
   const kept = named.find((category) => category.id === value && !categories.some((other) => other.id === value));
   return (
-    <FieldBox id="field-category" label={label} refused={refused}>
+    <FieldBox id="field-category" label={t("vocabulary.form.category")} refused={refused}>
       <select
         id="field-category"
         name="category"
@@ -273,7 +272,6 @@ function ValueFields({
   return (
     <>
       <CategorySelect
-        label={t("vocabulary.form.valueCategory")}
         categories={categories}
         named={named}
         value={values.category}
@@ -454,10 +452,8 @@ function CategoriesField({
       path: t("vocabulary.form.unlisted", { name: named.find((category) => category.id === id)?.name ?? id }),
     }));
   return (
-    <fieldset className="choices" aria-describedby="categories-help categories-error">
-      <legend id="categories-legend" className="card-lead">
-        {t("vocabulary.form.categories")}
-      </legend>
+    <fieldset className="choices" aria-describedby="categories-error categories-help">
+      <legend>{t("vocabulary.form.categories")}</legend>
       <p id="categories-help" className="secondary">
         {t("vocabulary.form.categoriesHelp", { min: String(CLARIFY_MIN), max: String(CLARIFY_MAX) })}
       </p>
@@ -489,131 +485,115 @@ function CategoriesField({
   );
 }
 
-/** How the last send ended, above the reason. */
+/** How the last send ended, above the form; a field refused is said at its field. */
 function ProblemPanel({
   problem,
   mode,
   doubt,
-  termId,
 }: {
   readonly problem: TermProblem;
   readonly mode: "create" | "save";
   readonly doubt: boolean;
-  readonly termId: string | null;
 }) {
   const maybe = doubt ? <p className="strong">{t(`vocabulary.form.${mode}.maybeDone`)}</p> : null;
-  const panel = (
-    tone: "critical" | "neutral",
-    title: StringKey,
-    body: ReactNode,
-    role: "alert" | "status" = "alert",
-  ) => (
-    // F21's "Terme non enregistré" carries its warning beside its title.
-    <StatusPanel
-      tone={tone}
-      title={t(title)}
-      role={role}
-      titleId="problem-title"
-      level={2}
-      icon={title === "vocabulary.form.notSavedTitle" ? "warning" : undefined}
-    >
-      {body}
-    </StatusPanel>
-  );
   switch (problem.kind) {
-    case "fields":
-      return panel(
-        "critical",
-        "vocabulary.form.notSavedTitle",
-        <>
-          <p>{t(doubt ? "vocabulary.form.fieldsRefusedDoubt" : "vocabulary.form.fieldsRefused")}</p>
-          {maybe}
-        </>,
-      );
     case "unreachable":
-      return panel("critical", `vocabulary.form.${mode}.unknownTitle`, <p>{t(`vocabulary.form.${mode}.unknown`)}</p>);
+      return (
+        <StatusPanel
+          tone="critical"
+          title={t(`vocabulary.form.${mode}.unknownTitle`)}
+          role="alert"
+          titleId="problem-title"
+        >
+          <p>{t(`vocabulary.form.${mode}.unknown`)}</p>
+        </StatusPanel>
+      );
     case "unread":
-      return panel(
-        "critical",
-        "vocabulary.term.unavailableTitle",
-        <>
+      return (
+        <StatusPanel tone="critical" title={t("vocabulary.term.unavailableTitle")} role="alert" titleId="problem-title">
           <p>{t("vocabulary.form.save.unread")}</p>
           <p className="secondary">{t("common.help")}</p>
-        </>,
+        </StatusPanel>
       );
+    case "fields":
     case "refused":
-      return panel(
-        "critical",
-        "vocabulary.form.notSavedTitle",
-        <>
+      return (
+        <StatusPanel
+          tone="critical"
+          title={t(doubt ? "vocabulary.form.notTakenTitle" : "vocabulary.form.notSavedTitle")}
+          role="alert"
+          titleId="problem-title"
+        >
           {/* With an attempt still in doubt, nothing says it wasn't made. */}
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {problem.reference === null ? null : (
+          {maybe ?? <p>{t("common.unchangedRefused")}</p>}
+          {problem.kind === "fields" || problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
-          <p className="secondary">{t("common.help")}</p>
-          {maybe}
-        </>,
+          {problem.kind === "fields" ? null : <p className="secondary">{t("common.help")}</p>}
+        </StatusPanel>
       );
     case "doubtChanged":
-      return panel(
-        "critical",
-        "vocabulary.form.create.doubtChangedTitle",
-        <>
+      return (
+        <StatusPanel
+          tone="critical"
+          title={t("vocabulary.form.create.doubtChangedTitle")}
+          role="alert"
+          titleId="problem-title"
+        >
           <p>{t("vocabulary.form.create.doubtChanged")}</p>
           <Link className="link-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}
           </Link>
-        </>,
+        </StatusPanel>
       );
     case "unchanged":
-      return panel(
-        "neutral",
-        "vocabulary.form.save.unchangedTitle",
-        <p>{t("vocabulary.form.save.unchanged")}</p>,
-        "status",
+      return (
+        <StatusPanel
+          tone="neutral"
+          title={t("vocabulary.form.save.unchangedTitle")}
+          role="status"
+          titleId="problem-title"
+        >
+          <p>{t("vocabulary.form.save.unchanged")}</p>
+        </StatusPanel>
       );
     case "gone":
-      return panel(
-        "critical",
-        "vocabulary.term.notFoundTitle",
-        <>
+      return (
+        <StatusPanel tone="critical" title={t("vocabulary.term.notFoundTitle")} role="alert" titleId="problem-title">
           <p>{t("vocabulary.term.notFound")}</p>
           <Link className="link-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}
           </Link>
-        </>,
+        </StatusPanel>
       );
     case "changed":
-      return panel(
-        "critical",
-        "vocabulary.form.save.changedTitle",
-        <>
+      return (
+        <StatusPanel
+          tone="critical"
+          title={t("vocabulary.form.save.changedTitle")}
+          role="alert"
+          titleId="problem-title"
+        >
           <p>
             {t("vocabulary.form.save.changed", {
               phrase: problem.current.phrase,
               catalog: problem.current.catalog,
-              version: String(problem.current.version),
             })}
           </p>
           <p>{t("vocabulary.form.save.changedNext")}</p>
-          {termId === null ? null : (
-            <Link className="link-button" href={termHref(termId)} prefetch={false}>
-              {t("vocabulary.form.save.seeTerm")}
-            </Link>
-          )}
           {maybe}
-        </>,
+        </StatusPanel>
       );
   }
 }
 
-/** The form both pages share: the term's fields in one card, the reason and the send beside them. */
+/** The form both pages share. */
 function TermFields({
   mode,
   title,
   categories,
   edited,
+  place = null,
   state,
   act,
   pending,
@@ -622,6 +602,8 @@ function TermFields({
   readonly title: string;
   readonly categories: readonly FormCategory[];
   readonly edited: EditedTerm | null;
+  /** Where the term changed was opened from, for the way back. */
+  readonly place?: VocabularyPlace | null;
   readonly state: Extract<CreateState | SaveState, { view: "form" }>;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
@@ -635,14 +617,18 @@ function TermFields({
   // meanwhile (./term-steps.ts), whose fields the step laid under the ones the operator didn't touch.
   const [start, setStart] = useState<TermStart | null>(edited);
   const [answered, setAnswered] = useState(state);
+  // The fields refused were all changed while they were sent: none says it any more, so a panel does.
+  const [lapsed, setLapsed] = useState(false);
   if (answered !== state) {
     setAnswered(state);
+    setLapsed(state.problem?.kind === "fields" && !says(refusalsOf(state.invalid, state.holder, sent, values)));
     if (state.problem?.kind === "changed") {
       setStart(state.problem.current);
       setValues({ ...(state.typed ?? values), reason: values.reason });
     }
   }
-  const refused = refusalsOf(state.invalid, state.holder, sent, values);
+  // Until the next answer comes, the last one's refusals aren't of what is being sent.
+  const refused = pending ? {} : refusalsOf(state.invalid, state.holder, sent, values);
   useFocusAfter(state, state.problem !== undefined, refused);
   const change = (next: Partial<TermTyped>) => {
     setValues((now) => ({ ...now, ...next }));
@@ -650,31 +636,23 @@ function TermFields({
   // Every category the term named, as first read or since, by name.
   const named = [...(start?.categories ?? []), ...(edited?.categories ?? [])];
   const kind = edited?.kind ?? KINDS.find((one) => one === values.kind) ?? "category";
-  const anyRefused = FIELDS.some((field) => refused[field] !== undefined);
+  const anyRefused = says(refused);
+  const unsaid = lapsed && !anyRefused && !pending;
   const reasonInvalid = (touched && values.reason.trim() === "") || refused.reason !== undefined;
   const doubt = state.unanswered !== undefined;
   const holder = state.holder;
   const operation = mode === "create" ? "createStudioVocabularyTerm" : "updateStudioVocabularyTerm";
-  // The term as the form starts from it: its phrase and the version the next change sends as If-Match.
-  const sub =
-    start === null ? null : t("vocabulary.form.save.sub", { phrase: start.phrase, version: String(start.version) });
+  const problem = state.problem;
   return (
     <>
-      <PageHead title={anyRefused ? t("vocabulary.form.fixTitle") : title}>
-        {anyRefused ? (
-          <p className="secondary">{refusedWords(FIELDS.filter((field) => refused[field] !== undefined).length)}</p>
-        ) : sub === null ? null : (
-          <p className="secondary">{sub}</p>
-        )}
-      </PageHead>
+      <PageHead title={title} />
       <form
         action={act}
         onSubmit={(event) => {
           setSent(values);
           sendWith(act)(event);
         }}
-        className="recordgrid"
-        aria-label={title}
+        className="edit-form"
         noValidate
       >
         {edited === null || start === null ? null : (
@@ -689,164 +667,157 @@ function TermFields({
             {start.typed.categories.map((id) => (
               <input key={id} type="hidden" name="base-categories" value={id} />
             ))}
+            {place === null
+              ? null
+              : vocabularyPlaceQuery(place).map(([name, value]) => (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ))}
           </>
         )}
-        <section className="card stack" aria-labelledby="term-fields">
-          <h2 id="term-fields" className="visually-hidden">
-            {t("vocabulary.form.fieldsTitle")}
-          </h2>
-          <FieldBox
+        {problem === undefined || (problem.kind === "fields" && !unsaid) ? null : (
+          <ProblemPanel problem={problem} mode={mode} doubt={doubt} />
+        )}
+        {anyRefused ? (
+          <p className="strong" role="status">
+            {t(doubt ? "vocabulary.form.fixFieldsDoubt" : "vocabulary.form.fixFields")}
+          </p>
+        ) : null}
+        {/* Said once: the problem's panel says it for these. */}
+        {doubt && !["unreachable", "refused", "changed", "doubtChanged"].includes(problem?.kind ?? "") && !unsaid ? (
+          <p className="strong" role="status">
+            {t(`vocabulary.form.${mode}.maybeDone`)}
+          </p>
+        ) : null}
+        <FieldBox
+          id="field-phrase"
+          label={t("vocabulary.form.phrase")}
+          help={t("vocabulary.form.phraseHelp", { max: String(PHRASE_MAX) })}
+          refused={
+            refused.phrase === undefined ? null : (
+              <>
+                {refused.phrase}
+                {holder === undefined ? null : (
+                  <>
+                    {" "}
+                    <Link href={termHref(holder.id)} prefetch={false}>
+                      {t("vocabulary.form.openHolder", { phrase: holder.phrase })}
+                    </Link>
+                  </>
+                )}
+              </>
+            )
+          }
+        >
+          <input
             id="field-phrase"
-            label={t("vocabulary.form.phrase")}
-            help={t("vocabulary.form.phraseHelp", { max: String(PHRASE_MAX) })}
-            refused={
-              refused.phrase === undefined ? null : (
-                <>
-                  {refused.phrase}
-                  {holder === undefined ? null : (
-                    <>
-                      {" "}
-                      <Link href={termHref(holder.id)} prefetch={false}>
-                        {t("vocabulary.form.openHolder", { phrase: holder.phrase })}
-                      </Link>
-                    </>
-                  )}
-                </>
-              )
-            }
-          >
-            <input
-              id="field-phrase"
-              name="phrase"
-              type="text"
-              className={refused.phrase === undefined ? "text-input" : "text-input invalid"}
-              value={values.phrase}
-              maxLength={PHRASE_MAX + 20}
-              autoComplete="off"
-              placeholder={t("vocabulary.form.phrasePlaceholder")}
-              aria-invalid={refused.phrase !== undefined}
-              aria-describedby={describedBy("field-phrase", true)}
+            name="phrase"
+            type="text"
+            className={refused.phrase === undefined ? "text-input" : "text-input invalid"}
+            value={values.phrase}
+            maxLength={PHRASE_MAX + 20}
+            autoComplete="off"
+            aria-invalid={refused.phrase !== undefined}
+            aria-describedby={describedBy("field-phrase", true)}
+            onChange={(event) => {
+              change({ phrase: event.target.value });
+            }}
+          />
+        </FieldBox>
+        {edited === null ? (
+          <FieldBox id="field-kind" label={t("vocabulary.form.kind")} refused={refused.kind}>
+            <select
+              id="field-kind"
+              name="kind"
+              className={refused.kind === undefined ? "select-input" : "select-input invalid"}
+              value={kind}
+              aria-invalid={refused.kind !== undefined}
+              aria-describedby={describedBy("field-kind", false)}
               onChange={(event) => {
-                change({ phrase: event.target.value });
+                change({ kind: event.target.value });
               }}
-            />
-          </FieldBox>
-          {edited === null ? (
-            <FieldBox id="field-kind" label={t("vocabulary.form.kind")} refused={refused.kind}>
-              <select
-                id="field-kind"
-                name="kind"
-                className={refused.kind === undefined ? "select-input" : "select-input invalid"}
-                value={kind}
-                aria-invalid={refused.kind !== undefined}
-                aria-describedby={describedBy("field-kind", false)}
-                onChange={(event) => {
-                  change({ kind: event.target.value });
-                }}
-              >
-                {KINDS.map((one) => (
-                  <option key={one} value={one}>
-                    {kindWords(one)}
-                  </option>
-                ))}
-              </select>
-            </FieldBox>
-          ) : (
-            <div className="fieldbox">
-              <p className="card-lead">{t("vocabulary.form.kind")}</p>
-              <p id="field-kind" tabIndex={-1}>
-                {kindWords(edited.kind)}
-              </p>
-              <p className="secondary">{t("vocabulary.form.kindKept")}</p>
-              <p className="field-error">{refused.kind}</p>
-            </div>
-          )}
-          {kind === "category" ? (
-            <CategorySelect
-              label={t("vocabulary.form.category")}
-              categories={categories}
-              named={named}
-              value={values.category}
-              refused={refused.category}
-              onChange={(category) => {
-                change({ category });
-              }}
-            />
-          ) : kind === "attribute_value" ? (
-            <ValueFields
-              categories={categories}
-              named={named}
-              kept={start?.value ?? null}
-              values={values}
-              refused={refused}
-              onChange={change}
-            />
-          ) : (
-            <CategoriesField
-              categories={categories}
-              named={named}
-              checked={values.categories}
-              refused={refused.categories}
-              onChange={(ids) => {
-                change({ categories: ids });
-              }}
-            />
-          )}
-        </section>
-        <div className="stack">
-          {state.problem === undefined ? null : (
-            <ProblemPanel problem={state.problem} mode={mode} doubt={doubt} termId={edited?.id ?? null} />
-          )}
-          <section className="card stack" aria-labelledby="term-send">
-            <h2 id="term-send" className="visually-hidden">
-              {t(`vocabulary.form.${mode}.sendTitle`)}
-            </h2>
-            <div className="decision">
-              <ReasonField
-                label={t("vocabulary.form.reason")}
-                help={t("vocabulary.form.reasonHelp")}
-                missing={t("vocabulary.form.invalid.reasonMissing")}
-                placeholder={t("vocabulary.form.reasonPlaceholder")}
-                value={values.reason}
-                required
-                invalid={reasonInvalid}
-                onChange={(reason) => {
-                  change({ reason });
-                }}
-                onBlur={() => {
-                  setTouched(true);
-                }}
-              />
-            </div>
-            {/* Said once: the problem's panel says it for these. */}
-            {doubt && !["unreachable", "fields", "refused", "changed"].includes(state.problem?.kind ?? "") ? (
-              <p className="strong" role="status">
-                {t(`vocabulary.form.${mode}.maybeDone`)}
-              </p>
-            ) : null}
-            <OperatorLine operation={operation} />
-            <button type="submit" className="primary wide-button" disabled={pending || state.problem?.kind === "gone"}>
-              {pending ? t(`vocabulary.form.${mode}.sending`) : t(`vocabulary.form.${mode}.submit`)}
-            </button>
-            <Link
-              className="link-button centred-link"
-              href={edited === null ? LIST : termHref(edited.id)}
-              prefetch={false}
             >
-              {t("vocabulary.form.cancel")}
-            </Link>
-          </section>
-          <section className="panel status neutral with-icon centred">
-            <Icon name="info" />
-            <p>{t(`vocabulary.form.${mode}.note`)}</p>
-          </section>
+              {KINDS.map((one) => (
+                <option key={one} value={one}>
+                  {kindWords(one)}
+                </option>
+              ))}
+            </select>
+          </FieldBox>
+        ) : (
+          <div className="fieldbox">
+            <p className="strong">{t("vocabulary.form.kind")}</p>
+            <p id="field-kind" tabIndex={-1}>
+              {kindWords(edited.kind)}
+            </p>
+            <p className="field-error">{refused.kind}</p>
+            <p className="secondary">{t("vocabulary.form.kindKept")}</p>
+          </div>
+        )}
+        {kind === "category" ? (
+          <CategorySelect
+            categories={categories}
+            named={named}
+            value={values.category}
+            refused={refused.category}
+            onChange={(category) => {
+              change({ category });
+            }}
+          />
+        ) : kind === "attribute_value" ? (
+          <ValueFields
+            categories={categories}
+            named={named}
+            kept={start?.value ?? null}
+            values={values}
+            refused={refused}
+            onChange={change}
+          />
+        ) : (
+          <CategoriesField
+            categories={categories}
+            named={named}
+            checked={values.categories}
+            refused={refused.categories}
+            onChange={(ids) => {
+              change({ categories: ids });
+            }}
+          />
+        )}
+        <div className="stack">
+          <ReasonField
+            label={t("vocabulary.form.reason")}
+            help={t("vocabulary.form.reasonHelp")}
+            missing={t("vocabulary.form.invalid.reasonMissing")}
+            value={values.reason}
+            required
+            invalid={reasonInvalid}
+            onChange={(reason) => {
+              change({ reason });
+            }}
+            onBlur={() => {
+              setTouched(true);
+            }}
+          />
+        </div>
+        <OperatorLine operation={operation} />
+        <div className="actions-row">
+          <button type="submit" className="primary" disabled={pending || problem?.kind === "gone"}>
+            {pending ? t(`vocabulary.form.${mode}.sending`) : t(`vocabulary.form.${mode}.submit`)}
+          </button>
+          <Link
+            className="secondary-button"
+            href={edited === null ? LIST : termHref(edited.id, place)}
+            prefetch={false}
+          >
+            {t("vocabulary.form.cancel")}
+          </Link>
         </div>
       </form>
     </>
   );
 }
 
-/** F20: a new term. */
+/** A new term. */
 export function NewTermForm({
   categories,
   initial,
@@ -881,7 +852,6 @@ export function NewTermForm({
   return (
     <TermFields
       mode="create"
-
       title={t("vocabulary.form.create.title")}
       categories={categories}
       edited={null}
@@ -896,13 +866,16 @@ export function NewTermForm({
 export function EditTermForm({
   term,
   categories,
+  place,
   initial,
 }: {
   readonly term: EditedTerm;
   readonly categories: readonly FormCategory[];
+  /** Where the term was opened from, for the way back. */
+  readonly place: VocabularyPlace;
   readonly initial: SaveState;
 }) {
-  const permalink = `${termHref(term.id)}/modifier`;
+  const permalink = termHref(term.id, place, { below: "modifier" });
   const [state, act, pending] = useActionState(saveTermStep, initial, permalink);
   const ended = state.view === "retired" || state.view === "refused";
   useEffect(() => {
@@ -921,22 +894,22 @@ export function EditTermForm({
           reference={state.reference}
           titleId="problem-title"
         >
-          <Link className="secondary-button" href={termHref(term.id)} prefetch={false}>
+          <Link className="secondary-button" href={termHref(term.id, place)} prefetch={false}>
             {t("vocabulary.form.save.backToTerm")}
           </Link>
         </Refused>
       </>
     );
   }
+  const title = t("vocabulary.form.save.title", { phrase: term.phrase });
   if (state.view === "retired") {
     return (
       <>
-        <PageHead title={t("vocabulary.form.save.title")} />
-        <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("vocabulary.term.retiredTitle")}>
+        <PageHead title={title} />
+        <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("vocabulary.retire.doneTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
-          <Link className="link-button" href={termHref(term.id)} prefetch={false}>
+          <Link className="secondary-button" href={termHref(term.id, place)} prefetch={false}>
             {t("vocabulary.form.save.backToTerm")}
-            <Icon name="chevron" />
           </Link>
         </StatusPanel>
       </>
@@ -945,10 +918,10 @@ export function EditTermForm({
   return (
     <TermFields
       mode="save"
-
-      title={t("vocabulary.form.save.title")}
+      title={title}
       categories={categories}
       edited={term}
+      place={place}
       state={state}
       act={act}
       pending={pending}

@@ -1,137 +1,222 @@
 "use client";
-// S02 / Vocabulaire / Terme's retirement and its steps (handoff 4's F22; ai §16.2, §17; T6, T51, T54),
-// beside the term and its history, on the page's own step (./steps.ts, through ./actions.ts):
-// - the form (F22's "Retirer le terme"): what a retirement does, "Motif", "Retirer", and F22's note
-//   that it archives no product and reindexes nothing;
-// - the retirement made: "Terme retiré", who and when; the page, read again, shows the term retired
-//   with its history;
-// - a term retired already (meanwhile, perhaps by the operator's own attempt that got no answer, or as
-//   the page read it), and the refused state (F47): built from components.
-// What was typed is the form's own state, kept on every failure (`sendWith`). Focus moves to the
-// panel's title when the step changes, to how the last send ended when the form stays, or to the
-// reason when a send lacked it or the API refused it (the panel above the form is announced by itself). Enter in the reason makes a new line: only the button retires.
+// What can be done with a word (studio §4.4; ai §16.2, §17; T6, T51, T54): change it, on a page of its
+// own, or retire it, its reason asked in place. "Retirer ce mot" posts to ./steps.ts, through
+// ./actions.ts, and how it ended stands over the actions: retired; no answer, so it may have been, and
+// its retry with nothing changed gets the first receipt; changed meanwhile, the word read again and
+// the reason kept; retired already, perhaps by the operator's own attempt; gone; or refused. A word
+// just added or saved is said there too, once (`done`). The reason typed is the form's own state, kept
+// on every failure (`sendWith`). Focus moves to how the send ended, or to the reason when it lacked
+// one or the API refused it.
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { ActionRow } from "../../../action-row.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
-import { StatusPanel } from "../../../status.tsx";
+import { SaidOnce } from "../../../said-once.tsx";
 import { sendWith } from "../../../send-with.ts";
-import { retireStep } from "./actions.ts";
-import type { Result, RetireState } from "./steps.ts";
+import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
-
-/** The term as the page read it, only what the form shows (T9). */
-export interface RetireTerm {
-  readonly id: string;
-  readonly version: number;
-  readonly phrase: string;
-  readonly retired: boolean;
-}
+import { retireStep } from "./actions.ts";
+import type { RetireState } from "./steps.ts";
 
 const LIST = "/catalogue/vocabulaire";
 
-/** What tells one step from the next. */
-const stepOf = (state: RetireState, term: RetireTerm): string =>
-  state.view === "form" && term.retired ? "retired" : state.view;
-
-export function RetireFlow({ term, initial }: { readonly term: RetireTerm; readonly initial: RetireState }) {
+export function TermActions({
+  term,
+  here,
+  edit,
+  canRetire,
+  done,
+  initial,
+}: {
+  /** The word as the page read it, only what the form needs (T9). */
+  readonly term: { readonly id: string; readonly version: number; readonly retired: boolean };
+  /** The page's address without what was just done. */
+  readonly here: string;
+  /** The word's form, or null when it can't be changed. */
+  readonly edit: string | null;
+  readonly canRetire: boolean;
+  /** What was just done, said once. */
+  readonly done: string | null;
+  readonly initial: RetireState;
+}) {
   const [state, act, pending] = useActionState(retireStep, initial);
-  const shown = useRef<string | null>(null);
-  const step = stepOf(state, term);
+  const last = state.view === "form" ? state.last : undefined;
+  const [reason, setReason] = useState(last?.typed.reason ?? "");
+  const [touched, setTouched] = useState(false);
+  // A form sent before the page's scripts ran comes back with how it ended: open on it.
+  const [open, setOpen] = useState(last !== undefined);
+  const shown = useRef<RetireState | null>(null);
   useEffect(() => {
-    // The page's first state is announced by its own title; focus moves only after a step.
     const before = shown.current;
-    shown.current = step;
-    if (before === null) return;
-    if (before !== step) {
-      document.getElementById("retire-title")?.focus();
-      return;
-    }
-    if (state.view !== "form" || state.last === undefined) return;
-    const { kind } = state.last.result;
+    shown.current = state;
+    if (before === null || before === state) return;
+    // The button pressed was disabled while the step ran, so focus would be lost (T51).
+    const kind = state.view === "form" ? state.last?.result.kind : undefined;
     document.getElementById(kind === "missing" || kind === "refusedReason" ? "field-reason" : "result-title")?.focus();
-  }, [state, step]);
+  }, [state]);
 
-  if (state.view === "refused") {
-    return (
-      <div className="stack">
+  const result = last?.result;
+  const sent = state.view !== "form" || result !== undefined;
+  const offered = !term.retired && state.view === "form" && result?.kind !== "gone";
+  const retires = offered && canRetire;
+  // Nothing to do with a word retired, and nothing just done: no actions.
+  if (!sent && done === null && !retires && (edit === null || !offered)) return null;
+  const refusedReason = result?.kind === "refusedReason" && reason === last?.typed.reason;
+  const invalid = refusedReason || (cleanReason(reason) === null && (touched || result?.kind === "missing"));
+  return (
+    <section className="record-actions" aria-labelledby="actions-title">
+      <h2 id="actions-title">{t("review.actions")}</h2>
+      {sent ? <Ending state={state} retired={term.retired} /> : null}
+      {!sent && done !== null ? <SaidOnce href={here} title={done} /> : null}
+      <div>
+        {retires ? (
+          <ActionRow group="term" title={t("vocabulary.retire.title")} open={open} onOpen={setOpen}>
+            <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+              <input type="hidden" name="term" value={term.id} />
+              <input type="hidden" name="version" value={String(term.version)} />
+              <p>{t("vocabulary.retire.intro")}</p>
+              <ReasonField
+                label={t("vocabulary.retire.reason")}
+                help={t("vocabulary.retire.reasonHelp")}
+                missing={t(refusedReason ? "vocabulary.retire.refusedReason" : "vocabulary.retire.missingReason")}
+                value={reason}
+                required
+                invalid={invalid}
+                onChange={setReason}
+                onBlur={() => {
+                  setTouched(true);
+                }}
+              />
+              <OperatorLine operation="retireStudioVocabularyTerm" />
+              <button type="submit" className="primary" disabled={pending}>
+                {pending ? t("vocabulary.retire.sending") : t("vocabulary.retire.title")}
+              </button>
+            </form>
+          </ActionRow>
+        ) : null}
+        {edit === null || !offered ? null : (
+          <ul className="action-list">
+            <li>
+              <Link className="action-link" href={edit} prefetch={false}>
+                {t("vocabulary.term.edit")}
+                <Icon name="chevron" />
+              </Link>
+            </li>
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** How the last send ended, over the actions; a reason it lacked is said at its field, with an earlier
+ * attempt still in doubt. */
+function Ending({ state, retired }: { readonly state: RetireState; readonly retired: boolean }) {
+  switch (state.view) {
+    case "refused":
+      return (
         <Refused
           operation="retireStudioVocabularyTerm"
           scope="action"
           roles={state.roles}
           reference={state.reference}
-          titleId="retire-title"
+          titleId="result-title"
         >
           <Link className="secondary-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}
           </Link>
         </Refused>
-      </div>
-    );
-  }
-  if (state.view === "done") {
-    return (
-      <div className="stack">
-        <StatusPanel tone="neutral" role="status" titleId="retire-title" title={t("vocabulary.retire.doneTitle")}>
-          <p>{t("vocabulary.retire.done", { phrase: term.phrase })}</p>
-          {state.recorded === null ? null : <p className="secondary">{state.recorded}</p>}
-          <Link className="link-button" href={LIST} prefetch={false}>
-            {t("vocabulary.term.back")}
-            <Icon name="chevron" />
-          </Link>
-        </StatusPanel>
-        <RetireNote />
-      </div>
-    );
-  }
-  // Retired already: meanwhile (the API answered STATE_CONFLICT), or as the page read it.
-  if (state.view === "decided" || term.retired) {
-    const decided = state.view === "decided";
-    const uncertain = decided ? state.uncertain === true : state.unanswered !== undefined;
-    return (
-      <div className="stack">
+      );
+    case "done":
+      return (
         <StatusPanel
-          tone="neutral"
-          {...(decided ? { role: "status" as const } : {})}
-          titleId="retire-title"
-          title={t(decided ? "vocabulary.retire.decidedTitle" : "vocabulary.term.retiredTitle")}
-        >
-          <p>{t(decided ? "vocabulary.retire.decided" : "vocabulary.term.retired")}</p>
-          {uncertain ? <p className="strong">{t("vocabulary.retire.maybeYours")}</p> : null}
-        </StatusPanel>
-        <RetireNote />
-      </div>
-    );
+          tone="confirmed"
+          level={3}
+          role="status"
+          titleId="result-title"
+          title={t("vocabulary.retire.doneTitle")}
+        />
+      );
+    case "decided":
+      return <Already uncertain={state.uncertain === true} />;
+    case "form": {
+      const doubt = state.unanswered !== undefined;
+      // Read again after a send, and retired since: by the attempt in doubt, or by someone else.
+      if (retired) return <Already uncertain={doubt} />;
+      return <FormEnding state={state} doubt={doubt} />;
+    }
   }
-  return <FormView key={term.id} state={state} term={term} act={act} pending={pending} />;
 }
 
-/** How the last send ended, above the form: nothing for a reason it lacked, which is said at its field. */
-function ResultPanel({ result, doubt }: { readonly result: Result; readonly doubt: boolean }) {
-  switch (result.kind) {
+function Already({ uncertain }: { readonly uncertain: boolean }) {
+  return (
+    <StatusPanel
+      tone="neutral"
+      level={3}
+      role="status"
+      titleId="result-title"
+      title={t("vocabulary.retire.decidedTitle")}
+    >
+      <p>{t("vocabulary.retire.decided")}</p>
+      {uncertain ? <p className="strong">{t("vocabulary.retire.maybeYours")}</p> : null}
+    </StatusPanel>
+  );
+}
+
+function FormEnding({
+  state,
+  doubt,
+}: {
+  readonly state: Extract<RetireState, { view: "form" }>;
+  readonly doubt: boolean;
+}) {
+  const earlier = doubt ? <p className="strong">{t("common.earlier")}</p> : null;
+  const result = state.last?.result;
+  switch (result?.kind) {
+    case undefined:
     case "missing":
-      return null;
+      return earlier;
     case "unknown":
       return (
-        <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("vocabulary.retire.unknownTitle")}>
+        <StatusPanel
+          tone="neutral"
+          level={3}
+          role="alert"
+          titleId="result-title"
+          title={t("vocabulary.retire.unknownTitle")}
+        >
           <p>{t("vocabulary.retire.unknown")}</p>
         </StatusPanel>
       );
     case "changed":
       return (
-        <StatusPanel tone="neutral" role="alert" titleId="result-title" title={t("vocabulary.retire.changedTitle")}>
+        <StatusPanel
+          tone="neutral"
+          level={3}
+          role="alert"
+          titleId="result-title"
+          title={t("vocabulary.retire.changedTitle")}
+        >
           <p>{t("vocabulary.retire.changed")}</p>
+          {earlier}
         </StatusPanel>
       );
     case "gone":
       return (
-        <StatusPanel tone="neutral" role="alert" titleId="result-title" title={t("vocabulary.retire.goneTitle")}>
+        <StatusPanel
+          tone="neutral"
+          level={3}
+          role="alert"
+          titleId="result-title"
+          title={t("vocabulary.term.notFoundTitle")}
+        >
           <p>{t("vocabulary.term.notFound")}</p>
-          <Link className="link-button" href={LIST} prefetch={false}>
+          <Link className="secondary-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}
           </Link>
         </StatusPanel>
@@ -139,81 +224,18 @@ function ResultPanel({ result, doubt }: { readonly result: Result; readonly doub
     case "refused":
     case "refusedReason":
       return (
-        <StatusPanel tone="critical" role="alert" titleId="result-title" title={t("vocabulary.retire.failedTitle")}>
-          {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+        <StatusPanel
+          tone="critical"
+          level={3}
+          role="alert"
+          titleId="result-title"
+          title={t(doubt ? "vocabulary.retire.notTakenTitle" : "vocabulary.retire.failedTitle")}
+        >
+          {/* With an attempt still in doubt, nothing says the word wasn't retired. */}
+          {earlier ?? <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </StatusPanel>
       );
   }
-}
-
-/** F22's note: a retirement archives no product and reindexes nothing (ADR-041). */
-function RetireNote() {
-  return (
-    <section className="panel status neutral with-icon centred">
-      <Icon name="info" />
-      <p>{t("vocabulary.retire.note")}</p>
-    </section>
-  );
-}
-
-function FormView({
-  state,
-  term,
-  act,
-  pending,
-}: {
-  readonly state: Extract<RetireState, { view: "form" }>;
-  readonly term: RetireTerm;
-  readonly act: (form: FormData) => void;
-  readonly pending: boolean;
-}) {
-  const [reason, setReason] = useState(() => state.last?.typed.reason ?? "");
-  const [touched, setTouched] = useState(false);
-  const result = state.last?.result;
-  // A term gone ends the form: nothing more is sent until the page is read again.
-  const ended = result?.kind === "gone";
-  // A reason missing (or too long) stays said until one is typed; a reason the API refused, until it's changed.
-  const refusedReason = result?.kind === "refusedReason" && reason === state.last?.typed.reason;
-  const invalid = refusedReason || (cleanReason(reason) === null && (touched || result?.kind === "missing"));
-  return (
-    <div className="stack">
-      {result === undefined ? null : <ResultPanel result={result} doubt={state.unanswered !== undefined} />}
-      <form action={act} onSubmit={sendWith(act)} className="card stack" aria-labelledby="retire-title" noValidate>
-        <input type="hidden" name="term" value={term.id} />
-        <input type="hidden" name="version" value={String(term.version)} />
-        <h2 id="retire-title" tabIndex={-1}>
-          {t("vocabulary.retire.title")}
-        </h2>
-        <p>{t("vocabulary.retire.intro")}</p>
-        <div className="decision">
-          <ReasonField
-            label={t("vocabulary.retire.reason")}
-            help={t("vocabulary.retire.reasonHelp")}
-            missing={t(refusedReason ? "vocabulary.retire.refusedReason" : "vocabulary.retire.missingReason")}
-            placeholder={t("vocabulary.retire.reasonPlaceholder")}
-            value={reason}
-            required
-            invalid={invalid}
-            onChange={setReason}
-            onBlur={() => {
-              setTouched(true);
-            }}
-          />
-        </div>
-        {state.unanswered !== undefined && result?.kind !== "unknown" ? (
-          <p className="strong" role="status">
-            {t("vocabulary.retire.maybeDone")}
-          </p>
-        ) : null}
-        <OperatorLine operation="retireStudioVocabularyTerm" />
-        <button type="submit" className="primary wide-button" disabled={pending || ended}>
-          {pending ? t("vocabulary.retire.sending") : t("vocabulary.retire.submit")}
-        </button>
-      </form>
-      <RetireNote />
-    </div>
-  );
 }

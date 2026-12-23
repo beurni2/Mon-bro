@@ -665,7 +665,7 @@ h3 {
   gap: var(--mon_bro-space-4);
 }
 
-/* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
+/* A bar's progress: forest on cream inside a hairline, the figure beside it in words. */
 .progress {
   appearance: none;
   inline-size: 100%;
@@ -1225,12 +1225,6 @@ h3 {
   color: var(--mon_bro-secondary);
 }
 
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mon_bro-space-1);
-}
-
 /* F17's and F18's fields, two a row, each label over its value's box; read here, edited in 2b. */
 .fieldgrid {
   display: grid;
@@ -1406,12 +1400,6 @@ h3 {
 
 .secondary-button.wide {
   width: 100%;
-}
-
-.panel.with-icon {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-2);
 }
 
 @media (max-width: 959px) {
@@ -2081,65 +2069,6 @@ td > .hold-tag {
   .usage-narrow {
     display: grid;
   }
-}
-
-/* F14 (S13 / Recherches sans résultat): each row's category in bold, its term under it in the body's
-   words; below 1024 points, F15's cards (the category a heading's size, the term in bold, then the
-   pairs and the button the whole width: ".datatable.cards", ".datatable.pairs"). */
-.datatable.unmet tbody th > .category {
-  display: block;
-  font-weight: 700;
-}
-
-@media (max-width: 1023px) {
-  .datatable.unmet tbody th > .term {
-    margin-top: var(--mon_bro-space-1);
-    font-size: var(--type-body-size);
-    line-height: var(--type-body-line-height);
-    font-weight: 700;
-  }
-}
-
-/* Handoff 4's part 2, S02's vocabulary and indexing (F18 to F27). F18's search: its field takes the
-   row's width beside the kind and the button, and the whole width below 1024 points. */
-.catalog-filters > .field.grow {
-  flex: 1 1 20rem;
-  min-width: 0;
-}
-
-/* F18's and F23's columns, from 1024 points. */
-.datatable.vocabulary thead th:nth-child(1),
-.datatable.vocabulary thead th:nth-child(2) {
-  width: 22%;
-}
-
-.datatable.vocabulary thead th:nth-child(4) {
-  width: 20%;
-}
-
-.datatable.indexing thead th:nth-child(2) {
-  width: 18%;
-}
-
-.datatable.indexing thead th:nth-child(3) {
-  width: 39%;
-}
-
-/* F23's figures: each card's lines from its top, as close as F23 draws them, whatever its
-   neighbours hold; F23's tighter cards and gaps. */
-.tiles.health {
-  gap: var(--mon_bro-space-3);
-}
-
-.tiles.health > .card.stack {
-  align-content: start;
-  gap: var(--mon_bro-space-2);
-  padding: var(--mon_bro-space-3);
-}
-
-/* F18's to F26's notes: the pictogram centred on its lines. */
-.panel.with-icon.centred {
-  align-items: center;
 }
 
 /* A photo in its dashed box. */

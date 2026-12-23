@@ -20,6 +20,7 @@ import {
   termIdOf,
   vocabularyHref,
   vocabularyPath,
+  vocabularyPlaceOf,
   type PickedTerm,
 } from "./vocabulary.ts";
 
@@ -44,10 +45,10 @@ describe("a page of terms", () => {
     expect(
       page.items.map((term) => [term.phrase, kindWords(term.kind), catalogWords(term), statusWords(term.status)]),
     ).toEqual([
-      ["frigo", "Synonyme", "Réfrigérateurs", "Approuvé"],
-      ["full hd", "Synonyme de valeur", "Téléviseurs · Résolution\u00a0: Full HD", "Approuvé"],
-      ["portable", "Phrase à clarifier", "Téléphones · Ordinateurs", "Approuvé"],
-      ["ventilo", "Synonyme", "Ventilateurs", "Approuvé"],
+      ["frigo", "Une catégorie", "Réfrigérateurs", "Utilisé"],
+      ["full hd", "Une valeur", "Téléviseurs · Résolution\u00a0: Full HD", "Utilisé"],
+      ["portable", "Plusieurs catégories, au choix", "Téléphones ou Ordinateurs", "Utilisé"],
+      ["ventilo", "Une catégorie", "Ventilateurs", "Utilisé"],
     ]);
     expect(page.items[0]).toEqual({
       id: "voc_frigo",
@@ -209,7 +210,7 @@ describe("the page's address", () => {
     const filters = { kind: "attribute_value", q: "full hd" } as const;
     expect(vocabularyHref({ kind: null, q: null })).toBe("/catalogue/vocabulaire");
     expect(vocabularyHref(filters, "page-2/x")).toBe(
-      "/catalogue/vocabulaire?type=valeur&recherche=full+hd&curseur=page-2%2Fx",
+      "/catalogue/vocabulaire?recherche=full+hd&type=valeur&curseur=page-2%2Fx",
     );
     expect(vocabularyPath({ kind: null, q: null })).toBe("/v1/studio/ai/vocabulary");
     expect(vocabularyPath(filters, "page-2/x")).toBe(
@@ -225,6 +226,22 @@ describe("the page's address", () => {
     expect(termIdOf("voc/frigo")).toBeNull();
     expect(termIdOf("")).toBeNull();
     expect(termHref("voc_frigo")).toBe("/catalogue/vocabulaire/voc_frigo");
+  });
+
+  it("carries where a term was opened from in its address, read back as the list reads its own", () => {
+    const place = { filters: { kind: "clarify", q: "port" }, cursor: "page-2/x" } as const;
+    expect(termHref("voc_portable", place)).toBe(
+      "/catalogue/vocabulaire/voc_portable?recherche=port&type=clarifier&curseur=page-2%2Fx",
+    );
+    expect(termHref("voc_portable", place, { below: "modifier" })).toBe(
+      "/catalogue/vocabulaire/voc_portable/modifier?recherche=port&type=clarifier&curseur=page-2%2Fx",
+    );
+    expect(termHref("voc_portable", null, { done: "cree" })).toBe("/catalogue/vocabulaire/voc_portable?cree=1");
+    expect(vocabularyPlaceOf({ recherche: "port", type: "clarifier", curseur: "page-2/x" })).toEqual(place);
+    expect(vocabularyPlaceOf({ recherche: "", type: "", curseur: "" })).toEqual({
+      filters: { kind: null, q: null },
+      cursor: null,
+    });
   });
 });
 

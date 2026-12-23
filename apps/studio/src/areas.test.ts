@@ -230,7 +230,7 @@ describe("where a page stands", () => {
     expect(way("/catalogue/cpr_1")).toBe("← Propositions /catalogue");
     expect(way("/catalogue/suggestions/csg_1")).toBe("← Propositions /catalogue");
     expect(way("/catalogue/fusion")).toBe("← Produits /catalogue/produits");
-    expect(way("/catalogue/vocabulaire/voc_1/modifier")).toBe("← Vocabulaire /catalogue/vocabulaire");
+    expect(way("/catalogue/vocabulaire/voc_1/modifier")).toBe("← Mot /catalogue/vocabulaire/voc_1");
     expect(way("/boutiques/mer_1")).toBe("← Boutiques /boutiques");
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");

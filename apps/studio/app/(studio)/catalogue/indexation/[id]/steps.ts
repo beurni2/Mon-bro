@@ -1,6 +1,6 @@
-// S02 / Indexation / Échec's retry on Studio's server (handoff 4's F25; ai §16.2, §17; T6, T54, T57):
-// put a failed job back in the queue, with the operator's reason (F25's "Motif"), kept in the job's
-// history. The server action (./actions.ts) runs it for the page's form (./flow.tsx).
+// The retry of a failed indexing job on Studio's server (ai §16.2, §17; T6, T54, T57): the job put back in
+// the queue, with the operator's reason, kept in its history. The server action (./actions.ts) runs it for
+// the page's form (./flow.tsx).
 // - One command, `retryStudioIndexingJob`, with the reason as its body (src/indexing.ts retryBody;
 //   nothing is sent without one), `If-Match` the job's version as the page read it, and an
 //   Idempotency-Key kept while the job, that version and the reason are the same (src/command.ts

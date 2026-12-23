@@ -1,6 +1,5 @@
-// While a term loads: a skeleton of the page's head, the term, its history and the retirement that
-// nothing can be pressed in (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words
-// for assistive technology.
+// While a word loads: a skeleton of its head and what it stands for that nothing can be pressed in
+// (ux §22; studio §14.2), and the state in words for assistive technology.
 import { t } from "../../../../../src/strings.ts";
 
 export default function Loading() {
@@ -11,17 +10,10 @@ export default function Loading() {
         <span className="bone title" />
         <span className="bone third" />
       </div>
-      <div className="recordgrid" aria-hidden="true">
-        <div className="card">
-          <span className="bone half" />
-          <span className="bone wide" />
-          <span className="bone wide" />
-        </div>
-        <div className="card">
-          <span className="bone wide" />
-          <span className="bone wide" />
-          <span className="bone half" />
-        </div>
+      <div className="card" aria-hidden="true">
+        <span className="bone wide" />
+        <span className="bone wide" />
+        <span className="bone half" />
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { field as formField } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { baseOf, type TermTyped } from "../../../../src/term-form.ts";
-import { termHref, termIdOf } from "../../../../src/vocabulary.ts";
+import { termHref, termIdOf, vocabularyPlaceOf } from "../../../../src/vocabulary.ts";
 import {
   createStateOf,
   createTerm,
@@ -56,7 +56,7 @@ export async function createTermStep(previous: unknown, form: FormData): Promise
     await endSession();
     redirect("/connexion?motif=session");
   }
-  if ("created" in outcome) redirect(`${termHref(outcome.created)}?cree=1`);
+  if ("created" in outcome) redirect(termHref(outcome.created, null, { done: "cree" }));
   return outcome.state;
 }
 
@@ -94,6 +94,12 @@ export async function saveTermStep(previous: unknown, form: FormData): Promise<S
     await endSession();
     redirect("/connexion?motif=session");
   }
-  if ("saved" in outcome) redirect(`${termHref(outcome.saved)}?enregistre=1`);
+  if ("saved" in outcome) {
+    // Where the term was opened from goes along, for the way back.
+    const place = vocabularyPlaceOf(
+      Object.fromEntries(["recherche", "type", "curseur"].map((name) => [name, field(form, name)])),
+    );
+    redirect(termHref(outcome.saved, place, { done: "enregistre" }));
+  }
   return outcome.state;
 }

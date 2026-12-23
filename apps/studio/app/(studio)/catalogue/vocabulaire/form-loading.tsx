@@ -1,6 +1,6 @@
-// The term's form while it loads (./nouveau, ./[id]/modifier): a skeleton of the page's head, the
-// term's fields and the reason that nothing can be pressed in (ux §22; handoff 0's "12 / Retours
-// d'état" sheet), and the state in words for assistive technology.
+// A word's form while it loads (./nouveau, ./[id]/modifier): a skeleton of the page's head and its
+// fields that nothing can be pressed in (ux §22; studio §14.2), and the state in words for assistive
+// technology.
 import { t } from "../../../../src/strings.ts";
 
 export function FormLoading() {
@@ -8,21 +8,13 @@ export function FormLoading() {
     <div className="loading" role="status">
       <p className="visually-hidden">{t("vocabulary.form.loading")}</p>
       <div className="page-head" aria-hidden="true">
-        <span className="bone short" />
         <span className="bone title" />
       </div>
-      <div className="recordgrid" aria-hidden="true">
-        <div className="card">
-          <span className="bone half" />
-          <span className="bone wide" />
-          <span className="bone half" />
-          <span className="bone wide" />
-        </div>
-        <div className="card">
-          <span className="bone half" />
-          <span className="bone wide" />
-          <span className="bone wide" />
-        </div>
+      <div className="card" aria-hidden="true">
+        <span className="bone half" />
+        <span className="bone wide" />
+        <span className="bone half" />
+        <span className="bone wide" />
       </div>
     </div>
   );
