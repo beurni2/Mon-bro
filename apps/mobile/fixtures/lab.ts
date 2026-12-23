@@ -1780,6 +1780,26 @@ export const labCounter = {
   now: "2026-12-02T15:00:00.000Z",
   /** M16: one to hand over, one handed over, one a case holds. */
   board: [counterReady, counterCollected, counterHeld],
+  /** The cashier's Accueil with several to hand over: the nearest three. */
+  several: [
+    counterReady,
+    {
+      ...counterReady,
+      id: "pur_polo_m_2",
+      reference: "K7VD-3WQN",
+      quantity: 2,
+      amountDue: 5_000,
+      deadline: "2026-12-03T17:00:00.000Z",
+    },
+    {
+      ...counterReady,
+      id: "pur_polo_s_2",
+      reference: "F5NB-8RJT",
+      title: poloS.title,
+      attributes: poloS.attributes,
+      deadline: "2026-12-04T10:00:00.000Z",
+    },
+  ],
   /** The counter's search: the one to hand over, found by its reference. */
   found: counterReady,
   /** A reference no purchase of the branch has (part 6's R07). */

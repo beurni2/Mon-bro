@@ -16,40 +16,36 @@
     "shop": "Boutique"
   },
   "home": {
-    "title": "Tableau de bord",
-    "todo": "À traiter",
-    "actions": "Actions commerciales",
-    "answer": "Répondre aux recherches",
-    "answerLine": "Voir les demandes individuelles de ma zone.",
+    "title": "À faire maintenant",
     "todos": {
-      "pickups": "Retraits en attente",
-      "held": "Ventes contestées",
-      "stock": "Exceptions à vérifier",
-      "leads": "Demandes sans réponse",
-      "offers": "Offres à reconfirmer"
+      "pickupsOne": "{count} réservation à remettre",
+      "pickups": "{count} réservations à remettre",
+      "heldOne": "{count} réservation contestée, à ne pas remettre",
+      "held": "{count} réservations contestées, à ne pas remettre",
+      "stockOne": "{count} problème de stock à régler",
+      "stock": "{count} problèmes de stock à régler",
+      "leadsOne": "{count} demande sans réponse",
+      "leads": "{count} demandes sans réponse",
+      "offersOne": "{count} offre à reconfirmer",
+      "offers": "{count} offres à reconfirmer"
     },
-    "todoLine": "{label} · {count}",
-    "todoSpoken": "{label}, {count}",
     "counter": {
-      "title": "Votre comptoir",
-      "next": "Retraits à remettre",
-      "checkTitle": "Vérifier un retrait",
-      "checkBody": "Retrouvez la réservation par sa référence, puis saisissez le code présenté au comptoir.",
-      "sales": "Voir les ventes de la boutique"
+      "title": "Réservations à remettre",
+      "more": "Voir toutes les réservations à remettre"
     }
   },
   "back": "Revenir à mes achats",
   "seeRequests": "Voir les demandes",
   "scope": "{business} · {branch}",
   "empty": {
-    "homeTitle": "Rien à traiter pour le moment",
-    "homeBody": "Vos retraits, exceptions et demandes sans réponse apparaîtront ici.",
+    "homeTitle": "Rien à faire pour le moment",
+    "homeBody": "Les réservations à remettre, les problèmes à régler et les demandes sans réponse apparaîtront ici.",
     "requestsTitle": "Aucune demande pour le moment",
-    "requestsBody": "Les recherches adressées à cette boutique apparaîtront ici.",
+    "requestsBody": "Les demandes adressées à cette boutique apparaîtront ici.",
     "offersTitle": "Aucune offre pour le moment",
     "offersBody": "Vos offres privées et vos Plans d’offre apparaîtront ici.",
     "salesTitle": "Aucune vente pour le moment",
-    "salesBody": "Les ventes et les retraits de cette boutique apparaîtront ici."
+    "salesBody": "Les ventes de cette boutique apparaîtront ici."
   },
   "loading": "Chargement…",
   "stopped": {
@@ -301,7 +297,7 @@
       "staffTitle": "Accès à l’équipe refusé",
       "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise.",
       "salesTitle": "Accès aux ventes refusé",
-      "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer les retraits."
+      "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer la remise des produits."
     }
   },
   "roles": {
@@ -1438,9 +1434,9 @@
       "held": "Contestés"
     },
     "none": {
-      "ready": "Aucune vente à remettre.",
+      "ready": "Aucune réservation à remettre.",
       "collected": "Aucune remise enregistrée.",
-      "held": "Aucune vente contestée."
+      "held": "Aucune réservation contestée."
     },
     "reservationsLink": "Réservations de la boutique",
     "badges": {
@@ -1452,7 +1448,6 @@
     "handedOver": "Remis le {date}",
     "openReceipt": "Ouvrir le reçu",
     "openReceiptLabel": "Ouvrir le reçu de la réservation {reference}",
-    "counterOpen": "Ouvrir le comptoir",
     "back": "Revenir aux ventes",
     "failedTitle": "Impossible de charger les ventes",
     "handover": {
@@ -1508,6 +1503,7 @@
       "body": "Cette réservation n’existe pas pour cette boutique."
     },
     "search": {
+      "open": "Rechercher une réservation",
       "title": "Rechercher une réservation de cette boutique",
       "label": "Référence de la réservation",
       "hint": "La référence affichée sur l’écran du client.",

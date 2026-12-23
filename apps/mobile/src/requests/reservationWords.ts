@@ -193,9 +193,14 @@ export type ReservationCardView = {
   ended: Said | null;
   /** What a screen reader hears for the whole card, which opens the reservation. */
   spoken: string;
+  /** The same without its state, where the heading above says it (Accueil's « Ton retrait du jour »). */
+  spokenStateSaid: string;
   /** To collect: its way to « Ma réservation » is an outlined button; an ended one's, words alone. */
   live: boolean;
 };
+
+/** A card's parts heard as one, those it has. */
+const asOne = (parts: readonly (string | null | undefined)[]) => parts.filter(Boolean).join(". ");
 
 export function reservationCardOf(reservation: OwnReservation, now: number): ReservationCardView {
   const state = stateAt(reservation, now);
@@ -224,6 +229,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
         }
       : null;
   const shownPlace = place(reservation);
+  const facts = [shownPlace, line, pay?.spoken, deadline?.spoken, held, ended?.spoken];
   return {
     id: reservation.id,
     badge: badgeOf(state),
@@ -236,16 +242,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     held,
     ended,
     live,
-    spoken: [
-      tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
-      shownPlace,
-      line,
-      pay?.spoken,
-      deadline?.spoken,
-      held,
-      ended?.spoken,
-    ]
-      .filter((part): part is string => typeof part === "string")
-      .join(". "),
+    spoken: asOne([tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }), ...facts]),
+    spokenStateSaid: asOne([reservation.title, ...facts]),
   };
 }

@@ -84,7 +84,7 @@ import { changedOf, reviewOf, stockOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, productOf, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
-import { countsReadAt, todosOf } from "../pro/homeWords.ts";
+import { todosOf } from "../pro/homeWords.ts";
 import {
   boardCardOf,
   boardOf,
@@ -312,8 +312,8 @@ const home = (stale?: boolean, pickups: ComponentProps<typeof Home>["pickups"] =
     <Home
       name={fixtures.name}
       zones={fixtures.zones}
+      onZones={noop}
       stale={stale ? { refreshedAt: labServerTime, onRetry: noop } : null}
-      onPlans={noop}
       onFind={noop}
       pickups={pickups}
     />
@@ -1570,9 +1570,7 @@ const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeo
       header={awaHeader}
       todos={counts ? todosOf(counts, labDashboard.owner) : null}
       all
-      refreshed={counts ? countsReadAt(counts.serverTime) : null}
       onOpen={noop}
-      onAnswer={noop}
       onBack={noop}
       {...more}
     />,
@@ -1583,8 +1581,7 @@ const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}
       header={awaAs(rolesLine(["cashier"]))}
       cards={boardOf(labCounter.board, counterNow, "ready").cards}
       onOpen={noop}
-      onCounter={noop}
-      onSales={noop}
+      onSearch={noop}
       onBack={noop}
       {...more}
     />,
@@ -2089,7 +2086,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B03-service-indisponible": () =>
     zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
   "B04-peu-d-offres": () => home(),
-  "B04-peu-d-offres-bas": () => atEnd(home()),
   "B04-donnees-anciennes": () => home(true),
   "B04-retrait-du-jour": () => {
     const now = Date.parse(labMyReservations.now);
@@ -2661,19 +2657,18 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
   // Built from components: kept offline, the first read stopped or under way, and Finance's.
-  "M04-hors-ligne": () =>
-    dashboard(labDashboard.some, { refreshed: null, stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
+  "M04-hors-ligne": () => dashboard(labDashboard.some, { stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
   "M04-chargement": () => dashboard(null),
   "M04-finance": () =>
     dashboard(labDashboard.nothing, {
       header: awaAs(rolesLine(["finance"])),
       all: false,
-      refreshed: null,
-      onAnswer: undefined,
     }),
   "M04-caissier": () => counterHome(),
-  "M04-caissier-bas": () => atEnd(counterHome()),
+  // Built from components: more wait than the page names.
+  "M04-caissier-bas": () =>
+    atEnd(counterHome({ cards: boardOf(labCounter.several, counterNow, "ready").cards, onMore: noop })),
   "M04-caissier-rien": () => counterHome({ cards: [] }),
   "M04-caissier-hors-ligne": () => counterHome({ stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   // With slice 5's way to Mes produits, for a role that registers products.

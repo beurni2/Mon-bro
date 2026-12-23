@@ -1,6 +1,7 @@
 // A guest's zones on this phone (spec §2: "Guests browse and choose temporary zones"; handoff 2's
 // F10, "Modifier mes zones"): an active city and its open zones, kept on the phone by "Enregistrer
-// mes zones" (src/prefs/guest.ts, `keepGuest`), then back to Moi. Nothing is sent: no account, so
+// mes zones" (src/prefs/guest.ts, `keepGuest`), then back to Moi, or to Accueil when
+// « Mes 3 zones » opened them. Nothing is sent: no account, so
 // no command (the reads are the public geography lists). B03 offers them back after sign-in.
 // Leaving with changes asks first, as Mes préférences does (src/prefs/leave.ts), the question over
 // the screen, which stays as it was beneath it.
@@ -20,7 +21,14 @@ import { failureOf, stoppedKind } from "./save.ts";
 import { keepGuest } from "./scope.ts";
 import { changeLines, type Choices } from "./words.ts";
 
-export function GuestZonesFlow({ guest }: { guest: GuestChoices | null }) {
+export function GuestZonesFlow({
+  guest,
+  tabbed = true,
+}: {
+  guest: GuestChoices | null;
+  /** Under the tabs (Moi), or over them (Accueil's « Mes 3 zones »). */
+  tabbed?: boolean;
+}) {
   const client = useQueryClient();
   const router = useRouter();
   const places = usePlaces({ city: guest?.locality ?? null, zones: guest?.zones ?? [] });
@@ -101,6 +109,7 @@ export function GuestZonesFlow({ guest }: { guest: GuestChoices | null }) {
 
   const screen = (
     <GuestZones
+      tabbed={tabbed}
       onBack={() => {
         router.back();
       }}
@@ -127,6 +136,7 @@ export function GuestZonesFlow({ guest }: { guest: GuestChoices | null }) {
       <View style={guard.asking ? styles.hidden : styles.fill}>{screen}</View>
       {guard.asking ? (
         <LeaveQuestion
+          tabbed={tabbed}
           header={tb("settings.guestHeader")}
           changed={{ zones: now.zones.map((zone) => zone.name) }}
           lines={lines}

@@ -1,10 +1,10 @@
 // Espace Pro's Accueil as a person uses it (M04; ux §16; spec §18; T1, T7, T20, T52;
-// docs/plans/stage-2-app-dashboard.md), under the active branch's header:
+// docs/plans/stage-2-app-dashboard.md, docs/plans/simple-home.md), under the active branch's header:
 // - someone with no business or no branch yet lands on Boutique, where M20 starts or finishes it
 //   (handoff 2's D3);
 // - `BranchHome`: the branch's counts (`getBranchDashboard`), each only for a right held now, read
 //   again each time Accueil shows, because what was just done elsewhere in Espace Pro changes them;
-//   kept for reading offline with the time of their last refresh. Each line opens where it's handled:
+//   kept for reading offline, with the time of their last refresh until they're fresh. Each line opens where it's handled:
 //   Ventes at its filter, the stock, Demandes, Offres;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
@@ -24,10 +24,9 @@ import { useShopPurchases } from "./CounterFlow.tsx";
 import { boardOf } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { countsReadAt, homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
+import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
 import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
-import { hasCapability } from "./words.ts";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
  * in Ventes. */
@@ -121,13 +120,12 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       header={header}
       todos={reads && !known ? null : lines}
       all={readsEverything(active.capabilities)}
-      refreshed={known && !stale ? countsReadAt(known.data.serverTime) : null}
       stale={stale}
+      refreshing={known && !stale && counts.isFetching ? known.at : null}
       failed={known ? null : stopOf(counts, retry)}
       onOpen={(kind) => {
         open[kind]();
       }}
-      onAnswer={hasCapability(active.capabilities, "answer_requests") ? open.leads : undefined}
       onBack={onBack}
     />
   );
@@ -139,21 +137,28 @@ function CounterHome({ context, onBack }: HomeProps) {
   const router = useRouter();
   const online = useOnline();
   const { list, kept, now, retry } = useShopPurchases(context);
+  const ready = kept ? boardOf(kept.data.items, now, "ready").cards : null;
+  const stopped = kept !== undefined && (!online || list.isError);
   return (
     <CounterDashboard
       header={header}
-      cards={kept ? boardOf(kept.data.items, now, "ready").cards.slice(0, NEXT) : null}
-      stale={kept && (!online || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}
+      cards={ready ? ready.slice(0, NEXT) : null}
+      stale={stopped ? { refreshedAt: kept.at, onRetry: retry } : null}
+      refreshing={kept && !stopped && list.isFetching ? kept.at : null}
       failed={kept ? null : stopOf(list, retry)}
       onOpen={(card) => {
         router.push({ pathname: HANDOVER, params: { id: card.id } }, { withAnchor: true });
       }}
-      onCounter={() => {
+      onSearch={() => {
         router.push(COUNTER, { withAnchor: true });
       }}
-      onSales={() => {
-        router.navigate({ pathname: SALES, params: { filtre: "ready" } });
-      }}
+      onMore={
+        ready && ready.length > NEXT
+          ? () => {
+              router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+            }
+          : undefined
+      }
       onBack={onBack}
     />
   );

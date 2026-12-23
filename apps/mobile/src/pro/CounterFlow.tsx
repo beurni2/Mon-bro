@@ -124,7 +124,7 @@ const filterOf = (named: string | undefined): CounterFilter =>
   COUNTER_FILTERS.find((filter) => filter === named) ?? "ready";
 
 /** M16: F30, F31, F32, M16 / Aucune vente, or M03 / Accès refusé (ventes). The filter is the one the
- * route names (`?filtre=`), so Accueil's « Retraits en attente » and « Ventes contestées » open Ventes at
+ * route names (`?filtre=`), so Accueil's reservations to hand over and contested ones open Ventes at
  * theirs (M04), even with Ventes already open at another; a way back that names none (M17's « Revenir
  * aux ventes ») keeps the last. */
 export function SalesHome() {

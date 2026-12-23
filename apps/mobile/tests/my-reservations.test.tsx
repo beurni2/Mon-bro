@@ -114,8 +114,9 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(text("my-reservations-history-title")).toBe(tb("reserve.history"));
 
   // À retirer: the card to collect, as F38 draws it, with « Neuf · quantité 1 » and « Pas de photo » for
-  // a variant with no approved one (FQ56), now that the list carries the product.
-  expect(badge(`reservation-card-${due.id}-state`)).toBe(tb("reserve.badges.reserved"));
+  // a variant with no approved one (FQ56), now that the list carries the product. Its state is the
+  // heading's: no badge says it again, seen or heard.
+  expect(screen.queryByTestId(`reservation-card-${due.id}-state`)).toBeNull();
   expect(text(`reservation-card-${due.id}-line`)).toBe("Neuf · quantité 1");
   // Silent for a screen reader: the card's words name the product already.
   expect(screen.queryAllByTestId("find-photo-var_hisense_43")).toHaveLength(0);
@@ -198,10 +199,10 @@ test("a reservation held by a case stays to collect, says so, and names no deadl
   const held = reserved({ deadline: "2026-12-09T07:00:00.000Z", on_hold: true });
   await open("/moi/reservations");
   expect(await screen.findByTestId(`reservation-card-${held.id}-held`)).toBeTruthy();
-  expect(badge(`reservation-card-${held.id}-state`)).toBe(tb("reserve.badges.reserved"));
+  expect(text("my-reservations-due-title")).toBe(tb("reserve.toCollect"));
   expect(screen.getByTestId(`reservation-card-${held.id}-pay`)).toBeTruthy();
   expect(screen.queryByTestId(`reservation-card-${held.id}-deadline`)).toBeNull();
-  expect(screen.getByTestId("my-reservations-no-history")).toBeTruthy();
+  expect(screen.queryByTestId("my-reservations-history-title")).toBeNull();
 });
 
 test("shown again once its copy is older than half a minute, the list is read again", async () => {
@@ -237,13 +238,14 @@ test("« Ma réservation » reading a reservation otherwise than the list kept i
   expect(screen.queryByTestId("home-pickups")).toBeNull();
 });
 
-test("none yet: À retirer and the history each say so in F38's words", async () => {
+test("none yet: one card says so, with no empty history under it", async () => {
   signIn();
   await open("/moi/reservations");
   expect(await screen.findByTestId("my-reservations-none-due")).toBeTruthy();
   expect(screen.getByText(tb("reserve.noneToCollect"))).toBeTruthy();
-  expect(screen.getByText(tb("reserve.noHistory"))).toBeTruthy();
-  expect(screen.getByText(tb("reserve.noHistoryBody"))).toBeTruthy();
+  expect(screen.getByText(tb("reserve.noneToCollectBody"))).toBeTruthy();
+  expect(screen.queryByTestId("my-reservations-due-title")).toBeNull();
+  expect(screen.queryByTestId("my-reservations-history-title")).toBeNull();
 });
 
 test("the list is kept on the phone by its cards' fields alone, and read offline with its last refresh", async () => {
@@ -378,9 +380,11 @@ test("Accueil puts a pickup due today first, as F01 draws it, and it opens « Ma
   expect(text(`reservation-card-${due.id}-deadline`)).toBe(
     tb("reserve.before", { date: "9\u00A0décembre à 14\u00A0h" }),
   );
-  // Ahead of discovery (ux §05): before the search field.
+  // Its heading says what it is: no badge says it again.
+  expect(screen.queryByTestId(`reservation-card-${due.id}-state`)).toBeNull();
+  // Ahead of discovery (ux §05): before Trouve-moi ça.
   expect(drawn().indexOf("home-pickups")).toBeGreaterThanOrEqual(0);
-  expect(drawn().indexOf("home-pickups")).toBeLessThan(drawn().indexOf("home-search"));
+  expect(drawn().indexOf("home-pickups")).toBeLessThan(drawn().indexOf("home-find"));
   await press(`reservation-card-${due.id}-open`);
   expect(screen).toHavePathname(`/reservations/${due.id}`);
 });
@@ -471,6 +475,6 @@ test("a guest's Accueil reads no reservation; a list that can't be read leaves H
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5_000);
   });
-  expect(screen.getByTestId("home-search")).toBeTruthy();
+  expect(screen.getByTestId("home-find")).toBeTruthy();
   expect(screen.queryByTestId("home-pickups")).toBeNull();
 });
