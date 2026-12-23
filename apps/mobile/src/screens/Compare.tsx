@@ -1,18 +1,19 @@
 // B09 · the buyer's comparison and one offer (ux §06, §07, §23; spec §5; T8, T14, T26, T27, T28, T71,
-// T72, T73; FQ61, FQ69; docs/plans/stage-2-app-offers.md, part 6b), as the frames draw them:
-// - F03 · Comparer (`CompareOffers`): "Comparer les offres", the request's product and quantity, the
-//   buyer's own budget (T8: theirs alone), and one card per offer with the same fields in the same
-//   order and no ranking (T73): « Offre privée » or « Alternative », the state's badge when it isn't
-//   active, the product as the offer names it with its catalog photo labelled (T71, T72), the branch,
-//   the total for the requested quantity, État, Garantie, Frais, Disponibilité, the validity, and
-//   "Voir cette offre". F31: the offers for an earlier version apart, after "Ta recherche a changé".
-//   F03 draws no sort: handoff 4's part 3 draws it (F25), the order shown on an outlined button that
-//   opens « Trier les offres » in a sheet, and "Voir cette offre" as an outlined button, held while
-//   offline over the last answer, each card marked « Données du dernier affichage » (F26).
-// - F29 · Offre, F30 · Alternative, F33 · Offre modifiée, F34 · Offre expirée, F32 · Offre retirée
-//   (`TheirOfferPage`); reserved and suspended built from components; from handoff 4's part 3, the
-//   decline asked first in a sheet (F27), declined (F28), not there with the way back to the
-//   request (F29), and another offer reserved (F30).
+// T72, T73; FQ61, FQ69; docs/plans/stage-2-app-offers.md, part 6b), each thing said once
+// (docs/plans/simple-compare.md, ADR-067, KD19), from the frames' components:
+// - `CompareOffers` (handoff 0's F03, handoff 3's part 1 F31, handoff 4's part 3 F25 and F26): the
+//   request's product and quantity, the buyer's own budget (T8: theirs alone), then one short card per
+//   offer, the whole card its way in, with the same fields in the same order and no ranking (T73): the
+//   total in large, the branch and its zone, the product (on every card or none), and « Neuf · garantie 12 mois · en stock »;
+//   a state's badge when it isn't active, « Alternative » when it is one (T28). The offers for an
+//   earlier version stand apart, after "Ta recherche a changé". From three offers, the order shown on
+//   an outlined button that opens « Trier les offres » in a sheet. Offline over the last answer, the
+//   page says so once, and that no offer opens until the connection is back.
+// - `TheirOfferPage` (F29 · Offre, F30 · Alternative, F33 · Offre modifiée, F34 · Offre expirée, F32 ·
+//   Offre retirée; handoff 4's part 3 for the decline asked in a sheet, F27, declined, F28, not there
+//   with the way back to the request, F29, and another offer reserved, F30): what happened to the offer
+//   first, then the product and its branch, the total with its fees and its validity, the terms, the
+//   actual item's photos, and the ways on.
 // "Réserver" (slice 7a) is the dock of an active offer once its newer version was checked, while its
 // request is open; while another offer of the request is reserved it gives way to a note, built from
 // components (the server refuses it then). "Poser une question privée" (6c) opens B09 / Conversation
@@ -21,7 +22,7 @@
 import { formatAmount } from "@monbro/domain/format";
 import { Image } from "expo-image";
 import { useRef, type ComponentRef, type ReactNode, type RefObject } from "react";
-import { StyleSheet, View, type Pressable } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import type { TheirOffer } from "../api/matches.ts";
 import { tb } from "../copy/index.ts";
@@ -30,17 +31,14 @@ import {
   availabilityWord,
   changesOf,
   isHistory,
-  kindBadge,
   mayDecline,
   place,
   placeAndProduct,
   priceRowsOf,
-  productLine,
   stateAt,
-  stateBadge,
   statusOf,
   termsRowsOf,
-  totalLabel,
+  offerTotalLabel,
   totalSpoken,
   validityOf,
   type CompareView,
@@ -56,11 +54,10 @@ import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { MediaHead } from "./Find.tsx";
+import { ProductLines } from "./Find.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
-/** What stopped a read: being read, offline or failed with nothing shown yet, or not there (T7). */
 /** A read stopped with nothing to show: the offer, or the request itself, not there (T7). */
 export type CompareStopped =
   { kind: "loading" } | { kind: "offline" } | { kind: "failed" } | { kind: "gone" } | { kind: "requestGone" };
@@ -68,74 +65,47 @@ export type CompareStopped =
 /** A read again that stopped while the last answer shows: offline with its time (T52), or failed. */
 export type CompareStale = { kind: "offline"; stale: Stale } | { kind: "failed"; onRetry: () => void };
 
-function Badges({ badge, state, testID }: { badge: string; state: string | null; testID: string }) {
+/** One of B09 / Comparer's cards: the whole card opens its offer. `held`: offline over the last answer,
+ * an offer waits for a fresh read (F26), and its card has no way in. */
+function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: string) => void; held: boolean }) {
   return (
-    <View style={styles.badges}>
-      <Badge label={badge} testID={`${testID}-kind`} />
-      {state ? <Badge label={state} testID={`${testID}-state`} /> : null}
-    </View>
-  );
-}
-
-/** The product as the offer names it, beside its catalog photo labelled (T71, T72), as part 3's
- * F25 to F28 draw the head. */
-function ProductHead({
-  title,
-  photo,
-  lines,
-  testID,
-}: {
-  title: string;
-  photo: TheirOffer["variant"];
-  lines: readonly string[];
-  testID: string;
-}) {
-  return (
-    <MediaHead photo={photo} testID={testID}>
-      <Txt variant="section">{title}</Txt>
-      {lines.map((line) => (
-        <Txt key={line} variant="sub">
-          {line}
-        </Txt>
-      ))}
-    </MediaHead>
-  );
-}
-
-/** One of B09 / Comparer's cards (F03): the same fields, in the same order, on every card (T73).
- * `stale`: offline over the last answer, the card says so in words and its offer waits for a fresh
- * read (F26). */
-function MatchCard({ view, onOpen, stale }: { view: MatchCardView; onOpen: (id: string) => void; stale: boolean }) {
-  return (
-    <Card testID={`compare-card-${view.id}`}>
-      <Badges badge={view.badge} state={view.state} testID={`compare-card-${view.id}`} />
-      <ProductHead title={view.title} photo={view.photo} lines={[view.place]} testID={`compare-head-${view.id}`} />
-      {stale ? (
-        <View style={styles.badges}>
-          <Badge label={tb("compare.staleBadge")} testID={`compare-stale-${view.id}`} />
-        </View>
-      ) : null}
-      <View accessible accessibilityLabel={view.totalSpoken}>
+    <Pressable
+      onPress={() => {
+        onOpen(view.id);
+      }}
+      disabled={held}
+      accessibilityRole="link"
+      accessibilityLabel={view.spoken}
+      testID={`compare-open-${view.id}`}
+      style={({ pressed }) => (pressed ? styles.pressed : null)}
+    >
+      <Card style={styles.match} testID={`compare-card-${view.id}`}>
+        {view.state || view.alternative ? (
+          <View style={styles.badges}>
+            {view.state ? <Badge label={view.state} testID={`compare-card-${view.id}-state`} /> : null}
+            {view.alternative ? (
+              <Badge label={tb("compare.badges.alternative")} testID={`compare-card-${view.id}-alternative`} />
+            ) : null}
+          </View>
+        ) : null}
         <Txt variant="sub" style={styles.semibold}>
           {view.totalLabel}
         </Txt>
-        <Txt variant="section" testID={`compare-total-${view.id}`}>
+        <Txt variant="amount" testID={`compare-total-${view.id}`}>
           {view.total.text}
         </Txt>
-      </View>
-      <Rows bare rows={view.rows} testID={`compare-rows-${view.id}`} />
-      <DateLine text={view.expires.text} spoken={view.expires.spoken} testID={`compare-expires-${view.id}`} />
-      <Button
-        kind="secondary"
-        label={tb("compare.see")}
-        spoken={view.see}
-        disabled={stale}
-        onPress={() => {
-          onOpen(view.id);
-        }}
-        testID={`compare-open-${view.id}`}
-      />
-    </Card>
+        <View style={styles.inline}>
+          <Txt variant="strong" style={styles.grow} testID={`compare-place-${view.id}`}>
+            {view.place}
+          </Txt>
+          {held ? null : <Icon name="forward" color={color.ink} />}
+        </View>
+        {view.product ? <Txt testID={`compare-product-${view.id}`}>{view.product}</Txt> : null}
+        <Txt variant="sub" testID={`compare-facts-${view.id}`}>
+          {view.facts}
+        </Txt>
+      </Card>
+    </Pressable>
   );
 }
 
@@ -208,16 +178,18 @@ function SortChoice({ sort }: { sort: CompareProps["sort"] }) {
 export function CompareOffers(props: CompareProps) {
   const { view } = props;
   const none = view !== null && view.current.length === 0 && view.older.length === 0;
-  const stale = props.stale?.kind === "offline";
+  const held = props.stale?.kind === "offline";
   return (
     <Screen
-      title={tb("mine.detailTitle")}
+      title={tb("compare.title")}
       onBack={props.onBack}
       backLabel={tb("compare.back")}
       tabbed
       testID={view ? "compare" : "compare-waiting"}
     >
-      {props.stale?.kind === "offline" ? <StalePanel stale={props.stale.stale} id="compare" look="notice" /> : null}
+      {props.stale?.kind === "offline" ? (
+        <StalePanel stale={props.stale.stale} id="compare" look="notice" body={tb("compare.offlineBody")} />
+      ) : null}
       {props.stale?.kind === "failed" ? (
         <FailurePanel
           tone="stopped"
@@ -230,9 +202,6 @@ export function CompareOffers(props: CompareProps) {
           {tb("compare.failedBody")}
         </FailurePanel>
       ) : null}
-      <Txt variant="title" accessibilityRole="header">
-        {tb("compare.title")}
-      </Txt>
       {view ? (
         <Txt variant="sub" testID="compare-line">
           {view.line}
@@ -245,14 +214,14 @@ export function CompareOffers(props: CompareProps) {
         </StatusCard>
       ) : null}
       {view && props.budget ? <PrivateBudget budget={props.budget.amount} quantity={props.budget.quantity} /> : null}
-      {view && !none ? <SortChoice sort={props.sort} /> : null}
+      {view && !none && (view.sortable || props.sort.value !== "received") ? <SortChoice sort={props.sort} /> : null}
       {none ? (
         <StatusCard icon="clock" title={tb("compare.noneTitle")} testID="compare-none">
           <Txt>{tb("compare.noneBody")}</Txt>
         </StatusCard>
       ) : null}
       {view?.current.map((card) => (
-        <MatchCard key={card.id} view={card} onOpen={props.onOpen} stale={stale} />
+        <MatchCard key={card.id} view={card} onOpen={props.onOpen} held={held} />
       ))}
       {view?.older.map((group) => (
         <View key={group.quantity} style={styles.group}>
@@ -260,15 +229,10 @@ export function CompareOffers(props: CompareProps) {
             {group.heading}
           </Txt>
           {group.cards.map((card) => (
-            <MatchCard key={card.id} view={card} onOpen={props.onOpen} stale={stale} />
+            <MatchCard key={card.id} view={card} onOpen={props.onOpen} held={held} />
           ))}
         </View>
       ))}
-      {view?.changed ? (
-        <Txt variant="sub" testID="compare-reconfirm-note">
-          {tb("compare.reconfirmNote")}
-        </Txt>
-      ) : null}
     </Screen>
   );
 }
@@ -367,8 +331,6 @@ export type TheirOfferProps = {
   /** The offer and its request; null while read, or when it can't be shown. */
   offer: TheirOffer | null;
   request: RequestFacts | null;
-  /** What the request looks for: « Téléviseur 43 pouces ». */
-  search: string | null;
   /** The server's time now, in milliseconds (T1). */
   now: number;
   /** F33: the buyer pressed "Vérifier la nouvelle offre" for this version. */
@@ -534,7 +496,6 @@ function RevisedBody({ offer, now }: { offer: TheirOffer; now: number }) {
       <Txt variant="sub">{placeAndProduct(offer)}</Txt>
       {changes?.revisedAt ? <DateLine {...changes.revisedAt} testID="offer-revised-at" /> : null}
       <Changes offer={offer} now={now} />
-      <StatusCard icon="info" title={tb("compare.checkNote")} testID="offer-check-note" />
     </>
   );
 }
@@ -547,10 +508,9 @@ function OfferBody(
     history: boolean;
   },
 ) {
-  const { offer, request, state, history, now, openerRef, decline: declining, offline, search } = props;
+  const { offer, request, state, history, now, openerRef, decline: declining, offline } = props;
   const status = statusOf(offer, request, now);
   const alternative = alternativeOf(offer, request);
-  const own = stateBadge(state);
   const statusCard = status ? (
     <StatusCard icon={status.icon} title={status.title} testID="offer-status">
       {status.body ? <Txt>{status.body}</Txt> : null}
@@ -561,9 +521,7 @@ function OfferBody(
       ) : null}
     </StatusCard>
   ) : null;
-  // F32's « Ancien total » for an offer out of the comparison by the shop's doing or Studio's; one the
-  // buyer declined keeps its total as it was (handoff 4's part 3, F28).
-  const total = totalLabel(offer.quantity, history && state !== "declined");
+  const total = offerTotalLabel(offer.quantity, state);
   const priced: ReactNode = (
     <Card testID="offer-total">
       <View accessible accessibilityLabel={totalSpoken(total, offer.total)}>
@@ -575,50 +533,21 @@ function OfferBody(
         </Txt>
       </View>
       <Rows bare rows={priceRowsOf(offer)} testID="offer-price-rows" />
+      {state === "expired" ? null : <DateLine {...validityOf(offer, now, history)} testID="offer-validity" />}
     </Card>
   );
   return (
     <>
-      {own && !history ? (
-        <View style={styles.badges}>
-          <Badge label={own} testID="offer-state" />
-        </View>
+      {statusCard}
+      {props.reservedElsewhere && state === "active" ? (
+        <StatusCard icon="info" title={tb("reserve.reservedNote")} testID="offer-reserved-elsewhere" />
       ) : null}
-      {search ? (
-        <Txt variant="sub" testID="offer-search">
-          {tb("compare.search", { title: search })}
-        </Txt>
-      ) : null}
-      {history ? statusCard : null}
-      {history ? (
-        <View style={styles.badges}>
-          <Badge label={tb("compare.historyBadge", { state: own ?? kindBadge(offer) })} testID="offer-kind" />
-        </View>
-      ) : (
-        <View style={styles.badges}>
-          <Badge label={kindBadge(offer)} testID="offer-kind" />
-        </View>
-      )}
       {alternative ? (
-        <>
-          <StatusCard icon="check" title={tb("compare.alternativeTitle")} edge="confirmed" testID="offer-alternative">
-            <Txt>{alternative.body}</Txt>
-          </StatusCard>
-          <Card testID="offer-requested">
-            <Txt variant="section" accessibilityRole="header">
-              {tb("compare.requested")}
-            </Txt>
-            <Txt>{alternative.requested}</Txt>
-            <Txt variant="sub">{tb("compare.requestedNote")}</Txt>
-          </Card>
-        </>
+        <StatusCard icon="check" title={tb("compare.badges.alternative")} edge="confirmed" testID="offer-alternative">
+          <Txt>{alternative}</Txt>
+        </StatusCard>
       ) : null}
-      <ProductHead
-        title={offer.variant.title}
-        photo={offer.variant}
-        lines={[place(offer), productLine(offer)]}
-        testID="offer-head"
-      />
+      <ProductLines entry={offer.variant} line={place(offer)} testID="offer-head" />
       {priced}
       <Rows
         rows={[...termsRowsOf(offer), { label: tb("compare.availability"), value: availabilityWord(state) }]}
@@ -639,27 +568,10 @@ function OfferBody(
           ))}
         </>
       )}
-      {history ? <DateLine {...validityOf(offer, now, true)} testID="offer-validity" /> : null}
-      {!history && state !== "expired" ? <DateLine {...validityOf(offer, now, false)} testID="offer-validity" /> : null}
-      {!history ? statusCard : null}
-      {props.reservedElsewhere && state === "active" ? (
-        <StatusCard icon="info" title={tb("reserve.reservedNote")} testID="offer-reserved-elsewhere" />
-      ) : null}
-      <Card testID="offer-branch">
-        <Txt variant="section" accessibilityRole="header">
-          {place(offer)}
-        </Txt>
-        <View style={styles.inline}>
-          <Icon name="pin" color={color.forest} />
-          <Txt variant="strong" style={styles.grow}>
-            {offer.branch.zone}
-          </Txt>
-        </View>
-        {props.onShop ? <Link label={tb("shop.open")} onPress={props.onShop} chevron testID="offer-shop" /> : null}
-      </Card>
       {props.onAsk ? (
         <Button kind="secondary" icon="message" label={tb("thread.ask")} onPress={props.onAsk} testID="offer-ask" />
       ) : null}
+      {props.onShop ? <Link label={tb("shop.open")} onPress={props.onShop} chevron testID="offer-shop" /> : null}
       {mayDecline(state) ? (
         <Button
           kind="text"
@@ -707,6 +619,8 @@ const styles = StyleSheet.create({
   stack: { gap: 4 },
   grow: { flex: 1 },
   inline: { flexDirection: "row", alignItems: "center", gap: 8 },
+  match: { gap: 4 },
+  pressed: { opacity: 0.6 },
   semibold: { fontWeight: "600" },
   struck: { textDecorationLine: "line-through" },
   beforeAfter: { flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-end" },

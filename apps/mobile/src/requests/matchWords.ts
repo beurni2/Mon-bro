@@ -10,6 +10,7 @@ import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "
 import type { MatchState, TheirOffer, TheirTerms } from "../api/matches.ts";
 import { tb } from "../copy/index.ts";
 import { countText } from "./terms.ts";
+import { entryLine } from "./termWords.ts";
 
 /** Words on the screen, and what a screen reader says for them (T4). */
 export type Said = { text: string; spoken: string };
@@ -17,9 +18,11 @@ export type Said = { text: string; spoken: string };
 /** What the request says about itself, for its offers. */
 export type RequestFacts = {
   title: string;
+  /** The product asked for: one exact model, or a family with every model of it. */
+  kind: "family" | "variant";
+  entryId: string;
   revision: number;
   quantity: number;
-  acceptsAlternatives: boolean;
 };
 
 /** An offer's state at the server's time `now` (milliseconds): an active one past its validity is
@@ -28,19 +31,10 @@ export function stateAt(offer: Pick<TheirOffer, "state" | "validUntil">, now: nu
   return offer.state === "active" && Date.parse(offer.validUntil) <= now ? "expired" : offer.state;
 }
 
-/** The badge every card and page starts with (F03, F29, F30): « Offre privée », or « Alternative »
- * for another of the branch's products (spec §5; T28). */
-export const kindBadge = (offer: Pick<TheirOffer, "alternative">) =>
-  offer.alternative ? tb("compare.badges.alternative") : tb("compare.badges.active");
-
 /** A state's own badge (F31's « À reconfirmer », F34's « Offre expirée »); none while it's active. */
 export const stateBadge = (state: MatchState) => (state === "active" ? null : tb(`compare.badges.${state}`));
 
-const dated = (
-  key: "expires" | "validUntil" | "oldValidUntil" | "expiredOn" | "revisedAt",
-  at: string,
-  now: number,
-) => ({
+const dated = (key: "validUntil" | "oldValidUntil" | "expiredOn" | "revisedAt", at: string, now: number) => ({
   text: tb(`compare.${key}`, { date: formatDateTime(at, { now: new Date(now).toISOString() }) }),
   spoken: tb(`compare.${key}`, { date: formatFullDateTime(at) }),
 });
@@ -58,65 +52,83 @@ export const totalLabel = (quantity: number, old = false) =>
     ? tb(old ? "compare.oldTotalForOne" : "compare.totalForOne")
     : tb(old ? "compare.oldTotalFor" : "compare.totalFor", { count: countText(quantity) });
 
-const feesTotal = (terms: Pick<TheirTerms, "fees">) => terms.fees.reduce((sum, fee) => sum + fee.amount, 0);
+/** The same, for an offer as it is now: « Ancien total … » once it's out of the comparison by the shop's
+ * doing or Studio's (F32); one the buyer declined keeps its total as it was (handoff 4's part 3, F28). */
+export const offerTotalLabel = (quantity: number, state: MatchState) =>
+  totalLabel(quantity, isHistory(state) && state !== "declined");
 
 /** Whether the shop's stock still answers it: the server withdraws an offer whose registration is
  * paused, removed, unavailable or short (spec §5), and only an offer still open says "En stock". An
  * expired one says « Plus disponible », where F34 draws « En stock »: nothing is held for an offer once
  * its validity has passed, and the contract says nothing of the shop's stock then. */
+const inStock = (state: MatchState) => state === "active" || state === "to_reconfirm" || state === "reserved";
 export const availabilityWord = (state: MatchState) =>
-  state === "active" || state === "to_reconfirm" || state === "reserved"
-    ? tb("compare.inStock")
-    : tb("compare.notAvailable");
+  inStock(state) ? tb("compare.inStock") : tb("compare.notAvailable");
 
-/** The line under a card's figures: when it expires, when it expired, or, kept as history, until when
- * it was valid. */
-const validityLine = (state: MatchState, validUntil: string, now: number) =>
-  dated(state === "expired" ? "expiredOn" : isHistory(state) ? "oldValidUntil" : "expires", validUntil, now);
+/** « Neuf · garantie 12 mois · en stock »: the same three facts, in this order, on every card. */
+const factsLine = (offer: Pick<TheirOffer, "condition" | "warrantyMonths">, state: MatchState) =>
+  tb("compare.facts", {
+    condition: conditionWord(offer.condition),
+    warranty:
+      offer.warrantyMonths > 0
+        ? tb("compare.factWarranty", { count: countText(offer.warrantyMonths) })
+        : tb("compare.factNoWarranty"),
+    availability: tb(inStock(state) ? "compare.factInStock" : "compare.factNotAvailable"),
+  });
 
 export const place = (offer: { branch: { name: string; zone: string } }) =>
   tb("compare.place", { branch: offer.branch.name, zone: offer.branch.zone });
 
-/** One of B09 / Comparer's cards (F03): every card these fields, in this order (T73). */
+/** The product as an offer names it: its title, then what its card states that the title doesn't. Two
+ * sizes of a polo share a title, so a title alone never tells them apart (ux §06; T28). */
+const productOf = (offer: Pick<TheirOffer, "variant">) =>
+  [offer.variant.title, entryLine(offer.variant)].filter((one) => one !== "").join(" · ");
+
+/** One of B09 / Comparer's cards (docs/plans/simple-compare.md): every card these fields, in this order
+ * (T73): the total, the shop and its zone, the product, then the three facts. The rest is on the
+ * offer's own page. */
 export type MatchCardView = {
   id: string;
-  badge: string;
+  /** « Offre expirée », « À reconfirmer »…: none while it's active. */
   state: string | null;
-  title: string;
-  photo: TheirOffer["variant"];
-  place: string;
+  /** Another of the branch's products than the one asked: « Alternative » (T28). */
+  alternative: boolean;
   totalLabel: string;
   total: Said;
-  /** The label and the total, as a screen reader hears them together. */
-  totalSpoken: string;
-  rows: { label: string; value: string }[];
-  expires: Said;
-  /** "Voir cette offre", as a screen reader hears it: with its branch. */
-  see: string;
+  place: string;
+  /** The product as the offer names it: on every card or none (`compareOf`). */
+  product: string | null;
+  facts: string;
+  /** The whole card, as a screen reader hears it: what it opens, then its fields in their order. */
+  spoken: string;
 };
 
-export function cardOf(offer: TheirOffer, now: number): MatchCardView {
+/** `named`: whether the comparison's cards name their product. */
+export function cardOf(offer: TheirOffer, now: number, named: boolean): MatchCardView {
   const state = stateAt(offer, now);
-  return {
+  const card = {
     id: offer.id,
-    badge: kindBadge(offer),
     state: stateBadge(state),
-    title: offer.variant.title,
-    photo: offer.variant,
-    place: place(offer),
-    totalLabel: totalLabel(offer.quantity),
+    alternative: offer.alternative,
+    totalLabel: offerTotalLabel(offer.quantity, state),
     total: amountSaid(offer.total),
-    totalSpoken: totalSpoken(totalLabel(offer.quantity), offer.total),
-    rows: [
-      { label: tb("compare.condition"), value: conditionWord(offer.condition) },
-      { label: tb("compare.warranty"), value: warrantyWord(offer.warrantyMonths) },
-      { label: tb("compare.fees"), value: formatAmount(feesTotal(offer)) },
-      { label: tb("compare.availability"), value: availabilityWord(state) },
-    ],
-    expires: validityLine(state, offer.validUntil, now),
-    see: tb("compare.seeOf", { branch: place(offer) }),
+    place: place(offer),
+    product: named ? productOf(offer) : null,
+    facts: factsLine(offer, state),
   };
+  const spoken = [
+    tb("compare.seeOf", { branch: card.place }),
+    card.state,
+    card.alternative ? tb("compare.badges.alternative") : null,
+    totalSpoken(card.totalLabel, offer.total),
+    card.product,
+    card.facts,
+  ];
+  return { ...card, spoken: spoken.filter((one) => one !== null).join(". ") };
 }
+
+/** From how many offers the buyer can choose their order: fewer show together on one screen. */
+export const SORT_FROM = 3;
 
 /** B09 / Comparer: the request's line, and its offers in the order the server gave, those made for an
  * earlier version of the request apart, after "Ta recherche a changé", one group per quantity asked
@@ -125,6 +137,8 @@ export type CompareView = {
   line: string;
   /** F31's change, when offers wait for their shop after the buyer's edit. */
   changed: string | null;
+  /** Whether there are enough offers to put in order (`SORT_FROM`). */
+  sortable: boolean;
   current: MatchCardView[];
   older: { quantity: number; heading: string; cards: MatchCardView[] }[];
 };
@@ -145,14 +159,20 @@ export function compareOf(offers: readonly TheirOffer[], request: RequestFacts, 
           : tb("compare.changedQuantity", { count: countText(request.quantity) });
   const latestFirst = [...older].sort((a, b) => b.intentRevision - a.intentRevision);
   const quantities = [...new Set(latestFirst.map((one) => one.quantity))];
+  // The page's line names what was asked. Unless every offer is for that exact model, each card names
+  // its own product: the same fields on every one (T73).
+  const named =
+    request.kind === "family" || offers.some((one) => one.alternative || one.variant.id !== request.entryId);
+  const card = (one: TheirOffer) => cardOf(one, now, named);
   return {
     line: tb("compare.line", { title: request.title, count: countText(request.quantity) }),
     changed,
-    current: current.map((one) => cardOf(one, now)),
+    sortable: offers.length >= SORT_FROM,
+    current: current.map(card),
     older: quantities.map((quantity) => ({
       quantity,
       heading: tb("compare.older", { count: countText(quantity) }),
-      cards: older.filter((one) => one.quantity === quantity).map((one) => cardOf(one, now)),
+      cards: older.filter((one) => one.quantity === quantity).map(card),
     })),
   };
 }
@@ -166,15 +186,20 @@ export function termsRowsOf(offer: TheirTerms) {
   ];
 }
 
-/** The price's rows under the total: the unit price, then each fee, or « Frais obligatoires · 0 ». */
-export function priceRowsOf(offer: Pick<TheirTerms, "unitPrice" | "fees">) {
-  return [
-    { label: tb("compare.unitPrice"), value: formatAmount(offer.unitPrice) },
-    ...(offer.fees.length === 0
-      ? [{ label: tb("compare.feesOwed"), value: formatAmount(0) }]
-      : offer.fees.map((fee) => ({ label: fee.label, value: formatAmount(fee.amount) }))),
-  ];
-}
+/** Each mandatory fee, or « Frais obligatoires · 0 ». */
+export const feeRowsOf = (offer: Pick<TheirTerms, "fees">) =>
+  offer.fees.length === 0
+    ? [{ label: tb("compare.feesOwed"), value: formatAmount(0) }]
+    : offer.fees.map((fee) => ({ label: fee.label, value: formatAmount(fee.amount) }));
+
+/** The price's rows under the total: the unit price where it isn't the total itself (one article, no
+ * fee), then the fees. */
+export const priceRowsOf = (offer: Pick<TheirTerms, "unitPrice" | "fees" | "total">) => [
+  ...(offer.unitPrice === offer.total
+    ? []
+    : [{ label: tb("compare.unitPrice"), value: formatAmount(offer.unitPrice) }]),
+  ...feeRowsOf(offer),
+];
 
 /** What an offer's page shows at its top, by its state (F29, F30, F32, F34; built from components:
  * declined, reserved, suspended). A withdrawal never says why (FQ69): for an offer made for an earlier
@@ -187,7 +212,7 @@ export function statusOf(offer: TheirOffer, request: RequestFacts, now: number):
     case "active":
       return null;
     case "to_reconfirm":
-      return { icon: "clock", title: tb("compare.changedTitle"), body: tb("compare.reconfirmNote") };
+      return { icon: "clock", title: tb("compare.badges.to_reconfirm"), body: tb("compare.reconfirmBody") };
     case "expired":
       return {
         icon: "clock",
@@ -211,14 +236,9 @@ export function statusOf(offer: TheirOffer, request: RequestFacts, now: number):
   }
 }
 
-/** F30: the product the offer names in place of the one asked, when it's an alternative. */
-export function alternativeOf(offer: TheirOffer, request: RequestFacts) {
-  if (!offer.alternative) return null;
-  return {
-    body: tb("compare.alternativeBody", { offered: offer.variant.title, requested: request.title }),
-    requested: request.title,
-  };
-}
+/** F30: the product the offer names in place of the one asked, when it's an alternative (T28). */
+export const alternativeOf = (offer: TheirOffer, request: RequestFacts) =>
+  offer.alternative ? tb("compare.alternativeBody", { offered: productOf(offer), requested: request.title }) : null;
 
 /** One row of F33's "Comparer les changements": the new value, or the old one « · inchangé(e) ». */
 export type ChangeRow = { label: string; value: string; changed: boolean };
@@ -270,12 +290,12 @@ export function changesOf(offer: TheirOffer, now: number) {
   };
 }
 
-/** « Offre valable jusqu’au … » under the photos (F29), or « Ancienne offre valable jusqu’au … » on
+/** « Offre valable jusqu’au … » under the total (F29), or « Ancienne offre valable jusqu’au … » on
  * an offer kept as history (F32). */
 export const validityOf = (offer: Pick<TheirOffer, "validUntil">, now: number, old: boolean) =>
   dated(old ? "oldValidUntil" : "validUntil", offer.validUntil, now);
 
-/** F29's line under the product: « Neuf · quantité 1 ». */
+/** The line under a reserved product: « Neuf · quantité 1 ». */
 export const productLine = (offer: Pick<TheirOffer, "condition" | "quantity">) =>
   tb("compare.productLine", { condition: conditionWord(offer.condition), count: countText(offer.quantity) });
 

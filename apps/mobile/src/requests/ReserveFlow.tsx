@@ -48,7 +48,7 @@ import {
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
-import { place, priceRowsOf, productLine, stateAt as offerStateAt, warrantyWord } from "./matchWords.ts";
+import { feeRowsOf, place, priceRowsOf, productLine, stateAt as offerStateAt, warrantyWord } from "./matchWords.ts";
 import { toShop } from "./open.ts";
 import {
   badgeOf,
@@ -124,7 +124,7 @@ export function changedOf(
     oldTotal: said(before),
     newLabel: newTotalLabel(offer.quantity),
     newTotal: said(offer.total),
-    feeRows: priceRowsOf(offer).slice(1),
+    feeRows: feeRowsOf(offer),
     tick: tickLabel(offer.total, termsOnly),
     termsOnly,
     ticked,

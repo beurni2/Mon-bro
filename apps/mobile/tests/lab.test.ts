@@ -267,7 +267,8 @@ test("M01's photo refused and documents, M02 while it's sent and M03's drafts an
 test("B09's states each sit beside their own frame (app/st2-offers-compare)", () => {
   const framed: [string, string][] = [
     ["B09-comparer", "B09-comparer"],
-    ["B09-comparer-bas", "B09-comparer"],
+    ["B09-comparer-trois", "B09-comparer"],
+    ["B09-comparer-etats", "B09-comparer"],
     ["B09-a-reconfirmer", "B09-a-reconfirmer"],
     ["B09-offre", "B09-offre"],
     ["B09-offre-bas", "B09-offre"],

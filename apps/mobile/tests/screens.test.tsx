@@ -2190,7 +2190,6 @@ describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
     expect(line.props.accessible).toBe(true);
     for (const one of screen.getAllByTestId(/^compare-open-/))
       expect(one.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getAllByText(tb("compare.staleBadge")).length).toBeGreaterThan(0);
   });
 
   test("a sheet in the Lab carries the state's ready mark, as the window on top (F25, F27)", async () => {
@@ -2249,7 +2248,6 @@ describe("the catalog product's head as handoff 4 draws it", () => {
   test.each([
     ["B08-fermer", tb("find.family")],
     ["B08-verifier-modifications", tb("find.family")],
-    ["B09-trier", null],
     ["B22-ma-reservation", null],
     ["B22-mes-reservations", null],
     ["B23-conteste", null],
@@ -3700,15 +3698,98 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
   });
 });
 
+// Comparing offers says each thing once (docs/plans/simple-compare.md).
+describe("B09's comparison and one offer, each thing said once", () => {
+  const count = (words: string) => texts(screen.root).filter((one) => one.replace(HANG, "").trim() === words).length;
+  const ids = () => screen.getAllByTestId(/./).map((one) => String(one.props.testID));
+
+  test.each([
+    ["B09-comparer", 2, true],
+    ["B09-comparer-trois", 3, false],
+    ["B09-comparer-etats", 3, true],
+    ["B09-comparer-hors-ligne", 2, true],
+    ["B09-a-reconfirmer", 2, true],
+  ] as const)(
+    "%s: %i cards, each its total, its shop, its product (%s) and three facts, in that order",
+    async (id, cards, named) => {
+      const drawn = named ? ["total", "place", "product", "facts"] : ["total", "place", "facts"];
+      await show(id);
+      const totals = screen.getAllByTestId(/^compare-total-/);
+      expect(totals).toHaveLength(cards);
+      for (const total of totals) {
+        const offer = String(total.props.testID).replace("compare-total-", "");
+        const card = within(screen.getByTestId(`compare-card-${offer}`));
+        const fields = card
+          .getAllByTestId(/^compare-(total|place|product|facts)-/)
+          .map((one) => String(one.props.testID));
+        expect(fields).toEqual(drawn.map((field) => `compare-${field}-${offer}`));
+        expect(card.queryByTestId(/^find-photo-/)).toBeNull();
+        const whole = screen.getByTestId(`compare-open-${offer}`);
+        expect(whole.props.accessibilityRole).toBe("link");
+        for (const field of drawn.slice(1))
+          expect(String(whole.props.accessibilityLabel)).toContain(
+            texts(screen.getByTestId(`compare-${field}-${offer}`)).join(""),
+          );
+      }
+      expect(count(tb("compare.title"))).toBe(1);
+      // The order is worth choosing once the offers don't fit on one screen.
+      expect(screen.queryByTestId("compare-sort") !== null).toBe(cards > 2);
+    },
+  );
+
+  test.each(["B09-offre", "B09-alternative", "B09-offre-expiree", "B09-offre-retiree", "B09-offre-declinee"])(
+    "%s: the product, the shop and the total once; what happened to the offer first",
+    async (id) => {
+      await show(id);
+      const amount = texts(screen.getByTestId("offer-total-amount")).join("");
+      expect(count(amount)).toBe(1);
+      const [title, place] = texts(screen.getByTestId("offer-head"));
+      for (const words of [title, place]) expect(count(String(words).trim())).toBe(1);
+      const order = ids();
+      // Its fees, and until when it holds or held, are nowhere else: under the total.
+      const card = texts(screen.getByTestId("offer-total")).map((one) => one.replace(/\s/g, " ").trim());
+      expect(card.slice(card.indexOf("Frais obligatoires")).filter((one) => one !== "")).toEqual([
+        "Frais obligatoires",
+        "0 F CFA",
+        ...(id === "B09-offre-expiree"
+          ? []
+          : [
+              id === "B09-offre-retiree" || id === "B09-offre-declinee"
+                ? "Ancienne offre valable jusqu’au 4 décembre à 18 h"
+                : "Offre valable jusqu’au 4 décembre à 18 h",
+            ]),
+      ]);
+      const status = order.indexOf("offer-status");
+      if (status >= 0) expect(status).toBeLessThan(order.indexOf("offer-head"));
+      expect(status >= 0).toBe(id !== "B09-offre" && id !== "B09-alternative");
+    },
+  );
+
+  test("« Alternative » and « Offre expirée » show on their own cards, the first with the product it offers", async () => {
+    await show("B09-comparer-etats");
+    const badges = screen
+      .getAllByTestId(/^compare-card-.+-(state|alternative)$/)
+      .map((one) => String(one.props.testID));
+    expect(badges).toEqual(["compare-card-off_tv43_awa-alternative", "compare-card-off_tv43_boutique-state"]);
+    expect(texts(screen.getByTestId("compare-product-off_tv43_awa")).join("")).toMatch(/^TCL/);
+    expect(texts(screen.getByTestId("compare-facts-off_tv43_boutique")).join("")).toMatch(/indisponible$/);
+  });
+
+  test("« Voir la boutique » leads to the shop's page, under the question", async () => {
+    await show("B09-offre");
+    const order = ids();
+    expect(order.indexOf("offer-shop")).toBeGreaterThan(order.indexOf("offer-ask"));
+    expect(screen.getByTestId("offer-shop").props.accessibilityRole).toBe("link");
+    expect(texts(screen.getByTestId("offer-shop"))).toEqual([`Voir la boutique${HANG}`, ROOM]);
+  });
+});
+
 describe("« Voir la boutique » closes the branch's card where its page is known", () => {
   function ids(node: TestInstance): string[] {
     const own = typeof node.props.testID === "string" ? [node.props.testID] : [];
     return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : ids(child)))];
   }
   test.each([
-    ["B09-offre", "offer-branch", "offer-shop"],
-    ["B09-alternative", "offer-branch", "offer-shop"],
-    ["B09-offre-expiree", "offer-branch", "offer-shop"],
     ["B22-a-retirer", "reserve-pickup", "reserve-shop"],
     ["B22-prix-modifie", "reserve-pickup", "reserve-shop"],
     ["B22-ma-reservation", "reserve-pickup", "reserve-shop"],

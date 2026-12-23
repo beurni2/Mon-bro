@@ -1429,7 +1429,6 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
         backLabel={tb("compare.backOffers")}
         offer={offer}
         request={request}
-        search={request.title}
         now={compareNow}
         checked={false}
         onCheck={noop}
@@ -2397,8 +2396,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     </WithTabs>
   ),
   "B09-comparer": () => compare(),
-  "B09-comparer-bas": () => atEnd(compare()),
-  "B09-trier": () => compare({ sort: { value: "received", open: true, onOpen: noop, onClose: noop, onChoose: noop } }),
+  "B09-comparer-trois": () => compare({}, { offers: labCompare.three, request: labCompare.exactRequest }),
+  "B09-comparer-etats": () => compare({}, { offers: labCompare.mixed, request: labCompare.exactRequest }),
+  "B09-trier": () =>
+    compare(
+      { sort: { value: "received", open: true, onOpen: noop, onClose: noop, onChoose: noop } },
+      { offers: labCompare.three, request: labCompare.exactRequest },
+    ),
   "B09-comparer-hors-ligne": () =>
     compare({ stale: { kind: "offline", stale: { refreshedAt: labCompare.now, onRetry: noop } } }),
   "B09-a-reconfirmer": () =>
@@ -2427,7 +2431,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       },
     }),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
-  "B09-offre-introuvable": () => theirOfferPage(null, { request: null, search: null, stopped: { kind: "gone" } }),
+  "B09-offre-introuvable": () => theirOfferPage(null, { request: null, stopped: { kind: "gone" } }),
   // Slice 7a: another offer of the request reserved; this one, active, gives way to a note.
   "B09-recherche-reservee": () =>
     atEnd(theirOfferPage(tclOffer ?? null, { onReserve: undefined, reservedElsewhere: true })),

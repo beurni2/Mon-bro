@@ -7,12 +7,15 @@ import { formatAmount } from "@monbro/domain/format";
 import openapi from "@monbro/contracts/openapi.json";
 
 import { theirOffer, type TheirOffer } from "../src/api/matches.ts";
+import { buyerVariant } from "../src/api/requests.ts";
 import type { BuyerOfferBody } from "../src/api/shapes.ts";
 import { tb } from "../src/copy/index.ts";
 import {
+  alternativeOf,
   cardOf,
   changesOf,
   compareOf,
+  feeRowsOf,
   isHistory,
   mayDecline,
   priceRowsOf,
@@ -20,8 +23,10 @@ import {
   stateAt,
   statusOf,
   termsRowsOf,
+  totalSpoken,
   type RequestFacts,
 } from "../src/requests/matchWords.ts";
+import { POLO_M, POLO_S } from "./fake-api.ts";
 
 type Operation = {
   operationId?: string;
@@ -48,7 +53,8 @@ const request: RequestFacts = {
   title: "Téléviseur 43 pouces",
   revision: 1,
   quantity: 1,
-  acceptsAlternatives: true,
+  kind: "family",
+  entryId: "prd_televiseur_43",
 };
 
 test("only what B09 shows gets past theirOffer: never the shop's note; the buyer's own thread and the branch's public storefront by their ids (T9, 6c, slice 9)", () => {
@@ -99,38 +105,93 @@ test("an active offer reads expired from the instant its validity ends, by the s
   for (const state of ["to_reconfirm", "withdrawn", "declined", "reserved", "suspended"] as const)
     expect(stateAt(offer({ state }), until + 1)).toBe(state);
   // Past its validity, the card says so and when, and the stock no longer answers it.
-  const card = cardOf(active, until);
+  const card = cardOf(active, until, true);
   expect(card.state).toBe(tb("compare.badges.expired"));
-  expect(card.rows.at(-1)?.value).toBe(tb("compare.notAvailable"));
-  expect(card.expires.text.startsWith(tb("compare.expiredOn", { date: "" }).trim())).toBe(true);
+  expect(card.facts).toContain("indisponible");
+  expect(statusOf(active, request, until)?.when?.text.startsWith(tb("compare.expiredOn", { date: "" }).trim())).toBe(
+    true,
+  );
 });
 
-test("every card has the same fields in the same order, whatever its state or kind; fees are summed (T73)", () => {
+test("every card has the same fields in the same order, whatever its state or kind: the total, the shop, the product, three facts (T73)", () => {
   const states = ["active", "to_reconfirm", "withdrawn", "declined", "reserved", "suspended"] as const;
-  const labels = states.map((state) => cardOf(offer({ state }), NOW).rows.map((row) => row.label));
-  for (const one of labels) expect(one).toEqual(labels[0]);
-  expect(labels[0]).toEqual([
-    tb("compare.condition"),
-    tb("compare.warranty"),
-    tb("compare.fees"),
-    tb("compare.availability"),
-  ]);
-  const card = cardOf(
-    offer({
-      fees: [
-        { label: "Installation", amount: 5_000 },
-        { label: "Livraison", amount: 2_500 },
-      ],
-    }),
-    NOW,
-  );
-  expect(card.rows[2]?.value).toBe(formatAmount(7_500));
+  for (const state of states) {
+    const one = cardOf(offer({ state }), NOW, true);
+    // A screen reader hears what the card opens, its state if it has one, then its fields in their order.
+    expect(one.spoken.split(". ")).toEqual([
+      tb("compare.seeOf", { branch: one.place }),
+      ...(state === "active" ? [] : [tb(`compare.badges.${state}`)]),
+      totalSpoken(one.totalLabel, 170_000),
+      one.product,
+      one.facts,
+    ]);
+    // Only an offer that still stands is in stock, as its page says.
+    const stands = state === "active" || state === "to_reconfirm" || state === "reserved";
+    expect(one.facts.split(" · ")).toEqual([
+      "Neuf",
+      "garantie\u00a012\u00a0mois",
+      stands ? "en\u00a0stock" : "indisponible",
+    ]);
+    // « Ancien total » on the card where the page says it (F32), and never on one the buyer declined.
+    expect(one.totalLabel).toBe(
+      tb(state === "withdrawn" || state === "suspended" ? "compare.oldTotalForOne" : "compare.totalForOne"),
+    );
+  }
+  const card = cardOf(active, NOW, true);
+  expect(card).toMatchObject({ state: null, alternative: false });
   expect(card.total.text).toBe(formatAmount(170_000));
-  expect(cardOf(offer({ alternative: true }), NOW).badge).toBe(tb("compare.badges.alternative"));
-  expect(cardOf(active, NOW).badge).toBe(tb("compare.badges.active"));
-  expect(cardOf(active, NOW).state).toBeNull();
-  expect(cardOf(offer({ state: "reserved" }), NOW).rows[3]?.value).toBe(tb("compare.inStock"));
-  expect(cardOf(offer({ state: "withdrawn" }), NOW).rows[3]?.value).toBe(tb("compare.notAvailable"));
+  expect(cardOf(offer({ condition: "used", warrantyMonths: 0 }), NOW, true).facts.split(" · ")).toEqual([
+    "D’occasion",
+    "sans\u00a0garantie",
+    "en\u00a0stock",
+  ]);
+  // The fees are on the offer's own page, and in the total.
+  expect(JSON.stringify(card)).not.toContain(formatAmount(5_000));
+  const other = cardOf(offer({ alternative: true }), NOW, true);
+  expect(other.alternative).toBe(true);
+  expect(other.spoken.split(". ")[1]).toBe(tb("compare.badges.alternative"));
+});
+
+test("every card names its product, or none does: none when every shop offers the exact model asked for (T73; ux §06)", () => {
+  const exact: RequestFacts = { ...request, title: active.variant.title, kind: "variant", entryId: active.variant.id };
+  const products = (offers: TheirOffer[], asked: RequestFacts) =>
+    compareOf(offers, asked, NOW).current.map((card) => card.product);
+  expect(products([active, offer({ id: "off_same" })], exact)).toEqual([null, null]);
+  // A family asked for: each offer's model.
+  expect(products([active], request)[0]).toContain(active.variant.title);
+  // Two sizes share their title: each card says its own, for the family and for an alternative (T28).
+  const polo = (size: "M" | "S", more: Partial<TheirOffer> = {}): TheirOffer =>
+    offer({
+      id: `off_${size}`,
+      variant: buyerVariant((size === "M" ? POLO_M : POLO_S) as Parameters<typeof buyerVariant>[0]),
+      ...more,
+    });
+  const family: RequestFacts = { ...request, title: "Polo en coton", entryId: "prd_polo_coton" };
+  expect(products([polo("M"), polo("S")], family)).toEqual(["Polo en coton · Taille M", "Polo en coton · Taille S"]);
+  const sizeM: RequestFacts = { ...family, kind: "variant", entryId: POLO_M.id };
+  expect(products([polo("M"), polo("S", { alternative: true })], sizeM)).toEqual([
+    "Polo en coton · Taille M",
+    "Polo en coton · Taille S",
+  ]);
+  expect(alternativeOf(polo("S", { alternative: true }), sizeM)).toBe(
+    tb("compare.alternativeBody", { offered: "Polo en coton · Taille S", requested: "Polo en coton" }),
+  );
+  expect(alternativeOf(polo("M"), sizeM)).toBeNull();
+});
+
+test("the order can be chosen from three offers, those for an earlier version counted", () => {
+  const many = (count: number, revision = 1) =>
+    Array.from({ length: count }, (_, at) =>
+      offer({ id: `off_${String(revision)}_${String(at)}`, intentRevision: revision }),
+    );
+  expect([0, 1, 2, 3, 4].map((count) => compareOf(many(count), request, NOW).sortable)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    true,
+  ]);
+  expect(compareOf([...many(2), ...many(1, 2)], { ...request, revision: 2 }, NOW).sortable).toBe(true);
 });
 
 test("offers for an earlier version of the request wait apart, after the change, in the server's order (T26; F31)", () => {
@@ -175,15 +236,12 @@ test("offers for an earlier version of the request wait apart, after the change,
   expect(same.map((group) => group.cards.map((card) => card.id))).toEqual([["off_v1", "off_v2"]]);
 });
 
-test("a card kept as history says until when it was valid, never that it expires (F32)", () => {
-  for (const state of ["withdrawn", "declined", "suspended"] as const)
-    expect(
-      cardOf(offer({ state }), NOW).expires.text.startsWith(tb("compare.oldValidUntil", { date: "" }).trim()),
-    ).toBe(true);
-  for (const state of ["active", "to_reconfirm", "reserved"] as const)
-    expect(cardOf(offer({ state }), NOW).expires.text.startsWith(tb("compare.expires", { date: "" }).trim())).toBe(
-      true,
-    );
+test("an offer waiting for its shop says « À reconfirmer », and when it can be reserved (T26)", () => {
+  expect(statusOf(offer({ state: "to_reconfirm" }), { ...request, revision: 2 }, NOW)).toEqual({
+    icon: "clock",
+    title: tb("compare.badges.to_reconfirm"),
+    body: tb("compare.reconfirmBody"),
+  });
 });
 
 test("a withdrawal says FQ69's words for an earlier version and the neutral ones otherwise, never why", () => {
@@ -245,15 +303,19 @@ test("the earlier version's own quantity, when the answer says it, wins over the
   expect(changesOf(unsaid, NOW)?.beforeLabel).toBe(tb("compare.before"));
 });
 
-test("F29's price rows: the unit price, then each fee, or « Frais obligatoires » at 0 F CFA", () => {
+test("the price's rows: the unit price where it isn't the total itself, then each fee, or « Frais obligatoires » at 0 F CFA", () => {
   expect(priceRowsOf(active)).toEqual([
     { label: tb("compare.unitPrice"), value: formatAmount(165_000) },
     { label: "Installation", value: formatAmount(5_000) },
   ]);
-  expect(priceRowsOf(offer({ fees: [] }))).toEqual([
+  const none = { label: tb("compare.feesOwed"), value: formatAmount(0) };
+  expect(priceRowsOf(offer({ fees: [], quantity: 2, total: 330_000 }))).toEqual([
     { label: tb("compare.unitPrice"), value: formatAmount(165_000) },
-    { label: tb("compare.feesOwed"), value: formatAmount(0) },
+    none,
   ]);
+  // One article without a fee: the total is the unit price, said once.
+  expect(priceRowsOf(offer({ fees: [], total: 165_000 }))).toEqual([none]);
+  expect(feeRowsOf(active)).toEqual([{ label: "Installation", value: formatAmount(5_000) }]);
   // The terms start with the condition and end with the declared warranty, the variant's own
   // attributes between them.
   const terms = termsRowsOf(active);

@@ -1,7 +1,8 @@
 // B09 · the buyer's comparison and one offer (docs/plans/stage-2-app-offers.md, part 6b), over Expo
 // Router's testing library and the fake API in tests/fake-api.ts:
 // - B08's "Comparer les offres" opens the request's offers in receipt order by default (FQ61), every
-//   card the same fields in the same order (T73); each sort asks the server and keeps its order (T28);
+//   card the same fields in the same order (T73); from three offers, each sort asks the server and
+//   keeps its order (T28);
 // - an offer above the budget is never listed, and its page reads as not there like an offer that
 //   isn't the buyer's (T7, T8);
 // - an active offer past its validity by the server's time reads expired at once (T1; ux §07);
@@ -14,7 +15,7 @@
 // - nothing of an offer (prices, photos' signed URLs) reaches the phone's storage (T14), and an answer
 //   about another request is no answer;
 // - as handoff 4's part 3 draws them (slice 8.3b): the order on its button and « Trier les offres » in
-//   a sheet (F25), offline over the last answer each card marked and its offer held (F26), the
+//   a sheet (F25), offline over the last answer each offer held (F26), the
 //   decline asked in a sheet (F27), a declined offer's total as it was (F28), and the way back to the
 //   request from an offer not there (F29).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
@@ -161,6 +162,8 @@ test("B08 opens Comparer les offres: receipt order, the same fields on every car
   expect(text("private-budget-amount")).toBe(tb("publish.yours", { amount: formatAmount(150_000) }));
   expect(text("compare-line")).toBe(tb("compare.line", { title: intent.product.title, count: "1" }));
   expect(screen.queryByText(OFFER_SENTINEL)).toBeNull();
+  // Two offers show together: no order to choose.
+  expect(screen.queryByTestId("compare-sort")).toBeNull();
   // The cards draw no photo of the actual item: their signed URLs aren't kept, even in memory.
   expect(JSON.stringify(queryClient.getQueryData(keys.matches(intent.id, "received")))).not.toContain("offer-1.jpg");
   // Nothing of the offers is kept on the phone: no price, no photo's signed URL (T14).
@@ -261,7 +264,10 @@ test("offers for an earlier version wait apart, after Ta recherche a changé (F3
   expect(screen.getByText(tb("compare.changedQuantity", { count: "2" }))).toBeTruthy();
   expect(text("compare-older-1")).toBe(tb("compare.older", { count: "1" }));
   expect(words(`compare-card-${waiting.id}-state`)).toBe(badge("compare.badges.to_reconfirm"));
-  expect(screen.getByTestId("compare-reconfirm-note")).toBeTruthy();
+  // The offer's own page says what it waits for, once.
+  await press(`compare-open-${waiting.id}`);
+  expect(screen.getByText(tb("compare.reconfirmBody"))).toBeTruthy();
+  expect(screen.queryByTestId("offer-reserve")).toBeNull();
 });
 
 test("a withdrawal says FQ69's words for an earlier version, the neutral ones otherwise, never why", async () => {
@@ -347,19 +353,21 @@ test("an alternative says what it offers in place of what was asked (F30, T28)",
   const offer = theirOffer(intent, {
     branch: AWA_GOUNGHIN,
     product: {
-      variant: { ...HISENSE, id: TCL.id, title: TCL.title },
+      variant: { ...TCL },
       catalog_version: 1,
       condition: "new",
       alternative: true,
     },
   });
   await open(`/recherches/${intent.id}/offres`);
-  expect(words(`compare-card-${offer.id}-kind`)).toBe(badge("compare.badges.alternative"));
+  expect(words(`compare-card-${offer.id}-alternative`)).toBe(badge("compare.badges.alternative"));
+  expect(text(`compare-product-${offer.id}`)).toContain(TCL.title);
   await press(`compare-open-${offer.id}`);
   expect(
     screen.getByText(tb("compare.alternativeBody", { offered: TCL.title, requested: intent.product.title })),
   ).toBeTruthy();
-  expect(screen.getByText(tb("compare.requestedNote"))).toBeTruthy();
+  expect(screen.getByText(tb("compare.badges.alternative"))).toBeTruthy();
+  expect(screen.queryAllByText(new RegExp(intent.product.title))).toHaveLength(1);
 });
 
 test("decline: asked first, then one key for its retries with the version read (T54)", async () => {
@@ -432,25 +440,26 @@ test("back from an offer, the comparison is read again: a revision read there sh
 
 test("a new order shows once the server has answered it; offline, the cards and the order shown stay (FQ61)", async () => {
   signIn();
-  const intent = published({ offers_received: 2, max_total_xof: 200_000 });
+  const intent = published({ offers_received: 3, max_total_xof: 200_000 });
   const dear = theirOffer(intent, { total_xof: 140_000 });
   const cheap = theirOffer(intent, { total_xof: 120_000 });
+  const middle = theirOffer(intent, { total_xof: 130_000 });
   await open(`/recherches/${intent.id}/offres`);
-  expect(cards()).toEqual([dear.id, cheap.id].map((id) => `compare-card-${id}`));
+  expect(cards()).toEqual([dear.id, cheap.id, middle.id].map((id) => `compare-card-${id}`));
   await act(() => {
     onlineManager.setOnline(false);
   });
   await press("compare-sort");
   await press("compare-sort-total");
   // Not read: the same cards in the same order, under the offline panel, the order still « Ordre d’arrivée ».
-  expect(cards()).toEqual([dear.id, cheap.id].map((id) => `compare-card-${id}`));
+  expect(cards()).toEqual([dear.id, cheap.id, middle.id].map((id) => `compare-card-${id}`));
   expect(screen.getByTestId("compare-stale")).toBeTruthy();
   expect(screen.getByText(tb("compare.sorts.received"))).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(true);
   });
   await settle();
-  expect(cards()).toEqual([cheap.id, dear.id].map((id) => `compare-card-${id}`));
+  expect(cards()).toEqual([cheap.id, middle.id, dear.id].map((id) => `compare-card-${id}`));
   expect(screen.getByText(tb("compare.sorts.total"))).toBeTruthy();
 });
 
@@ -674,7 +683,7 @@ test("from an offer not there, the top bar's back and Android's lead to the requ
   }
 });
 
-test("the shop's photo of the item is said as such; with none, the page says so in one line (T71)", async () => {
+test("the shop's photo of the item is said as such, apart from the catalog's; with none, one line says so (T71)", async () => {
   signIn();
   const intent = published({ offers_received: 2 });
   const shown = theirOffer(intent);
@@ -686,6 +695,25 @@ test("the shop's photo of the item is said as such; with none, the page says so 
   await open(`/recherches/${intent.id}/offre?offre=${none.id}`);
   expect(screen.getByText(tb("compare.itemPhotosNone"))).toBeTruthy();
   expect(screen.queryByLabelText(tb("compare.itemPhotoSpoken"))).toBeNull();
+  // The catalog has no photo of it either: no second « Pas de photo ».
+  expect(screen.queryByTestId(`find-photo-${HISENSE.id}`)).toBeNull();
+  await screen.unmount();
+  // The catalog's photo keeps its own label, beside the product, apart from the shop's.
+  const image = {
+    id: "img_hisense",
+    kind: "exact",
+    alt_text: "Hisense, de face",
+    sizes: [{ width: 480, url: "https://photos.monbro.test/hisense-480.jpg" }],
+  };
+  const pictured = theirOffer(intent, {
+    product: { variant: { ...HISENSE, image }, catalog_version: 1, condition: "new", alternative: false },
+  });
+  await open(`/recherches/${intent.id}/offre?offre=${pictured.id}`);
+  expect(screen.getByTestId(`find-photo-${HISENSE.id}`)).toBeTruthy();
+  expect(
+    screen.getByLabelText(tb("find.photoSpokenOf", { alt: image.alt_text, kind: tb("find.photoKind.exact") })),
+  ).toBeTruthy();
+  expect(screen.getByLabelText(tb("compare.itemPhotoSpoken"))).toBeTruthy();
 });
 
 test("a request Mon Bro removed still opens its offers, each read suspended (FQ74)", async () => {
@@ -701,9 +729,10 @@ test("a request Mon Bro removed still opens its offers, each read suspended (FQ7
 
 test("the order shows on its button and opens « Trier les offres » in a sheet: one order, chosen at once; « Fermer » or Back leave it, focus back on the button (F25)", async () => {
   signIn();
-  const intent = published({ offers_received: 2, max_total_xof: 200_000 });
+  const intent = published({ offers_received: 3, max_total_xof: 200_000 });
   const dear = theirOffer(intent, { total_xof: 140_000 });
   const cheap = theirOffer(intent, { total_xof: 120_000 });
+  const middle = theirOffer(intent, { total_xof: 130_000 });
   const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
   await open(`/recherches/${intent.id}/offres`);
   const said = (order: "received" | "total") => `${tb("compare.sort")}, ${tb(`compare.sorts.${order}`)}`;
@@ -734,31 +763,30 @@ test("the order shows on its button and opens « Trier les offres » in a sheet:
   await press("compare-sort-total");
   expect(screen.queryByTestId("compare-sort-sheet")).toBeNull();
   expect(sent("GET", `/v1/intents/${intent.id}/matches`).at(-1)?.query).toContain("sort=total");
-  expect(cards()).toEqual([cheap.id, dear.id].map((id) => `compare-card-${id}`));
+  expect(cards()).toEqual([cheap.id, middle.id, dear.id].map((id) => `compare-card-${id}`));
   expect(screen.getByTestId("compare-sort").props.accessibilityLabel).toBe(said("total"));
 });
 
-test("offline over the last answer, each card says so in words and « Voir cette offre » waits for a fresh read (F26)", async () => {
+test("offline over the last answer, the page says so once and each offer waits for a fresh read (F26)", async () => {
   signIn();
-  const intent = published({ offers_received: 2, max_total_xof: 200_000 });
+  const intent = published({ offers_received: 3, max_total_xof: 200_000 });
   const first = theirOffer(intent, { total_xof: 140_000 });
   const second = theirOffer(intent, { total_xof: 120_000 });
+  const third = theirOffer(intent, { total_xof: 130_000 });
   await open(`/recherches/${intent.id}/offres`);
   const held = (id: string) =>
     (screen.getByTestId(`compare-open-${id}`).props.accessibilityState as { disabled?: boolean } | undefined)
       ?.disabled === true;
-  expect(screen.queryByTestId(`compare-stale-${first.id}`)).toBeNull();
   expect(held(first.id)).toBe(false);
   await act(() => {
     onlineManager.setOnline(false);
   });
+  // A read again, which waits for the connection: the last answer stays under the offline panel.
   await press("compare-sort");
   await press("compare-sort-total");
   expect(screen.getByTestId("compare-stale")).toBeTruthy();
-  for (const one of [first, second]) {
-    expect(words(`compare-stale-${one.id}`)).toBe(badge("compare.staleBadge"));
-    expect(held(one.id)).toBe(true);
-  }
+  expect(screen.getByText(tb("compare.offlineBody"))).toBeTruthy();
+  for (const one of [first, second, third]) expect(held(one.id)).toBe(true);
   await fireEvent.press(screen.getByTestId(`compare-open-${first.id}`));
   await settle();
   expect(screen).toHavePathname(`/recherches/${intent.id}/offres`);
@@ -767,7 +795,6 @@ test("offline over the last answer, each card says so in words and « Voir cette
   });
   await settle();
   expect(screen.queryByTestId("compare-stale")).toBeNull();
-  expect(screen.queryByTestId(`compare-stale-${first.id}`)).toBeNull();
   expect(held(first.id)).toBe(false);
   // A screen reader hears which branch's offer it opens.
   expect(String(screen.getByTestId(`compare-open-${first.id}`).props.accessibilityLabel)).toMatch(

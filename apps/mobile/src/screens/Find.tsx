@@ -105,9 +105,20 @@ export function MediaHead({
   );
 }
 
-/** A product in two lines, each said once: its title, then its brand and what the catalog fixes of it
- * (`line`), beside its photo when the catalog has one (T71). With none there's no empty frame. */
-export function ProductLines({ entry, line, children }: { entry: BuyerEntry; line: string; children?: ReactNode }) {
+/** A product in two lines, each said once: its title, then its brand and what the catalog fixes of it,
+ * or the shop that offers it (`line`), beside its photo when the catalog has one (T71). With none
+ * there's no empty frame. */
+export function ProductLines({
+  entry,
+  line,
+  testID,
+  children,
+}: {
+  entry: BuyerEntry;
+  line: string;
+  testID?: string | undefined;
+  children?: ReactNode;
+}) {
   const words = (
     <>
       <Txt variant="section">{entry.title}</Txt>
@@ -115,7 +126,15 @@ export function ProductLines({ entry, line, children }: { entry: BuyerEntry; lin
       {children}
     </>
   );
-  return entry.image ? <MediaHead photo={entry}>{words}</MediaHead> : <View style={styles.stack}>{words}</View>;
+  return entry.image ? (
+    <MediaHead photo={entry} testID={testID}>
+      {words}
+    </MediaHead>
+  ) : (
+    <View style={styles.stack} testID={testID}>
+      {words}
+    </View>
+  );
 }
 
 /** How many branches of Mes zones registered an entry (ai §7.3), naming none (T73). */
