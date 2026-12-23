@@ -1,75 +1,63 @@
-// The response's shape in each guidance mode, as the JSON Schema a live model's JSON Mode is given
-// (./workers-ai.ts; ai §12.2; docs/plans/stage-2a-live.md section 3): the keys and types the mode's
-// instructions name (./prompts.ts), nothing of the context. It only helps the model answer in shape: the
-// server validates every answer against the context all the same (./validate.ts; T67).
+// The answer's shape in each guidance mode, as the JSON Schema a live model's JSON Mode is given
+// (./workers-ai.ts; ai §12.2; docs/plans/stage-2a-live.md section 3). It only helps the model answer in shape:
+// the server validates every answer against the context all the same (./validate.ts; T67). Trouve-moi ça's and
+// Mes produits' is a list of facts (./facts.ts; ADR-069): a shape with an optional key for everything was a form,
+// and the model filled it, with a budget and numbers nobody said (docs/plans/stage-2a-guidance-shape.md).
 
 import Type from "typebox";
+import { ABOUT, HOWS, MAX_FACTS } from "./facts.ts";
 import type { AiMode } from "./models.ts";
 
 const Exactly = { additionalProperties: false } as const;
 const opt = Type.Optional;
 const oneOf = (...values: readonly string[]) => Type.String({ enum: [...values] });
-const Source = oneOf("explicit", "inferred");
-const Next = oneOf("clarify", "review_requirements", "retrieve_matches", "manual_input_required");
-const Said = Type.Union([Type.String(), Type.Number(), Type.Boolean()]);
-const whole = (source = Source) => opt(Type.Object({ value: Type.Integer(), source }, Exactly));
-const Category = Type.Object({ id: Type.String(), source: Source }, Exactly);
-const conditionOf = (...values: readonly string[]) => Type.Object({ value: oneOf(...values), source: Source }, Exactly);
-const clarificationOf = (...fields: readonly string[]) =>
+
+/**
+ * A list of facts, each about one of `about`; its quote first, so the model finds the words before their meaning; its
+ * « how » only when it isn't a plain need, so an answer stays short.
+ */
+const factsAbout = (about: readonly string[]) =>
   Type.Object(
     {
-      reason: oneOf("ambiguous_term", "conflicting_values", "negation", "unknown_specification"),
-      category_ids: opt(Type.Array(Type.String())),
-      key: opt(Type.String()),
-      field: opt(oneOf(...fields)),
+      facts: Type.Array(
+        Type.Object(
+          {
+            said: Type.String(),
+            what: oneOf(...about),
+            how: opt(oneOf(...HOWS.filter((how) => how !== "must"))),
+            value: Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()]),
+          },
+          Exactly,
+        ),
+        { maxItems: MAX_FACTS },
+      ),
     },
     Exactly,
   );
 
-export const RESPONSES = {
-  individual_search: Type.Object(
-    {
-      category: opt(Category),
-      product: opt(Type.Object({ entry_id: Type.String(), version: Type.Integer(), source: Source }, Exactly)),
-      requirements: opt(
-        Type.Array(
-          Type.Object(
-            { key: Type.String(), value: Said, importance: oneOf("required", "preferred"), source: Source },
-            Exactly,
-          ),
-        ),
-      ),
-      unknown_keys: opt(Type.Array(Type.String())),
-      condition: opt(conditionOf("new", "used", "either")),
-      quantity: whole(),
-      // Only ever as said (T8).
-      max_total_xof: whole(oneOf("explicit")),
-      next: Next,
-      clarification: opt(clarificationOf("condition", "quantity", "max_total_xof")),
-    },
-    Exactly,
-  ),
-  merchant_product_selection: Type.Object(
-    {
-      category: opt(Category),
-      brand: opt(Type.Object({ value: Type.String(), source: Source }, Exactly)),
-      attributes: opt(Type.Array(Type.Object({ key: Type.String(), value: Said, source: Source }, Exactly))),
-      unknown_keys: opt(Type.Array(Type.String())),
-      condition: opt(conditionOf("new", "used")),
-      next: Next,
-      clarification: opt(clarificationOf("condition")),
-    },
-    Exactly,
-  ),
-  merchant_private_offer: Type.Object(
-    {
-      registration_id: opt(Type.Object({ value: Type.String(), source: Source }, Exactly)),
-      unit_price_xof: whole(),
-      warranty_months: whole(),
-      valid_for: opt(Type.Object({ days: opt(Type.Integer()), hours: opt(Type.Integer()), source: Source }, Exactly)),
-      explain: opt(Type.String()),
-      next: Next,
-    },
-    Exactly,
-  ),
-} as const satisfies Record<AiMode, Type.TObject>;
+const Source = oneOf("explicit", "inferred");
+const Whole = Type.Object({ value: Type.Integer(), source: Source }, Exactly);
+/** The private offer's form (response version 1). */
+const Offer = Type.Object(
+  {
+    registration_id: opt(Type.Object({ value: Type.String(), source: Source }, Exactly)),
+    unit_price_xof: opt(Whole),
+    warranty_months: opt(Whole),
+    valid_for: opt(Type.Object({ days: opt(Type.Integer()), hours: opt(Type.Integer()), source: Source }, Exactly)),
+    explain: opt(Type.String()),
+    next: oneOf("clarify", "review_requirements", "retrieve_matches", "manual_input_required"),
+  },
+  Exactly,
+);
+
+/** The attribute keys `context`'s schemas have, each once. */
+function keysIn(context: string): string[] {
+  const { schemas } = JSON.parse(context) as {
+    readonly schemas: readonly { readonly attributes: readonly { readonly key: string }[] }[];
+  };
+  return [...new Set(schemas.flatMap((schema) => schema.attributes.map((attribute) => attribute.key)))];
+}
+
+/** The shape of `mode`'s answer about `context`: a fact is about the mode's own things or a key the context gives. */
+export const shapeOf = (mode: AiMode, context: string): Type.TObject =>
+  mode === "merchant_private_offer" ? Offer : factsAbout([...ABOUT[mode], ...keysIn(context)]);

@@ -692,6 +692,8 @@ interface Heard {
   readonly meant: readonly string[];
   /** The offered categories the words name by their name, or by Studio's category terms. */
   readonly categories: readonly string[];
+  /** The one category of the entries the words name by a word of theirs, a candidate's aside; of several, none. */
+  readonly named?: string;
   /** A clarify term's categories, when nothing in the words settles which one they mean (`vocabularyIn`). */
   readonly clarify?: readonly string[];
 }
@@ -735,48 +737,34 @@ async function contextFor(
     ]),
   ].slice(0, CONTEXT_SCHEMAS);
   const schemas = await schemasOf(tx, ids);
+  const [one, ...others] = new Set(
+    named.filter((product) => !candidates.includes(product.entry_id)).map((product) => product.category_id),
+  );
   return {
     context: contextOf({ categories, products, schemas, terms: row.terms, vocabulary: vocabulary.terms, words }),
     heard: {
       meant: meant.map((product) => product.entry_id),
       categories: byName,
+      ...(one === undefined || others.length > 0 ? {} : { named: one }),
       ...(vocabulary.clarify === undefined ? {} : { clarify: vocabulary.clarify }),
     },
   };
 }
 
 /**
- * `said` as the server hears it (T67; ai §5.2, §15.1): a product the context held by meaning alone, which
- * the words don't name and the terms don't hold, is `inferred` whatever the model said, so it filters
- * nothing until the buyer confirms it; and so is the category the model gives with it, unless the words
- * name that category or the terms already hold it. An approximate match is never taken as what the buyer
- * said. While a clarify term asks (`clarify`), the category and the product the model gave from these words
- * are `inferred` too, waiting for the buyer's tap (ai §5.2).
+ * `said` as the server hears it (T67; ai §5.2, §15.1): a category the words don't name, by its name, by
+ * Studio's terms or by entries that are all in it, is `inferred` whatever the model said, so it waits for the
+ * buyer's tap unless the terms already hold it (./ai/sessions.ts `interpreted`), as a product always does
+ * (./ai/validate.ts). Beside a product found by meaning alone, which the words don't name, the entries they do
+ * name say nothing of its category. While a clarify term asks (`clarify`), the category is `inferred` too.
  */
-function asHeard(
-  said: Interpretation,
-  terms: Terms,
-  heard: Heard,
-  clarify: readonly string[] | undefined,
-): Interpretation {
-  if (clarify !== undefined) {
-    return {
-      ...said,
-      ...(said.category === undefined ? {} : { category: { ...said.category, source: "inferred" } }),
-      ...(said.product === undefined ? {} : { product: { ...said.product, source: "inferred" } }),
-    };
-  }
-  const product = said.product;
-  if (product === undefined || !heard.meant.includes(product.entry_id) || terms.product?.entry_id === product.entry_id)
-    return said;
-  const category = said.category;
-  const guessed =
-    category !== undefined && !heard.categories.includes(category.id) && terms.category?.id !== category.id;
-  return {
-    ...said,
-    product: { ...product, source: "inferred" },
-    ...(category === undefined ? {} : { category: guessed ? { ...category, source: "inferred" } : category }),
-  };
+function asHeard(said: Interpretation, heard: Heard, clarify: readonly string[] | undefined): Interpretation {
+  const { category, product } = said;
+  if (category === undefined) return said;
+  const guessed = product !== undefined && heard.meant.includes(product.entry_id);
+  const named = guessed ? heard.categories : [...heard.categories, heard.named];
+  const sure = clarify === undefined && named.includes(category.id);
+  return sure ? said : { ...said, category: { ...category, source: "inferred" } };
 }
 
 /** Whether an answer says anything at all. */
@@ -803,7 +791,7 @@ async function mergeWords(
   spoken: boolean,
 ): Promise<Change<Terms, Kept>> {
   const { clarify } = heard;
-  const said = asHeard(answered, row.terms, heard, clarify);
+  const said = asHeard(answered, heard, clarify);
   const current =
     row.terms.product === undefined
       ? null

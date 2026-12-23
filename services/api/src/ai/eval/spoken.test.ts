@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
 import { fingerprintOf } from "../../ai-evaluation.ts";
 import { mp4LengthMs } from "../../media/mp4.ts";
 import { MOST_RECORDING_BYTES, MOST_RECORDING_MS } from "../../voice.ts";
-import { wholeNumbersIn } from "../amounts.ts";
+import { numbersHeard, wholeNumbersIn } from "../amounts.ts";
 import { EVALUATED_MODELS } from "../models.ts";
 import { fakeSpeech, transcribed, type ScriptedSpeech } from "../speech.ts";
 import { CASES } from "./cases.ts";
-import { aloud, numbersHeard, recordingOf, SPOKEN, spokenScoreOf } from "./spoken.ts";
+import { aloud, recordingOf, SPOKEN, spokenScoreOf } from "./spoken.ts";
 
 const FOLDER = new URL("./recordings/", import.meta.url);
 
@@ -101,6 +101,7 @@ describe("numbersHeard", () => {
       ["deux et trois, vingt-et-une", [2, 3, 21]],
       ["mille francs", [1_000]],
       ["DIX VENTILATEURS", [10]],
+      ["une dizaine de sacs, deux douzaines, une centaine", [10, 24, 100]],
       ["Un téléviseur neuf, une télé", []],
       ["Un smartphone neuf de cent vingt-huit gigas", [128]],
       ["le centre-ville, la dixième, les milles", []],

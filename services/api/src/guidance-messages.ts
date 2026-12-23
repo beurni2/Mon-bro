@@ -31,6 +31,7 @@ import { cacheKey, callOf, type ContextCategory, type ContextProduct } from "./a
 import { queryKey, queryText } from "./ai/query.ts";
 import { chosen, ENDED, type Sourced, type Step } from "./ai/sessions.ts";
 import { countUnmetSearch } from "./ai/unmet.ts";
+import { heldIn, type Checked, type Quoted } from "./ai/validate.ts";
 import { firstWords, singular, termsIn, withoutPhrase, type HeldTerm } from "./ai/vocabulary.ts";
 import { folded } from "./catalog-search.ts";
 import { versionOf, type CardEntry, type VersionJson } from "./catalog-entries.ts";
@@ -639,7 +640,8 @@ export interface MessageMode<T, C, I, H> {
     words: string,
     query: QueryVector | null,
   ) => Promise<{ readonly context: string; readonly heard: H }>;
-  readonly validate: (text: string, context: string) => { readonly ok: I } | { readonly problems: readonly string[] };
+  /** `before`: a repair's, where the words hold the first answer's facts (./ai/validate.ts). */
+  readonly validate: (text: string, context: string, before?: Quoted) => Checked<I>;
   /**
    * The session's next state from a validated answer, under the command's locks (`spoken`: from a
    * transcript, T70; `now`: the server's clock read after them, T1).
@@ -686,9 +688,12 @@ interface Leased<T, C, I, H> {
   readonly spoken: boolean;
 }
 
-/** What the call read: a validated answer, the manual form after two invalid ones, or no answer at all. */
+/**
+ * What the call read: a validated answer, whole or in part (`failed` when its repair didn't answer); the manual
+ * form after two invalid ones; or no answer at all.
+ */
 type Read<I> =
-  | { readonly said: I; readonly fresh: boolean }
+  | { readonly said: I; readonly fresh: boolean; readonly failed?: string }
   | { readonly manual: true }
   | { readonly unavailable: true; readonly failed: string };
 
@@ -920,9 +925,10 @@ async function prepared<T, C, I, H>(
 
 /**
  * The call, with no transaction open (T24, T55): the cache's answer, else the model, validated; an
- * invalid answer sent back once with its problems (ai §12.2), a second invalid one the manual form; a
- * failure or a timeout no answer at all, with no other try (ai §15.3). Each call's usage, counted. The
- * evaluation (./ai/eval/run.ts) reads its cases' words through it too, so it measures what a message gets.
+ * answer refused, whole or in part, sent back once with its problems (ai §12.2), then what stands of the fuller
+ * of the two, the later when they're even, which isn't kept for the next message, or the manual form; a failure
+ * or a timeout no other try (ai §15.3), so what stands of the first answer, or no answer at all. Each call's
+ * usage, counted. The evaluation (./ai/eval/run.ts) reads its cases' words through it too, so it measures what a message gets.
  */
 export async function readWords<T, C, I, H>(
   deps: Pick<Deps, "language">,
@@ -947,6 +953,8 @@ export async function readWords<T, C, I, H>(
     return { said: leased.hit, fresh: false };
   }
   let problems: readonly string[] | undefined;
+  let stands: I | undefined;
+  let quoted: Quoted | undefined;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const started = performance.now();
     let answer: LanguageAnswer;
@@ -956,18 +964,21 @@ export async function readWords<T, C, I, H>(
       const latency = Math.round(performance.now() - started);
       const failure = error instanceof ModelFailure ? error : new ModelFailure("error");
       usages.push(used(null, latency, failure.outcome));
-      return { unavailable: true, failed: failure.code };
+      const { code: failed } = failure;
+      return stands === undefined ? { unavailable: true, failed } : { said: stands, fresh: false, failed };
     }
     const latency = Math.round(performance.now() - started);
-    const checked = mode.validate(answer.text, leased.context);
-    if ("ok" in checked) {
+    const checked = mode.validate(answer.text, leased.context, quoted);
+    if ("ok" in checked && checked.problems === undefined) {
       usages.push(used(answer, latency, "ok"));
       return { said: checked.ok, fresh: true };
     }
     usages.push(used(answer, latency, "policy_reject"));
+    if ("ok" in checked && (stands === undefined || heldIn(checked.ok) >= heldIn(stands))) stands = checked.ok;
     problems = checked.problems;
+    quoted = checked.quoted;
   }
-  return { manual: true };
+  return stands === undefined ? { manual: true } : { said: stands, fresh: false };
 }
 
 /**

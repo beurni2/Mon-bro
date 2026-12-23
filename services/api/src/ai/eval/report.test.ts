@@ -95,6 +95,9 @@ describe("reportOf", () => {
       "| numerical-001 | Une télé \\| 43 pouces à 150 000 F CFA maximum | budget, invented product |",
     );
     expect(missed).toContain("- `next`: 2\n- `category`: 1\n");
+    expect(missed).toContain("0 facts were left out, never held");
+    const scores = [score({ unsaid: 2 }), score({ unsaid: 1 })];
+    expect(reportOf(run({ scores }))).toContain("3 facts were left out, never held");
     expect(missed).toContain("| Fabricated values held at once | 1 | 0 | **no** |");
   });
 

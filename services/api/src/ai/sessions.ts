@@ -601,8 +601,8 @@ export function askingWhy(
  * The step after the buyer's words, the first that applies: a chosen value the words contradict
  * (`conflicting_values`); Studio's clarify term the words hold, between its categories (`ambiguous_term`,
  * ai §5.2), when nothing settled it and the buyer chose no category; the model's question, if the terms
- * still have what it names; the manual form when the model asked for it, or when nothing usable was
- * understood and no category is known; otherwise `nextStep`, as after a tap.
+ * still have what it names; the manual form when nothing usable was understood and no category is known;
+ * otherwise `nextStep`, as after a tap.
  */
 export function stepAfterWords(
   merged: Merged,
@@ -638,7 +638,7 @@ export function stepAfterWords(
   if (clarify !== undefined && !chosen(terms.category)) return clarifyStep(clarify);
   const asked = askedBy(said.clarification, onKey);
   if (asked !== null) return asked;
-  if (said.next === "manual_input_required" || (!understood && terms.category === undefined)) {
+  if (!understood && terms.category === undefined) {
     return { component: "manual", question: "manual_form", skippable: false };
   }
   return nextStep(terms, product, found);

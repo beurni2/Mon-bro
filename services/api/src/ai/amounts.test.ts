@@ -2,7 +2,7 @@
 // by meaning never reads (T8, T67, T68). ./query.test.ts holds the search's own cases.
 
 import { describe, expect, it } from "vitest";
-import { numbersIn, wholeNumbersIn, withoutAmounts } from "./amounts.ts";
+import { modelsApart, numbersIn, wholeNumbersIn, withoutAmounts } from "./amounts.ts";
 
 describe("the numbers the words hold", () => {
   it("reads digits, groups of three and decimals as a buyer writes them", () => {
@@ -24,6 +24,30 @@ describe("the numbers the words hold", () => {
       expect([...wholeNumbersIn(words)], words).toEqual([150_000]);
       expect(numbersIn(words).has(150_000), words).toBe(true);
     }
+  });
+
+  it("never takes a part of a larger number", () => {
+    for (const [words, part] of [
+      ["150 000 F", 150],
+      ["150 000 F", 0],
+      ["60k maxi", 60],
+      ["1,5 kg", 5],
+      ["1,5 kg", 1],
+      ["21 500", 1_500],
+      ["43 150 mille", 43_150],
+    ] as const) {
+      expect(numbersIn(words).has(part), `${String(part)} / ${words}`).toBe(false);
+    }
+    // But both of two that stand side by side.
+    expect([...numbersIn("43 150 mille")]).toEqual(expect.arrayContaining([43, 150_000]));
+  });
+
+  it("keeps a model's number and a storage apart from the number beside them", () => {
+    for (const words of ["Novaphone A5 128 Go", "Spark 20 128 Go", "Spark 20 128gb"]) {
+      const found = wholeNumbersIn(modelsApart(words));
+      expect([found.has(128), found.has(5_128), found.has(20_128)], words).toEqual([true, false, false]);
+    }
+    expect([...wholeNumbersIn(modelsApart("150 000 F"))]).toEqual([150_000]);
   });
 
   it("reads thousands and millions as people write them", () => {

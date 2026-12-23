@@ -14,7 +14,6 @@ import type { EvaluatedModels } from "./eval/run.ts";
 import { ModelFailure, type LanguageAdapter, type LanguageCall } from "./language.ts";
 import { EVALUATED_MODELS, type ActiveModel } from "./models.ts";
 import { repairOf } from "./prompts.ts";
-import { RESPONSES } from "./responses.ts";
 import { SpeechFailure, type SpeechAdapter } from "./speech.ts";
 
 /** The longest answer, in tokens: ai §2.2's first cap. */
@@ -175,7 +174,7 @@ export function workersAiLanguage(
         { model, keys, fetcher },
         {
           messages,
-          response_format: { type: "json_schema", json_schema: RESPONSES[call.mode] },
+          response_format: { type: "json_schema", json_schema: call.shape },
           temperature: 0,
           max_tokens: MAX_OUTPUT_TOKENS,
           stream: false,

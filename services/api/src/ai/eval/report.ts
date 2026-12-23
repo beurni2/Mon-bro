@@ -50,13 +50,13 @@ const FAMILIES: Readonly<Record<Family, string>> = {
 export const BY_ITSELF = {
   recallOfTheCategory: { right: 528, of: 538 },
   firstOfTheCategory: { right: 388, of: 538 },
-  firstOfARightReading: { right: 498, of: 538 },
+  firstOfARightReading: { right: 428, of: 538 },
 } as const satisfies Record<string, Share>;
 
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
 const PUBLISHED = [
   ...(["id", "family", "outcome", "category", "mandatory", "budget", "question", "direct", "recall", "first"] as const),
-  ...(["firstValid", "valid", "invented", "proposed", "refused", "failed", "callsMs", "embedMs"] as const),
+  ...(["firstValid", "valid", "invented", "proposed", "refused", "unsaid", "failed", "callsMs", "embedMs"] as const),
   ...(["embedded", "foundAt", "otherAt", "contextMs", "mergeMs"] as const),
   ...(["inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
 ] as const satisfies readonly (keyof CaseScore)[];
@@ -302,6 +302,8 @@ export function reportOf(run: Reported): string {
     "## Answers the server refused",
     "",
     ...codesOf(figures.refused),
+    "",
+    `${String(figures.unsaid)} facts were left out, never held, because the words don't hold what they quote (ADR-069).`,
     "",
     "## Calls that didn't answer",
     "",
