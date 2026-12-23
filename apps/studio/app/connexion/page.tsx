@@ -55,11 +55,14 @@ export default async function SignInPage({ searchParams }: Props) {
   return (
     <div className="signin">
       <header className="signin-brand">
-        {/* Cream on the forest panel; forest on the cream bar the panel becomes on a narrow screen. */}
-        <picture>
-          <source media="(max-width: 959px)" srcSet="/Mon_Bro_Wordmark_Forest.svg" />
+        {/* Cream on the forest panel; forest on the cream bar the panel becomes on a narrow screen. Both are
+            loaded and one shown, as in Studio's rail: a picture swapping its file drew forest on forest meanwhile. */}
+        <span className="signin-mark">
           <Wordmark tone="cream" />
-        </picture>
+        </span>
+        <span className="signin-mark-bar">
+          <Wordmark />
+        </span>
         <p className="signin-product">{t("app.name")}</p>
         <p className="signin-lead">{t("signin.lead")}</p>
         <Steps current={step} />

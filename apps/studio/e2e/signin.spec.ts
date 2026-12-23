@@ -82,15 +82,32 @@ test("a visitor without a session is sent to the sign-in, with Studio's headers"
   await accessible(page);
 });
 
+test("a window widened shows the panel's own wordmark at once, never forest on forest", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/connexion", { waitUntil: "networkidle" });
+  const mark = page.getByRole("img", { name: "Mon Bro" });
+  const drawn = () => mark.evaluate((i: HTMLImageElement) => [new URL(i.currentSrc).pathname, i.naturalWidth > 0]);
+  await expect(mark).toHaveCount(1);
+  expect(await drawn()).toEqual(["/Mon_Bro_Wordmark_Forest.svg", true]);
+  // Nothing more is loaded for the wide panel: a picture that swapped its file kept the forest one meanwhile.
+  await page.route("**/*.svg", (route) => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(mark).toHaveCount(1);
+  expect(await drawn()).toEqual(["/Mon_Bro_Wordmark_Cream.svg", true]);
+});
+
 test("the panel reads from its top on a wide screen, and is a bar on a narrow one (F21, F51)", async ({ page }) => {
   const look = async () => {
     const panel = page.locator(".signin-brand");
     const box = await panel.boundingBox();
-    const mark = await panel.locator(".wordmark").boundingBox();
+    const mark = await panel.locator(".wordmark").filter({ visible: true }).boundingBox();
     const product = await panel.getByText("Founder Studio", { exact: true }).boundingBox();
     const title = await page.getByRole("heading", { name: "Connexion à Founder Studio" }).boundingBox();
     if (box === null || mark === null || product === null || title === null) throw new Error("not on the page");
-    const image = await panel.locator(".wordmark").evaluate((e) => (e as HTMLImageElement).currentSrc);
+    const image = await panel
+      .locator(".wordmark")
+      .filter({ visible: true })
+      .evaluate((e) => (e as HTMLImageElement).currentSrc);
     return {
       box,
       mark,

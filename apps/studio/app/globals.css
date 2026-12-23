@@ -292,8 +292,12 @@ h3 {
   color: var(--mon_bro-cream);
 }
 
-.signin-brand picture {
+.signin-mark {
   display: flex;
+}
+
+.signin-mark-bar {
+  display: none;
 }
 
 .signin-brand .wordmark {
@@ -1961,6 +1965,14 @@ h3 {
     border-bottom: 1px solid var(--hairline);
     background: var(--mon_bro-surface);
     color: var(--mon_bro-forest);
+  }
+
+  .signin-mark {
+    display: none;
+  }
+
+  .signin-mark-bar {
+    display: flex;
   }
 
   .signin-brand .wordmark {
