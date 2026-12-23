@@ -40,7 +40,8 @@ import {
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { tooManyTitle } from "../screens/failures.ts";
-import { ThreadScreen, type NoticeView, type ThreadStopped } from "../screens/Thread.tsx";
+import type { NoticeView } from "../screens/Report.tsx";
+import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";

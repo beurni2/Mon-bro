@@ -107,7 +107,7 @@ import {
   requestCard,
   waitingOf,
 } from "../requests/threadWords.ts";
-import { reportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
+import { reportView, requestReportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
@@ -227,8 +227,8 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
-import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
+import { answerable, conversable, leadCardOf, leadPageOf, leadReportWords, reportable } from "../pro/leadWords.ts";
+import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
@@ -466,6 +466,37 @@ const products = (offline: boolean, none = false) =>
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
+/** A report, as a screen holds it (src/requests/reportFlow.ts): the panel open under a message (part 6d)
+ * or a request (M05) with a reason chosen, or what was reported, thanked if just now. */
+type LabReport<R extends string = ReportReason> = {
+  open?: string;
+  reason?: R;
+  note?: string;
+  reported?: readonly string[];
+  thanked?: string;
+  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure (and, for the buyer,
+   * the only way to send it again: part 3's F38). */
+  doubt?: boolean;
+  failures?: Parameters<typeof reportView>[3];
+};
+const labReportFlow = <R extends ReportReason | IntentReportReason>(state: LabReport<R>): ReportFlow<R> => ({
+  reported: state.reported ?? [],
+  // Thanked for the reason it was given.
+  thanked:
+    state.thanked !== undefined && state.reason !== undefined ? { id: state.thanked, reason: state.reason } : null,
+  open: state.open ?? null,
+  reason: state.reason ?? null,
+  note: state.note ?? "",
+  busy: false,
+  locked: state.doubt === true,
+  openFor: noop,
+  choose: noop,
+  write: noop,
+  cancel: noop,
+  submit: () => Promise.resolve(null),
+});
+const labReport = (words: ReportWords, state: LabReport = {}) =>
+  reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
 /** M05 · Demandes for Maison Awa · Gounghin (slice 5), as handoff 3's part 2 F16 to F21 draw it,
  * seen by a sales clerk ("Rôle · Vente"). */
 const vente = rolesLine(["sales_clerk"]);
@@ -486,9 +517,22 @@ const leadsList = (items: readonly OwnLead[], offline = false) =>
       offline={offline}
     />,
   );
-const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
+const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null, report: LabReport<IntentReportReason> = {}) =>
   requests(
     <Lead
+      report={
+        lead && reportable(lead)
+          ? requestReportView(
+              labReportFlow(report),
+              lead.id,
+              leadReportWords(),
+              true,
+              report.failures ?? {},
+              noop,
+              noop,
+            )
+          : null
+      }
       header={awaHeader}
       role={vente}
       place={awaPlace}
@@ -1902,36 +1946,6 @@ const threadComposer = (
     ...more,
   };
 };
-/** Part 6d's report, as a screen holds it: the panel open under one message with a reason chosen, or
- * the messages reported, the one just reported thanked (built from components). */
-type LabReport = {
-  open?: string;
-  reason?: ReportReason;
-  note?: string;
-  reported?: readonly string[];
-  thanked?: string;
-  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure (and, for the buyer,
-   * the only way to send it again: part 3's F38). */
-  doubt?: boolean;
-  failures?: Parameters<typeof reportView>[3];
-};
-const labReport = (words: ReportWords, state: LabReport = {}) => {
-  const flow: ReportFlow = {
-    reported: state.reported ?? [],
-    thanked: state.thanked ?? null,
-    open: state.open ?? null,
-    reason: state.reason ?? null,
-    note: state.note ?? "",
-    busy: false,
-    locked: state.doubt === true,
-    openFor: noop,
-    choose: noop,
-    write: noop,
-    cancel: noop,
-    submit: () => Promise.resolve(null),
-  };
-  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
-};
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
   more: {
@@ -2756,6 +2770,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-demande-close": () => leadPage(labLeads.closed, labLeads.offerEnded),
   "M05-en-pause": () => leadPage(labLeads.paused, null),
   "M05-demande-introuvable": () => leadPage(null, null),
+  "M05-signaler": () => atAnchor(leadPage(labLeads.open, null, labLeads.reporting)),
+  "M05-signaler-bas": () => atEnd(leadPage(labLeads.open, null, labLeads.reporting)),
+  "M05-signaler-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportingNotRelevant)),
+  "M05-signalement-envoye": () => atEnd(leadPage(labLeads.open, null, labLeads.reported)),
+  "M05-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportedNotRelevant)),
+  "M05-signalement-non-confirme": () =>
+    atEnd(
+      leadPage(labLeads.open, null, {
+        ...labLeads.reporting,
+        doubt: true,
+        failures: { proStopped: { kind: "unavailable", retry: noop } },
+      }),
+    ),
   "M06-aucune-offre": () => (
     <WithTabs active="offres" pro>
       <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />

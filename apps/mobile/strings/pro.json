@@ -1173,7 +1173,16 @@
     "prepare": "Préparer une offre",
     "openOffer": "Ouvrir mon offre",
     "seeOffer": "Voir mon offre",
-    "prepareNote": "Préparez votre réponse depuis ce produit et cette boutique."
+    "prepareNote": "Préparez votre réponse depuis ce produit et cette boutique.",
+    "report": {
+      "action": "Signaler cette demande",
+      "question": "Pourquoi signalez-vous cette demande ?",
+      "notRelevant": "Ne concerne pas notre boutique",
+      "private": "L’acheteur ne saura pas que vous avez signalé cette demande.",
+      "done": "Demande signalée",
+      "thanks": "Merci. Mon Bro va examiner cette demande.",
+      "thanksNotRelevant": "Merci. Cette demande reste dans votre liste."
+    }
   },
   "offers": {
     "compose": {
