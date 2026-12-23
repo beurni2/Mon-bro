@@ -210,6 +210,12 @@ const ticket = (uploadId: string) => ({
   server_time: "2026-12-02T08:30:00Z",
 });
 
+/** What's new on Ben's request (B08 / Nouvelle offre): Boutique A's offer, revised, and a message. */
+const intentNews = {
+  offers: { count: 1, revised: 1, branch: branches.boutiqueAGounghin },
+  messages: { count: 1, branch: branches.boutiqueAGounghin, thread_id: threadId },
+};
+
 export const INTENT_EXAMPLES: Record<string, Examples> = {
   previewIntent: {
     three: {
@@ -249,7 +255,34 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
         server_time: NOW,
       },
     },
+    news: {
+      summary: "Boutique A's offer, revised since Ben last had it, and its message",
+      value: {
+        items: [
+          {
+            id: intentId,
+            reference: intentReference,
+            state: "active",
+            title: familyTv43.title,
+            image: imageTv43,
+            quantity: 1,
+            offers_received: 1,
+            news: intentNews,
+            expires_at: ben.expires_at,
+            updated_at: PUBLISHED,
+          },
+        ],
+        server_time: NOW,
+      },
+    },
     empty: { summary: "No request yet", value: { items: [], server_time: NOW } },
+  },
+  markIntentSeen: {
+    messages_left: {
+      summary: "Boutique A's offer marked; its message is still new",
+      value: { news: { messages: intentNews.messages }, server_time: NOW },
+    },
+    nothing_left: { summary: "Nothing new any more", value: { server_time: NOW } },
   },
   updateIntent: {
     material: {

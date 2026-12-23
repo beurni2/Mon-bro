@@ -18801,6 +18801,186 @@
         }
       }
     },
+    "/v1/intents/{intent_id}/seen": {
+      "post": {
+        "operationId": "markIntentSeen",
+        "summary": "Mark a request's offers or messages as read",
+        "description": "For its buyer, once a page of its offers or of one of its threads is on screen, so that B08 counts what is new since (spec §3): a read never marks anything. A mark only moves forward. Whatever is named that isn't on this request, or an offer the buyer can't read now, is left out and not told (T7, T8). No shop learns of it.",
+        "parameters": [
+          {
+            "name": "intent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenMark"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Mark a request's offers or messages as read",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeenMarked"
+                },
+                "examples": {
+                  "messages_left": {
+                    "summary": "Boutique A's offer marked; its message is still new",
+                    "value": {
+                      "news": {
+                        "messages": {
+                          "count": 1,
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "thread_id": "thr_tv43_boutique_a"
+                        }
+                      },
+                      "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  },
+                  "nothing_left": {
+                    "summary": "Nothing new any more",
+                    "value": {
+                      "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/intents/{intent_id}/threads": {
       "get": {
         "operationId": "listIntentThreads",
@@ -19813,6 +19993,75 @@
                           },
                           "quantity": 1,
                           "offers_received": 1,
+                          "expires_at": "2026-12-09T08:40:00Z",
+                          "updated_at": "2026-12-02T08:40:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:30:00Z"
+                    }
+                  },
+                  "news": {
+                    "summary": "Boutique A's offer, revised since Ben last had it, and its message",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "int_tv43_a",
+                          "reference": "RCH7-K4TX",
+                          "state": "active",
+                          "title": "Smart TV 43 pouces",
+                          "image": {
+                            "id": "img_tv_43_representative",
+                            "kind": "representative",
+                            "alt_text": "Téléviseur de 43 pouces, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          "quantity": 1,
+                          "offers_received": 1,
+                          "news": {
+                            "offers": {
+                              "count": 1,
+                              "revised": 1,
+                              "branch": {
+                                "id": "br_boutique_a_gounghin",
+                                "merchant_id": "mer_boutique_a",
+                                "name": "Boutique A",
+                                "zone": {
+                                  "id": "zone_gounghin",
+                                  "name": "Gounghin"
+                                }
+                              }
+                            },
+                            "messages": {
+                              "count": 1,
+                              "branch": {
+                                "id": "br_boutique_a_gounghin",
+                                "merchant_id": "mer_boutique_a",
+                                "name": "Boutique A",
+                                "zone": {
+                                  "id": "zone_gounghin",
+                                  "name": "Gounghin"
+                                }
+                              },
+                              "thread_id": "thr_tv43_boutique_a"
+                            }
+                          },
                           "expires_at": "2026-12-09T08:40:00Z",
                           "updated_at": "2026-12-02T08:40:00Z"
                         }
@@ -55969,6 +56218,18 @@
           }
         }
       },
+      "IntentNews": {
+        "description": "What's new on a request since its buyer last had its offers and threads on their page (`markIntentSeen`; spec §3), each part absent when it holds nothing; `branch` is there when one branch sent it all. The buyer's alone: no shop is told what was read.",
+        "type": "object",
+        "properties": {
+          "offers": {
+            "$ref": "#/components/schemas/OffersNews"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/MessagesNews"
+          }
+        }
+      },
       "IntentPage": {
         "description": "The buyer's requests: active and reserved first, then by last change, then id.",
         "type": "object",
@@ -56261,6 +56522,9 @@
             "type": "integer",
             "minimum": 0,
             "description": "The offers the buyer can see now."
+          },
+          "news": {
+            "$ref": "#/components/schemas/IntentNews"
           },
           "expires_at": {
             "type": "string",
@@ -56915,6 +57179,28 @@
           },
           "business_name": {
             "type": "string"
+          }
+        }
+      },
+      "MessagesNews": {
+        "description": "The shops' messages the buyer hasn't had on their page (B08 / Nouvelle offre), without those Studio hid.",
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "thread_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Their thread, with its branch, when they are all in one."
           }
         }
       },
@@ -57774,6 +58060,29 @@
           },
           "note": {
             "type": "string"
+          }
+        }
+      },
+      "OffersNews": {
+        "description": "The offers the buyer can reserve now and hasn't had on their page at this version (B08 / Nouvelle offre).",
+        "type": "object",
+        "required": [
+          "count",
+          "revised"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many."
+          },
+          "revised": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of them the buyer has had in an earlier version: revised since (B09 / Offre modifiée). One that was above the budget until now was never on their page, so it's new (T8)."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
           }
         }
       },
@@ -59749,6 +60058,67 @@
             "type": "string",
             "format": "uuid",
             "description": "The installation's own id, made once: by the app when it's installed, by Studio for each browser, kept in its cookie. The client chooses it, so it's a hint: the limits per number apply whatever it says. Never logged or sent to analytics beside a phone number or a token (T13); kept with a code only while the code's limits last. The installation that verified the code. The Studio session is bound to it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SeenMark": {
+        "description": "What was on the buyer's page: the offers shown, or the newest of the shop's messages shown in a thread, which marks the thread up to it. At least one of the two.",
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeenOffer"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "The offers shown: at most a page of them."
+          },
+          "message_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The newest of the shop's messages shown in a thread. One of the buyer's own marks nothing."
+          }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      },
+      "SeenMarked": {
+        "description": "Marked: what's still new on the request, read once the marks are kept. A repeat under the same key marks nothing again, and reads it anew.",
+        "type": "object",
+        "required": [
+          "server_time"
+        ],
+        "properties": {
+          "news": {
+            "$ref": "#/components/schemas/IntentNews"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "SeenOffer": {
+        "description": "An offer on the buyer's page, at the version shown.",
+        "type": "object",
+        "required": [
+          "offer_id",
+          "version"
+        ],
+        "properties": {
+          "offer_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         },
         "additionalProperties": false

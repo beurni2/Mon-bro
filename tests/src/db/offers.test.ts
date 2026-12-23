@@ -528,6 +528,35 @@ describe("app.offer_photo", () => {
   });
 });
 
+describe("app.offer_seen", () => {
+  it("is one per offer, of a version it has, moves only forward, and holds ids and a number alone (0048; T8, T13)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const off = id("off");
+      await offered(w, { id: off })(tx);
+      await sent(w, off)(tx);
+      const seen = (offer: string, version: number) => (sp: TransactionSql) =>
+        sp`INSERT INTO app.offer_seen (offer_id, version) VALUES (${offer}, ${version})`;
+      const moved = (version: number) => (sp: TransactionSql) =>
+        sp`UPDATE app.offer_seen SET version = ${version} WHERE offer_id = ${off}`;
+      expect(await sqlState(tx, seen(id("off"), 1))).toBe(FOREIGN);
+      expect(await sqlState(tx, seen(off, 2))).toBe(FOREIGN);
+      await seen(off, 1)(tx);
+      expect(await sqlState(tx, seen(off, 1))).toBe(UNIQUE);
+      for (const version of [0, 1]) expect(await sqlState(tx, moved(version))).toBe(REFUSED);
+      // Forward, but only to a version it has.
+      expect(await sqlState(tx, moved(2))).toBe(FOREIGN);
+      await tx`UPDATE app.offer SET version = 2, updated_at = ${LATER} WHERE id = ${off}`;
+      await sent(w, off, { version: 2, sentAt: LATER })(tx);
+      expect(await sqlState(tx, moved(2))).toBe("none");
+    });
+    const columns = await sql<{ column_name: string }[]>`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'app' AND table_name = 'offer_seen' ORDER BY column_name`;
+    expect(columns.map((column) => column.column_name)).toEqual(["offer_id", "version"]);
+  });
+});
+
 describe("an offer's events", () => {
   it("are sent, revised, withdrawn and declined, each about the offer", async () => {
     await rolledBack(sql, async (tx) => {

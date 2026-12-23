@@ -867,7 +867,7 @@ Alternatives:
 - **Keep the frames and shorten the words only:** the number of pages and questions, which is what confuses, would stay.
 Consequences: handoffs 3 and 4's frames stay the reference for components, wording and states, not for how much a page holds. To undo: revert a slice's PR; its frames are still in `design/reference/screens/`.
 Links: the founder's message, 23 December 2026 (01:53 UTC); ux §02, §03, §06; T47, T50, T51; ADR-017, ADR-043; FQ106; `docs/plans/simple-publish.md`.
-## ADR-069 · The AI's answer is a list of facts, each quoting the user's words, and one bad fact no longer loses the others · 2026-12-23 · proposed
+## ADR-069 · The AI's answer is a list of facts, each quoting the user's words, and one bad fact no longer loses the others · 2026-12-23 · approved
 Context: the first whole evaluation on `dev` (`docs/plans/stage-2a-live.md` section 10) read 40 answers of 750. Response version 1 had an optional key for everything a buyer or a shop could say, and `@cf/ibm-granite/granite-4.0-h-micro` filled them: a number nobody said 605 times, a budget the server couldn't take 439 times. Each made the server refuse the whole answer, twice, and give the manual form. Answers ran to about 200 tokens under ai §2.2's cap of 256, and 208 were cut. The founder chose on the api thread's card on 23 December 2026 (03:17 UTC) to change what the AI is asked first, then to test three models on the same sentences.
 Decision:
 - **Trouve-moi ça's and Mes produits' answer is `{"facts": [...]}`** (response version 2, prompt version 3): each fact the words that say it (`said`), what it's about, its value and, when it isn't a plain need, how (`wish`, `not`, `unknown`). ai §12.2's payload is illustrative (ADR-043). The private offer keeps version 1.
@@ -882,3 +882,15 @@ Alternatives:
 - **Keep ai §12.2's fallback to the letter:** a right category and size thrown away for one bad key, and a form to fill by hand.
 Consequences: `services/api/src/ai/facts.ts`, `validate.ts`, `responses.ts`, `prompts.ts`; no migration, no change of the contract, nothing for the app to do. A session begun before the deploy goes on: only the answers' versions change, and `app.ai_cache`'s key holds them. The three models are compared on this answer (`docs/plans/stage-2a-guidance-shape.md` section 6). To undo: revert this slice's PR.
 Links: ai §2.2, §5.1, §5.2, §12.1, §12.2, §18.1; `docs/INVARIANTS.md` T8, T58, T67, T68; ADR-043, ADR-047, ADR-063; FQ59, FQ93; `docs/plans/stage-2a-guidance-shape.md`.
+## ADR-068 · A buyer's marks of what they've seen in T24's lock order · 2026-12-23 · proposed
+Context: T24 says competing writes take their locks in one order, and ADR-057 asks each slice that locks a new kind of row to ask first. `api/st2-request-news` (migration 0048; `docs/plans/stage-2-request-news.md`) adds two: `app.offer_seen`, the version of an offer last on its buyer's page, and `app.thread_seen`, the time of the newest message that was. One command writes them, `markIntentSeen`, from any of the buyer's phones.
+Decision:
+- **The marks come after the thread message:** … request, offer, thread message, a buyer's marks of offers then of threads, catalog proposal, … Offers' marks by id, in code-point order, then the one thread's.
+- As built (`services/api/src/news.ts`): one statement inserts or moves forward the offers' marks, a second the thread's. Each takes its row by the insert itself, whose references take the offer and the thread `FOR KEY SHARE`, which blocks no revision, decline, reservation or message. The clock decides nothing here: a mark is a version or a message's own time. What's still new is read in a transaction of its own after the commit.
+- **No other command waits for a mark.** No shop's operation reads or locks one (T9), and `listMyIntents` reads them without a lock.
+- `docs/INVARIANTS.md` T24's first bullet names the marks, pointing here, in this slice's PR, whose approval approves this.
+Alternatives:
+- **The marks as columns on the offer and the thread:** a buyer's page would then wait for a shop's revision, and change the row its shop reads.
+- **The request locked first, for one mark at a time:** an edit or a reservation would wait for a page being shown.
+Consequences: this slice builds it, tested in `tests/src/requests/news.test.ts` (eight marks at once naming the same offers in opposite orders, the later version kept) and `tests/src/db/{offers,threads}.test.ts` (a mark only moves forward). To undo: revert this slice's PR, whose migration and handler are the only code that locks these rows.
+Links: spec §3; `docs/INVARIANTS.md` T1, T8, T9, T24, T54; ADR-042, ADR-057; `db/migrations/0048_request_news.sql`; `docs/plans/stage-2-request-news.md`.

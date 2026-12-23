@@ -1513,6 +1513,37 @@ function intentCommand(
   };
 }
 
+/**
+ * What was on a buyer's page of a request of the world's, marked (markIntentSeen; B08): on `read`, every
+ * offer and message planted there, the offer above its budget and another request's named too (that neither is
+ * marked is `tests/src/requests/news.test.ts`'s); as `kind` names it: fresh; under a key its buyer sent just before (a
+ * replay, the buyer's own cell alone); or without a key.
+ */
+function seenMark(which: keyof Requests["intents"], kind: "fresh" | "replay" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { requests } = planted(world);
+    const body = {
+      offers: [requests.offers.within, requests.offers.above, requests.offers.rivals].map((offer) => ({
+        offer_id: offer,
+        version: 1,
+      })),
+      message_id: requests.messages.answered,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && role === buyerOf(which)) {
+      const first = await inject({
+        method: "POST",
+        url: `/v1/intents/${requests.intents[which]}/seen`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first mark answered ${first.body}`);
+    }
+    return { body, headers };
+  };
+}
+
 /** A guidance session of the world's (`Guidance`). */
 type SessionOf = keyof Guidance;
 
@@ -8508,6 +8539,49 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ intent_id: unknownId("int") }),
         request: intentCommand("renewal", "lapsed", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // What the buyer had on their page (B08; spec §18; T54): their own request alone, with a key; anyone else
+    // NOT_FOUND before it is read, the shops whose offers and messages it names included (T7). An offer above
+    // the budget, or on another's request, is left out and not told (T8).
+    operationId: "markIntentSeen",
+    states: [
+      {
+        name: "the owning buyer's request, naming an offer above its budget and another request's",
+        database: "answers",
+        params: intentAt("read"),
+        request: seenMark("read", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: intentAt("read"),
+        request: seenMark("read", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the other buyer's request, naming the owning buyer's offers",
+        database: "answers",
+        params: intentAt("other"),
+        request: seenMark("other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: intentAt("read"),
+        request: seenMark("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown request",
+        database: "answers",
+        params: () => ({ intent_id: unknownId("int") }),
+        request: seenMark("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],

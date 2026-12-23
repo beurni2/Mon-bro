@@ -66,6 +66,7 @@ import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
+import { newsOf } from "./news.ts";
 import { buyerOffersOn, leftBehind, offersReceived } from "./offer-states.ts";
 import { reservedUntilUs, stateAt, type IntentState, type StateFacts } from "./request-state.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -841,10 +842,9 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
     );
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
-    const received = await offersReceived(
-      tx,
-      shown.map((row) => row.id),
-    );
+    const ids = shown.map((row) => row.id);
+    const received = await offersReceived(tx, ids);
+    const news = await newsOf(tx, ids, who.now);
     return {
       page: {
         items: shown.map((row) => ({
@@ -855,6 +855,7 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
           ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
           quantity: row.quantity,
           offers_received: received.get(row.id) ?? 0,
+          ...(news.has(row.id) ? { news: news.get(row.id) } : {}),
           expires_at: contractInstant(fromMicros(row.expires_us) ?? 0n),
           updated_at: contractInstant(fromMicros(row.updated_us) ?? 0n),
         })),

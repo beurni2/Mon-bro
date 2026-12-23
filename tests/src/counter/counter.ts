@@ -64,7 +64,7 @@ export class Counter {
     this.family = await catalog.family(this.screens, `Smart TV ${word("t")} ${this.tag}`, { attributes: [] });
     this.hisense = await catalog.variant(idOf(this.family), `Hisense 43 ${word("v")} ${this.tag}`, {
       attributes: [size(43), { type: "boolean", key: "wifi", value: true }],
-      conditions: ["new"],
+      conditions: ["new", "used"],
     });
     await this.switched("requests", "locality", this.city.id, true);
   }
