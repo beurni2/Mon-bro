@@ -157,7 +157,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/offers/{offer_id}/withdrawal",
     summary: "Withdraw an offer",
     description:
-      "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the buyer opens the request again for another unit).",
+      "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the request is open again to the branch for another unit).",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.BranchOffer },

@@ -42,7 +42,6 @@ import {
   photosOf,
   previousVersions,
   requestOpen,
-  reservationOf,
   stillAnswering,
   withinBudget,
   type BranchState,
@@ -790,11 +789,10 @@ export async function withdrawOffer(deps: Deps, request: FastifyRequest, reply: 
     // A reservation of it held now decides (FQ45: a shop never ends a buyer's reservation), and one handed
     // over keeps it until the request is open again; a reservation is made under this offer's lock, so one
     // committed before this lock is seen here.
-    const [taken] = await tx`
-      SELECT 1 FROM app.offer o JOIN app.intent i ON i.id = o.intent_id
-      WHERE o.id = ${offerId} AND EXISTS (${reservationOf(tx, now)})
-    `;
-    if (taken !== undefined) return CONFLICT;
+    const [row] = await offerRows(tx, tx`o.id = ${offerId}`, now);
+    if (row === undefined) throw new Error("offers: an offer went missing in its own transaction");
+    const answering = (await stillAnswering(tx, [row])).has(offerId);
+    if (branchState(row, now, answering) === "reserved") return CONFLICT;
     await tx`
       UPDATE app.offer SET state = 'withdrawn', withdrawn_at = ${at}, updated_at = ${at} WHERE id = ${offerId}
     `;

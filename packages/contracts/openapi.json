@@ -4503,7 +4503,7 @@
       "post": {
         "operationId": "withdrawOffer",
         "summary": "Withdraw an offer",
-        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the buyer opens the request again for another unit).",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the request is open again to the branch for another unit).",
         "parameters": [
           {
             "name": "branch_id",
@@ -49290,7 +49290,7 @@
         }
       },
       "BranchOfferState": {
-        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer, and still so once handed over at the counter, until the buyer opens the request again for another unit, when it reads as every earlier offer does (spec §4). Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer, and still so once handed over at the counter, until the buyer opens the request again for another unit: while the request is open again to this branch, it reads as every earlier offer does (spec §4), and a branch that no longer answers it isn't told that it opened again (T65). Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
         "type": "string",
         "enum": [
           "sent",

@@ -87,9 +87,11 @@ export interface OfferRow {
    * be reserved again; the sale stands on its own reservation.
    */
   readonly reserved: boolean;
+  /** Its current version was handed over, whatever the request's revision since (`branchState`). */
+  readonly sold: boolean;
   /**
-   * When that reservation was made: its buyer then accepted the offer's current version (T27), since none is
-   * sent while it's reserved. Null for an offer not reserved.
+   * When the reservation held, or handed over, of its current version was made: its buyer then accepted that
+   * version (T27). Null without one.
    */
   readonly accepted_us: string | null;
   /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
@@ -119,20 +121,6 @@ const us = (column: postgres.PendingQuery<postgres.Row[]>, tx: postgres.Transact
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
 
 /**
- * The reservation that keeps the offer `o`, of the request `i`, reserved at `now` (T1; OfferRow's `reserved`),
- * at most one: held, or handed over for the revision the request is still at.
- */
-export const reservationOf = (tx: postgres.TransactionSql, now: ServerNow) => tx`
-  SELECT r.created_at
-  FROM app.reservation r
-  JOIN app.offer_version rv ON rv.offer_id = r.offer_id AND rv.version = r.offer_version
-  WHERE r.offer_id = o.id
-    AND ((r.state = 'collected' AND rv.intent_revision = i.revision)
-         OR (r.state = 'reserved' AND (r.on_hold OR r.deadline > ${pgInstant(now.epochMicroseconds)})))
-  ORDER BY r.created_at DESC
-  LIMIT 1`;
-
-/**
  * The offers `rest` selects (a fragment after `WHERE`, on the offer `o`), each at its current version, in
  * no order, as they stand at `now` (T1). `budget` selects the request's budget, for its buyer's reads
  * alone (T8).
@@ -158,7 +146,8 @@ export function offerRows(
            ov.note, ov.sent_by, ${us(tx`ov.sent_at`, tx)} AS sent_us, snapshot.version AS product,
            i.user_id AS buyer_id, i.state AS request_state, i.revision AS request_revision,
            ${us(tx`i.expires_at`, tx)} AS request_expires_us, ${reservedUntilUs(tx)} AS request_reserved_until_us,
-           taken.created_at IS NOT NULL AS reserved, ${us(tx`taken.created_at`, tx)} AS accepted_us,
+           taken.sold IS NOT NULL AND (NOT taken.sold OR ov.intent_revision = i.revision) AS reserved,
+           coalesce(taken.sold, false) AS sold, ${us(tx`taken.created_at`, tx)} AS accepted_us,
            ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
@@ -176,7 +165,12 @@ export function offerRows(
     JOIN app.branch b ON b.id = o.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     LEFT JOIN app.thread t ON t.intent_id = o.intent_id AND t.branch_id = o.branch_id
-    LEFT JOIN LATERAL (${reservationOf(tx, now)}) taken ON true
+    LEFT JOIN LATERAL (SELECT r.state = 'collected' AS sold, r.created_at
+                       FROM app.reservation r
+                       WHERE r.offer_id = o.id AND r.offer_version = o.version
+                         AND (r.state = 'collected'
+                              OR (r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})))
+                       LIMIT 1) taken ON true
     JOIN LATERAL (${versionNumbered(tx, tx`ov.variant_id`, tx`ov.catalog_version`)}) snapshot ON true
     WHERE ${rest}
   `;
@@ -356,19 +350,24 @@ export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): B
 }
 
 /**
- * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether
- * the request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as
- * the buyer reads it; reserved (OfferRow's `reserved`: held or sold); withdrawn, by the branch or with its
- * registration no longer behind it; ended once the request is no longer open or its terms no longer take
- * the offer, whatever ended it (a close, an expiry, a removal, another offer's reservation or a revision
- * the registration doesn't meet read alike, FQ69, FQ83); expired at its validity; to reconfirm when it
- * answers an older revision (T26); else sent. Never whether the buyer sees it (T8).
+ * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether the
+ * request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as the
+ * buyer reads it; reserved while a reservation of it is held, and once it's sold, unless its request is open
+ * again and its terms still take an offer from it: a branch that no longer answers the request is never told
+ * that its buyer came back (T65), and one that withdrew it since reads that; withdrawn, by the branch or with
+ * its registration no longer behind it; ended once the request is no longer open or its terms no longer take
+ * the offer, whatever ended it (a close, an expiry, a removal, another offer's reservation or a revision the
+ * registration doesn't meet read alike, FQ69, FQ83); expired at its validity; to reconfirm when it answers an
+ * older revision (T26); else sent. Never whether the buyer sees it (T8).
  */
 export function branchState(row: OfferRow, now: ServerNow, answering: boolean): BranchState {
   if (row.stored === "declined") return "declined";
+  const open = requestOpen(row, now) && answering;
   if (row.reserved) return "reserved";
-  if (row.stored === "withdrawn" || !registrationStands(row)) return "withdrawn";
-  if (!requestOpen(row, now) || !answering) return "ended";
+  if (row.stored === "withdrawn") return "withdrawn";
+  if (row.sold && !open) return "reserved";
+  if (!registrationStands(row)) return "withdrawn";
+  if (!open) return "ended";
   if (lapsed(row, now)) return "expired";
   return row.intent_revision < row.request_revision ? "to_reconfirm" : "sent";
 }
