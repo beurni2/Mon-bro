@@ -42,15 +42,9 @@ export function showsFixtures(env: NodeJS.ProcessEnv = process.env): boolean {
   }
 }
 
-/**
- * The one storage origin Studio's pages may reach (S02 / Photothèque; ADR-046; T14, T15): the
- * project's Storage, `https://<ref>.supabase.co`, from SUPABASE_URL, which serves the signed upload
- * URL, the short-lived reads of an original and the public derivatives alike. Null when it isn't an
- * HTTPS address of its own: then the CSP names no other origin, no image shows and no upload is
- * offered. Public, as the site's (T57).
- */
-export function storageOrigin(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  const configured = env["SUPABASE_URL"];
+/** An address's origin when it is an HTTPS address of its own, without a path, a query or credentials;
+ * null for anything else. */
+function originOf(configured: string | undefined): string | null {
   if (!configured) return null;
   let url: URL;
   try {
@@ -62,3 +56,18 @@ export function storageOrigin(env: Readonly<Record<string, string | undefined>> 
   if (url.pathname !== "/" || url.search !== "" || url.hash !== "") return null;
   return url.origin;
 }
+
+/**
+ * The one storage origin Studio's pages may reach (S02 / Photothèque; ADR-046; T14, T15): the
+ * project's Storage, `https://<ref>.supabase.co`, from SUPABASE_URL, which serves the signed upload
+ * URL, the short-lived reads of an original and the public derivatives alike. Null when it isn't an
+ * HTTPS address of its own: then the CSP names no other origin, no image shows and no upload is
+ * offered. Public, as the site's (T57).
+ */
+export const storageOrigin = (env: Readonly<Record<string, string | undefined>> = process.env): string | null =>
+  originOf(env["SUPABASE_URL"]);
+
+/** The public site's address, from MONBRO_SITE_URL, which a shop's page links its public page to (studio
+ * §7.3). Null when it isn't set: the page then says what guests see, without the link. */
+export const siteUrl = (env: Readonly<Record<string, string | undefined>> = process.env): string | null =>
+  originOf(env["MONBRO_SITE_URL"]);

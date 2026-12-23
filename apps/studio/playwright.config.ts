@@ -59,6 +59,8 @@ export default defineConfig({
         // The photo library's storage origin (src/config.ts storageOrigin): a test host whose uploads
         // and images e2e/photos.spec.ts answers itself (e2e/photo-fixtures.ts STORAGE).
         SUPABASE_URL: "https://storage.monbro.test",
+        // Where a shop's public page is (src/config.ts siteUrl): never opened by a test.
+        MONBRO_SITE_URL: "https://site.monbro.test",
         // Writes down any answer that holds an operator's account id (e2e/operator-ids.ts).
         NODE_OPTIONS: [
           process.env["NODE_OPTIONS"],

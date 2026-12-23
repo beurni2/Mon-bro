@@ -22,7 +22,7 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
   verifications: {
     href: "/boutiques?statut=submitted",
     action: "overview.examine",
-    operation: "listStudioVerifications",
+    operation: "listStudioShops",
   },
   catalog_proposals: {
     href: "/catalogue?statut=submitted",

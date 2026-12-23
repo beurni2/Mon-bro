@@ -256,7 +256,7 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   context,
 }) => {
   await open(page, context, "/reglages/fonctions", {
-    listStudioMerchants: "example=awa",
+    listStudioShops: "example=awa",
     previewFeatureSwitch: "example=web-awa-branch-off",
   });
   const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
@@ -268,7 +268,7 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
   await expect(found).toHaveText(
     /^Résultats pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
   );
-  expect((await sent("/v1/studio/merchants")).map((r) => r.path)).toEqual(["/v1/studio/merchants?q=awa"]);
+  expect((await sent("/v1/studio/shops")).map((r) => r.path)).toEqual(["/v1/studio/shops?q=awa"]);
   const scope = card.getByRole("combobox", { name: "Portée" });
   await expect(scope).toHaveValue("merchant:mer_maison_awa");
   await expect(scope.locator("optgroup[label='Maison Awa'] option")).toHaveText([
@@ -303,12 +303,12 @@ test("a merchant search that finds nothing, fails or finds more says so; a merch
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions?commerce=zzz", { listStudioMerchants: "example=empty" });
+  await open(page, context, "/reglages/fonctions?commerce=zzz", { listStudioShops: "example=empty" });
   const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
   await expect(card.locator("#merchant-results")).toHaveText(/^Aucun commerce ne correspond à «\szzz\s»\.$/u);
   // The localities and zones stay offered.
   await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
-  await mock(context, { ...SWITCHES, listStudioMerchants: "code=502" });
+  await mock(context, { ...SWITCHES, listStudioShops: "code=502" });
   await page.goto("/reglages/fonctions?commerce=awa");
   await expect(card.locator("#merchant-results")).toHaveText(
     "La recherche de commerces ne répond pas pour le moment. Réessayez.",
@@ -317,22 +317,25 @@ test("a merchant search that finds nothing, fails or finds more says so; a merch
   await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
   await expect(card.locator("option[value^='merchant:'], option[value^='branch:']")).toHaveCount(0);
   // More merchants behind the first page: the page says to narrow the name.
-  await mock(context, { ...SWITCHES, listStudioMerchants: "example=web-merchants-more" });
+  await mock(context, { ...SWITCHES, listStudioShops: "example=web-merchants-more" });
   await page.goto("/reglages/fonctions?commerce=awa");
   await expect(card.locator("#merchant-results")).toHaveText(
     /^Premiers résultats pour «\sawa\s»\s: d’autres commerces correspondent, précisez le nom pour les voir\. Choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
   );
   await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("merchant:mer_maison_awa");
+  // One of its boutiques, when that is what was named: never the whole shop in its place.
+  await page.goto("/reglages/fonctions?commerce=boutique+awa");
+  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("branch:br_boutique_awa_pissy");
   // Words outside the contract's 1 to 80 characters search nothing.
   await resetSeen();
   await page.goto(`/reglages/fonctions?commerce=${"a".repeat(81)}`);
   await expect(card.locator("#merchant-results")).toHaveCount(0);
   await page.goto("/reglages/fonctions?commerce=%20%20");
   await expect(card.locator("#merchant-results")).toHaveCount(0);
-  expect(await sent("/v1/studio/merchants")).toEqual([]);
+  expect(await sent("/v1/studio/shops")).toEqual([]);
   await mock(context, {
     ...SWITCHES,
-    listStudioMerchants: "example=awa",
+    listStudioShops: "example=awa",
     previewFeatureSwitch: "example=web-switch-in-place",
   });
   await page.goto("/reglages/fonctions?commerce=awa");
@@ -385,7 +388,7 @@ test("a branch's preview out of date names the branch from the preview, with no 
     /Portée\sà\svérifier\s*Boutique\sAwa\s·\sPissy/u,
   );
   await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeVisible();
-  expect(await sent("/v1/studio/merchants")).toEqual([]);
+  expect(await sent("/v1/studio/shops")).toEqual([]);
 });
 
 test("with no switch set anywhere, each feature says it stays closed, and a new switch is offered", async ({

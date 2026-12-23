@@ -101,8 +101,8 @@ export function VerificationFlow({
     return (
       <>
         {goneHead}
-        <StatusPanel tone="neutral" title={t("verification.dossier.notFoundTitle")} role="alert" titleId="result-title">
-          <p>{t("verification.dossier.notFound")}</p>
+        <StatusPanel tone="neutral" title={t("shops.page.notFoundTitle")} role="alert" titleId="result-title">
+          <p>{t("shops.page.notFound")}</p>
           {state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
         </StatusPanel>
       </>

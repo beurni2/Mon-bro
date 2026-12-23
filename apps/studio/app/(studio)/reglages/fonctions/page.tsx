@@ -12,29 +12,30 @@
 // (403) shows the refused state and keeps the session (F47). The localities and zones a new switch
 // is picked from come from listStudioLocalities; when they can't be read, the set switches still
 // offer their change. A merchant or a branch is picked from a search by business name
-// (`?commerce=<words>`, listStudioMerchants' first page), so the search works without JavaScript.
+// (`?commerce=<words>`, listStudioShops' first page), so the search works without JavaScript.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { call, type FeatureSwitchListBody, type LocalityListBody, type MerchantPageBody } from "../../../../src/api.ts";
+import { call, type FeatureSwitchListBody, type LocalityListBody, type ShopPageBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
+import { placeFound } from "../../../../src/shops.ts";
 import { t } from "../../../../src/strings.ts";
 import { merchantQueryOf, pickOf } from "../../../../src/switches.ts";
 import { aiStoppedOf, environmentOf, viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { SwitchFlow, type MerchantSearch } from "./flow.tsx";
+import { SwitchFlow, type MerchantFound, type MerchantSearch } from "./flow.tsx";
 import { LIST, previewSwitch, type SwitchState } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("switches.title") };
 
 /** What the browser gets of a merchant found: its id and name, and each branch's id, name and zone.
  * The contract's answers may gain fields; none reaches the page unless named here (T9). */
-function pickedMerchant(merchant: MerchantPageBody["items"][number]): MerchantPageBody["items"][number] {
+function pickedMerchant(merchant: ShopPageBody["items"][number]): MerchantFound {
   return {
     id: merchant.id,
     business_name: merchant.business_name,
@@ -72,21 +73,27 @@ export default async function SwitchesPage({
     aiStoppedOf(),
     q === null
       ? null
-      : call<MerchantPageBody>("listStudioMerchants", {
+      : call<ShopPageBody>("listStudioShops", {
           method: "get",
-          path: `/v1/studio/merchants?${new URLSearchParams({ q }).toString()}`,
+          path: `/v1/studio/shops?${new URLSearchParams({ q }).toString()}`,
           token,
           mock,
         }),
   ]);
   // A search that failed, or that the API refused, says so in the new switch's card; the list
   // above decides the page.
+  const first = found?.ok === true ? found.data.items[0] : undefined;
   const merchants: MerchantSearch | null =
     q === null || found === null
       ? null
       : found.ok
-        ? { q, items: found.data.items.map(pickedMerchant), more: found.data.next_cursor !== undefined }
-        : { q, items: null, more: false };
+        ? {
+            q,
+            items: found.data.items.map(pickedMerchant),
+            place: first === undefined ? null : placeFound(first, q),
+            more: found.data.next_cursor !== undefined,
+          }
+        : { q, items: null, place: null, more: false };
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");

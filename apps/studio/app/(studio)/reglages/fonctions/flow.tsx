@@ -3,7 +3,7 @@
 // 1's F56, handoff 2's F45 and F47, and handoff 3's F36 to F41:
 // - the list (F56): paid joins as the environment allows them, then each feature's switches from
 //   the widest scope to the narrowest, the change each offers, and a new switch at a locality, a
-//   zone, or a merchant or one of its branches found by business name;
+//   zone, or a merchant or one of its branches found by name;
 // - a switch's preview (F45, with F56's panel): before (as the list read beside the preview said)
 //   and after, who it affects as counts, the reason, the time the preview has left;
 // - "Aperçu d'interrupteur périmé" (F36), "Aucun changement à appliquer" (F37), "Activation
@@ -24,7 +24,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { FeatureSwitchListBody, LocalityListBody, MerchantPageBody, OverviewBody } from "../../../../src/api.ts";
+import type { FeatureSwitchListBody, LocalityListBody, ShopPageBody, OverviewBody } from "../../../../src/api.ts";
 import { cleanReason, REASON_MAX, secondsLeft } from "../../../../src/command.ts";
 import { duration } from "../../../../src/format.ts";
 import { t } from "../../../../src/strings.ts";
@@ -61,11 +61,21 @@ const LIST: SwitchState = { view: "list" };
 type Act = (form: FormData) => void;
 type Environment = OverviewBody["environment"] | null;
 
-/** A search for a merchant by business name (`?commerce=`): the words, the first page found (null
- * when the search failed or was refused), and whether more merchants match than it shows. */
+/** A merchant found, as a new switch's scope names it. */
+export interface MerchantFound {
+  readonly id: string;
+  readonly business_name: string;
+  readonly branches: ShopPageBody["items"][number]["branches"];
+}
+
+/** A search for a merchant by its name or a branch's (`?commerce=`): the words, the first page found
+ * (null when the search failed or was refused), the scope it proposes, and whether more merchants match
+ * than it shows. */
 export interface MerchantSearch {
   readonly q: string;
-  readonly items: MerchantPageBody["items"] | null;
+  readonly items: readonly MerchantFound[] | null;
+  /** The first merchant found, or its branch when that is what was named. */
+  readonly place: string | null;
   readonly more: boolean;
 }
 
@@ -319,13 +329,12 @@ function PaidJoinsCard({
 }
 
 /** A new switch at a locality, a zone, a merchant or a branch. The merchant comes from a search by
- * business name, a page load of its own (`?commerce=`), which adds what it found to the scopes, the
- * first merchant chosen; SwitchFlow focuses what it found. The preview's form sends its three
+ * name, a page load of its own (`?commerce=`), which adds what it found to the scopes and chooses the
+ * one that was named; SwitchFlow focuses what it found. The preview's form sends its three
  * fields; the server makes the pick. */
 function NewSwitch({ places, merchants, act, pending }: Shared) {
   const found = merchants?.items ?? [];
   const localities = places?.items ?? [];
-  const first = found[0];
   return (
     <section className="card" aria-labelledby="new-switch">
       <h2 id="new-switch">{t("switches.new.title")}</h2>
@@ -397,12 +406,7 @@ function NewSwitch({ places, merchants, act, pending }: Shared) {
             <label htmlFor="new-place" className="card-lead">
               {t("switches.new.scope")}
             </label>
-            <select
-              id="new-place"
-              name="place"
-              className="select-input"
-              defaultValue={first === undefined ? undefined : `merchant:${first.id}`}
-            >
+            <select id="new-place" name="place" className="select-input" defaultValue={merchants?.place ?? undefined}>
               {localities.map((locality) => (
                 <optgroup key={locality.id} label={locality.name}>
                   <option value={`locality:${locality.id}`}>

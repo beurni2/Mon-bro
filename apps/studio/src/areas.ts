@@ -29,6 +29,9 @@ export interface Leaf extends Page {
   /** Its pages that aren't opened from a line of the list, whose addresses speak for themselves: their
    * way back opens the list as it starts. */
   readonly apart?: readonly string[];
+  /** What a record of its list is called, when a record has pages of its own (`<list>/<id>/…`): their
+   * way back opens the record, not the list. */
+  readonly record?: StringKey;
   /** The addresses under it, when they aren't all below its own. */
   readonly under?: readonly string[];
 }
@@ -199,11 +202,12 @@ export const AREAS: readonly Area[] = [
     href: "/boutiques",
     pages: [
       {
-        key: "files",
+        key: "shops",
         href: "/boutiques",
         label: "nav.shops",
-        operation: "listStudioVerifications",
-        keeps: ["statut", "curseur"],
+        operation: "listStudioShops",
+        keeps: ["q", "statut", "zone", "curseur"],
+        record: "nav.shop",
       },
     ],
   },
@@ -353,6 +357,12 @@ export function wayfinding(path: string, roles: Roles): Wayfinding | null {
   if (opensAt(own, roles) === null) return null;
   if (path !== own.href) {
     const keeps = isGroup(own) || own.apart?.includes(path) === true ? [] : (own.keeps ?? []);
+    if (!isGroup(own) && own.record !== undefined) {
+      const [id, ...below] = path.slice(own.href.length + 1).split("/");
+      if (id !== undefined && below.length > 0) {
+        return { kind: "back", href: `${own.href}/${id}`, label: own.record, keeps };
+      }
+    }
     return { kind: "back", href: own.href, label: own.label, keeps };
   }
   // A short list's page leads back to it, unless it's the only one these roles read: then it stands

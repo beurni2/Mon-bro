@@ -1,8 +1,7 @@
-// S03's verification against the contract's mock (studio §7.1, §7.2, §12 FS-03, §14.1, §15; spec §18,
-// §19, §32; T6, T7, T13, T14, T54): the list of shops' files, which opens on those that wait for
-// Studio, filtered by state and paged by the API's cursor, with its two empty states, and the way back
-// to it as it was left; a shop's file as Studio reads it, its phone masked, its photos and documents
-// closed until they're asked for; a document read with a reason, through a short-lived link that is in
+// S03's verification against the contract's mock (studio §7.2, §12 FS-03, §14.1, §15; spec §18, §19,
+// §32; T6, T7, T13, T14, T54), on a shop's page (the list, and the page once a shop is approved, are
+// shops.spec.ts's): the shop as Studio reads it, its phones masked, its photos and documents closed
+// until they're asked for; a document read with a reason, through a short-lived link that is in
 // that link alone and leaves the page when it runs out or is closed; and Studio's four answers, each on
 // its own row of "Actions": information asked, an approval, a restriction and a refusal, the last three
 // checked before they're sent, with what Studio's server sent the API: the body, If-Match with the
@@ -25,11 +24,8 @@ import {
 } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-/** "Dernière actualisation · 8 décembre à 23:25": the mock's Date header is the real clock, so on
- * the hour it reads "9 décembre à 0 h" (FQ29). */
-const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 const FILES = "/v1/studio/verifications";
-const AWA = "/boutiques/ver_maison_awa";
+const AWA = "/boutiques/mer_maison_awa";
 const READ = `${FILES}/ver_maison_awa`;
 const DECISIONS = `${READ}/decisions`;
 /** The contract's example link (createDocumentReadUrl's `url`). */
@@ -43,11 +39,6 @@ const ASKED = "Veuillez remplacer la photo de façade illisible et confirmer l�
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
-const asked = async () =>
-  (await sent(FILES)).map((r) => Object.fromEntries(new URLSearchParams(r.path.split("?")[1] ?? "")));
-const rows = (page: Page, name = "Boutiques à examiner") =>
-  page.getByRole("table", { name, exact: true }).locator("tbody").getByRole("row");
-const filters = (page: Page) => page.getByRole("form", { name: "Filtrer la liste" });
 const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
 const decision = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
 /** The line that opens an action's form, and the form it opens. */
@@ -72,9 +63,26 @@ async function signIn(context: BrowserContext, choices: Readonly<Record<string, 
   await resetSeen();
 }
 
-/** The mock's answers from now on: the shop's file as read, then a decision's or a document's. */
+/** The shop's own page as it stands beside each reading of its verification. */
+const SHOP: Readonly<Record<string, string>> = {
+  "web-awa-needs-information": "web-shop-awa-asked",
+  "web-awa-after-asked": "web-shop-awa-asked",
+  "web-awa-moved": "web-shop-awa-again",
+  "web-awa-approved": "web-shop-awa-let-in",
+  "web-awa-after-approved": "web-shop-awa-let-in",
+  "web-awa-after-restricted": "web-shop-awa-restricted",
+  "web-awa-rejected": "web-shop-awa-rejected",
+  "web-awa-after-rejected": "web-shop-awa-rejected",
+};
+
+/** The mock's answers from now on: the shop, its verification as read, then a decision's or a
+ * document's. */
 const answers = (context: BrowserContext, example: string, others: Readonly<Record<string, string>> = {}) =>
-  mock(context, { getStudioVerification: `example=${example}`, ...others });
+  mock(context, {
+    getStudioShop: `example=${SHOP[example] ?? "web-shop-awa"}`,
+    getStudioVerification: `example=${example}`,
+    ...others,
+  });
 
 async function openFile(page: Page, context: BrowserContext, example = "web-awa"): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
@@ -111,120 +119,6 @@ async function noFullPhone(page: Page): Promise<void> {
   expect(text).not.toMatch(/(?:\d[\s.\u00a0\u202f-]?){8,}/u);
 }
 
-test("S03 / Boutiques opens on the shops that wait for Studio: a row each, with one way in (F35)", async ({
-  page,
-  context,
-}) => {
-  await signIn(context);
-  await page.goto("/boutiques");
-  await expect(title(page)).toHaveText("Boutiques");
-  await standsIn(page, "Boutiques", null);
-  await expect(page.getByText("Les dossiers de vérification envoyés par les boutiques.")).toBeVisible();
-  await expect(page.getByText(REFRESHED)).toBeVisible();
-  expect(await asked()).toEqual([{ status: "submitted" }]);
-  expect((await sent(FILES)).at(-1)?.bearer).toBe("mock-access-token-studio");
-  await expect(page.getByRole("columnheader")).toHaveText(["Boutique", "État", "Pièces", "Reçu", "Action"]);
-  await expect(rows(page)).toHaveText([
-    /^Comptoir Issa\s*À examiner\s*1\s*1er\s+décembre à 10:05\s*Examiner le dossier ver_comptoir_issa, Comptoir Issa$/u,
-  ]);
-  await expect(rows(page).getByRole("link")).toHaveAttribute("href", "/boutiques/ver_comptoir_issa");
-  await expect(filters(page).getByRole("combobox", { name: "État" }).getByRole("option")).toHaveText([
-    "À examiner",
-    "Informations demandées",
-    "Vérifiée",
-    "Restreinte",
-    "Refusée",
-    "Dossier incomplet",
-    "Tous les états",
-  ]);
-  // Nothing chosen: nothing to clear.
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S03-file");
-});
-
-test("a state goes to the API, a row carries it, pages follow the cursor, and the way back returns to the list as it was", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { listStudioVerifications: "example=web-queue", getStudioVerification: "example=web-awa" });
-  await page.goto("/boutiques");
-  await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Tous les états" });
-  // A choice changes nothing until "Afficher".
-  await expect(page).toHaveURL(`${BASE}/boutiques`);
-  await filters(page).getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/boutiques?statut=tous`);
-  expect((await asked()).at(-1)).toEqual({});
-  // What doesn't wait for Studio is read, not examined.
-  const listed = rows(page, "Boutiques filtrées");
-  await expect(listed).toHaveText([
-    /^Boutique Issa\s*Informations demandées\s*0\s*30\s+novembre à 16\s+h\s*Voir le dossier/u,
-    /^Comptoir Issa\s*À examiner\s*1\s*1er\s+décembre à 10:05\s*Examiner/u,
-    /^Maison Awa\s*2 boutiques\s*À examiner\s*2\s*2\s+décembre à 08:05\s*Examiner/u,
-    /^Wend Électronique\s*Dossier incomplet\s*0\s*Pas encore envoyé\s*Voir le dossier/u,
-  ]);
-  await accessible(page);
-  await shoot(page, "S03-file-tous-les-etats", ["1280", "390", "320"]);
-
-  await page.getByRole("link", { name: "Page suivante" }).click();
-  await expect(page).toHaveURL(`${BASE}/boutiques?statut=tous&curseur=page-2`);
-  expect((await asked()).at(-1)).toEqual({ cursor: "page-2" });
-  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/boutiques?statut=tous");
-  await listed.nth(2).getByRole("link").click();
-  await expect(title(page)).toHaveText("Maison Awa");
-  await standsIn(page, "Boutiques", { back: "Boutiques" });
-  await wayBack(page).click();
-  await expect(title(page)).toHaveText("Boutiques");
-  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ statut: "tous", curseur: "page-2" });
-  await filters(page).getByRole("link", { name: "Effacer les filtres" }).click();
-  await expect(page).toHaveURL(`${BASE}/boutiques`);
-  expect((await asked()).at(-1)).toEqual({ status: "submitted" });
-});
-
-test("nothing to examine and nothing for this state are told apart (spec §22); a page emptied since leads to the first", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, { listStudioVerifications: "example=empty" });
-  await page.goto("/boutiques");
-  const empty = page.getByRole("region", { name: "Aucune boutique à examiner" });
-  await expect(empty).toContainText("Un dossier apparaît ici dès qu’une boutique l’envoie.");
-  await expect(page.getByText(REFRESHED)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
-  await accessible(page);
-  await shoot(page, "S03-file-vide", ["1280", "390"]);
-  await page.goto("/boutiques?statut=needs_information");
-  const none = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
-  await expect(none).toContainText("Modifiez ou effacez les filtres.");
-  await expect(none.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/boutiques");
-  await accessible(page);
-  await shoot(page, "S03-file-filtree");
-  await resetSeen();
-  await page.goto("/boutiques?statut=rejected&curseur=page-2");
-  await expect(page).toHaveURL(`${BASE}/boutiques?statut=rejected`);
-  expect(await asked()).toEqual([{ status: "rejected", cursor: "page-2" }, { status: "rejected" }]);
-});
-
-test("a role without shops is refused; a list the API doesn't answer says so, with a way to try again", async ({
-  page,
-  context,
-}) => {
-  await signIn(context, {
-    getStudioOverview: "example=web-finance",
-    listStudioVerifications: "code=403, example=FORBIDDEN",
-  });
-  await page.goto("/boutiques");
-  await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.getByText("Cet écran demande le rôle Administration ou Support.")).toBeVisible();
-  await expect(page.getByText("Votre rôle Finances ne permet pas d’ouvrir cet écran.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Boutiques" })).toHaveCount(0);
-  await mock(context, { listStudioVerifications: "code=502" });
-  await page.goto("/boutiques?statut=approved");
-  const panel = page.getByRole("alert").filter({ hasText: "Boutiques indisponibles" });
-  await expect(panel).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
-  await expect(panel.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/boutiques?statut=approved");
-});
-
 test("a shop's file: what it says of itself, each branch, what to check, then its history, with four answers (studio §7.2)", async ({
   page,
   context,
@@ -232,38 +126,44 @@ test("a shop's file: what it says of itself, each branch, what to check, then it
   await openFile(page, context);
   await standsIn(page, "Boutiques", { back: "Boutiques" });
   await expect(page.locator(".page-head")).toContainText(
-    /À examiner\s*2 boutiques\s*Dossier reçu le 2\s+décembre à 08:05\s*Dernière actualisation · /u,
+    /À examiner\s*2 boutiques\s*Dossier reçu le 2\s+décembre à 08:05\s*Dernière actualisation · 2\s+décembre à 08:40$/u,
   );
   const info = page.getByRole("region", { name: "Informations de la boutique" }).locator(".facts > div");
   await expect(info).toHaveText([
-    /^Nom commercial\s*Maison Awa$/u,
     /^Téléphone\s*\+226\s••\s••\s••\s27$/u,
+    /^Compte du propriétaire\s*\+226\s••\s••\s••\s14$/u,
     // A category the catalog no longer lists is named as unknown, never by its id.
     /^Catégories\s*Alimentation, Vêtements, Catégorie inconnue$/u,
-    /^Inscription\s*28\s+novembre à 9\s+h$/u,
     // The Plans d'offre are checked apart from the shop (spec §18).
     /^Plans d’offre\s*Non évalués\s*À vérifier à part\s: identité de règlement, préparation opérationnelle et activation du service\.$/u,
     /^Note de la boutique\s*La façade a été repeinte/u,
+    /^Inscription\s*28\s+novembre à 9\s+h$/u,
+    /^Dernière modification\s*2\s+décembre à 08:30$/u,
+    /^Identifiant\s*mer_maison_awa$/u,
   ]);
   const address = page.getByRole("region", { name: "Adresse et repère" });
   await expect(address.getByRole("heading", { level: 3 })).toHaveText([
-    /^Maison Awa\s·\sGounghin$/u,
     /^Boutique Awa\s·\sPissy$/u,
+    /^Maison Awa\s·\sGounghin$/u,
   ]);
+  // Each branch under its own name; nobody but the owner and no product yet, so nothing is said of them.
   await expect(address.locator(".facts > div")).toHaveText([
-    /^Zone\s*Gounghin, Ouagadougou$/u,
+    /^Localité\s*Ouagadougou$/u,
+    /^Adresse\s*Adresse fictive, Pissy$/u,
+    /^Horaires\s*Aucun horaire indiqué$/u,
+    /^Page publique\s*Pas en ligne$/u,
+    /^Localité\s*Ouagadougou$/u,
     /^Adresse\s*Adresse fictive, Gounghin$/u,
     /^Repère\s*Repère fictif$/u,
     // Days in a row with the same hours are said once.
     /^Horaires\s*Lundi au jeudi\s·\s8\sh\s–\s19\sh\s*Vendredi\s·\s8\sh\s–\s12:30, 15\sh\s–\s19\sh\s*Samedi\s·\s8\sh\s–\s19\sh\s*Dimanche\s·\sFermé$/u,
-    /^Zone\s*Pissy, Ouagadougou$/u,
-    /^Adresse\s*Adresse fictive, Pissy$/u,
-    /^Horaires\s*Aucun horaire indiqué$/u,
+    /^Page publique\s*Pas en ligne$/u,
   ]);
+  await expect(address.getByRole("link")).toHaveCount(0);
   const checks = page.getByRole("region", { name: "Éléments à vérifier" });
   await expect(checks.locator(".checks > li")).toHaveText([
-    /^Photo de la façade\s*Maison Awa\s·\sGounghin\s*Ouvrir la photo 1, Maison Awa\s·\sGounghin \(nouvelle fenêtre\)\s*Ouvrir la photo 2/u,
     /^Photo de la façade\s*Boutique Awa\s·\sPissy\s*Aucune photo envoyée$/u,
+    /^Photo de la façade\s*Maison Awa\s·\sGounghin\s*Ouvrir la photo 1, Maison Awa\s·\sGounghin \(nouvelle fenêtre\)\s*Ouvrir la photo 2/u,
     /^Pièce d’identité\s*PDF\s·\s482\sko\s·\senvoyée le 1er\s+décembre à 09:50\s*Consulter la pièce/u,
     /^Justificatif de la boutique\s*Maison Awa\s·\sGounghin\s*Photo JPEG\s·\s1,5\sMo/u,
   ]);
@@ -274,7 +174,6 @@ test("a shop's file: what it says of itself, each branch, what to check, then it
   await expect(photo).toHaveAttribute("rel", "noopener noreferrer");
   await expect(page.getByRole("main").locator("img")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Historique" }).getByRole("listitem")).toHaveText([
-    /^Dossier commencé\s*La boutique\s·\s28\s+novembre à 9\s+h$/u,
     /^Dossier envoyé\s*La boutique\s·\s1er\s+décembre à 10\s+h$/u,
     /^Informations demandées\s*Studio\s·\s1er\s+décembre à 15\s+h\s*Message lu par la boutique\s*Veuillez remplacer la photo de façade illisible\.$/u,
     /^Dossier envoyé\s*La boutique\s·\s2\s+décembre à 08:05$/u,
@@ -289,8 +188,8 @@ test("a shop's file: what it says of itself, each branch, what to check, then it
 });
 
 test("a shop with one branch is named with it, and says nothing twice", async ({ page, context }) => {
-  await signIn(context);
-  await page.goto("/boutiques/ver_comptoir_issa");
+  await signIn(context, { getStudioShop: "example=comptoir_issa" });
+  await page.goto("/boutiques/mer_comptoir_issa");
   await expect(title(page)).toHaveText(/^Comptoir Issa\s· Patte d’Oie$/u);
   await expect(page.locator(".page-head")).not.toContainText("boutiques");
   await expect(page.getByRole("region", { name: "Adresse et repère" }).getByRole("heading", { level: 3 })).toHaveCount(
@@ -298,13 +197,29 @@ test("a shop with one branch is named with it, and says nothing twice", async ({
   );
   await noFullPhone(page);
   await shoot(page, "S03-dossier-une-boutique", ["1280", "390"]);
+  await expect(page.locator(".facts").getByText("Nom commercial", { exact: true })).toHaveCount(0);
+  // Its boutique bears another name: the title says that one, and the shop's is said once. What it has
+  // registered and whom it has invited don't wait for Studio's answer.
+  await mock(context, {
+    getStudioShop: "example=web-shop-awa-one-branch",
+    getStudioVerification: "example=web-awa-one-branch",
+  });
+  await page.goto(AWA);
+  await expect(title(page)).toHaveText(/^Boutique Awa\s· Pissy$/u);
+  await expect(page.getByRole("region", { name: "Informations de la boutique" })).toContainText(
+    /Nom commercial\s*Maison Awa/u,
+  );
+  const activity = page.getByRole("region", { name: "Adresse, produits et équipe" });
+  await expect(activity).toContainText(/Produits\s*3 actifs\s*Équipe\s*Vente\s· \+226\s••\s••\s••\s52/u);
+  await expect(activity.getByRole("link")).toHaveText(["Voir les produits"]);
 });
 
 test("support reads the file and the documents' facts, with no document to open and no decision (spec §32)", async ({
   page,
   context,
 }) => {
-  await signIn(context, { getStudioOverview: "example=web-support", getStudioVerification: "example=web-awa" });
+  await signIn(context);
+  await answers(context, "web-awa", { getStudioOverview: "example=web-support" });
   await page.goto(AWA);
   await expect(page.getByText("Seul un administrateur peut ouvrir les pièces.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Éléments à vérifier" })).toContainText(/Pièce d’identité\s*PDF/u);
@@ -330,14 +245,12 @@ test("a file waiting for its shop, or already decided, says so in the actions' p
   await answers(context, "web-awa-approved");
   await page.reload();
   await expect(page.locator(".page-head .badge")).toHaveText("Vérifiée");
-  await expect(decision(page).locator(".facts > div")).toHaveText([
-    /^Décision\s*Boutique approuvée$/u,
-    /^Décidée\s*2\s+décembre à 09:05$/u,
-    /^Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour$/u,
-  ]);
-  await expect(page.getByRole("region", { name: "Informations de la boutique" })).toContainText(
-    /Plans d’offre\s*En attente\s*À vérifier à part\s: activation du service\./u,
-  );
+  await expect(decision(page)).toHaveText(/^Décision\s*Boutique approuvée\s*Décidée\s*2\s+décembre à 09:05$/u);
+  // Decided, it waits for nobody: when it was sent stays in the history.
+  await expect(page.locator(".page-head")).not.toContainText("Dossier reçu");
+  const info = page.getByRole("region", { name: "Informations de la boutique" });
+  await expect(info).toContainText(/Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour/u);
+  await expect(info).toContainText(/Plans d’offre\s*En attente\s*À vérifier à part\s: activation du service\./u);
   await expect(page.locator(".record-actions").locator("form, button, summary")).toHaveCount(0);
 });
 
@@ -345,18 +258,49 @@ test("a file the API doesn't show answers as missing, with its list's place kept
   page,
   context,
 }) => {
-  await signIn(context, { getStudioVerification: "code=404, example=NOT_FOUND" });
-  await page.goto("/boutiques/ver_inconnu?statut=approved");
-  await expect(title(page)).toHaveText("Dossier introuvable");
-  await expect(page.getByText("Ce dossier n’existe pas ou n’est plus accessible.")).toBeVisible();
-  await expect(wayBack(page)).toHaveAttribute("href", "/boutiques?statut=approved");
+  const none = "code=404, example=NOT_FOUND";
+  await signIn(context, { getStudioShop: none, getStudioVerification: none });
+  await page.goto("/boutiques/mer_inconnue?statut=approved&zone=zone_pissy");
+  await expect(title(page)).toHaveText("Boutique introuvable");
+  await expect(page).toHaveURL(`${BASE}/boutiques/mer_inconnue?statut=approved&zone=zone_pissy`);
+  await expect(page.getByText("Cette boutique n’existe pas ou n’est plus accessible.")).toBeVisible();
+  await expect(wayBack(page)).toHaveAttribute("href", "/boutiques?statut=approved&zone=zone_pissy");
+  // Nothing at all is asked for no id.
+  await resetSeen();
   await page.goto("/boutiques/..%2Foverview");
-  await expect(title(page)).toHaveText("Dossier introuvable");
-  await mock(context, { getStudioVerification: "code=502" });
+  await expect(title(page)).toHaveText("Boutique introuvable");
+  expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/shops"))).toEqual([]);
+  expect((await seenByApi()).filter((r) => r.path.startsWith(FILES))).toEqual([]);
+  const unread = page.getByRole("alert").filter({ hasText: "Page de la boutique indisponible" });
+  await mock(context, { getStudioShop: "code=502" });
   await page.goto(AWA);
-  await expect(page.getByRole("alert").filter({ hasText: "Dossier indisponible" })).toContainText(
-    "Le service ne répond pas. Aucune donnée n’est affichée.",
-  );
+  await expect(unread).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
+  // No shop there, and no answer on whether it is an old address: not known, never missing.
+  await mock(context, { getStudioShop: none, getStudioVerification: "code=502" });
+  await page.goto("/boutiques/ver_maison_awa");
+  await expect(unread).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
+  // A shop whose verification doesn't answer isn't shown in part.
+  await mock(context, { getStudioShop: "example=web-shop-awa", getStudioVerification: "code=502" });
+  await page.goto(`${AWA}?q=awa`);
+  await expect(unread).toContainText("Le service ne répond pas. Aucune donnée n’est affichée.");
+  await expect(unread.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", `${AWA}?q=awa`);
+  await expect(page.getByText("Maison Awa")).toHaveCount(0);
+});
+
+test("an address from before a shop had its own page, which named its verification, opens the shop's (studio §3.3)", async ({
+  page,
+  context,
+}) => {
+  // The mock answers alike for every id: the shop stays missing, the file is always Maison Awa's.
+  await signIn(context, { getStudioShop: "code=404, example=NOT_FOUND", getStudioVerification: "example=web-awa" });
+  await page.goto("/boutiques/ver_maison_awa?statut=submitted&zone=zone_pissy");
+  await expect(page).toHaveURL(`${BASE}${AWA}?statut=submitted&zone=zone_pissy`);
+  const paths = (await seenByApi()).map((r) => r.path);
+  expect(paths).toContain("/v1/studio/shops/ver_maison_awa");
+  expect(paths).toContain(`${FILES}/ver_maison_awa`);
+  expect(paths).toContain("/v1/studio/shops/mer_maison_awa");
+  // Its own page, missing: said once, never another way round.
+  await expect(title(page)).toHaveText("Boutique introuvable");
 });
 
 // ---- The documents.
@@ -550,7 +494,7 @@ test("an approval names its activities, says what it publishes and keeps its not
   await toCheck(page);
   await expect(checked(page)).toHaveText([
     /^Décision\s*Approuver la boutique$/u,
-    /^Concerne\s*Maison Awa, 2 boutiques\s: Maison Awa\s·\sGounghin et Boutique Awa\s·\sPissy$/u,
+    /^Concerne\s*Maison Awa, 2 boutiques\s: Boutique Awa\s·\sPissy et Maison Awa\s·\sGounghin$/u,
     /^Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour\s*Proposer des Plans d’offre$/u,
     /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.$/u,
     /^Note interne\s*Pièces et adresse conformes\.$/u,
@@ -759,7 +703,7 @@ test("a file decided meanwhile shows the decision recorded and the words kept, n
   await expect(conflict).toContainText("Votre envoi n’a rien changé.");
   await expect(conflict).toContainText(/Votre texte, non enregistré\s*Adresse introuvable\./u);
   await expect(conflict).not.toContainText("peut-être");
-  await expect(decision(page)).toContainText(/Décision\s*Boutique approuvée\s*Décidée\s*2\s+décembre à 09:05/u);
+  await expect(decision(page)).toContainText(/Boutique approuvée\s*Décidée\s*2\s+décembre à 09:05/u);
   await expect(actions(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S03-conflit-de-version");
@@ -853,7 +797,7 @@ test("a decision the API refuses takes the actions away without signing out; a f
   await refuse(page, "Adresse introuvable.");
   await answers(context, "web-awa", { decideVerification: "code=404, example=NOT_FOUND" });
   await press(page, "Confirmer et refuser");
-  await expect(result(page)).toHaveText("Dossier introuvable");
+  await expect(result(page)).toHaveText("Boutique introuvable");
   await expect(result(page)).toBeFocused();
   // Nothing of it stays on the page (T7).
   await expect(page.getByText("Maison Awa")).toHaveCount(0);

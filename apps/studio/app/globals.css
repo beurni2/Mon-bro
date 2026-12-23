@@ -1616,6 +1616,11 @@ h3 {
     content: attr(data-label) " · " / "";
     color: var(--mon_bro-secondary);
   }
+
+  /* One word after its label stays on the label's line; only several take a line each. */
+  .datatable td[data-label] > .block:only-child {
+    display: inline;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2020,14 +2025,6 @@ td > .hold-tag {
 
 .preview-large img {
   width: 100%;
-}
-
-.preview-list img {
-  width: 80px;
-}
-
-.preview-thumb img {
-  width: 48px;
 }
 
 /* An image's square on its own page (part 7's F50 to F53, F55): 320 points, as its derivative, in the
