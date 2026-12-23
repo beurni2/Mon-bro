@@ -707,7 +707,7 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     }
   });
 
-  it("lists the buyer's reservations: reserved first by deadline, then the others newest first; by state now; in pages; each with its product as the reservation reads it", async () => {
+  it("lists the buyer's reservations: reserved first by deadline, then the others; by state now; in pages; each with its product as the reservation reads it", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
     const awa = await shopper([zone.id]);
@@ -728,8 +728,9 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     const b = made(await reserve(awa, reservation(await offered(second, at))));
     kit.clock.advance(1_000);
     const c = made(await reserve(awa, reservation(await offered(third, elsewhere))));
-    // b cancelled: it goes to the history.
-    made(await cancel(awa, idOf(b), 1));
+    // b cancelled: it goes to the history, dated by its cancellation.
+    kit.clock.advance(1_000);
+    const cancelled = made(await cancel(awa, idOf(b), 1));
     // Lumo's next version, published after the reservation: the list keeps the version reserved (T72).
     await catalog.publish(await catalog.save(lumo, { title: `${title} bis` }));
     const all = await mine(awa);
@@ -748,6 +749,7 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
       "on_hold",
       "stock_exception",
     ]);
+    expect(items(all).map((summary) => summary["ended_at"])).toEqual([undefined, undefined, cancelled["server_time"]]);
     // Each summary's product is its reservation's own, cancelled ones too: the variant at the version reserved.
     for (const summary of items(all)) {
       const whole = (await read(awa, idOf(summary))).json<Json>();
@@ -774,6 +776,59 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     const other = await shopper([]);
     expect(items(await mine(other))).toEqual([]);
     expect((await mine(other, `?cursor=${idOf(a)}`)).json<Json>()).toMatchObject({ param: "cursor" });
+  });
+
+  it("orders the buyer's history by when each ended, the last first, one that expired at its deadline whatever its release, then id; the branch's by when each was reserved; one page goes on from another, from À retirer into the history", async () => {
+    const { zone, at, awa } = await world({ stock: 9 });
+    const held = async (who: Person, from: Seller) => {
+      const intent = await published(who);
+      return idOf(made(await reserve(who, reservation(await offered(intent, from)))));
+    };
+    const x = await held(awa, at);
+    kit.clock.advance(1_000);
+    // At one instant, so with one deadline.
+    const tied = [await held(awa, at), await held(awa, at)].sort();
+    const [y = "", y2 = ""] = tied;
+    kit.clock.advance(1_000);
+    const z = await held(awa, at);
+    made(await cancel(awa, z, 1));
+    kit.clock.advance(1_000);
+    made(await cancel(awa, x, 1));
+    // An hour past the tied ones' deadline, unreleased; two more are reserved elsewhere, and the first cancelled.
+    kit.clock.advance(DAY_MS + HOUR_MS);
+    const later = await again(awa);
+    const owner = await again(at.owner);
+    const elsewhere = await seller(zone.id, [[hisense, "new"]]);
+    const v = await held(later, elsewhere);
+    const w = await held(later, elsewhere);
+    kit.clock.advance(1_000);
+    made(await cancel(later, v, 1));
+    const order = [w, v, y, y2, x, z];
+    expect(items(await mine(later)).map(idOf)).toEqual(order);
+    /** The list, one at a time, `between` done once `after` is shown. */
+    const walked = async (after?: string, between?: () => Promise<void>) => {
+      const found: string[] = [];
+      let cursor = "";
+      while (found.length <= order.length) {
+        const page = await mine(later, `?limit=1${cursor}`);
+        found.push(...items(page).map(idOf));
+        const next = page.json<Json>()["next_cursor"];
+        if (typeof next !== "string") break;
+        cursor = `&cursor=${next}`;
+        if (next === after) await between?.();
+      }
+      return found;
+    };
+    expect(await walked()).toEqual(order);
+    // Their release, a second later, both at once as on one line, changes no place: between the two, then after.
+    kit.clock.advance(1_000);
+    const release = async () => {
+      expect([await lapseNow(y), await lapseNow(y2)]).toEqual(["released", "ended"]);
+    };
+    expect(await walked(y, release)).toEqual(order);
+    expect(await walked()).toEqual(order);
+    const branch = items(await branchList(owner, at.branchId)).map(idOf);
+    expect(branch).toEqual([z, y, y2, x]);
   });
 
   it("lists a branch's reservations for its cashier and owner (confirm_pickups): no code, buyer or request; its clerk FORBIDDEN, other staff NOT_FOUND", async () => {
@@ -820,6 +875,10 @@ describe("a lapse (A05; T1): read expired at its deadline, released once by whic
     expect((await read(buyerNow, id)).json<Json>()["state"]).toBe("expired");
     expect((await code(buyerNow, id)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
     expect((await branchList(owner, at.branchId)).json<Json>()["items"]).toMatchObject([{ id, state: "expired" }]);
+    // The list dates its end at the deadline, before its release and after one that comes later.
+    const lapsed = { id, state: "expired", ended_at: value["deadline"] };
+    expect(items(await mine(buyerNow))).toMatchObject([lapsed]);
+    kit.clock.advance(60_000);
     // The request reads as it would unreserved; the offer as it stands; the units free (T1).
     expect((await intentOf(buyerNow, idOf(intent))).json<Json>()["state"]).toBe("active");
     expect((await buyerOffer(buyerNow, idOf(offer))).json<Json>()["state"]).toBe("active");
@@ -831,6 +890,7 @@ describe("a lapse (A05; T1): read expired at its deadline, released once by whic
     const [stored] = await kit.sql<{ state: string; version: number }[]>`
       SELECT state, version FROM app.reservation WHERE id = ${id}`;
     expect(stored).toEqual({ state: "expired", version: 2 });
+    expect(items(await mine(buyerNow))).toMatchObject([lapsed]);
     const [voided] = await kit.sql<{ current: number }[]>`
       SELECT count(*)::int AS current FROM app.pickup_credential WHERE reservation_id = ${id} AND voided_at IS NULL`;
     expect(voided?.current).toBe(0);

@@ -161,6 +161,23 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
   },
   listMyReservations: {
     due: { summary: "À retirer: one reservation", value: { items: [reservationSummary], server_time: READ } },
+    history: {
+      summary: "The history: one collected, one that expired at its deadline",
+      value: {
+        items: [
+          { ...reservationSummary, state: "collected", amount_due_xof: 0, ended_at: HANDED_OVER },
+          {
+            ...reservationSummary,
+            id: "res_tv43_b",
+            reference: "P3VN-8JRC",
+            state: "expired",
+            deadline: "2026-12-01T15:00:00Z",
+            ended_at: "2026-12-01T15:00:00Z",
+          },
+        ],
+        server_time: "2026-12-03T09:16:00Z",
+      },
+    },
     none: { summary: "No reservation yet", value: { items: [], server_time: READ } },
   },
   cancelReservation: {

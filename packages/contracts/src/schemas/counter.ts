@@ -158,12 +158,17 @@ export const ReservationSummary = named(
     deadline: instant("When the hold ends."),
     on_hold: Type.Boolean(),
     stock_exception: Type.Boolean(),
+    ended_at: opt(
+      instant(
+        "When it ended, absent while it's reserved: the handover, the buyer's cancellation or the case's resolution; for one that expired, its deadline, whenever its units were released (T1).",
+      ),
+    ),
   }),
 );
 
 export const ReservationPage = timedPage(
   "ReservationPage",
-  "The buyer's reservations, each state as of this read (T1): À retirer first (reserved, the nearest deadline first), then the history, the newest first; then id.",
+  "The buyer's reservations, each state as of this read (T1): À retirer first (reserved, the nearest deadline first), then the history, the last ended first (`ended_at`); then id.",
   ReservationSummary,
 );
 
@@ -199,7 +204,7 @@ export const BranchReservation = named(
 
 export const BranchReservationPage = timedPage(
   "BranchReservationPage",
-  "The branch's reservations (M12), each state as of this read (T1): reserved first, the nearest deadline first, then the others, the newest first; then id.",
+  "The branch's reservations (M12), each state as of this read (T1): reserved first, the nearest deadline first, then the others, the last reserved first; then id.",
   BranchReservation,
 );
 

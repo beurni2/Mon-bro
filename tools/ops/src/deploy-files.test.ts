@@ -134,7 +134,7 @@ const WEB = ["site", "studio"] as const;
 const ENV_ALLOWED: Readonly<Record<DevApp, readonly string[]>> = {
   api: ["MONBRO_ENV", "SUPABASE_URL"],
   site: ["MONBRO_API_URL", "SUPABASE_URL"],
-  studio: ["MONBRO_API_URL", "SUPABASE_URL"],
+  studio: ["MONBRO_API_URL", "SUPABASE_URL", "MONBRO_SITE_URL"],
 };
 const SECRET_LIKE = /KEY|TOKEN|SECRET|PASSWORD|DATABASE|CODES|PRIVATE/u;
 const API_DOCKERFILE = "infra/api/Dockerfile";
@@ -262,6 +262,8 @@ describe.each(APPS)("infra/%s/fly.toml", (app) => {
       expect(env["MONBRO_API_URL"]).toBe(server);
       expect(server).toBe(`https://${DEV_APPS.api.name}.fly.dev`);
     }
+    // The public site's own app, which a shop's page in Studio links to (W03).
+    if (app === "studio") expect(env["MONBRO_SITE_URL"]).toBe(`https://${DEV_APPS.site.name}.fly.dev`);
   });
 });
 
