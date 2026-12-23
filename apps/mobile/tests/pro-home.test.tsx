@@ -3,13 +3,15 @@
 // for the rights held there, as the server gives them (T20):
 // - the owner reads what waits and how many, the pickups first (KD11), each line opening where it's
 //   handled, Ventes at its filter;
-// - nothing waiting: F12, with the time of the last refresh;
-// - the cashier reads « Votre comptoir »: the next purchases to hand over, and nothing else is asked;
+// - nothing waiting: F12;
+// - the cashier reads « Réservations à remettre »: the next purchases to hand over, and nothing else is asked;
 // - a role reads only its own counts; one with none asks nothing;
 // - the counts are read again each time Accueil shows, and kept for reading offline by numbers alone.
+import { formatDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import type { TestInstance } from "test-renderer";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -21,6 +23,7 @@ import {
   app,
   ben,
   gounghin,
+  held,
   installFakeApi,
   LEAD_SENTINELS,
   published,
@@ -115,30 +118,34 @@ const go = async (href: Parameters<typeof navigation.navigate>[0]) => {
   await settle();
 };
 
+/** A line's words as they're read, with plain spaces and without the hair space that ends a link. */
+const wordsOf = (node: TestInstance): string =>
+  node.children.map((child) => (typeof child === "string" ? child : wordsOf(child))).join("");
+const said = (one: TestInstance) => wordsOf(one).replace(/\s+/gu, " ").trim();
+/** « Dernière actualisation · 8 décembre à 10:40 », the server's time as of now. */
+const lastRead = () =>
+  tp("stopped.lastRefresh", { when: formatDateTime(world.intentTime, { now: world.intentTime }) }).replace(/\s/gu, " ");
 const line = (kind: string) => screen.queryByTestId(`pro-home-${kind}`);
 
-test("the owner's Accueil says what waits and how many, the pickups first, then the actions (F19, KD11)", async () => {
+test("the owner's Accueil is one list: what waits and how many, the reservations to hand over first (F19, KD11)", async () => {
   awa();
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-todos")).toBeTruthy();
-  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([
-    tp("home.title"),
-    tp("home.todo"),
-    tp("home.actions"),
+  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("home.title")]);
+  const lines = screen.getAllByTestId(/^pro-home-(?:pickups|held|stock|leads|offers)$/u);
+  expect(lines.map((one) => said(one))).toEqual([
+    "2 réservations à remettre",
+    "1 réservation contestée, à ne pas remettre",
+    "1 problème de stock à régler",
+    "2 demandes sans réponse",
+    "1 offre à reconfirmer",
   ]);
-  const shown = screen.getAllByRole("link").map((one) => String(one.props.accessibilityLabel));
-  expect(shown.slice(0, 5)).toEqual([
-    "Retraits en attente, 2",
-    "Ventes contestées, 1",
-    "Exceptions à vérifier, 1",
-    "Demandes sans réponse, 2",
-    "Offres à reconfirmer, 1",
-  ]);
-  expect(line("pickups")).toHaveTextContent("Retraits en attente · 2", { exact: false });
+  expect(lines.every((one) => one.props.accessibilityRole === "link")).toBe(true);
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
-  // With the time they were read, as every copy kept (T52).
-  expect(screen.getByTestId("pro-home-refreshed")).toHaveTextContent("Dernière actualisation · 9 décembre à 8 h");
+  // Read now: the time of the last refresh goes with a copy kept (T52).
+  expect(screen.queryByTestId("pro-home-stale")).toBeNull();
+  expect(screen.queryByTestId("pro-home-refreshing")).toBeNull();
   // The owner reads the counts alone: no purchase, no request.
   expect(sent("GET", PURCHASES)).toHaveLength(0);
   expect(world.calls.filter((call) => /\/(leads|offers|stock)$/u.test(call.path))).toHaveLength(0);
@@ -247,39 +254,55 @@ test("a list left open an earlier visit ago is read again when its tab shows, on
   expect(screen.getByTestId("leads-item-int_a")).toBeTruthy();
 });
 
-test("nothing waiting: F12, with the time of the last refresh by the server's clock (T1)", async () => {
+test("nothing waiting: F12 says so, and what will appear there", async () => {
   awa();
   await open();
   expect(await screen.findByTestId("pro-home-none")).toBeTruthy();
   expect(screen.getByText(tp("empty.homeTitle"))).toBeTruthy();
   expect(screen.getByText(tp("empty.homeBody"))).toBeTruthy();
-  expect(screen.getByTestId("pro-home-refreshed")).toHaveTextContent("Dernière actualisation · 9 décembre à 8 h");
-  await press("pro-answer");
-  expect(screen).toHavePathname("/pro/demandes");
 });
 
 test("the counts are read again each time Accueil shows: what was just done elsewhere has left them", async () => {
   awa();
   busy();
   await open();
-  expect(line("pickups")).toHaveTextContent("· 2", { exact: false });
+  expect(line("pickups")).toHaveTextContent("2 réservations", { exact: false });
   const read = sent("GET", DASHBOARD).length;
   await press("pro-home-pickups");
   const one = world.reservations.find((it) => it.purchase_id === "pur_1");
   if (one) one.state = "collected";
   await go("/pro/accueil");
   expect(sent("GET", DASHBOARD).length).toBe(read + 1);
-  expect(line("pickups")).toHaveTextContent("· 1", { exact: false });
+  expect(line("pickups")).toHaveTextContent("1 réservation", { exact: false });
 });
 
-test("a role reads only its own counts and actions (T20)", async () => {
+test("a copy kept says when it was read while it's read again, and no longer once it's fresh (T52)", async () => {
+  awa();
+  await open();
+  expect(screen.getByTestId("pro-home-none")).toBeTruthy();
+  await go("/pro/boutique");
+  // Two hours later on the server, a purchase to hand over that this phone hasn't read.
+  const readAt = lastRead();
+  world.intentTime = new Date(Date.parse(world.intentTime) + 2 * 60 * 60 * 1000).toISOString();
+  purchase("pur_1");
+  const slow = held();
+  reply(`GET ${DASHBOARD}`, slow.reply);
+  await go("/pro/accueil");
+  expect(screen.getByTestId("pro-home-none")).toBeTruthy();
+  expect(said(screen.getByTestId("pro-home-refreshing"))).toBe(readAt);
+  await slow.release();
+  await settle();
+  expect(line("pickups")).toHaveTextContent("1 réservation", { exact: false });
+  expect(screen.queryByTestId("pro-home-refreshing")).toBeNull();
+});
+
+test("a role reads only its own counts (T20)", async () => {
   awa(CLERK);
   busy();
   await open();
   expect(line("leads")).toBeTruthy();
   expect(line("offers")).toBeTruthy();
   for (const kind of ["pickups", "held", "stock"]) expect([kind, line(kind)]).toEqual([kind, null]);
-  expect(screen.getByTestId("pro-answer")).toBeTruthy();
 });
 
 test("a manager with nothing waiting isn't told of pickups they'll never see", async () => {
@@ -290,30 +313,32 @@ test("a manager with nothing waiting isn't told of pickups they'll never see", a
   expect(screen.queryByText(tp("empty.homeBody"))).toBeNull();
 });
 
-test("Finance reads that nothing waits, with no request action, and asks the server nothing", async () => {
+test("Finance reads that nothing waits, and asks the server nothing", async () => {
   awa(FINANCE);
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-none")).toBeTruthy();
-  expect(screen.queryByTestId("pro-home-refreshed")).toBeNull();
-  expect(screen.queryByTestId("pro-answer")).toBeNull();
+  expect(screen.queryByText(tp("empty.homeBody"))).toBeNull();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/"))).toEqual([]);
 });
 
-test("the cashier reads « Votre comptoir »: the next to hand over, the counter and the sales, from the list Ventes keeps (F01)", async () => {
+test("the cashier reads « Réservations à remettre »: the next ones and the search, from the list Ventes keeps (F01)", async () => {
   awa(CASHIER);
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
   expect(proMode()).toBe("Espace Pro · Caisse");
-  const heads = screen.getAllByRole("header").map((one) => String(one.props.children));
-  expect(heads.slice(0, 2)).toEqual([tp("home.counter.title"), tp("home.counter.next")]);
-  expect(heads.at(-1)).toBe(tp("home.counter.checkTitle"));
+  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("home.counter.title")]);
   // The nearest deadline first; the one a case holds isn't to hand over.
   const cards = screen.getAllByTestId(/^counter-card-pur_[a-z0-9]+$/u).map((one) => String(one.props.testID));
   expect(cards).toEqual(["counter-card-pur_2", "counter-card-pur_1"]);
   expect(screen.getAllByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1")).toHaveLength(2);
-  expect(screen.queryByTestId("pro-answer")).toBeNull();
+  // The title says they're to hand over: no badge says it on each, and no way to more when all are there.
+  expect(screen.queryByTestId("counter-card-pur_2-state")).toBeNull();
+  expect(String(screen.getByTestId("counter-card-pur_2-words").props.accessibilityLabel)).not.toContain(
+    tp("counter.badges.ready"),
+  );
+  expect(screen.queryByTestId("pro-home-more")).toBeNull();
   expect(sent("GET", DASHBOARD)).toHaveLength(0);
 
   await press("counter-card-pur_2-open");
@@ -325,15 +350,11 @@ test("the cashier reads « Votre comptoir »: the next to hand over, the counter
   await settle();
   expect(screen).toHavePathname("/pro/ventes");
   await go("/pro/accueil");
-  await press("pro-home-open-counter");
+  await press("pro-home-search");
   expect(screen).toHavePathname("/pro/ventes/comptoir");
-  await go("/pro/accueil");
-  await press("pro-home-sales");
-  expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-board")).toBeTruthy();
 });
 
-test("the counter names the next three only, and says when there's nothing to hand over", async () => {
+test("the cashier reads the next three only, with the way to them all, and is told when there's none", async () => {
   awa(CASHIER);
   for (const [n, hour] of [
     [1, "15"],
@@ -346,6 +367,15 @@ test("the counter names the next three only, and says when there's nothing to ha
   await screen.findByTestId("pro-home-counter");
   const cards = screen.getAllByTestId(/^counter-card-pur_[0-9]$/u).map((one) => String(one.props.testID));
   expect(cards).toEqual(["counter-card-pur_4", "counter-card-pur_2", "counter-card-pur_1"]);
+  // Ventes, left on another filter, shows them all the same.
+  await go("/pro/ventes");
+  await press("counter-board-filter-held");
+  await go("/pro/accueil");
+  await press("pro-home-more");
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen.getByTestId("counter-board-filter-ready").props.accessibilityState).toMatchObject({ checked: true });
+  expect(screen.getByTestId("counter-card-pur_3")).toBeTruthy();
+  await go("/pro/accueil");
   for (const one of world.reservations) one.state = "collected";
   await act(() => queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "purchases") }));
   await settle();
@@ -368,11 +398,11 @@ test("offline, the counts kept read with the time they came, by numbers alone (T
     onlineManager.setOnline(false);
   });
   await settle();
-  expect(screen.getByTestId("pro-home-stale")).toBeTruthy();
+  expect(said(screen.getByTestId("pro-home-stale"))).toContain(lastRead());
   expect(line("pickups")).toBeTruthy();
 });
 
-test("a first read that fails says so, keeps the actions, and « Réessayer » reads again", async () => {
+test("a first read that fails says so, and « Réessayer » reads again", async () => {
   awa();
   busy();
   const down = refusal(503, "UNAVAILABLE");
@@ -381,7 +411,6 @@ test("a first read that fails says so, keeps the actions, and « Réessayer » r
   await settle(10_000);
   expect(screen.getByTestId("pro-home-failed")).toBeTruthy();
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
-  expect(screen.getByTestId("pro-answer")).toBeTruthy();
   await press("pro-home-retry");
   expect(await screen.findByTestId("pro-home-todos")).toBeTruthy();
 });
@@ -417,10 +446,10 @@ test("a right given meanwhile: its count is read at once, and nothing says that 
   await settle(10_000);
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
   await press("pro-home-retry");
-  expect(line("pickups")).toHaveTextContent("· 1", { exact: false });
+  expect(line("pickups")).toHaveTextContent("1 réservation", { exact: false });
 });
 
-test("the cashier's first read that fails says so, the counter still open, and « Réessayer » reads again", async () => {
+test("the cashier's first read that fails says so, the search still there, and « Réessayer » reads again", async () => {
   awa(CASHIER);
   busy();
   const down = refusal(503, "UNAVAILABLE");
@@ -429,7 +458,7 @@ test("the cashier's first read that fails says so, the counter still open, and �
   await settle(10_000);
   expect(screen.getByTestId("pro-home-failed")).toBeTruthy();
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
-  expect(screen.getByTestId("pro-home-open-counter")).toBeTruthy();
+  expect(screen.getByTestId("pro-home-search")).toBeTruthy();
   await press("pro-home-retry");
   expect(await screen.findByTestId("counter-card-pur_2")).toBeTruthy();
 });
@@ -443,7 +472,7 @@ test("offline, the cashier keeps the next purchases with the time they were read
     onlineManager.setOnline(false);
   });
   await settle();
-  expect(screen.getByTestId("pro-home-stale")).toBeTruthy();
+  expect(said(screen.getByTestId("pro-home-stale"))).toContain(lastRead());
   expect(screen.getByTestId("counter-card-pur_2")).toBeTruthy();
 });
 

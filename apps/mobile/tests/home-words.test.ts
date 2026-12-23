@@ -1,28 +1,33 @@
-// M04's words (slice 8d; docs/plans/stage-2-app-dashboard.md): « À traiter » from the branch's counts,
-// in the spec's order (KD11), each only above zero and only for a right held now (T20); which view a
-// role reads; F12's time of the last refresh, by the server's clock (T1, T4).
+// M04's words (slice 8d, docs/plans/stage-2-app-dashboard.md; docs/plans/simple-home.md): « À faire
+// maintenant » from the branch's counts, in the spec's order (KD11), each only above zero and only for
+// a right held now (T20); which view a role reads.
 import { labDashboard } from "../fixtures/lab.ts";
 import { shopCounts } from "../src/api/dashboard.ts";
-import { countsReadAt, homeViewOf, readsEverything, someUnread, todosOf } from "../src/pro/homeWords.ts";
+import { homeViewOf, readsEverything, someUnread, todosOf } from "../src/pro/homeWords.ts";
 
 const OWNER = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "confirm_pickups"];
 const MANAGER = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
-test("« À traiter » names what waits and how many: the pickups, what to check, then the requests (KD11)", () => {
+test("« À faire maintenant » says how many of each wait: what to hand over, to put right, then the requests (KD11)", () => {
   const todos = todosOf(labDashboard.some, OWNER);
   expect(todos.map((one) => one.kind)).toEqual(["pickups", "held", "stock", "leads", "offers"]);
-  // No-break spaces: at 200 % text the count goes to the next line with its last word, never alone.
+  // A no-break space: at 200 % text the number never stands alone at the end of a line.
   expect(todos.map((one) => one.label)).toEqual([
-    "Retraits en attente\u00a0·\u00a02",
-    "Ventes contestées\u00a0·\u00a01",
-    "Exceptions à vérifier\u00a0·\u00a01",
-    "Demandes sans réponse\u00a0·\u00a03",
-    "Offres à reconfirmer\u00a0·\u00a01",
+    "2\u00a0réservations à remettre",
+    "1\u00a0réservation contestée, à ne pas remettre",
+    "1\u00a0problème de stock à régler",
+    "3\u00a0demandes sans réponse",
+    "1\u00a0offre à reconfirmer",
   ]);
-  expect(todos[0]?.spoken).toBe("Retraits en attente, 2");
-  expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[3]?.label).toBe(
-    "Demandes sans réponse\u00a0·\u00a01\u202f200",
-  );
+  const others = { ...labDashboard.some, pickups: 1, held: 2, stock: 4, leads: 1, offers: 3 };
+  expect(todosOf(others, OWNER).map((one) => one.label)).toEqual([
+    "1\u00a0réservation à remettre",
+    "2\u00a0réservations contestées, à ne pas remettre",
+    "4\u00a0problèmes de stock à régler",
+    "1\u00a0demande sans réponse",
+    "3\u00a0offres à reconfirmer",
+  ]);
+  expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[3]?.label).toBe("1\u202f200\u00a0demandes sans réponse");
 });
 
 test("nothing is listed at zero, for a count the server left out, or for a right not held now (T20)", () => {
@@ -58,13 +63,6 @@ test("the counter's view is for someone whose only task there is the counter; a 
   expect(readsEverything(OWNER)).toBe(true);
   expect(readsEverything(MANAGER)).toBe(false);
   expect(readsEverything(["answer_requests"])).toBe(false);
-});
-
-test("F12's last refresh, by the server's time, heard in full (T1, T4)", () => {
-  expect(countsReadAt("2026-12-02T08:40:00.000Z")).toEqual({
-    text: "Dernière actualisation · 2\u00a0décembre à 08:40",
-    spoken: "Dernière actualisation · mercredi 2\u00a0décembre\u00a02026 à 08:40",
-  });
 });
 
 test("a count the server leaves out is kept as none, never as zero, and nothing else is kept (T9, T20)", () => {

@@ -31,6 +31,9 @@ export function boardStateAt(purchase: Pick<ShopPurchase, "state" | "onHold" | "
   return Date.parse(purchase.deadline) <= now ? "ended" : "ready";
 }
 
+/** A card's parts heard as one, those it has. */
+const asOne = (parts: readonly (string | null | undefined)[]) => parts.filter(Boolean).join(". ");
+
 const at = (iso: string, now: number) => formatDateTime(iso, { now: new Date(now).toISOString() });
 
 /** « Réservation R3K8-4TXD », said sign by sign. */
@@ -66,7 +69,9 @@ export type BoardCardView = {
   head: { line: string; spoken: string } | null;
   /** The link's words and what a screen reader hears for it. */
   open: { label: string; spoken: string };
+  /** The card read as one; `spokenStateSaid` without its state, where the page's title says it. */
   spoken: string;
+  spokenStateSaid: string;
 };
 
 /** What the variant's card names, then its condition: « Taille M · coton · Neuf », or « Neuf ». */
@@ -116,6 +121,7 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
           spoken: tp("counter.headSpoken", { reference: reference.spoken, line: titled(purchase) }),
         }
       : null;
+  const facts = [line, reference.spoken, amount?.spoken, time?.spoken];
   const open =
     state === "collected"
       ? {
@@ -138,18 +144,10 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
     held,
     head,
     open,
-    spoken: (head
-      ? [badge, amount?.spoken, held]
-      : [
-          tp("reservations.cardSpoken", { title: purchase.title, state: badge }),
-          line,
-          reference.spoken,
-          amount?.spoken,
-          time?.spoken,
-        ]
-    )
-      .filter((part): part is string => Boolean(part))
-      .join(". "),
+    spoken: head
+      ? asOne([badge, amount?.spoken, held])
+      : asOne([tp("reservations.cardSpoken", { title: purchase.title, state: badge }), ...facts]),
+    spokenStateSaid: asOne([purchase.title, ...facts]),
   };
 }
 

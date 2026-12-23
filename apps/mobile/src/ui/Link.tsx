@@ -10,7 +10,6 @@ export function Link({
   label,
   onPress,
   testID,
-  align = "start",
   accessibilityLabel,
   style,
   chevron,
@@ -25,12 +24,10 @@ export function Link({
   /** The forward chevron after the words (decorative: the words say where it goes). */
   chevron?: boolean;
   style?: ViewStyle | undefined;
-  /** What a screen reader says when the visible words need their context ("Voir tout"). */
+  /** What a screen reader says when the visible words need their context. */
   accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
   testID?: string | undefined;
-  /** "end" fills the width the parent gives and sets the words at its end ("Voir tout"). */
-  align?: "start" | "center" | "end";
 }) {
   // A box as wide as its words: « Voir mon dossier », by its ink, broke before « dossier » without `Room`.
   const words = (
@@ -48,13 +45,7 @@ export function Link({
       accessibilityRole={onPress ? role : "text"}
       accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [
-        styles.link,
-        align === "center" && styles.center,
-        align === "end" && styles.end,
-        style,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.link, style, pressed && styles.pressed]}
     >
       {chevron ? (
         <View style={styles.inline}>
@@ -64,7 +55,7 @@ export function Link({
           <Icon name="forward" size={17} color={color.forest} />
         </View>
       ) : (
-        <Txt variant="strong" tone="forest" style={[styles.label, align === "end" && styles.endText]}>
+        <Txt variant="strong" tone="forest" style={styles.label}>
           {words}
         </Txt>
       )}
@@ -74,9 +65,6 @@ export function Link({
 
 const styles = StyleSheet.create({
   link: { minHeight: touch, minWidth: touch, justifyContent: "center", alignSelf: "flex-start" },
-  center: { alignSelf: "center" },
-  end: { alignSelf: "auto" },
-  endText: { textAlign: "right" },
   pressed: { opacity: 0.7 },
   label: { fontFamily: "SourceSans3_600SemiBold" },
   // Never wider than its place: words that fit it only without the chevron push it out otherwise

@@ -6,7 +6,7 @@
 //   « Remise confirmée », « Remis le … », « Ouvrir le reçu ». Contestés': F32's head card (the
 //   reference, the title and the quantity) above the sale's card, « Vente · Remise suspendue », the
 //   amount and why it waits. Then « Réservations de la boutique » (M12), and the dock:
-//   « Ouvrir le comptoir ».
+//   « Rechercher une réservation ».
 // - M17 (F21, F33, F34, F37): « Confirmer la remise », the order, the amount to collect on forest
 //   beside what was paid online, the code the buyer presents (one field, the digits shown as typed),
 //   the shop's receipt number when money is due, the acknowledgement unticked, « Une fois la remise
@@ -37,7 +37,16 @@ import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
 /** One card of M16's board (F30, F31), or Contestés' two (F32). */
-export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card: BoardCardView) => void }) {
+export function BoardCard({
+  card,
+  onOpen,
+  stateSaid = false,
+}: {
+  card: BoardCardView;
+  onOpen: (card: BoardCardView) => void;
+  /** The page's title says its state: no badge (the cashier's « Réservations à remettre »). */
+  stateSaid?: boolean;
+}) {
   const id = `counter-card-${card.id}`;
   const open = (
     <Button
@@ -80,10 +89,17 @@ export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card
     );
   return (
     <Card testID={id}>
-      <View style={styles.stack} accessible accessibilityLabel={card.spoken} testID={`${id}-words`}>
-        <View style={styles.badges}>
-          <Badge label={card.badge} testID={`${id}-state`} />
-        </View>
+      <View
+        style={styles.stack}
+        accessible
+        accessibilityLabel={stateSaid ? card.spokenStateSaid : card.spoken}
+        testID={`${id}-words`}
+      >
+        {stateSaid ? null : (
+          <View style={styles.badges}>
+            <Badge label={card.badge} testID={`${id}-state`} />
+          </View>
+        )}
         <Txt variant="strong">{card.title}</Txt>
         <Txt variant="sub">{card.line}</Txt>
         <Txt variant="sub" testID={`${id}-reference`}>
@@ -125,7 +141,7 @@ export function SalesBoard(props: SalesBoardProps) {
       header={props.header}
       dock={
         <Dock>
-          <Button label={tp("counter.counterOpen")} onPress={props.onCounter} testID="counter-board-counter" />
+          <Button label={tp("counter.search.open")} onPress={props.onCounter} testID="counter-board-counter" />
         </Dock>
       }
     >

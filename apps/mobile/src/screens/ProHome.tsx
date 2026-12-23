@@ -1,29 +1,30 @@
-// M04 · Espace Pro's Accueil (ux §16; spec §18; docs/plans/stage-2-app-dashboard.md):
-// - `Dashboard` (handoff 0's F19, handoff 2's F12): « Tableau de bord », « À traiter » with one line for
-//   each thing that waits and how many, the pickups and what to check before the requests (KD11), or
-//   F12's panel with the time of the last refresh when nothing does; then « Actions commerciales ».
-//   « Créer un Plan d’offre » and « Confirmer mes Prix du Jour » come with the stages that build them
-//   (6 and 3).
-// - `CounterDashboard` (handoff 3's part 2, F01): « Votre comptoir » for someone whose only task there
-//   is the counter: the next purchases to hand over, as M16's cards, « Vérifier un retrait », and the
-//   branch's sales.
+// M04 · Espace Pro's Accueil (ux §16; spec §18), as the founder asked for it on 23 December 2026: one
+// list of what to do now, in a shop's words (ADR-067; docs/plans/simple-home.md):
+// - `Dashboard` (handoff 0's F19, handoff 2's F12): « À faire maintenant », one line for each thing that
+//   waits and how many, the reservations to hand over and what to put right before the requests (KD11), or
+//   F12's panel when nothing does. « Répondre aux recherches » is the tab Demandes, below.
+// - `CounterDashboard` (handoff 3's part 2, F01), for someone whose only task there is the counter:
+//   « Réservations à remettre », the next ones as M16's cards, without the badge the title says already, and
+//   « Rechercher une réservation » held above the tabs, as on Ventes.
 // - « Revenir à mes achats » closes both: the frames draw no way back but Android's Back, and iOS has
 //   none.
+// The time of the last refresh shows with the copy kept: under it while it's read again, in the panel
+// offline or after a read that failed (T52).
 // Every word comes from src/pro/homeWords.ts, src/pro/counterWords.ts or the strings; this file only
 // draws it.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import type { BoardCardView, Said } from "../pro/counterWords.ts";
+import type { BoardCardView } from "../pro/counterWords.ts";
 import type { Todo, TodoKind } from "../pro/homeWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { BoardCard } from "./Counter.tsx";
-import { ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, lastRefresh, ProStalePanel, type ProStale } from "./Pro.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
 export type HomeFailure = { kind: "offline" | "unavailable"; retry: () => void };
@@ -54,36 +55,38 @@ const Back = ({ onBack }: { onBack: () => void }) => (
   <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
 );
 
+/** Under a copy kept while it's read again: when it was read. */
+function Refreshing({ since }: { since: string | null | undefined }) {
+  if (!since) return null;
+  const when = lastRefresh(since);
+  return (
+    <Txt variant="sub" accessibilityLabel={when.spoken} testID="pro-home-refreshing">
+      {when.text}
+    </Txt>
+  );
+}
+
 export type DashboardProps = {
   header: ReactNode;
   /** What waits, in order; empty for nothing; null until the first answer. */
   todos: readonly Todo[] | null;
   /** F12's line, when nothing waits: only for someone who'll see all it names there. */
   all: boolean;
-  /** The time of the last refresh, under the lines or in F12's panel (T52): null for a role that reads no
-   * count, or under the stale panel, which gives it. */
-  refreshed: Said | null;
   stale?: ProStale | null | undefined;
+  /** When what shows was read, while it's read again; null once it's fresh, or under `stale`. */
+  refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
   onOpen: (kind: TodoKind) => void;
-  /** « Répondre aux recherches »: only for a role that may answer them (T20). */
-  onAnswer?: (() => void) | undefined;
   onBack: () => void;
 };
 
 /** M04 / Tableau de bord (F19) and M04 / Rien à traiter (F12). */
 export function Dashboard(props: DashboardProps) {
-  const { header, todos, refreshed, stale, failed, onOpen, onAnswer, onBack } = props;
-  const time = refreshed ? (
-    <Txt variant="sub" accessibilityLabel={refreshed.spoken} testID="pro-home-refreshed">
-      {refreshed.text}
-    </Txt>
-  ) : null;
+  const { header, todos, all, stale, failed, onOpen, onBack } = props;
   return (
     <Screen testID="pro-home" tabbed header={header}>
       <Txt variant="title">{tp("home.title")}</Txt>
       {stale ? <ProStalePanel stale={stale} id="pro-home" /> : null}
-      <Txt variant="section">{tp("home.todo")}</Txt>
       {todos === null ? (
         failed ? (
           <Failed failed={failed} />
@@ -97,7 +100,6 @@ export function Dashboard(props: DashboardProps) {
               <Link
                 key={one.kind}
                 label={one.label}
-                accessibilityLabel={one.spoken}
                 chevron
                 onPress={() => {
                   onOpen(one.kind);
@@ -106,20 +108,13 @@ export function Dashboard(props: DashboardProps) {
               />
             ))}
           </View>
-          {time}
         </Card>
       ) : (
         <StatusCard icon="check" title={tp("empty.homeTitle")} testID="pro-home-none">
-          {props.all ? <Txt>{tp("empty.homeBody")}</Txt> : null}
-          {time}
+          {all ? <Txt>{tp("empty.homeBody")}</Txt> : null}
         </StatusCard>
       )}
-      {onAnswer ? (
-        <>
-          <Txt variant="section">{tp("home.actions")}</Txt>
-          <ActionCard title={tp("home.answer")} line={tp("home.answerLine")} onPress={onAnswer} testID="pro-answer" />
-        </>
-      ) : null}
+      <Refreshing since={props.refreshing} />
       <Back onBack={onBack} />
     </Screen>
   );
@@ -130,20 +125,31 @@ export type CounterDashboardProps = {
   /** The next purchases to hand over, the nearest deadline first; null until the first answer. */
   cards: readonly BoardCardView[] | null;
   stale?: ProStale | null | undefined;
+  /** As `Dashboard`'s. */
+  refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
   onOpen: (card: BoardCardView) => void;
-  onCounter: () => void;
-  onSales: () => void;
+  onSearch: () => void;
+  /** More wait than the page names: Ventes has them all. */
+  onMore?: (() => void) | undefined;
   onBack: () => void;
 };
 
 /** M04 / Caissier (F01). */
 export function CounterDashboard(props: CounterDashboardProps) {
   return (
-    <Screen testID="pro-home-counter" tabbed header={props.header}>
+    <Screen
+      testID="pro-home-counter"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock>
+          <Button label={tp("counter.search.open")} onPress={props.onSearch} testID="pro-home-search" />
+        </Dock>
+      }
+    >
       <Txt variant="title">{tp("home.counter.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="pro-home" /> : null}
-      <Txt variant="section">{tp("home.counter.next")}</Txt>
       {props.cards === null ? (
         props.failed ? (
           <Failed failed={props.failed} />
@@ -151,18 +157,16 @@ export function CounterDashboard(props: CounterDashboardProps) {
           <Loading />
         )
       ) : props.cards.length > 0 ? (
-        props.cards.map((card) => <BoardCard key={card.id} card={card} onOpen={props.onOpen} />)
+        props.cards.map((card) => <BoardCard key={card.id} card={card} onOpen={props.onOpen} stateSaid />)
       ) : (
         <Txt variant="sub" testID="pro-home-none">
           {tp("counter.none.ready")}
         </Txt>
       )}
-      <Card testID="pro-home-check">
-        <Txt variant="section">{tp("home.counter.checkTitle")}</Txt>
-        <Txt>{tp("home.counter.checkBody")}</Txt>
-        <Button label={tp("counter.counterOpen")} onPress={props.onCounter} testID="pro-home-open-counter" />
-      </Card>
-      <Button kind="secondary" label={tp("home.counter.sales")} onPress={props.onSales} testID="pro-home-sales" />
+      {props.onMore ? (
+        <Link label={tp("home.counter.more")} chevron onPress={props.onMore} testID="pro-home-more" />
+      ) : null}
+      <Refreshing since={props.refreshing} />
       <Back onBack={props.onBack} />
     </Screen>
   );

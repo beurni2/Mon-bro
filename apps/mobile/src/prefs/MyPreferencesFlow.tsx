@@ -35,7 +35,16 @@ import { archivedLine, changeLines, type Choices } from "./words.ts";
 const sameIds = (a: readonly { id: string }[], b: readonly { id: string }[]) =>
   a.length === b.length && a.every((one) => b.some((other) => other.id === one.id));
 
-export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix: string }) {
+export function MyPreferencesFlow({
+  me,
+  phoneSuffix,
+  tabbed = true,
+}: {
+  me: MeBody;
+  phoneSuffix: string;
+  /** Under the tabs (Moi), or over them (Accueil's « Mes 3 zones »). */
+  tabbed?: boolean;
+}) {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -193,6 +202,7 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
 
   const overview = (
     <Overview
+      tabbed={tabbed}
       voice={
         <VoiceConsentCard
           card={consent.card}
@@ -260,6 +270,7 @@ export function MyPreferencesFlow({ me, phoneSuffix }: { me: MeBody; phoneSuffix
       <View style={guard.asking ? styles.hidden : styles.fill}>{overview}</View>
       {guard.asking ? (
         <LeaveQuestion
+          tabbed={tabbed}
           changed={{
             name: nameChanged ? now.name.trim() : undefined,
             zones: zonesChanged ? now.zones.map((zone) => zone.name) : undefined,

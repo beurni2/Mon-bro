@@ -197,22 +197,23 @@ export function ProNoShop({
  * the last answer in branch time (T1, T52; a screen reader hears the full date, T4) and "Réessayer". */
 export type ProStale = { refreshedAt: string | null; onRetry: () => void };
 
+/** « Dernière actualisation · 2 décembre à 08:40 », by the server's time (T1, T4). */
+export function lastRefresh(at: string): { text: string; spoken: string } {
+  const when = new Date(at);
+  return {
+    text: tp("stopped.lastRefresh", { when: formatDateTime(when, { now: when }) }),
+    spoken: tp("stopped.lastRefresh", { when: formatFullDateTime(when) }),
+  };
+}
+
 export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
-  const at = stale.refreshedAt ? new Date(stale.refreshedAt) : null;
   return (
     <FailurePanel
       tone="wait"
       look="outlined"
       icon="offline"
       title={tp("stopped.staleTitle")}
-      when={
-        at
-          ? {
-              text: tp("stopped.lastRefresh", { when: formatDateTime(at, { now: at }) }),
-              spoken: tp("stopped.lastRefresh", { when: formatFullDateTime(at) }),
-            }
-          : undefined
-      }
+      when={stale.refreshedAt ? lastRefresh(stale.refreshedAt) : undefined}
       retry={{ label: tp("stopped.retry"), onPress: stale.onRetry, testID: `${id}-retry` }}
       testID={`${id}-stale`}
     >

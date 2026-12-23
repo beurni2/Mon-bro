@@ -1,5 +1,5 @@
-// B15 · Bons plans. The kind of plan shown is the route's `kind` (Accueil's "Voir tout" opens it on
-// one), and the segment rewrites it, so the two never disagree; Plans d'offre by default. The
+// B15 · Bons plans. The kind of plan shown is the route's `kind`, which the segment rewrites, so the
+// two never disagree; Plans d'offre by default. The
 // buyer's zones go under its empty states (src/prefs/scope.ts).
 import { useLocalSearchParams, useRouter } from "expo-router";
 

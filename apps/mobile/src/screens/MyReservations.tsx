@@ -6,9 +6,8 @@
 //   F01 draw them (the list carries the product since the api lane's PR #184); to collect, « À payer au
 //   retrait » with the amount and « Avant le 3 décembre à 14 h »; then « Voir ma réservation », its one
 //   page, whatever its state (docs/plans/simple-reservation.md).
-// - « À retirer », then « Historique »; each part's empty state in the frame's words (« Aucune
-//   ancienne réservation », « Tes réservations terminées apparaîtront ici. »), À retirer's built from
-//   components.
+// - « À retirer », then « Historique », each only when it has something; the first's cards without
+//   the badge its heading already is (docs/plans/simple-home.md). None to collect, one card says so.
 // - Offline with the list kept: « Hors connexion » and the time of its last refresh (T52), the copy
 //   under it; with nothing kept, offline or after a read that failed, the panel and « Réessayer ».
 //   Both built from components.
@@ -48,18 +47,29 @@ function PayRow({ amount, testID }: { amount: string; testID: string }) {
 
 /** One reservation (F38's card, F01's on Accueil). The card's words are read as one, its photo
  * silent, since the title names the product; « Voir ma réservation » names the product it opens. */
-export function ReservationCard({ card, onOpen }: { card: ReservationCardView; onOpen: (id: string) => void }) {
+export function ReservationCard({
+  card,
+  onOpen,
+  stateSaid = false,
+}: {
+  card: ReservationCardView;
+  onOpen: (id: string) => void;
+  /** The heading above it says its state: no badge (« Ton retrait du jour », « À retirer »). */
+  stateSaid?: boolean;
+}) {
   return (
     <Card testID={`reservation-card-${card.id}`}>
       <View
         style={styles.stack}
         accessible
-        accessibilityLabel={card.spoken}
+        accessibilityLabel={stateSaid ? card.spokenStateSaid : card.spoken}
         testID={`reservation-card-${card.id}-words`}
       >
-        <View style={styles.badges}>
-          <Badge label={card.badge} testID={`reservation-card-${card.id}-state`} />
-        </View>
+        {stateSaid ? null : (
+          <View style={styles.badges}>
+            <Badge label={card.badge} testID={`reservation-card-${card.id}-state`} />
+          </View>
+        )}
         {/* The photo beside the title, the branch and the line, as F38 and part 5's F05 draw it; the
             card is read as one, so the photo isn't read again. */}
         <MediaHead photo={card.photo} photoHidden>
@@ -152,26 +162,30 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
       ) : null}
       {list ? (
         <>
-          <Txt variant="section" accessibilityRole="header" testID="my-reservations-due-title">
-            {tb("reserve.toCollect")}
-          </Txt>
           {list.due.length > 0 ? (
-            list.due.map((card) => <ReservationCard key={card.id} card={card} onOpen={onOpen} />)
+            <>
+              <Txt variant="section" accessibilityRole="header" testID="my-reservations-due-title">
+                {tb("reserve.toCollect")}
+              </Txt>
+              {list.due.map((card) => (
+                <ReservationCard key={card.id} card={card} onOpen={onOpen} stateSaid />
+              ))}
+            </>
           ) : (
             <StatusCard icon="bag" title={tb("reserve.noneToCollect")} testID="my-reservations-none-due">
               <Txt>{tb("reserve.noneToCollectBody")}</Txt>
             </StatusCard>
           )}
-          <Txt variant="section" accessibilityRole="header" testID="my-reservations-history-title">
-            {tb("reserve.history")}
-          </Txt>
           {list.history.length > 0 ? (
-            list.history.map((card) => <ReservationCard key={card.id} card={card} onOpen={onOpen} />)
-          ) : (
-            <StatusCard icon="receipt" title={tb("reserve.noHistory")} testID="my-reservations-no-history">
-              <Txt>{tb("reserve.noHistoryBody")}</Txt>
-            </StatusCard>
-          )}
+            <>
+              <Txt variant="section" accessibilityRole="header" testID="my-reservations-history-title">
+                {tb("reserve.history")}
+              </Txt>
+              {list.history.map((card) => (
+                <ReservationCard key={card.id} card={card} onOpen={onOpen} />
+              ))}
+            </>
+          ) : null}
         </>
       ) : null}
     </Screen>

@@ -120,6 +120,8 @@ export type OverviewProps = FrameProps & {
   onSave: () => void;
   /** Stage 2A slice 4: B29 / Transcription vocale (src/screens/Voice.tsx `VoiceConsentCard`). */
   voice?: ReactNode | undefined;
+  /** Under the tabs, as in Moi (by default), or over them. */
+  tabbed?: boolean | undefined;
 };
 
 /** F16 · Mes zones. */
@@ -133,7 +135,7 @@ export function Overview(props: OverviewProps) {
     <Frame
       {...props}
       header={tb("settings.header")}
-      tabbed
+      tabbed={props.tabbed ?? true}
       testID="settings"
       dock={
         <Action
@@ -247,17 +249,20 @@ export type LeaveProps = {
   onStay: () => void;
   /** The screen's own title, for a guest's zones ("Mes zones"); Mes préférences' by default. */
   header?: string | undefined;
+  /** Under the tabs, as in Moi (by default), or over them. */
+  tabbed?: boolean | undefined;
 };
 
 /** F17 · Modifications non enregistrées: the changed card, then the question in a sheet. */
-export function LeaveQuestion({ changed, lines, offline, busy, onSave, onDrop, onStay, header }: LeaveProps) {
+export function LeaveQuestion(props: LeaveProps) {
+  const { changed, lines, offline, busy, onSave, onDrop, onStay, header, tabbed = true } = props;
   useAnnounce("asked", `${tb("settings.leaveTitle")} ${lines.join(" ")}`);
   return (
     <Screen
       title={header ?? tb("settings.header")}
       onBack={onStay}
       backLabel={tb("settings.leaveStay")}
-      tabbed
+      tabbed={tabbed}
       testID="settings-leave"
     >
       {changed.name !== undefined ? (
@@ -345,6 +350,8 @@ export type GuestZonesProps = Omit<FrameProps, "stopped" | "offline"> & {
   listStopped?: Stopped | null | undefined;
   busy: boolean;
   onSave: () => void;
+  /** Under the tabs, as in Moi (by default), or over them. */
+  tabbed?: boolean | undefined;
 };
 
 /** A guest's zones on this phone (part 5's F26). */
@@ -355,7 +362,7 @@ export function GuestZones(props: GuestZonesProps): ReactNode {
     <Frame
       {...props}
       header={tb("settings.guestHeader")}
-      tabbed
+      tabbed={props.tabbed ?? true}
       testID="guest-zones"
       dock={
         <Action

@@ -251,8 +251,35 @@ test("Accueil greets by the first name and counts the profile's zones; online, n
   await renderRouter(app, { initialUrl: "/accueil" });
   expect(await screen.findByText(tb("home.greeting", { name: "Ben" }))).toBeTruthy();
   expect(screen.getByText(tb("home.zones", { count: 3 }))).toBeTruthy();
-  expect(screen.getByText("Gounghin · Pissy · Patte d’Oie")).toBeTruthy();
   expect(screen.queryByTestId("home-stale")).toBeNull();
+});
+
+test("« Mes 3 zones » on Accueil opens Mes préférences, and Back returns to Accueil, Moi as it was", async () => {
+  signedIn();
+  world.profile = ben();
+  const router = await renderRouter(app, { initialUrl: "/accueil" });
+  await fireEvent.press(await screen.findByTestId("home-zones"));
+  expect(router.getPathname()).toBe("/mes-zones");
+  expect(await screen.findByTestId("settings-edit-zones")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(router.getPathname()).toBe("/accueil");
+  await fireEvent.press(await screen.findByTestId("home-zones"));
+  await fireEvent.press(await screen.findByLabelText(tb("prefs.back")));
+  expect(router.getPathname()).toBe("/accueil");
+  await fireEvent.press(screen.getByTestId("tab-moi"));
+  expect(await screen.findByTestId("me")).toBeTruthy();
+});
+
+test("a guest's zones on Accueil open the ones kept on this phone, and saving them returns to Accueil", async () => {
+  await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
+  const router = await renderRouter(app, { initialUrl: "/accueil" });
+  expect(await screen.findByText(tb("home.zonesOne"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("home-zones"));
+  expect(router.getPathname()).toBe("/mes-zones");
+  await fireEvent.press(await screen.findByTestId(`guest-zone-${pissy.id}`));
+  await fireEvent.press(screen.getByTestId("guest-zones-save"));
+  expect(await screen.findByText(tb("home.zones", { count: 2 }))).toBeTruthy();
+  expect(router.getPathname()).toBe("/accueil");
 });
 
 test("a profile read that fails offline shows the banner; Réessayer reads it again", async () => {

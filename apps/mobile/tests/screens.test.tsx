@@ -31,6 +31,7 @@ import { GuestZones, LeaveQuestion, type ZonesEditor } from "../src/screens/MyPr
 import { ZoneBoxes } from "../src/screens/Places.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
+import { Home } from "../src/screens/Home.tsx";
 import { Dashboard } from "../src/screens/ProHome.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
 import { SuggestionView } from "../src/screens/Suggest.tsx";
@@ -583,7 +584,7 @@ describe("Accueil offline (F20)", () => {
   test("Hors connexion, the last refresh in branch time, read in full to a screen reader, and Réessayer", async () => {
     await show("B04-donnees-anciennes");
     expect(screen.getByText("Hors connexion")).toBeTruthy();
-    expect(screen.getByText("Les informations ci-dessous viennent de ta dernière visite.")).toBeTruthy();
+    expect(screen.getByText("Ces informations sont celles de ta dernière actualisation.")).toBeTruthy();
     expect(screen.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeTruthy();
     expect(screen.getByLabelText("Dernière actualisation · mercredi 2 décembre 2026 à 08:40")).toBeTruthy();
     expect(screen.getByTestId("home-retry").props.accessibilityRole).toBe("button");
@@ -774,17 +775,37 @@ describe("tab bar", () => {
   });
 });
 
-describe("Accueil", () => {
-  test('"Voir tout" takes a share of its heading\'s line, not the width of its words, and sits at its end', async () => {
-    await show("B04-peu-d-offres");
-    for (const id of ["home-offers-all", "home-buying-all"]) {
-      const link = screen.getByTestId(id);
-      const flat = ([] as unknown[]).concat(link.props.style).flat(3) as ({ flex?: number } | null | false)[];
-      expect(flat.some((style) => style && style.flex === 1)).toBe(true);
-      const [words] = screen.getAllByText(tb("home.seeAll"));
-      const text = ([] as unknown[]).concat(words?.props.style).flat(3) as ({ textAlign?: string } | null | false)[];
-      expect(text.some((style) => style && style.textAlign === "right")).toBe(true);
+describe("Accueil says each way to shop once (ADR-067)", () => {
+  test("the zones and Trouve-moi ça open their page; the two ways to come are words alone", async () => {
+    const pressed = { zones: jest.fn(), find: jest.fn() };
+    const { root } = await render(
+      <Home name="Ben" zones={["Gounghin", "Pissy", "Patte d’Oie"]} onZones={pressed.zones} onFind={pressed.find} />,
+    );
+    for (const [id, words] of [
+      ["home-zones", tb("home.zones", { count: 3 })],
+      ["home-find", tb("home.find")],
+    ] as const) {
+      const way = screen.getByTestId(id);
+      expect(texts(way).join(" ")).toContain(words);
+      await fireEvent.press(way);
     }
+    for (const way of Object.values(pressed)) expect(way).toHaveBeenCalledTimes(1);
+    const ways = [...screen.getAllByRole("link"), ...screen.getAllByRole("button")];
+    expect(ways.map((one) => String(one.props.testID)).sort()).toEqual(["home-find", "home-zones"]);
+
+    // Le Prix du Jour and Les bons plans until they're built: words alone, no card, and they say so.
+    const all = texts(root).map((words) => words.trim());
+    for (const once of [tb("home.find"), tb("welcome.plansTitle"), tb("welcome.priceTitle")])
+      expect(all.filter((words) => words === once)).toHaveLength(1);
+    const soon = screen.getByTestId("home-soon");
+    expect(texts(soon)).toEqual([
+      tb("home.soon"),
+      tb("welcome.priceTitle"),
+      tb("welcome.priceLead"),
+      tb("welcome.plansTitle"),
+      tb("welcome.plansLead"),
+    ]);
+    expect(StyleSheet.flatten(soon.props.style as StyleProp<ViewStyle>)?.borderWidth).toBeUndefined();
   });
 });
 
@@ -829,24 +850,13 @@ describe("empty states", () => {
     }
   });
 
-  test("M04 is F12's dashboard: says what will appear (D6) and leads to Demandes", async () => {
-    const onRequests = jest.fn();
-    await render(
-      <Dashboard
-        header={null}
-        todos={[]}
-        all
-        refreshed={null}
-        onOpen={jest.fn()}
-        onAnswer={onRequests}
-        onBack={jest.fn()}
-      />,
-    );
-    for (const key of ["home.title", "home.todo", "empty.homeTitle", "empty.homeBody", "home.actions"] as const) {
+  test("M04 with nothing waiting says so once, and what will appear there", async () => {
+    await render(<Dashboard header={null} todos={[]} all onOpen={jest.fn()} onBack={jest.fn()} />);
+    for (const key of ["home.title", "empty.homeTitle", "empty.homeBody"] as const) {
       expect(screen.getByText(tp(key))).toBeTruthy();
     }
-    await fireEvent.press(screen.getByTestId("pro-answer"));
-    expect(onRequests).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(screen.getAllByRole("button").map((one) => String(one.props.testID))).toEqual(["pro-back"]);
   });
 
   test("M06's Voir les demandes opens Demandes", async () => {

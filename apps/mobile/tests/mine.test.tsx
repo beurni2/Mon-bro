@@ -293,15 +293,9 @@ test("a signed-in buyer with none: Aucune recherche with Créer une recherche", 
   expect(screen.queryByTestId("searches-current")).toBeNull();
 });
 
-test("Home's search field and Trouve-moi ça open B05; a composed draft kept opens Reprends ta recherche", async () => {
+test("Home's « Trouve-moi ça » opens B05; a composed draft kept opens Reprends ta recherche", async () => {
   signIn();
   await open("/accueil");
-  expect(screen.getByTestId("home-search").props.accessibilityLabel).toBe(tb("home.searchSpoken"));
-  await fireEvent.press(screen.getByTestId("home-search"));
-  await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
-  expect(await pressBack()).toBe(true);
-  await settle();
   await fireEvent.press(await screen.findByTestId("home-find"));
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
@@ -310,10 +304,7 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
   // today (ux §05); B05, since Stage 2A slice 3, opens Trouve-moi ça's own guided session, which the
   // fake refuses as AI_UNAVAILABLE unless a test turns it on (tests/guided.test.tsx).
   const others = world.calls.filter((call) => call.path !== "/v1/me" && call.path !== "/v1/me/reservations");
-  expect(others.map((call) => `${call.method} ${call.path}`)).toEqual([
-    "POST /v1/intent-guidance",
-    "POST /v1/intent-guidance",
-  ]);
+  expect(others.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /v1/intent-guidance"]);
 
   queryClient.clear();
   await saveDraft(TAG, {
@@ -334,7 +325,7 @@ test("Home's search field and Trouve-moi ça open B05; a composed draft kept ope
     },
   });
   await open("/accueil");
-  await fireEvent.press(await screen.findByTestId("home-search"));
+  await fireEvent.press(await screen.findByTestId("home-find"));
   await settle();
   expect(await screen.findByTestId("compose-resume")).toBeTruthy();
 });
