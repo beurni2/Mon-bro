@@ -3591,7 +3591,7 @@
       "get": {
         "operationId": "getBranchOffer",
         "summary": "Read the branch's offer",
-        "description": "For the branch's staff holding `answer_requests`: its own offer and its state, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
+        "description": "For the branch's staff holding `answer_requests`: its own offer and its state, when its buyer accepted it and the version before, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -3827,6 +3827,187 @@
                       "state": "to_reconfirm",
                       "sent_at": "2026-12-02T09:10:00Z"
                     }
+                  },
+                  "reserved": {
+                    "summary": "Version 2 accepted by Ben, who reserved it: the version before beside, for Révision acceptée",
+                    "value": {
+                      "id": "off_tv43_boutique_a",
+                      "version": 2,
+                      "intent_id": "int_tv43_a",
+                      "intent_revision": 2,
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "unit_price_xof": 160000,
+                      "fees": [
+                        {
+                          "label": "Installation",
+                          "amount_xof": 5000
+                        }
+                      ],
+                      "total_xof": 165000,
+                      "valid_until": "2026-12-05T18:00:00Z",
+                      "warranty_months": 12,
+                      "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T10:31:00Z",
+                      "photo_ids": [
+                        "upl_boutique_a_tv_carton"
+                      ],
+                      "state": "reserved",
+                      "sent_at": "2026-12-02T10:20:00Z",
+                      "previous": {
+                        "version": 1,
+                        "product": {
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "catalog_version": 1,
+                          "condition": "new",
+                          "alternative": false
+                        },
+                        "quantity": 1,
+                        "unit_price_xof": 165000,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
+                        "total_xof": 170000,
+                        "valid_until": "2026-12-05T18:00:00Z",
+                        "warranty_months": 12,
+                        "note": "Carton neuf, télécommande et piles incluses."
+                      },
+                      "accepted_at": "2026-12-02T10:30:00Z"
+                    }
                   }
                 }
               }
@@ -3942,7 +4123,7 @@
       "post": {
         "operationId": "reviseOffer",
         "summary": "Revise or reconfirm an offer",
-        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an offer handed over is revised once its buyer opens the request again for another unit (spec §4), and can be reserved again; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
         "parameters": [
           {
             "name": "branch_id",
@@ -4091,7 +4272,86 @@
                         "upl_boutique_a_tv_carton"
                       ],
                       "state": "sent",
-                      "sent_at": "2026-12-02T10:20:00Z"
+                      "sent_at": "2026-12-02T10:20:00Z",
+                      "previous": {
+                        "version": 1,
+                        "product": {
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "catalog_version": 1,
+                          "condition": "new",
+                          "alternative": false
+                        },
+                        "quantity": 1,
+                        "unit_price_xof": 165000,
+                        "fees": [
+                          {
+                            "label": "Installation",
+                            "amount_xof": 5000
+                          }
+                        ],
+                        "total_xof": 170000,
+                        "valid_until": "2026-12-05T18:00:00Z",
+                        "warranty_months": 12,
+                        "note": "Carton neuf, télécommande et piles incluses."
+                      }
                     }
                   }
                 }
@@ -4243,7 +4503,7 @@
       "post": {
         "operationId": "withdrawOffer",
         "summary": "Withdraw an offer",
-        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides).",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the request is open again to the branch for another unit).",
         "parameters": [
           {
             "name": "branch_id",
@@ -23366,7 +23626,7 @@
       "post": {
         "operationId": "declineOffer",
         "summary": "Decline an offer",
-        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
+        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT, and so does one sold before its request was opened again, unless the request is open to its branch now.",
         "parameters": [
           {
             "name": "offer_id",
@@ -48989,6 +49249,15 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "When this version was sent."
+          },
+          "accepted_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the buyer accepted this version, by reserving it (T27; M06 / Révision acceptée): there while the offer reads reserved, and only then."
+          },
+          "previous": {
+            "$ref": "#/components/schemas/OfferVersion"
           }
         }
       },
@@ -49021,7 +49290,7 @@
         }
       },
       "BranchOfferState": {
-        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer, and still so once handed over at the counter. Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
+        "description": "What the branch knows of its offer: sent; to_reconfirm after the request's revision (T26); withdrawn by the branch, or while its registration is paused, removed, not available or short of the quantity's free stock (it stands again once the registration does); expired at its validity; declined by the buyer (T27); ended with the lead, or once the request's current revision no longer takes it from its registration (the branch answers again from another registration that matches), for a reason it isn't told (FQ69, FQ83); reserved by the buyer, and still so once handed over at the counter, until the buyer opens the request again for another unit: while the request is open again to this branch, it reads as every earlier offer does (spec §4), and a branch that no longer answers it isn't told that it opened again (T65). Whether the buyer sees it is never said: an offer above the budget reads exactly like any other, and is never declined (T8).",
         "type": "string",
         "enum": [
           "sent",
@@ -50144,7 +50413,7 @@
         }
       },
       "BuyerOfferState": {
-        "description": "active: comparable, and reservable unless another offer on its request is reserved (STATE_CONFLICT until that reservation is cancelled or lapses; spec §4); to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved, and still so once handed over at the counter; suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active may be reservable; the others stay readable with their action disabled (T27).",
+        "description": "active: comparable, and reservable unless another offer on its request is reserved (STATE_CONFLICT until that reservation is cancelled or lapses; spec §4); to_reconfirm: waiting for the shop after the buyer's revision (T26); withdrawn by its shop, for a revision that no longer takes it from its registration (FQ69, FQ83), or while its registration is paused, removed, not available or short of the quantity's free stock (cat §5.3; spec §5); expired; declined by the buyer; reserved, and still so once handed over at the counter, until the buyer opens the request again for another unit, when it reads as every earlier offer does (spec §4; T26); suspended with its request's removal by Mon Bro (spec §19; FQ74). Only active may be reservable; the others stay readable with their action disabled (T27).",
         "type": "string",
         "enum": [
           "active",
@@ -56416,7 +56685,7 @@
         "additionalProperties": false
       },
       "OfferVersion": {
-        "description": "The offer's version before its current one, for \"Comparer les changements\" (B09 / Offre modifiée; T27). Left out while its total is above the request's budget now, as an offer above it is (T8).",
+        "description": "An offer's version before its current one, its terms then (T27): for the buyer's \"Comparer les changements\" (B09 / Offre modifiée), left out while its total is above the request's budget now, as an offer above it is (T8); for its branch (M06 / Révision acceptée), there from version 2 on, so its absence tells a shop nothing of what the buyer sees.",
         "type": "object",
         "required": [
           "version",
@@ -61899,7 +62168,7 @@
             "items": {
               "$ref": "#/components/schemas/StudioIntentOffer"
             },
-            "description": "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69)."
+            "description": "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69), or reserved if it was sold before the request was opened again."
           },
           "threads": {
             "type": "integer",

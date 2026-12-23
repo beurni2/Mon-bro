@@ -48,17 +48,18 @@ export type { Deps } from "./deps.ts";
 export { runCommand, type Outcome, type Receipt, type Refusing } from "./command.ts";
 export { newId } from "./ids.ts";
 export {
+  askedSince,
   askEvaluation,
   commitOfImage,
   evaluationAt,
   fingerprintOf,
+  runsOf,
   type Evaluation,
+  type EvaluationRun,
   type StoppedFor,
 } from "./ai-evaluation.ts";
-export { CASES } from "./ai/eval/cases.ts";
-export { publishedScores, publishedSpoken, reportOf, type Reported } from "./ai/eval/report.ts";
-export { SPOKEN } from "./ai/eval/spoken.ts";
-export { ACTIVE_PROMPTS, EVALUATED_MODELS } from "./ai/models.ts";
+export { comparisonOf, publishedScores, publishedSpoken, reportOf, type Reported } from "./ai/eval/report.ts";
+export { ACTIVE_PROMPTS, EVALUATED_MODELS, type EvaluatedModels } from "./ai/models.ts";
 export { isAccountId, isApiToken, type WorkersAiKeys } from "./ai/workers-ai.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";

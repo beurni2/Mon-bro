@@ -1084,7 +1084,12 @@ describe("the buyer's offers: getOffer, listIntentMatches, declineOffer (B09; FQ
     const sent = made(await send(at.owner, id, body));
     expect(comparable(await offer(awa, idOf(sent)))).toBe(comparable(await offer(awa, nowhere("off"))));
     const revised = made(await revise(at.owner, at.branchId, idOf(sent), restated(body, { unit_price_xof: PRICE }), 1));
-    expect(revised).toMatchObject({ version: 2, total_xof: PRICE + FEE.amount_xof });
+    // The shop always reads its version before, so nothing tells it the buyer didn't see that one (T8).
+    expect(revised).toMatchObject({
+      version: 2,
+      total_xof: PRICE + FEE.amount_xof,
+      previous: { version: 1, unit_price_xof: BUDGET, total_xof: BUDGET + FEE.amount_xof },
+    });
     const read = await offer(awa, idOf(sent));
     // Its times as the contract describes them: the first send, then the revision; with no version to
     // compare, B09 shows no Offre modifiée.

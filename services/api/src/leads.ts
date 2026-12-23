@@ -56,7 +56,7 @@ import {
   branchState,
   offerRows,
   requestOpen,
-  stillAnswering,
+  standings,
   type BranchState,
   type OfferRow,
 } from "./offer-states.ts";
@@ -300,7 +300,7 @@ interface Own {
 /**
  * The branch's own offers, by request (all of its requests, or those of `only`), first made first, each
  * with its state for the branch now (./offer-states.ts `branchState`): one on a request no longer open, or
- * that its terms no longer take (`stillAnswering`), reads `ended` (FQ69).
+ * that its terms no longer take (`standings`), reads `ended` (FQ69), and one sold still reads `reserved`.
  */
 async function ownOffers(
   tx: postgres.TransactionSql,
@@ -315,13 +315,13 @@ async function ownOffers(
       now,
     )
   ).sort(firstMade);
-  const answering = await stillAnswering(
+  const standing = await standings(
     tx,
     rows.filter((row) => requestOpen(row, now)),
   );
   const offers = new Map<string, Own[]>();
   for (const row of rows) {
-    const own = { row, state: branchState(row, now, answering.has(row.id)) };
+    const own = { row, state: branchState(row, now, standing.get(row.id)) };
     offers.set(row.intent_id, [...(offers.get(row.intent_id) ?? []), own]);
   }
   return offers;
@@ -571,7 +571,7 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
     // Ended for this branch: only one that offered on it reads it.
     const latest = latestOf(offers);
     if (latest === undefined || row === undefined) return { refusal: "NOT_FOUND" as const };
-    const ended = offers.map((own) => ({ ...own, state: branchState(own.row, now, false) }));
+    const ended = offers.map((own) => ({ ...own, state: branchState(own.row, now, undefined) }));
     const revision = latest.row.intent_revision;
     const [terms] = await intentRows(tx, tx`i.id = ${intentId}`, revision);
     const [received] = await receivedOf(tx, branchId, [intentId], new Map([[intentId, revision]]));

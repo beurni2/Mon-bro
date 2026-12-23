@@ -103,6 +103,19 @@ const buyerOffer = {
   storefront_id: "bq_3Hd8Kw6Pz1",
   received_at: OFFERED,
 };
+// Version 1's terms, as "Comparer les changements" shows them beside version 2.
+const previousTerms = {
+  version: 1,
+  product: ecranorProduct,
+  quantity: 1,
+  unit_price_xof: 165_000,
+  fees: [{ label: "Installation", amount_xof: 5_000 }],
+  total_xof: 170_000,
+  valid_until: "2026-12-05T18:00:00Z",
+  warranty_months: 12,
+  note: "Carton neuf, télécommande et piles incluses.",
+};
+
 const branchOfferAt = (now: string) => ({
   ...offerTerms(now),
   photo_ids: [offerPhotoId],
@@ -117,18 +130,7 @@ const reconfirmed = {
   unit_price_xof: 160_000,
   total_xof: 165_000,
   sent_at: RECONFIRMED,
-};
-// Version 1's terms, as "Comparer les changements" shows them beside version 2.
-const previousTerms = {
-  version: 1,
-  product: ecranorProduct,
-  quantity: 1,
-  unit_price_xof: 165_000,
-  fees: [{ label: "Installation", amount_xof: 5_000 }],
-  total_xof: 170_000,
-  valid_until: "2026-12-05T18:00:00Z",
-  warranty_months: 12,
-  note: "Carton neuf, télécommande et piles incluses.",
+  previous: previousTerms,
 };
 
 const match = {
@@ -322,6 +324,16 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
     to_reconfirm: {
       summary: "Waiting for reconfirmation after Ben's revision",
       value: { ...branchOfferAt(EDITED), state: "to_reconfirm" },
+    },
+    reserved: {
+      summary: "Version 2 accepted by Ben, who reserved it: the version before beside, for Révision acceptée",
+      value: {
+        ...reconfirmed,
+        state: "reserved",
+        // createReservation's example (./counter.ts).
+        accepted_at: "2026-12-02T10:30:00Z",
+        server_time: "2026-12-02T10:31:00Z",
+      },
     },
   },
   listBranchOffers: {

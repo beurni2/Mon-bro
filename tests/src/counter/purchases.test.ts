@@ -116,7 +116,7 @@ async function switched(key: string, scope: string, scopeId: string, enabled: bo
 }
 
 /** A request for a 43-inch Hisense, new, by `who`, published. */
-async function published(who: Person): Promise<Json> {
+async function published(who: Person, overrides: Json = {}): Promise<Json> {
   return made(
     await call(kit, "POST", "/v1/intents", who.access, {
       payload: {
@@ -128,6 +128,7 @@ async function published(who: Person): Promise<Json> {
         description: "Un écran pour le salon",
         accepts_alternatives: false,
         warranty: "preferred",
+        ...overrides,
       },
       headers: keyed(randomUUID()),
     }),
@@ -330,7 +331,7 @@ beforeAll(async () => {
   family = await catalog.family(screens, `Smart TV ${word("t")} ${tag}`, { attributes: [] });
   hisense = await catalog.variant(idOf(family), `Hisense 43 ${word("v")} ${tag}`, {
     attributes: [size(43), wifi(true)],
-    conditions: ["new"],
+    conditions: ["new", "used"],
   });
   await switched("requests", "locality", city.id, true);
 });
@@ -458,6 +459,405 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect(mine.statusCode).toBe(200);
     expect(mine.json<Json>()).toMatchObject({ state: "collected", receipt: value["receipt"], reviewable: true });
     expect(mine.json<Json>()).not.toHaveProperty("handed_over_by");
+  });
+
+  /** The offer sold (or held) as its shop, its buyer, its shop's list, lead and Accueil read it now. */
+  async function everyReader(at: Seller, awa: Person, intentId: string, offerId: string) {
+    const shop = `/v1/branches/${at.branchId}`;
+    const [own, bought, list, lead, dashboard] = await Promise.all([
+      call(kit, "GET", `${shop}/offers/${offerId}`, at.owner.access),
+      call(kit, "GET", `/v1/offers/${offerId}`, awa.access),
+      call(kit, "GET", `${shop}/offers`, at.owner.access),
+      call(kit, "GET", `${shop}/leads/${intentId}`, at.owner.access),
+      call(kit, "GET", `${shop}/dashboard`, at.owner.access),
+    ]);
+    const stateOf = (rows: unknown) => (rows as Json[]).find((row) => row["id"] === offerId)?.["state"];
+    return {
+      shop: own.json<Json>()["state"],
+      accepted_at: own.json<Json>()["accepted_at"],
+      buyer: bought.json<Json>()["state"],
+      list: stateOf(list.json<Json>()["items"]),
+      lead: stateOf(lead.json<Json>()["offers"]),
+      to_reconfirm: dashboard.json<Json>()["offers_to_reconfirm"],
+    };
+  }
+
+  /** The offer's shop sends its next version, answering the request's `revision`. */
+  const revised = (at: Seller, offerId: string, version: number, intent: Json, price: number) =>
+    call(kit, "POST", `/v1/branches/${at.branchId}/offers/${offerId}/revisions`, at.owner.access, {
+      payload: {
+        intent_revision: intent["revision"],
+        quantity: 1,
+        unit_price_xof: price,
+        fees: [FEE],
+        valid_until: intent["expires_at"],
+        warranty_months: 12,
+      },
+      headers: { ...keyed(randomUUID()), "if-match": `"${String(version)}"` },
+    });
+
+  /** Its buyer opens the request again, or closes it (B08). */
+  async function changed(who: Person, intentId: string, operation: "renewal" | "closure"): Promise<Json> {
+    const read = (await call(kit, "GET", `/v1/intents/${intentId}`, who.access)).json<Json>();
+    return made(
+      await call(kit, "POST", `/v1/intents/${intentId}/${operation}`, who.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": `"${String(read["version"])}"` },
+      }),
+    );
+  }
+
+  it("opens again for another unit (spec §4): the offer sold waits for its shop, then sells again; until then it stays reserved, and isn't revised", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+    const offerId = reservation["offer_id"] as string;
+    const readers = () => everyReader(at, awa, idOf(intent), offerId);
+    const reserved1 = {
+      ...{ shop: "reserved", buyer: "reserved", list: "reserved", lead: "reserved", to_reconfirm: 0 },
+      accepted_at: reservation["created_at"],
+    };
+    // Held, then sold: reserved for everyone, its shop reads when it was accepted, and it isn't revised (spec §5).
+    expect(await readers()).toEqual(reserved1);
+    expect((await revised(at, offerId, 1, intent, PRICE)).json<Json>()["code"]).toBe("STATE_CONFLICT");
+    const desk = await cashier(at);
+    made(await redeem(desk, purchaseId, redemption(at.branchId, code)));
+    expect(await readers()).toEqual(reserved1);
+    expect((await revised(at, offerId, 1, intent, PRICE)).json<Json>()["code"]).toBe("STATE_CONFLICT");
+    // Opened again by its buyer: a new revision, which every earlier offer waits for, the one sold too (T26);
+    // its shop no longer reads that it was accepted.
+    const reopened = await changed(awa, idOf(intent), "renewal");
+    expect(reopened).toMatchObject({ state: "active", revision: 2 });
+    expect(await readers()).toEqual({
+      ...{ shop: "to_reconfirm", buyer: "to_reconfirm", list: "to_reconfirm", lead: "to_reconfirm", to_reconfirm: 1 },
+      accepted_at: undefined,
+    });
+    // The version sold can't be reserved again (T27).
+    const stale = await call(kit, "POST", "/v1/reservations", awa.access, {
+      payload: {
+        source: { type: "offer", offer_id: offerId, offer_version: 1 },
+        branch_id: at.branchId,
+        variant_id: idOf(hisense),
+        quantity: 1,
+        accepted_total_xof: TOTAL,
+      },
+      headers: keyed(randomUUID()),
+    });
+    expect(stale.json<Json>()["code"]).toBe("OFFER_STALE");
+    // Reconfirmed at another price: sent, the version sold beside it, and its buyer can reserve another unit.
+    const second = made(await revised(at, offerId, 1, reopened, PRICE - 5_000));
+    expect(second).toMatchObject({
+      version: 2,
+      state: "sent",
+      intent_revision: 2,
+      total_xof: TOTAL - 5_000,
+      previous: { version: 1, unit_price_xof: PRICE, total_xof: TOTAL, warranty_months: 12 },
+    });
+    expect(second).not.toHaveProperty("accepted_at");
+    expect(await readers()).toEqual({
+      ...{ shop: "sent", buyer: "active", list: "sent", lead: "sent", to_reconfirm: 0 },
+      accepted_at: undefined,
+    });
+    kit.clock.advance(60_000);
+    const another = await reserved(awa, (await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>());
+    expect(another["created_at"]).not.toBe(reservation["created_at"]);
+    expect(await readers()).toEqual({ ...reserved1, accepted_at: another["created_at"] });
+    made(
+      await redeem(
+        desk,
+        another["purchase_id"] as string,
+        redemption(at.branchId, await codeOf(awa, another), { expected_balance_xof: TOTAL - 5_000 }),
+      ),
+    );
+    expect(await readers()).toEqual({ ...reserved1, accepted_at: another["created_at"] });
+    // Two units sold, each once, on two receipts (T22).
+    expect(await reasons(at)).toEqual(["received", "reserve", "handover", "reserve", "handover"]);
+    expect(await counts(at)).toEqual({ on_hand: 0, free: 0, reserved: 0, pooled: 0 });
+    expect(items(await myPurchases(awa)).map((one) => one["state"])).toEqual(["collected", "collected"]);
+  });
+
+  it("its last unit sold, the offer reads withdrawn once the request is open again, until its shop has another; closed since, it reads as sold", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world(1);
+    const offerId = reservation["offer_id"] as string;
+    const readers = async () => {
+      const { shop, buyer } = await everyReader(at, awa, idOf(intent), offerId);
+      return { shop, buyer };
+    };
+    made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+    const reopened = await changed(awa, idOf(intent), "renewal");
+    expect(await readers()).toEqual({ shop: "withdrawn", buyer: "withdrawn" });
+    expect((await revised(at, offerId, 1, reopened, PRICE)).json<Json>()).toMatchObject({
+      code: "STOCK_CONFLICT",
+      available: 0,
+    });
+    made(await recorded(at, { reason: "received", quantity: 1 }));
+    expect(await readers()).toEqual({ shop: "to_reconfirm", buyer: "to_reconfirm" });
+    await changed(awa, idOf(intent), "closure");
+    expect(await readers()).toEqual({ shop: "reserved", buyer: "expired" });
+  });
+
+  it("once its request is open again, the offer sold may be withdrawn, and the sale stands; past its validity it reads expired", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+    const offerId = reservation["offer_id"] as string;
+    made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+    // Past the offer's validity, which is its request's expiry; then its buyer opens the request again.
+    kit.clock.advance(8 * DAY_MS);
+    const buyerNow = await again(awa);
+    const shopNow = { ...at, owner: await again(at.owner) };
+    const readers = () => everyReader(shopNow, buyerNow, idOf(intent), offerId);
+    expect(await readers()).toMatchObject({ shop: "reserved", buyer: "reserved" });
+    await changed(buyerNow, idOf(intent), "renewal");
+    expect(await readers()).toMatchObject({ shop: "expired", buyer: "expired" });
+    const withdrawn = made(
+      await call(kit, "POST", `/v1/branches/${at.branchId}/offers/${offerId}/withdrawal`, shopNow.owner.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+      }),
+    );
+    expect(withdrawn["state"]).toBe("withdrawn");
+    // Withdrawn for good, whatever its request does next.
+    await changed(buyerNow, idOf(intent), "closure");
+    expect(await readers()).toMatchObject({ shop: "withdrawn", buyer: "withdrawn", accepted_at: undefined });
+    expect((await purchase(buyerNow, purchaseId)).json<Json>()).toMatchObject({ state: "collected", reviewable: true });
+    expect((await reservationOf(buyerNow, idOf(reservation))).json<Json>()["state"]).toBe("collected");
+  });
+
+  /** The shop's registration, `action` applied at the version it has (Mes produits): as it reads after. */
+  async function product(at: Seller, action: "pause" | "resume"): Promise<Seller> {
+    const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/product-changes`, at.owner.access, {
+      payload: {
+        changes: [{ action, registration_id: idOf(at.registration), expected_version: at.registration["version"] }],
+        confirmed: true,
+      },
+      headers: keyed(randomUUID()),
+    });
+    const [changed] = answer.json<Json>()["results"] as Json[];
+    if (changed?.["outcome"] !== "changed") throw new Error(`purchases: the ${action} answered ${answer.body}`);
+    return { ...at, registration: changed["registration"] as Json };
+  }
+
+  const declined = async (who: Person, offerId: string, version = 1) =>
+    call(kit, "POST", `/v1/offers/${offerId}/decline`, who.access, {
+      payload: {},
+      headers: { ...keyed(randomUUID()), "if-match": `"${String(version)}"` },
+    });
+
+  it("never tells a shop that no longer answers the request that its buyer came back: its offer sold, lead, list and Accueil read the same to the byte, it isn't withdrawn, nor declined (T65; FQ69)", async () => {
+    // Its product paused since the sale, or its shop no longer allowed to answer, its product still in Mes produits.
+    for (const lost of ["product", "activity"] as const) {
+      const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+      const offerId = reservation["offer_id"] as string;
+      made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+      // Another shop of the zone still answers the request, so its buyer can open it again.
+      await seller(((intent["zones"] as Json[])[0] as Json)["id"] as string, 1);
+      const paused = lost === "product" ? await product(at, "pause") : at;
+      if (lost === "activity") await verify(kit, at.merchantId, "approved", ["confirm_daily_prices", "offer_plans"]);
+      const shop = `/v1/branches/${at.branchId}`;
+      const surfaces = ["offers", `offers/${offerId}`, "leads", `leads/${idOf(intent)}`, "dashboard"];
+      const read = () =>
+        Promise.all(surfaces.map(async (path) => (await call(kit, "GET", `${shop}/${path}`, at.owner.access)).body));
+      const sold = await read();
+      expect(JSON.parse(sold[1] ?? "")).toMatchObject({ state: "reserved", accepted_at: reservation["created_at"] });
+      const refusals = async () => {
+        const withdrawal = await call(kit, "POST", `${shop}/offers/${offerId}/withdrawal`, at.owner.access, {
+          payload: {},
+          headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+        });
+        return [withdrawal, await declined(awa, offerId)].map((answer) => answer.json<Json>()["code"]);
+      };
+      expect(await refusals(), lost).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      for (const operation of ["renewal", "closure"] as const) {
+        await changed(awa, idOf(intent), operation);
+        expect(await read(), `${lost}, ${operation}`).toEqual(sold);
+        expect(await refusals(), `${lost}, ${operation}`).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      }
+      // Its product back, or its permission, on the request closed: the buyer reads the offer expired, one they
+      // could decline had it never sold, and its shop would read by that that the request had opened again.
+      if (lost === "product") await product(paused, "resume");
+      else await verify(kit, at.merchantId, "approved", ACTIVITIES);
+      expect((await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>()["state"]).toBe("expired");
+      expect(await refusals(), lost).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      expect(await read(), lost).toEqual(sold);
+      const events = await kit.sql`
+        SELECT 1 FROM app.outbox_event WHERE aggregate_id = ${offerId} AND event_type <> 'offer.sent'`;
+      expect(events, lost).toEqual([]);
+    }
+  });
+
+  it("reads a sold offer as any earlier one to a shop the open request reaches through another product: withdrawn while paused, ended once its terms leave it (FQ83)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const used = made(
+      await call(kit, "POST", `/v1/branches/${at.branchId}/products`, at.owner.access, {
+        payload: {
+          selections: [{ variant_id: idOf(hisense), condition: "used", availability: "available" }],
+          confirmed: true,
+        },
+        headers: keyed(randomUUID()),
+      }),
+    );
+    const other = ((used["results"] as Json[])[0] as Json)["registration"] as Json;
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa, { condition: "either" });
+    const reservation = await reserved(awa, await offered(intent, at));
+    const offerId = reservation["offer_id"] as string;
+    const code = await codeOf(awa, reservation);
+    made(await redeem(at.owner, reservation["purchase_id"] as string, redemption(at.branchId, code)));
+    const paused = await product(at, "pause");
+    const readers = () => everyReader(at, awa, idOf(intent), offerId);
+    expect(await readers()).toMatchObject({ shop: "reserved", buyer: "reserved", lead: "reserved" });
+    // Open again to it, from its used one alone: its lead is open, and its offer sold no longer reads taken.
+    const reopened = await changed(awa, idOf(intent), "renewal");
+    const lead = (
+      await call(kit, "GET", `/v1/branches/${at.branchId}/leads/${idOf(intent)}`, at.owner.access)
+    ).json<Json>();
+    expect(lead).toMatchObject({ state: "open", matches: [{ registration_id: idOf(other) }] });
+    const left = { buyer: "withdrawn", accepted_at: undefined, to_reconfirm: 0 };
+    expect(await readers()).toMatchObject({ ...left, shop: "withdrawn", list: "withdrawn", lead: "withdrawn" });
+    // Its new one back, the buyer now asks for a used one.
+    await product(paused, "resume");
+    expect(await readers()).toMatchObject({ shop: "to_reconfirm", buyer: "to_reconfirm", to_reconfirm: 1 });
+    const edited = await call(kit, "PATCH", `/v1/intents/${idOf(intent)}`, awa.access, {
+      payload: { condition: "used" },
+      headers: { "if-match": `"${String(reopened["version"])}"` },
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await readers()).toMatchObject({ ...left, shop: "ended", list: "ended", lead: "ended" });
+    // The request closed, it reads as sold again.
+    await changed(awa, idOf(intent), "closure");
+    expect(await readers()).toMatchObject({ shop: "reserved", list: "reserved", lead: "reserved", buyer: "expired" });
+  });
+
+  it("a second unit's reservation cancelled, then lapsed before any release, leaves the offer to reserve again: the first sale never counts for it (T22, T27)", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+    const offerId = reservation["offer_id"] as string;
+    made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+    made(await revised(at, offerId, 1, await changed(awa, idOf(intent), "renewal"), PRICE));
+    const offer = async (who: Person) => (await call(kit, "GET", `/v1/offers/${offerId}`, who.access)).json<Json>();
+    const states = async (shopNow: Seller, buyerNow: Person) => {
+      const { shop, buyer, accepted_at } = await everyReader(shopNow, buyerNow, idOf(intent), offerId);
+      return { shop, buyer, accepted_at };
+    };
+    const second = await reserved(awa, await offer(awa));
+    made(
+      await call(kit, "POST", `/v1/reservations/${idOf(second)}/cancellation`, awa.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": `"${String(second["version"])}"` },
+      }),
+    );
+    expect(await states(at, awa)).toEqual({ shop: "sent", buyer: "active", accepted_at: undefined });
+    const third = await reserved(awa, await offer(awa));
+    kit.clock.set(third["deadline"] as string);
+    const buyerNow = await again(awa);
+    const shopNow = { ...at, owner: await again(at.owner) };
+    expect(await states(shopNow, buyerNow)).toEqual({ shop: "sent", buyer: "active", accepted_at: undefined });
+    const fourth = await reserved(buyerNow, await offer(buyerNow));
+    expect(await counts(shopNow)).toEqual({ on_hand: 1, free: 0, reserved: 1, pooled: 0 });
+    made(
+      await redeem(
+        shopNow.owner,
+        fourth["purchase_id"] as string,
+        redemption(at.branchId, await codeOf(buyerNow, fourth)),
+      ),
+    );
+    expect(await counts(shopNow)).toEqual({ on_hand: 0, free: 0, reserved: 0, pooled: 0 });
+    expect(await states(shopNow, buyerNow)).toEqual({
+      shop: "reserved",
+      buyer: "reserved",
+      accepted_at: fourth["created_at"],
+    });
+  });
+
+  it("another shop sells the next unit: the first shop's offer reads as sold meanwhile, and both wait for their shop once the request opens again (T26)", async () => {
+    const zone = await area();
+    const [first, second] = [await seller(zone.id, 2), await seller(zone.id, 2)];
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa);
+    const [one, two] = [idOf(await offered(intent, first)), idOf(await offered(intent, second))];
+    const sell = async (at: Seller, offerId: string) => {
+      const offer = (await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>();
+      const held = await reserved(awa, offer);
+      const during = await states();
+      // Another offer holds the request, so to its shop the one sold before still is: it can't be declined (T65).
+      if (offerId === two) expect((await declined(awa, one)).json<Json>()["code"]).toBe("STATE_CONFLICT");
+      made(await redeem(at.owner, held["purchase_id"] as string, redemption(at.branchId, await codeOf(awa, held))));
+      return during;
+    };
+    const states = async () => {
+      const [a, b] = await Promise.all([
+        everyReader(first, awa, idOf(intent), one),
+        everyReader(second, awa, idOf(intent), two),
+      ]);
+      return [a.shop, a.buyer, b.shop, b.buyer];
+    };
+    await sell(first, one);
+    const reopened = await changed(awa, idOf(intent), "renewal");
+    made(await revised(second, two, 1, reopened, PRICE));
+    expect(await sell(second, two)).toEqual(["reserved", "to_reconfirm", "reserved", "reserved"]);
+    expect(await states()).toEqual(["reserved", "expired", "reserved", "reserved"]);
+    await changed(awa, idOf(intent), "renewal");
+    expect(await states()).toEqual(["to_reconfirm", "to_reconfirm", "to_reconfirm", "to_reconfirm"]);
+  });
+
+  it("a renewal committed while a withdrawal waits on the offer sold: the withdrawal finds the request open again (T24)", async () => {
+    const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+    const offerId = reservation["offer_id"] as string;
+    made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+    let withdrawal: Promise<LightMyRequestResponse> | undefined;
+    await kit.sql.begin(async (tx) => {
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+      await tx`SELECT 1 FROM app.offer WHERE id = ${offerId} FOR NO KEY UPDATE`;
+      withdrawal = call(kit, "POST", `/v1/branches/${at.branchId}/offers/${offerId}/withdrawal`, at.owner.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+      });
+      await waitingOn([me?.pid ?? 0], 1);
+      await changed(awa, idOf(intent), "renewal");
+    });
+    if (withdrawal === undefined) throw new Error("purchases: the withdrawal didn't start");
+    expect(made(await withdrawal)).toMatchObject({ id: offerId, state: "withdrawn" });
+  });
+
+  it("tells its shop when an offer was accepted while it reads reserved, and only then: not once cancelled or lapsed, still while a case holds it (T1, T20)", async () => {
+    const { at, awa, reservation } = await world(2);
+    const offerId = reservation["offer_id"] as string;
+    const read = async (who: Person) =>
+      (await call(kit, "GET", `/v1/branches/${at.branchId}/offers/${offerId}`, who.access)).json<Json>();
+    expect(await read(at.owner)).toMatchObject({ state: "reserved", accepted_at: reservation["created_at"] });
+    made(
+      await call(kit, "POST", `/v1/reservations/${idOf(reservation)}/cancellation`, awa.access, {
+        payload: {},
+        headers: { ...keyed(randomUUID()), "if-match": `"${String(reservation["version"])}"` },
+      }),
+    );
+    const cancelled = await read(at.owner);
+    expect(cancelled["state"]).toBe("sent");
+    expect(cancelled).not.toHaveProperty("accepted_at");
+    // Reserved again, and past its deadline, whatever the release has done.
+    kit.clock.advance(60_000);
+    const second = await reserved(awa, (await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>());
+    expect(await read(at.owner)).toMatchObject({ state: "reserved", accepted_at: second["created_at"] });
+    kit.clock.set(second["deadline"] as string);
+    const later = await again(at.owner);
+    const lapsed = await read(later);
+    expect(lapsed["state"]).toBe("sent");
+    expect(lapsed).not.toHaveProperty("accepted_at");
+    // A third, held by its buyer's case past its deadline.
+    const buyerNow = await again(awa);
+    const third = await reserved(
+      buyerNow,
+      (await call(kit, "GET", `/v1/offers/${offerId}`, buyerNow.access)).json<Json>(),
+    );
+    made(
+      await call(kit, "POST", "/v1/support-cases", buyerNow.access, {
+        payload: {
+          kind: "pickup_problem",
+          subject: { type: "reservation", id: idOf(third) },
+          statement: "Le vendeur ne retrouve pas l'écran réservé.",
+        },
+        headers: keyed(randomUUID()),
+      }),
+    );
+    kit.clock.set(new Date(Date.parse(third["deadline"] as string) + HOUR_MS).toISOString());
+    expect(await read(await again(at.owner))).toMatchObject({ state: "reserved", accepted_at: third["created_at"] });
   });
 
   it("keeps on the receipt the warranty and the fees of the offer's version reserved, as the buyer and the counter read it (F49; spec §14; T72)", async () => {

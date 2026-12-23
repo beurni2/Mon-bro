@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { EVALUATED_MODELS } from "../models.ts";
 import type { EvalCase } from "./case.ts";
-import { percent, publishedScores, publishedSpoken, reportOf, type Reported } from "./report.ts";
+import { comparisonOf, percent, publishedScores, publishedSpoken, reportOf, type Reported } from "./report.ts";
 import type { CaseScore } from "./score.ts";
 import { SPOKEN, type SpokenScore } from "./spoken.ts";
 
@@ -37,14 +37,16 @@ const score = (more: Partial<CaseScore> = {}): CaseScore => ({
   costUsdMicros: 18,
   ...more,
 });
+const { languages, embedding, speech } = EVALUATED_MODELS;
 const run = (more: Partial<Reported> = {}): Reported => ({
   id: "aev_1",
   askedAt: "2026-12-22T08:40:00.000Z",
   endedAt: "2026-12-22T09:05:00.000Z",
-  models: Object.values(EVALUATED_MODELS),
+  models: [languages[0], embedding, speech],
   prompts: [{ mode: "individual_search", promptVersion: 2, responseVersion: 1, since: "2026-12-22T00:00:00Z" }],
   cases: [CASE],
   scores: [score()],
+  recordings: SPOKEN,
   spoken: [],
   ...more,
 });
@@ -243,5 +245,151 @@ describe("reportOf", () => {
     );
     expect(report).toContain("| One of its calls | 2000 | 2000 |  |");
     expect(report).toContain("in 1 of the 2 cases read.");
+  });
+});
+
+describe("comparisonOf", () => {
+  /** A run of `model`'s, its cases read as `scores` say. */
+  const of = (place: 0 | 1 | 2, scores: readonly CaseScore[], more: Partial<Reported> = {}): Reported =>
+    run({
+      id: `aev_${String(place)}`,
+      models: [languages[place], embedding, speech],
+      scores,
+      recordings: [],
+      ...more,
+    });
+  const lineOf = (report: string, name: string) => report.split("\n").find((line) => line.startsWith(`| ${name} |`));
+
+  it("puts each model's figures in its own column, what misses its target in bold", () => {
+    const report = comparisonOf([
+      of(0, [
+        score({
+          outcome: "manual",
+          budget: false,
+          invented: ["product"],
+          callsMs: [6_000, 6_000],
+          costUsdMicros: 100,
+        }),
+        score(),
+      ]),
+      of(1, [score(), score()]),
+      of(2, [
+        score({ outcome: "unavailable", failed: "http_429_3036", callsMs: [40], costUsdMicros: 0 }),
+        score({ callsMs: [3_000], costUsdMicros: 19 }),
+      ]),
+    ]);
+    expect(report.startsWith("# AI evaluation\n")).toBe(true);
+    expect(report).toContain("The same 1 sentences for each language model, one after another.");
+    expect(lineOf(report, "Figure")).toBe(
+      "| Figure | Target | `@cf/ibm-granite/granite-4.0-h-micro` | `@cf/google/gemma-4-26b-a4b-it` | `@cf/mistralai/mistral-small-3.1-24b-instruct` |",
+    );
+    expect(lineOf(report, "Sentences answered in time")).toBe(
+      "| Sentences answered in time | all | 2 of 2 | 2 of 2 | **1 of 2** |",
+    );
+    // An answer the server refused was still an answer.
+    expect(lineOf(report, "Answers the server could use")).toBe(
+      "| Answers the server could use | - | 1 of 2 | 2 of 2 | 1 of 2 |",
+    );
+    expect(lineOf(report, "Budget extraction")).toBe(
+      "| Budget extraction | at least 99 % | **50.0 % (1 of 2)** | 100.0 % (2 of 2) | 100.0 % (2 of 2) |",
+    );
+    // A figure without a target is never in bold, nor one with nothing to count.
+    expect(lineOf(report, "Clear words read without a question")).toBe(
+      "| Clear words read without a question | - | 100.0 % (2 of 2) | 100.0 % (2 of 2) | 100.0 % (2 of 2) |",
+    );
+    expect(lineOf(report, "Ambiguities")).toBe(
+      "| Ambiguities | at least 95 % | not counted | not counted | not counted |",
+    );
+    expect(lineOf(report, "Fabricated values held at once")).toBe(
+      "| Fabricated values held at once | 0 | **1** | 0 | 0 |",
+    );
+    expect(lineOf(report, "The interpretation, P95 in milliseconds")).toBe(
+      "| The interpretation, P95 in milliseconds | under 3 000 | **12000** | 900 | **3000** |",
+    );
+    // (100 + 18) for two is US$0.059 a thousand; the third's only answer cost 19, whatever it left unanswered.
+    expect(lineOf(report, "A thousand answered sentences")).toBe(
+      "| A thousand answered sentences | - | US$0.059000 | US$0.018000 | US$0.019000 |",
+    );
+    // The only thing to know first: a run that ended, but with sentences left without an answer.
+    expect(report.slice(0, report.indexOf("| Figure |")).match(/^\*\*.*$/gmu)).toEqual([
+      "**`@cf/mistralai/mistral-small-3.1-24b-instruct` gave no answer to 1 of 2 sentences (`http_429_3036`: 1). Each is a miss below.**",
+    ]);
+  });
+
+  it("says first which run was cut short and which wasn't asked, and calls none of its figures a miss", () => {
+    const three = { cases: [CASE, CASE, CASE] };
+    const report = comparisonOf(
+      [
+        of(0, [score({ budget: false }), score(), score()], three),
+        of(1, [score({ budget: false, callsMs: [9_000] })], { ...three, stopped: "the day's calls are used up" }),
+      ],
+      [languages[2].model],
+    );
+    // Nor in its own report, a level down.
+    const [granite = "", gemma = ""] = report.split(/^## /gmu).slice(1);
+    expect(lineOf(granite, "Budget extraction")).toMatch(/\| \*\*no\*\* \|$/u);
+    expect(lineOf(gemma, "Budget extraction")).toMatch(/\| - \|$/u);
+    expect(lineOf(gemma, "Fabricated values held at once")).toBe("| Fabricated values held at once | 0 | 0 | - |");
+    expect(gemma).not.toContain("**no**");
+    expect(report.slice(0, report.indexOf("| Figure |")).split("\n").slice(4)).toEqual([
+      "**`@cf/google/gemma-4-26b-a4b-it` read 1 of the 3 sentences before its run stopped, so its column can't be compared with the others: the day's calls are used up.**",
+      "",
+      "**`@cf/mistralai/mistral-small-3.1-24b-instruct` wasn't asked.**",
+      "",
+      "",
+    ]);
+    expect(lineOf(report, "Budget extraction")).toBe(
+      "| Budget extraction | at least 99 % | **66.6 % (2 of 3)** | 0.0 % (0 of 1) |",
+    );
+    expect(lineOf(report, "The interpretation, P95 in milliseconds")).toBe(
+      "| The interpretation, P95 in milliseconds | under 3 000 | 900 | 9000 |",
+    );
+  });
+
+  it("says first which sentences a catalog didn't hold, and that two versions of the server read them", () => {
+    const report = comparisonOf([
+      of(0, [score(), score({ outcome: "unpublished" })], { commit: "a".repeat(40) }),
+      of(1, [score(), score()], { commit: "b".repeat(40) }),
+    ]);
+    expect(report.slice(0, report.indexOf("| Figure |")).match(/^\*\*.*$/gmu)).toEqual([
+      "**`@cf/ibm-granite/granite-4.0-h-micro` wasn't asked 1 of them: this catalog doesn't hold what they name.**",
+      `**Two versions of the server read them, so a difference between two columns may be the server's: \`@cf/ibm-granite/granite-4.0-h-micro\` at commit ${"a".repeat(40)}, \`@cf/google/gemma-4-26b-a4b-it\` at commit ${"b".repeat(40)}.**`,
+    ]);
+    const same = { commit: "a".repeat(40) };
+    expect(comparisonOf([of(0, [score()], same), of(1, [score()], same)])).not.toContain("Two versions");
+  });
+
+  it("gives a model that never answered no figure, time or price: it isn't the fastest, nor the cheapest", () => {
+    const failed = score({ outcome: "unavailable", failed: "timeout", budget: false, callsMs: [10], costUsdMicros: 0 });
+    const lines = comparisonOf([of(0, [failed, failed]), of(1, [score(), score()])]).split("\n");
+    const at = lines.findIndex((line) => line.startsWith("| Figure |"));
+    const [answered, usable, ...others] = lines.slice(at + 2, lines.indexOf("", at));
+    expect(answered).toBe("| Sentences answered in time | all | **0 of 2** | 2 of 2 |");
+    expect(usable).toBe("| Answers the server could use | - | 0 of 2 | 2 of 2 |");
+    expect(others.map((line) => line.split(" | ")[2])).toEqual(others.map(() => "not counted"));
+    expect(others.length).toBeGreaterThan(8);
+  });
+
+  it("then gives each run's own report under its model's name, one level down", () => {
+    const wrong = { ...CASE, words: "# Une télé\n# à 90 000 F CFA" };
+    const report = comparisonOf([
+      of(0, [score({ outcome: "unavailable", failed: "http_400_5006", budget: false })], {
+        cases: [wrong],
+        stopped: "a model didn't answer",
+      }),
+      of(1, [score()]),
+    ]);
+    expect(report.split("\n").filter((line) => /^##? /u.test(line))).toEqual([
+      "# AI evaluation",
+      "## `@cf/ibm-granite/granite-4.0-h-micro`",
+      "## `@cf/google/gemma-4-26b-a4b-it`",
+    ]);
+    expect(report.match(/^### Figures$/gmu)).toHaveLength(2);
+    expect(lineOf(report, "Fabricated values held at once")).toContain("| not counted | 0 |");
+    expect(report).toContain("**Not a whole run: a model didn't answer.**");
+    expect(report).toContain("- `http_400_5006`: 1\n");
+    // No recording is a part of it, so none is said to be missing.
+    expect(report).toContain("This run hears no recording: it compares language models, which read none.");
+    expect(report).not.toContain("No recording was heard");
   });
 });

@@ -8,7 +8,15 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askEvaluation, EVALUATED_MODELS, evaluationAt, fingerprintOf, prepareClock } from "@monbro/api";
+import {
+  askEvaluation,
+  EVALUATED_MODELS,
+  evaluationAt,
+  fingerprintOf,
+  prepareClock,
+  runsOf,
+  type EvaluationRun,
+} from "@monbro/api";
 import {
   CASES,
   claimJob,
@@ -20,15 +28,16 @@ import {
   fakeStorage,
   ModelFailure,
   FAILURES_STOP,
+  meaningDistance,
   meantProducts,
-  modelsOf,
   mp4LengthMs,
   NO_ANSWER_STOPS,
+  SAMPLE,
   SPOKEN,
   workOnce,
   type EmbeddingAdapter,
   type EvalCase,
-  type EvaluatedModels,
+  type EvaluatedAdapters,
   type LanguageAdapter,
   type WorkerDeps,
 } from "@monbro/api/testing";
@@ -45,6 +54,14 @@ const RECORDINGS = join(ROOT, "services", "api", "src", "ai", "eval", "recording
 /** A few of each family's cases: `ops ai-eval`'s test below reads them all. */
 const SOME = CASES.filter((each) => each.id.endsWith("5") || each.family === "adversarial");
 const GUIDANCE = ["ai_request_guidance", "ai_merchant_guidance"] as const;
+const [GRANITE, GEMMA, MISTRAL] = EVALUATED_MODELS.languages;
+/** The evaluation of one language model alone, which reads every case and hears the recordings. */
+const ALONE = { ...EVALUATED_MODELS, languages: [GRANITE] };
+
+/** One run's adapters: a language model with the two others. */
+interface Adapters extends Pick<EvaluatedAdapters, "embedding" | "speech"> {
+  readonly language: LanguageAdapter;
+}
 
 /** Turns `key` on or off for the platform in `tx`, one version up when it's there. */
 async function put(tx: TransactionSql, key: string, enabled: boolean): Promise<void> {
@@ -64,8 +81,8 @@ interface Given {
   readonly pool: Sql;
   readonly deps: WorkerDeps;
   /** The test adapters `deps` reads the cases with, and `deps` reading them with others. */
-  readonly models: EvaluatedModels;
-  readonly reading: (models: Partial<EvaluatedModels>) => WorkerDeps;
+  readonly models: Adapters;
+  readonly reading: (models: Partial<Adapters>) => WorkerDeps;
   /** Claims the run's job and reads `cases` for `sliceMs`. */
   readonly work: (sliceMs?: number, deps?: WorkerDeps, cases?: readonly EvalCase[]) => Promise<string>;
   readonly usage: () => Promise<{ readonly role: string; readonly calls: number }[]>;
@@ -84,26 +101,31 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
     const pool = asPool(tx);
     // The report's models, answered by the test adapter: `ops ai-eval` asks for a run of the live one's.
     const models = {
-      language: fakeLanguage({ model: EVALUATED_MODELS.language }),
+      language: fakeLanguage({ model: GRANITE }),
       embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
       speech: fakeSpeech({ model: EVALUATED_MODELS.speech }),
     };
+    const evaluatedBy = ({ language, embedding, speech }: Adapters): EvaluatedAdapters => ({
+      languages: [language],
+      embedding,
+      speech,
+    });
     const deps: WorkerDeps = {
       sql: pool,
       clock: fakeClock(AT),
       storage: fakeStorage(),
       embedding: fakeEmbedding(),
-      evaluated: models,
+      evaluated: evaluatedBy(models),
     };
     return body({
       tx,
       pool,
       deps,
       models,
-      reading: (others) => ({ ...deps, evaluated: { ...models, ...others } }),
+      reading: (others) => ({ ...deps, evaluated: evaluatedBy({ ...models, ...others }) }),
       work: async (sliceMs = 60_000, using = deps, cases = SOME) => {
         const job = await claimJob(using);
-        return job === undefined ? "idle" : evaluateCases(using, job, sliceMs, cases);
+        return job === undefined ? "idle" : evaluateCases(using, job, sliceMs, [runOf(using, cases)]);
       },
       usage: () =>
         tx<{ role: string; calls: number }[]>`
@@ -112,8 +134,21 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
   });
 }
 
-const mine = ({ evaluated }: WorkerDeps, cases: readonly EvalCase[] = SOME) =>
-  fingerprintOf(evaluated === undefined ? [] : modelsOf(evaluated), cases);
+/** The run that `deps`' first language model makes of `cases`, then the recordings. */
+const runOf = ({ evaluated }: WorkerDeps, cases: readonly EvalCase[]): EvaluationRun => ({
+  language: evaluated?.languages[0]?.model ?? GRANITE,
+  embedding: evaluated?.embedding.model ?? EVALUATED_MODELS.embedding,
+  speech: evaluated?.speech.model ?? EVALUATED_MODELS.speech,
+  cases,
+  spoken: SPOKEN,
+});
+const mine = (deps: WorkerDeps, cases: readonly EvalCase[] = SOME) => fingerprintOf(runOf(deps, cases));
+/** The first of the runs a worker knows by itself, as its loop reads one. */
+const its = () => {
+  const [first] = runsOf();
+  if (first === undefined) throw new Error("evaluation: no language candidate");
+  return fingerprintOf(first);
+};
 const callsOf = (rows: readonly { readonly role: string; readonly calls: number }[], role: string) =>
   rows.find((row) => row.role === role)?.calls ?? 0;
 
@@ -281,7 +316,7 @@ describe("a run of the evaluation", () => {
       clock: fakeClock(AT),
       storage: fakeStorage(),
       embedding: fakeEmbedding(),
-      evaluated: { language: fakeLanguage(), embedding: fakeEmbedding(), speech: fakeSpeech() },
+      evaluated: { languages: [fakeLanguage()], embedding: fakeEmbedding(), speech: fakeSpeech() },
     };
     const elsewhere = await sql<{ id: string }[]>`
       UPDATE app.job SET state = 'done', lease_until = NULL WHERE kind = 'ai.evaluate' AND state <> 'done' RETURNING id`;
@@ -308,7 +343,7 @@ describe("a run of the evaluation", () => {
           await tx`SELECT 1 FROM app.ai_evaluation WHERE id = ${id} FOR UPDATE`;
           waited.push(
             late === "worker"
-              ? evaluateCases(deps, claimed, 0, none)
+              ? evaluateCases(deps, claimed, 0, [runOf(deps, none)])
               : askEvaluation(deps, Buffer.alloc(32, 1)).then((next) => (asked.push(next), "asked")),
           );
           for (let look = 0; ; look += 1) {
@@ -354,7 +389,7 @@ describe("a run of the evaluation", () => {
       const lines: string[] = [];
       const log = { write: (line: string) => lines.push(line) };
       const before = callsOf(await usage(), "language");
-      const id = await askEvaluation(deps, mine(deps, CASES));
+      const id = await askEvaluation(deps, its());
       for (let failure = 1; failure <= FAILURES_STOP; failure += 1) {
         await tx`UPDATE app.job SET run_at = ${AT} WHERE subject_id = ${id}`;
         expect(await workOnce(failing(), { log })).toBe("worked");
@@ -529,9 +564,10 @@ describe("a run of the evaluation", () => {
         [vector[0], vector[1]] = [cosine, Math.sqrt(1 - cosine * cosine)];
         return vector;
       };
+      const limit = meaningDistance(model);
       const planted = [
-        [inside, 0.301],
-        [outside, 0.299],
+        [inside, 1 - limit + 0.001],
+        [outside, 1 - limit - 0.001],
       ] as const;
       for (const [entry, cosine] of planted) {
         await tx`
@@ -586,7 +622,7 @@ describe("a run of the evaluation", () => {
         ...models.embedding,
         embed: (text, use) => models.embedding.embed(use === "query" ? entry.text : text, use),
       };
-      const language = fakeLanguage({ keep: true, model: EVALUATED_MODELS.language });
+      const language = fakeLanguage({ keep: true, model: GRANITE });
       const using = reading({ embedding, language });
       const one = (place: number, finds: readonly string[]): EvalCase => ({
         // A run's scores are read back by the harness's own ids.
@@ -641,7 +677,7 @@ describe("a run of the evaluation", () => {
       const lines: string[] = [];
       const log = { write: (line: string) => lines.push(line) };
       const before = callsOf(await usage(), "embedding");
-      const id = await askEvaluation(using, mine(using, CASES));
+      const id = await askEvaluation(using, its());
       for (let claim = 1; claim <= FAILURES_STOP + 1; claim += 1) {
         await tx`UPDATE app.job SET run_at = ${AT} WHERE subject_id = ${id}`;
         expect(await workOnce(using, { log })).toBe("worked");
@@ -853,13 +889,16 @@ describe("ops ai-eval", () => {
         const said: string[] = [];
         await aiEval({
           sql: pool,
+          models: ALONE,
           out: join(folder, "ai"),
           sleep: async () => {
             await work(60_000, { ...deps, clock, commit: "c".repeat(40) }, CASES);
           },
           say: (line) => said.push(line),
         });
-        expect(said.at(-1)).toMatch(/^750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u);
+        expect(said.at(-1)).toMatch(
+          /^@cf\/ibm-granite\/granite-4\.0-h-micro: 750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
+        );
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
         expect(report).toContain("750 of 750 cases done");
         expect(report).toContain("- language: `@cf/ibm-granite/granite-4.0-h-micro` (cloudflare_workers_ai).");
@@ -873,7 +912,7 @@ describe("ops ai-eval", () => {
         expect(scores).toHaveLength(CASES.length);
         expect(spoken).toHaveLength(SPOKEN.length);
         // Both files are published (T9): nothing but these fields, and no text but names of fields and codes.
-        const facts = ["askedAt", "commit", "endedAt", "fingerprint", "id", "state", "stoppedFor"];
+        const facts = ["askedAt", "commit", "endedAt", "fingerprint", "id", "language", "state", "stoppedFor"];
         expect(Object.keys(about).sort()).toEqual(facts);
         const fields = new Set(scores.flatMap((score) => Object.keys(score)));
         expect([...fields].sort()).toEqual([
@@ -890,7 +929,7 @@ describe("ops ai-eval", () => {
         // Its report can be written again, without another run.
         const id = /^run (aev_\S+),/u.exec(said[0] ?? "")?.[1] ?? "";
         await rm(join(folder, "ai"), { recursive: true });
-        const again = { sql: pool, out: join(folder, "ai"), sleep: never, say: () => undefined };
+        const again = { sql: pool, models: ALONE, out: join(folder, "ai"), sleep: never, say: () => undefined };
         await aiEval({ ...again, run: id });
         expect(await readFile(join(folder, "ai", "report.md"), "utf8")).toBe(report);
         await expect(aiEval({ ...again, run: "aev_none" })).rejects.toThrow("ai-eval: there's no run aev_none");
@@ -902,24 +941,203 @@ describe("ops ai-eval", () => {
     }
   }, 120_000);
 
-  it("stops waiting after an hour, naming the run", async () => {
-    await given(async ({ tx, pool }) => {
-      await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
-      const said: string[] = [];
-      let waited = 0;
-      const asking = aiEval({
-        sql: pool,
-        out: join(tmpdir(), "monbro-never-written"),
-        sleep: (ms) => {
-          waited += ms;
-          return Promise.resolve();
-        },
-        say: (line) => said.push(line),
+  it("compares the language candidates: the same cases for each, one run after another, side by side", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
+    try {
+      await given(async ({ tx, pool, deps, usage }) => {
+        await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
+        await put(tx, "ai_voice", true);
+        const clock = await prepareClock("dev", pool);
+        // Other tests' runs, kept in this database.
+        const kept = await tx`SELECT 1 FROM app.ai_evaluation`;
+        // The second never answers, which ends its run and not the third's.
+        let silent = true;
+        const asked = new Map<string, string[]>();
+        const heard = fakeSpeech({ model: EVALUATED_MODELS.speech });
+        const languages = EVALUATED_MODELS.languages.map((model): LanguageAdapter => {
+          const fake = fakeLanguage({ model });
+          return {
+            model,
+            interpret: (call) => {
+              asked.set(model.model, [...(asked.get(model.model) ?? []), call.context]);
+              return model === GEMMA && silent
+                ? Promise.reject(new ModelFailure("error", "http_400_5006"))
+                : fake.interpret(call);
+            },
+          };
+        });
+        const evaluated: EvaluatedAdapters = {
+          languages,
+          embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
+          speech: heard,
+        };
+        const before = callsOf(await usage(), "language");
+        const said: string[] = [];
+        const read = async () => {
+          // Whatever run is due, by the worker's own list of them.
+          const job = await claimJob({ ...deps, clock });
+          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000);
+        };
+        const running = aiEval({ sql: pool, out: folder, sleep: read, say: (line) => said.push(line) });
+        await expect(running).rejects.toThrow(
+          /^ai-eval: @cf\/google\/gemma-4-26b-a4b-it stopped after 10 cases and 0 recordings: a model didn't answer ten calls in a row/u,
+        );
+        expect(
+          said.filter((line) => line.startsWith("run aev_")).map((line) => line.replace(/^run aev_[^,]+, /u, "")),
+        ).toEqual([GRANITE, GEMMA, MISTRAL].map(({ model }) => `${model}: 75 cases`));
+        // The same words, in the same order, to each; and no recording to the speech model.
+        const [granite, gemma, mistral] = [GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model) ?? []);
+        expect(new Set(granite).size).toBeGreaterThan(70);
+        expect(mistral).toEqual(granite);
+        expect(gemma).toHaveLength(NO_ANSWER_STOPS);
+        expect(heard.received).toHaveLength(0);
+        expect(callsOf(await usage(), "language") - before).toBe(
+          [granite, gemma, mistral].reduce((sum, calls = []) => sum + calls.length, 0),
+        );
+        const report = await readFile(join(folder, "report.md"), "utf8");
+        expect(report).toMatch(
+          /^# AI evaluation\n\nThe same 75 sentences for each language model, one after another\./u,
+        );
+        expect(report).toContain(
+          "**`@cf/google/gemma-4-26b-a4b-it` read 10 of the 75 sentences before its run stopped",
+        );
+        expect(report).toContain("| Sentences answered in time | all | 75 of 75 | 0 of 10 | 75 of 75 |");
+        expect(report).toContain("\n## `@cf/mistralai/mistral-small-3.1-24b-instruct`\n");
+        // The publishing job reads the first run's id, time and scores; the others are beside them.
+        const file = JSON.parse(await readFile(join(folder, "scores.json"), "utf8")) as {
+          id: string;
+          language: string;
+          scores: { id: string }[];
+          beside: { id: string; language: string; scores: { id: string; failed?: string }[] }[];
+        };
+        expect(file.scores.map((score) => score.id)).toEqual(SAMPLE.map((each) => each.id));
+        expect([file, ...file.beside].map(({ language }) => language)).toEqual([
+          GRANITE.model,
+          GEMMA.model,
+          MISTRAL.model,
+        ]);
+        expect(file.beside[1]?.scores.map((score) => score.id)).toEqual(SAMPLE.map((each) => each.id));
+        expect(new Set(file.beside[0]?.scores.map((score) => score.failed))).toEqual(new Set(["http_400_5006"]));
+        await expect(running).rejects.toThrow(
+          `ai-eval --run ${file.id} keeps the runs read whole and asks the others again`,
+        );
+        // By its first run's id, only the one that stopped is asked again.
+        silent = false;
+        const again = { sql: pool, out: folder, say: () => undefined };
+        await aiEval({ ...again, run: file.id, sleep: read });
+        const whole = await readFile(join(folder, "report.md"), "utf8");
+        expect(whole).toContain("| Sentences answered in time | all | 75 of 75 | 75 of 75 | 75 of 75 |");
+        expect(whole).not.toContain("before its run stopped");
+        expect([GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model)?.length)).toEqual([
+          granite?.length,
+          NO_ANSWER_STOPS + (granite?.length ?? 0),
+          mistral?.length,
+        ]);
+        // Then the comparison can be written again without another run; and the last run alone, by its own id.
+        await aiEval({ ...again, run: file.id, sleep: never });
+        expect(await readFile(join(folder, "report.md"), "utf8")).toBe(whole);
+        await aiEval({ ...again, run: file.beside[1]?.id, sleep: never });
+        const last = await readFile(join(folder, "report.md"), "utf8");
+        expect(last).toContain("- language: `@cf/mistralai/");
+        expect(last).not.toContain("@cf/google/gemma");
+        expect(await tx`SELECT 1 FROM app.ai_evaluation`).toHaveLength(kept.length + 4);
       });
-      await expect(asking).rejects.toThrow(/hasn't ended after 60 minutes \(0 cases read\); ai-eval --run aev_/u);
-      expect(waited).toBe(3_600_000);
-    });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it("asks no other candidate's run once one stops for what would stop them all", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
+    try {
+      await given(async ({ tx, pool, deps }) => {
+        await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
+        const clock = await prepareClock("dev", pool);
+        const said: string[] = [];
+        const running = aiEval({
+          sql: pool,
+          out: folder,
+          sleep: async () => {
+            const job = await claimJob({ ...deps, clock });
+            // A worker without the keys: the next run would stop the same way.
+            if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated: undefined }, job);
+          },
+          say: (line) => said.push(line),
+        });
+        // Its first run is of no use, so nothing goes on from it.
+        await expect(running).rejects.toThrow(
+          /granite-4\.0-h-micro stopped after 0 cases .*no Cloudflare account id[^;]*$/u,
+        );
+        expect(said.filter((line) => line.startsWith("run aev_"))).toHaveLength(1);
+        expect(await tx`SELECT 1 FROM app.ai_evaluation WHERE state = 'running'`).toHaveLength(0);
+        const report = await readFile(join(folder, "report.md"), "utf8");
+        for (const { model } of [GEMMA, MISTRAL]) expect(report).toContain(`**\`${model}\` wasn't asked.**`);
+      });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
+
+  it("stops waiting after an hour for them all, and goes on from there by the first run's id", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
+    try {
+      await given(async ({ tx, pool, deps }) => {
+        await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
+        const clock = await prepareClock("dev", pool);
+        const evaluated: EvaluatedAdapters = {
+          languages: EVALUATED_MODELS.languages.map((model) => fakeLanguage({ model })),
+          embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
+          speech: fakeSpeech({ model: EVALUATED_MODELS.speech }),
+        };
+        const read = async () => {
+          const job = await claimJob({ ...deps, clock });
+          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000);
+        };
+        // Other tests' runs, kept in this database.
+        const kept = await tx`SELECT 1 FROM app.ai_evaluation`;
+        // The last candidate's run in an earlier comparison, which is no part of this one.
+        const [, , last] = runsOf();
+        if (last === undefined) throw new Error("evaluation: no third candidate");
+        await tx`
+          INSERT INTO app.ai_evaluation (id, fingerprint, state, asked_at, ended_at)
+          VALUES ('aev_before', ${fingerprintOf(last)}, 'done', '2026-01-01T00:00:00Z', '2026-01-01T00:30:00Z')`;
+        const said: string[] = [];
+        let waited = 0;
+        const asking = aiEval({
+          sql: pool,
+          out: folder,
+          sleep: async (ms) => {
+            // The first run is read half an hour in, and then the worker is gone.
+            waited += ms;
+            if (waited === 1_800_000) await read();
+          },
+          say: (line) => said.push(line),
+        });
+        await expect(asking).rejects.toThrow(
+          /60 minutes are over and @cf\/google\/gemma-4-26b-a4b-it's run hasn't ended \(0 of its 75 cases read\); /u,
+        );
+        expect(waited).toBe(3_600_000);
+        const ids = said.flatMap((line) => /^run (aev_[^,]+),/u.exec(line)?.slice(1) ?? []);
+        expect(ids).toHaveLength(2);
+        await expect(asking).rejects.toThrow(`ai-eval --run ${ids[0] ?? ""} goes on from there`);
+        // Its job is gone too, as when the worker died too often: it's made again.
+        const lost = await tx`DELETE FROM app.job WHERE kind = 'ai.evaluate' AND subject_id = ${ids[1] ?? ""}`;
+        expect(lost.count).toBe(1);
+        await aiEval({ sql: pool, out: folder, run: ids[0], sleep: read, say: (line) => said.push(line) });
+        const file = JSON.parse(await readFile(join(folder, "scores.json"), "utf8")) as {
+          id: string;
+          beside: { id: string; language: string }[];
+        };
+        expect([file.id, file.beside[0]?.id]).toEqual(ids);
+        expect(file.beside.map(({ language }) => language)).toEqual([GEMMA.model, MISTRAL.model]);
+        // Each of the three asked once, beside the earlier one.
+        expect(file.beside[1]?.id).not.toBe("aev_before");
+        expect(await tx`SELECT 1 FROM app.ai_evaluation`).toHaveLength(kept.length + 4);
+      });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it("fails with the reason when the run stops, and still writes what was read", async () => {
     const folder = await mkdtemp(join(tmpdir(), "monbro-eval-"));
@@ -929,6 +1147,7 @@ describe("ops ai-eval", () => {
         const clock = await prepareClock("dev", pool);
         const run = aiEval({
           sql: pool,
+          models: ALONE,
           out: folder,
           sleep: async () => {
             await put(tx, "ai_request_guidance", false);
@@ -937,7 +1156,7 @@ describe("ops ai-eval", () => {
           say: () => undefined,
         });
         await expect(run).rejects.toThrow(
-          /^ai-eval: the run stopped after 0 cases and 0 recordings: ai_request_guidance or /u,
+          /^ai-eval: @cf\/ibm-granite\/granite-4\.0-h-micro stopped after 0 cases and 0 recordings: ai_request_guidance or /u,
         );
         expect(await readFile(join(folder, "report.md"), "utf8")).toContain("**Not a whole run: ai_request_guidance");
       });
