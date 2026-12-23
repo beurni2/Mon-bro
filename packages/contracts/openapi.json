@@ -23626,7 +23626,7 @@
       "post": {
         "operationId": "declineOffer",
         "summary": "Decline an offer",
-        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
+        "description": "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT, and so does one sold before its request was opened again, unless the request is open to its branch now.",
         "parameters": [
           {
             "name": "offer_id",
@@ -62168,7 +62168,7 @@
             "items": {
               "$ref": "#/components/schemas/StudioIntentOffer"
             },
-            "description": "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69)."
+            "description": "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69), or reserved if it was sold before the request was opened again."
           },
           "threads": {
             "type": "integer",

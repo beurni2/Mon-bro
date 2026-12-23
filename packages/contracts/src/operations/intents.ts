@@ -199,7 +199,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/offers/{offer_id}/decline",
     summary: "Decline an offer",
     description:
-      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
+      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT, and so does one sold before its request was opened again, unless the request is open to its branch now.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.BuyerOffer },

@@ -650,7 +650,7 @@ export const StudioIntent = named(
     reports: Type.Array(StudioIntentReport),
     offers: Type.Array(StudioIntentOffer, {
       description:
-        "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69).",
+        "Its offers not withdrawn, expired or declined, by branch: after a removal, each reads ended for its branch (FQ69), or reserved if it was sold before the request was opened again.",
     }),
     threads: count("Its threads."),
     reservations: count("Its reservations, of any state."),

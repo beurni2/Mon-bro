@@ -295,16 +295,26 @@ export function comparablePrevious(
 }
 
 /**
- * The offers among `rows` that the request's current terms still take, by offer id, read as if the request
- * were open (the caller reads that apart): its registration among its branch's matches for them, the
- * predicate's own (./authz/eligibility.ts `currentMatches`), or, when the request welcomes alternatives,
+ * Where the request's current terms leave an offer's branch: they still take the offer (`answers`), or they
+ * take the branch from another of its registrations alone (`elsewhere`).
+ */
+export type Standing = "answers" | "elsewhere";
+
+/**
+ * The standing of each of `rows`, by offer id; none when the predicate doesn't admit its branch at all (T65).
+ * Read as if the request were open (the caller reads that apart). The terms still take an offer whose
+ * registration is among its branch's matches for them, the predicate's own (./authz/eligibility.ts
+ * `currentMatches`), or, when the request welcomes alternatives,
  * among the branch's alternatives, which only a branch the predicate admits has (FQ82), whichever the
  * offer's version answered as: a revision may move a registration from one to the other, and the branch's
  * next version says which (FQ83). One the terms no longer take reads withdrawn for its buyer and ended for
  * its branch (FQ69, FQ83), and can't be reconfirmed: the branch answers again from a registration that
  * matches. One statement for the matches, and one per offer not among them.
  */
-export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly OfferRow[]): Promise<Set<string>> {
+export async function standings(
+  tx: postgres.TransactionSql,
+  rows: readonly OfferRow[],
+): Promise<Map<string, Standing>> {
   const pairs = new Map(
     rows.map((row) => {
       const pair = { branchId: row.branch_id, intentId: row.intent_id };
@@ -312,20 +322,23 @@ export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly
     }),
   );
   const matches = await currentMatches(tx, [...pairs.values()]);
-  const answering = new Set<string>();
+  const standing = new Map<string, Standing>();
   for (const row of rows) {
     const exact = matches.get(pairKey({ branchId: row.branch_id, intentId: row.intent_id })) ?? [];
-    if (exact.includes(row.registration_id)) {
-      answering.add(row.id);
-      continue;
-    }
-    if (exact.length === 0 || !row.request_accepts_alternatives) continue;
+    if (exact.length === 0) continue;
     const asked = { entryId: row.request_entry_id, condition: row.request_condition };
-    if ((await alternativeRegistrations(tx, row.branch_id, asked, exact)).includes(row.registration_id)) {
-      answering.add(row.id);
-    }
+    const taken =
+      exact.includes(row.registration_id) ||
+      (row.request_accepts_alternatives &&
+        (await alternativeRegistrations(tx, row.branch_id, asked, exact)).includes(row.registration_id));
+    standing.set(row.id, taken ? "answers" : "elsewhere");
   }
-  return answering;
+  return standing;
+}
+
+/** The offers among `rows` that the request's current terms still take, by offer id (`standings`). */
+export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly OfferRow[]): Promise<Set<string>> {
+  return new Set([...(await standings(tx, rows))].filter(([, standing]) => standing === "answers").map(([id]) => id));
 }
 
 /**
@@ -350,26 +363,33 @@ export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): B
 }
 
 /**
- * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether the
- * request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as the
- * buyer reads it; reserved while a reservation of it is held, and once it's sold, unless its request is open
- * again and its terms still take an offer from it: a branch that no longer answers the request is never told
- * that its buyer came back (T65), and one that withdrew it since reads that; withdrawn, by the branch or with
- * its registration no longer behind it; ended once the request is no longer open or its terms no longer take
- * the offer, whatever ended it (a close, an expiry, a removal, another offer's reservation or a revision the
- * registration doesn't meet read alike, FQ69, FQ83); expired at its validity; to reconfirm when it answers an
- * older revision (T26); else sent. Never whether the buyer sees it (T8).
+ * The offer's state for its branch at `now` (the contract's BranchOfferState), `standing` where the request's
+ * current terms leave it (`standings`). In this order: declined by the buyer, as the buyer reads it; reserved
+ * while a reservation of it is held; withdrawn by the branch; reserved once it's sold, unless its request is
+ * open again to the branch, from this registration or another: a branch that no longer answers the request is
+ * never told that its buyer came back (T65); withdrawn with its registration no longer behind it; ended once
+ * the request is no longer open or its terms no longer take the offer, whatever ended it (a close, an expiry,
+ * a removal, another offer's reservation or a revision the registration doesn't meet read alike, FQ69, FQ83);
+ * expired at its validity; to reconfirm when it answers an older revision (T26); else sent. Never whether the
+ * buyer sees it (T8).
  */
-export function branchState(row: OfferRow, now: ServerNow, answering: boolean): BranchState {
+export function branchState(row: OfferRow, now: ServerNow, standing: Standing | undefined): BranchState {
   if (row.stored === "declined") return "declined";
-  const open = requestOpen(row, now) && answering;
   if (row.reserved) return "reserved";
   if (row.stored === "withdrawn") return "withdrawn";
-  if (row.sold && !open) return "reserved";
+  const open = requestOpen(row, now);
+  if (row.sold && (!open || standing === undefined)) return "reserved";
   if (!registrationStands(row)) return "withdrawn";
-  if (!open) return "ended";
+  if (!open || standing !== "answers") return "ended";
   if (lapsed(row, now)) return "expired";
   return row.intent_revision < row.request_revision ? "to_reconfirm" : "sent";
+}
+
+/** The state its branch reads one offer in at `now` (`branchState`), for a command that turns on it. */
+export async function branchReads(tx: postgres.TransactionSql, offerId: string, now: ServerNow): Promise<BranchState> {
+  const [row] = await offerRows(tx, tx`o.id = ${offerId}`, now);
+  if (row === undefined) throw new Error("offers: an offer went missing in its own transaction");
+  return branchState(row, now, (await standings(tx, [row])).get(offerId));
 }
 
 /** An offer the buyer can list (within the budget now, T8), with its state for the buyer now. */

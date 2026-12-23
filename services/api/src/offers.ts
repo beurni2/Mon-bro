@@ -33,6 +33,7 @@ import { newId } from "./ids.ts";
 import { intentRows, withPhotoUrls, type IntentRow } from "./intents.ts";
 import { leadMatches, mayAnswer, type Asked } from "./leads.ts";
 import {
+  branchReads,
   branchState,
   buyerAsks,
   buyerOffersOn,
@@ -42,6 +43,7 @@ import {
   photosOf,
   previousVersions,
   requestOpen,
+  standings,
   stillAnswering,
   withinBudget,
   type BranchState,
@@ -166,7 +168,7 @@ async function branchOfferOf(
 ): Promise<Record<string, unknown>> {
   const photos = (await photosOf(tx, [row])).get(row.id) ?? [];
   const previous = (await previousVersions(tx, [row])).get(row.id);
-  const state = branchState(row, now, (await stillAnswering(tx, [row])).has(row.id));
+  const state = branchState(row, now, (await standings(tx, [row])).get(row.id));
   return {
     ...offerFields(row, deps, now),
     photo_ids: [...photos],
@@ -789,10 +791,7 @@ export async function withdrawOffer(deps: Deps, request: FastifyRequest, reply: 
     // A reservation of it held now decides (FQ45: a shop never ends a buyer's reservation), and one handed
     // over keeps it until the request is open again; a reservation is made under this offer's lock, so one
     // committed before this lock is seen here.
-    const [row] = await offerRows(tx, tx`o.id = ${offerId}`, now);
-    if (row === undefined) throw new Error("offers: an offer went missing in its own transaction");
-    const answering = (await stillAnswering(tx, [row])).has(offerId);
-    if (branchState(row, now, answering) === "reserved") return CONFLICT;
+    if ((await branchReads(tx, offerId, now)) === "reserved") return CONFLICT;
     await tx`
       UPDATE app.offer SET state = 'withdrawn', withdrawn_at = ${at}, updated_at = ${at} WHERE id = ${offerId}
     `;
@@ -856,14 +855,14 @@ export async function listBranchOffers(
     if ("refusal" in who) return who;
     if (query.cursor !== undefined && !ID.test(query.cursor)) return { invalid: "cursor" };
     const rows = (await offerRows(tx, tx`o.branch_id = ${branchId}`, who.now)).sort(bySent);
-    // Whether the terms still take it, asked only of those on an open request (the others are ended).
-    const answering = await stillAnswering(
+    // Where the terms leave each, asked only of those on an open request (the others are ended).
+    const standing = await standings(
       tx,
       rows.filter((row) => requestOpen(row, who.now)),
     );
     const after = rows.find((row) => row.id === query.cursor);
     const listed = rows
-      .map((row) => ({ row, state: branchState(row, who.now, answering.has(row.id)) }))
+      .map((row) => ({ row, state: branchState(row, who.now, standing.get(row.id)) }))
       .filter((one) => query.state === undefined || one.state === query.state)
       .filter((one) => after === undefined || bySent(one.row, after) > 0);
     const shown = listed.slice(0, limit);
@@ -941,9 +940,11 @@ export async function getOffer(deps: Deps, request: FastifyRequest, reply: Fasti
  * Declines an offer (declineOffer; B09), for its request's buyer, with a key and `If-Match` the version read
  * (T54). Before the key, as on a replay: the policy, then an offer above the budget now NOT_FOUND exactly as
  * a missing one (T7, T8), so neither a missing key, a reused one nor a replay tells it apart. Then the
- * request `FOR SHARE`, so the budget compared is the one committed, the offer `FOR NO KEY UPDATE`, the
- * clock; the budget again (T8); `If-Match`; one the buyer reads withdrawn, declined or suspended (slice 5:
- * reserved) STATE_CONFLICT. Declined for good, readable to both (T27), and `offer.declined`, ids only (T46).
+ * request `FOR SHARE`, so the budget compared is the one committed, the offer `FOR NO KEY UPDATE`, the clock;
+ * the budget again (T8); `If-Match`; one the buyer reads withdrawn, declined, suspended or reserved
+ * STATE_CONFLICT, and so one sold that its shop still reads as sold: only an offer whose request was opened
+ * again can be declined after its sale, so that would tell the shop its buyer came back (T65). Declined for
+ * good, readable to both (T27), and `offer.declined`, ids only (T46).
  */
 export async function declineOffer(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { offer_id: offerId } = request.params as { offer_id: string };
@@ -990,6 +991,7 @@ export async function declineOffer(deps: Deps, request: FastifyRequest, reply: F
       const versionRefusal = versionRefused(request, before["version"] as number);
       if (versionRefusal) return versionRefusal;
       if (!["active", "to_reconfirm", "expired"].includes(before["state"] as string)) return CONFLICT;
+      if ((await branchReads(tx, offerId, now)) === "reserved") return CONFLICT;
       const at = pgInstant(now.epochMicroseconds);
       await tx`UPDATE app.offer SET state = 'declined', declined_at = ${at}, updated_at = ${at} WHERE id = ${offerId}`;
       const [declined] = await offerRows(tx, tx`o.id = ${offerId}`, now);

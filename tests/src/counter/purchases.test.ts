@@ -116,7 +116,7 @@ async function switched(key: string, scope: string, scopeId: string, enabled: bo
 }
 
 /** A request for a 43-inch Hisense, new, by `who`, published. */
-async function published(who: Person): Promise<Json> {
+async function published(who: Person, overrides: Json = {}): Promise<Json> {
   return made(
     await call(kit, "POST", "/v1/intents", who.access, {
       payload: {
@@ -128,6 +128,7 @@ async function published(who: Person): Promise<Json> {
         description: "Un écran pour le salon",
         accepts_alternatives: false,
         warranty: "preferred",
+        ...overrides,
       },
       headers: keyed(randomUUID()),
     }),
@@ -330,7 +331,7 @@ beforeAll(async () => {
   family = await catalog.family(screens, `Smart TV ${word("t")} ${tag}`, { attributes: [] });
   hisense = await catalog.variant(idOf(family), `Hisense 43 ${word("v")} ${tag}`, {
     attributes: [size(43), wifi(true)],
-    conditions: ["new"],
+    conditions: ["new", "used"],
   });
   await switched("requests", "locality", city.id, true);
 });
@@ -619,42 +620,110 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     expect((await reservationOf(buyerNow, idOf(reservation))).json<Json>()["state"]).toBe("collected");
   });
 
-  it("never tells a shop that no longer answers the request that its buyer came back: its offer sold, lead, list and Accueil read the same to the byte, and it isn't withdrawn (T65; FQ69)", async () => {
-    const { at, awa, intent, reservation, purchaseId, code } = await world(2);
-    const offerId = reservation["offer_id"] as string;
-    made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
-    // Another shop of the zone still answers the request, so its buyer can open it again.
-    await seller(((intent["zones"] as Json[])[0] as Json)["id"] as string, 1);
-    // Its registration paused since the sale (Mes produits): the branch isn't admitted to the request.
-    const paused = await call(kit, "POST", `/v1/branches/${at.branchId}/product-changes`, at.owner.access, {
+  /** The shop's registration, `action` applied at the version it has (Mes produits): as it reads after. */
+  async function product(at: Seller, action: "pause" | "resume"): Promise<Seller> {
+    const answer = await call(kit, "POST", `/v1/branches/${at.branchId}/product-changes`, at.owner.access, {
       payload: {
-        changes: [
-          { action: "pause", registration_id: idOf(at.registration), expected_version: at.registration["version"] },
-        ],
+        changes: [{ action, registration_id: idOf(at.registration), expected_version: at.registration["version"] }],
         confirmed: true,
       },
       headers: keyed(randomUUID()),
     });
-    expect(paused.statusCode, paused.body).toBeLessThan(300);
-    const shop = `/v1/branches/${at.branchId}`;
-    const surfaces = [`${shop}/offers/${offerId}`, `${shop}/offers`, `${shop}/leads/${idOf(intent)}`, `${shop}/leads`];
-    const read = () =>
-      Promise.all(
-        [...surfaces, `${shop}/dashboard`].map(async (url) => (await call(kit, "GET", url, at.owner.access)).body),
-      );
-    const sold = await read();
-    expect(JSON.parse(sold[0] ?? "")).toMatchObject({ state: "reserved", accepted_at: reservation["created_at"] });
-    const withdrawal = () =>
-      call(kit, "POST", `${shop}/offers/${offerId}/withdrawal`, at.owner.access, {
-        payload: {},
-        headers: { ...keyed(randomUUID()), "if-match": '"1"' },
-      });
-    expect((await withdrawal()).json<Json>()["code"]).toBe("STATE_CONFLICT");
-    for (const operation of ["renewal", "closure"] as const) {
-      await changed(awa, idOf(intent), operation);
-      expect(await read(), operation).toEqual(sold);
-      expect((await withdrawal()).json<Json>()["code"], operation).toBe("STATE_CONFLICT");
+    const [changed] = answer.json<Json>()["results"] as Json[];
+    if (changed?.["outcome"] !== "changed") throw new Error(`purchases: the ${action} answered ${answer.body}`);
+    return { ...at, registration: changed["registration"] as Json };
+  }
+
+  const declined = async (who: Person, offerId: string, version = 1) =>
+    call(kit, "POST", `/v1/offers/${offerId}/decline`, who.access, {
+      payload: {},
+      headers: { ...keyed(randomUUID()), "if-match": `"${String(version)}"` },
+    });
+
+  it("never tells a shop that no longer answers the request that its buyer came back: its offer sold, lead, list and Accueil read the same to the byte, it isn't withdrawn, nor declined (T65; FQ69)", async () => {
+    // Its product paused since the sale, or its shop no longer allowed to answer, its product still in Mes produits.
+    for (const lost of ["product", "activity"] as const) {
+      const { at, awa, intent, reservation, purchaseId, code } = await world(2);
+      const offerId = reservation["offer_id"] as string;
+      made(await redeem(at.owner, purchaseId, redemption(at.branchId, code)));
+      // Another shop of the zone still answers the request, so its buyer can open it again.
+      await seller(((intent["zones"] as Json[])[0] as Json)["id"] as string, 1);
+      const paused = lost === "product" ? await product(at, "pause") : at;
+      if (lost === "activity") await verify(kit, at.merchantId, "approved", ["confirm_daily_prices", "offer_plans"]);
+      const shop = `/v1/branches/${at.branchId}`;
+      const surfaces = ["offers", `offers/${offerId}`, "leads", `leads/${idOf(intent)}`, "dashboard"];
+      const read = () =>
+        Promise.all(surfaces.map(async (path) => (await call(kit, "GET", `${shop}/${path}`, at.owner.access)).body));
+      const sold = await read();
+      expect(JSON.parse(sold[1] ?? "")).toMatchObject({ state: "reserved", accepted_at: reservation["created_at"] });
+      const refusals = async () => {
+        const withdrawal = await call(kit, "POST", `${shop}/offers/${offerId}/withdrawal`, at.owner.access, {
+          payload: {},
+          headers: { ...keyed(randomUUID()), "if-match": '"1"' },
+        });
+        return [withdrawal, await declined(awa, offerId)].map((answer) => answer.json<Json>()["code"]);
+      };
+      expect(await refusals(), lost).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      for (const operation of ["renewal", "closure"] as const) {
+        await changed(awa, idOf(intent), operation);
+        expect(await read(), `${lost}, ${operation}`).toEqual(sold);
+        expect(await refusals(), `${lost}, ${operation}`).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      }
+      // Its product back, or its permission, on the request closed: the buyer reads the offer expired, one they
+      // could decline had it never sold, and its shop would read by that that the request had opened again.
+      if (lost === "product") await product(paused, "resume");
+      else await verify(kit, at.merchantId, "approved", ACTIVITIES);
+      expect((await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>()["state"]).toBe("expired");
+      expect(await refusals(), lost).toEqual(["STATE_CONFLICT", "STATE_CONFLICT"]);
+      expect(await read(), lost).toEqual(sold);
+      const events = await kit.sql`
+        SELECT 1 FROM app.outbox_event WHERE aggregate_id = ${offerId} AND event_type <> 'offer.sent'`;
+      expect(events, lost).toEqual([]);
     }
+  });
+
+  it("reads a sold offer as any earlier one to a shop the open request reaches through another product: withdrawn while paused, ended once its terms leave it (FQ83)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const used = made(
+      await call(kit, "POST", `/v1/branches/${at.branchId}/products`, at.owner.access, {
+        payload: {
+          selections: [{ variant_id: idOf(hisense), condition: "used", availability: "available" }],
+          confirmed: true,
+        },
+        headers: keyed(randomUUID()),
+      }),
+    );
+    const other = ((used["results"] as Json[])[0] as Json)["registration"] as Json;
+    const awa = await shopper([zone.id]);
+    const intent = await published(awa, { condition: "either" });
+    const reservation = await reserved(awa, await offered(intent, at));
+    const offerId = reservation["offer_id"] as string;
+    const code = await codeOf(awa, reservation);
+    made(await redeem(at.owner, reservation["purchase_id"] as string, redemption(at.branchId, code)));
+    const paused = await product(at, "pause");
+    const readers = () => everyReader(at, awa, idOf(intent), offerId);
+    expect(await readers()).toMatchObject({ shop: "reserved", buyer: "reserved", lead: "reserved" });
+    // Open again to it, from its used one alone: its lead is open, and its offer sold no longer reads taken.
+    const reopened = await changed(awa, idOf(intent), "renewal");
+    const lead = (
+      await call(kit, "GET", `/v1/branches/${at.branchId}/leads/${idOf(intent)}`, at.owner.access)
+    ).json<Json>();
+    expect(lead).toMatchObject({ state: "open", matches: [{ registration_id: idOf(other) }] });
+    const left = { buyer: "withdrawn", accepted_at: undefined, to_reconfirm: 0 };
+    expect(await readers()).toMatchObject({ ...left, shop: "withdrawn", list: "withdrawn", lead: "withdrawn" });
+    // Its new one back, the buyer now asks for a used one.
+    await product(paused, "resume");
+    expect(await readers()).toMatchObject({ shop: "to_reconfirm", buyer: "to_reconfirm", to_reconfirm: 1 });
+    const edited = await call(kit, "PATCH", `/v1/intents/${idOf(intent)}`, awa.access, {
+      payload: { condition: "used" },
+      headers: { "if-match": `"${String(reopened["version"])}"` },
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(await readers()).toMatchObject({ ...left, shop: "ended", list: "ended", lead: "ended" });
+    // The request closed, it reads as sold again.
+    await changed(awa, idOf(intent), "closure");
+    expect(await readers()).toMatchObject({ shop: "reserved", list: "reserved", lead: "reserved", buyer: "expired" });
   });
 
   it("a second unit's reservation cancelled, then lapsed before any release, leaves the offer to reserve again: the first sale never counts for it (T22, T27)", async () => {
@@ -707,6 +776,8 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
       const offer = (await call(kit, "GET", `/v1/offers/${offerId}`, awa.access)).json<Json>();
       const held = await reserved(awa, offer);
       const during = await states();
+      // Another offer holds the request, so to its shop the one sold before still is: it can't be declined (T65).
+      if (offerId === two) expect((await declined(awa, one)).json<Json>()["code"]).toBe("STATE_CONFLICT");
       made(await redeem(at.owner, held["purchase_id"] as string, redemption(at.branchId, await codeOf(awa, held))));
       return during;
     };
