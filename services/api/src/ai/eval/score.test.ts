@@ -466,6 +466,16 @@ describe("figuresOf", () => {
     expect(figuresOf([]).callMs).toEqual({});
   });
 
+  it("times a sentence that was answered or ran out of time, never one refused at once", () => {
+    const answered = scoreOf(NEED, read(TERMS));
+    const without = (failed: string, ms: number) =>
+      ({ ...answered, outcome: "unavailable", failed, callsMs: [ms] }) as const;
+    const refused = Array.from({ length: 9 }, () => without("http_429_3036", 1));
+    expect(figuresOf([answered, ...refused])).toMatchObject({ interpretationMs: { median: 100, p95: 100 } });
+    expect(figuresOf([answered, without("timeout", 8_000)])).toMatchObject({ interpretationMs: { p95: 8_000 } });
+    expect(figuresOf(refused).interpretationMs).toEqual({});
+  });
+
   it("gathers the distances by what's near: a labelled entry, another beside it, or any where none is right", () => {
     const at = (each: EvalCase, distances: Distances) => scoreOf(each, { ...read(TERMS), distances });
     const near = at(NEED, { found: 312, other: 455 });

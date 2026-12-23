@@ -31,15 +31,17 @@ import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
 import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } from "./case.ts";
 
-/** The models a run reads, apart from every other call's (FQ93). */
-export interface EvaluatedModels {
-  readonly language: LanguageAdapter;
+/** The models the evaluation reads (../models.ts `EVALUATED_MODELS`), apart from every other call's (FQ93). */
+export interface EvaluatedAdapters {
+  /** The candidates, one run each. */
+  readonly languages: readonly LanguageAdapter[];
   readonly embedding: EmbeddingAdapter;
   readonly speech: SpeechAdapter;
 }
 
 /** What a written case's run uses: the server's clock (T1), its models, and where its transactions come from. */
-export interface EvalDeps extends Omit<EvaluatedModels, "speech"> {
+export interface EvalDeps extends Pick<EvaluatedAdapters, "embedding"> {
+  readonly language: LanguageAdapter;
   readonly clock: Pick<Clock, "sample">;
   /** Runs `body` in a transaction of its own: `sql.begin` on `dev`, one rolled back under test. */
   readonly within: <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => Promise<T>;

@@ -1,6 +1,7 @@
 // The AI evaluation's runs (ai §18.1; ADR-047, ADR-061; FQ62, FQ93; T1, T24, T55, T68, T69;
 // db/migrations/0045; docs/plans/stage-2a-evaluation.md section 8). `ops ai-eval` asks for a run
-// (`askEvaluation`) and reads it back (`evaluationAt`); the worker's `ai.evaluate` job reads the synthetic
+// (`askEvaluation`) and reads it back (`evaluationAt`), one for each language model it compares (`runsOf`;
+// docs/plans/stage-2a-models.md); the worker's `ai.evaluate` job reads the synthetic
 // cases (./ai/eval/cases.ts) through the guidance's own steps, a few seconds' worth a claim, so the worker's
 // other jobs are never kept waiting, and a restart goes on from the last case kept; then, while cloud voice is
 // on, the cases said aloud (./ai/eval/spoken.ts; FQ97), through the transcription a recording has. No case's
@@ -12,11 +13,11 @@ import type postgres from "postgres";
 import { recordUsage, type Usage } from "./ai/budget.ts";
 import { EmbeddingFailure, type EmbeddingAdapter } from "./ai/embedding.ts";
 import type { EvalCase } from "./ai/eval/case.ts";
-import { CASES } from "./ai/eval/cases.ts";
-import { evaluated, type EvaluatedModels } from "./ai/eval/run.ts";
+import { CASES, SAMPLE } from "./ai/eval/cases.ts";
+import { evaluated } from "./ai/eval/run.ts";
 import { scoreOf, type CaseScore } from "./ai/eval/score.ts";
 import { recordingOf, SPOKEN, spokenScoreOf, type Spoken, type SpokenScore } from "./ai/eval/spoken.ts";
-import { ACTIVE_PROMPTS, type ActiveModel } from "./ai/models.ts";
+import { ACTIVE_PROMPTS, EVALUATED_MODELS, type ActiveModel, type EvaluatedModels } from "./ai/models.ts";
 import { transcribed, type SpeechAdapter } from "./ai/speech.ts";
 import { embedText, keepVector } from "./catalog-index.ts";
 import type { Deps } from "./deps.ts";
@@ -51,19 +52,37 @@ const SWITCHES = [SEARCH_WORDS.switchKey, SELECTION_WORDS.switchKey] as const;
 export const commitOfImage = (image: string | undefined): string | undefined =>
   /:sha-([0-9a-f]{40})-run-/u.exec(image ?? "")?.[1];
 
-/** The models a run reads, as its fingerprint and its report name them. */
-export const modelsOf = ({ language, embedding, speech }: EvaluatedModels): ActiveModel[] =>
-  [language, embedding, speech].map(({ model }) => model);
+/** What one run reads: one language model with the two others, its cases, and the recordings it hears. */
+export interface EvaluationRun {
+  readonly language: ActiveModel;
+  readonly embedding: ActiveModel;
+  readonly speech: ActiveModel;
+  readonly cases: readonly EvalCase[];
+  readonly spoken: readonly Spoken[];
+}
 
-/** What a run reads, as one hash: its models, the two modes' prompts, every case and which are said aloud. */
-export function fingerprintOf(
-  models: readonly ActiveModel[],
-  cases: readonly EvalCase[] = CASES,
-  spoken: readonly Spoken[] = SPOKEN,
-): Buffer {
+/**
+ * An evaluation's runs, one for each language candidate. One alone reads every case, then hears the recordings;
+ * beside others, each reads the same `SAMPLE`, and no recording, which no language model reads.
+ */
+export const runsOf = ({ languages, embedding, speech }: EvaluatedModels = EVALUATED_MODELS): EvaluationRun[] =>
+  languages.map((language) => ({
+    language,
+    embedding,
+    speech,
+    ...(languages.length === 1 ? { cases: CASES, spoken: SPOKEN } : { cases: SAMPLE, spoken: [] }),
+  }));
+
+/** What a run reads, as one hash: its models, the two modes' prompts, each case and which are said aloud. */
+export function fingerprintOf({ language, embedding, speech, cases, spoken }: EvaluationRun): Buffer {
   const modes: readonly string[] = [SEARCH_WORDS.mode, SELECTION_WORDS.mode];
   const read = {
-    models: models.map(({ role, provider, model, prices }) => ({ role, provider, model, prices })),
+    models: [language, embedding, speech].map(({ role, provider, model, prices }) => ({
+      role,
+      provider,
+      model,
+      prices,
+    })),
     prompts: ACTIVE_PROMPTS.filter(({ mode }) => modes.includes(mode)),
     cases,
     spoken: spoken.map(({ id, said }) => [id, said.id]),
@@ -156,6 +175,15 @@ export async function evaluationAt(sql: postgres.Sql, id: string): Promise<Evalu
   };
 }
 
+/** The last run of `fingerprint` asked since the run `id`: another part of the comparison that `id` began. */
+export async function askedSince(sql: postgres.Sql, id: string, fingerprint: Buffer): Promise<string | undefined> {
+  const [row] = await sql<{ id: string }[]>`
+    SELECT later.id FROM app.ai_evaluation first
+    JOIN app.ai_evaluation later ON later.asked_at >= first.asked_at AND later.fingerprint = ${fingerprint}
+    WHERE first.id = ${id} ORDER BY later.asked_at DESC, later.id COLLATE "C" DESC LIMIT 1`;
+  return row?.id;
+}
+
 /** What a claim did, for its log line: a word, never a case (T13). */
 export type EvaluateOutcome = "more" | "done" | "stopped" | "gone" | "superseded";
 
@@ -183,14 +211,13 @@ async function unread(tx: postgres.TransactionSql, model: string): Promise<Unrea
   return entry;
 }
 
-/** The next text to embed, case to read or recording to hear, or how the claim ended. */
+/** The next text to embed, case to read or recording to hear, by the run of `runs` that reads it, or how the claim ended. */
 async function next(
   deps: WorkerDeps,
   claimed: ClaimedJob,
-  { cases, spoken }: { readonly cases: readonly EvalCase[]; readonly spoken: readonly Spoken[] },
-  mine: Buffer | null,
-): Promise<EvalCase | Unread | Spoken | EvaluateOutcome> {
-  return deps.sql.begin(async (tx): Promise<EvalCase | Unread | Spoken | EvaluateOutcome> => {
+  runs: ReadonlyMap<string, EvaluationRun>,
+): Promise<[EvaluationRun, EvalCase | Unread | Spoken] | EvaluateOutcome> {
+  return deps.sql.begin(async (tx): Promise<[EvaluationRun, EvalCase | Unread | Spoken] | EvaluateOutcome> => {
     const [run] = await tx<{ fingerprint: Buffer; commit_sha: string | null; state: Evaluation["state"] }[]>`
       SELECT fingerprint, commit_sha, state FROM app.ai_evaluation WHERE id = ${claimed.subjectId} FOR UPDATE`;
     const now = await deps.clock.sample(tx);
@@ -201,8 +228,10 @@ async function next(
       await end(tx, claimed.subjectId, reason, now);
       return finish("stopped");
     };
-    if (mine === null) return stop("no_key");
-    if (!run.fingerprint.equals(mine)) return stop("other_version");
+    if (deps.evaluated === undefined) return stop("no_key");
+    const mine = runs.get(run.fingerprint.toString("hex"));
+    if (mine === undefined) return stop("other_version");
+    const { cases, spoken } = mine;
     if (deps.commit !== undefined && run.commit_sha !== deps.commit) {
       if (run.commit_sha !== null) return stop("other_version");
       await tx`UPDATE app.ai_evaluation SET commit_sha = ${deps.commit} WHERE id = ${claimed.subjectId}`;
@@ -229,11 +258,9 @@ async function next(
     if (last.length === NO_ANSWER_STOPS && last.every((outcome) => outcome === "unavailable")) {
       return stop("no_answer");
     }
-    if ("said" in left) return left;
-    const embedding = deps.evaluated?.embedding.model.model;
-    const text =
-      embedding !== undefined && (await available(tx, "ai_embeddings", now)) ? await unread(tx, embedding) : undefined;
-    return text ?? left;
+    if ("said" in left) return [mine, left];
+    const text = (await available(tx, "ai_embeddings", now)) ? await unread(tx, mine.embedding.model) : undefined;
+    return [mine, text ?? left];
   });
 }
 
@@ -282,20 +309,21 @@ export async function evaluateCases(
   deps: WorkerDeps,
   claimed: ClaimedJob,
   sliceMs: number = EVALUATION_SLICE_MS,
-  cases: readonly EvalCase[] = CASES,
-  spoken: readonly Spoken[] = SPOKEN,
+  runs: readonly EvaluationRun[] = runsOf(),
 ): Promise<EvaluateOutcome> {
   const started = performance.now();
   const { clock, evaluated: models } = deps;
-  const mine = models === undefined ? null : fingerprintOf(modelsOf(models), cases, spoken);
+  const known = new Map(runs.map((run) => [fingerprintOf(run).toString("hex"), run]));
   // `begin` answers its body's own type, whatever it is.
   const within = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) =>
     deps.sql.begin("read only", body) as Promise<T>;
   do {
-    const each = await next(deps, claimed, { cases, spoken }, mine);
-    if (typeof each === "string") return each;
+    const found = await next(deps, claimed, known);
+    if (typeof found === "string") return found;
+    const [run, each] = found;
+    const language = models?.languages.find(({ model }) => model.model === run.language.model);
     // Without its models `next` stopped the run.
-    if (models === undefined) throw new Error("ai: a case to read and no model");
+    if (models === undefined || language === undefined) throw new Error("ai: a case to read and no model");
     if ("entry_id" in each) {
       await embedOne(deps, models.embedding, each);
       continue;
@@ -308,7 +336,7 @@ export async function evaluateCases(
       const score =
         "said" in each
           ? await heardOne(models.speech, each, usages)
-          : scoreOf(each, await evaluated({ clock, ...models, within }, each, usages));
+          : scoreOf(each, await evaluated({ clock, language, embedding: models.embedding, within }, each, usages));
       await deps.sql.begin(async (tx) => {
         const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
         // Another claim that read it too (this one's lease run out) keeps the first; both calls were made.

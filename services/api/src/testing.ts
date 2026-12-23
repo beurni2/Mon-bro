@@ -127,10 +127,10 @@ export {
   type Usage,
 } from "./ai/budget.ts";
 export type { ActiveModel } from "./ai/models.ts";
-export { CASES, COUNTS } from "./ai/eval/cases.ts";
+export { CASES, COUNTS, SAMPLE } from "./ai/eval/cases.ts";
 export { categoriesOf, type EvalCase, type Labels, type Question, type Values } from "./ai/eval/case.ts";
-export { evaluated, inputsOf, type EvalDeps, type EvaluatedModels, type Ran } from "./ai/eval/run.ts";
-export { evaluateCases, FAILURES_STOP, modelsOf, NO_ANSWER_STOPS } from "./ai-evaluation.ts";
+export { evaluated, inputsOf, type EvalDeps, type EvaluatedAdapters, type Ran } from "./ai/eval/run.ts";
+export { evaluateCases, FAILURES_STOP, NO_ANSWER_STOPS } from "./ai-evaluation.ts";
 export { BY_ITSELF } from "./ai/eval/report.ts";
 export { SPOKEN, type Spoken } from "./ai/eval/spoken.ts";
 export { figuresOf, missedBy, scoreOf, type CaseScore } from "./ai/eval/score.ts";

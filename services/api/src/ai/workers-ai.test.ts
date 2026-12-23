@@ -7,10 +7,9 @@ import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS, EmbeddingFailure, embedWithin } from "./embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
-import { costOf, EVALUATED_MODELS } from "./models.ts";
+import { costOf, EVALUATED_MODELS, type ActiveModel } from "./models.ts";
 import { shapeOf } from "./responses.ts";
 import { SpeechFailure, transcribeWithin } from "./speech.ts";
-import { modelsOf } from "../ai-evaluation.ts";
 import {
   evaluatedModels,
   isAccountId,
@@ -24,7 +23,7 @@ import {
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const TOKEN = `cfut_${"Ab1_".repeat(11)}`;
 const KEYS = { accountId: ACCOUNT, token: TOKEN };
-const MODEL = EVALUATED_MODELS.language;
+const [MODEL, GEMMA, MISTRAL] = EVALUATED_MODELS.languages;
 const EMBEDDING = EVALUATED_MODELS.embedding;
 const SPEECH = EVALUATED_MODELS.speech;
 const CONTEXT = '{"schemas":[{"attributes":[{"key":"wifi"}]}],"words":"Une télé, 185 000 maximum"}';
@@ -62,8 +61,8 @@ const refusedWith = (code: unknown, message = "Une télé, 185 000 maximum") => 
   messages: [],
 });
 
-/** The three adapters on a fetch that keeps what it's sent and answers `body` with `status`. */
-function on(body: unknown, status = 200) {
+/** The three adapters, `model`'s for the language, on a fetch that keeps what it's sent and answers `body` with `status`. */
+function on(body: unknown, status = 200, model: ActiveModel = MODEL) {
   const sent: { readonly url: string; readonly init: RequestInit }[] = [];
   const fetcher = ((url: string | URL | Request, init?: RequestInit) => {
     sent.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
@@ -71,7 +70,7 @@ function on(body: unknown, status = 200) {
   }) as typeof fetch;
   return {
     sent,
-    adapter: workersAiLanguage(MODEL, KEYS, fetcher),
+    adapter: workersAiLanguage(model, KEYS, fetcher),
     embedding: workersAiEmbedding(EMBEDDING, KEYS, fetcher),
     speech: workersAiSpeech(SPEECH, KEYS, fetcher),
   };
@@ -118,26 +117,66 @@ describe("workersAiLanguage", () => {
     });
   });
 
+  it("holds each candidate to the shape and the longest answer as its own page says, and tells all the same", async () => {
+    const shape = JSON.parse(JSON.stringify(CALL.shape)) as unknown;
+    const asked = async (model: ActiveModel, body: unknown) => {
+      const { sent, adapter } = on(body, 200, model);
+      // Each answers in the shape its page gives: OpenAI's for Gemma, `response` for the others.
+      expect(await adapter.interpret(CALL)).toEqual({ text: ANSWER, inputTokens: 812, outputTokens: 31 });
+      expect(sent[0]?.url).toBe(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/ai/run/${model.model}`);
+      return bodyOf(sent[0]);
+    };
+    const common = {
+      messages: [
+        { role: "system", content: CALL.instructions },
+        { role: "user", content: CALL.context },
+      ],
+      temperature: 0,
+      stream: false,
+    };
+    // Gemma thinks first unless told not to; its longest answer has another name, its schema one of its own.
+    expect(await asked(GEMMA, chosen(ANSWER))).toEqual({
+      ...common,
+      response_format: { type: "json_schema", json_schema: { name: "answer", schema: shape } },
+      max_completion_tokens: 256,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+    expect(await asked(MISTRAL, answered(ANSWER))).toEqual({ ...common, guided_json: shape, max_tokens: 256 });
+  });
+
   it("asks for the answer's own shape, whatever the mode", async () => {
     for (const mode of ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const) {
-      const { sent, adapter } = on(answered(ANSWER));
       const shape = shapeOf(mode, CONTEXT);
-      await adapter.interpret({ ...CALL, mode, shape });
-      const { json_schema } = bodyOf(sent[0])["response_format"] as Record<string, unknown>;
-      expect(json_schema).toEqual(JSON.parse(JSON.stringify(shape)));
+      const asked: unknown[] = [];
+      for (const model of [MODEL, GEMMA, MISTRAL]) {
+        const { sent, adapter } = on(answered(ANSWER), 200, model);
+        await adapter.interpret({ ...CALL, mode, shape });
+        const { response_format: format, guided_json: guided } = bodyOf(sent[0]) as {
+          response_format?: { json_schema: { schema?: unknown } };
+          guided_json?: unknown;
+        };
+        asked.push(guided ?? format?.json_schema.schema ?? format?.json_schema);
+      }
+      expect(asked).toEqual(Array<unknown>(3).fill(JSON.parse(JSON.stringify(shape))));
     }
+  });
+
+  it("makes no adapter for a model whose way of being asked isn't written", () => {
+    expect(() => workersAiLanguage({ ...MODEL, model: "@cf/another/model" }, KEYS)).toThrow(/@cf\/another\/model/u);
   });
 
   it("says what was wrong in the one repair, never the answer that was", async () => {
     const { sent, adapter } = on(answered(ANSWER));
     await adapter.interpret({ ...CALL, problems: ["next", "number_not_said"] });
-    const { messages } = bodyOf(sent[0]) as { messages: { role: string; content: string }[] };
-    expect(messages).toHaveLength(3);
-    expect(messages[2]).toEqual({
-      role: "user",
-      content:
-        'Your last answer was refused: "next" was missing or not one of its values; a number was not in its "said". Answer again with the whole corrected JSON object.',
-    });
+    // In the instructions: some models' templates refuse two messages of the user's in a row.
+    expect(bodyOf(sent[0])["messages"]).toEqual([
+      {
+        role: "system",
+        content:
+          'Interpret.\n\nYour last answer was refused: "next" was missing or not one of its values; a number was not in its "said". Answer again with the whole corrected JSON object.',
+      },
+      { role: "user", content: CALL.context },
+    ]);
   });
 
   it("reads the answer, as text or as the object JSON Mode read, with its tokens", async () => {
@@ -272,9 +311,16 @@ describe("workersAiLanguage", () => {
   });
 
   it("costs what Workers AI's page says", () => {
-    // US$0.017 a million tokens in, US$0.112 out, in micro-dollars.
-    expect(costOf(MODEL, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 })).toBe(17_000);
-    expect(costOf(MODEL, { inputTokens: 0, outputTokens: 1_000_000, audioMs: 0 })).toBe(112_000);
+    // US$0.017 a million tokens in, US$0.112 out, in micro-dollars; US$0.10 and 0.30; US$0.351 and 0.555.
+    const costs = [MODEL, GEMMA, MISTRAL].map((model) => [
+      costOf(model, { inputTokens: 1_000_000, outputTokens: 0, audioMs: 0 }),
+      costOf(model, { inputTokens: 0, outputTokens: 1_000_000, audioMs: 0 }),
+    ]);
+    expect(costs).toEqual([
+      [17_000, 112_000],
+      [100_000, 300_000],
+      [351_000, 555_000],
+    ]);
   });
 });
 
@@ -473,7 +519,8 @@ describe("workersAiKeys", () => {
   it("gives the worker the very models `ops ai-eval` asks a run of, or none without the keys", () => {
     const env = { MONBRO_ENV: "dev", CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_AI_TOKEN: TOKEN };
     const models = evaluatedModels(env);
-    expect(models === undefined ? [] : modelsOf(models)).toEqual(Object.values(EVALUATED_MODELS));
+    expect(models?.languages.map(({ model }) => model)).toEqual(EVALUATED_MODELS.languages);
+    expect([models?.embedding.model, models?.speech.model]).toEqual([EMBEDDING, SPEECH]);
     expect(evaluatedModels({ ...env, MONBRO_ENV: "prod" })).toBeUndefined();
   });
 
