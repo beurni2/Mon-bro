@@ -563,6 +563,12 @@ html:has(.drawer[open]) {
   border-left: 1px solid var(--hairline);
 }
 
+/* Under the record, from its top, whether or not actions stand beside it. */
+.record-history {
+  grid-column: 1;
+  align-content: start;
+}
+
 /* A record's facts: the label, then its value beside it, or under it once the line is too short. */
 .facts {
   display: grid;
@@ -751,15 +757,53 @@ a.primary {
   max-width: 45rem;
 }
 
+/* A group's name reads as a field's. */
+:is(.edit-form, .edit-fields, .action) :is(.choices, .fieldset) > legend {
+  font-weight: 700;
+}
+
 /* A card as the app will show it, inside its phone's frame. */
 .phonepreview > .card {
   padding-top: 0;
   border-top: 0;
 }
 
+/* A photo and what's beside it: its product in the library, its facts over its withdrawal. */
+.photo-line {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-3);
+}
+
+.photo-line .secondary {
+  font-weight: 400;
+}
+
+.photo-line > :is(.choicethumb, .thumb) {
+  width: 48px;
+  height: 48px;
+}
+
+.photo-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-4) var(--mon_bro-space-5);
+}
+
+.photo-facts > .facts {
+  flex: 1 1 16rem;
+}
+
+.fieldbox + .long-list {
+  margin-top: var(--mon_bro-space-2);
+}
+
 /* An approved photo shown smaller than it is: whole, on the neutral ground. */
 .square-image {
   display: block;
+  max-width: 100%;
+  height: auto;
   object-fit: contain;
   border: 1px solid var(--hairline);
   border-radius: var(--mon_bro-radius-control);
@@ -970,4 +1014,30 @@ a.primary {
   .work-row > h3 + p {
     flex: 1 1 8rem;
   }
+}
+
+/* A category is set in under its parent, wherever its list has room for columns. */
+@media (min-width: 1024px) {
+  .datatable tr > .level-2 {
+    padding-left: var(--mon_bro-space-6);
+  }
+  .datatable tr > .level-3 {
+    padding-left: calc(2 * var(--mon_bro-space-6));
+  }
+}
+
+/* A line that says more under its name keeps its room from the next. */
+.action > summary:has(.cell-line) {
+  padding-block: var(--mon_bro-space-2);
+}
+
+/* A list's choice, by name, and what takes it out. */
+.choice-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0 var(--mon_bro-space-4);
+}
+.choice-field > .fieldbox {
+  flex: 1 1 14rem;
 }

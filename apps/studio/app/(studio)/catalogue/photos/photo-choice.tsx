@@ -1,8 +1,8 @@
 // An approved image offered as a choice (cat §4.1, §4.3; T71): the editor's image field
-// (../produits/[id]/modifier/image-field.tsx) and a withdrawal's replacement (./[id]/retirer/flow.tsx), as part 7's
-// F59, F55 and R06 draw them. Its words on one line; its smallest derivative from the storage origin
-// alone, whole on the neutral ground, with its French alt text, or the labelled box. A plain `img`, as
-// the library's squares (./photo-square.tsx).
+// (../produits/[id]/modifier/image-field.tsx) and a withdrawal's replacement
+// (./[id]/retirer/flow.tsx); its thumbnail is the library's own too (./page.tsx). Its smallest
+// derivative from the storage origin alone, whole on the neutral ground, with its French alt text, or
+// an empty square. A plain `img`, as a photo's own (./photo-square.tsx).
 import { kindWords, type PhotoChoice } from "../../../../src/photos.ts";
 import { t } from "../../../../src/strings.ts";
 import { Icon } from "../../../icons.tsx";

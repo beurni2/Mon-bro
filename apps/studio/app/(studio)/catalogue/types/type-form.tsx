@@ -1,30 +1,31 @@
 "use client";
-// F24's forms (handoff 3; cat §2.1, §3.1): a shop type's associations, changed on its page ("Catégories
-// présentées", "Familles présentées", "Motif", "Enregistrer ces associations"), and a new type's name
-// and categories (./nouveau). F24 draws one category and one family field; a type holds up to 30 and
-// 200, so each is a group of boxes, the categories by their path, the families the type shows and
-// those the page's search found (a known difference, design/reference/INVENTORY.md). Each form posts
-// before the page's scripts run (`action`), and through them without React's reset (`sendWith`), to
-// ./actions.ts, which checks every field. A refusal shows beside its field while the field is as
-// sent; a change that got no answer says the type may have been saved, and the next press reads it
-// first (./steps.ts). The form sends what it started from (`base-*`, with its version as `If-Match`):
-// after a change made meanwhile, it starts again from the type as read then, the other operator's
-// values laid under the fields this one didn't touch; the page's address is the form's permalink, so
-// a press before the scripts run finds its answer even when the page reads the type at a new version.
-// Built from components (T50).
+// The shop types' forms (studio §6.4, §12; cat §2.1, §3.1): a type's name, the categories and the
+// families it presents, changed on ./[id]/modifier; a new type's name and categories (./nouveau). A
+// type holds up to 30 categories and 200 families, so each is a group of boxes: the categories by
+// their path, the families the type has and those the search found. Each form posts before the page's
+// scripts run (`action`), and through them without React's reset (`sendWith`), to ./actions.ts, which
+// checks every field. A refusal shows beside its field while the field is as sent; a change that got no
+// answer says the type may have been saved, and the next press reads it first (./steps.ts). The form
+// sends what it started from (`base-*`, with its version as `If-Match`): after a change made meanwhile,
+// it starts again from the type as read then, the other operator's values laid under the fields this
+// one didn't touch; the page's address is the form's permalink, so a press before the scripts run finds
+// its answer even when the page reads the type at a new version.
+import Form from "next/form";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
 import type { FoundFamily, PickedShopType, ShopTypeFamily, TypeInvalid } from "../../../../src/shop-types.ts";
 import { TYPE_NAME_MAX } from "../../../../src/shop-types.ts";
 import { t } from "../../../../src/strings.ts";
+import { Facts, Lines } from "../../facts.tsx";
+import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { sendWith } from "../../send-with.ts";
 import { createTypeStep, saveTypeStep } from "./actions.ts";
+import { typeHref, TYPES } from "./links.ts";
 import type { CreateState, SaveState, TypeProblem } from "./steps.ts";
-import { TypeNote } from "./type-note.tsx";
 
 export interface CategoryChoice {
   readonly id: string;
@@ -74,23 +75,25 @@ function nameWords(why: NonNullable<TypeInvalid["name"]>): string {
 
 /** Takes the focus to what the operator must read after a press: the problem, else the first refused
  * field. The button pressed was disabled while the step ran, so focus would be lost (T51). */
-function useFocusAfter(state: unknown, problem: boolean, invalid: TypeInvalid | undefined) {
+function useFocusAfter(state: { readonly view: string }, problem: boolean, invalid: TypeInvalid | undefined) {
   const shown = useRef<unknown>(null);
   useEffect(() => {
     const before = shown.current;
     shown.current = state;
     if (before === null) return;
-    const target = problem
-      ? "problem-title"
-      : invalid?.name !== undefined
-        ? "field-name"
-        : invalid?.categories !== undefined
-          ? "categories-legend"
-          : invalid?.families !== undefined
-            ? "families-legend"
-            : invalid?.reason !== undefined
-              ? "field-reason"
-              : null;
+    // A refusal replaces the form, and the button pressed with it: its title takes the focus.
+    const target =
+      problem || state.view === "refused"
+        ? "problem-title"
+        : invalid?.name !== undefined
+          ? "field-name"
+          : invalid?.categories !== undefined
+            ? "categories-legend"
+            : invalid?.families !== undefined
+              ? "families-legend"
+              : invalid?.reason !== undefined
+                ? "field-reason"
+                : null;
     if (target !== null) document.getElementById(target)?.focus();
   }, [state, problem, invalid]);
 }
@@ -106,9 +109,7 @@ function NameField({
 }) {
   return (
     <div className="fieldbox">
-      <label htmlFor="field-name" className="card-lead">
-        {t("catalog.shopTypes.name")}
-      </label>
+      <label htmlFor="field-name">{t("catalog.shopTypes.name")}</label>
       <input
         id="field-name"
         name="name"
@@ -153,7 +154,7 @@ function CategoriesField({
   ];
   return (
     <fieldset className="choices" aria-describedby="categories-error categories-help">
-      <legend id="categories-legend" className="card-lead" tabIndex={-1}>
+      <legend id="categories-legend" tabIndex={-1}>
         {t("catalog.shopTypes.categories")}
       </legend>
       {choices.map((category) => (
@@ -220,27 +221,13 @@ function ProblemPanel({
   switch (problem.kind) {
     case "unreachable":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="clock"
-          title={t("catalog.shopTypes.unknownTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.saveUnknown")}</p>
         </StatusPanel>
       );
     case "refused":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("catalog.shopTypes.failedTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
           <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
@@ -250,84 +237,66 @@ function ProblemPanel({
       );
     case "unchanged":
       return (
-        <StatusPanel
-          tone="neutral"
-          icon="info"
-          title={t("catalog.shopTypes.unchangedTitle")}
-          role="status"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="neutral" title={t("catalog.shopTypes.unchangedTitle")} role="status" titleId="problem-title">
           <p>{t("catalog.shopTypes.unchanged")}</p>
         </StatusPanel>
       );
     case "gone":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("catalog.shopTypes.goneTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.goneTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.gone")}</p>
-          <Link className="link-button" href="/catalogue/types" prefetch={false}>
+          <Link className="link-button" href={TYPES} prefetch={false}>
             {t("catalog.shopTypes.back")}
           </Link>
         </StatusPanel>
       );
     case "changed": {
-      const none = t("catalog.shopTypes.changedNone");
+      const none = [t("catalog.shopTypes.changedNone")];
       const { current } = problem;
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("catalog.shopTypes.changedTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.changedTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.changed")}</p>
-          <ul className="plain-list">
-            <li>{t("catalog.shopTypes.changedName", { name: current.name })}</li>
-            <li>
-              {t("catalog.shopTypes.changedCategories", {
-                list:
-                  current.categoryIds.length === 0
-                    ? none
-                    : current.categoryIds
-                        .map(
-                          (id) =>
-                            categories.find((category) => category.id === id)?.path ??
-                            t("catalog.shopTypes.unknownCategory", { id }),
-                        )
-                        .join(", "),
-              })}
-            </li>
-            <li>
-              {t("catalog.shopTypes.changedFamilies", {
-                list: current.families.length === 0 ? none : current.families.map((family) => family.title).join(", "),
-              })}
-            </li>
-          </ul>
+          <section className="stack" aria-labelledby="now-title">
+            <h3 id="now-title">{t("catalog.shopTypes.changedNow")}</h3>
+            <Facts
+              facts={[
+                { label: t("catalog.shopTypes.name"), value: current.name },
+                {
+                  label: t("catalog.shopTypes.colCategories"),
+                  value: (
+                    <Lines
+                      lines={
+                        current.categoryIds.length === 0
+                          ? none
+                          : current.categoryIds.map(
+                              (id) =>
+                                categories.find((category) => category.id === id)?.path ??
+                                t("catalog.shopTypes.unknownCategory", { id }),
+                            )
+                      }
+                    />
+                  ),
+                },
+                {
+                  label: t("catalog.shopTypes.families"),
+                  value: (
+                    <Lines
+                      lines={current.families.length === 0 ? none : current.families.map((family) => family.title)}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </section>
           {maybe}
         </StatusPanel>
       );
     }
     case "doubtChanged":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("catalog.shopTypes.failedTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.doubtChanged")}</p>
-          <Link className="link-button" href="/catalogue/types" prefetch={false}>
+          <Link className="link-button" href={TYPES} prefetch={false}>
             {t("catalog.shopTypes.back")}
           </Link>
         </StatusPanel>
@@ -335,8 +304,6 @@ function ProblemPanel({
   }
 }
 
-/** F24's form for one type: its name, categories, families and the reason. The page keys it by the
- * type's id and version, so a save that went through starts it again from the type as saved. */
 /** What the form started from: the type as the page read it, or as read again after a change made
  * meanwhile. Its version goes as `If-Match`; its fields go back with the form (`base-*`), so the next
  * change made meanwhile is laid under the fields the operator didn't touch (./steps.ts `moved`). */
@@ -363,6 +330,8 @@ function addedOf(familyIds: readonly string[], base: Base, known: readonly (read
     );
 }
 
+/** A type's name, categories, families and the reason. The page keys it by the type's id and version,
+ * so a save that went through starts it again from the type as saved. */
 export function EditTypeForm({
   type,
   categories,
@@ -418,11 +387,20 @@ export function EditTypeForm({
 
   if (state.view === "refused") {
     return (
-      <Refused operation="updateShopType" scope="action" roles={state.roles} reference={state.reference}>
-        <Link className="secondary-button" href="/catalogue/types" prefetch={false}>
-          {t("catalog.shopTypes.back")}
-        </Link>
-      </Refused>
+      <>
+        <PageHead title={t("refused.title")} />
+        <Refused
+          operation="updateShopType"
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+          titleId="problem-title"
+        >
+          <Link className="secondary-button" href={TYPES} prefetch={false}>
+            {t("catalog.shopTypes.back")}
+          </Link>
+        </Refused>
+      </>
     );
   }
   const asSent = (key: keyof Values) => sent === null || sameField(sent, values, key);
@@ -447,120 +425,170 @@ export function EditTypeForm({
     if (!onBase.has(family.id) && on) setAdded((before) => [...before.filter((x) => x.id !== family.id), family]);
   };
   return (
-    <form
-      action={act}
-      onSubmit={(event) => {
-        setSent(values);
-        sendWith(act)(event);
-      }}
-      className="card stack"
-      aria-labelledby="edit-title"
-      noValidate
-    >
-      <h2 id="edit-title">{t("catalog.shopTypes.editTitle", { name: base.name })}</h2>
-      <input type="hidden" name="type" value={type.id} />
-      <input type="hidden" name="version" value={String(base.version)} />
-      <input type="hidden" name="base-name" value={base.name} />
-      {base.categoryIds.map((id) => (
-        <input key={`c-${id}`} type="hidden" name="base-category" value={id} />
-      ))}
-      {base.families.map((family) => (
-        <input key={`f-${family.id}`} type="hidden" name="base-family" value={family.id} />
-      ))}
-      {state.problem === undefined ? null : (
-        <ProblemPanel problem={state.problem} doubt={doubt} categories={categories} />
-      )}
-      {state.problem === undefined && doubt ? (
-        <p className="strong" role="status">
-          {t("catalog.shopTypes.saveUnknown")}
-        </p>
-      ) : null}
-      {invalid === undefined ? null : (
-        <p className="strong" role="status">
-          {t("catalog.shopTypes.fixFields")}
-        </p>
-      )}
-      <NameField
-        value={values.name}
-        refused={nameRefused}
-        onChange={(name) => {
-          setValues((before) => ({ ...before, name }));
+    <>
+      <PageHead title={t("catalog.shopTypes.editTitle", { name: base.name })} />
+      {/* The family search is a form of its own, whose field stands among the families: through the
+          page's scripts it changes the address without drawing the type's form again. */}
+      <Form id="family-search" action={`${typeHref(type.id)}/modifier`} scroll={false} role="search" hidden>
+        {null}
+      </Form>
+      <form
+        action={act}
+        onSubmit={(event) => {
+          setSent(values);
+          sendWith(act)(event);
         }}
-      />
-      <CategoriesField
-        categories={categories}
-        checked={values.categoryIds}
-        refused={categoriesRefused}
-        onToggle={(id, on) => {
-          setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
-        }}
-      />
-      <fieldset className="choices" aria-describedby="families-error families-help">
-        <legend id="families-legend" className="card-lead" tabIndex={-1}>
-          {t("catalog.shopTypes.families")}
-        </legend>
-        {shown.length === 0 ? <p className="secondary">{t("catalog.shopTypes.noFamily")}</p> : null}
-        {shown.map((family) => (
-          <FamilyBox
-            key={family.id}
-            family={family}
-            checked={values.familyIds.includes(family.id)}
-            onToggle={toggleFamily}
-          />
+        className="edit-form"
+        noValidate
+      >
+        <input type="hidden" name="type" value={type.id} />
+        <input type="hidden" name="version" value={String(base.version)} />
+        <input type="hidden" name="base-name" value={base.name} />
+        {base.categoryIds.map((id) => (
+          <input key={`c-${id}`} type="hidden" name="base-category" value={id} />
         ))}
-        <p id="families-error" className="field-error">
-          {familiesRefused}
-        </p>
-        <p id="families-help" className="secondary">
-          {t("catalog.shopTypes.familiesHelp")}
-        </p>
-      </fieldset>
-      {found === null ? null : (
-        <fieldset className="choices">
-          <legend className="card-lead">{t("catalog.shopTypes.foundLegend", { q: found.q })}</legend>
-          {found.families === null ? (
-            <p className="notice">{t("catalog.shopTypes.searchUnavailable")}</p>
-          ) : results.length === 0 ? (
-            <p className="secondary">{t("catalog.shopTypes.foundNone", { q: found.q })}</p>
-          ) : (
-            results.map((family) => (
-              <FamilyBox
-                key={family.id}
-                family={family}
-                checked={values.familyIds.includes(family.id)}
-                onToggle={toggleFamily}
-              />
-            ))
-          )}
+        {base.families.map((family) => (
+          <input key={`f-${family.id}`} type="hidden" name="base-family" value={family.id} />
+        ))}
+        {state.problem === undefined ? null : (
+          <ProblemPanel problem={state.problem} doubt={doubt} categories={categories} />
+        )}
+        {state.problem === undefined && doubt ? (
+          <p className="strong" role="status">
+            {t("catalog.shopTypes.saveUnknown")}
+          </p>
+        ) : null}
+        {invalid === undefined ? null : (
+          <p className="strong" role="status">
+            {t("catalog.shopTypes.fixFields")}
+          </p>
+        )}
+        <NameField
+          value={values.name}
+          refused={nameRefused}
+          onChange={(name) => {
+            setValues((before) => ({ ...before, name }));
+          }}
+        />
+        <CategoriesField
+          categories={categories}
+          checked={values.categoryIds}
+          refused={categoriesRefused}
+          onToggle={(id, on) => {
+            setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
+          }}
+        />
+        <fieldset className="choices" aria-describedby="families-error families-help">
+          <legend id="families-legend" tabIndex={-1}>
+            {t("catalog.shopTypes.families")}
+          </legend>
+          <p id="families-help" className="secondary">
+            {t("catalog.shopTypes.familiesHelp")}
+          </p>
+          {shown.length === 0 ? <p>{t("catalog.shopTypes.noFamily")}</p> : null}
+          {shown.map((family) => (
+            <FamilyBox
+              key={family.id}
+              family={family}
+              checked={values.familyIds.includes(family.id)}
+              onToggle={toggleFamily}
+            />
+          ))}
+          <p id="families-error" className="field-error">
+            {familiesRefused}
+          </p>
         </fieldset>
-      )}
-      <div className="decision">
-        <ReasonField
-          label={t("catalog.shopTypes.reason")}
-          help={t("catalog.shopTypes.reasonHelp")}
-          missing={t("catalog.shopTypes.invalid.reasonMissing")}
-          placeholder={t("catalog.shopTypes.reasonPlaceholder")}
+        <div className="stack">
+          <div className="filters" role="search">
+            <div className="filter filter-search">
+              <label htmlFor="family-q" className="label">
+                {t("catalog.shopTypes.searchLabel")}
+              </label>
+              <input
+                id="family-q"
+                form="family-search"
+                name="famille"
+                type="search"
+                className="text-input"
+                maxLength={100}
+                defaultValue={found?.q ?? ""}
+              />
+            </div>
+            <button type="submit" form="family-search" className="secondary-button">
+              {t("catalog.shopTypes.search")}
+            </button>
+          </div>
+          {found === null ? null : (
+            <fieldset className="choices">
+              <legend>{t("catalog.shopTypes.foundLegend", { q: found.q })}</legend>
+              {found.families === null ? (
+                <p>{t("catalog.shopTypes.searchUnavailable")}</p>
+              ) : results.length === 0 ? (
+                <p>{t("catalog.shopTypes.foundNone", { q: found.q })}</p>
+              ) : (
+                results.map((family) => (
+                  <FamilyBox
+                    key={family.id}
+                    family={family}
+                    checked={values.familyIds.includes(family.id)}
+                    onToggle={toggleFamily}
+                  />
+                ))
+              )}
+            </fieldset>
+          )}
+        </div>
+        <TypeReason
           value={values.reason}
-          required
           invalid={reasonInvalid}
           onChange={(reason) => {
             setValues((before) => ({ ...before, reason }));
           }}
-          onBlur={() => {
+          onLeft={() => {
             setTouched(true);
           }}
         />
-        <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("catalog.shopTypes.saving") : t("catalog.shopTypes.save")}
-        </button>
-      </div>
-    </form>
+        <div className="actions-row">
+          <button type="submit" className="primary" disabled={pending}>
+            {pending ? t("catalog.shopTypes.saving") : t("catalog.shopTypes.save")}
+          </button>
+          <Link className="secondary-button" href={typeHref(type.id)} prefetch={false}>
+            {t("catalog.shopTypes.cancel")}
+          </Link>
+        </div>
+      </form>
+    </>
   );
 }
 
-/** A new type: its name, its categories and the reason; its families are added on its page. Part 7's
- * F43: the fields in their card, the actions and what a type does beside it, under it on a narrow
- * screen. */
+function TypeReason({
+  value,
+  invalid,
+  onChange,
+  onLeft,
+}: {
+  readonly value: string;
+  readonly invalid: boolean;
+  readonly onChange: (value: string) => void;
+  readonly onLeft: () => void;
+}) {
+  return (
+    <div className="stack">
+      <ReasonField
+        label={t("catalog.shopTypes.reason")}
+        help={t("catalog.shopTypes.reasonHelp")}
+        missing={t("catalog.shopTypes.invalid.reasonMissing")}
+        value={value}
+        required
+        invalid={invalid}
+        onChange={onChange}
+        onBlur={onLeft}
+      />
+    </div>
+  );
+}
+
+/** A new type: its name, its categories and the reason; its families are added on its page. */
 export function NewTypeForm({
   categories,
   initial,
@@ -585,8 +613,14 @@ export function NewTypeForm({
 
   if (state.view === "refused") {
     return (
-      <Refused operation="createShopType" scope="action" roles={state.roles} reference={state.reference}>
-        <Link className="secondary-button" href="/catalogue/types" prefetch={false}>
+      <Refused
+        operation="createShopType"
+        scope="action"
+        roles={state.roles}
+        reference={state.reference}
+        titleId="problem-title"
+      >
+        <Link className="secondary-button" href={TYPES} prefetch={false}>
           {t("catalog.shopTypes.back")}
         </Link>
       </Refused>
@@ -607,22 +641,11 @@ export function NewTypeForm({
         setSent(values);
         sendWith(act)(event);
       }}
-      className="stack"
-      aria-labelledby="new-title"
+      className="edit-form"
       noValidate
     >
-      <h2 id="new-title" className="visually-hidden">
-        {t("catalog.shopTypes.newTitle")}
-      </h2>
       {state.problem === undefined ? null : state.problem.kind === "unreachable" ? (
-        <StatusPanel
-          tone="critical"
-          icon="clock"
-          title={t("catalog.shopTypes.unknownTitle")}
-          role="alert"
-          titleId="problem-title"
-          level={3}
-        >
+        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.createUnknown")}</p>
         </StatusPanel>
       ) : (
@@ -640,55 +663,43 @@ export function NewTypeForm({
           {t("catalog.shopTypes.createUnknown")}
         </p>
       ) : null}
-      <div className="recordgrid">
-        <div className="card stack">
-          {invalid === undefined ? null : (
-            <p className="strong" role="status">
-              {t("catalog.shopTypes.fixFields")}
-            </p>
-          )}
-          <NameField
-            value={values.name}
-            refused={nameRefused}
-            onChange={(name) => {
-              setValues((before) => ({ ...before, name }));
-            }}
-          />
-          <CategoriesField
-            categories={categories}
-            checked={values.categoryIds}
-            refused={categoriesRefused}
-            onToggle={(id, on) => {
-              setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
-            }}
-          />
-          <div className="decision">
-            <ReasonField
-              label={t("catalog.shopTypes.reason")}
-              help={t("catalog.shopTypes.reasonHelp")}
-              missing={t("catalog.shopTypes.invalid.reasonMissing")}
-              placeholder={t("catalog.shopTypes.reasonPlaceholder")}
-              value={values.reason}
-              required
-              invalid={reasonInvalid}
-              onChange={(reason) => {
-                setValues((before) => ({ ...before, reason }));
-              }}
-              onBlur={() => {
-                setTouched(true);
-              }}
-            />
-          </div>
-        </div>
-        <div className="stack">
-          <button type="submit" className="primary" disabled={pending}>
-            {pending ? t("catalog.shopTypes.creating") : t("catalog.shopTypes.newButton")}
-          </button>
-          <Link className="secondary-button wide-button" href="/catalogue/types" prefetch={false}>
-            {t("catalog.shopTypes.back")}
-          </Link>
-          <TypeNote />
-        </div>
+      {invalid === undefined ? null : (
+        <p className="strong" role="status">
+          {t("catalog.shopTypes.fixFields")}
+        </p>
+      )}
+      <NameField
+        value={values.name}
+        refused={nameRefused}
+        onChange={(name) => {
+          setValues((before) => ({ ...before, name }));
+        }}
+      />
+      <CategoriesField
+        categories={categories}
+        checked={values.categoryIds}
+        refused={categoriesRefused}
+        onToggle={(id, on) => {
+          setValues((before) => ({ ...before, categoryIds: toggled(before.categoryIds, id, on) }));
+        }}
+      />
+      <TypeReason
+        value={values.reason}
+        invalid={reasonInvalid}
+        onChange={(reason) => {
+          setValues((before) => ({ ...before, reason }));
+        }}
+        onLeft={() => {
+          setTouched(true);
+        }}
+      />
+      <div className="actions-row">
+        <button type="submit" className="primary" disabled={pending}>
+          {pending ? t("catalog.shopTypes.creating") : t("catalog.shopTypes.newButton")}
+        </button>
+        <Link className="secondary-button" href={TYPES} prefetch={false}>
+          {t("catalog.shopTypes.cancel")}
+        </Link>
       </div>
     </form>
   );

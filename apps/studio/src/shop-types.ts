@@ -263,10 +263,3 @@ export function foundFamilies(value: unknown): readonly FoundFamily[] | null {
 export function familySearchQuery(words: string): string {
   return `?${new URLSearchParams({ kind: "family", q: words, limit: "20" }).toString()}`;
 }
-
-const PATHS = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
-
-/** Categories by their path in French order, so each follows its parent. */
-export function byPath<T extends { readonly path: string }>(choices: readonly T[]): readonly T[] {
-  return [...choices].sort((a, b) => PATHS.compare(a.path, b.path));
-}

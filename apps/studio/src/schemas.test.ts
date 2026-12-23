@@ -4,6 +4,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  stateWords,
+  fitsLine,
+  categoryRows,
+  categoryOptions,
+  answerWords,
   blankForm,
   categoryIdOf,
   choicesLine,
@@ -17,13 +22,9 @@ import {
   parentChoices,
   pickedAttribute,
   pickedCategory,
-  ruleWords,
   sameAttributes,
   schemaChanges,
-  schemaPairs,
   stillInvalid,
-  treeOf,
-  typeWords,
   type AttributeForm,
   type PickedAttribute,
   type StudioCategory,
@@ -177,98 +178,106 @@ describe("pickedCategory", () => {
   });
 });
 
-describe("treeOf", () => {
-  it("nests children under their parent, in the API's order, and marks a draft", () => {
-    const tree = treeOf([
+describe("categoryRows", () => {
+  it("puts each category under its parent, in the API's order at every level, with what it holds", () => {
+    const rows = categoryRows([
       electronique,
       category("cat_vetements", "Vêtements", 1),
-      televiseurs,
       category("cat_polos", "Polos", 2, "cat_vetements"),
+      televiseurs,
+      category("cat_oled", "OLED", 3, "cat_televiseurs"),
     ]);
-    expect(tree.map((node) => node.name)).toEqual(["Électronique", "Vêtements"]);
-    expect(tree[0]?.children.map((node) => [node.name, node.draft, node.entries])).toEqual([["Téléviseurs", true, 5]]);
-    expect(tree[1]?.children.map((node) => node.name)).toEqual(["Polos"]);
+    expect(rows.map((row) => [row.name, row.depth, row.parent, row.products, stateWords(row)])).toEqual([
+      ["Électronique", 1, null, 1, ["Sans attributs"]],
+      ["Téléviseurs", 2, "Électronique", 5, ["Publiée", "Brouillon à publier"]],
+      ["OLED", 3, "Téléviseurs", 0, ["Sans attributs"]],
+      ["Vêtements", 1, null, 0, ["Sans attributs"]],
+      ["Polos", 2, "Vêtements", 0, ["Sans attributs"]],
+    ]);
   });
 
   it("keeps a category whose parent isn't listed, at the top", () => {
-    expect(treeOf([category("cat_orphan", "Orpheline", 2, "cat_missing")]).map((node) => node.id)).toEqual([
-      "cat_orphan",
+    expect(categoryRows([category("cat_orphan", "Orpheline", 2, "cat_missing")])).toMatchObject([
+      { id: "cat_orphan", depth: 1, parent: null },
     ]);
+  });
+});
+
+describe("categoryOptions", () => {
+  it("sets each name in under its parent's, whatever the API's order", () => {
+    expect(
+      categoryOptions([
+        electronique,
+        category("cat_vetements", "Vêtements", 1),
+        category("cat_polos", "Polos", 2, "cat_vetements"),
+        televiseurs,
+      ]).map((option) => option.label),
+    ).toEqual(["Électronique", "\u2003Téléviseurs", "Vêtements", "\u2003Polos"]);
   });
 });
 
 describe("parentChoices", () => {
   it("offers categories at most two deep, by their path", () => {
-    const choices = parentChoices([electronique, televiseurs, category("cat_oled", "OLED", 3, "cat_televiseurs")]);
+    const choices = parentChoices([
+      electronique,
+      category("cat_vetements", "Vêtements", 1),
+      televiseurs,
+      category("cat_oled", "OLED", 3, "cat_televiseurs"),
+    ]);
     expect(choices).toEqual([
       { id: "cat_electronique", path: "Électronique" },
       { id: "cat_televiseurs", path: "Électronique · Téléviseurs" },
+      { id: "cat_vetements", path: "Vêtements" },
     ]);
   });
 });
 
-describe("F23's words", () => {
-  it("says each attribute's type and unit", () => {
-    expect(typeWords(ecran)).toBe("Nombre · pouces");
-    expect(typeWords(poids)).toBe("Nombre");
-    expect(typeWords(wifi)).toBe("Oui / non");
-    expect(typeWords(resolution)).toBe("Liste de choix");
+describe("an attribute's words", () => {
+  it("says what answers it, with a number's unit", () => {
+    expect(answerWords(ecran)).toBe("Nombre, en pouces");
+    expect(answerWords(poids)).toBe("Nombre");
+    expect(answerWords(wifi)).toBe("Oui ou non");
+    expect(answerWords(resolution)).toBe("Liste de choix");
   });
 
-  it("says whether it's required, and how a request is compared", () => {
-    expect(ruleWords(ecran)).toBe("Oui · égalité");
-    expect(ruleWords(wifi)).toBe("Non · égalité");
-    expect(ruleWords({ ...ecran, comparison: "at_least" })).toBe("Oui · au moins");
-    expect(ruleWords({ ...ecran, required: false, comparison: "at_most" })).toBe("Non · au plus");
+  it("says what suits the buyer when it isn't the number asked for alone", () => {
+    expect(fitsLine(ecran)).toBeNull();
+    expect(fitsLine({ ...ecran, comparison: "at_least" })).toBe("Convient\u00a0: la valeur demandée ou plus");
+    expect(fitsLine({ ...ecran, comparison: "at_most" })).toBe("Convient\u00a0: la valeur demandée ou moins");
+    expect(fitsLine(resolution)).toBeNull();
   });
 
-  it("lists a choice's labels", () => {
-    expect(choicesLine(resolution)).toBe("HD · Full HD · 4K");
+  it("lists a choice's names", () => {
+    expect(choicesLine(resolution)).toBe("HD, Full HD, 4K");
     expect(choicesLine(wifi)).toBeNull();
   });
 });
 
 describe("schemaChanges", () => {
-  it("names what the draft adds, changes and leaves out", () => {
-    expect(schemaChanges([ecran, wifi, resolution], [ecran, wifi, resolution, hdr])).toEqual(["Ajouté\u00a0: HDR"]);
-    expect(
-      schemaChanges(
-        [ecran, wifi, resolution],
-        [
-          { ...ecran, required: false, comparison: "at_least" },
-          { ...resolution, label: "Définition", choices: [...resolution.choices, { value: "uhd_8k", label: "8K" }] },
-        ],
-      ),
-    ).toEqual([
-      "Modifié\u00a0: Écran (requis, comparaison)",
-      "Modifié\u00a0: Définition (libellé, choix)",
-      "Retiré\u00a0: Wi-Fi",
-    ]);
+  const changes = (before: readonly PickedAttribute[], after: readonly PickedAttribute[]) =>
+    schemaChanges(before, after).map(({ label, lines }) => [label, ...lines]);
+  const list = (...choices: readonly (readonly [string, string])[]): PickedAttribute => ({
+    type: "choice",
+    key: "resolution",
+    label: "Résolution",
+    required: false,
+    on_card: false,
+    comparison: "equal",
+    choices: choices.map(([value, label]) => ({ value, label })),
   });
 
-  it("says when only the order changed, and when nothing did", () => {
-    expect(schemaChanges([ecran, wifi], [wifi, ecran])).toEqual(["Ordre des attributs modifié"]);
-    expect(schemaChanges([ecran, wifi], [ecran, wifi])).toEqual([]);
-  });
-
-  it("says a first version is the first", () => {
-    expect(schemaChanges(null, [ecran])).toEqual(["Première version du schéma."]);
-  });
-});
-
-describe("schemaPairs", () => {
-  const pairs = (before: readonly PickedAttribute[], after: readonly PickedAttribute[]) =>
-    schemaPairs(before, after).map(({ term, value }) => [term, value]);
-
-  it("says each field changed, from what to what, then what was left out and the order (F38)", () => {
+  it("says each attribute's changes, from what to what, then what was left out and the order", () => {
     const wifiNow: PickedAttribute = { ...wifi, label: "Wi-Fi intégré", required: true, on_card: false };
     const poidsNow: PickedAttribute = { ...poids, type: "number", comparison: "at_most" };
-    expect(pairs([poids, wifi, resolution], [wifiNow, poidsNow, hdr])).toEqual([
-      ["Libellé · Wi-Fi intégré", "Wi-Fi → Wi-Fi intégré"],
-      ["Requis pour publier une variante · Wi-Fi intégré", "Non → Oui"],
-      ["Affiché sur les cartes · Wi-Fi intégré", "Oui → Non"],
-      ["Comparaison · Poids", "Égalité → Au plus"],
-      ["HDR", "Ajouté"],
+    expect(changes([poids, wifi, resolution], [wifiNow, poidsNow, hdr])).toEqual([
+      [
+        "Wi-Fi intégré",
+        "Nom\u00a0: Wi-Fi → Wi-Fi intégré",
+        "Obligatoire\u00a0: Non → Oui",
+        "Affiché sur les cartes\u00a0: Oui → Non",
+      ],
+      ["Poids", "Ce qui convient à l’acheteur\u00a0: Exactement la valeur demandée → La valeur demandée ou moins"],
+      ["HDR", "Ajouté\u00a0: Oui ou non"],
       ["Résolution", "Retiré"],
       ["Ordre des attributs", "Modifié"],
     ]);
@@ -276,56 +285,46 @@ describe("schemaPairs", () => {
 
   it("says a unit with its type, so one taken away reads as the type alone", () => {
     const kilos: PickedAttribute = { ...poids, type: "number", comparison: "equal", unit: "kg" };
-    expect(pairs([poids], [kilos])).toEqual([["Type · Poids", "Nombre → Nombre · kg"]]);
-    expect(pairs([kilos], [poids])).toEqual([["Type · Poids", "Nombre · kg → Nombre"]]);
+    expect(changes([poids], [kilos])).toEqual([["Poids", "Type de réponse\u00a0: Nombre → Nombre, en kg"]]);
+    expect(changes([kilos], [poids])).toEqual([["Poids", "Type de réponse\u00a0: Nombre, en kg → Nombre"]]);
     const yesNo: PickedAttribute = { ...hdr, key: "poids", label: "Poids" };
-    expect(pairs([kilos], [yesNo])).toEqual([["Type · Poids", "Nombre · kg → Oui / non"]]);
+    expect(changes([kilos], [yesNo])).toEqual([["Poids", "Type de réponse\u00a0: Nombre, en kg → Oui ou non"]]);
   });
 
   it("says a list's choices, or that they changed when both read the same", () => {
-    const list = (...choices: readonly (readonly [string, string])[]): PickedAttribute => ({
-      type: "choice",
-      key: "resolution",
-      label: "Résolution",
-      required: false,
-      on_card: false,
-      comparison: "equal",
-      choices: choices.map(([value, label]) => ({ value, label })),
-    });
-    expect(pairs([list(["hd", "HD"], ["k", "4K"])], [list(["hd", "HD"], ["k", "4K"], ["h", "8K"])])).toEqual([
-      ["Choix · Résolution", "HD · 4K → HD · 4K · 8K"],
+    expect(changes([list(["hd", "HD"], ["k", "4K"])], [list(["hd", "HD"], ["k", "4K"], ["h", "8K"])])).toEqual([
+      ["Résolution", "Choix de la liste\u00a0: HD, 4K → HD, 4K, 8K"],
     ]);
-    expect(pairs([list(["hd", "HD"], ["k", "4K"])], [list(["hd_720", "HD"], ["k", "4K"])])).toEqual([
-      ["Choix · Résolution", "Modifié"],
+    expect(changes([list(["hd", "HD"], ["k", "4K"])], [list(["hd_720", "HD"], ["k", "4K"])])).toEqual([
+      ["Résolution", "Choix de la liste\u00a0: modifié"],
     ]);
   });
 
-  it("says the choices with the type, when it became a list or no longer is one", () => {
-    const list: PickedAttribute = {
-      type: "choice",
+  it("says the choices with the type, when it became a list, no longer is one, or is new", () => {
+    const poidsList: PickedAttribute = {
+      ...list(["leger", "Léger"], ["lourd", "Lourd"]),
       key: "poids",
       label: "Poids",
-      required: false,
-      on_card: false,
-      comparison: "equal",
-      choices: [
-        { value: "leger", label: "Léger" },
-        { value: "lourd", label: "Lourd" },
-      ],
     };
-    expect(pairs([poids], [list])).toEqual([["Type · Poids", "Nombre → Liste de choix · Léger · Lourd"]]);
-    expect(pairs([list], [poids])).toEqual([["Type · Poids", "Liste de choix · Léger · Lourd → Nombre"]]);
+    expect(changes([poids], [poidsList])).toEqual([
+      ["Poids", "Type de réponse\u00a0: Nombre → Liste de choix (Léger, Lourd)"],
+    ]);
+    expect(changes([poidsList], [poids])).toEqual([
+      ["Poids", "Type de réponse\u00a0: Liste de choix (Léger, Lourd) → Nombre"],
+    ]);
+    expect(changes([], [poidsList])).toEqual([["Poids", "Ajouté\u00a0: Liste de choix (Léger, Lourd)"]]);
   });
 
-  it("says the keys of two attributes under one label, one added and one left out", () => {
-    expect(pairs([wifi], [{ ...wifi, key: "wifi_2" }])).toEqual([
-      ["Wi-Fi · wifi_2", "Ajouté"],
-      ["Wi-Fi · wifi", "Retiré"],
+  it("says the identifiers of two attributes under one name, one added and one left out", () => {
+    expect(changes([wifi], [{ ...wifi, key: "wifi_2" }])).toEqual([
+      ["Wi-Fi (wifi_2)", "Ajouté\u00a0: Oui ou non"],
+      ["Wi-Fi (wifi)", "Retiré"],
     ]);
   });
 
-  it("says nothing when nothing differs", () => {
-    expect(pairs([ecran, wifi], [{ ...ecran }, { ...wifi }])).toEqual([]);
+  it("says when only the order changed, and nothing when nothing did", () => {
+    expect(changes([ecran, wifi], [wifi, ecran])).toEqual([["Ordre des attributs", "Modifié"]]);
+    expect(changes([ecran, wifi], [{ ...ecran }, { ...wifi }])).toEqual([]);
   });
 });
 
@@ -488,7 +487,7 @@ describe("invalidWords", () => {
     expect(invalidWords("tooLong", "0.label")).toBe("60 caractères au plus.");
     expect(invalidWords("tooLong", "0.key")).toBe("40 caractères au plus.");
     expect(invalidWords("tooLong", "0.choices.1.value")).toBe("40 caractères au plus.");
-    expect(invalidWords("duplicate", "0.choices.1.value")).toBe("Cette valeur est déjà prise dans cette liste.");
+    expect(invalidWords("duplicate", "0.choices.1.value")).toBe("Un autre choix porte déjà cet identifiant.");
     expect(invalidWords("fewChoices", "0.choices")).toBe("Une liste de choix compte de 2 à 50 choix.");
   });
 });

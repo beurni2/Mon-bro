@@ -1,14 +1,10 @@
-// S02 / Photothèque: the photo library (F25; cat §3.1, §4.1, §4.2; ADR-046; T9, T71), newest first,
-// every state or one (`?etat=`, "Filtrer par état" as chips, Studio's queues' pattern; F25 draws a
-// select), paged by the API's cursor (`?curseur=`), opaque to Studio. Each image a card: its square
-// (./photo-square.tsx), its id, its state in Studio's words, the entry it's exact for or the first
-// that shows it (else when it was sent), "Version N", "Droits · …" once recorded or to check, and
-// "Examiner l’image". "Ajouter une photo" leads to the upload. The two empty states ux §19 tells
-// apart, one at a time. F25's search ("Rechercher une entrée ou une image") isn't built: the contract
-// lists the library by state only. "Dernière actualisation" from the answer's `Date` header: the page
-// carries no `server_time` (T52). Only the fields shown reach the page (src/photos.ts pickPhotoPage).
-// A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
-// shows the refused state and keeps the session.
+// S02 / Photothèque (studio §6.4; cat §3.1, §4.1, §4.2; ADR-046; T9, T71): the catalog's photos, newest
+// first, every state or one (`?etat=`), paged by the API's cursor (`?curseur=`), opaque to Studio. Each
+// a line: its thumbnail once approved, the product it shows, its state, when it was sent. "Ajouter une
+// photo" leads to the upload. A photo is ./[id], whose address carries where it was opened from. The
+// contract lists the library by state only, so there is no search. Only the fields shown reach the page
+// (src/photos.ts pickPhotoPage). A session the API no longer takes (401) is signed out at /deconnexion;
+// a role the page lacks (403) shows the refused state and keeps the session.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -19,33 +15,30 @@ import { storageOrigin } from "../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import {
   cardEntry,
+  choiceOf,
+  kindWords,
   libraryHref,
   libraryQuery,
   PHOTO_STATES,
-  photoFilterOf,
+  photoHref,
+  photoPlaceOf,
   pickPhotoPage,
-  rightsWords,
   stateWords,
   type Photo,
-  type PhotoFilter,
+  type PhotoPlace,
 } from "../../../../src/photos.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
-import { Icon } from "../../../icons.tsx";
+import { Empty } from "../../empty.tsx";
+import { Filters } from "../../filters.tsx";
 import { PageHead } from "../../head.tsx";
+import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { PhotoSquare } from "./photo-square.tsx";
+import { ChoiceImage } from "./photo-choice.tsx";
 
 export const metadata: Metadata = { title: t("photos.library.title") };
-
-/** The contract's cursor: 1 to 512 characters. Anything else reads the first page. */
-function cursorOf(value: string | string[] | undefined): string | null {
-  return typeof value === "string" && value.length >= 1 && value.length <= 512 ? value : null;
-}
-
-const photoHref = (id: string) => `/catalogue/photos/${encodeURIComponent(id)}`;
 
 export default async function PhotoLibraryPage({
   searchParams,
@@ -54,9 +47,8 @@ export default async function PhotoLibraryPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const params = await searchParams;
-  const filter = photoFilterOf({ etat: params["etat"] });
-  const cursor = cursorOf(params["curseur"]);
+  const place = photoPlaceOf(await searchParams);
+  const { filter, cursor } = place;
   const [result, roles] = await Promise.all([
     call<CatalogImagePageBody>("listStudioCatalogImages", {
       method: "get",
@@ -68,30 +60,25 @@ export default async function PhotoLibraryPage({
   ]);
   const title = t("photos.library.title");
 
-  if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
-    redirect("/deconnexion?motif=session");
-  }
-  if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
-    return (
-      <>
-        <PageHead title={t("refused.title")} />
-        <Refused operation="listStudioCatalogImages" scope="page" roles={roles} reference={result.error.request_id} />
-      </>
-    );
+  if (!result.ok && result.kind === "error") {
+    const { code, param, request_id: reference } = result.error;
+    if (code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
+    // A page's cursor the API no longer takes (an old link): the first page, with the same filter.
+    if (cursor !== null && code === "INVALID_REQUEST" && param === "cursor") redirect(libraryHref(filter));
+    if (code === "FORBIDDEN") {
+      return (
+        <>
+          <PageHead title={t("refused.title")} />
+          <Refused operation="listStudioCatalogImages" scope="page" roles={roles} reference={reference} />
+        </>
+      );
+    }
   }
   const page = result.ok ? pickPhotoPage(result.data, storageOrigin()) : null;
-  const add =
-    roles === null || allows(roles, "createStudioCatalogUpload") ? (
-      <Link className="secondary-button wide" href="/catalogue/photos/nouvelle" prefetch={false}>
-        {t("photos.library.add")}
-      </Link>
-    ) : null;
   if (page === null) {
     return (
       <>
-        <PageHead title={title}>
-          <p className="secondary">{t("photos.library.sub")}</p>
-        </PageHead>
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("photos.library.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -102,146 +89,121 @@ export default async function PhotoLibraryPage({
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <div className="actions-row">
-            <Link className="link-button" href={libraryHref(filter, cursor)} prefetch={false}>
-              {t("common.retry")}
-            </Link>
-            {/* A page the API refused may be its cursor's: the first page asks without one. */}
-            {cursor === null ? null : (
-              <Link className="link-button" href={libraryHref(filter)} prefetch={false}>
-                {t("photos.library.first")}
-              </Link>
-            )}
-          </div>
+          <Link className="link-button" href={libraryHref(filter, cursor)} prefetch={false}>
+            {t("common.retry")}
+          </Link>
         </StatusPanel>
       </>
     );
   }
 
-  // The answer's Date header (T52); with none, no refresh line, and the newest image's own time only
-  // as the reference the dates are written against.
+  const { items, next } = page;
+  if (cursor !== null && items.length === 0) redirect(libraryHref(filter));
   const answeredAt = result.ok ? result.answeredAt : undefined;
-  const now = answeredAt ?? page.items[0]?.uploadedAt ?? null;
-  const refreshed =
-    answeredAt === undefined ? null : t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) });
-  const states: readonly PhotoFilter[] = [{ state: null }, ...PHOTO_STATES.map((state) => ({ state }))];
+  const when = (at: string) => formatDateTime(at, { now: answeredAt ?? at });
+  const list = libraryHref({ state: null });
   return (
     <>
       <PageHead title={title}>
-        <p className="secondary">{t("photos.library.sub")}</p>
-        {refreshed === null ? null : <p className="secondary">{refreshed}</p>}
+        {/* "Dernière actualisation" from the answer read (T52). */}
+        {answeredAt === undefined ? null : (
+          <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
+        )}
+        {roles === null || allows(roles, "createStudioCatalogUpload") ? (
+          <Link className="secondary-button head-action" href="/catalogue/photos/nouvelle" prefetch={false}>
+            {t("photos.library.add")}
+          </Link>
+        ) : null}
       </PageHead>
-      {/* With no image to show, the card below says what to do (part 7's F44, F45). */}
-      {add === null || page.items.length === 0 ? null : <div className="actions-row">{add}</div>}
-      <nav aria-labelledby="by-state" className="filter-set">
-        <p id="by-state" className="secondary">
-          {t("photos.library.byState")}
-        </p>
-        <ul className="chips">
-          {states.map((choice) => {
-            const on = choice.state === filter.state;
-            return (
-              <li key={choice.state ?? "all"}>
-                <Link
-                  className="chip"
-                  href={libraryHref(choice)}
-                  prefetch={false}
-                  aria-current={on ? "page" : undefined}
-                >
-                  {on ? <Icon name="check" /> : null}
-                  {choice.state === null ? t("photos.library.all") : stateWords(choice.state)}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      {page.items.length === 0 ? (
-        filter.state === null ? (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="photo" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("photos.library.emptyTitle")}
-              </h2>
-            </div>
-            <p>{t("photos.library.empty")}</p>
-            {add}
-          </section>
-        ) : (
-          <section className="card neutral" aria-labelledby="empty">
-            <div className="with-circle">
-              <span className="circle">
-                <Icon name="filter" />
-              </span>
-              <h2 id="empty" className="card-lead">
-                {t("photos.library.filteredTitle")}
-              </h2>
-            </div>
-            <p>{t("photos.library.filtered")}</p>
-            <Link className="secondary-button wide" href={libraryHref({ state: null })} prefetch={false}>
-              {t("photos.library.clear")}
-            </Link>
-          </section>
-        )
+      {items.length === 0 && filter.state === null ? null : (
+        <Filters
+          list={list}
+          none={items.length === 0}
+          filters={[
+            {
+              name: "etat",
+              label: t("photos.library.state"),
+              value: filter.state ?? "",
+              choices: [
+                { value: "", label: t("photos.library.all") },
+                ...PHOTO_STATES.map((state) => ({ value: state, label: stateWords(state) })),
+              ],
+            },
+          ]}
+        />
+      )}
+      {items.length > 0 ? (
+        <Photos items={items} place={place} when={when} />
+      ) : filter.state === null ? (
+        <Empty title={t("photos.library.emptyTitle")} words={t("photos.library.empty")} />
       ) : (
-        <ul className="photogrid" aria-label={t("photos.library.list")}>
-          {page.items.map((photo) => (
-            <PhotoCard key={photo.id} photo={photo} now={now ?? photo.uploadedAt} />
-          ))}
-        </ul>
+        <Empty title={t("photos.library.noneTitle")} words={t("photos.library.none")} clear={list} />
       )}
-      {page.next === null && cursor === null ? null : (
-        <nav className="actions-row" aria-label={t("photos.library.pages")}>
-          {page.next === null ? null : (
-            <Link className="link-button" href={libraryHref(filter, page.next)} prefetch={false}>
-              {t("photos.library.next")}
-            </Link>
-          )}
-          {cursor === null ? null : (
-            <Link className="link-button" href={libraryHref(filter)} prefetch={false}>
-              {t("photos.library.first")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <PagesOfList
+        next={next === null ? null : libraryHref(filter, next)}
+        first={cursor === null ? null : libraryHref(filter)}
+      />
     </>
   );
 }
 
-/** F25's card: the square, the id, the state, what it shows, its version and its rights. */
-function PhotoCard({ photo, now }: { readonly photo: Photo; readonly now: string }) {
-  const entry = cardEntry(photo);
-  const rights =
-    photo.rights !== null
-      ? t("photos.library.rightsLine", { rights: rightsWords(photo.rights) })
-      : photo.state === "to_review"
-        ? t("photos.library.rightsToCheck")
-        : null;
-  const headingId = `photo-${photo.id}`;
+function Photos({
+  items,
+  place,
+  when,
+}: {
+  readonly items: readonly Photo[];
+  readonly place: PhotoPlace;
+  readonly when: (at: string) => string;
+}) {
   return (
-    <li className="card photocard">
-      <PhotoSquare photo={photo} />
-      <h2 id={headingId} className="card-lead code">
-        {photo.id}
-      </h2>
-      <p>
-        <span className="badge">{stateWords(photo.state)}</span>
-      </p>
-      <p>
-        {entry === null
-          ? t("photos.library.uploaded", { when: formatDateTime(photo.uploadedAt, { now }) })
-          : entry.title}
-      </p>
-      <p className="secondary">{t("photos.library.version", { number: photo.version })}</p>
-      {rights === null ? null : <p className="secondary">{rights}</p>}
-      <Link className="link-button" href={photoHref(photo.id)} prefetch={false}>
-        {t("photos.library.examine")}
-        <span className="visually-hidden"> {photo.id}</span>
-        <Icon name="chevron" />
-      </Link>
-    </li>
+    <table className="datatable worklist" aria-label={t("photos.library.list")}>
+      <thead>
+        <tr>
+          <th scope="col">{t("photos.library.colPhoto")}</th>
+          <th scope="col">{t("photos.library.state")}</th>
+          <th scope="col">{t("photos.library.colSent")}</th>
+          <th scope="col">
+            <span className="visually-hidden">{t("photos.library.colAction")}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((photo) => {
+          const product = cardEntry(photo)?.title ?? null;
+          const sent = when(photo.uploadedAt);
+          return (
+            <tr key={photo.id}>
+              <th scope="row">
+                <span className="photo-line">
+                  <ChoiceImage choice={{ thumb: choiceOf(photo)?.thumb ?? null }} size={48} />
+                  <span>
+                    <span className="block">{product ?? t("photos.library.noProduct")}</span>
+                    {photo.kind === null ? null : <span className="block secondary">{kindWords(photo.kind)}</span>}
+                  </span>
+                </span>
+              </th>
+              <td data-label={t("photos.library.state")}>
+                <span className="badge">{stateWords(photo.state)}</span>
+              </td>
+              <td data-label={t("photos.library.colSent")}>{sent}</td>
+              <td className="open">
+                <Link className="link-button" href={photoHref(photo.id, place)} prefetch={false}>
+                  <span>
+                    {t("photos.library.open")}
+                    <span className="visually-hidden">
+                      {" "}
+                      {product === null
+                        ? t("photos.library.openNone", { when: sent })
+                        : t("photos.library.openWhat", { product, when: sent })}
+                    </span>
+                  </span>
+                </Link>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

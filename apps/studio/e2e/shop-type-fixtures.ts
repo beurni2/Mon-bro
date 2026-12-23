@@ -137,6 +137,17 @@ export const SHOP_TYPE_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: SERVER_TIME,
     },
   },
+  // Téléviseurs isn't offered to shops: the type keeps it, and its shops browse one variant.
+  "web-shop-type-preview-narrow": {
+    ...preview,
+    body: {
+      shop_type: tvType,
+      categories: [{ id: "cat_electronique", name: "Électronique" }],
+      families: 0,
+      variants: 1,
+      server_time: SERVER_TIME,
+    },
+  },
   "web-shop-type-preview-empty": {
     ...preview,
     body: { shop_type: appliances, categories: [], families: 0, variants: 0, server_time: SERVER_TIME },

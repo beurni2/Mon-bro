@@ -1,6 +1,5 @@
 "use client";
-// S02 / Photothèque's upload (handoff 4's part 7, F46 and F47; cat §4.1, §4.2; ADR-046; T14, T15,
-// T54): one file, JPEG, PNG or WebP, at most 10 MB, said before anything is sent (a hint: the worker
+// S02 / Photothèque's upload (studio §6.4; cat §4.1, §4.2; ADR-046; T14, T15, T54): one file, JPEG, PNG or WebP, at most 10 MB, said before anything is sent (a hint: the worker
 // decides). The browser's own field lies, unseen, over a button in French, so its picker, its focus
 // and a file dropped on it stay the browser's.
 // The page works out the file's SHA-256, asks Studio's server where to put it (./actions.ts, with the
@@ -9,7 +8,7 @@
 // storage origin its CSP names. Once the file is there, the image's page follows its check.
 // A `PUT` that fails offers a retry, which asks again under the same key: a fresh URL for the same
 // image while its file hasn't arrived, or the image's page once it has (the contract's replay). Until
-// then the file is the one chosen, named and no longer offered to change (F47): another one starts
+// then the file is the one chosen, named and no longer offered to change: another one starts
 // from the library. The ticket lives only in this function's scope while it's sent: never in the
 // page's state, its address, a cookie or a log. The upload needs the page's scripts, so its button
 // waits for them; the file is read from its field at each send, so one chosen before the scripts ran
@@ -21,7 +20,6 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { unansweredAfter, unansweredOf } from "../../../../../src/command.ts";
 import { CONTENT_TYPES, fileProblem, type FileProblem, type Ticket } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
-import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -82,7 +80,7 @@ export function PhotoUpload() {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  // The image whose file didn't reach storage, while its send can be taken up again (F47).
+  // The image whose file didn't reach storage, while its send can be taken up again.
   const [interrupted, setInterrupted] = useState<string | null>(null);
   // The name of the file in the field, as the page shows it: the field itself holds the file, one
   // chosen before the page's scripts ran included.
@@ -201,81 +199,68 @@ export function PhotoUpload() {
   return (
     <>
       <ResultPanel phase={phase} interrupted={interrupted !== null} />
-      <form className="recordgrid" onSubmit={onSubmit} noValidate aria-label={t("photos.upload.title")}>
-        <div className="stack">
-          <div className="card stack">
-            <h2 className="card-lead">
-              <label id="file-label" htmlFor="field-file">
-                {t("photos.upload.fileLabel")}
-              </label>
-            </h2>
-            {interrupted === null ? null : <p className="code">{fileName}</p>}
-            {/* Kept while a send is taken up again: the file stays in the field. */}
-            <div className="field" hidden={interrupted !== null}>
-              <div className={problem === null ? "file-control" : "file-control invalid"}>
-                <input
-                  id="field-file"
-                  ref={input}
-                  name="file"
-                  type="file"
-                  accept={CONTENT_TYPES.join(",")}
-                  aria-labelledby="file-label file-button"
-                  aria-invalid={problem !== null}
-                  aria-describedby="file-name file-error file-help"
-                  disabled={busy}
-                  onChange={(event) => {
-                    setFileName(event.target.files?.[0]?.name ?? null);
-                    setProblem(null);
-                    if (!busy) setPhase({ kind: "idle" });
-                  }}
-                />
-                <span id="file-button" className="secondary-button" aria-hidden="true">
-                  {t("photos.upload.chooseFile")}
-                </span>
-                <span id="file-name" className="secondary code">
-                  {fileName ?? t("photos.upload.noFile")}
-                </span>
-              </div>
-              <p id="file-error" className="field-error" role="alert">
-                {problem === null ? null : t(PROBLEM_WORDS[problem])}
-              </p>
-              <p id="file-help" className="secondary">
-                {t("photos.upload.fileHelp")}
-              </p>
+      <form className="edit-form" onSubmit={onSubmit} noValidate aria-label={t("photos.upload.title")}>
+        <div className="fieldbox">
+          <label id="file-label" htmlFor="field-file">
+            {t("photos.upload.fileLabel")}
+          </label>
+          {interrupted === null ? null : <p className="code">{fileName}</p>}
+          {/* Kept while a send is taken up again: the file stays in the field. */}
+          <div className="field" hidden={interrupted !== null}>
+            <div className={problem === null ? "file-control" : "file-control invalid"}>
+              <input
+                id="field-file"
+                ref={input}
+                name="file"
+                type="file"
+                accept={CONTENT_TYPES.join(",")}
+                aria-labelledby="file-label file-button"
+                aria-invalid={problem !== null}
+                aria-describedby="file-name file-error file-help file-rights"
+                disabled={busy}
+                onChange={(event) => {
+                  setFileName(event.target.files?.[0]?.name ?? null);
+                  setProblem(null);
+                  if (!busy) setPhase({ kind: "idle" });
+                }}
+              />
+              <span id="file-button" className="secondary-button" aria-hidden="true">
+                {t("photos.upload.chooseFile")}
+              </span>
+              <span id="file-name" className="secondary code">
+                {fileName ?? t("photos.upload.noFile")}
+              </span>
             </div>
-            {interrupted === null ? (
-              <p className="panel status neutral with-icon">
-                <Icon name="lock" />
-                <span>{t("photos.upload.rightsNote")}</span>
-              </p>
-            ) : null}
+            <p id="file-error" className="field-error" role="alert">
+              {problem === null ? null : t(PROBLEM_WORDS[problem])}
+            </p>
+            <p id="file-help" className="secondary">
+              {t("photos.upload.fileHelp")}
+            </p>
+            <p id="file-rights">{t("photos.upload.rightsNote")}</p>
           </div>
         </div>
-        <div className="stack">
+        {hydrated ? null : (
+          <p id="upload-waiting" className="secondary">
+            {t("photos.upload.waiting")}
+          </p>
+        )}
+        <div className="actions-row">
           <button
             type="submit"
-            className="primary wide-button"
+            className="primary"
             disabled={!hydrated || busy}
             aria-describedby={hydrated ? undefined : "upload-waiting"}
           >
             {t(label)}
           </button>
-          {hydrated ? null : (
-            <p id="upload-waiting" className="secondary">
-              {t("photos.upload.waiting")}
-            </p>
-          )}
           {interrupted === null ? null : (
             <Link className="secondary-button" href={imageHref(interrupted)} prefetch={false}>
-              {t("photos.upload.seeImage", { id: interrupted })}
+              {t("photos.upload.seeImage")}
             </Link>
           )}
-          <Link
-            className={interrupted === null ? "secondary-button" : "link-button centred-link"}
-            href="/catalogue/photos"
-            prefetch={false}
-          >
-            {t("photos.upload.back")}
+          <Link className="secondary-button" href="/catalogue/photos" prefetch={false}>
+            {t("photos.upload.cancel")}
           </Link>
         </div>
       </form>
@@ -285,7 +270,7 @@ export function PhotoUpload() {
 
 const imageHref = (id: string) => `/catalogue/photos/${encodeURIComponent(id)}`;
 
-/** How the last send ended, when it didn't go to the image: across the page, over the columns. A send
+/** How the last send ended, when it didn't go to the image: over the form. A send
  * taken up again keeps "Fichier non envoyé" until it ends. */
 function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly interrupted: boolean }) {
   switch (phase.kind) {
@@ -295,37 +280,19 @@ function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly i
     case "sending":
     case "putFailed":
       return interrupted ? (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("photos.upload.putFailedTitle")}
-          role="alert"
-          titleId="result-title"
-        >
+        <StatusPanel tone="critical" title={t("photos.upload.putFailedTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.putFailed")}</p>
         </StatusPanel>
       ) : null;
     case "unknown":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="clock"
-          title={t("photos.upload.unknownTitle")}
-          role="alert"
-          titleId="result-title"
-        >
+        <StatusPanel tone="critical" title={t("photos.upload.unknownTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.unknown")}</p>
         </StatusPanel>
       );
     case "refused":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("photos.upload.failedTitle")}
-          role="alert"
-          titleId="result-title"
-        >
+        <StatusPanel tone="critical" title={t("photos.upload.failedTitle")} role="alert" titleId="result-title">
           <p>{t(phase.state.unanswered === undefined ? "common.unchangedRefused" : "common.notTaken")}</p>
           {phase.state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
           <p className="secondary">{t("common.reference", { reference: phase.reference })}</p>
@@ -334,31 +301,19 @@ function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly i
       );
     case "mismatch":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("photos.upload.putFailedTitle")}
-          role="alert"
-          titleId="result-title"
-        >
+        <StatusPanel tone="critical" title={t("photos.upload.putFailedTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.mismatch")}</p>
           <p className="secondary">{t("common.help")}</p>
           {phase.image === null ? null : (
-            <Link className="secondary-button wide" href={imageHref(phase.image)} prefetch={false}>
-              {t("photos.upload.seeImage", { id: phase.image })}
+            <Link className="secondary-button" href={imageHref(phase.image)} prefetch={false}>
+              {t("photos.upload.seeImage")}
             </Link>
           )}
         </StatusPanel>
       );
     case "unconfigured":
       return (
-        <StatusPanel
-          tone="critical"
-          icon="warning"
-          title={t("photos.upload.unconfiguredTitle")}
-          role="alert"
-          titleId="result-title"
-        >
+        <StatusPanel tone="critical" title={t("photos.upload.unconfiguredTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.unconfigured")}</p>
           <p className="secondary">{t("common.help")}</p>
         </StatusPanel>

@@ -33,6 +33,7 @@ import {
   titleOf,
 } from "../../../../src/entries.ts";
 import { allows } from "../../../../src/roles.ts";
+import { categoryOptions } from "../../../../src/schemas.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { Empty } from "../../empty.tsx";
@@ -148,10 +149,7 @@ export default async function CatalogListPage({
                   value: filters.category ?? "",
                   choices: [
                     { value: "", label: t("catalog.entries.categoryAll") },
-                    ...known.map((category) => ({
-                      value: category.id,
-                      label: `${"\u2003".repeat(category.depth - 1)}${category.name}`,
-                    })),
+                    ...categoryOptions(known).map(({ id, label }) => ({ value: id, label })),
                     // The one the list is filtered by, still shown and cleared when it can't be named.
                     ...(filters.category === null || names.has(filters.category)
                       ? []

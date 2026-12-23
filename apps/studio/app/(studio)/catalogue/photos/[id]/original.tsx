@@ -1,9 +1,8 @@
 "use client";
-// S02 / Approbation d'une photo's original (F26; cat §4.2; T14, T71): whether the browser actually
+// A photo's original while it waits for review (cat §4.2; T14, T71): whether the browser actually
 // showed it. The read URL the API signed can lapse, storage can fail, or the CSP can refuse it: an
 // image that never showed can't be checked, so the decision (./decision.tsx) waits until the large
-// square has drawn it, and isn't offered once it failed, where the page says "Original indisponible"
-// (part 7's F54). The browser's own `load` and `error` decide, or, when the original finished before
+// square has drawn it, and isn't offered once it failed, where the page says so. The browser's own `load` and `error` decide, or, when the original finished before
 // the page's scripts ran, the image's state at hydration (`complete` and its natural width). What was
 // said is of one reading of the page: read again, it asks for another original, and waits for it.
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
@@ -40,13 +39,12 @@ export function OriginalWatch({ reading, children }: { readonly reading: string;
 }
 
 const PREVIEW_WORDS = {
-  large: "photos.image.large",
   list: "photos.image.list",
   thumb: "photos.image.thumb",
 } as const;
 
-/** The original in F26's squares, whole on the neutral ground: large, then the app's 80 and 48 px, set
- * as part 7's R04 and R05 draw them. The large one reports whether it was drawn; once it failed, the
+/** The original as the app will crop it, whole in a square on the neutral ground: large, then at the
+ * size of a list and of a thumbnail. The large one reports whether it was drawn; once it failed, the
  * page says so in their place (./decision.tsx). */
 export function OriginalSquares({
   reading,
@@ -84,7 +82,6 @@ export function OriginalSquares({
             report("failed");
           }}
         />
-        <figcaption className="secondary">{t(PREVIEW_WORDS.large)}</figcaption>
       </figure>
       <div className="smallsquares">
         {(["list", "thumb"] as const).map((size) => (

@@ -89,7 +89,8 @@ export async function confirmedBy(
   button: Locator,
   words = "Ben · Administration · à la confirmation",
 ): Promise<void> {
-  const line = page.getByText(words, { exact: true });
+  // The line of the action that is open: a closed one has its own.
+  const line = page.getByText(words, { exact: true }).filter({ visible: true });
   await expect(line).toHaveCount(1);
   const [above, below] = [await box(line), await box(button)];
   expect(above.y + above.height).toBeLessThanOrEqual(below.y);

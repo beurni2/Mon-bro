@@ -12,7 +12,6 @@
 import type { StudioCategoryListBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { categoryChoices, pickedAttributes } from "./schemas.ts";
-import { byPath } from "./shop-types.ts";
 import { t, type StringKey } from "./strings.ts";
 import {
   ATTRIBUTE_KEY,
@@ -58,10 +57,10 @@ export interface FormCategory {
   readonly attributes: readonly FormAttribute[];
 }
 
-/** The categories listStudioCategories gave, by their path, each with what the form needs. */
+/** The categories listStudioCategories gave, each after its parent, with what the form needs. */
 export function formCategories(items: StudioCategoryListBody["items"]): readonly FormCategory[] {
   const byId = new Map(items.map((category) => [category.id, category]));
-  return byPath(categoryChoices(items)).map(({ id, path }) => {
+  return categoryChoices(items).map(({ id, path }) => {
     const schema = byId.get(id)?.schema;
     const picked = schema === undefined ? null : pickedAttributes(schema.attributes);
     const attributes: FormAttribute[] = (picked ?? []).map((attribute) => {

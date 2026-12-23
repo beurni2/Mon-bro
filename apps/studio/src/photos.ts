@@ -330,13 +330,46 @@ export function photoFilterOf(params: { readonly etat?: string | readonly string
   return { state: oneOf(PHOTO_STATES, value) };
 }
 
+/** Where a photo was opened from: the library with its filter and, past the first page, the API's
+ * cursor, which its address carries so the way back finds the list as it was. */
+export interface PhotoPlace {
+  readonly filter: PhotoFilter;
+  readonly cursor: string | null;
+}
+
+export function photoPlaceOf(params: Readonly<Record<string, string | string[] | undefined>>): PhotoPlace {
+  const cursor = params["curseur"];
+  return {
+    filter: photoFilterOf({ etat: params["etat"] }),
+    cursor: typeof cursor === "string" && cursor.length >= 1 && cursor.length <= CURSOR_MAX ? cursor : null,
+  };
+}
+
+/** What an address says of the place. */
+export function placeQuery({ filter, cursor }: PhotoPlace): readonly (readonly [string, string])[] {
+  return [
+    ...(filter.state === null ? [] : [["etat", filter.state] as const]),
+    ...(cursor === null ? [] : [["curseur", cursor] as const]),
+  ];
+}
+
+const addressOf = (path: string, query: readonly (readonly [string, string])[]): string =>
+  query.length === 0 ? path : `${path}?${new URLSearchParams(query.map(([name, value]) => [name, value])).toString()}`;
+
+/** A photo's page, from where it was opened: its own, with the product search's words, or its
+ * withdrawal. */
+export function photoHref(
+  id: string,
+  place: PhotoPlace,
+  { below, words = null }: { readonly below?: "retirer"; readonly words?: string | null } = {},
+): string {
+  const path = `/catalogue/photos/${encodeURIComponent(id)}${below === undefined ? "" : `/${below}`}`;
+  return addressOf(path, [...placeQuery(place), ...(words === null ? [] : [["variante", words] as const])]);
+}
+
 /** The library's address with a filter and, past the first page, a cursor. */
 export function libraryHref(filter: PhotoFilter, cursor: string | null = null): string {
-  const query = new URLSearchParams();
-  if (filter.state !== null) query.set("etat", filter.state);
-  if (cursor !== null) query.set("curseur", cursor);
-  const text = query.toString();
-  return text === "" ? "/catalogue/photos" : `/catalogue/photos?${text}`;
+  return addressOf("/catalogue/photos", placeQuery({ filter, cursor }));
 }
 
 /** The contract's query for a filter and a cursor. */
@@ -357,10 +390,6 @@ export interface FoundVariant {
   readonly title: string;
   /** Never published yet. */
   readonly draft: boolean;
-  /** A generic saleable entry rather than one brand's model (cat §2.2). */
-  readonly generic: boolean;
-  /** The version published, none for a draft. */
-  readonly version: number | null;
 }
 
 /** The variants found, or null when the answer can't be read. */
@@ -372,14 +401,7 @@ export function foundVariants(value: unknown): readonly FoundVariant[] | null {
     if (item["kind"] !== "variant" || item["state"] === "archived" || item["merged_into"] !== undefined) continue;
     const version = isRecord(item["published"]) ? item["published"] : isRecord(item["draft"]) ? item["draft"] : null;
     if (version === null || !isText(version["title"])) return null;
-    const draft = !isRecord(item["published"]);
-    found.push({
-      id: item["id"],
-      title: shortened(version["title"]),
-      draft,
-      generic: version["generic"] === true,
-      version: !draft && isCount(version["number"]) ? version["number"] : null,
-    });
+    found.push({ id: item["id"], title: shortened(version["title"]), draft: !isRecord(item["published"]) });
   }
   return found;
 }
@@ -409,12 +431,12 @@ export const refusalWords = (refusal: Refusal): string => t(`photos.refusals.${r
 export const rightsWords = (rights: Rights): string => t(`photos.rights.${rights}` as StringKey);
 export const kindWords = (kind: PhotoKind): string => t(`photos.kinds.${kind}` as StringKey);
 
-/** The square a card shows: the 320 px derivative, or the smallest above it, or none. */
+/** The square a photo's page shows: the 320 px derivative, or the smallest above it, or none. */
 export function cardSquare(photo: Photo): PhotoSize | null {
   return photo.sizes.find((size) => size.side >= 320) ?? photo.sizes.at(-1) ?? null;
 }
 
-/** The entry a card names: the variant it's exact for, else the first that shows it. */
+/** The product a photo is named by: the variant it's exact for, else the first that shows it. */
 export function cardEntry(photo: Photo): PhotoEntry | null {
   return photo.exactFor ?? photo.usedBy[0] ?? null;
 }

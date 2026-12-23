@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { categoryChoices, type StudioCategory } from "./schemas.ts";
 import {
   baseOf,
-  byPath,
   changeBody,
   checkedType,
   createBody,
@@ -264,7 +263,7 @@ describe("foundFamilies and familySearchQuery", () => {
   });
 });
 
-describe("categoryChoices and byPath", () => {
+describe("categoryChoices", () => {
   const category = (id: string, name: string, depth: number, parent_id?: string) =>
     ({ id, name, depth, ...(parent_id === undefined ? {} : { parent_id }) }) as StudioCategory;
 
@@ -280,17 +279,5 @@ describe("categoryChoices and byPath", () => {
       { id: "cat_televiseurs", path: "Électronique · Téléviseurs", depth: 2 },
       { id: "cat_oled", path: "Électronique · Téléviseurs · OLED", depth: 3 },
     ]);
-  });
-
-  it("orders them by path, each after its parent, accents aside", () => {
-    expect(
-      byPath([
-        { id: "a", path: "Vêtements" },
-        { id: "b", path: "Électronique · Téléviseurs" },
-        { id: "c", path: "Alimentation · Riz" },
-        { id: "d", path: "Électronique" },
-        { id: "e", path: "Alimentation" },
-      ]).map((choice) => choice.id),
-    ).toEqual(["e", "c", "d", "b", "a"]);
   });
 });
