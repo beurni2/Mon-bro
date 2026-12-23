@@ -248,6 +248,34 @@ export const Intent = named(
   }),
 );
 
+export const OffersNews = named(
+  "OffersNews",
+  "The offers the buyer can reserve now and hasn't had on their page at this version (B08 / Nouvelle offre).",
+  Type.Object({
+    count: Type.Integer({ minimum: 1, description: "How many." }),
+    revised: count(
+      "How many of them the buyer has had in an earlier version: revised since (B09 / Offre modifiée). One that was above the budget until now was never on their page, so it's new (T8).",
+    ),
+    branch: opt(BranchRef),
+  }),
+);
+
+export const MessagesNews = named(
+  "MessagesNews",
+  "The shops' messages the buyer hasn't had on their page (B08 / Nouvelle offre), without those Studio hid.",
+  Type.Object({
+    count: Type.Integer({ minimum: 1, description: "How many." }),
+    branch: opt(BranchRef),
+    thread_id: opt(id("Their thread, with its branch, when they are all in one.")),
+  }),
+);
+
+export const IntentNews = named(
+  "IntentNews",
+  "What's new on a request since its buyer last had its offers and threads on their page (`markIntentSeen`; spec §3), each part absent when it holds nothing; `branch` is there when one branch sent it all. The buyer's alone: no shop is told what was read.",
+  Type.Object({ offers: opt(OffersNews), messages: opt(MessagesNews) }),
+);
+
 export const IntentSummary = named(
   "IntentSummary",
   "A request in the buyer's list (B08), without its budget or photos.",
@@ -259,6 +287,7 @@ export const IntentSummary = named(
     image: opt(CatalogImage),
     quantity: Type.Integer({ minimum: 1 }),
     offers_received: count("The offers the buyer can see now."),
+    news: opt(IntentNews),
     expires_at: instant("When it expires."),
     updated_at: instant("When it last changed."),
   }),
@@ -268,6 +297,32 @@ export const IntentPage = timedPage(
   "IntentPage",
   "The buyer's requests: active and reserved first, then by last change, then id.",
   IntentSummary,
+);
+
+export const SeenOffer = named(
+  "SeenOffer",
+  "An offer on the buyer's page, at the version shown.",
+  input({ offer_id: id(), version: Type.Integer({ minimum: 1, maximum: 2_147_483_647 }) }),
+);
+
+export const SeenMark = named(
+  "SeenMark",
+  "What was on the buyer's page: the offers shown, or the newest of the shop's messages shown in a thread, which marks the thread up to it. At least one of the two.",
+  input(
+    {
+      offers: opt(
+        Type.Array(SeenOffer, { minItems: 1, maxItems: 100, description: "The offers shown: at most a page of them." }),
+      ),
+      message_id: opt(id("The newest of the shop's messages shown in a thread. One of the buyer's own marks nothing.")),
+    },
+    { minProperties: 1 },
+  ),
+);
+
+export const SeenMarked = named(
+  "SeenMarked",
+  "Marked: what's still new on the request, read once the marks are kept. A repeat under the same key marks nothing again, and reads it anew.",
+  Type.Object({ news: opt(IntentNews), server_time: serverTime() }),
 );
 
 export const IntentChange = named(

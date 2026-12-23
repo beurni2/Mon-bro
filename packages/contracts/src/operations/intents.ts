@@ -90,6 +90,17 @@ export const INTENT_OPERATIONS: Operation[] = [
     errors: ["STATE_CONFLICT"],
   },
   {
+    id: "markIntentSeen",
+    method: "post",
+    path: "/v1/intents/{intent_id}/seen",
+    summary: "Mark a request's offers or messages as read",
+    description:
+      "For its buyer, once a page of its offers or of one of its threads is on screen, so that B08 counts what is new since (spec §3): a read never marks anything. A mark only moves forward. Whatever is named that isn't on this request, or an offer the buyer can't read now, is left out and not told (T7, T8). No shop learns of it.",
+    idempotent: true,
+    body: i.SeenMark,
+    ok: { status: 201, json: i.SeenMarked },
+  },
+  {
     id: "listLeads",
     method: "get",
     path: "/v1/branches/{branch_id}/leads",

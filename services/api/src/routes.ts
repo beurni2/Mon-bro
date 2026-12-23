@@ -146,6 +146,7 @@ import {
   sendProductSelectionGuidanceMessage,
   transcribeProductSelectionRecording,
 } from "./product-guidance.ts";
+import { markIntentSeen } from "./news.ts";
 import {
   answerOfferGuidance,
   createOfferGuidance,
@@ -349,6 +350,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   updateIntent,
   renewIntent,
   closeIntent,
+  markIntentSeen,
   createIntentGuidance,
   getIntentGuidance,
   sendIntentGuidanceMessage,

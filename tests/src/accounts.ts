@@ -437,10 +437,12 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`ALTER TABLE app.thread_message DISABLE TRIGGER thread_message_not_deleted`;
   await tx`DELETE FROM app.thread_message WHERE thread_id IN (${threads})`;
   await tx`ALTER TABLE app.thread_message ENABLE TRIGGER thread_message_not_deleted`;
+  await tx`DELETE FROM app.thread_seen WHERE thread_id IN (${threads})`;
   await tx`ALTER TABLE app.thread DISABLE TRIGGER thread_kept`;
   await tx`DELETE FROM app.thread WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.thread ENABLE TRIGGER thread_kept`;
   const offers = tx`SELECT id FROM app.offer WHERE intent_id = ANY(${ids})`;
+  await tx`DELETE FROM app.offer_seen WHERE offer_id IN (${offers})`;
   await tx`ALTER TABLE app.offer_photo DISABLE TRIGGER offer_photo_kept`;
   await tx`DELETE FROM app.offer_photo WHERE offer_id IN (${offers})`;
   await tx`ALTER TABLE app.offer_photo ENABLE TRIGGER offer_photo_kept`;

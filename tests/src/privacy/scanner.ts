@@ -274,9 +274,16 @@ const AUDIENCES: Readonly<
       "image",
       "quantity",
       "offers_received",
+      "news",
       "expires_at",
       "updated_at",
     ],
+    // What's new on the buyer's own request (B08): counts, the one branch and thread they are from, and no
+    // more; nothing of an offer above the budget (T8). On no shop's audience.
+    IntentNews: ["offers", "messages"],
+    OffersNews: ["count", "revised", "branch"],
+    MessagesNews: ["count", "branch", "thread_id"],
+    SeenMarked: ["news", "server_time"],
     IntentRevision: ["intent", "material", "reconfirm_offer_ids", "withdrawn_offer_ids", "server_time"],
     // The buyer's own request's private offers (B09; T8, T14, T27, T71, T73): the offering branch, the
     // product as snapshotted, the terms, the actual item's photos signed for the buyer alone, the state and

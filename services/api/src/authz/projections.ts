@@ -351,9 +351,16 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "image:CatalogImage",
       "quantity",
       "offers_received",
+      "news:IntentNews",
       "expires_at",
       "updated_at",
     ],
+    // What's new on the buyer's own request (B08; T8), and the marks they left: no shop's answer carries
+    // either.
+    IntentNews: ["offers:OffersNews", "messages:MessagesNews"],
+    OffersNews: ["count", "revised", "branch:BranchRef"],
+    MessagesNews: ["count", "branch:BranchRef", "thread_id"],
+    SeenMarked: ["news:IntentNews", "server_time"],
     IntentRevision: ["intent:Intent", "material", "reconfirm_offer_ids[]", "withdrawn_offer_ids[]", "server_time"],
     // The buyer about their own request's private offers (B09; spec §5; T8, T14, T27, T71, T73): each
     // offering branch by name and zone, the product as the offer snapshotted it (T72), the price, fees,

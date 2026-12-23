@@ -181,6 +181,33 @@ describe("app.thread", () => {
   });
 });
 
+describe("app.thread_seen", () => {
+  it("is one per thread, moves only forward, and holds a thread and a time alone (0048; T8, T13)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const [thr, other] = [id("thr"), id("thr")];
+      await opened(w, w.brn, "branch", thr)(tx);
+      await opened(w, w.rivalBrn, "branch", other)(tx);
+      const seen = (thread: string) => (sp: TransactionSql) =>
+        sp`INSERT INTO app.thread_seen (thread_id, seen_until) VALUES (${thread}, ${AT})`;
+      const moved = (to: string) => (sp: TransactionSql) =>
+        sp`UPDATE app.thread_seen SET seen_until = ${to} WHERE thread_id = ${thr}`;
+      expect(await sqlState(tx, seen(id("thr")))).toBe(FOREIGN);
+      await seen(thr)(tx);
+      expect(await sqlState(tx, seen(thr))).toBe(UNIQUE);
+      for (const to of [BEFORE, AT]) expect(await sqlState(tx, moved(to))).toBe(REFUSED);
+      expect(await sqlState(tx, moved(LATER))).toBe("none");
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.thread_seen SET thread_id = ${other}, seen_until = ${WEEK} WHERE thread_id = ${thr}`,
+        ),
+      ).toBe(REFUSED);
+    });
+    expect(await columns("thread_seen")).toEqual(["seen_until", "thread_id"]);
+  });
+});
+
 describe("app.thread_message", () => {
   it("is its thread's, by a side, from an account, its text trimmed and at most 1 000 characters", async () => {
     await rolledBack(sql, async (tx) => {

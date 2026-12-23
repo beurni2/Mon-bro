@@ -98,7 +98,9 @@ function callerId(request: FastifyRequest): string {
 // ---- What the answers carry.
 
 /** The contract's BranchRef: the offering branch and its zone. */
-const branchOf = (row: OfferRow) => ({
+export const branchOf = (
+  row: Pick<OfferRow, "branch_id" | "merchant_id" | "branch_name" | "zone_id" | "zone_name">,
+) => ({
   id: row.branch_id,
   merchant_id: row.merchant_id,
   name: row.branch_name,
