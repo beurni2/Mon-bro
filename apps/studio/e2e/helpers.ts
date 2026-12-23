@@ -33,15 +33,6 @@ export async function resetSeen(): Promise<void> {
   await fetch(`${FRONT}/__test/reset`);
 }
 
-/** Enter on "Aller au contenu", then a drawn frame: the browser moves the keyboard's place to the page's
- * content only in the frame after the click, so a Tab a machine sends before it, faster than a hand can,
- * leaves the document. */
-export async function skipToContent(page: Page): Promise<void> {
-  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
-}
-
 /** Chooses the mock's fixture per operation (Prism's `Prefer` header, through `mb_mock`). Who is
  * looking is the frames' operator, Ben, an administrator, unless the test says otherwise; without a
  * call here it's the contract's first example, an administrator whose account has no name. */

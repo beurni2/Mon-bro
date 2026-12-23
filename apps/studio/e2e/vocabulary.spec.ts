@@ -19,7 +19,6 @@ import {
   seenByApi,
   shoot,
   standsIn,
-  skipToContent,
   studioSession,
 } from "./helpers.ts";
 import { PLANTED_VOCABULARY } from "./vocabulary-fixtures.ts";
@@ -516,7 +515,8 @@ test("S02 / Vocabulaire from the keyboard alone: the search, a term and its reti
   await open(page, context, LIST);
   await expect(title(page)).toHaveText("Vocabulaire local");
   await page.keyboard.press("Tab");
-  await skipToContent(page);
+  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("searchbox", { name: "Rechercher un terme" })).toBeFocused();
   await page.keyboard.type("frigo");
