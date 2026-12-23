@@ -30,6 +30,7 @@ import { GuestZones, LeaveQuestion, type ZonesEditor } from "../src/screens/MyPr
 import { ZoneBoxes } from "../src/screens/Places.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
 import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
+import { Dashboard } from "../src/screens/ProHome.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
 import { SuggestionView } from "../src/screens/Suggest.tsx";
 import { movementUnits, packWord, unitsWord } from "../src/pro/catalogWords.ts";
@@ -783,7 +784,17 @@ describe("empty states", () => {
 
   test("M04 is F12's dashboard: says what will appear (D6) and leads to Demandes", async () => {
     const onRequests = jest.fn();
-    await render(<ProEmpty tab="home" scope={fixtures.pro} onRequests={onRequests} />);
+    await render(
+      <Dashboard
+        header={null}
+        todos={[]}
+        all
+        refreshed={null}
+        onOpen={jest.fn()}
+        onAnswer={onRequests}
+        onBack={jest.fn()}
+      />,
+    );
     for (const key of ["home.title", "home.todo", "empty.homeTitle", "empty.homeBody", "home.actions"] as const) {
       expect(screen.getByText(tp(key))).toBeTruthy();
     }

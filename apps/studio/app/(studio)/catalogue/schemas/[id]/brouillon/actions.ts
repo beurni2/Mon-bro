@@ -6,13 +6,9 @@
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
+import { field } from "../../../../../../src/form.ts";
 import { endSession } from "../../../../../../src/sign-out.ts";
 import { doubtOf, saveDraft, saveTargetOf, type SaveState } from "./save.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 export async function saveStep(previous: unknown, form: FormData): Promise<SaveState> {
   const target = saveTargetOf(field(form, "category"), field(form, "version"));

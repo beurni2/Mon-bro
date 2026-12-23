@@ -570,7 +570,7 @@ test("staff never read the merchant: Boutique shows their role at the branch, wi
   expect(world.calls.filter((call) => call.path.startsWith("/v1/merchants"))).toEqual([]);
 });
 
-test("a role without the right to answer sees Demandes refused, with its role, and goes back to Boutique", async () => {
+test("a role without the right to answer sees Demandes and Offres refused, with its role, and goes back to Boutique", async () => {
   world.pro = {
     merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
     branches: [
@@ -586,6 +586,11 @@ test("a role without the right to answer sees Demandes refused, with its role, a
   const router = await renderRouter(app, { initialUrl: "/pro/demandes" });
   expect(await screen.findByTestId("denied-requests")).toBeTruthy();
   expect(screen.getByText(tp("branches.denied.activeRole", { role: tp("roles.finance") }))).toBeTruthy();
+  // Offres the same (FQ104's default): the tab stays, and never says that there's no offer.
+  await fireEvent.press(screen.getByTestId("tab-offres"));
+  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
+  expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
+  expect(world.calls.filter((call) => /\/(offers|leads)$/u.test(call.path))).toEqual([]);
   await fireEvent.press(screen.getByTestId("denied-back"));
   expect(router.getPathname()).toBe("/pro/boutique");
 });

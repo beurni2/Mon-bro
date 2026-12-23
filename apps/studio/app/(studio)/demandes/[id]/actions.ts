@@ -9,6 +9,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { field } from "../../../../src/form.ts";
 import { intentIdOf } from "../../../../src/intents.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import {
@@ -22,11 +23,6 @@ import {
   type ModerationState,
   type Outcome,
 } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function settle(outcome: Outcome): Promise<ModerationState> {
   if (outcome.ended) {

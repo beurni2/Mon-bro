@@ -119,7 +119,7 @@ type Access = {
  * offer and its thread with the buyer are read only with `answer_requests` (M05, M06; the contract's
  * listLeads, getLead, getBranchOffer, listThreadMessages; T20), so they go once the caller no longer holds it, even while still at the
  * branch (a clerk made cashier). */
-const NEEDS: ReadonlyMap<string, string> = new Map([
+const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, string | readonly string[]>([
   ["leads", "answer_requests"],
   ["lead", "answer_requests"],
   ["offer", "answer_requests"],
@@ -137,6 +137,9 @@ const NEEDS: ReadonlyMap<string, string> = new Map([
   ["purchase-reference", "confirm_pickups"],
   // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
   ["fiche-typed", "manage_branches"],
+  // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of three rights:
+  // they go once none is held, and Accueil shows none without its own (src/pro/homeWords.ts).
+  ["dashboard", ["confirm_pickups", "adjust_stock", "answer_requests"]],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a
@@ -153,7 +156,7 @@ export function purgeLostAccess(client: QueryClient, access: Access): void {
       const held = branches.get(String(id));
       if (held === undefined) return true;
       const needs = typeof what === "string" ? NEEDS.get(what) : undefined;
-      return needs !== undefined && !held.includes(needs);
+      return needs !== undefined && ![needs].flat().some((need) => held.includes(need));
     },
   });
 }

@@ -11,10 +11,11 @@
 //   refused state (F47): built from components.
 // What was typed is the form's own state, kept on every failure (`sendWith`). Focus moves to the
 // panel's title when the step changes, to how the last send ended when the form stays, or to the
-// reason when a send lacked it. Enter in the reason makes a new line: only the button retries.
+// reason when a send lacked it or the API refused it (the panel above the form is announced by itself). Enter in the reason makes a new line: only the button retries.
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 
+import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
@@ -56,7 +57,8 @@ export function RetryFlow({ job, initial }: { readonly job: RetryJob; readonly i
       return;
     }
     if (state.view !== "form" || state.last === undefined) return;
-    document.getElementById(state.last.result.kind === "missing" ? "field-reason" : "result-title")?.focus();
+    const { kind } = state.last.result;
+    document.getElementById(kind === "missing" || kind === "refusedReason" ? "field-reason" : "result-title")?.focus();
   }, [state]);
 
   if (state.view === "refused") {
@@ -129,9 +131,9 @@ function FormView({
   const result = state.last?.result;
   // A job gone ends the form: nothing more is sent until the page is read again.
   const ended = result?.kind === "gone";
-  // A reason missing stays said until one is typed; a reason the API refused, until it's changed.
+  // A reason missing (or too long) stays said until one is typed; a reason the API refused, until it's changed.
   const refusedReason = result?.kind === "refusedReason" && reason === state.last?.typed.reason;
-  const invalid = refusedReason || (reason.trim() === "" && (touched || result?.kind === "missing"));
+  const invalid = refusedReason || (cleanReason(reason) === null && (touched || result?.kind === "missing"));
   return (
     <div className="stack">
       {result === undefined ? null : <ResultPanel result={result} doubt={state.unanswered !== undefined} />}

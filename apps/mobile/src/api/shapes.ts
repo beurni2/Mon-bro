@@ -11,6 +11,7 @@ import type {
   BranchProductBatch,
   BranchProductPage,
   BranchProductRegistration,
+  BranchDashboard,
   BranchPurchase,
   BranchPurchasePage,
   BranchReservationPage,
@@ -202,6 +203,7 @@ export type ReviewCreateBody = Static<typeof ReviewCreate>;
 /** Slice 8b (M16, M17): the branch's purchases, one at the counter, and the handover sent (a request:
  * checked at compile time, not by a guard). */
 export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
+export type BranchDashboardBody = Static<typeof BranchDashboard>;
 export type BranchPurchaseBody = Static<typeof BranchPurchase>;
 export type RedemptionBody = Static<typeof Redemption>;
 /** Stage 2A, slice 3 (B05): a buyer's Trouve-moi ça session, and what its calls send (requests:
@@ -1644,7 +1646,8 @@ export const isSupportCasePage = (value: unknown): value is SupportCasePageBody 
 
 // Stage 2, slice 8b: the counter (M16, M17; spec §14; T1, T13, T20, T25).
 
-/** One of the branch's purchases on M16's board: never a code, a buyer's name or phone (T13; FQ48). */
+/** One of the branch's purchases on M16's board, its product as reserved (the api lane's PR #198): never
+ * a code, a buyer's name or phone (T13; FQ48). */
 const isBranchPurchaseSummary = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
@@ -1663,6 +1666,16 @@ const isBranchPurchaseSummary = (value: unknown) =>
  * (T1). */
 export const isBranchPurchasePage = (value: unknown): value is BranchPurchasePageBody =>
   isPageOf(value, isBranchPurchaseSummary) && isInstant((value as Fields).server_time);
+
+/** `GET /v1/branches/{branch_id}/dashboard` (M04; slice 8d): the branch's counts, each absent for a
+ * caller who can't act on it (T20). */
+export const isBranchDashboard = (value: unknown): value is BranchDashboardBody =>
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  [value.pickups_due, value.on_hold, value.stock_exceptions, value.unanswered_leads, value.offers_to_reconfirm].every(
+    (count) => isOptional(count, (one) => isWhole(one, 0)),
+  ) &&
+  isInstant(value.server_time);
 
 /** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase
  * at the counter, its receipt once handed over (the contract's `PurchaseState`: "collected: handed

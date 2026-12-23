@@ -14,8 +14,8 @@
 //   holds (another branch chosen, or gone) says so.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends a command.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
@@ -28,6 +28,7 @@ import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
+import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { releasedOf, shopListOf, type ShopFilter } from "./reservationWords.ts";
@@ -61,14 +62,7 @@ function useShopReservations(context: ProContextState) {
     enabled: allowed && branchId !== "",
   });
   useLost(list.error);
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (!focused || !allowed || branchId === "") return;
-    void client.refetchQueries(
-      { queryKey: keys.branch(branchId, "reservations"), exact: true, stale: true, type: "active" },
-      { cancelRefetch: false },
-    );
-  }, [focused, allowed, branchId, client]);
+  useReadOnReturn(branchId, "reservations", allowed);
   const kept = allowed ? list.data : undefined;
   const now = useServerNow(
     kept?.data.serverTime,

@@ -19,7 +19,23 @@
     "todo": "À traiter",
     "actions": "Actions commerciales",
     "answer": "Répondre aux recherches",
-    "answerLine": "Voir les demandes individuelles de ma zone."
+    "answerLine": "Voir les demandes individuelles de ma zone.",
+    "todos": {
+      "pickups": "Retraits en attente",
+      "held": "Ventes contestées",
+      "stock": "Exceptions à vérifier",
+      "leads": "Demandes sans réponse",
+      "offers": "Offres à reconfirmer"
+    },
+    "todoLine": "{label} · {count}",
+    "todoSpoken": "{label}, {count}",
+    "counter": {
+      "title": "Votre comptoir",
+      "next": "Retraits à remettre",
+      "checkTitle": "Vérifier un retrait",
+      "checkBody": "Retrouvez la réservation par sa référence, puis saisissez le code présenté au comptoir.",
+      "sales": "Voir les ventes de la boutique"
+    }
   },
   "back": "Revenir à mes achats",
   "seeRequests": "Voir les demandes",
@@ -275,6 +291,8 @@
       "heading": "Votre rôle ne permet pas cet accès",
       "stockBody": "Le stock peut être consulté et géré par un responsable disposant du droit d’inventaire.",
       "requestsBody": "Les demandes sont traitées par les rôles qui peuvent répondre aux recherches.",
+      "offersTitle": "Accès aux offres refusé",
+      "offersBody": "Les offres sont traitées par les rôles qui peuvent répondre aux recherches.",
       "activeRole": "Rôle actif · {role}",
       "howTitle": "Pour obtenir ce droit",
       "howBody": "Le propriétaire peut modifier votre rôle et vos droits pour cette boutique.",

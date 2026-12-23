@@ -7,6 +7,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { retireTypedOf, termIdOf } from "../../../../../src/vocabulary.ts";
 import { fromForm, retire, stateOf, versionOf, type RetireState } from "./steps.ts";
@@ -22,7 +23,7 @@ export async function retireStep(previous: unknown, form: FormData): Promise<Ret
   const from = stateOf(previous, term);
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const typed = retireTypedOf({ reason: form.get("reason") });
+  const typed = retireTypedOf({ reason: field(form, "reason") });
   const outcome = await retire(from, version, typed, session.access_token, await mockCookie());
   if (outcome.ended) {
     await endSession();

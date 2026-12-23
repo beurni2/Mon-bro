@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 
 import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { field } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import {
   choosesVariant,
@@ -26,11 +27,6 @@ import {
 } from "./steps.ts";
 
 const isForm = (state: ProposalState): state is FormState => "command" in state;
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 async function settle(outcome: StepOutcome): Promise<ProposalState> {
   if (outcome.ended) {

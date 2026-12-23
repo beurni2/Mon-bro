@@ -64,9 +64,11 @@ import {
   receiptNumberOf,
   receiptOf,
   tooManyOf,
+  COUNTER_FILTERS,
   type BoardCardView,
   type CounterFilter,
 } from "./counterWords.ts";
+import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
 import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
@@ -79,9 +81,9 @@ const offline = (query: { error: unknown; fetchStatus: string }) =>
 const allowedAt = (context: ProContextState) =>
   context.active !== null && hasCapability(context.active.capabilities, "confirm_pickups");
 
-/** M16's board: the branch's purchases as kept, read again when the screen shows anew and the copy is
- * old. */
-function useShopPurchases(context: ProContextState) {
+/** M16's board, and M04 / Caissier's next purchases: the branch's purchases as kept, read again when the
+ * screen shows anew and the copy is old. */
+export function useShopPurchases(context: ProContextState) {
   const send = useApi();
   const client = useQueryClient();
   const branchId = context.active?.branch.id ?? "";
@@ -93,14 +95,7 @@ function useShopPurchases(context: ProContextState) {
     enabled: allowed && branchId !== "",
   });
   useLost(list.error);
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (!focused || !allowed || branchId === "") return;
-    void client.refetchQueries(
-      { queryKey: keys.branch(branchId, "purchases"), exact: true, stale: true, type: "active" },
-      { cancelRefetch: false },
-    );
-  }, [focused, allowed, branchId, client]);
+  useReadOnReturn(branchId, "purchases", allowed);
   const kept = allowed ? list.data : undefined;
   const now = useServerNow(
     kept?.data.serverTime,
@@ -125,14 +120,23 @@ function useShopPurchases(context: ProContextState) {
   return { allowed, list, kept, now, retry };
 }
 
-/** M16: F30, F31, F32, M16 / Aucune vente, or M03 / Accès refusé (ventes). */
+const filterOf = (named: string | undefined): CounterFilter =>
+  COUNTER_FILTERS.find((filter) => filter === named) ?? "ready";
+
+/** M16: F30, F31, F32, M16 / Aucune vente, or M03 / Accès refusé (ventes). The filter is the one the
+ * route names (`?filtre=`), so Accueil's « Retraits en attente » and « Ventes contestées » open Ventes at
+ * theirs (M04), even with Ventes already open at another; a way back that names none (M17's « Revenir
+ * aux ventes ») keeps the last. */
 export function SalesHome() {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
   const { allowed, list, kept, now, retry } = useShopPurchases(context);
-  const [filter, setFilter] = useState<CounterFilter>("ready");
+  const named = useLocalSearchParams<{ filtre?: string }>().filtre;
+  const [last, setLast] = useState<CounterFilter>("ready");
+  const filter = named === undefined ? last : filterOf(named);
+  if (filter !== last) setLast(filter);
   const gate = useGate(context, "counter-waiting");
   const active = context.active;
   if (gate || !active) return gate;
@@ -156,7 +160,9 @@ export function SalesHome() {
       role={rolesLine(active.roles)}
       filters={board.filters}
       filter={filter}
-      onFilter={setFilter}
+      onFilter={(filtre) => {
+        router.setParams({ filtre });
+      }}
       cards={kept ? board.cards : null}
       none={board.none}
       stale={kept && (stopped || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}

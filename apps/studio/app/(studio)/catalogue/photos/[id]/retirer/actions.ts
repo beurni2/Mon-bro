@@ -8,12 +8,13 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
+import { field } from "../../../../../../src/form.ts";
 import { photoIdOf } from "../../../../../../src/photos.ts";
 import { revokeTypedOf } from "../../../../../../src/revocation.ts";
 import { endSession } from "../../../../../../src/sign-out.ts";
 import { fromForm, revoke, stateOf, versionOf, type RevokeState } from "./steps.ts";
 
-const FIELDS = ["reason", "replacement", "asked", "confirm"] as const;
+const FIELDS = ["replacement", "asked", "confirm"] as const;
 
 export async function revokeStep(previous: unknown, form: FormData): Promise<RevokeState> {
   const image = photoIdOf(form.get("image"));
@@ -26,7 +27,10 @@ export async function revokeStep(previous: unknown, form: FormData): Promise<Rev
   const from = stateOf(previous, image);
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const typed = revokeTypedOf(Object.fromEntries(FIELDS.map((name) => [name, form.get(name)])));
+  const typed = revokeTypedOf({
+    ...Object.fromEntries(FIELDS.map((name) => [name, form.get(name)])),
+    reason: field(form, "reason"),
+  });
   const outcome = await revoke(from, version, typed, session.access_token, await mockCookie());
   if (outcome.ended) {
     await endSession();

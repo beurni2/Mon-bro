@@ -5,6 +5,7 @@
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { field as formField } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { baseOf, type TypeForm } from "../../../../src/shop-types.ts";
 import {
@@ -17,10 +18,7 @@ import {
   type SaveState,
 } from "./steps.ts";
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value.slice(0, 2000) : "";
-};
+const field = (form: FormData, name: string): string => formField(form, name).slice(0, 2000);
 
 /** At most this many values of a list field are read: more than the contract takes, never unbounded. */
 const LIST_READ_MAX = 400;

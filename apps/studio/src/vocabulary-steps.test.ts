@@ -143,6 +143,16 @@ describe("the retirement", () => {
     expect(sentWith(1)?.idempotencyKey).toBe(sentWith(0)?.idempotencyKey);
   });
 
+  it("says another reason refused after an attempt in doubt, which stays in doubt", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const doubt = formIn(await send());
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
+    const refused = formIn(await send(doubt, { reason: "Autre motif." }));
+    expect(refused.last?.result).toEqual({ kind: "refusedReason", reference: "req_invalid_request" });
+    expect(refused.unanswered).toBe(sentWith(0)?.idempotencyKey);
+    expect(sentWith(1)?.idempotencyKey).not.toBe(sentWith(0)?.idempotencyKey);
+  });
+
   it("ends the form when the term is retired already, saying it may be the operator's own after a doubt", async () => {
     called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
     const plain = await send();
@@ -165,9 +175,11 @@ describe("the retirement", () => {
     expect(!outcome.ended && outcome.reread).toBe(true);
   });
 
-  it("says a refused reason at its field, the term gone, the refused role, and ends the session on 401", async () => {
+  it("says a refused reason at its field with the refusal's reference, the term gone, the refused role, and ends the session on 401", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
-    expect(formIn(await send()).last?.result).toEqual({ kind: "missing" });
+    const refused = formIn(await send());
+    expect(refused.last?.result).toEqual({ kind: "refusedReason", reference: "req_invalid_request" });
+    expect(refused.unanswered).toBeUndefined();
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "other"));
     expect(formIn(await send()).last?.result).toEqual({ kind: "refused", reference: "req_invalid_request" });
     called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));

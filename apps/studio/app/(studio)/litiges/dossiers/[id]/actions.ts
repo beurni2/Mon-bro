@@ -7,13 +7,9 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { field } from "../../../../../src/form.ts";
 import { endSession } from "../../../../../src/sign-out.ts";
 import { act, actionOf, caseIdOf, caseStateOf, instantOf, typedOf, versionOf, type CaseActionState } from "./steps.ts";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return typeof value === "string" ? value : "";
-};
 
 export async function caseStep(previous: unknown, form: FormData): Promise<CaseActionState> {
   const from = caseStateOf(previous);
@@ -32,9 +28,9 @@ export async function caseStep(previous: unknown, form: FormData): Promise<CaseA
     version,
     readAt,
     typedOf({
-      text: form.get("text"),
-      message: form.get("message"),
-      reason: form.get("reason"),
+      text: field(form, "text"),
+      message: field(form, "message"),
+      reason: field(form, "reason"),
       outcome: form.get("outcome"),
     }),
     session.access_token,
