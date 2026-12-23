@@ -107,7 +107,7 @@ test("a guest opens no session: B05 searches the catalog as it did", async () =>
   await search("smart tv 43");
   expect(sent("POST", CREATE)).toHaveLength(0);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
   expect(screen.queryByTestId("guide-note-unavailable")).toBeNull();
 });
 
@@ -233,11 +233,13 @@ test("Continuer opens the composer with what was confirmed, and the request goes
       description: "",
     },
   });
+  // What the session understood is said among the precisions.
+  expect(screen.getByTestId("compose-precisions-said").props.children).toBe("Résolution Full HD");
+  await press("compose-precise");
   expect(screen.getByTestId("compose-description").props.value).toBe("");
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour le salon.");
   await press("compose-next");
-  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
-  await press("publish-to-preview");
+  expect(await screen.findByTestId("preview")).toBeTruthy();
   await press("preview-publish");
   expect(await screen.findByTestId("published")).toBeTruthy();
 
@@ -360,7 +362,7 @@ test("the buyer's own « Remplir moi-même » is B05 as today, searching the wor
   expect(screen.queryByTestId("guide-note-manual")).toBeNull();
   expect(screen.queryByTestId("guide-note-unavailable")).toBeNull();
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 test("the candidates are drawn as B05's results, and a catalog title is drawn as a title, whatever it says", async () => {
@@ -380,8 +382,8 @@ test("the candidates are drawn as B05's results, and a catalog title is drawn as
   ];
   await open();
   await search("une télé de 43 pouces");
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
-  expect(screen.getByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${HISENSE.id}`)).toBeTruthy();
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
   expect(screen.getByTestId(`find-count-${TCL.id}`).props.children).toBe(tb("find.modelCountNone"));
   // No count read: the session's are the counts (T73).
@@ -645,7 +647,7 @@ test("without AI every flow works (T69): unavailable at the opening, B05 searche
   await search("smart tv 43");
   expect(sent("POST", MESSAGES)).toHaveLength(0);
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
   // Part 1's F06 draws the guidance's fallback without part 3's « Rechercher »: its own frame governs.
   expect(screen.queryByTestId("find-words-search")).toBeNull();
 });
@@ -658,7 +660,7 @@ test("turned off between the opening and the words, B05 searches the catalog wit
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   expect(screen.getByTestId("guide-note-unavailable")).toBeTruthy();
   expect(new URLSearchParams(sent("GET", "/v1/catalog/entries")[0]?.query).get("q")).toBe("smart tv 43");
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 test("a route the server doesn't serve yet is unavailable too, as on dev before the api's slice 2 (T69)", async () => {
@@ -919,7 +921,7 @@ test("an expired session with every value confirmed lists them without actions a
   });
 });
 
-test("a family among the candidates opens Modèle à préciser, and the model chosen there answers the session", async () => {
+test("a family among the candidates answers the session at once, and a model is chosen from the composer", async () => {
   signIn();
   const turn = understoodTurn();
   world.guidance.next = [
@@ -934,13 +936,26 @@ test("a family among the candidates opens Modèle à préciser, and the model ch
   ];
   await open();
   await search("une télé de 43 pouces");
-  await press(`find-see-${TV_FAMILY.id}`);
-  expect(await screen.findByTestId("find-family")).toBeTruthy();
-  await press(`find-choose-${TCL.id}`);
-  // Back on B05, which answers the session with it: what was understood, with the model.
+  await press(`find-choose-${TV_FAMILY.id}`);
+  // What was understood, with the family.
   expect(await screen.findByText(tb("guide.reviewTitle"))).toBeTruthy();
   const taps = sent("POST", ANSWERS);
   expect(taps).toHaveLength(1);
-  expect(taps[0]?.body).toEqual({ kind: "product", entry_id: TCL.id, version: 1 });
+  expect(taps[0]?.body).toEqual({ kind: "product", entry_id: TV_FAMILY.id, version: 1 });
   expect(taps[0]?.ifMatch).toBe('"2"');
+
+  // The model chosen from the composer changes the draft, never the session.
+  for (const id of ["requirement-resolution", "condition", "max_total_xof"]) await press(`guide-confirm-${id}`);
+  await press("guide-continue");
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  const answered = sent("POST", ANSWERS).length;
+  await press("compose-choose-model");
+  expect(await screen.findByTestId("find-family")).toBeTruthy();
+  await press(`find-choose-${TCL.id}`);
+  expect(within(await screen.findByTestId("compose-product")).getByText(TCL.title)).toBeTruthy();
+  expect(sent("POST", ANSWERS)).toHaveLength(answered);
+  expect((await kept())?.draft).toMatchObject({
+    chosen: { kind: "variant", id: TCL.id },
+    guidance: { id: "aig_1" },
+  });
 });

@@ -78,10 +78,7 @@ const kept = async () => {
   return raw === null ? null : (JSON.parse(raw) as { tag: string; draft: Record<string, unknown> });
 };
 
-const representative = tb("find.photoNoneSpoken", { kind: tb("find.photoKind.representative") });
-const exact = tb("find.photoNoneSpoken", { kind: tb("find.photoKind.exact") });
-
-test("a signed-in buyer's search shows the catalog's family and models, each photo labelled, counted once in Mes zones", async () => {
+test("a signed-in buyer's search shows one row per product of the catalog, each with its count in Mes zones", async () => {
   signIn();
   world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2, [TCL.id]: 0 };
   await open();
@@ -97,24 +94,25 @@ test("a signed-in buyer's search shows the catalog's family and models, each pho
   expect(query.get("kind")).toBeNull();
 
   expect(screen.getByText(tb("find.choose"))).toBeTruthy();
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
-  expect(screen.getByText(tb("find.family"))).toBeTruthy();
-  expect(screen.getByText(tb("find.allBrands"))).toBeTruthy();
-  expect(screen.getByLabelText(representative)).toBeTruthy();
-  expect(screen.getAllByLabelText(exact)).toHaveLength(2);
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
+  // Each product once, the whole row its target, heard with what it shows.
+  const row = screen.getByTestId(`find-choose-${TV_FAMILY.id}`);
+  expect(row.props.accessibilityRole).toBe("button");
+  expect(within(row).getByText(TV_FAMILY.title)).toBeTruthy();
+  expect(within(row).getByText(tb("compose.allBrands"))).toBeTruthy();
   expect(screen.getByText("Hisense 43″ Smart TV Wi-Fi")).toBeTruthy();
   expect(screen.getByText("TCL 43″ Smart TV Wi-Fi")).toBeTruthy();
-  expect(screen.getByLabelText(`${tb("find.brand")}, Hisense`)).toBeTruthy();
+  // No photo in the catalog, no empty frame; and what the title says isn't said again.
+  expect(screen.queryByTestId(`find-photo-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByText("Hisense")).toBeNull();
 
   // The counts: one read of the page's ids; zero as zero.
   const counts = sent("POST", "/v1/catalog/counts");
   expect(counts).toHaveLength(1);
   expect(counts[0]?.body).toEqual({ entry_ids: [TV_FAMILY.id, HISENSE.id, TCL.id] });
-  expect(screen.getByText(tb("find.countFamily", { count: 3 }))).toBeTruthy();
-  expect(screen.getByText(tb("find.countNote"))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${TV_FAMILY.id}`).props.children).toBe(tb("find.modelCount", { count: 3 }));
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
   expect(screen.getByTestId(`find-count-${TCL.id}`).props.children).toBe(tb("find.modelCountNone"));
-  expect(screen.getByText(tb("find.notAdded"))).toBeTruthy();
   expect(screen.getByTestId("find-zones")).toBeTruthy();
 
   // Catalog entries alone: no price, no shop, no plan, and nothing read but the search and counts.
@@ -130,7 +128,44 @@ test("a signed-in buyer's search shows the catalog's family and models, each pho
   expect(await kept()).toMatchObject({ tag: TAG, draft: { words: "smart tv 43", chosen: null } });
 });
 
-test("an entry the counts' answer leaves out draws no count, and one count alone has no note", async () => {
+test("an approved photo shows beside its product with its kind, on the results and the composer (T71)", async () => {
+  signIn();
+  const image = {
+    id: "img_hisense",
+    kind: "exact" as const,
+    alt_text: "Téléviseur Hisense noir, de face",
+    sizes: [160, 320, 640, 1200].map((width) => ({
+      width,
+      url: `https://storage.example/catalog/hisense/${String(width)}.webp`,
+    })),
+  };
+  const shown = { ...image, id: "img_family", kind: "representative" as const, alt_text: "Téléviseur, de face" };
+  world.entries = world.entries.map((one) => (one.id === HISENSE.id ? { ...one, image } : one));
+  world.families = world.families.map((one) => (one.id === TV_FAMILY.id ? { ...one, image: shown } : one));
+  await open();
+  await search("smart tv");
+  const spoken = tb("find.photoSpokenOf", { alt: image.alt_text, kind: tb("find.photoKind.exact") });
+  const hidden = { includeHiddenElements: true };
+  const row = within(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  expect(row.getByTestId(`find-photo-${HISENSE.id}`, hidden)).toBeTruthy();
+  expect(row.getByText(tb("find.photoKind.exact"), hidden)).toBeTruthy();
+  expect(String(screen.getByTestId(`find-choose-${HISENSE.id}`).props.accessibilityLabel)).toContain(spoken);
+  expect(screen.queryByTestId(`find-photo-${TCL.id}`, hidden)).toBeNull();
+  // A family's photo says it stands for its models.
+  const ofFamily = screen.getByTestId(`find-choose-${TV_FAMILY.id}`);
+  expect(within(ofFamily).getByText(tb("find.photoKind.representative"), hidden)).toBeTruthy();
+  expect(String(ofFamily.props.accessibilityLabel)).toContain(
+    tb("find.photoSpokenOf", { alt: shown.alt_text, kind: tb("find.photoKind.representative") }),
+  );
+  await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  const product = within(screen.getByTestId("compose-product"));
+  expect(product.getByTestId(`find-photo-${HISENSE.id}`)).toBeTruthy();
+  expect(product.getByLabelText(spoken)).toBeTruthy();
+});
+
+test("an entry the counts' answer leaves out draws no count", async () => {
   signIn();
   world.counts = { [HISENSE.id]: 2 };
   await open();
@@ -139,7 +174,6 @@ test("an entry the counts' answer leaves out draws no count, and one count alone
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
   expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
   expect(screen.queryByTestId(`find-count-${TCL.id}`)).toBeNull();
-  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
 });
 
 test("the counts are read again when Mes zones change, and none is drawn once a refresh failed", async () => {
@@ -158,7 +192,7 @@ test("the counts are read again when Mes zones change, and none is drawn once a 
   });
   await settle();
   expect(sent("POST", "/v1/catalog/counts")).toHaveLength(2);
-  expect(screen.getByText(tb("find.countFamily", { count: 4 }))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${TV_FAMILY.id}`).props.children).toBe(tb("find.modelCount", { count: 4 }));
 
   // A refresh that fails leaves no number standing as if current.
   const failed = () => refusal(500, "INTERNAL");
@@ -168,7 +202,7 @@ test("the counts are read again when Mes zones change, and none is drawn once a 
     await jest.advanceTimersByTimeAsync(10_000);
   });
   expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 // The api lane's count limit (PR #144): 60 reads in 10 minutes per account, past which the counts
@@ -190,9 +224,8 @@ test("under the count limit, a refresh keeps the counts read in the window, read
     await jest.advanceTimersByTimeAsync(10_000);
   });
   expect(countReads()).toBe(2);
-  expect(screen.getByText(tb("find.countFamily", { count: 3 }))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${TV_FAMILY.id}`).props.children).toBe(tb("find.modelCount", { count: 3 }));
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
-  expect(screen.getByText(tb("find.notAdded"))).toBeTruthy();
 
   // Nothing more is asked until the server's wait ends; then one read, whose counts are shown.
   world.counts = { [TV_FAMILY.id]: 5, [HISENSE.id]: 2 };
@@ -204,7 +237,7 @@ test("under the count limit, a refresh keeps the counts read in the window, read
     await jest.advanceTimersByTimeAsync(20_000);
   });
   expect(countReads()).toBe(3);
-  expect(screen.getByText(tb("find.countFamily", { count: 5 }))).toBeTruthy();
+  expect(screen.getByTestId(`find-count-${TV_FAMILY.id}`).props.children).toBe(tb("find.modelCount", { count: 5 }));
 });
 
 test("under the count limit, a new search shows the counts read in the window for the same entries, none for others", async () => {
@@ -217,12 +250,11 @@ test("under the count limit, a new search shows the counts read in the window fo
   reply("POST /v1/catalog/counts", limited(300));
   await search("smart tv");
   expect(countReads()).toBe(2);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
   expect(screen.getByTestId(`find-count-${HISENSE.id}`).props.children).toBe(tb("find.modelCount", { count: 2 }));
   // Never a guessed count: the family and TCL weren't counted before.
   expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
   expect(screen.queryByTestId(`find-count-${TCL.id}`)).toBeNull();
-  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
 });
 
 test("under the count limit, counts read over 10 minutes before, or in other zones, aren't kept", async () => {
@@ -359,7 +391,7 @@ test("under the count limit, back on B05 an hour later, no kept count is drawn w
     navigation.push("/trouve-moi-ca");
   });
   await settle();
-  expect(await screen.findByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`find-choose-${HISENSE.id}`)).toBeTruthy();
   expect(countReads()).toBe(3);
   expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
   await act(async () => {
@@ -443,11 +475,10 @@ test("a guest's search sends no count and shows none", async () => {
   world.counts = { [TV_FAMILY.id]: 3, [HISENSE.id]: 2 };
   await open();
   await search("smart tv");
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
   expect(sent("POST", "/v1/catalog/counts")).toHaveLength(0);
   expect(screen.queryByTestId(`find-count-${TV_FAMILY.id}`)).toBeNull();
   expect(screen.queryByTestId(`find-count-${HISENSE.id}`)).toBeNull();
-  expect(screen.queryByText(tb("find.notAdded"))).toBeNull();
   expect(await kept()).toMatchObject({ tag: "guest", draft: { words: "smart tv" } });
 });
 
@@ -467,7 +498,7 @@ test("« Rechercher » sends the words as the keyboard's key does, held while th
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
   await read.release();
   await settle();
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
   expect(screen.getByTestId("find-words-search").props.accessibilityState).toMatchObject({ disabled: false });
 });
 
@@ -484,7 +515,7 @@ test("a full page of 20 results asks for more words; fewer ask nothing (handoff 
   expect(capped.getByText(tb("find.cappedTitle", { count: 20 }))).toBeTruthy();
   expect(capped.getByText(tb("find.cappedBody"))).toBeTruthy();
   await search("tcl");
-  expect(screen.getByTestId(`find-model-${TCL.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TCL.id}`)).toBeTruthy();
   expect(screen.queryByTestId("find-capped")).toBeNull();
 });
 
@@ -522,34 +553,35 @@ test("a choice opens one composer, and Continuer keeps the product and its field
   expect(await screen.findByTestId("find")).toBeTruthy();
   await fireEvent.press(screen.getByTestId(`find-choose-${HISENSE.id}`));
   await settle();
-  await fireEvent.changeText(await screen.findByTestId("compose-description"), "Pour le salon.");
+  await fireEvent.press(await screen.findByTestId("compose-precise"));
+  await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour le salon.");
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
+  expect(await screen.findByTestId("preview")).toBeTruthy();
   expect(await kept()).toMatchObject({
     tag: TAG,
     draft: { chosen: { id: HISENSE.id }, terms: { description: "Pour le salon.", budget: "150000" } },
   });
 });
 
-test("Modèle à préciser shows the family's models and what it fixes; Garder toutes les marques keeps the family", async () => {
+test("a family chosen opens the composer at once; its models are one line away, and Garder toutes les marques keeps it", async () => {
   signIn();
   await open();
   await search("smart tv");
-  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  await fireEvent.press(screen.getByTestId(`find-choose-${TV_FAMILY.id}`));
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect(await kept()).toMatchObject({
+    draft: { words: "smart tv", chosen: { kind: "family", id: TV_FAMILY.id, title: TV_FAMILY.title, version: 1 } },
+  });
+  await fireEvent.press(screen.getByTestId("compose-choose-model"));
   await settle();
   expect(await screen.findByTestId("find-family")).toBeTruthy();
   expect(screen.getByText(tb("find.precise"))).toBeTruthy();
-  expect(screen.getByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
-  expect(screen.getByTestId(`find-model-${TCL.id}`)).toBeTruthy();
-  const family = within(screen.getByTestId("find-family-card"));
-  expect(family.getByLabelText(`Smart TV, ${tb("find.required")}`)).toBeTruthy();
-  expect(family.getByLabelText(`Wi-Fi, ${tb("find.required")}`)).toBeTruthy();
-  expect(family.getByLabelText("Écran, 43 pouces")).toBeTruthy();
-  expect(within(screen.getByTestId(`find-model-${HISENSE.id}`)).getByLabelText("Smart TV, Oui")).toBeTruthy();
-  expect(screen.getByText(tb("find.keepChoice"))).toBeTruthy();
-  // The family's page counts nothing: its frame draws no count.
+  expect(await screen.findByTestId(`find-choose-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TCL.id}`)).toBeTruthy();
+  // The family's page counts nothing.
   expect(sent("POST", "/v1/catalog/counts")).toHaveLength(1);
 
   await fireEvent.press(screen.getByTestId("find-keep-all"));
@@ -560,16 +592,24 @@ test("Modèle à préciser shows the family's models and what it fixes; Garder t
   });
 });
 
-test("a model chosen on Modèle à préciser is kept without a version: its family's list names none", async () => {
+test("a model chosen among its family's is kept without a version: that list names none", async () => {
   signIn();
-  await open();
-  await search("smart tv");
-  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
-  await settle();
+  await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
   await fireEvent.press(await screen.findByTestId(`find-choose-${TCL.id}`));
   await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
   const note = await kept();
   expect(note?.draft.chosen).toEqual({ kind: "variant", id: TCL.id, title: TCL.title });
+});
+
+test("a family without models yet says so, and still goes on with every brand", async () => {
+  signIn();
+  world.entries = [];
+  await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
+  expect(await screen.findByTestId("find-no-models")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("find-keep-all"));
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
 });
 
 test("a family no longer in the catalog, or an id that isn't a family, says so", async () => {
@@ -585,7 +625,7 @@ test("an archived family says it's gone, though its models stay readable alone",
   await open(`/trouve-moi-ca/famille?id=${TV_FAMILY.id}`);
   expect(await screen.findByTestId("find-family-gone")).toBeTruthy();
   expect(screen.queryByTestId("find-keep-all")).toBeNull();
-  expect(screen.queryByTestId(`find-model-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByTestId(`find-choose-${HISENSE.id}`)).toBeNull();
 });
 
 test("a family the catalog answers NOT_FOUND for says it's gone", async () => {
@@ -617,7 +657,7 @@ test("coming back opens on the draft's words, searched again", async () => {
   await open();
   expect(screen.getByTestId("find-words").props.value).toBe("smart tv");
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 test("offline, the words are kept with their time and nothing is sent; Réessayer searches once online", async () => {
@@ -651,7 +691,7 @@ test("offline, the words are kept with their time and nothing is sent; Réessaye
   await settle();
   expect(screen.queryByTestId("find-offline")).toBeNull();
   expect(sent("GET", "/v1/catalog/entries")).toHaveLength(1);
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 test("offline with words the phone couldn't keep, the panel claims nothing kept", async () => {
@@ -686,7 +726,7 @@ test("a search that fails says so, and Réessayer searches again", async () => {
   await fireEvent.press(screen.getByTestId("find-retry"));
   await settle();
   expect(screen.queryByTestId("find-failed")).toBeNull();
-  expect(screen.getByTestId(`find-family-${TV_FAMILY.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`find-choose-${TV_FAMILY.id}`)).toBeTruthy();
 });
 
 test("no match: Aucun produit trouvé, and Garder mon brouillon keeps the words and closes", async () => {

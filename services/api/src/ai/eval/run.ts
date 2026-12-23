@@ -25,6 +25,7 @@ import type { Usage } from "../budget.ts";
 import { vectorText, type EmbeddingAdapter } from "../embedding.ts";
 import type { LanguageAdapter } from "../language.ts";
 import type { SpeechAdapter } from "../speech.ts";
+import type { Quoted } from "../validate.ts";
 import { queryText } from "../query.ts";
 import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
@@ -70,9 +71,15 @@ export interface Ran {
   readonly outcome: "read" | "manual" | "unavailable" | "unpublished";
   readonly reading?: Reading;
   readonly usages: readonly Usage[];
-  /** Why the server refused an answer, by its codes (./validate.ts), never the answer. */
+  /**
+   * Why the server refused an answer, or a fact of it, by its codes (../validate.ts), never the answer; and how
+   * many facts it left out because the words don't hold what they quote.
+   */
   readonly refused: readonly string[];
-  /** Why its call didn't answer, by the adapter's code (../language.ts `ModelFailure`), never its text. */
+  readonly unsaid?: number;
+  /** Whether each answer was wholly valid: nothing of it refused, and nothing in it that nobody said. */
+  readonly whole: readonly boolean[];
+  /** Why a call of its didn't answer, the first or its repair, by the adapter's code (../language.ts `ModelFailure`), never its text. */
   readonly failed?: string;
   /** How far the search by meaning's nearest entries were, when the words were embedded. */
   readonly distances?: Distances;
@@ -219,6 +226,7 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   usages: Usage[],
 ): Promise<Omit<Ran, "reading"> & { readonly after?: { readonly terms: T; readonly step: Step; found: string[] } }> {
   const refused: string[] = [];
+  let unsaid = 0;
   const row: SessionRow<T, C> = rowOf(mode.mode, before);
   const words = withoutContactDetails(each.words);
   const text = queryText(words);
@@ -231,19 +239,30 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
   const reading = performance.now();
   const { context, heard } = await within((tx) => mode.context(tx, row, words, query));
   const contextMs = since(reading);
-  const validate = (answer: string, given: string) => {
-    const checked = mode.validate(answer, given);
-    if ("problems" in checked) refused.push(...checked.problems);
+  const whole: boolean[] = [];
+  const validate = (answer: string, given: string, before?: Quoted) => {
+    const checked = mode.validate(answer, given, before);
+    refused.push(...(checked.problems ?? []));
+    unsaid += checked.invented ?? 0;
+    whole.push(checked.problems === undefined && checked.invented === undefined);
     return checked;
   };
   const read = await readWords({ language }, { mode: mode.mode, validate }, { context, hit: null }, usages);
-  const ran = { usages, refused, ...(distances === undefined ? {} : { distances }), contextMs };
+  const ran = {
+    usages,
+    refused,
+    whole,
+    ...(unsaid === 0 ? {} : { unsaid }),
+    ...(distances === undefined ? {} : { distances }),
+    contextMs,
+  };
   if ("unavailable" in read) return { ...ran, outcome: "unavailable", failed: read.failed, mergeMs: 0 };
   if ("manual" in read) return { ...ran, outcome: "manual", mergeMs: 0 };
   const merging = performance.now();
   const change = await within(async (tx) => mode.merge(tx, row, read.said, heard, false, await clock.sample(tx)));
   return {
     ...ran,
+    ...(read.failed === undefined ? {} : { failed: read.failed }),
     outcome: "read",
     mergeMs: since(merging),
     after: {
@@ -257,7 +276,7 @@ async function through<T, C extends { readonly entry_id: string }, I, H>(
 /** One case's run. Each call's usage is added to `usages` as it's made, so a run that throws still says them. */
 export async function evaluated(deps: EvalDeps, each: EvalCase, usages: Usage[] = []): Promise<Ran> {
   if (!(await deps.within((tx) => published(tx, each.labels, each.chosen)))) {
-    return { outcome: "unpublished", usages: [], refused: [], contextMs: 0, mergeMs: 0 };
+    return { outcome: "unpublished", usages: [], refused: [], whole: [], contextMs: 0, mergeMs: 0 };
   }
   if (each.mode === "individual_search") {
     const { after, ...ran } = await through(deps, SEARCH_WORDS, termsBefore(each.chosen), each, usages);

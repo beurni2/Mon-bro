@@ -1,14 +1,13 @@
 // B05 · Trouve-moi ça, choosing the product (ux §04; ai §7.1, §7.3; cat §2.2;
-// docs/plans/stage-2-app-requests.md, part 4a), as handoff 3's part 1 draws it:
-// - F02 · Résultats: "Ta recherche" with the buyer's words, Mes zones under it, then "Choisis ton
-//   produit": each family with its labelled photo or placeholder (T71), "Toutes marques", for a
-//   signed-in buyer the honest count of branches in Mes zones that registered a matching product
-//   (ai §7.3, T73) and "Voir la famille et ses modèles"; then "Modèles du catalogue", each model with
-//   its photo, its brand and card attributes, its own count and "Choisir ce modèle"; the note that
-//   counts don't add up. A guest sees no count: the count is a signed-in read of Mes zones.
-// - F03 · Modèle à préciser: "Un modèle précis ou toutes marques ?", the family's models side by
-//   side (one under the other when the text is large for the screen), then the family with what it
-//   fixes ("Obligatoire" for a feature every model has) and "Garder toutes les marques".
+// docs/plans/stage-2-app-requests.md, part 4a), one line per product (docs/plans/simple-publish.md;
+// ADR-067):
+// - Résultats: "Ta recherche" with the buyer's words, Mes zones under it, then "Choisis ton
+//   produit": the families, then the models, each a card to touch: its title, « Toutes marques » or
+//   the model's brand and what sets it apart, its labelled photo when the catalog has one (T71), and
+//   for a signed-in buyer the honest count of branches in Mes zones that registered it (ai §7.3,
+//   T73). A guest sees no count: the count is a signed-in read of Mes zones.
+// - Modèle à préciser: "Un modèle précis ou toutes marques ?", opened from the next page (B06) by
+//   whoever wants one model: the family's models, and "Garder toutes les marques".
 // - F04 · Aucun résultat: "Aucun produit trouvé", "Ta recherche reste privée", and for a signed-in
 //   buyer "Proposer ce produit" (part 4d: src/screens/Suggest.tsx) above "Garder mon brouillon". A
 //   guest reads that suggesting it needs an account (built from components).
@@ -19,17 +18,18 @@
 // (src/requests/FindFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
-import type { BuyerAttribute, BuyerEntry, BuyerFamily } from "../api/requests.ts";
+import type { BuyerEntry, BuyerFamily } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
+import { entryLine } from "../requests/termWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, touch } from "../ui/theme.ts";
+import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 
@@ -41,19 +41,24 @@ export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { k
  * product itself (cat §4). Without a photo, the placeholder says which it would be. */
 const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "family" ? "representative" : "exact");
 
+/** The photo heard: its words from the catalog, then what it is and its kind. */
+const photoSpoken = (entry: BuyerEntry, alt: string) => {
+  const kind = tb(`find.photoKind.${photoKind(entry)}`);
+  return alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
+};
+
 /** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` in a
- * head's photo column (`MediaHead`), `wide` across a model's card, `full` across B08 / Produit
+ * head's photo column (`MediaHead`), `wide` under it at large text, `full` across B08 / Produit
  * ajouté's card (F28); drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
 export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize }) {
   const kind = tb(`find.photoKind.${photoKind(entry)}`);
-  const alt = entry.image?.alt.trim() ?? "";
   return (
     <CatalogPhoto
       photo={
         entry.image
           ? {
               uri: size === "small" ? entry.image.thumb : entry.image.wide,
-              spoken: alt ? tb("find.photoSpokenOf", { alt, kind }) : tb("find.photoSpoken", { kind }),
+              spoken: photoSpoken(entry, entry.image.alt),
             }
           : null
       }
@@ -114,79 +119,59 @@ export function MediaHead({
   );
 }
 
-/** A family's head: its badge above, then its title and "Toutes marques" beside its photo (part 3's
- * F01, F02). */
-function FamilyHead({ family }: { family: BuyerEntry }) {
-  return (
-    <View style={styles.stack}>
-      <Badge label={tb("find.family")} />
-      <MediaHead photo={family}>
-        <Txt variant="section">{family.title}</Txt>
-        <Txt variant="sub">{tb("find.allBrands")}</Txt>
-      </MediaHead>
-    </View>
+/** A product in two lines, each said once: its title, then its brand and what the catalog fixes of it
+ * (`line`), beside its photo when the catalog has one (T71). With none there's no empty frame. */
+export function ProductLines({ entry, line, children }: { entry: BuyerEntry; line: string; children?: ReactNode }) {
+  const words = (
+    <>
+      <Txt variant="section">{entry.title}</Txt>
+      {line === "" ? null : <Txt variant="sub">{line}</Txt>}
+      {children}
+    </>
   );
+  return entry.image ? <MediaHead photo={entry}>{words}</MediaHead> : <View style={styles.stack}>{words}</View>;
 }
 
-/** How a family's count reads (ai §7.3's words): branches, never a shop's name (T73). */
-const familyCount = (count: number) =>
-  count === 0
-    ? tb("find.countFamilyNone")
-    : count === 1
-      ? tb("find.countFamilyOne")
-      : tb("find.countFamily", { count });
-
-const modelCount = (count: number) =>
+/** How many branches of Mes zones registered an entry (ai §7.3), naming none (T73). */
+const countWords = (count: number) =>
   count === 0 ? tb("find.modelCountNone") : count === 1 ? tb("find.modelCountOne") : tb("find.modelCount", { count });
 
-/** A model's rows: its brand, then the attributes its card states. */
-const modelRows = (model: BuyerEntry) => [
-  ...(model.brand ? [{ label: tb("find.brand"), value: model.brand }] : []),
-  ...model.attributes.filter((one) => one.onCard).map((one) => ({ label: one.label, value: one.display })),
-];
-
-/** A family's rows on F03: what every model of it has; a feature every request for it states, and
- * every model has, as "Obligatoire" (cat §2.1). */
-const familyRows = (family: BuyerEntry) =>
-  family.attributes.map((one: BuyerAttribute) => ({
-    label: one.label,
-    value: one.yes === true && family.required.includes(one.key) ? tb("find.required") : one.display,
-  }));
-
-/** F02's model card: the photo across it, the title, the rows, the count and "Choisir ce modèle". */
-function ModelCard({
-  model,
+/** One product to choose, the whole card its target: its title, its brand and what sets it apart,
+ * its count when there is one, and its photo when the catalog has one. */
+function EntryRow({
+  entry,
   count,
   onChoose,
-  narrow,
 }: {
-  model: BuyerEntry;
+  entry: BuyerEntry;
   /** Its count in Mes zones, as the server gave it; undefined for none to show. */
   count?: number | undefined;
   onChoose: (entry: BuyerEntry) => void;
-  /** Half the screen wide (F03's two columns): the rows stack their label above their value. */
-  narrow?: boolean | undefined;
 }) {
+  const line = entryLine(entry);
+  const counted = count === undefined ? null : countWords(count);
+  const photo = entry.image ? photoSpoken(entry, entry.image.alt) : null;
   return (
-    <Card testID={`find-model-${model.id}`} style={narrow ? styles.half : undefined}>
-      <EntryPhoto entry={model} size="wide" />
-      <Txt variant="section">{model.title}</Txt>
-      <Rows rows={modelRows(model)} bare stacked={narrow} />
-      {count !== undefined ? (
-        <Txt variant="sub" testID={`find-count-${model.id}`}>
-          {modelCount(count)}
-        </Txt>
-      ) : null}
-      <Button
-        kind="secondary"
-        label={tb("find.chooseModel")}
-        hint={model.title}
-        onPress={() => {
-          onChoose(model);
-        }}
-        testID={`find-choose-${model.id}`}
-      />
-    </Card>
+    <Pressable
+      onPress={() => {
+        onChoose(entry);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={[entry.title, line, counted, photo].filter(Boolean).join(". ")}
+      testID={`find-choose-${entry.id}`}
+      style={({ pressed }) => [styles.entry, pressed && styles.pressed]}
+    >
+      <View style={styles.grow}>
+        <ProductLines entry={entry} line={line}>
+          {counted === null ? null : (
+            <Txt variant="sub" tone="forest" testID={`find-count-${entry.id}`}>
+              {counted}
+            </Txt>
+          )}
+        </ProductLines>
+      </View>
+      <Icon name="forward" color={color.ink} />
+    </Pressable>
   );
 }
 
@@ -208,7 +193,7 @@ export type FindResultsProps = {
    * guest, or while they're read or when they couldn't be. An entry with no count of its own draws
    * none: never a guessed one (T73). */
   counts: Readonly<Record<string, number>> | null;
-  onFamily: (family: BuyerEntry) => void;
+  /** A family or a model. */
   onChoose: (entry: BuyerEntry) => void;
   onKeepDraft: () => void;
   /** The phone's time now, to write the kept time ("2 décembre à 10:05", its year when another). */
@@ -238,14 +223,14 @@ export type FindResultsProps = {
 /** B05 · Résultats, Aucun résultat and Brouillon hors ligne. */
 export function FindResults(props: FindResultsProps) {
   const { results, stopped, counts } = props;
-  const families = results?.filter((one) => one.kind === "family") ?? [];
-  const models = results?.filter((one) => one.kind === "variant") ?? [];
+  // Families first: « Toutes marques » leaves the most shops free to answer.
+  const entries = results
+    ?.filter((one) => one.kind === "family")
+    .concat(results.filter((one) => one.kind !== "family"));
   const none = results !== null && results.length === 0;
   // Under the guidance's note, its own frames govern: no « Rechercher » (part 1's F05, F06).
   const search = props.guide ? undefined : props.search;
   const countOf = (id: string) => (counts ? counts[id] : undefined);
-  // "Les nombres ne s'additionnent pas" once two counts sit on the screen.
-  const shownCounts = results?.filter((one) => countOf(one.id) !== undefined).length ?? 0;
   const dock =
     stopped?.kind === "offline" ? (
       <Button label={tb("find.retry")} onPress={props.onRetry} testID="find-retry" />
@@ -347,35 +332,9 @@ export function FindResults(props: FindResultsProps) {
           <Txt variant="title" accessibilityLiveRegion="polite">
             {tb("find.choose")}
           </Txt>
-          {families.map((family) => (
-            <View key={family.id} style={styles.stack} testID={`find-family-${family.id}`}>
-              <Card>
-                <FamilyHead family={family} />
-              </Card>
-              {countOf(family.id) !== undefined ? (
-                <Card tone="neutral" style={styles.counted} testID={`find-count-${family.id}`}>
-                  <Txt variant="strong" tone="forest">
-                    {familyCount(countOf(family.id) ?? 0)}
-                  </Txt>
-                  <Txt variant="sub">{tb("find.countNote")}</Txt>
-                </Card>
-              ) : null}
-              <Button
-                kind="secondary"
-                label={tb("find.seeFamily")}
-                hint={family.title}
-                onPress={() => {
-                  props.onFamily(family);
-                }}
-                testID={`find-see-${family.id}`}
-              />
-            </View>
+          {entries?.map((entry) => (
+            <EntryRow key={entry.id} entry={entry} count={countOf(entry.id)} onChoose={props.onChoose} />
           ))}
-          {models.length > 0 ? <Txt variant="section">{tb("find.models")}</Txt> : null}
-          {models.map((model) => (
-            <ModelCard key={model.id} model={model} count={countOf(model.id)} onChoose={props.onChoose} />
-          ))}
-          {shownCounts > 1 ? <Txt variant="sub">{tb("find.notAdded")}</Txt> : null}
           {props.capped && results.length > 1 ? (
             <StatusCard icon="info" title={tb("find.cappedTitle", { count: results.length })} testID="find-capped">
               <Txt>{tb("find.cappedBody")}</Txt>
@@ -399,25 +358,8 @@ export type FindFamilyProps = {
   edit?: boolean | undefined;
 };
 
-/** F03's models two by two: the last alone keeps half the width beside an empty half. */
-function pairsOf<T>(items: readonly T[]): [T, ...T[]][] {
-  const pairs: [T, ...T[]][] = [];
-  for (let index = 0; index < items.length; index += 2) {
-    const first = items[index] as T;
-    pairs.push(index + 1 < items.length ? [first, items[index + 1] as T] : [first]);
-  }
-  return pairs;
-}
-
-/** The screen's width in points at the user's text size below which F03's models stand one under
- * the other: 390 points at 100 % keeps F03's two columns; 320 points (a card of about 100 points
- * inside, its title on three lines) and any larger text stack them. */
-const PAIRS_FROM = 360;
-
 /** B05 · Modèle à préciser. */
 export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepAll, edit }: FindFamilyProps) {
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width / fontScale < PAIRS_FROM;
   const dock = family ? (
     <Button
       label={tb("find.keepAll")}
@@ -439,23 +381,10 @@ export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepA
       {family ? (
         <>
           <Txt variant="title">{tb("find.precise")}</Txt>
-          <View style={styles.stack} testID="find-models">
-            {stacked
-              ? family.variants.map((model) => <ModelCard key={model.id} model={model} onChoose={onChoose} />)
-              : pairsOf(family.variants).map((pair) => (
-                  <View key={pair[0].id} style={styles.pair}>
-                    {pair.map((model) => (
-                      <ModelCard key={model.id} model={model} onChoose={onChoose} narrow />
-                    ))}
-                    {pair.length === 1 ? <View style={styles.half} /> : null}
-                  </View>
-                ))}
-          </View>
-          <Card testID="find-family-card">
-            <FamilyHead family={family} />
-            {family.attributes.length > 0 ? <Rows rows={familyRows(family)} bare /> : null}
-            <Txt variant="sub">{tb("find.keepChoice")}</Txt>
-          </Card>
+          {family.variants.length === 0 ? <Txt testID="find-no-models">{tb("find.noModels")}</Txt> : null}
+          {family.variants.map((model) => (
+            <EntryRow key={model.id} entry={model} onChoose={onChoose} />
+          ))}
         </>
       ) : stopped ? (
         <FailurePanel
@@ -481,11 +410,16 @@ export function FindFamily({ onBack, family, stopped, onRetry, onChoose, onKeepA
 const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
-  centred: { textAlign: "center" },
   zones: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch },
-  // The count's panel: the neutral surface with a forest edge (handoff 1's `.confirmed`), its words
-  // saying the count, never the colour alone (T49).
-  counted: { borderLeftColor: color.forest },
-  pair: { flexDirection: "row", gap: 12, alignItems: "stretch" },
-  half: { flex: 1 },
+  entry: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    borderRadius: radius.card,
+    padding: 16,
+  },
+  pressed: { opacity: 0.7 },
 });

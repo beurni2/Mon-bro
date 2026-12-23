@@ -1,9 +1,13 @@
 // B07 · publishing a request as a buyer does it (docs/plans/stage-2-app-requests.md, part 4c), over
 // Expo Router's testing library and the fake API in tests/fake-api.ts:
-// - Mes zones are listed fixed, a zone is added to this request only and kept in the draft, never
-//   in Mes zones (T17); the count is read again with it, naming no branch (T65, T73), and never
-//   carries the budget (T8);
-// - none eligible shows F16 and offers no way to publish; nothing is sent (ai §7.2);
+// - B06's « Continuer » opens the check page, « Vérifie ta recherche » (docs/plans/simple-publish.md):
+//   what shops will read, the zones and their count, the budget apart (T8, T14);
+// - « Ajouter une zone » opens the zones: Mes zones listed fixed, a zone added to this request only
+//   and kept in the draft, never in Mes zones (T17); the count is read again with it, naming no
+//   branch (T65, T73), and never carries the budget (T8);
+// - none eligible shows F16 in the check page's place and offers no way to publish; nothing is sent
+//   (ai §7.2);
+// - a request without a description goes with the catalog's title of its product (FQ106);
 // - "Publier ma recherche" sends the request once, its budget only there, under one key across its
 //   retries (T54), kept with the draft before it goes, so leaving B07 or restarting the app sends it
 //   again while the request is unchanged; a changed request, or one refused on its merits, takes a
@@ -98,7 +102,7 @@ const terms = (more: Partial<Terms> = {}): Terms => ({
   ...more,
 });
 
-async function openWith(draft: Partial<FindDraft> = {}, url = "/trouve-moi-ca/zones", tag = TAG) {
+async function openWith(draft: Partial<FindDraft> = {}, url = "/trouve-moi-ca/apercu", tag = TAG) {
   await saveDraft(tag, { words: "smart tv", chosen: family, keptAt: recently(), terms: terms(), ...draft });
   await renderRouter(app, { initialUrl: url });
   await settle();
@@ -116,25 +120,33 @@ const FIXED = [
   { type: "boolean", value: true, key: "wifi", importance: "required", source: "default" },
 ];
 
-/** What the cache would put on the phone now (src/api/cache.ts). */
+/** The zones on the check page. */
+const zonesSaid = () => within(screen.getByTestId("preview-zones")).getByText(/Gounghin/u).props.children as string;
 
-async function toPreview() {
-  await fireEvent.press(await screen.findByTestId("publish-to-preview"));
-  await settle();
+const onPreview = async () => {
   expect(await screen.findByTestId("preview")).toBeTruthy();
+};
+
+/** « Valider » on the zones: the check page again, its count read for them. */
+async function zonesDone() {
+  await fireEvent.press(screen.getByTestId("zones-done"));
+  await settle();
+  await onPreview();
 }
 
-test("B07 lists Mes zones fixed, adds a zone for this request alone and counts again, without the budget", async () => {
+/** B06, changed to `quantity`, then « Continuer ». */
+async function changeQuantity(quantity: string) {
+  await fireEvent.changeText(await screen.findByTestId("compose-quantity"), quantity);
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await settle();
+  await onPreview();
+}
+
+test("Ajouter une zone lists Mes zones fixed, adds a zone for this request alone and counts again, without the budget", async () => {
   signIn();
   await openWith();
-  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
-  for (const zone of [gounghin, pissy, patteDoie]) {
-    expect(checked(`publish-default-${zone.id}`)).toBe(true);
-    expect(screen.getByTestId(`publish-default-${zone.id}`).props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
-  }
-  expect(screen.getByText(tb("publish.count", { count: "3" }))).toBeTruthy();
+  await onPreview();
+  expect(screen.getByText(tb("publish.reach", { count: "3" }))).toBeTruthy();
   const first = sent("POST", "/v1/intent-previews");
   expect(first).toHaveLength(1);
   expect(first[0]?.body).toEqual({
@@ -144,30 +156,45 @@ test("B07 lists Mes zones fixed, adds a zone for this request alone and counts a
     quantity: 1,
   });
 
-  // The city's other open zones: Ouaga 2000 alone, as Ben's Mes zones hold the rest.
   world.eligible = 5;
   await fireEvent.press(screen.getByTestId("publish-add"));
   await settle();
+  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
+  for (const zone of [gounghin, pissy, patteDoie]) {
+    expect(checked(`publish-default-${zone.id}`)).toBe(true);
+    expect(screen.getByTestId(`publish-default-${zone.id}`).props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+  }
+  // The city's other open zones: Ouaga 2000 alone, as Ben's Mes zones hold the rest.
   expect(await screen.findByTestId(`publish-zone-${ouaga2000.id}`)).toBeTruthy();
   for (const zone of ZONES.filter((one) => one.id !== ouaga2000.id))
     expect(screen.queryByTestId(`publish-zone-${zone.id}`)).toBeNull();
   await fireEvent.press(screen.getByTestId(`publish-zone-${ouaga2000.id}`));
   await settle();
   expect(await screen.findByTestId(`publish-extra-${ouaga2000.id}`)).toBeTruthy();
-  expect(await screen.findByText(tb("publish.count", { count: "5" }))).toBeTruthy();
+  expect((await kept())?.draft.extraZones).toEqual([ouaga2000]);
+  await zonesDone();
+  expect(await screen.findByText(tb("publish.reach", { count: "5" }))).toBeTruthy();
+  expect(zonesSaid()).toBe("Gounghin · Pissy · Patte d’Oie · Ouaga 2000");
   const again = sent("POST", "/v1/intent-previews").at(-1);
   expect(again?.body).toMatchObject({ extra_zone_ids: [ouaga2000.id] });
-  expect((await kept())?.draft.extraZones).toEqual([ouaga2000]);
   // Mes zones never change here (spec §28).
   expect(world.calls.filter((call) => call.method !== "GET" && call.path.startsWith("/v1/me"))).toEqual([]);
   // No count carried the budget, and no read named it (T8).
   expect(JSON.stringify(world.calls)).not.toContain("150000");
 
-  // Ticked again: off this request, and counted again without it.
+  // Ticked again: off this request, and counted again without it. Android's Back is « Valider ».
   world.eligible = 3;
-  await fireEvent.press(screen.getByTestId(`publish-extra-${ouaga2000.id}`));
+  await fireEvent.press(screen.getByTestId("publish-add"));
   await settle();
-  expect(await screen.findByText(tb("publish.count", { count: "3" }))).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
+  await settle();
+  expect(await pressBack()).toBe(true);
+  await settle();
+  await onPreview();
+  expect(await screen.findByText(tb("publish.reach", { count: "3" }))).toBeTruthy();
+  expect(zonesSaid()).toBe("Gounghin · Pissy · Patte d’Oie");
   expect((await kept())?.draft.extraZones ?? []).toEqual([]);
 });
 
@@ -177,7 +204,7 @@ test("none eligible: F16 with the criteria, no way to publish, the draft kept on
   await openWith();
   expect(await screen.findByTestId("publish-none")).toBeTruthy();
   expect(screen.getByText(tb("publish.noneTitle"))).toBeTruthy();
-  expect(screen.queryByTestId("publish-to-preview")).toBeNull();
+  expect(screen.queryByTestId("preview")).toBeNull();
   expect(screen.queryByTestId("preview-publish")).toBeNull();
   await fireEvent.press(screen.getByTestId("publish-keep"));
   await settle();
@@ -186,16 +213,75 @@ test("none eligible: F16 with the criteria, no way to publish, the draft kept on
   expect((await kept())?.draft.terms?.budget).toBe("150000");
 });
 
+test("none eligible, then a zone added: the check page with its count, ready to publish", async () => {
+  signIn();
+  world.eligible = 0;
+  await openWith();
+  await fireEvent.press(await screen.findByTestId("publish-add"));
+  await settle();
+  world.eligible = 2;
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  await settle();
+  await zonesDone();
+  expect(await screen.findByText(tb("publish.reach", { count: "2" }))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  expect(sent("POST", "/v1/intents")[0]?.body).toMatchObject({ extra_zone_ids: [ouaga2000.id] });
+});
+
+test("no description: the check page shows none, and the request goes with its product's title (FQ106)", async () => {
+  signIn();
+  await openWith({ terms: terms({ description: "  " }) });
+  await onPreview();
+  expect(screen.queryByTestId("preview-description")).toBeNull();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  expect(sent("POST", "/v1/intents")[0]?.body).toMatchObject({ description: TV_FAMILY.title });
+});
+
+test("the check page says each thing shops will read once, and nothing of what the buyer left open", async () => {
+  signIn();
+  await openWith({
+    terms: terms({
+      quantity: "2",
+      answers: { resolution: { value: "uhd_4k", required: true }, poids: { value: "9", required: false } },
+      warranty: "preferred",
+      alternatives: false,
+    }),
+  });
+  await onPreview();
+  const shops = within(screen.getByTestId("preview-shops"));
+  expect(shops.getByText(TV_FAMILY.title)).toBeTruthy();
+  const row = (id: string, label: string, value: string) => {
+    expect(within(screen.getByTestId(id)).getByText(label)).toBeTruthy();
+    expect(within(screen.getByTestId(id)).getByText(value)).toBeTruthy();
+  };
+  row("preview-quantity", tb("publish.quantity"), "2");
+  row("preview-condition", tb("publish.condition"), tb("compose.conditions.new"));
+  row("preview-required-resolution", "Résolution", tb("publish.must", { value: "4K" }));
+  row("preview-warranty", tb("compose.warranty"), tb("compose.warranties.preferred"));
+  row("preview-alternatives", tb("publish.similar"), tb("publish.similarNo"));
+  // The budget for the quantity, apart from them (T8).
+  expect(shops.queryByText(/150/u)).toBeNull();
+  expect(screen.getByTestId("private-budget-amount").props.children).toBe(
+    tb("publish.yoursFor", { amount: formatAmount(150_000), count: "2" }),
+  );
+});
+
 test("Publier ma recherche sends the request once, with its budget there alone; the draft goes once published", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   // What shops will read, then what only the buyer sees (T8).
   const shops = screen.getByTestId("preview-shops");
   expect(within(shops).getByText("Un téléviseur pour le salon.")).toBeTruthy();
   expect(within(shops).queryByText(formatAmount(150_000))).toBeNull();
-  expect(screen.getByTestId("private-budget-amount").props.children).toBe(formatAmount(150_000));
-  expect(screen.getByTestId("preview-zones").props.children).toBe("Gounghin · Pissy · Patte d’Oie");
+  expect(screen.getByTestId("private-budget-amount").props.children).toBe(
+    tb("publish.yours", { amount: formatAmount(150_000) }),
+  );
+  expect(zonesSaid()).toBe("Gounghin · Pissy · Patte d’Oie");
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("published")).toBeTruthy();
@@ -234,7 +320,7 @@ test("Publier ma recherche sends the request once, with its budget there alone; 
 test("a retry goes under the same key, and its answer reads as Envoi en double; Voir ma recherche opens it", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   reply("POST /v1/intents", (next) => {
     next();
     return Promise.reject(new TypeError("Network request failed"));
@@ -266,7 +352,7 @@ test("a retry goes under the same key, and its answer reads as Envoi en double; 
 test("a try with no answer keeps its key with the draft: after a restart the same key goes again", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   reply("POST /v1/intents", (next) => {
     next();
     return Promise.reject(new TypeError("Network request failed"));
@@ -281,9 +367,9 @@ test("a try with no answer keeps its key with the draft: after a restart the sam
   // The app starts again and the buyer comes back to the preview: the same key, and the server's
   // answer is the request it made.
   queryClient.clear();
-  await renderRouter(app, { initialUrl: "/trouve-moi-ca/zones" });
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/apercu" });
   await settle();
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("published-double")).toBeTruthy();
@@ -297,7 +383,7 @@ test("a try with no answer keeps its key with the draft: after a restart the sam
 test("too many tries judge nothing: the server's wait said; after a try with no answer the key stays, a first try's goes", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   const press = async (id = "preview-publish") => {
     await fireEvent.press(screen.getByTestId(id));
     await settle();
@@ -354,6 +440,7 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
   // The try may have published: the draft can't change under it (F23).
   expect(held("preview-publish")).toBe(true);
   expect(held("preview-edit")).toBe(true);
+  expect(held("publish-add")).toBe(true);
   await press("preview-retry");
   expect(await screen.findByTestId("preview-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("publish.lostBody"))).toBeTruthy();
@@ -381,22 +468,22 @@ test("too many tries judge nothing: the server's wait said; after a try with no 
 
 test("a changed request refused for too many tries gives back the try with no answer before it", async () => {
   signIn();
-  await openWith({ extraZones: [ouaga2000] });
-  await toPreview();
+  await openWith({}, "/trouve-moi-ca/composer");
+  await fireEvent.press(await screen.findByTestId("compose-next"));
+  await settle();
+  await onPreview();
   reply("POST /v1/intents", () => Promise.reject(new TypeError("Network request failed")));
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("preview-lost")).toBeTruthy();
   const first = (await kept())?.draft.pending;
   expect(first?.key).toBe(sent("POST", "/v1/intents")[0]?.key);
-  // The zone added taken off: another request, under another key, refused without being judged.
+  // The quantity changed on B06: another request, under another key, refused without being judged.
   await act(() => {
     router.back();
   });
   await settle();
-  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
-  await settle();
-  await toPreview();
+  await changeQuantity("2");
   reply("POST /v1/intents", refusal(429, "RATE_LIMITED", { retry_after_seconds: 30 }));
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -408,23 +495,77 @@ test("a changed request refused for too many tries gives back the try with no an
   expect(world.intents).toEqual([]);
 });
 
+test("a zone added after a try with no answer and a restart is another request, under a new key", async () => {
+  signIn();
+  await openWith();
+  await onPreview();
+  reply("POST /v1/intents", () => Promise.reject(new TypeError("Network request failed")));
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-lost")).toBeTruthy();
+  // Held while that try may have published.
+  expect(screen.getByTestId("publish-add")).toBeDisabled();
+  queryClient.clear();
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/apercu" });
+  await settle();
+  await onPreview();
+  await fireEvent.press(screen.getByTestId("publish-add"));
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  await settle();
+  await zonesDone();
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("published")).toBeTruthy();
+  const posts = sent("POST", "/v1/intents");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.key).not.toBe(posts[0]?.key);
+  expect(posts[1]?.body).toMatchObject({ extra_zone_ids: [ouaga2000.id] });
+});
+
+test("a stop goes with the zones opened after it: nothing publishes before the new count is read", async () => {
+  signIn();
+  await openWith();
+  await onPreview();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  expect(await screen.findByTestId("preview-retry")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  await fireEvent.press(screen.getByTestId("publish-add"));
+  await settle();
+  reply("POST /v1/intent-previews", refusal(429, "RATE_LIMITED"));
+  await fireEvent.press(await screen.findByTestId(`publish-zone-${ouaga2000.id}`));
+  await settle();
+  await zonesDone();
+  expect(screen.queryByTestId("preview-retry")).toBeNull();
+  expect(screen.queryByTestId("preview-stopped")).toBeNull();
+  expect(screen.getByTestId("preview-publish")).toBeDisabled();
+  expect(sent("POST", "/v1/intents")).toEqual([]);
+});
+
 test("a changed request after a try with no answer is a new key; a refusal on its merits keeps none", async () => {
   signIn();
-  await openWith({ extraZones: [ouaga2000] });
-  await toPreview();
+  await openWith({}, "/trouve-moi-ca/composer");
+  await fireEvent.press(await screen.findByTestId("compose-next"));
+  await settle();
+  await onPreview();
   reply("POST /v1/intents", () => Promise.reject(new TypeError("Network request failed")));
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("preview-lost")).toBeTruthy();
   expect((await kept())?.draft.pending).toBeDefined();
-  // Back to the zones, the zone added taken off: another request, under another key.
+  // Back to B06, the quantity changed: another request, under another key.
   await act(() => {
     router.back();
   });
   await settle();
-  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
-  await settle();
-  await toPreview();
+  await changeQuantity("2");
   world.eligible = 0;
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -440,7 +581,7 @@ test("a changed request after a try with no answer is a new key; a refusal on it
 test("a second press while Publier ma recherche is out sends nothing more", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   const button = screen.getByTestId("preview-publish");
   // Two presses before the screen draws again.
   await act(async () => {
@@ -457,7 +598,7 @@ test("a second press while Publier ma recherche is out sends nothing more", asyn
 test("a phone number or an email in the description warns first; Publier tel quel sends the same body", async () => {
   signIn();
   await openWith({ terms: terms({ description: "Appelle-moi au 70 12 34 56 pour le salon." }) });
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("contact-warning")).toBeTruthy();
@@ -465,15 +606,16 @@ test("a phone number or an email in the description warns first; Publier tel que
     within(screen.getByTestId("contact-text")).getByText("Appelle-moi au 70 12 34 56 pour le salon."),
   ).toBeTruthy();
   expect(sent("POST", "/v1/intents")).toEqual([]);
-  // "Modifier ma description": back to B06, nothing sent.
+  // "Modifier ma description": back to B06, where it's open to change, nothing sent.
   await fireEvent.press(screen.getByTestId("contact-edit"));
   await settle();
   expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect(screen.getByTestId("compose-description").props.value).toBe("Appelle-moi au 70 12 34 56 pour le salon.");
   expect(sent("POST", "/v1/intents")).toEqual([]);
 
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   await fireEvent.press(await screen.findByTestId("contact-publish"));
@@ -486,7 +628,7 @@ test("a phone number or an email in the description warns first; Publier tel que
   // An email, however it's written, warns too.
   queryClient.clear();
   await openWith({ terms: terms({ description: "Écris à ben (at) exemple.com pour le salon." }) });
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("contact-warning")).toBeTruthy();
@@ -495,7 +637,7 @@ test("a phone number or an email in the description warns first; Publier tel que
 test("a failure after Publier tel quel shows on the preview, whose retry doesn't warn again", async () => {
   signIn();
   await openWith({ terms: terms({ description: "Appelle-moi au 70 12 34 56 pour le salon." }) });
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   reply("POST /v1/intents", json(500, { code: "INTERNAL", message: "x", request_id: "r" }));
@@ -518,10 +660,12 @@ test("an added zone closed since stops the count on B07, until it's taken off", 
   await openWith({ extraZones: [ouaga2000] });
   expect(await screen.findByTestId("publish-count-zone-closed")).toBeTruthy();
   expect(screen.getByText(tb("publish.zoneClosed"))).toBeTruthy();
-  // On B07's zones the buyer unticks it there: no other way is offered.
-  expect(screen.queryByTestId("publish-count-to-zones")).toBeNull();
-  await fireEvent.press(screen.getByTestId(`publish-extra-${ouaga2000.id}`));
+  expect(screen.getByTestId("preview-publish").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId("publish-count-to-zones"));
   await settle();
+  await fireEvent.press(await screen.findByTestId(`publish-extra-${ouaga2000.id}`));
+  await settle();
+  await zonesDone();
   expect(await screen.findByTestId("publish-count")).toBeTruthy();
   expect(screen.queryByTestId("publish-count-zone-closed")).toBeNull();
 });
@@ -574,7 +718,7 @@ test("too many count reads with no wait given: « plus tard », and nothing read
 test("NO_ELIGIBLE_BRANCH at publishing shows F16 and publishes nothing; the draft stays", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   world.eligible = 0;
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -590,7 +734,7 @@ test("NO_ELIGIBLE_BRANCH at publishing shows F16 and publishes nothing; the draf
 test("an added zone closed, a photo gone or a catalog moved on: nothing published, and the way on", async () => {
   signIn();
   await openWith({ extraZones: [ouaga2000] });
-  await toPreview();
+  await onPreview();
   world.openZones = ZONES.filter((zone) => zone.id !== ouaga2000.id);
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -604,7 +748,7 @@ test("an added zone closed, a photo gone or a catalog moved on: nothing publishe
   expect((await kept())?.draft.extraZones ?? []).toEqual([]);
 
   // The catalog moved on (T64): the product is read again, and the next press sends its version.
-  await toPreview();
+  await zonesDone();
   world.families = world.families.map((one) => ({ ...one, version: 2 }));
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -620,7 +764,7 @@ test("an added zone closed, a photo gone or a catalog moved on: nothing publishe
 test("a guided session that isn't the buyer's: NOT_FOUND naming guidance_id, the draft goes on without it, and the next press publishes", async () => {
   signIn();
   await openWith({ guidance: { id: "aig_other", version: 2 } });
-  await toPreview();
+  await onPreview();
   reply("POST /v1/intents", refusal(404, "NOT_FOUND", { param: "guidance_id" }));
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
@@ -646,7 +790,7 @@ test("a photo the server no longer has: NOT_FOUND naming it, and Modifier ma rec
     status: "ready",
   });
   await openWith({ terms: terms({ photoId: "upl_7" }) });
-  await toPreview();
+  await onPreview();
   expect(screen.getByTestId("preview-photo")).toBeTruthy();
   world.uploads.delete("upl_7");
   await fireEvent.press(screen.getByTestId("preview-publish"));
@@ -656,6 +800,46 @@ test("a photo the server no longer has: NOT_FOUND naming it, and Modifier ma rec
   await fireEvent.press(screen.getByTestId("preview-to-photo"));
   await settle();
   expect(await screen.findByTestId("compose-photo-gone")).toBeTruthy();
+});
+
+test("the same photo stop with B06 still under the check page: its precisions opened, the photo read again", async () => {
+  signIn();
+  world.uploads.set("upl_7", {
+    id: "upl_7",
+    purpose: "request_photo",
+    content_type: "image/jpeg",
+    byte_size: 240_000,
+    status: "ready",
+  });
+  await openWith({ terms: terms({ photoId: "upl_7" }) }, "/trouve-moi-ca/composer");
+  await fireEvent.press(await screen.findByTestId("compose-next"));
+  await settle();
+  await onPreview();
+  world.uploads.delete("upl_7");
+  await fireEvent.press(screen.getByTestId("preview-publish"));
+  await settle();
+  await fireEvent.press(await screen.findByTestId("preview-to-photo"));
+  await settle();
+  expect(await screen.findByTestId("compose-photo-gone")).toBeTruthy();
+  expect(screen.queryByTestId("compose-photo-sent")).toBeNull();
+});
+
+test("no shop can answer: Modifier mes exigences opens the precisions asked", async () => {
+  signIn();
+  world.eligible = 0;
+  await openWith({ terms: terms({ answers: { resolution: { value: "uhd_4k", required: true } } }) });
+  await fireEvent.press(await screen.findByTestId("publish-none-edit"));
+  await settle();
+  expect(await screen.findByTestId("compose-precisions")).toBeTruthy();
+});
+
+test("no shop can answer a request with no precision: Modifier mes exigences leaves them closed", async () => {
+  signIn();
+  world.eligible = 0;
+  await openWith({ terms: terms({ description: "" }) });
+  await fireEvent.press(await screen.findByTestId("publish-none-edit"));
+  await settle();
+  expect(await screen.findByTestId("compose-precise")).toBeTruthy();
 });
 
 test("a photo not checked yet at publishing: MEDIA_NOT_READY, the same stop, nothing published", async () => {
@@ -668,7 +852,7 @@ test("a photo not checked yet at publishing: MEDIA_NOT_READY, the same stop, not
     status: "ready",
   });
   await openWith({ terms: terms({ photoId: "upl_7" }) });
-  await toPreview();
+  await onPreview();
   const upload = world.uploads.get("upl_7");
   if (upload) upload.status = "processing";
   await fireEvent.press(screen.getByTestId("preview-publish"));
@@ -689,11 +873,16 @@ test("a guest signs in from B06 and lands on B07 with the draft carried into the
   expect(Date.parse(marked?.carryUntil ?? "") - Date.now()).toBeLessThanOrEqual(15 * 60_000);
   await signInThroughB02();
   await settle();
-  expect(await screen.findByTestId("publish-zones")).toBeTruthy();
+  await onPreview();
   const taken = await kept();
   expect(taken?.tag).not.toBe("guest");
   expect(taken?.draft.carryUntil).toBeUndefined();
   expect(taken?.draft.terms?.description).toBe("Un téléviseur pour le salon.");
+  // « Revenir à la première page » is B06, though nothing is under the check page.
+  await fireEvent.press(screen.getByLabelText(tb("publish.backPreview")));
+  await settle();
+  expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect(screen.getByTestId("compose-budget").props.value).toBe("150\u202f000");
 });
 
 test("a guest who goes back from B02 and signs in elsewhere carries nothing into the account", async () => {
@@ -720,7 +909,7 @@ test("a guest who goes back from B02 and signs in elsewhere carries nothing into
 test("a guest's draft not marked, or past its time, never goes into an account", async () => {
   await saveDraft("guest", { words: "smart tv", chosen: family, keptAt: recently(), terms: terms() });
   signIn();
-  await renderRouter(app, { initialUrl: "/trouve-moi-ca/zones" });
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/apercu" });
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
   expect(await kept()).toBeNull();
@@ -733,7 +922,7 @@ test("a guest's draft not marked, or past its time, never goes into an account",
     terms: terms(),
     carryUntil: new Date(Date.now() - 1_000).toISOString(),
   });
-  await renderRouter(app, { initialUrl: "/trouve-moi-ca/zones" });
+  await renderRouter(app, { initialUrl: "/trouve-moi-ca/apercu" });
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
   expect(await kept()).toBeNull();
@@ -744,7 +933,7 @@ test("a guest's draft not marked, or past its time, never goes into an account",
 test("« Recherche publiée » says the reference the server drew, letter by letter to a screen reader", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   await fireEvent.press(screen.getByTestId("preview-publish"));
   await settle();
   expect(await screen.findByTestId("published-reach")).toBeTruthy();
@@ -759,7 +948,7 @@ test("« Recherche publiée » says the reference the server drew, letter by let
 test("« Envoi en double » says the same request's reference, published on its date", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   reply("POST /v1/intents", (next) => {
     next();
     return Promise.reject(new TypeError("Network request failed"));
@@ -779,7 +968,7 @@ test("« Envoi en double » says the same request's reference, published on its 
 test("a publication answered without its reference can't be read: said as not confirmed, never as published", async () => {
   signIn();
   await openWith();
-  await toPreview();
+  await onPreview();
   // Required since the api lane's PR #153: an answer the app can't read may still have published.
   reply("POST /v1/intents", async (next) => {
     const body = (await next().json()) as Record<string, unknown>;

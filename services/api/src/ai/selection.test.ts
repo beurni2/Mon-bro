@@ -248,7 +248,6 @@ describe("Mes produits' words (ai §4.2, §5.1; T67, T70)", () => {
   const said = (over: Partial<SelectionInterpretation>): SelectionInterpretation => ({
     attributes: [],
     unknown_keys: [],
-    next: "retrieve_matches",
     ...over,
   });
 
@@ -341,7 +340,7 @@ describe("Mes produits' words (ai §4.2, §5.1; T67, T70)", () => {
         category: { id: "cat_tv", source: "inferred" as const, confirmation_required: true },
       },
     };
-    const asking = said({ next: "clarify", clarification: { reason: "unknown_specification" } });
+    const asking = said({ clarification: { reason: "unknown_specification" } });
     expect(stepAfterSelectionWords(guessed, asking, true, SCHEMA, found(variants(2)), clarify)).toEqual({
       component: "choose_category",
       question: "choose_category",
@@ -361,7 +360,7 @@ describe("Mes produits' words (ai §4.2, §5.1; T67, T70)", () => {
     expect(
       stepAfterSelectionWords(
         merged,
-        said({ next: "clarify", clarification: { reason: "ambiguous_term", category_ids: ["cat_tv", "cat_phone"] } }),
+        said({ clarification: { reason: "ambiguous_term", category_ids: ["cat_tv", "cat_phone"] } }),
         false,
         SCHEMA,
         found(variants(2)),
@@ -376,7 +375,7 @@ describe("Mes produits' words (ai §4.2, §5.1; T67, T70)", () => {
     expect(
       stepAfterSelectionWords(
         merged,
-        said({ next: "clarify", clarification: { reason: "unknown_specification" } }),
+        said({ clarification: { reason: "unknown_specification" } }),
         false,
         SCHEMA,
         found(variants(2)),
@@ -392,8 +391,10 @@ describe("Mes produits' words (ai §4.2, §5.1; T67, T70)", () => {
       question: "manual_form",
       skippable: false,
     });
-    expect(
-      stepAfterSelectionWords(merged, said({ next: "manual_input_required" }), true, SCHEMA, found(variants(2))),
-    ).toEqual({ component: "manual", question: "manual_form", skippable: false });
+    // With a category known, words that say nothing more change nothing.
+    const after = (understood: boolean) =>
+      stepAfterSelectionWords(merged, said({}), understood, SCHEMA, found(variants(2)));
+    expect(after(false)).toEqual(after(true));
+    expect(after(false).component).not.toBe("manual");
   });
 });

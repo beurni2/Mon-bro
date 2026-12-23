@@ -3,7 +3,7 @@
 // `next` parameter, which a link can set too, so only the app's own places are accepted: anything
 // else lands on Accueil, never somewhere a link chose. A destination is a place; the object and its
 // quantity join with the actions that need them. Stage 2's first gated action is publishing a
-// request (spec §4, "Guest to account"): a guest signs in from B06 and lands on B07's zones, the
+// request (spec §4, "Guest to account"): a guest signs in from B06 and lands on B07's check page, the
 // draft carried into the account (src/requests/draft.ts).
 export const DESTINATIONS = [
   "/accueil",
@@ -11,7 +11,7 @@ export const DESTINATIONS = [
   "/bons-plans",
   "/moi",
   "/pro/accueil",
-  "/trouve-moi-ca/zones",
+  "/trouve-moi-ca/apercu",
 ] as const;
 export type Destination = (typeof DESTINATIONS)[number];
 

@@ -247,6 +247,15 @@
     "reference": "design/reference/screens/B06-etape-1.png"
   },
   {
+    "id": "B06-precisions-ajoutees"
+  },
+  {
+    "id": "B06-precisions"
+  },
+  {
+    "id": "B06-precisions-bas"
+  },
+  {
     "id": "B06-quantite-modifiee",
     "reference": "design/reference/screens/B06-quantite-modifiee.png"
   },
@@ -1393,6 +1402,17 @@
   },
   {
     "id": "M06-a-reconfirmer-bas"
+  },
+  {
+    "id": "M06-revision-acceptee",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-revision-acceptee-bas",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-offre-reservee"
   },
   {
     "id": "M06-refusee",

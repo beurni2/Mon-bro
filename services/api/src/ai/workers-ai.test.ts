@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { DIMENSIONS, EmbeddingFailure, embedWithin } from "./embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
 import { costOf, EVALUATED_MODELS } from "./models.ts";
-import { RESPONSES } from "./responses.ts";
+import { shapeOf } from "./responses.ts";
 import { SpeechFailure, transcribeWithin } from "./speech.ts";
 import { modelsOf } from "../ai-evaluation.ts";
 import {
@@ -27,12 +27,14 @@ const KEYS = { accountId: ACCOUNT, token: TOKEN };
 const MODEL = EVALUATED_MODELS.language;
 const EMBEDDING = EVALUATED_MODELS.embedding;
 const SPEECH = EVALUATED_MODELS.speech;
+const CONTEXT = '{"schemas":[{"attributes":[{"key":"wifi"}]}],"words":"Une télé, 185 000 maximum"}';
 const CALL: LanguageCall = {
   mode: "individual_search",
   instructions: "Interpret.",
-  context: '{"words":"Une télé, 185 000 maximum"}',
+  context: CONTEXT,
+  shape: shapeOf("individual_search", CONTEXT),
 };
-const ANSWER = '{"next":"review_requirements"}';
+const ANSWER = '{"facts":[]}';
 const answered = (response: unknown, usage: unknown = { prompt_tokens: 812, completion_tokens: 31 }) => ({
   result: { response, usage },
   success: true,
@@ -108,7 +110,7 @@ describe("workersAiLanguage", () => {
       ],
       response_format: {
         type: "json_schema",
-        json_schema: JSON.parse(JSON.stringify(RESPONSES.individual_search)) as unknown,
+        json_schema: JSON.parse(JSON.stringify(CALL.shape)) as unknown,
       },
       temperature: 0,
       max_tokens: 256,
@@ -116,12 +118,13 @@ describe("workersAiLanguage", () => {
     });
   });
 
-  it("asks for each mode's own response", async () => {
+  it("asks for the answer's own shape, whatever the mode", async () => {
     for (const mode of ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const) {
       const { sent, adapter } = on(answered(ANSWER));
-      await adapter.interpret({ ...CALL, mode });
+      const shape = shapeOf(mode, CONTEXT);
+      await adapter.interpret({ ...CALL, mode, shape });
       const { json_schema } = bodyOf(sent[0])["response_format"] as Record<string, unknown>;
-      expect(json_schema).toEqual(JSON.parse(JSON.stringify(RESPONSES[mode])));
+      expect(json_schema).toEqual(JSON.parse(JSON.stringify(shape)));
     }
   });
 
@@ -133,7 +136,7 @@ describe("workersAiLanguage", () => {
     expect(messages[2]).toEqual({
       role: "user",
       content:
-        'Your last answer was refused: "next" was missing or not one of its values; a number marked explicit is not in the words. Answer again with the whole corrected JSON object.',
+        'Your last answer was refused: "next" was missing or not one of its values; a number was not in its "said". Answer again with the whole corrected JSON object.',
     });
   });
 

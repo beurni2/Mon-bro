@@ -501,7 +501,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Every output is a proposal:**
         - it's validated against the mode's allowlist, the category schema, types and ranges before it's merged, and every id it names must be in the set the server gave it for this actor and mode, through the authorization module (T6): an id outside that set is an invalid output, answered exactly like an unknown one, never looked up;
         - it's rendered only through approved native components and French templates, never as free text, links or commercial prose;
-        - an invalid output gets one controlled repair, then the manual form.
+        - an invalid output gets one controlled repair, then the manual form. In Trouve-moi ça and Mes produits, after that repair, what stands of the fuller of the two answers is used instead: each fact checked on its own and against the person's own words, the rest left out, and the person asked what they meant. The manual form stays for an answer with nothing that stands, and for the private offer (ADR-069).
     - **No silent changes.** A confirmed value is never silently overwritten, and an inferred one stays unconfirmed until the person confirms it. A stale session version is refused, and a response that arrives after the person navigated away is discarded.
     - **Computed, never inferred:** taps, sorting, prices, stock, memberships, counts, tiers and payments.
     - **No bypass.** No prompt, model setting, prompt editor or Studio role can bypass a feature, eligibility or payment rule (ai §16.2, §17).

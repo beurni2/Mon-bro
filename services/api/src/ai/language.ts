@@ -7,14 +7,19 @@
 // validates as it would a real model's. Under test it keeps every call it received, for the leak scanner
 // (T68), and plays a script first: an answer, a failure, a timeout, or a wait until the test releases it.
 
+import type { TObject } from "typebox";
+import type { Fact } from "./facts.ts";
 import { modelFor, type ActiveModel, type AiMode } from "./models.ts";
 import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
+import { folded } from "./text.ts";
 
-/** One call: the mode's instructions, the context as JSON text, and with a repair the last answer's problems. */
+/** One call: the mode's instructions, the context as JSON text, the answer's shape, and with a repair the last answer's problems. */
 export interface LanguageCall {
   readonly mode: AiMode;
   readonly instructions: string;
   readonly context: string;
+  /** The answer's JSON Schema for this context (./responses.ts `shapeOf`), for a provider that can hold a model to it. */
+  readonly shape: TObject;
   /** The problems the last answer had, by code (./validate.ts), for the one repair (ai §12.2). */
   readonly problems?: readonly string[];
 }
@@ -146,16 +151,6 @@ interface ContextAttribute {
   readonly choices?: readonly { readonly value: string; readonly label: string }[];
 }
 
-/** Lower case, without accents, every run of anything but letters and digits one space. */
-export function folded(text: string): string {
-  return text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 /** Words that name nothing to look for. */
 const STOP = new Set([
   "avec",
@@ -211,104 +206,95 @@ const BUDGET_BEFORE = new RegExp(String.raw`\b(?:max|maximum|budget|jusqu a|pas 
 const BUDGET_AFTER = new RegExp(String.raw`\b${AMOUNT}\s+(?:f|fcfa|cfa|francs|f cfa|max|maximum)\b`, "gu");
 const NUMBER_UNIT = /(\d+(?:[.,]\d+)?)\s*([\p{L}]+)/gu;
 
-/** Asks the first question found, keeping it: the fake's one clarification. */
-type Ask = (value: Record<string, unknown>) => void;
+/** What the fake says: a list of facts, as the instructions ask of a model (./facts.ts). */
+type Say = (said: string, what: string, value: Fact["value"], how?: Fact["how"]) => void;
+const factsBy = (tell: (say: Say) => void): string => {
+  const facts: (Pick<Fact, "said" | "what" | "value"> & { readonly how?: Fact["how"] })[] = [];
+  tell((said, what, value, how) => facts.push({ said, what, ...(how === undefined ? {} : { how }), value }));
+  return JSON.stringify({ facts });
+};
 
 /**
- * The category the words name (one whose name a word starts, or a category term names, the deepest), else
- * the one the named entries share; two to five named, a question; none named and no entry's category, a
- * clarify term's question when the session holds no category. `held` is the category the session holds: named again, nothing.
+ * The categories the words name (one whose name a word starts, or a category term names, the deepest), else the
+ * one the named entries share, else a clarify term's when the session holds none: each a fact, by the word that
+ * says it. `held` is the category the session holds: named again, nothing. The category the terms will hold.
  */
-function categoryOf(
+function sayCategory(
   context: Pick<Context, "categories" | "products" | "vocabulary">,
   wanted: readonly string[],
   held: string | undefined,
-  ask: Ask,
-): { readonly id: string | undefined; readonly said?: Record<string, unknown> } {
-  const termed = new Set(context.vocabulary.flatMap((term) => (term.kind === "category" ? [term.category_id] : [])));
-  const byName = context.categories.filter(
-    (category) => termed.has(category.id) || wanted.some((token) => startsAWord(category.name, token)),
-  );
+  say: Say,
+): string | undefined {
+  const saying = (category: Context["categories"][number]) =>
+    context.vocabulary.find((term) => term.kind === "category" && term.category_id === category.id)?.phrase ??
+    wanted.find((token) => startsAWord(category.name, token));
+  const byName = context.categories.filter((category) => saying(category) !== undefined);
   const deepest = byName.filter((category) => !byName.some((other) => other.parent_id === category.id));
+  const [only] = deepest;
+  if (deepest.length === 1 && only?.id === held) return held;
+  if (deepest.length > 0 && deepest.length <= 5) {
+    for (const category of deepest) say(saying(category) ?? "", "CATEGORY", category.id);
+    return deepest.length === 1 ? only?.id : held;
+  }
+  if (deepest.length > 5 || held !== undefined) return held;
+  const word = wanted.find((token) => context.products.some((product) => startsAWord(product.title, token)));
   const named = context.products.filter((product) => wanted.some((token) => startsAWord(product.title, token)));
-  if (deepest.length === 1 && deepest[0]?.id !== held) {
-    const id = deepest[0]?.id;
-    return { id, said: { id, source: "explicit" } };
+  const shared = [...new Set(named.map((product) => product.category_id))];
+  if (shared.length === 1 && shared[0] !== undefined && word !== undefined) {
+    say(word, "CATEGORY", shared[0]);
+    return shared[0];
   }
   const clarify = context.vocabulary.find((term) => term.kind === "clarify");
-  if (deepest.length >= 2 && deepest.length <= 5) {
-    ask({ reason: "ambiguous_term", category_ids: deepest.map((each) => each.id) });
-  } else if (deepest.length === 0 && held === undefined) {
-    const shared = [...new Set(named.map((product) => product.category_id))];
-    if (shared.length === 1) return { id: shared[0], said: { id: shared[0], source: "inferred" } };
-    if (clarify?.category_ids !== undefined) ask({ reason: "ambiguous_term", category_ids: [...clarify.category_ids] });
-  }
-  return { id: held };
+  for (const id of clarify?.category_ids ?? []) say(clarify?.phrase ?? "", "CATEGORY", id);
+  return undefined;
 }
 
-/** The schema's values the words state: a number before its unit, a yes named, a choice by its label; a negation or two choices, a question. */
-function valuesOf(
-  schema: readonly ContextAttribute[],
-  words: string,
+/**
+ * The schema's values the words state: a number before its unit, a yes named, a choice by its label, each refused
+ * after a negation; then those Studio's value terms give in the category, of the keys not said already.
+ */
+function sayValues(
+  context: Pick<Context, "schemas" | "vocabulary" | "words">,
+  categoryId: string | undefined,
   tokens: readonly string[],
-  ask: Ask,
-): Record<string, unknown>[] {
-  const values: Record<string, unknown>[] = [];
-  const raw = words.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
-  for (const attribute of schema) {
+  say: Say,
+): void {
+  const raw = context.words.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const said = new Set<string>();
+  for (const attribute of context.schemas.find((each) => each.category_id === categoryId)?.attributes ?? []) {
+    const phrase = (label: string, value: string | true) => {
+      const at = placeOf(tokens, label);
+      if (at < 0) return;
+      said.add(attribute.key);
+      say(folded(label), attribute.key, value, negatedAt(tokens, at) ? "not" : undefined);
+    };
     if (attribute.type === "number" && attribute.unit !== undefined) {
       const unit = folded(attribute.unit);
-      for (const match of raw.matchAll(NUMBER_UNIT)) {
-        const word = match[2] ?? "";
-        if (
-          word === unit ||
-          (word.length >= 2 && unit.startsWith(word)) ||
-          (unit.length >= 2 && word.startsWith(unit))
-        ) {
-          values.push({ key: attribute.key, value: Number((match[1] ?? "").replace(",", ".")), source: "explicit" });
-          break;
-        }
+      for (const [all, number = "", word = ""] of raw.matchAll(NUMBER_UNIT)) {
+        const near = (word.length >= 2 && unit.startsWith(word)) || (unit.length >= 2 && word.startsWith(unit));
+        if (word !== unit && !near) continue;
+        said.add(attribute.key);
+        say(all, attribute.key, Number(number.replace(",", ".")));
+        break;
       }
-    } else if (attribute.type === "boolean") {
-      const at = placeOf(tokens, attribute.label);
-      if (at >= 0 && negatedAt(tokens, at)) ask({ reason: "negation", key: attribute.key });
-      else if (at >= 0) values.push({ key: attribute.key, value: true, source: "explicit" });
-    } else if (attribute.type === "choice") {
-      const found = (attribute.choices ?? []).flatMap((choice) => {
-        const at = placeOf(tokens, choice.label);
-        return at >= 0 ? [{ choice, at }] : [];
-      });
-      if (found.some((each) => negatedAt(tokens, each.at))) ask({ reason: "negation", key: attribute.key });
-      else if (found.length > 1) ask({ reason: "conflicting_values", key: attribute.key });
-      else if (found[0] !== undefined) {
-        values.push({ key: attribute.key, value: found[0].choice.value, source: "explicit" });
-      }
+    } else if (attribute.type === "boolean") phrase(attribute.label, true);
+    else if (attribute.type === "choice") {
+      for (const choice of attribute.choices ?? []) phrase(choice.label, choice.value);
     }
   }
-  return values;
+  for (const { kind, category_id: category, phrase, key = "", value = null } of context.vocabulary) {
+    if (kind !== "attribute_value" || category !== categoryId || said.has(key)) continue;
+    said.add(key);
+    say(phrase, key, value);
+  }
 }
 
-/** The values Studio's value terms the words hold give in `categoryId`, those of keys not found already. */
-function termValues(
-  vocabulary: readonly ContextTerm[],
-  categoryId: string | undefined,
-  found: readonly Record<string, unknown>[],
-): Record<string, unknown>[] {
-  const keys = new Set(found.map((value) => value["key"]));
-  return vocabulary.flatMap((term) => {
-    if (term.kind !== "attribute_value" || term.category_id !== categoryId || keys.has(term.key)) return [];
-    keys.add(term.key);
-    return [{ key: term.key, value: term.value, source: "explicit" }];
-  });
-}
-
-/** The condition the words say: neuf or occasion; both, a question. */
-function conditionOf(tokens: readonly string[], ask: Ask): Record<string, unknown> | undefined {
-  const isNew = tokens.some((token) => ["neuf", "neuve", "neufs", "neuves"].includes(token));
-  const isUsed = tokens.some((token) => ["occasion", "occasions", "usage", "usagee", "usages"].includes(token));
-  if (isNew && isUsed) ask({ reason: "conflicting_values", field: "condition" });
-  else if (isNew || isUsed) return { value: isNew ? "new" : "used", source: "explicit" };
-  return undefined;
+/** The condition the words say, by the word: neuf, occasion. */
+function sayCondition(tokens: readonly string[], say: Say): void {
+  const isNew = tokens.find((token) => ["neuf", "neuve", "neufs", "neuves"].includes(token));
+  const isUsed = tokens.find((token) => ["occasion", "occasions", "usage", "usagee", "usages"].includes(token));
+  if (isNew !== undefined) say(isNew, "CONDITION", "new");
+  if (isUsed !== undefined) say(isUsed, "CONDITION", "used");
 }
 
 /**
@@ -323,52 +309,23 @@ export function fakeAnswer(call: LanguageCall): string {
   const text = folded(context.words);
   const tokens = text.split(" ").filter(Boolean);
   const wanted = looked(tokens);
-  const answer: Record<string, unknown> = {};
-  let clarification: Record<string, unknown> | undefined;
-  const ask: Ask = (value) => {
-    clarification ??= value;
-  };
-
-  const found = categoryOf(context, wanted, context.terms.category_id, ask);
-  const category = found.id;
-  if (found.said !== undefined) answer["category"] = found.said;
-  // The product: the one entry of that category the words name.
-  const named = context.products.filter((product) => wanted.some((token) => startsAWord(product.title, token)));
-  const inCategory = named.filter((product) => product.category_id === category);
-  const product = inCategory.length === 1 ? inCategory[0] : undefined;
-  if (category !== undefined && context.terms.entry_id === undefined && product !== undefined) {
-    answer["product"] = { entry_id: product.entry_id, version: product.version, source: "inferred" };
-  }
-
-  // The values: the schema of the product's category, else the category's.
-  const schemaOf = product?.category_id ?? category;
-  const schema = context.schemas.find((each) => each.category_id === schemaOf)?.attributes ?? [];
-  const stated = valuesOf(schema, context.words, tokens, ask);
-  const requirements = [...stated, ...termValues(context.vocabulary, schemaOf, stated)].map((value) => ({
-    key: value["key"],
-    value: value["value"],
-    importance: "required",
-    source: value["source"],
-  }));
-  if (requirements.length > 0) answer["requirements"] = requirements;
-
-  const condition = conditionOf(tokens, ask);
-  if (condition !== undefined) answer["condition"] = condition;
-
-  // The budget: an amount after "max", "budget"…, or before "F", "FCFA"…; two different, a question.
-  const amounts = new Set(
-    [...text.matchAll(BUDGET_BEFORE), ...text.matchAll(BUDGET_AFTER)].map((match) =>
-      Number((match[1] ?? "").replaceAll(" ", "")),
-    ),
-  );
-  if (amounts.size > 1) ask({ reason: "conflicting_values", field: "max_total_xof" });
-  else if (amounts.size === 1) answer["max_total_xof"] = { value: [...amounts][0], source: "explicit" };
-
-  const understood = Object.keys(answer).length > 0;
-  return JSON.stringify({
-    ...answer,
-    next: clarification !== undefined ? "clarify" : understood ? "retrieve_matches" : "manual_input_required",
-    ...(clarification === undefined ? {} : { clarification }),
+  return factsBy((say) => {
+    const category = sayCategory(context, wanted, context.terms.category_id, say);
+    // The product: the one entry of that category the words name.
+    const word = (title: string) => wanted.find((token) => startsAWord(title, token));
+    const named = context.products.filter(
+      (product) => product.category_id === category && word(product.title) !== undefined,
+    );
+    const [product] = named;
+    if (named.length === 1 && product !== undefined && context.terms.entry_id === undefined) {
+      say(word(product.title) ?? "", "PRODUCT", product.entry_id);
+    }
+    sayValues(context, category, tokens, say);
+    sayCondition(tokens, say);
+    // The budget: an amount after "max", "budget"…, or before "F", "FCFA"…
+    for (const amounts of [BUDGET_BEFORE, BUDGET_AFTER]) {
+      for (const [, amount = ""] of text.matchAll(amounts)) say(amount, "BUDGET", Number(amount.replaceAll(" ", "")));
+    }
   });
 }
 
@@ -379,34 +336,19 @@ interface SelectionContext extends Pick<Context, "categories" | "products" | "sc
 }
 
 /**
- * The fake's answer in Mes produits' mode: the category and the values as for the buyer, the one brand of
- * the context's whose words the text holds, and the condition. It reads no amount: no key takes one.
+ * The fake's answer in Mes produits' mode: the category and the values as for the buyer, the brands of the
+ * context's whose words the text holds, and the condition. It reads no amount: no fact takes one.
  */
 function fakeSelectionAnswer(call: LanguageCall): string {
   const context = JSON.parse(call.context) as SelectionContext;
   const tokens = folded(context.words).split(" ").filter(Boolean);
-  const wanted = looked(tokens);
-  const answer: Record<string, unknown> = {};
-  let clarification: Record<string, unknown> | undefined;
-  const ask: Ask = (value) => {
-    clarification ??= value;
-  };
-  const found = categoryOf(context, wanted, context.filters.category_id, ask);
-  if (found.said !== undefined) answer["category"] = found.said;
-  const brands = context.brands.filter((brand) => placeOf(tokens, brand) >= 0);
-  const brand = brands.length === 1 ? brands[0] : undefined;
-  if (brand !== undefined && brand !== context.filters.brand) answer["brand"] = { value: brand, source: "explicit" };
-  const schema = context.schemas.find((each) => each.category_id === found.id)?.attributes ?? [];
-  const stated = valuesOf(schema, context.words, tokens, ask);
-  const attributes = [...stated, ...termValues(context.vocabulary, found.id, stated)];
-  if (attributes.length > 0) answer["attributes"] = attributes;
-  const condition = conditionOf(tokens, ask);
-  if (condition !== undefined) answer["condition"] = condition;
-  const understood = Object.keys(answer).length > 0;
-  return JSON.stringify({
-    ...answer,
-    next: clarification !== undefined ? "clarify" : understood ? "retrieve_matches" : "manual_input_required",
-    ...(clarification === undefined ? {} : { clarification }),
+  return factsBy((say) => {
+    const category = sayCategory(context, looked(tokens), context.filters.category_id, say);
+    for (const brand of context.brands) {
+      if (brand !== context.filters.brand && placeOf(tokens, brand) >= 0) say(folded(brand), "BRAND", brand);
+    }
+    sayValues(context, category, tokens, say);
+    sayCondition(tokens, say);
   });
 }
 

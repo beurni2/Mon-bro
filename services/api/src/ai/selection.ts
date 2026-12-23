@@ -309,8 +309,8 @@ export function interpretedSelection(
  * The step after the shop's words, the first that applies: a chosen value the words contradict
  * (`conflicting_values`); Studio's clarify term the words hold, between its categories (`ambiguous_term`,
  * ai §5.2), when nothing settled it and the shop chose no category; the model's question, if the filters
- * still have what it names; the manual form when the model asked for it, or when nothing usable was
- * understood and neither a category nor a brand is known; otherwise `nextSelectionStep`, as after a tap.
+ * still have what it names; the manual form when nothing usable was understood and neither a
+ * category nor a brand is known; otherwise `nextSelectionStep`, as after a tap.
  */
 export function stepAfterSelectionWords(
   merged: MergedSelection,
@@ -361,10 +361,7 @@ export function stepAfterSelectionWords(
       if (step !== null) return step;
     } else if (clarification.field === "condition") return conditionStep(reason);
   }
-  if (
-    said.next === "manual_input_required" ||
-    (!understood && filters.category === undefined && filters.brand === undefined)
-  ) {
+  if (!understood && filters.category === undefined && filters.brand === undefined) {
     return { component: "manual", question: "manual_form", skippable: false };
   }
   return nextSelectionStep(filters, schema, found);

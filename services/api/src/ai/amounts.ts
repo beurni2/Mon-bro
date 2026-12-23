@@ -111,30 +111,45 @@ function* megasIn(text: string) {
 }
 
 /**
- * The numbers the words hold, as people may write them: each run of digits, each in groups of three, a run's
- * groups read from any of them, so the amount in "TV 43 165 000" is found; each with a decimal comma or point;
- * and each in thousands or millions. Generous on purpose: it says a number was said, never what it is, and a
- * budget or a quantity waits for the user's tap.
+ * The numbers the words hold, as people may write them: each run of digits, each in groups of three, and what a
+ * run may be cut into, so both numbers of "TV 43 165 000" are found; each with a decimal comma or point; and each
+ * in thousands or millions. Generous where a run can be read two ways, never beyond: "150 000" holds no 150,
+ * since nothing starts with the zeros it would leave, nor does "60k" hold a 60, or "1,5" a 5.
  */
 export function numbersIn(words: string): Set<number> {
   const found = new Set<number>();
   const text = spaced(words);
-  for (const [run] of text.matchAll(new RegExp(String.raw`\d+(?:${JOIN}\d+)*`, "gu"))) {
+  const scaledAt = [...scaledIn(text)];
+  for (const { alone, value, literal } of scaledAt) found.add(alone).add(value).add(literal);
+  for (const { value } of megasIn(text)) found.add(value);
+  for (const match of text.matchAll(new RegExp(String.raw`\d+(?:${JOIN}\d+)*`, "gu"))) {
+    const [run] = match;
+    const [, integer, decimals] = /^(\d+)[.,](\d{1,2}|\d{4,})$/u.exec(run) ?? [];
+    // Its last group is a magnitude's (« 43 150 mille »), but not « 12 mille-feuilles »'s.
+    const multiplied = scaledAt.some(
+      ({ at, end }) => at >= match.index && at < match.index + run.length && text[end] !== "-",
+    );
+    if (integer !== undefined && decimals !== undefined) {
+      if (!multiplied) found.add(Number(`${integer}.${decimals}`));
+      continue;
+    }
     const groups = run.split(/\D+/u);
+    if (multiplied) groups.pop();
+    const starts = (at: number) => at === 0 || groups[at] === "0" || groups[at]?.startsWith("0") !== true;
     for (const [from, first] of groups.entries()) {
-      found.add(Number(first));
-      if (first.length > 3) continue;
+      if (!starts(from)) continue;
       let amount = first;
-      for (const group of groups.slice(from + 1)) {
+      if (starts(from + 1)) found.add(Number(amount));
+      if (first.length > 3) continue;
+      for (const [after, group] of groups.slice(from + 1).entries()) {
         if (group.length !== 3) break;
         amount += group;
-        found.add(Number(amount));
+        if (starts(from + after + 2)) found.add(Number(amount));
       }
     }
   }
-  for (const match of text.matchAll(/(\d+)[.,](\d+)/gu)) found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
-  for (const { alone, value, literal } of scaledIn(text)) found.add(alone).add(value).add(literal);
-  for (const { value } of megasIn(text)) found.add(value);
+  for (const match of text.matchAll(/(\d+)[.,](\d{3})(?!\d)/gu))
+    found.add(Number(`${match[1] ?? ""}.${match[2] ?? ""}`));
   return found;
 }
 
@@ -164,6 +179,72 @@ export function wholeNumbersIn(words: string): Set<number> {
   }
   return found;
 }
+
+/** Numbers in words, by what each adds; « douzaine », « cent », « mille » and « million » multiply. */
+const ADDS: Readonly<Record<string, number>> = {
+  ...Object.fromEntries(
+    ["un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze"].map(
+      (word, place) => [word, place + 1],
+    ),
+  ),
+  ...{ une: 1, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20 },
+  ...{ trente: 30, quarante: 40, cinquante: 50, soixante: 60 },
+};
+const TIMES: Readonly<Record<string, number>> = {
+  ...{ dizaine: 10, dizaines: 10, douzaine: 12, douzaines: 12, quinzaine: 15, vingtaine: 20, trentaine: 30 },
+  ...{ cinquantaine: 50, centaine: 100, centaines: 100 },
+  ...{ cent: 100, cents: 100, mille: 1_000, million: 1_000_000, millions: 1_000_000 },
+};
+const NUMERAL = Object.keys({ ...ADDS, ...TIMES }).join("|");
+/**
+ * Words that make one number: « quatre-vingt-dix mille », « vingt et un », « soixante et onze »; never two that
+ * another « et » joins, nor one that goes on with digits.
+ */
+const IN_WORDS = new RegExp(
+  String.raw`(?<![\p{L}\p{N}]|\d[ -])(?:${NUMERAL})(?:[ -](?:et[ -](?=une?|onze))?(?:${NUMERAL}))*(?![\p{L}\p{N}])`,
+  "giu",
+);
+
+function valueOf(words: readonly string[]): number {
+  let total = 0;
+  let below = 0;
+  for (const word of words) {
+    const times = TIMES[word];
+    if (times === undefined) {
+      // « quatre-vingt » is four twenties.
+      const add = ADDS[word] ?? 0;
+      below = add === 20 && below % 100 === 4 ? below + 76 : below + add;
+    } else if (times <= 100) {
+      below = Math.max(1, below) * times;
+    } else {
+      total += Math.max(1, below) * times;
+      below = 0;
+    }
+  }
+  return total + below;
+}
+
+/**
+ * `words`, their numbers in letters put in figures: « neuf » alone is a new product, and « un » and « une »
+ * alone an article, so none of the three is a number by itself.
+ */
+export const inFigures = (words: string): string =>
+  words.normalize("NFKC").replaceAll(IN_WORDS, (run) => {
+    const parts = run.toLowerCase().split(/[ -]/u);
+    return parts.length === 1 && /^(?:neuf|une?)$/u.test(parts[0] ?? "") ? run : String(valueOf(parts));
+  });
+
+/** The whole numbers `words` hold, in digits, in words or both (« 150 mille »). */
+export const numbersHeard = (words: string): Set<number> => wholeNumbersIn(inFigures(words));
+
+/**
+ * `words` with a model's name and a storage kept from the number beside them: « A5 128 Go » is no 5 128, nor is
+ * « Spark 20 128 Go » 20 128.
+ */
+export const modelsApart = (words: string): string =>
+  spaced(words)
+    .replaceAll(/(?<![\p{L}\p{N}])\p{L}+\d+/gu, " ; ")
+    .replaceAll(/(?<=\d) (?=(?:64|128|256|512) ?(?:go|gb|gigas?)(?!\p{L}))/giu, " ; ");
 
 /** What stands where an amount was taken out. */
 const GONE = " ";

@@ -8,7 +8,8 @@
 // - F23 · Aperçu acheteur (`OfferPreview`): the offer as the buyer's card shows it, the catalog
 //   visual and the shop's photos apart, each labelled (T71); "Envoyer mon offre", "Modifier mon offre".
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
-//   F25 · Offre refusée, and, built from components, sent, withdrawn, expired, reserved and ended.
+//   F25 · Offre refusée, F24 · Révision acceptée for one the buyer reserved, and, built from
+//   components, sent, withdrawn, expired and ended.
 // - Offres (`OffersList`): the branch's offers, newest sent first.
 // Handoff 4's part 6 draws the form refused (F13: each refused field on the critical edge with its
 // reason, the preview held until they're put right), the offer sent, withdrawn and expired (F14, F16,
@@ -657,6 +658,9 @@ export type ReconfirmView = {
 export type OfferPageView = {
   title: string;
   status: OfferStatus | null;
+  /** The buyer reserved it (F24): « Recherche RCH7-K4TX · version 1 · Offre version 2 » under the title,
+   * null while the request isn't read; its `line` in « Historique ». */
+  taken: { of: Said | null } | null;
   /** "Offre version 2 · Envoyée le 2 décembre à 09:20". */
   line: Said;
   card: OfferCardView;
@@ -690,6 +694,8 @@ export type OfferPageProps = {
   onWithdraw: () => void;
   onKeep: () => void;
   onLeads: () => void;
+  /** M12, for a role that hands pickups over: where a reserved offer goes on. */
+  onReservations?: (() => void) | undefined;
   /** M06 / Conversation (6c): the thread with the buyer, while the lead takes one or once open. */
   onConversation?: (() => void) | undefined;
   offline: boolean;
@@ -735,11 +741,21 @@ export function OfferPage(props: OfferPageProps) {
       <Txt variant="title" accessibilityRole="header">
         {view?.title ?? (props.gone ? tp("offers.page.titles.ended") : tp("loading"))}
       </Txt>
+      {view?.taken?.of ? (
+        <Txt variant="sub" accessibilityLabel={view.taken.of.spoken} testID="offer-taken-of">
+          {view.taken.of.text}
+        </Txt>
+      ) : null}
       {props.done ? <StatusCard icon="check" title={props.done} edge="confirmed" testID="offer-done" /> : null}
       {props.gone ? <Txt testID="offer-gone">{tp("offers.page.gone")}</Txt> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offer-page" /> : null}
       {view?.status ? (
-        <StatusCard icon={view.status.icon} title={view.status.title} testID="offer-status">
+        <StatusCard
+          icon={view.status.icon}
+          title={view.status.title}
+          edge={view.taken ? "confirmed" : undefined}
+          testID="offer-status"
+        >
           {view.status.body ? <Txt>{view.status.body}</Txt> : null}
           {view.status.when ? (
             <Txt variant="sub" accessibilityLabel={view.status.when.spoken}>
@@ -777,10 +793,28 @@ export function OfferPage(props: OfferPageProps) {
         </>
       ) : view ? (
         <>
-          <Txt variant="sub" accessibilityLabel={view.line.spoken} testID="offer-line">
-            {view.line.text}
-          </Txt>
+          {view.taken ? null : (
+            <Txt variant="sub" accessibilityLabel={view.line.spoken} testID="offer-line">
+              {view.line.text}
+            </Txt>
+          )}
           <OfferCardBlock view={view.card} testID="offer-card" />
+          {view.taken ? (
+            <Card testID="offer-history">
+              <Txt variant="section" accessibilityRole="header">
+                {tp("offers.page.history")}
+              </Txt>
+              <TimeLine when={view.line} testID="offer-line" />
+              {props.onReservations ? (
+                <Link
+                  label={tp("counter.reservationsLink")}
+                  onPress={props.onReservations}
+                  chevron
+                  testID="offer-reservations"
+                />
+              ) : null}
+            </Card>
+          ) : null}
         </>
       ) : null}
       {view && props.onConversation ? (

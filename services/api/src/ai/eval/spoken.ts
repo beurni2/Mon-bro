@@ -5,7 +5,7 @@
 // way it writes them. A machine voice says nothing of Burkina Faso's accents: FQ62's consented recordings do.
 
 import { readFile } from "node:fs/promises";
-import { wholeNumbersIn } from "../amounts.ts";
+import { numbersHeard, wholeNumbersIn } from "../amounts.ts";
 import { costOf } from "../models.ts";
 import type { Transcribed } from "../speech.ts";
 import type { EvalCase } from "./case.ts";
@@ -51,60 +51,6 @@ export const aloud = (words: string): string =>
     .replaceAll(/F\sCFA/gu, "francs CFA")
     .replaceAll(/(?<=\d)\sGo\b/gu, " gigas")
     .replaceAll(/(?<=\d)\skg\b/gu, " kilos");
-
-/** Numbers in words, by what each adds; « cent », « mille » and « million » multiply. */
-const ADDS: Readonly<Record<string, number>> = {
-  ...Object.fromEntries(
-    ["un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze"].map(
-      (word, place) => [word, place + 1],
-    ),
-  ),
-  ...{ une: 1, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, vingts: 20 },
-  ...{ trente: 30, quarante: 40, cinquante: 50, soixante: 60 },
-};
-const TIMES: Readonly<Record<string, number>> = {
-  ...{ cent: 100, cents: 100, mille: 1_000, million: 1_000_000, millions: 1_000_000 },
-};
-const NUMERAL = Object.keys({ ...ADDS, ...TIMES }).join("|");
-/**
- * Words that make one number: « quatre-vingt-dix mille », « vingt et un », « soixante et onze »; never two that
- * another « et » joins, nor one that goes on with digits.
- */
-const IN_WORDS = new RegExp(
-  String.raw`(?<![\p{L}\p{N}]|\d[ -])(?:${NUMERAL})(?:[ -](?:et[ -](?=une?|onze))?(?:${NUMERAL}))*(?![\p{L}\p{N}])`,
-  "giu",
-);
-
-function valueOf(words: readonly string[]): number {
-  let total = 0;
-  let below = 0;
-  for (const word of words) {
-    const times = TIMES[word];
-    if (times === undefined) {
-      // « quatre-vingt » is four twenties.
-      const add = ADDS[word] ?? 0;
-      below = add === 20 && below % 100 === 4 ? below + 76 : below + add;
-    } else if (times === 100) {
-      below = Math.max(1, below) * 100;
-    } else {
-      total += Math.max(1, below) * times;
-      below = 0;
-    }
-  }
-  return total + below;
-}
-
-/**
- * The numbers a transcript holds, in digits, in words or both (« 150 mille »): « neuf » alone is a new product,
- * and « un » and « une » alone an article, so none of the three is a number by itself.
- */
-export const numbersHeard = (transcript: string): Set<number> =>
-  wholeNumbersIn(
-    transcript.normalize("NFKC").replaceAll(IN_WORDS, (run) => {
-      const words = run.toLowerCase().split(/[ -]/u);
-      return words.length === 1 && /^(?:neuf|une?)$/u.test(words[0] ?? "") ? run : String(valueOf(words));
-    }),
-  );
 
 /** A spoken case's scores: marks, a code, times and a cost, never the transcript (T13). */
 export interface SpokenScore {

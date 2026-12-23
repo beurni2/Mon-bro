@@ -123,6 +123,36 @@ export function neededOf(product: ComposeProduct): string[] {
   return product.required.filter((key) => !stated.has(key));
 }
 
+/** What the catalog states of a product, each said once under its title: a value as the catalog writes
+ * it ("43 pouces"), a feature by its name ("Smart TV"), left out where the title already says it. A
+ * value with no word of its own takes its attribute's name ("Ports HDMI 2"), and a feature the model
+ * doesn't have says so ("Wi-Fi : Non"). `yes`: a feature's value; none for another attribute. */
+export function statedWords(
+  title: string,
+  stated: readonly { label: string; display: string; yes?: boolean | undefined }[],
+): string[] {
+  // "43″" says "43 pouces" too.
+  const plain = (text: string) =>
+    ` ${text.replaceAll("″", " pouces ").replace(/\s+/gu, " ").trim().toLocaleLowerCase("fr")} `;
+  const said = plain(title);
+  return stated
+    .map((one) =>
+      one.yes === true
+        ? one.label
+        : one.yes === false
+          ? `${one.label}\u00a0: ${one.display}`
+          : /\p{L}/u.test(one.display)
+            ? one.display
+            : `${one.label} ${one.display}`,
+    )
+    .filter((words) => !said.includes(plain(words)));
+}
+
+/** The description as it goes to the server and as shops read it: the buyer's words or, when they
+ * wrote none, the catalog's own title of the product (FQ106: spec §4 and the contract want one). */
+export const descriptionOf = (product: Pick<ComposeProduct, "title">, terms: Pick<Terms, "description">): string =>
+  terms.description.trim() || product.title;
+
 /** Whether the buyer may make an answer a requirement: on a family only (cat §8.1). */
 export const mayRequire = (product: ComposeProduct) => product.kind === "family";
 
@@ -244,7 +274,7 @@ export const budgetWritten = (text: string) => {
   return value === null || value > MOST_BUDGET ? null : formatAmount(value);
 };
 
-export type Problem = "attribute" | "quantity" | "description" | "budget" | "budgetWhole" | "budgetTooBig";
+export type Problem = "attribute" | "quantity" | "budget" | "budgetWhole" | "budgetTooBig";
 
 /** Whether a number answer isn't a number. */
 export const isBadNumber = (attribute: SchemaAttribute, answer: Answer | undefined) =>
@@ -265,7 +295,8 @@ export function badAttributes(
     .map((one) => one.key);
 }
 
-/** What stops going on, in the screen's order: the first takes the focus (ux §03). */
+/** What stops going on: the screen gives the first of them the focus, in its own order (ux §03). No
+ * description isn't one (FQ106). */
 export function problemsOf(
   terms: Terms,
   open: readonly SchemaAttribute[] = [],
@@ -275,7 +306,6 @@ export function problemsOf(
   if (badAttributes(open, terms, needed).length > 0) problems.push("attribute");
   const quantity = quantityOf(terms.quantity);
   if (quantity === null || quantity < 1 || quantity > MOST_QUANTITY) problems.push("quantity");
-  if (terms.description.trim() === "") problems.push("description");
   const budget = budgetOf(terms.budget);
   if (terms.budget.includes(",")) problems.push("budgetWhole");
   else if (budget === null || budget < 1) problems.push("budget");

@@ -54,6 +54,7 @@ import { changeOf, droppedOf, holds, isEmpty, lowersBudget, termsOfIntent } from
 import { keepAnswer } from "./ManageFlow.tsx";
 import { useReferencePhoto } from "./photo.ts";
 import { neededOf, openOf, problemsOf, requirementsOf, termsFor, type Problem, type Terms } from "./terms.ts";
+import { precisionsLine } from "./termWords.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -310,12 +311,8 @@ export function EditScreen() {
         back();
         return true;
       }
-      if (step === "product") {
+      if (step === "product" || step === "family") {
         setStep("form");
-        return true;
-      }
-      if (step === "family") {
-        setStep("product");
         return true;
       }
       if (step === "form" && unsaved) {
@@ -524,11 +521,6 @@ export function EditScreen() {
           stopped={stoppedSearch}
           onRetry={() => void search.refetch()}
           counts={null}
-          onFamily={(chosen) => {
-            setFamilyId(chosen.id);
-            setFamilies((was) => was + 1);
-            setStep("family");
-          }}
           onChoose={(chosen) => {
             pick(chosen.id);
           }}
@@ -554,7 +546,7 @@ export function EditScreen() {
         <FindFamily
           edit
           onBack={() => {
-            setStep("product");
+            setStep("form");
           }}
           family={gone ? null : family.data?.data}
           stopped={stoppedFamily}
@@ -643,7 +635,7 @@ export function EditScreen() {
           brandsDropped={newProduct && opened.product.kind === "family" && product.kind === "variant"}
           zones={opened.zones.map((zone) => zone.name)}
           onProduct={openProduct}
-          contact={shown.description !== undefined && seemsToHoldContact(shown.description)}
+          contact={shown.description !== undefined && seemsToHoldContact(terms.description)}
           lower={lowersBudget(shown, base)}
           stop={stop?.stop ?? null}
           busy={busy}
@@ -676,6 +668,14 @@ export function EditScreen() {
         problems={problems}
         attempt={attempt}
         photo={shownPhoto}
+        // Back from the review because of the photo, the description or, with no shop to answer, what
+        // was asked: open where that's among the precisions.
+        precise={
+          stop?.stop.kind === "photoGone" ||
+          stop?.stop.kind === "photo" ||
+          seemsToHoldContact(terms.description) ||
+          (stop?.stop.kind === "none" && precisionsLine(product, attributes, terms) !== "")
+        }
         onPhoto={(source) => {
           reference.pick(source, photoReady);
         }}
@@ -687,6 +687,12 @@ export function EditScreen() {
           update({ ...terms, photoId: null });
         }}
         onChangeProduct={openProduct}
+        onChooseModel={() => {
+          say(null);
+          setFamilyId(product.id);
+          setFamilies((was) => was + 1);
+          setStep("family");
+        }}
         onNext={() => {
           const found = problemsOf(terms, open, needed);
           setTried(true);
