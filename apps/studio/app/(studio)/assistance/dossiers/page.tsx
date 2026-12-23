@@ -1,12 +1,13 @@
-// S04 / Dossiers: the support cases' queue (spec §17, §19; ux §19; T9, T13), in the contract's order
-// (the cases holding a purchase first, then the oldest open), as handoff 4's part 8 draws it (F09 to
-// F11): a filter per state and per kind (`?etat=`, `?objet=`; the contract filters by one of each),
-// then a card per case, with its reference beside its state or "Retrait suspendu" while it holds a
-// purchase (its left edge says so too), its kind, its account masked, what it's about, its state,
-// who took it, and when it was opened and last changed; "Dernière actualisation" from the answer's
-// `server_time` (T52); the two empty states ux §19 tells apart. Pages follow the API's cursor
-// (`?curseur=`), opaque to Studio. A case's link carries the filters, which its "Revenir à la file"
-// keeps (ux §19). Only the fields shown reach the page (src/cases.ts pickCasePage).
+// S04 / Dossiers: the support cases' queue (spec §17, §19; studio §8.1; T9, T13), in the contract's
+// order (the cases holding a purchase first, then the oldest open): its state and its kind to choose
+// (`?etat=`, `?objet=`; the contract filters by one of each), then a line per case with what it's
+// about, its account by its reference alone, its state with "Retrait suspendu" while it holds a
+// purchase, who took it, when it was opened, and "Ouvrir". "Dernière actualisation" from the answer's
+// `server_time` (T52); an empty queue and choices that find nothing say different things. Pages follow
+// the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST naming
+// `cursor`) reads the first page. A case's link carries the choices and the page, so its way back
+// finds the queue as it was (./filter.ts). Only the fields shown reach the page (src/cases.ts
+// pickCasePage).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session.
 import { formatDateTime } from "@monbro/domain/format";
@@ -15,46 +16,20 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCasePageBody } from "../../../../src/api.ts";
-import {
-  CASE_KINDS,
-  CASE_STATES,
-  pickCasePage,
-  type CaseKind,
-  type CaseState,
-  type Operator,
-} from "../../../../src/cases.ts";
+import { CASE_KINDS, CASE_STATES, pickCasePage, type Operator } from "../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { t } from "../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../src/support.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
-import { Icon } from "../../../icons.tsx";
-import { CircleCard } from "../../circle-card.tsx";
+import { Empty } from "../../empty.tsx";
+import { Filters } from "../../filters.tsx";
 import { PageHead } from "../../head.tsx";
+import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { MaskedPhone } from "../masked.tsx";
-import { fileQuery, filterOf, type QueueFilter } from "./filter.ts";
+import { caseHref, cursorOf, filterOf, queueHref } from "./filter.ts";
 
 export const metadata: Metadata = { title: t("cases.queue.title") };
-
-/** The contract's cursor: 1 to 512 characters. Anything else reads the first page. */
-function cursorOf(value: string | string[] | undefined): string | null {
-  return typeof value === "string" && value.length >= 1 && value.length <= 512 ? value : null;
-}
-
-/** The queue's address for its filters and a page. */
-function queueHref(filter: QueueFilter, cursor: string | null = null): string {
-  const query = fileQuery(filter);
-  if (cursor !== null) query.set("curseur", cursor);
-  const text = query.toString();
-  return text === "" ? "/assistance/dossiers" : `/assistance/dossiers?${text}`;
-}
-
-/** A case's address, carrying the queue's filters. */
-function caseHref(id: string, filter: QueueFilter): string {
-  const text = fileQuery(filter).toString();
-  return `/assistance/dossiers/${encodeURIComponent(id)}${text === "" ? "" : `?${text}`}`;
-}
 
 const assigneeWords = (assignee: Operator | null) =>
   assignee === null ? t("cases.queue.nobody") : (assignee.name ?? t("cases.queue.team"));
@@ -68,7 +43,7 @@ export default async function CaseQueuePage({
   if (session === null) redirect("/connexion");
   const params = await searchParams;
   const filter = filterOf(params);
-  const cursor = cursorOf(params["curseur"]);
+  const cursor = cursorOf(params);
   const query = new URLSearchParams();
   if (filter.state !== null) query.set("state", filter.state);
   if (filter.kind !== null) query.set("kind", filter.kind);
@@ -86,6 +61,16 @@ export default async function CaseQueuePage({
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
+  }
+  // A page's cursor the API no longer takes (an old link): the first page, with the same choices.
+  if (
+    cursor !== null &&
+    !result.ok &&
+    result.kind === "error" &&
+    result.error.code === "INVALID_REQUEST" &&
+    result.error.param === "cursor"
+  ) {
+    redirect(queueHref(filter));
   }
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
@@ -118,124 +103,107 @@ export default async function CaseQueuePage({
     );
   }
 
+  // A page past the first with nothing on it: what it held was handled since. The list goes on from
+  // its first page, never saying there is nothing.
+  if (cursor !== null && page.items.length === 0) redirect(queueHref(filter));
+
   const now = page.serverTime;
   const refreshed = t("common.refreshed", { time: formatDateTime(now, { now }) });
   const when = (at: string) => formatDateTime(at, { now });
   const filtered = filter.state !== null || filter.kind !== null;
-  const chip = (on: boolean, href: string, label: string, key: string) => (
-    <li key={key}>
-      <Link className="chip" href={href} prefetch={false} aria-current={on ? "page" : undefined}>
-        {on ? <Icon name="check" /> : null}
-        {label}
-      </Link>
-    </li>
-  );
   return (
     <>
       <PageHead title={title}>
-        {page.items.length === 0 ? null : <p className="secondary">{t("cases.queue.sub")}</p>}
+        {page.items.length === 0 ? null : <p>{t("cases.queue.sub")}</p>}
         <p className="secondary">{refreshed}</p>
       </PageHead>
-      <nav aria-labelledby="by-state" className="filter-set">
-        <p id="by-state" className="secondary">
-          {t("cases.queue.byState")}
-        </p>
-        <ul className="chips">
-          {[null, ...CASE_STATES].map((state: CaseState | null) =>
-            chip(
-              state === filter.state,
-              queueHref({ ...filter, state }),
-              state === null ? t("cases.queue.all") : caseStateWords(state),
-              state ?? "all",
-            ),
-          )}
-        </ul>
-      </nav>
-      <nav aria-labelledby="by-kind" className="filter-set">
-        <p id="by-kind" className="secondary">
-          {t("cases.queue.byKind")}
-        </p>
-        <ul className="chips">
-          {[null, ...CASE_KINDS].map((kind: CaseKind | null) =>
-            chip(
-              kind === filter.kind,
-              queueHref({ ...filter, kind }),
-              kind === null ? t("cases.queue.all") : caseKindWords(kind),
-              kind ?? "all",
-            ),
-          )}
-        </ul>
-      </nav>
+      <Filters
+        list="/assistance/dossiers"
+        none={page.items.length === 0}
+        filters={[
+          {
+            name: "etat",
+            label: t("cases.queue.colState"),
+            value: filter.state ?? "",
+            choices: [
+              { value: "", label: t("cases.queue.all") },
+              ...CASE_STATES.map((state) => ({ value: state, label: caseStateWords(state) })),
+            ],
+          },
+          {
+            name: "objet",
+            label: t("cases.queue.byKind"),
+            value: filter.kind ?? "",
+            choices: [
+              { value: "", label: t("cases.queue.all") },
+              ...CASE_KINDS.map((kind) => ({ value: kind, label: caseKindWords(kind) })),
+            ],
+          },
+        ]}
+      />
       {page.items.length > 0 ? (
-        <ul className="tiles" aria-label={filtered ? t("cases.queue.captionFiltered") : t("cases.queue.caption")}>
-          {page.items.map((item) => (
-            <li key={item.id} className={item.onHold ? "card confirmed" : "card"}>
-              <div className="spread">
-                <h2 className="card-lead reference">{item.reference}</h2>
-                <p className="badge">{item.onHold ? t("cases.queue.onHold") : caseStateWords(item.state)}</p>
-              </div>
-              <p>{caseKindWords(item.kind)}</p>
-              <p className="secondary">
-                <span className="reference">{item.account.reference}</span> ·{" "}
-                <MaskedPhone suffix={item.account.suffix} />
-              </p>
-              <p className="secondary">{item.subjectTitle ?? t("cases.queue.accountSubject")}</p>
-              <dl className="rows stacked-rows">
-                <div className="row">
-                  <dt>{t("cases.queue.colState")}</dt>
-                  <dd>{caseStateWords(item.state)}</dd>
-                </div>
-                <div className="row">
-                  <dt>{t("cases.queue.colAssignee")}</dt>
-                  <dd>{assigneeWords(item.assignee)}</dd>
-                </div>
-                <div className="row">
-                  <dt>{t("cases.queue.colOpened")}</dt>
-                  <dd>{when(item.openedAt)}</dd>
-                </div>
-                <div className="row">
-                  <dt>{t("cases.queue.colUpdated")}</dt>
-                  <dd>{when(item.updatedAt)}</dd>
-                </div>
-              </dl>
-              <Link
-                className="link-button centred-link"
-                href={caseHref(item.id, filter)}
-                prefetch={false}
-                aria-label={t("cases.queue.openCase", { reference: item.reference })}
-              >
-                {t("cases.queue.open")}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <table
+          className="datatable worklist"
+          aria-label={t(filtered ? "cases.queue.captionFiltered" : "cases.queue.caption")}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{t("cases.queue.colCase")}</th>
+              <th scope="col">{t("cases.queue.colAccount")}</th>
+              <th scope="col">{t("cases.queue.colState")}</th>
+              <th scope="col">{t("cases.queue.colAssignee")}</th>
+              <th scope="col">{t("cases.queue.colOpened")}</th>
+              <th scope="col">
+                <span className="visually-hidden">{t("cases.queue.colAction")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {page.items.map((item) => (
+              <tr key={item.id}>
+                <th scope="row">
+                  <span className="strong block">{caseKindWords(item.kind)}</span>
+                  <span className="cell-line secondary">
+                    <span className="reference">{item.reference}</span>
+                    {item.subjectTitle === null ? null : ` · ${item.subjectTitle}`}
+                  </span>
+                </th>
+                <td data-label={t("cases.queue.colAccount")}>
+                  <span className="reference">{item.account.reference}</span>
+                </td>
+                <td data-label={t("cases.queue.colState")}>
+                  {caseStateWords(item.state)}
+                  {item.onHold ? <span className="held-line">{t("cases.queue.onHold")}</span> : null}
+                </td>
+                <td data-label={t("cases.queue.colAssignee")}>{assigneeWords(item.assignee)}</td>
+                <td className="when" data-label={t("cases.queue.colOpened")}>
+                  {when(item.openedAt)}
+                </td>
+                <td className="open">
+                  <Link className="link-button" href={caseHref(item.id, filter, cursor)} prefetch={false}>
+                    <span>
+                      {t("cases.queue.open")}
+                      <span className="visually-hidden">
+                        {" "}
+                        {t("cases.queue.openCase", { reference: item.reference })}
+                      </span>
+                    </span>
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : // Past the first page with no filter, the queue emptied since: nothing to clear.
       filtered ? (
-        <CircleCard id="empty" icon="filter" tone="neutral" title={t("cases.queue.filteredTitle")}>
-          <p>{t("cases.queue.filtered")}</p>
-          <Link className="secondary-button" href="/assistance/dossiers" prefetch={false}>
-            {t("cases.queue.clear")}
-          </Link>
-        </CircleCard>
+        <Empty title={t("cases.queue.filteredTitle")} words={t("cases.queue.filtered")} clear="/assistance/dossiers" />
       ) : (
-        <CircleCard id="empty" icon="check" tone="neutral" title={t("cases.queue.emptyTitle")}>
-          <p>{t("cases.queue.empty")}</p>
-        </CircleCard>
+        <Empty title={t("cases.queue.emptyTitle")} words={t("cases.queue.empty")} />
       )}
-      {page.next === null && cursor === null ? null : (
-        <nav className="actions-row" aria-label={t("cases.queue.pages")}>
-          {page.next === null ? null : (
-            <Link className="link-button" href={queueHref(filter, page.next)} prefetch={false}>
-              {t("cases.queue.next")}
-            </Link>
-          )}
-          {cursor === null ? null : (
-            <Link className="link-button" href={queueHref(filter)} prefetch={false}>
-              {t("cases.queue.first")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <PagesOfList
+        next={page.next === null ? null : queueHref(filter, page.next)}
+        first={cursor === null ? null : queueHref(filter)}
+      />
     </>
   );
 }

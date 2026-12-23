@@ -368,6 +368,8 @@ test("the frame from the keyboard: the skip link, the areas, the way out, the pa
   await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
   // The skip link passes the menu, the header and the way back.
   await page.goto("/catalogue/recherche");
+  // Its content is there: while the page is still its skeleton, there's nothing in it to reach.
+  await expect(title(page)).toHaveText("Recherche et indexation");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");

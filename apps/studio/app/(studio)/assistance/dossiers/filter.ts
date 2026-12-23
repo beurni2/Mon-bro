@@ -1,5 +1,6 @@
-// The support cases' queue filters (S04 / Dossiers; ux §19: preserve queue filters on Back): the
-// state and the kind, as the queue's address and each case's carry them (`?etat=`, `?objet=`).
+// The support cases' queue as its address says it, and each case's, so the way back finds it as it was
+// (studio §3.3; src/areas.ts `keeps`): the state and the kind chosen (`?etat=`, `?objet=`) and the
+// page (`?curseur=`, the API's cursor, opaque to Studio).
 import { caseKindOf, caseStateOf, type CaseKind, type CaseState } from "../../../../src/cases.ts";
 
 export interface QueueFilter {
@@ -12,10 +13,26 @@ export function filterOf(params: Readonly<Record<string, string | string[] | und
   return { state: caseStateOf(params["etat"]), kind: caseKindOf(params["objet"]) };
 }
 
-/** The filters as an address's query. */
-export function fileQuery(filter: QueueFilter): URLSearchParams {
+/** The contract's cursor: 1 to 512 characters. Anything else reads the first page. */
+export function cursorOf(params: Readonly<Record<string, string | string[] | undefined>>): string | null {
+  const value = params["curseur"];
+  return typeof value === "string" && value.length >= 1 && value.length <= 512 ? value : null;
+}
+
+const QUEUE = "/assistance/dossiers";
+
+function withQuery(path: string, filter: QueueFilter, cursor: string | null): string {
   const query = new URLSearchParams();
   if (filter.state !== null) query.set("etat", filter.state);
   if (filter.kind !== null) query.set("objet", filter.kind);
-  return query;
+  if (cursor !== null) query.set("curseur", cursor);
+  return query.size === 0 ? path : `${path}?${query.toString()}`;
 }
+
+/** The queue's address for its filters and a page. */
+export const queueHref = (filter: QueueFilter, cursor: string | null = null): string =>
+  withQuery(QUEUE, filter, cursor);
+
+/** A case's address, carrying the queue's filters and page. */
+export const caseHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}`, filter, cursor);

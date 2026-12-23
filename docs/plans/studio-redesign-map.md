@@ -206,6 +206,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S04 / Dossiers / vide | `S04-dossiers-vide` | `/litiges/dossiers` | `/assistance/dossiers` | FS-02, FS-08 | 2 | built | `cases.spec.ts` |
 | S04 / Dossiers / aucun résultat | `S04-dossiers-aucun-resultat` | `/litiges/dossiers` | `/assistance/dossiers` | FS-02, FS-08 | 2 | built | `cases.spec.ts` |
 | S04 / Dossier | `S04-dossier` | `/litiges/dossiers/<id>` | `/assistance/dossiers/<id>` | FS-08 | 2 | built | `cases.spec.ts` |
+| S04 / Dossier / vérification | `S04-dossier-verification` | none | `/assistance/dossiers/<id>` | FS-08 | 2 | built | `cases.spec.ts` |
 | S04 / Dossier / support | `S04-dossier-support` | `/litiges/dossiers/<id>` | `/assistance/dossiers/<id>` | FS-08 | 2 | built | `cases.spec.ts` |
 | S04 / Dossier / ouvert par l'équipe | `S04-dossier-ouvert-par-l-equipe` | `/litiges/dossiers/<id>` | `/assistance/dossiers/<id>` | FS-08 | 2 | built | `cases.spec.ts` |
 | S04 / Dossier / résolu | `S04-dossier-resolu` | `/litiges/dossiers/<id>` | `/assistance/dossiers/<id>` | FS-08 | 2 | built | `cases.spec.ts` |
@@ -220,6 +221,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S04 / Messages signalés | `S04-messages-signales` | `/litiges/messages` | `/assistance/signalements/messages` | FS-02, FS-10 | 2 | built | `messages.spec.ts` |
 | S04 / Messages signalés / vide | `S04-messages-signales-vide` | `/litiges/messages` | `/assistance/signalements/messages` | FS-02, FS-10 | 2 | built | `messages.spec.ts` |
 | S04 / Message signalé | `S04-message-signale` | `/litiges/messages/<id>` | `/assistance/signalements/messages/<id>` | FS-10 | 2 | built | `messages.spec.ts` |
+| S04 / Message signalé / vérification | `S04-message-signale-verification` | none | `/assistance/signalements/messages/<id>` | FS-10 | 2 | built | `messages.spec.ts` |
 | S04 / Message signalé / décidé | `S04-message-signale-decide` | `/litiges/messages/<id>` | `/assistance/signalements/messages/<id>` | FS-10 | 2 | built | `messages.spec.ts` |
 | S04 / Message signalé / décision peut-être enregistrée | `S04-message-signale-peut-etre-enregistree` | `/litiges/messages/<id>` | `/assistance/signalements/messages/<id>` | FS-10 | 2 | built | `messages.spec.ts` |
 | S04 / Message signalé / support | `S04-message-signale-support` | `/litiges/messages/<id>` | `/assistance/signalements/messages/<id>` | FS-10 | 2 | built | `messages.spec.ts` |
@@ -288,7 +290,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 230 rows: S01 17, S02 103, S03 11, S04 35, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 223, 200 are on a page today (slice 1: 11, slice 2: 18, slice 3: 38, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 232 rows: S01 17, S02 103, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 225, 202 are on a page today (slice 1: 11, slice 2: 20, slice 3: 38, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

@@ -33,7 +33,7 @@ import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
-import { DecidedCard } from "../../decided-card.tsx";
+import { Decided } from "../../decided.tsx";
 import { ReportFlow, type ReportRecord } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
 import { decisionStep } from "./actions.ts";
@@ -51,7 +51,6 @@ export default async function ReviewReportPage({
   if (session === null) redirect("/connexion");
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const file = fileQuery(filterOf(query)).toString();
-  const back = file === "" ? "/assistance/signalements/avis" : `/assistance/signalements/avis?${file}`;
   const href = `/assistance/signalements/avis/${encodeURIComponent(id)}${file === "" ? "" : `?${file}`}`;
   const reportId = reportIdOf(id);
   const [result, roles] = await Promise.all([
@@ -65,11 +64,6 @@ export default async function ReviewReportPage({
         }),
     viewerRoles(),
   ]);
-  const backLink = (
-    <Link className="link-button" href={back} prefetch={false}>
-      {t("reviews.report.back")}
-    </Link>
-  );
   if (result !== null && !result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
     if (result.error.code === "FORBIDDEN") {
@@ -87,7 +81,6 @@ export default async function ReviewReportPage({
         <PageHead title={t("reviews.report.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("reviews.report.notFoundTitle")}>
           <p>{t("reviews.report.notFound")}</p>
-          {backLink}
         </StatusPanel>
       </>
     );
@@ -107,12 +100,9 @@ export default async function ReviewReportPage({
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <div className="actions-row">
-            <Link className="link-button" href={href} prefetch={false}>
-              {t("common.retry")}
-            </Link>
-            {backLink}
-          </div>
+          <Link className="link-button" href={href} prefetch={false}>
+            {t("common.retry")}
+          </Link>
         </StatusPanel>
       </>
     );
@@ -152,10 +142,10 @@ export default async function ReviewReportPage({
         </Link>
       </section>
     ),
+    quoted: report.text,
     decided:
       report.decision === null ? null : (
-        <DecidedCard
-          title={t("reviews.report.decisionTitle")}
+        <Decided
           outcome={outcomeWords(report.decision.outcome)}
           reason={report.decision.reason}
           line={t("reviews.report.decidedBy", {
@@ -173,7 +163,6 @@ export default async function ReviewReportPage({
       reportId={report.id}
       open={report.state === "open"}
       admin={allows(roles, "decideStudioReviewReport")}
-      back={back}
       initial={UNSENT}
     />
   );

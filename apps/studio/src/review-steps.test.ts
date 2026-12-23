@@ -14,6 +14,7 @@ import {
   type DecisionState,
   type Result,
 } from "../app/(studio)/assistance/signalements/report-steps.ts";
+import { review } from "../app/(studio)/assistance/signalements/report-check.ts";
 import { call, type ApiResult } from "./api.ts";
 import { REASON_MAX } from "./command.ts";
 import { contractExample } from "./contract-examples.ts";
@@ -231,5 +232,26 @@ describe("what the browser sends back", () => {
     expect(typedOf({ outcome: "hidden", reason: REASON })).toEqual({ outcome: "hidden", reason: REASON });
     expect(typedOf({ outcome: "deleted", reason: 12 })).toEqual({ outcome: null, reason: "" });
     expect(typedOf({ outcome: null, reason: "x".repeat(2000) }).reason).toHaveLength(REASON_MAX + 100);
+  });
+});
+
+describe("a decision's check, before it's sent", () => {
+  it("shows the words, says what they lack, or gives them back, and sends nothing", () => {
+    expect(review(UNSENT, KEPT, "review").last).toEqual({ typed: KEPT, result: { kind: "review" } });
+    expect(review(UNSENT, { outcome: null, reason: "" }, "review").last?.result).toEqual({
+      kind: "missing",
+      fields: ["outcome", "reason"],
+    });
+    expect(review(UNSENT, { outcome: null, reason: "" }, "edit").last?.result).toEqual({ kind: "edit" });
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("keeps an attempt in doubt, and its key", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const doubtful = stateIn(await run(UNSENT, KEPT));
+    expect(review(doubtful, KEPT, "review")).toEqual({
+      ...doubtful,
+      last: { typed: KEPT, result: { kind: "review" } },
+    });
   });
 });

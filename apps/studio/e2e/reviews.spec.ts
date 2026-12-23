@@ -9,7 +9,6 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import {
   accessible,
   BASE,
-  confirmedBy,
   mock,
   plant,
   refusedInDoubt,
@@ -18,6 +17,7 @@ import {
   shoot,
   standsIn,
   studioSession,
+  wayBack,
 } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -35,16 +35,25 @@ const sent = async (path: string, method = "GET") =>
 const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
 const queue = (page: Page, name = "Avis signalés") => page.getByRole("table", { name, exact: true });
 const result = (page: Page) => page.locator("#result-title");
+const decisionPart = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
 const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer par état" });
 const byBranch = (page: Page) => page.getByRole("navigation", { name: "Filtrer par boutique" });
 
-/** Presses "Enregistrer la décision" and waits for Studio's server to answer it. */
-async function decideAndWait(page: Page): Promise<void> {
+/** Presses a button of the decision and waits for Studio's server to answer it. */
+async function pressAndWait(page: Page, name: string): Promise<void> {
   const answered = page.waitForResponse(
     (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/assistance/signalements/avis/"),
   );
-  await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+  await page.getByRole("button", { name }).click();
   await answered;
+}
+
+/** Chooses an outcome, says why, and asks to check it: nothing is sent yet. */
+async function check(page: Page, outcome: RegExp, reason: string): Promise<void> {
+  await page.getByRole("radio", { name: outcome }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+  await page.getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeFocused();
 }
 
 /** Nothing of the answer the page doesn't show reaches its HTML or its server components' payload
@@ -209,25 +218,17 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
     "href",
     "/assistance/signalements/avis?etat=tous&boutique=br_maison_awa_gounghin",
   );
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
-    "href",
-    "/assistance/signalements/avis",
-  );
+  await expect(wayBack(page)).toHaveAttribute("href", "/assistance/signalements/avis");
   const keep = page.getByRole("radio", { name: /Conserver l’avis/u });
   const hide = page.getByRole("radio", { name: /Masquer l’avis/u });
   await expect(keep).not.toBeChecked();
   await expect(hide).not.toBeChecked();
   await nothingUnshown(page);
-  await confirmedBy(
-    page,
-    page.getByRole("button", { name: "Enregistrer la décision", exact: true }),
-    "Ben · Administration · prise d’effet à la confirmation",
-  );
   await accessible(page);
   await shoot(page, "S04-avis-signale");
 
-  // Nothing chosen and no reason: said beside each, and nothing sent.
-  await decideAndWait(page);
+  // Nothing chosen and no reason: said beside each, and nothing to check.
+  await page.getByRole("button", { name: "Vérifier la décision" }).click();
   await expect(page.getByText("Choisissez de conserver ou de masquer l’avis.")).toBeVisible();
   await expect(page.getByText("Indiquez le motif de la décision.")).toBeVisible();
   // Focus on the first choice, which a sighted keyboard user sees, and whose group's name and error
@@ -235,18 +236,23 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
   await expect(keep).toBeFocused();
   expect(await sent(`${AWA}/decision`, "POST")).toHaveLength(0);
 
-  await keep.check();
-  await page.getByRole("textbox", { name: "Motif" }).fill(KEPT_REASON);
-  await decideAndWait(page);
+  // Checked before it's sent: what it does and why.
+  await check(page, /Conserver l’avis/u, KEPT_REASON);
+  const facts = decisionPart(page).locator(".facts");
+  await expect(facts.locator("dt")).toHaveText(["Décision", "L’avis", "Motif"]);
+  await expect(facts.locator("dd").nth(0)).toHaveText(/^Conserver l’avis\s*L’avis reste visible/u);
+  await expect(facts.locator("dd").nth(1)).toHaveText("Produit conforme, retrait bien organisé.");
+  await expect(facts.locator("dd").nth(2)).toHaveText(KEPT_REASON);
+  expect(await sent(`${AWA}/decision`, "POST")).toHaveLength(0);
+  await pressAndWait(page, "Confirmer et conserver l’avis");
   await expect(result(page)).toHaveText("Décision enregistrée");
   const [decided] = await sent(`${AWA}/decision`, "POST");
   expect(decided).toMatchObject({ bearer: TOKEN, ifMatch: null, body: { outcome: "kept", reason: KEPT_REASON } });
   expect(decided?.idempotencyKey).toMatch(UUID);
   // Read again: the decision in place of the form.
   await expect(page.getByRole("radio")).toHaveCount(0);
-  const decision = page.getByRole("region", { name: "Décision de modération" });
-  await expect(decision).toContainText(
-    /Avis conservé.*L’avis décrit une expérience d’achat sans contenu interdit\..*Ben · 2\s+décembre à 10:15/su,
+  await expect(decisionPart(page)).toContainText(
+    /Avis conservé.*Ben · 2\s+décembre à 10:15.*L’avis décrit une expérience d’achat sans contenu interdit\./su,
   );
   expect(await sent(AWA)).toHaveLength(2);
   await nothingUnshown(page);
@@ -263,27 +269,23 @@ test("S04 / Avis signalé / décision peut-être enregistrée and déjà décid�
     decideStudioReviewReport: "code=502",
   });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
-  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
-  const reason = page.getByRole("textbox", { name: "Motif" });
-  await reason.fill("L’avis contient un numéro de téléphone.");
-  await decideAndWait(page);
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone.");
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toHaveText("Décision peut-être enregistrée");
   await expect(result(page)).toBeFocused();
   await expect(
     page.getByText(
-      "Le service n’a pas répondu : la décision a peut-être été enregistrée. Enregistrez-la à nouveau sans rien modifier : elle ne le sera qu’une fois.",
+      "Le service n’a pas répondu : la décision a peut-être été enregistrée. Confirmez-la à nouveau sans rien modifier : elle ne le sera qu’une fois.",
     ),
   ).toBeVisible();
-  await expect(reason).toHaveValue("L’avis contient un numéro de téléphone.");
-  await expect(page.getByRole("radio", { name: /Masquer l’avis/u })).toBeChecked();
-  // In the form's own card, above what it asks to send again.
-  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(
-    /Décision peut-être enregistrée.*Le service n’a pas répondu.*Conserver l’avis/su,
+  // Above the check, which stays: the same words to confirm again.
+  await expect(decisionPart(page)).toContainText(
+    /Décision peut-être enregistrée.*Le service n’a pas répondu.*Vérifiez avant de confirmer.*Masquer l’avis.*L’avis contient un numéro de téléphone\./su,
   );
   await accessible(page);
   await shoot(page, "S04-avis-signale-decision-peut-etre-enregistree", ["390", "1280"]);
   // The same choice and words: the same key, so the API records it once (T54).
-  await decideAndWait(page);
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   const tries = await sent(`${AWA}/decision`, "POST");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
@@ -297,16 +299,17 @@ test("S04 / Avis signalé / décision peut-être enregistrée and déjà décid�
     getStudioReviewReport: "example=web-review-open-then-hidden",
     decideStudioReviewReport: "example=web-review-already-decided",
   });
-  await reason.fill("L’avis contient un numéro de téléphone personnel.");
-  await decideAndWait(page);
+  await page.getByRole("button", { name: "Modifier" }).click();
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone personnel.");
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toHaveText("Signalement déjà décidé");
   await expect(
     page.getByText(
       "Votre tentative précédente, restée sans réponse, est peut-être celle qui a été enregistrée : vérifiez la décision ci-dessous.",
     ),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Votre motif, non enregistré" })).toContainText(
-    "L’avis contient un numéro de téléphone personnel.",
+  await expect(page.getByRole("alert").filter({ has: result(page) })).toContainText(
+    /Votre motif, non enregistré\s*L’avis contient un numéro de téléphone personnel\./u,
   );
   const all = await sent(`${AWA}/decision`, "POST");
   expect(all).toHaveLength(3);
@@ -314,9 +317,7 @@ test("S04 / Avis signalé / décision peut-être enregistrée and déjà décid�
   expect(all[2]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);
   // Read again: hidden, its decision shown, no form.
   await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(
-    /Avis masqué.*L’avis contient un numéro de téléphone\..*Ben/su,
-  );
+  await expect(decisionPart(page)).toContainText(/Avis masqué.*Ben.*L’avis contient un numéro de téléphone\./su);
   await expect(page.locator("p.hold-tag")).toHaveText("Avis masqué");
   await accessible(page);
   await shoot(page, "S04-avis-signale-deja-decide", ["390", "1280"]);
@@ -331,18 +332,17 @@ test("S04 / Avis signalé: an admin hides a review, and the API refusing a role 
     decideStudioReviewReport: "example=web-review-decision-forbidden",
   });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
-  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro de téléphone.");
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone.");
   // The operator's roles changed since the page's read: the API refuses, and says so (T6).
-  await decideAndWait(page);
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toHaveText("Le service a refusé cette action.");
   await expect(page.getByText("Référence req_web_review_forbidden")).toBeVisible();
   await expect(result(page)).toBeFocused();
   // The step ends there: the form isn't offered again until the page is read again.
   await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
-  // The refusal's way back is the only one.
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
+  // The way back stays, once.
+  await expect(wayBack(page)).toHaveCount(1);
 
   // Read again (the role given back), the decision goes through.
   await mock(context, {
@@ -351,11 +351,10 @@ test("S04 / Avis signalé: an admin hides a review, and the API refusing a role 
   });
   await resetSeen();
   await page.reload();
-  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro de téléphone.");
-  await decideAndWait(page);
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone.");
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toHaveText("Décision enregistrée");
-  await expect(page.getByRole("region", { name: "Décision de modération" })).toContainText(/Avis masqué/u);
+  await expect(decisionPart(page)).toContainText(/Avis masqué/u);
   const posts = await sent(`${AWA}/decision`, "POST");
   expect(posts.map((r) => r.body)).toEqual([{ outcome: "hidden", reason: "L’avis contient un numéro de téléphone." }]);
 });
@@ -367,11 +366,9 @@ test("S04 / Avis signalé / support: the review and the report, and that the dec
   await signedIn(context, { getStudioOverview: "example=web-support", getStudioReviewReport: "example=open" });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await expect(title(page)).toHaveText("Examiner un avis signalé");
-  await expect(page.getByRole("region", { name: "Décision réservée à l’Administration" })).toContainText(
-    "Seul un administrateur peut décider de ce signalement.",
-  );
+  await expect(decisionPart(page)).toHaveText(/^Décision\s*Seul un administrateur peut décider de ce signalement\.$/u);
   await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S04-avis-signale-support", ["390", "1280"]);
 });
@@ -385,10 +382,7 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
     listStudioReviewReports: "example=web-reviews-branch",
   });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b?etat=decided");
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
-    "href",
-    "/assistance/signalements/avis?etat=decided",
-  );
+  await expect(wayBack(page)).toHaveAttribute("href", "/assistance/signalements/avis?etat=decided");
   await page.getByRole("link", { name: "Voir les avis signalés de cette boutique" }).click();
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous&boutique=br_maison_awa_gounghin`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ branch_id: "br_maison_awa_gounghin" });
@@ -425,10 +419,7 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
   await mock(context, { getStudioReviewReport: "example=web-review-missing" });
   await page.goto("/assistance/signalements/avis/rpt_rev_gone");
   await expect(title(page)).toHaveText("Avis signalé introuvable");
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
-    "href",
-    "/assistance/signalements/avis",
-  );
+  await expect(wayBack(page)).toHaveAttribute("href", "/assistance/signalements/avis");
   await resetSeen();
   await page.goto("/assistance/signalements/avis/rpt%20rev");
   await expect(title(page)).toHaveText("Avis signalé introuvable");
@@ -444,18 +435,17 @@ test("S04 / Avis signalé: a report gone when the decision is sent is said where
     decideStudioReviewReport: "example=web-review-decision-missing",
   });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
-  await page.getByRole("radio", { name: /Conserver l’avis/u }).check();
-  await page.getByRole("textbox", { name: "Motif" }).fill(KEPT_REASON);
-  await decideAndWait(page);
+  await check(page, /Conserver l’avis/u, KEPT_REASON);
+  await pressAndWait(page, "Confirmer et conserver l’avis");
   await expect(result(page)).toHaveText("Signalement introuvable");
   await expect(result(page)).toBeFocused();
   await expect(page.getByText("Ce signalement n’est plus accessible.")).toBeVisible();
-  // The review and its report go with it (T7), and one way back stays.
+  // The review and its report go with it (T7), and the way back stays.
   await expect(title(page)).toHaveText("Examiner un avis signalé");
   await expect(page.getByText(/rev_awa_b|Maison Awa/u)).toHaveCount(0);
   await expect(page.getByText("Produit conforme, retrait bien organisé.")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Signalement de la boutique" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveCount(1);
+  await expect(wayBack(page)).toHaveCount(1);
   await accessible(page);
   // The step ends: no form, and the report isn't read again.
   await expect(page.getByRole("radio")).toHaveCount(0);
@@ -469,15 +459,14 @@ test("S04 / Avis signalé: a refusal after a decision that got no answer says th
   const answers = { getStudioReviewReport: "example=web-review-open-then-hidden" } as const;
   await signedIn(context, { ...answers, decideStudioReviewReport: "code=502" });
   await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
-  await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
-  const reason = page.getByRole("textbox", { name: "Motif" });
-  await reason.fill("L’avis contient un numéro de téléphone.");
-  await decideAndWait(page);
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone.");
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toHaveText("Décision peut-être enregistrée");
   // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.
   await mock(context, { ...answers, decideStudioReviewReport: "code=422, example=INVALID_REQUEST" });
-  await reason.fill("L’avis contient un numéro de téléphone personnel.");
-  await decideAndWait(page);
+  await page.getByRole("button", { name: "Modifier" }).click();
+  await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone personnel.");
+  await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toBeFocused();
   const earlier = "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.";
   await refusedInDoubt(page, earlier);
@@ -494,15 +483,15 @@ test("S04 / Avis signalé: a refusal after a decision that got no answer says th
     await mock(context, { ...answers, decideStudioReviewReport: "code=502" });
     await resetSeen();
     await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
-    await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
-    await reason.fill("L’avis contient un numéro de téléphone.");
-    await decideAndWait(page);
+    await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone.");
+    await pressAndWait(page, "Confirmer et masquer l’avis");
     await expect(result(page)).toHaveText("Décision peut-être enregistrée");
     await mock(context, { ...answers, decideStudioReviewReport: `example=${answer}` });
-    await reason.fill("L’avis contient un numéro de téléphone personnel.");
-    await decideAndWait(page);
+    await page.getByRole("button", { name: "Modifier" }).click();
+    await check(page, /Masquer l’avis/u, "L’avis contient un numéro de téléphone personnel.");
+    await pressAndWait(page, "Confirmer et masquer l’avis");
     await expect(result(page)).toHaveText(ends);
     await expect(page.getByText(earlier, { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveCount(1);
+    await expect(wayBack(page)).toHaveCount(1);
   }
 });

@@ -145,7 +145,7 @@ button[aria-disabled="true"] {
   justify-content: center;
   gap: var(--mon_bro-space-2);
   min-height: var(--mon_bro-touch-target);
-  padding: 0 var(--mon_bro-space-5);
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-5);
   border-radius: var(--mon_bro-radius-control);
   font-weight: 700;
 }
@@ -862,40 +862,6 @@ h3 {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-/* A case's rows in S04's queue (part 8's F09): each label above its value, both from the left. */
-.stacked-rows .row {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.stacked-rows .row dd {
-  margin-left: 0;
-  max-width: 100%;
-  text-align: left;
-}
-
-/* A value that reads as a sentence, under its label (part 8's F12: a deadline that waits). */
-.row.said-row {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-1);
-}
-
-.row.said-row dt {
-  color: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  font-weight: 700;
-}
-
-.row.said-row dd {
-  margin-left: 0;
-  max-width: 100%;
-  font-weight: 400;
-  text-align: left;
 }
 
 .with-circle {
@@ -1918,6 +1884,10 @@ h3 {
   padding: 0 var(--mon_bro-space-2);
 }
 
+.fact-actions > .copy > .link-button {
+  padding: 0;
+}
+
 /* The words stay in the page while empty, so assistive technology hears them when they come. */
 .copy > [role="status"]:not(:empty) {
   margin-inline-start: var(--mon_bro-space-2);
@@ -1996,8 +1966,7 @@ td > .hold-tag {
 
 /* What the team alone reads, in a case (part 8's F12, F16): cream in a dashed box, its left edge
    solid, beside a padlock and the words that the buyer never reads it. */
-.internal,
-.inset-note.internal {
+.internal {
   border: 1px dashed var(--mon_bro-control);
   border-left: 3px solid var(--mon_bro-control);
   border-radius: var(--mon_bro-radius-control);
@@ -2025,65 +1994,6 @@ td > .hold-tag {
   content: close-quote;
 }
 
-/* The reported messages' queue (part 8's F27): what was written, why it was reported, where it
-   stands; one under the other on a phone. */
-.report-rows {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--mon_bro-space-2);
-}
-
-.report-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(120px, 0.65fr);
-  gap: var(--mon_bro-space-2) 18px;
-}
-
-.report-row > .stack {
-  align-content: start;
-  gap: var(--mon_bro-space-2);
-}
-
-@media (max-width: 1023px) {
-  .report-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* A case's steps (part 8's F12): what happened at the left, when at the right, then who and what. */
-.history-list.steps li {
-  gap: var(--mon_bro-space-1);
-  padding-block: var(--mon_bro-space-3);
-}
-
-.history-list.steps li:first-child {
-  padding-top: 0;
-}
-
-.history-list.steps li.internal {
-  margin-block: var(--mon_bro-space-2);
-  padding: var(--mon_bro-space-3);
-  border-bottom: 1px dashed var(--mon_bro-control);
-}
-
-/* Its own box parts a note from the step above it. */
-.history-list.steps li:not(.internal):has(+ .internal) {
-  border-bottom: 0;
-}
-
-.history-list.steps li:last-child {
-  margin-bottom: 0;
-}
-
-.event-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: var(--mon_bro-space-3);
-}
-
 /* The queue's filters, each row of chips under its visible name. */
 .filter-set {
   display: grid;
@@ -2098,16 +2008,6 @@ td > .hold-tag {
 .exchanges > li + li {
   padding-top: var(--mon_bro-space-2);
   border-top: 1px solid var(--hairline);
-}
-
-/* A text a decision recorded, under its name. */
-.said {
-  display: grid;
-  gap: var(--mon_bro-space-1);
-}
-
-.said h3 {
-  font-size: inherit;
 }
 
 /* F07's rows: the review's reference and branch, bold, on its own line. */

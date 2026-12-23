@@ -46,6 +46,9 @@ import { viewerRoles } from "../../../../../src/viewer.ts";
 export type Result =
   | { readonly kind: "done"; readonly version: number }
   | { readonly kind: "missing"; readonly fields: readonly Missing[] }
+  /** A decision to check before it's sent, or whose words are taken up again: nothing was sent. */
+  | { readonly kind: "review" }
+  | { readonly kind: "edit" }
   /** No answer: the step may have been taken. */
   | { readonly kind: "unknown" }
   /** VERSION_CONFLICT: the case changed since the page read it. */

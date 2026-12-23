@@ -52,6 +52,9 @@ const DECISIONS = {
 export type Result =
   | { readonly kind: "done" }
   | { readonly kind: "missing"; readonly fields: readonly Missing[] }
+  /** The decision to check before it's sent, or whose words are taken up again: nothing was sent. */
+  | { readonly kind: "review" }
+  | { readonly kind: "edit" }
   /** No answer: the decision may have been recorded. */
   | { readonly kind: "unknown" }
   /** STATE_CONFLICT: the report was decided meanwhile; `uncertain` when an attempt of this page's got

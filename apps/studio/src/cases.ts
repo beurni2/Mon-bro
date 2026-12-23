@@ -144,7 +144,6 @@ export interface CaseSummary {
   /** Who took it; null when no one has. */
   readonly assignee: Operator | null;
   readonly openedAt: string;
-  readonly updatedAt: string;
 }
 
 /** A case of the queue's answer, or null. */
@@ -181,7 +180,6 @@ export function pickSummary(value: unknown): CaseSummary | null {
     onHold,
     assignee,
     openedAt: value["opened_at"],
-    updatedAt: value["updated_at"],
   };
 }
 
@@ -411,7 +409,6 @@ export function pickCase(value: unknown): SupportCase | null {
     onHold: summary.onHold,
     assignee: summary.assignee,
     openedAt: summary.openedAt,
-    updatedAt: summary.updatedAt,
     subject,
     statement: value["statement"],
     evidence: photos,

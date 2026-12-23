@@ -3,24 +3,65 @@
 // a list, the way back on a page below one. From 768 points the pages are a row of tabs; below, the
 // page's name opens their list, with no script. Drawn once by the frame (./layout.tsx), so it stays
 // where it is from one page to the next.
+// The way back finds the list as it was left (studio §3.3): its choices and its page, which the
+// record's address carries, and where it was scrolled, which this visit remembers. The list itself is
+// read afresh, never taken from the browser's memory: what was just decided has left it.
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { use } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { use, useEffect, useRef } from "react";
 
-import { wayfinding, type OpenPage } from "../../src/areas.ts";
+import { backTo, listAddress, wayfinding, type OpenPage } from "../../src/areas.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
 import { ViewerContext } from "./viewer-context.tsx";
 
+/** Where each page was left, by its address, for this visit: a page loaded whole forgets them. */
+const leftAt = new Map<string, number>();
+
+/** Remembers where each page is scrolled, and takes a page reached by its way back to where it was. */
+function useKeptPlace(here: string): (href: string) => void {
+  const returning = useRef<string | null>(null);
+  useEffect(() => {
+    const keep = () => {
+      leftAt.set(listAddress(location.pathname, new URLSearchParams(location.search)), window.scrollY);
+    };
+    window.addEventListener("scroll", keep, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", keep);
+    };
+  }, []);
+  useEffect(() => {
+    // A page reached any other way starts where the browser put it; and a list whose page has emptied
+    // answers with its first one, from the top.
+    if (returning.current !== null) window.scrollTo(0, returning.current === here ? (leftAt.get(here) ?? 0) : 0);
+    leftAt.set(here, window.scrollY);
+    returning.current = null;
+  }, [here]);
+  return (href) => {
+    returning.current = href;
+  };
+}
+
 export function Wayfinding() {
   const pathname = usePathname();
+  const query = new URLSearchParams(useSearchParams());
+  const goBack = useKeptPlace(listAddress(pathname, query));
   const { roles } = use(use(ViewerContext));
   const way = wayfinding(pathname, roles);
   if (way === null) return null;
   if (way.kind === "back") {
+    const href = backTo(way, query);
     return (
       <p className="way-back">
-        <Link className="link-button" href={way.href} prefetch={false}>
+        <Link
+          className="link-button"
+          href={href}
+          prefetch={false}
+          scroll={false}
+          onNavigate={() => {
+            goBack(href);
+          }}
+        >
           <Icon name="chevron" />
           <span>
             <span className="visually-hidden">{t("nav.back")}</span>
