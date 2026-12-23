@@ -897,6 +897,16 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
+  /** « Signaler cette demande » on F17's request (M05): a reason and its words, a request that isn't for
+   * the shop, which takes none (FQ102), then each reported and thanked. */
+  reporting: {
+    open: leadBase.id,
+    reason: "contact_details" as const,
+    note: "La description contient un numéro de téléphone.",
+  },
+  reportingNotRelevant: { open: leadBase.id, reason: "not_relevant" as const },
+  reported: { reported: [leadBase.id], thanked: leadBase.id, reason: "contact_details" as const },
+  reportedNotRelevant: { reported: [leadBase.id], thanked: leadBase.id, reason: "not_relevant" as const },
   /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
   /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
@@ -1844,7 +1854,7 @@ export const labThread = {
     reason: "contact_details" as const,
     note: "Ce message contient des coordonnées personnelles.",
   },
-  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id },
+  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id, reason: "contact_details" as const },
   proReporting: {
     open: threadQuestion.id,
     reason: "other" as const,

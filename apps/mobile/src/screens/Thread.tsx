@@ -18,19 +18,18 @@
 // them the messages' shape and the report's panel, which part 6 draws the same for Espace Pro. Every
 // word comes from src/requests/threadWords.ts, src/pro/threadWords.ts and the flows; these screens
 // only draw it.
-import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
-import { RadioRow } from "../ui/Choice.tsx";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, hairline, touch } from "../ui/theme.ts";
-import { useFocusOnClose, type Focusable } from "../ui/a11y.ts";
+import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Dock, ProStalePanel, RoleLine } from "./Pro.tsx";
 import { Problems, type Stopped } from "./Register.tsx";
+import { NoticePanel, useReportParts, type NoticeView, type ReportPanelView } from "./Report.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** Words shown, and the same in full for a screen reader. */
@@ -70,17 +69,6 @@ export type ThreadStopped =
       back?: { label: string; onPress: () => void } | undefined;
     };
 
-/** What became of a send or a report, in part 3's notice (src/ui/Card.tsx `FailurePanel`
- * `look="notice"`): `lost`, nobody knows the end of it (the clock in its circle, F34, F38); `wait`,
- * too many tries (the clock alone); `refused` (the warning). « Réessayer » sends the same key again,
- * held while offline (T52). */
-export type NoticeView = {
-  kind: "lost" | "wait" | "refused";
-  title: string;
-  body: string;
-  retry?: { label: string; onPress: () => void; disabled?: boolean | undefined } | undefined;
-};
-
 /** The composer, with what became of the last send. */
 export type ComposerView = {
   label: string;
@@ -101,38 +89,6 @@ export type ComposerView = {
   /** The buyer's: a send nobody knows the end of (« Réessayer » with the same delivery id, T10), too
    * many tries, or a refusal. */
   notice?: NoticeView | null | undefined;
-};
-
-/** Part 6d: the panel that reports one of the other side's messages, open under it. */
-export type ReportPanelView = {
-  messageId: string;
-  title: string;
-  question: string;
-  reasons: readonly { value: string; label: string }[];
-  reason: string | null;
-  onReason: (value: string) => void;
-  noteLabel: string;
-  noteHint: string;
-  note: string;
-  onNote: (text: string) => void;
-  /** The other side never learns of it. */
-  privacy: string;
-  sendLabel: string;
-  sendingLabel: string;
-  onSend: () => void;
-  busy: boolean;
-  /** Being sent, or sent with no answer yet (« Réessayer » alone settles it): its choices wait. */
-  locked: boolean;
-  /** No reason yet, « Autre motif » without a note, or offline (T52). */
-  held: boolean;
-  cancelLabel: string;
-  onCancel: () => void;
-  /** The buyer's: a report nobody knows the end of (« Réessayer », the same key, T54), too many tries,
-   * or a refusal. */
-  notice?: NoticeView | null | undefined;
-  /** Espace Pro's own panel for a report that stopped (the same key), and a refusal in words. */
-  proStopped?: Stopped | null | undefined;
-  refusal?: string | undefined;
 };
 
 /** Part 6d: « Signaler ce message » under each of the other side's messages that isn't hidden, still
@@ -215,9 +171,7 @@ function Message({ view, pro, children }: { view: MessageView; pro: boolean; chi
 
 /** One message and, for the other side's, its report: the button (in Espace Pro's message, under the
  * buyer's), then its panel while open, or what came of it. A message reported is the block the Lab's
- * « Message signalé » states open at. For a screen reader (T51, ux §03): the panel takes the focus as
- * it opens, gives it back to the button when it closes, and the thanks takes it once the report is
- * received. */
+ * « Message signalé » states open at (its parts: src/screens/Report.tsx). */
 function Entry({
   view,
   report,
@@ -255,35 +209,21 @@ function Reported({
   pro: boolean;
   place: string | undefined;
 }) {
-  const reported = report.reported.includes(view.id);
-  const thanked = reported && report.thanked === view.id;
-  const panel = !reported && report.panel?.messageId === view.id ? report.panel : null;
-  const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
-  const thanks = useRef<Focusable | null>(null);
-  useFocusOnClose(panel !== null, opener);
-  useEffect(() => {
-    if (thanked && thanks.current) AccessibilityInfo.sendAccessibilityEvent(thanks.current, "focus");
-  }, [thanked]);
-  // Once reported, written words in the button's place, not a held button (one is struck through),
-  // then the thanks (part 3's F37; Espace Pro's the same, part 6 drawing none).
-  const action = reported ? (
-    <View style={styles.done}>
-      <Txt variant="strong" tone="secondary" style={styles.doneText} testID={`thread-reported-${view.id}`}>
-        {report.doneLabel}
-      </Txt>
-    </View>
-  ) : (
-    <Button
-      ref={opener}
-      kind="text"
-      label={report.label}
-      spoken={report.spoken(view)}
-      disabled={report.held}
-      onPress={() => {
+  const { action, after } = useReportParts(
+    {
+      label: report.label,
+      spoken: report.spoken(view),
+      doneLabel: report.doneLabel,
+      reported: report.reported.includes(view.id),
+      thanked: report.thanked === view.id,
+      thanks: report.thanks,
+      held: report.held,
+      onOpen: () => {
         report.onOpen(view.id);
-      }}
-      testID={`thread-report-${view.id}`}
-    />
+      },
+      panel: report.panel?.target === view.id ? report.panel : null,
+    },
+    { name: "thread-report", suffix: `-${view.id}`, pro, place },
   );
   return (
     <>
@@ -291,94 +231,8 @@ function Reported({
         {pro ? action : null}
       </Message>
       {pro ? null : action}
-      {thanked ? (
-        <View
-          ref={thanks}
-          accessible
-          accessibilityLabel={`${report.thanks.title}. ${report.thanks.body}`}
-          testID={`thread-report-thanks-${view.id}`}
-        >
-          <StatusCard icon="check" title={report.thanks.title} edge="confirmed">
-            <Txt>{report.thanks.body}</Txt>
-          </StatusCard>
-        </View>
-      ) : null}
-      {panel ? <OpenPanel panel={panel} pro={pro} place={place} /> : null}
+      {after}
     </>
-  );
-}
-
-/** The panel, the block the Lab's « Signaler un message » states open at, so its reasons show. */
-function OpenPanel(props: { panel: ReportPanelView; pro: boolean; place: string | undefined }) {
-  const anchor = useLabAnchor();
-  return (
-    <View ref={anchor}>
-      <ReportPanel {...props} />
-    </View>
-  );
-}
-
-function ReportPanel({ panel, pro, place }: { panel: ReportPanelView; pro: boolean; place: string | undefined }) {
-  const group = useRef<Focusable | null>(null);
-  useEffect(() => {
-    if (group.current) AccessibilityInfo.sendAccessibilityEvent(group.current, "focus");
-  }, []);
-  return (
-    <Card testID="thread-report-panel" style={styles.panel}>
-      <Txt variant="section" accessibilityRole="header">
-        {panel.title}
-      </Txt>
-      <Txt variant="strong">{panel.question}</Txt>
-      <View ref={group} accessibilityRole="radiogroup" accessibilityLabel={panel.question}>
-        {panel.reasons.map((reason) => (
-          <RadioRow
-            key={reason.value}
-            label={reason.label}
-            checked={panel.reason === reason.value}
-            onPress={() => {
-              panel.onReason(reason.value);
-            }}
-            disabled={panel.locked}
-            testID={`thread-report-reason-${reason.value}`}
-          />
-        ))}
-      </View>
-      <TextField
-        label={panel.noteLabel}
-        hint={panel.noteHint}
-        value={panel.note}
-        onChange={panel.onNote}
-        multiline
-        maxLength={500}
-        autoCapitalize="sentences"
-        returnKeyType="default"
-        held={panel.locked}
-        testID="thread-report-note"
-      />
-      <Txt variant="sub" testID="thread-report-privacy">
-        {panel.privacy}
-      </Txt>
-      {/* The branch the report is sent for (part 6's F20; T20). */}
-      {pro && place ? <Txt variant="fine">{place}</Txt> : null}
-      {panel.notice ? <NoticePanel notice={panel.notice} id="thread-report" /> : null}
-      {pro ? <Problems stopped={panel.proStopped} refusal={panel.refusal} id="thread-report" /> : null}
-      <Button
-        kind={pro ? "primary" : "secondary"}
-        label={panel.sendLabel}
-        onPress={panel.onSend}
-        busy={panel.busy}
-        busyLabel={panel.sendingLabel}
-        disabled={panel.held}
-        testID="thread-report-send"
-      />
-      <Button
-        kind="text"
-        label={panel.cancelLabel}
-        onPress={panel.onCancel}
-        disabled={panel.locked}
-        testID="thread-report-cancel"
-      />
-    </Card>
   );
 }
 
@@ -438,31 +292,6 @@ function composerParts(composer: ComposerView, inDock: boolean) {
     said: <ComposerSaid composer={composer} />,
     send,
   };
-}
-
-/** Part 3's notice for what became of a send or a report (F34, F38). */
-function NoticePanel({ notice, id }: { notice: NoticeView; id: string }) {
-  return (
-    <FailurePanel
-      look="notice"
-      tone={notice.kind === "wait" ? "wait" : "stopped"}
-      icon={notice.kind === "refused" ? "warning" : "clock"}
-      title={notice.title}
-      retry={
-        notice.retry
-          ? {
-              label: notice.retry.label,
-              onPress: notice.retry.onPress,
-              disabled: notice.retry.disabled,
-              testID: `${id}-retry`,
-            }
-          : undefined
-      }
-      testID={`${id}-notice`}
-    >
-      {notice.body}
-    </FailurePanel>
-  );
 }
 
 function ComposerField({ composer, inDock }: { composer: ComposerView; inDock: boolean }) {
@@ -631,11 +460,6 @@ export function ThreadScreen(props: ThreadProps) {
 const styles = StyleSheet.create({
   heading: { gap: 4 },
   entry: { gap: 8 },
-  // « Message signalé » in its button's place, across the screen or the message (part 3's F37).
-  done: { minHeight: touch, justifyContent: "center", paddingHorizontal: 14 },
-  doneText: { textAlign: "center", fontFamily: "SourceSans3_600SemiBold" },
-  // Part 3's and part 6's panel: a forest edge of 2 points.
-  panel: { borderWidth: 2, borderColor: color.forest },
   message: {
     backgroundColor: color.surface,
     borderWidth: 1,

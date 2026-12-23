@@ -1367,6 +1367,24 @@
     "reference": "design/reference/screens/M05-demande-introuvable.png"
   },
   {
+    "id": "M05-signaler"
+  },
+  {
+    "id": "M05-signaler-bas"
+  },
+  {
+    "id": "M05-signaler-sans-rapport"
+  },
+  {
+    "id": "M05-signalement-envoye"
+  },
+  {
+    "id": "M05-sans-rapport"
+  },
+  {
+    "id": "M05-signalement-non-confirme"
+  },
+  {
     "id": "M06-aucune-offre",
     "reference": "design/reference/screens/M06-aucune-offre.png"
   },

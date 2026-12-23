@@ -257,6 +257,8 @@ export const world: {
   threads: FakeThread[];
   /** Part 6d: the reports of a thread's messages, as Studio would receive them. */
   reports: FakeReport[];
+  /** M05: the reports of requests by the branches that received them (reportIntent). */
+  intentReports: FakeIntentReport[];
   /** Slice 7a (B22): the buyer's reservations as the server keeps them, each offer's free units
    * (plenty when left out), and the deadline reserving now gives (24 hours on when null; FQ47). */
   reservations: FakeReservation[];
@@ -349,6 +351,7 @@ export const world: {
   theirOffers: [],
   threads: [],
   reports: [],
+  intentReports: [],
   reservations: [],
   units: {},
   holdUntil: null,
@@ -2752,6 +2755,9 @@ export type FakeReport = {
   note?: string;
 };
 
+/** A request's report as the server keeps it: the branch's, never told to the buyer (spec §19). */
+export type FakeIntentReport = { id: string; branch_id: string; intent_id: string; reason: string; note?: string };
+
 const REPORT_REASONS = ["prohibited", "contact_details", "abusive", "spam", "other"];
 
 /** The request's thread with a branch, if one is open. */
@@ -2869,6 +2875,8 @@ function threadsAnswer(method: string, path: string, query: URLSearchParams, bod
     if (!leadOpen(lead)) return lead.offers.length > 0 ? refusal(409, "STATE_CONFLICT") : refusal(404, "NOT_FOUND");
     return openThread(lead.id, lead.branch);
   }
+  const leadReports = /^\/v1\/branches\/([^/]+)\/leads\/([^/]+)\/reports$/.exec(path);
+  if (method === "POST" && leadReports) return intentReportAnswer(leadReports[1] ?? "", leadReports[2] ?? "", body);
   const reports = /^\/v1\/threads\/([^/]+)\/messages\/([^/]+)\/reports$/.exec(path);
   if (method === "POST" && reports) return reportAnswer(reports[1] ?? "", reports[2] ?? "", body);
   const messages = /^\/v1\/threads\/([^/]+)\/messages$/.exec(path);
@@ -2920,6 +2928,35 @@ function reportAnswer(threadId: string, messageId: string, body: unknown): Respo
     reported_by: { display_name: THREAD_SENTINELS.name, phone: THREAD_SENTINELS.phone },
     note: THREAD_SENTINELS.staff,
   });
+}
+
+/** M05: reportIntent, for a branch the request is open to (the api lane's services/api/src/leads.ts): an
+ * ended, expired or paused one answers NOT_FOUND; `not_relevant` takes no note and is kept once per branch
+ * and request (FQ102). Its receipt carries, planted, what the app must never keep. */
+function intentReportAnswer(branchId: string, intentId: string, body: unknown): Response {
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("answer_requests")) return refusal(403, "FORBIDDEN");
+  const lead = leadAt(branchId, intentId);
+  if (!lead || !leadOpen(lead)) return refusal(404, "NOT_FOUND");
+  const { reason = "", note } = body as { reason?: string; note?: string };
+  if (reason !== "not_relevant" && !REPORT_REASONS.includes(reason))
+    return refusal(422, "INVALID_REQUEST", { param: "reason" });
+  if (note !== undefined && (reason === "not_relevant" || note.length > 500 || note.trim() === ""))
+    return refusal(422, "INVALID_REQUEST", { param: "note" });
+  const first = world.intentReports.find(
+    (one) =>
+      reason === "not_relevant" && one.reason === reason && one.branch_id === branchId && one.intent_id === intentId,
+  );
+  const kept = first ?? {
+    id: `rpt_i${String(world.intentReports.length + 1)}`,
+    branch_id: branchId,
+    intent_id: intentId,
+    reason,
+    ...(note === undefined ? {} : { note }),
+  };
+  if (!first) world.intentReports.push(kept);
+  return json(201, { id: kept.id, received_at: world.intentTime, ...planted });
 }
 
 /** What the server would never send a shop, planted in every lead the fake answers (T8). */
@@ -4155,6 +4192,7 @@ export async function installFakeApi(): Promise<void> {
   world.theirOffers = [];
   world.threads = [];
   world.reports = [];
+  world.intentReports = [];
   world.reservations = [];
   world.units = {};
   world.holdUntil = null;

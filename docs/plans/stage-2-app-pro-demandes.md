@@ -53,7 +53,7 @@ Which offer: one to reconfirm first, then one sent or reserved, else the last li
 **Not in this slice:**
 - "Préparer une offre", "Ouvrir mon offre", "Voir mon offre", "Consulter mon offre" and "Préparer une nouvelle réponse" open slice 6's composer and offer (M06, `app/st2-offers`), so the docks that hold them come with it; this slice computes whether a lead may be answered (`answerable`: open, not expired, nothing to reconfirm) and tests it, for slice 6 to use. F19's "Revenir aux demandes" is built.
 - Filtering by category (ux M05–M06, "Filter by current branch and category"): F16 draws no filter, and a lead's summary carries no category, so a filter needs the server's `category_id` and its own offline copy. FQ81, with its default: all of the branch's leads until the next design handoff draws the filter, then a later slice adds it.
-- Reporting a request (`reportIntent`): not in the plan's row; with slice 6 or later.
+- Reporting a request (`reportIntent`): not in the plan's row; with slice 6 or later. Built since: « Reporting a request » below.
 - For slice 6, from this slice's review: `answerable` and `kindOf` read the answer's `server_time`, so a screen left open past the expiry would still offer « Préparer une offre »: slice 6 projects the server's clock forward (as `src/signin/clock.ts` does) before it offers a send, and the server refuses a late one anyway. Whether a branch may send a new offer after its last one was withdrawn, declined or expired is the contract's to say (only an expired offer may be revised); `answerable` stays false for them until then.
 
 ## After the review
@@ -74,3 +74,20 @@ A fresh subagent reviewed the first commit (`e30f7dd`): one must-fix, five shoul
 ## The Lab's states
 
 From the frames: `M05-liste`, `M05-detail`, `M05-a-reconfirmer`, `M05-expiree`, `M05-deja-repondu`, `M05-demande-close`. Built from components: `M05-liste-hors-ligne` (the list kept, offline), `M05-en-pause`, `M05-demande-introuvable` (gone, no offer), `M05-liste-etats` (one card per badge). The inventory gets those four rows, and F13's row notes the link to Mes produits.
+
+## Reporting a request (`app/st2-report-request`)
+
+A shop could answer a request or leave it; it couldn't say that a request breaks the rules (spec §19's « Review reported requests »), nor that it isn't for the shop (cat §13.3's merchant irrelevant-request reports). The API takes both since the api lane's PRs #190 and #260 (`reportIntent`; FQ102), and Studio reads the first in S05 and counts the second in S13.
+
+- **Where:** « Signaler cette demande », at the foot of M05 / Détail, F20 and F18 (`src/screens/Leads.tsx` `LeadReport`), only while the request is open to the branch (`src/pro/leadWords.ts` `reportable`): the server answers NOT_FOUND for one that ended, expired or paused.
+- **The panel** is M06 / Signaler un message's, moved from `src/screens/Thread.tsx` to `src/screens/Report.tsx` so both draw the same one, and its logic the same `useReport` (`src/requests/reportFlow.ts`): a reason, a comment (needed for « Autre motif »), one report under one key, held as it was while nobody knows its end (T54). It takes the dock's place while it's open, as the reply waits in a conversation (part 6's F20). What stopped it is said by `src/pro/reporting.ts`, which M06 now uses too.
+- **« Ne concerne pas notre boutique »** comes first, since any shop may meet one. It takes no comment (the contract refuses one) and leaves out one typed before; its thanks, « Cette demande reste dans votre liste. », promise no review, since none is made (FQ102).
+- **Kept:** the request's id, in memory, under the lead's own key and so the branch's (T14, T20): « Demande signalée » for the session, never the reason, the comment or the receipt.
+
+**Tests first:** `tests/lead-report.test.tsx` (reported once, naming the branch, thanked and kept for the session; the reason without a comment; an answer lost and too many tries, under one key; offline; a request gone meanwhile; FORBIDDEN; Android's Back and « Annuler », and Back from another tab; a request read again as ended, or its branch changed, with the panel open; no report on a request that ended, expired or paused); `tests/lead-words.test.ts` "a request may be reported while it's open to the branch, answered or not (reportIntent)", "reporting a request: its own reason first, …"; `tests/thread-report.test.tsx` and `tests/thread-words.test.tsx` unchanged, over the parts that moved.
+
+**The Lab's states:** `M05-signaler`, `-bas`, `M05-signaler-sans-rapport`, `M05-signalement-envoye`, `M05-sans-rapport`, `M05-signalement-non-confirme`.
+
+**New words (D6):** « Signaler cette demande », « Pourquoi signalez-vous cette demande ? », « Ne concerne pas notre boutique », « L’acheteur ne saura pas que vous avez signalé cette demande. », « Demande signalée », « Merci. Mon Bro va examiner cette demande. », « Merci. Cette demande reste dans votre liste. »; the other five reasons and the buttons are a message's report's.
+
+**The fresh review** (22 December 2026: no must-fix, 2 should-fix, 6 nits, all fixed): Android's Back pressed on another tab closed the panel left open behind it, since `useReport` listened whatever the tab in view; it uses `src/nav/back.ts` now, for messages too. Tests added for that, for a lost report made once, for a request read again as ended and for another branch chosen with the panel open. A paused request that already had an offer read reportable: `reportable` asks the lead's own state.

@@ -78,9 +78,9 @@ export const keys = {
    * request (`keys.intent`) never cancels the list's. */
   intentThreads: (intentId: string) => ["intent-threads", intentId] as const,
   /** Part 6d: the messages of a thread this session reported, under the thread's own key (the
-   * buyer's, or the branch's under its branch, so it goes with the access): ids only, memory only,
-   * never a reason, a note or a receipt (T14). */
-  reported: (thread: readonly unknown[]) => [...thread, "reported"] as const,
+   * buyer's, or the branch's under its branch, so it goes with the access), and a request a shop
+   * reported, under its lead's: ids only, memory only, never a reason, a note or a receipt (T14). */
+  reported: (subject: readonly unknown[]) => [...subject, "reported"] as const,
   /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
    * (T14), never a code (T13). */
   reservation: (reservationId: string) => ["reservation", reservationId] as const,
