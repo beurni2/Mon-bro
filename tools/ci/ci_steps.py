@@ -194,12 +194,12 @@ RETIRED_TARGETS = set()
 # So the pnpm steps refuse any pnpm-workspace.yaml setting not listed here, and any root pnpmfile:
 # adding one is a CI-configuration PR (T58). pnpm 12 ignores such settings in .npmrc, though not
 # `registry`, which the audit step overrides on its command line (AUDIT_REGISTRY).
-PNPM_SETTINGS = {"packages", "allowBuilds"}
+PNPM_SETTINGS = {"packages", "allowBuilds", "overrides"}
 # pnpm-workspace.yaml is read line by line in a strict form that YAML reads one way only
-# (`workspace_settings`), and the pnpm steps refuse it unless pnpm's own reading of `packages` and
-# `allowBuilds` is the same (`pnpm_settings_problem`). A comment starts only after a space, as in
-# YAML, where `a#b` and `a:#b` are each one value, and entries are indented by exactly two spaces,
-# so no line can continue the one above it.
+# (`workspace_settings`), and the pnpm steps refuse it unless pnpm's own reading of `packages`,
+# `allowBuilds` and `overrides` is the same (`pnpm_settings_problem`). A comment starts only after a
+# space, as in YAML, where `a#b` and `a:#b` are each one value, and entries are indented by exactly
+# two spaces, so no line can continue the one above it.
 SETTING_HEADER = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?: +#[ -~]*| *)$")
 # A packages entry: a pattern bare, single-quoted or double-quoted. A bare one can't start with `*`,
 # which YAML reads as an alias.
@@ -213,6 +213,16 @@ PACKAGES_ENTRY = re.compile(r"""^  - (?:'([A-Za-z0-9_.*][A-Za-z0-9_./*-]*)'|"([A
 # `$` or braces; a bare one holds no `:` or `#`, so it can't hide `: true` before a comment.
 DENIED_BUILD = re.compile(r"""^  (?:'([^'\\\s${}]+)'|"([^"\\\s${}]+)"|([@A-Za-z0-9][@A-Za-z0-9._/|^~<>= -]*?))"""
                           r": +false(?: +#[ -~]*| *)$")
+# overrides may only pin one dependency of one parent to an exact release (`"<parent>><child>": 1.2.3`),
+# for a security fix outside the range the parent states (docs/LIMITATIONS.md, 2026-12-21 and -22).
+# pnpm keeps it through every install, where the lockfile alone loses it at the next `pnpm add`.
+# Nothing else an override can say is read: no package everywhere, no range, no tag, and no `npm:`,
+# `file:`, `link:`, `workspace:`, `catalog:` or `-`, which would put other code, or none, in its place.
+# Nor a parent of our own (`pnpm_settings_problem`): `"monbro>prettier": 1.0.0` would put an old runner
+# in a script's place, whatever package.json says, and `format:check` would pass on anything.
+PACKAGE_NAME = r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*"
+PINNED_CHILD = re.compile(rf"""^  "({PACKAGE_NAME}>{PACKAGE_NAME})": +"""
+                          r"""((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})(?: +#[ -~]*| *)$""")
 PACKAGE_MANAGER = re.compile(r"^pnpm@(\d+\.\d+\.\d+)(?:\+sha\d+\.[0-9a-f]+)?$")
 # pnpm audit's severities, in its words and order. An advisory at FAILING_SEVERITIES in a
 # production dependency fails the audit step; any other is printed.
@@ -327,11 +337,13 @@ class Steps:
         return 0
 
     def workspace_settings(self):
-        """(the package patterns, the denied builds) pnpm-workspace.yaml lists, read strictly.
+        """(the package patterns, the denied builds, the pinned dependencies) pnpm-workspace.yaml
+        lists, read strictly.
 
-        Each line is one of five forms, each read the one way YAML reads it: a blank line, a comment
-        line, a setting's header (`name:`), a packages entry (`  - <pattern>`) or a denial
-        (`  <package>: false`). A comment follows only a space, as in YAML, where `a#b` is one value.
+        Each line is one of six forms, each read the one way YAML reads it: a blank line, a comment
+        line, a setting's header (`name:`), a packages entry (`  - <pattern>`), a denial
+        (`  <package>: false`) or a pin (`  "<parent>><child>": <version>`). A comment follows only a
+        space, as in YAML, where `a#b` is one value.
         Entries are indented by exactly two spaces, so no line continues the one before it, and a
         setting is listed once. Anything else is refused rather than guessed at, and the pnpm steps
         also ask pnpm for its own reading and refuse any difference (`pnpm_settings_problem`).
@@ -346,7 +358,7 @@ class Steps:
                 raise ValueError(f"pnpm-workspace.yaml: line {number} holds a character other than "
                                  "printable ASCII (a tab, a control character or non-ASCII text); "
                                  "write it in printable ASCII only")
-        patterns, denied, seen, inside = [], {}, set(), None
+        patterns, denied, pinned, seen, inside = [], {}, {}, set(), None
         for line in text.split("\n"):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
@@ -376,15 +388,26 @@ class Steps:
                     raise ValueError(f"pnpm-workspace.yaml: allowBuilds lists `{name}` twice")
                 denied[name] = False
                 continue
+            if inside == "overrides":
+                pin = PINNED_CHILD.match(line)
+                if not pin:
+                    raise ValueError("pnpm-workspace.yaml: overrides may only pin one parent's "
+                                     "dependency to an exact release (`\"<parent>><child>\": 1.2.3`); "
+                                     f"{line!r} isn't one, and any other form is a CI-configuration "
+                                     "PR (T58)")
+                if pin.group(1) in pinned:
+                    raise ValueError(f"pnpm-workspace.yaml: overrides lists `{pin.group(1)}` twice")
+                pinned[pin.group(1)] = pin.group(2)
+                continue
             entry = PACKAGES_ENTRY.match(line) if inside == "packages" else None
             if not entry:
                 raise ValueError(f"pnpm-workspace.yaml: can't read the line {line!r}")
             patterns.append(next(group for group in entry.groups() if group is not None))
-        return patterns, denied
+        return patterns, denied, pinned
 
     def workspace_packages(self):
         """The directories pnpm-workspace.yaml lists that hold a package.json, sorted."""
-        patterns, _ = self.workspace_settings()
+        patterns, _, _ = self.workspace_settings()
         if not patterns:
             raise ValueError("pnpm-workspace.yaml lists no packages")
         found = set()
@@ -406,6 +429,16 @@ class Steps:
             # Else every package step would pass empty, green, over a workspace that runs nothing.
             raise ValueError("pnpm-workspace.yaml's patterns match no package")
         return sorted(found)
+
+    def own_names(self):
+        """The names the root's package.json and each workspace package's give themselves."""
+        names = set()
+        for directory in ["", *self.workspace_packages()]:
+            with open(self.path(directory, "package.json"), encoding="utf-8") as f:
+                manifest = json.load(f)
+            if isinstance(manifest, dict) and isinstance(manifest.get("name"), str):
+                names.add(manifest["name"])
+        return names
 
     def manifests(self):
         """(directory, package name or None, scripts) for each workspace package; none before the
@@ -496,13 +529,18 @@ class Steps:
             return (f"{', '.join(pnpmfiles)} can change how scripts run; a pnpmfile is refused "
                     "here (T58)")
         try:
-            patterns, denied = self.workspace_settings()
-            self.workspace_packages()
+            patterns, denied, pinned = self.workspace_settings()
+            ours = self.own_names()
         except (OSError, ValueError) as error:
             return str(error)
+        for pin in pinned:
+            if pin.split(">")[0] in ours:
+                return (f"pnpm-workspace.yaml: overrides pins `{pin}`, a dependency of our own "
+                        "package: change it in that package.json, where the lockfile holds it (T58)")
         # pnpm's own reading must be this check's, so no line means one thing here and another to
         # pnpm. `pnpm config get <setting> --json` prints `null` for a setting that isn't there.
-        for setting, mine in (("packages", patterns), ("allowBuilds", denied or None)):
+        for setting, mine in (("packages", patterns), ("allowBuilds", denied or None),
+                              ("overrides", pinned or None)):
             code, out = self.shell.output(["pnpm", "config", "get", setting, "--json"])
             try:
                 theirs = json.loads(out) if code == 0 else None
