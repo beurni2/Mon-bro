@@ -25,7 +25,7 @@ import { StyleSheet, View } from "react-native";
 import type { SchemaAttribute } from "../requests/terms.ts";
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
@@ -453,7 +453,6 @@ export function ProposalForm(props: ProposalFormProps) {
               ) : null}
             </Card>
           ))}
-          <Txt variant="sub">{tp("proposals.nearHint")}</Txt>
         </View>
       ) : null}
       {props.photo ? <EvidenceField photo={props.photo} locked={props.locked} heading testID="propose-photo" /> : null}
@@ -496,7 +495,7 @@ function ProposalCard({ product, place }: { product: ProposalCardView; place?: s
       ) : (
         <CardHead card={{ id: "proposal", title, line, named, photo }} />
       )}
-      <Rows bare rows={product.rows} />
+      {product.rows.length > 0 ? <Rows bare rows={product.rows} /> : null}
       {place ? <Txt variant="sub">{place}</Txt> : null}
     </Card>
   );
@@ -526,10 +525,8 @@ export function ProposalSent(props: ProposalSentProps) {
       }
     >
       <Txt variant="title">{tp("proposals.sent.title")}</Txt>
-      <StatusCard icon="clock" title={tp("proposals.sent.status")}>
-        <Txt>{tp("proposals.sent.body")}</Txt>
-        <AtLine words={(when) => tp("proposals.sent.at", { when })} at={props.sentAt} />
-      </StatusCard>
+      <Txt>{tp("proposals.sent.body")}</Txt>
+      <AtLine words={(when) => tp("proposals.sent.at", { when })} at={props.sentAt} />
       <ProposalCard product={props.product} place={props.place} />
       <Txt variant="sub" testID="proposal-consent">
         {tp(props.consent ? "proposals.consentGiven" : "proposals.consentNone")}
@@ -592,7 +589,6 @@ export type ProposalAskedProps = {
   answerError?: string | undefined;
   /** One more private photo; null for a role the server won't take one from, or a proposal with four. */
   photo: Omit<PhotoCardProps, "testID" | "of"> | null;
-  consent: boolean;
   busy?: boolean | undefined;
   locked?: boolean | undefined;
   offline?: boolean | undefined;
@@ -631,10 +627,7 @@ export function ProposalAsked(props: ProposalAskedProps) {
       }
     >
       <Txt variant="title">{tp("proposals.asked.title")}</Txt>
-      <View style={styles.badges}>
-        <Badge label={tp("catalog.status.needs_information")} testID="proposal-status" />
-      </View>
-      <Txt variant="sub">{tp("proposals.asked.of", { product: props.product })}</Txt>
+      <Txt variant="sub">{props.product}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="proposal" /> : null}
       <Said text={props.said} />
       <Exchanges exchanges={props.earlier} />
@@ -666,7 +659,7 @@ export function ProposalAsked(props: ProposalAskedProps) {
           ) : null}
         </>
       ) : null}
-      <Notice>{tp(props.consent ? "proposals.asked.kept" : "proposals.asked.keptNoConsent")}</Notice>
+      <Notice>{tp("proposals.asked.kept")}</Notice>
       <Problems stopped={props.stopped} refusal={props.refusal} id="proposal" />
       <Elsewhere text={props.elsewhere} />
       {props.onWithdraw ? (
@@ -689,16 +682,16 @@ export type ProposalViewProps = {
   place?: string | undefined;
   testID: string;
   title: string;
-  status: { icon: IconName; title: string; lines: readonly string[] };
-  /** When it was sent, and when Studio decided; `undecided` while it waits for Studio. */
+  /** Where it stands and what it means for the shop, unless the title and the reason say it all. */
+  status?: { icon: IconName; title: string; lines: readonly string[] } | undefined;
+  /** When it was sent, and when Studio decided. */
   sentAt: When;
   decidedAt?: When | undefined;
-  undecided?: boolean | undefined;
   product: ProposalCardView;
   /** Studio's reason, with a refusal only. */
   reason?: string | undefined;
   exchanges: readonly ExchangeView[];
-  /** The page's last line: the consent's reach, or where its availability is managed. */
+  /** The page's last line while it waits: what its approval will do. */
   foot?: string | undefined;
   said?: string | null | undefined;
   elsewhere?: string | undefined;
@@ -738,11 +731,13 @@ export function ProposalView(props: ProposalViewProps) {
       <Txt variant="title">{props.title}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="proposal" /> : null}
       <Said text={props.said} />
-      <StatusCard icon={props.status.icon} title={props.status.title} testID="proposal-status">
-        {props.status.lines.map((line) => (
-          <Txt key={line}>{line}</Txt>
-        ))}
-      </StatusCard>
+      {props.status ? (
+        <StatusCard icon={props.status.icon} title={props.status.title} testID="proposal-status">
+          {props.status.lines.map((line) => (
+            <Txt key={line}>{line}</Txt>
+          ))}
+        </StatusCard>
+      ) : null}
       <View style={styles.stack}>
         <AtRow words={(when) => tp("proposals.sent.at", { when })} at={props.sentAt} testID="proposal-sent-at" />
         {props.decidedAt ? (
@@ -751,10 +746,6 @@ export function ProposalView(props: ProposalViewProps) {
             at={props.decidedAt}
             testID="proposal-decided-at"
           />
-        ) : props.undecided ? (
-          <Txt variant="sub" testID="proposal-undecided">
-            {tp("proposals.view.undecided")}
-          </Txt>
         ) : null}
       </View>
       {props.reason ? (

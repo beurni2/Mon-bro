@@ -16,6 +16,7 @@ import { Txt } from "./Txt.tsx";
  * availability). */
 export function Picker<T extends string>({
   label,
+  labelHeard,
   value,
   options,
   open,
@@ -35,6 +36,8 @@ export function Picker<T extends string>({
   id,
 }: {
   label: string;
+  /** What the field shows says what it is (« Disponible »): its label is only heard. */
+  labelHeard?: boolean | undefined;
   value: T;
   options: readonly { value: T; label: string }[];
   open: boolean;
@@ -86,7 +89,7 @@ export function Picker<T extends string>({
   );
   return (
     <View ref={block} style={styles.stack}>
-      <Txt variant="strong">{label}</Txt>
+      {labelHeard ? null : <Txt variant="strong">{label}</Txt>}
       <Pressable
         ref={field}
         onPress={held ? undefined : onOpen}

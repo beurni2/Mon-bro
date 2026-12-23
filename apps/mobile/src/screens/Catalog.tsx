@@ -4,9 +4,9 @@
 // - F23 of handoff 4's part 6 (after F33 of handoff 1) · the search field for the exact product and
 //   pack, its label over it and its hint under; each result a card headed by its product with its brand
 //   or grade, what tells it apart and its pack, beside the labelled missing-photo state (FQ19: this
-//   search's variants carry no photo), then the "Marque" and "Conditionnement" rows, and "Choisir
-//   cette référence" for someone who may count the branch's stock; F33's check line, and "Je ne trouve
-//   pas mon produit".
+//   search's variants carry no photo), and "Choisir ce produit" for someone who may count the
+//   branch's stock (its brand and its pack said there once, docs/plans/simple-products.md); F33's
+//   check line, and "Je ne trouve pas mon produit".
 // - F15 · Aucun résultat (F50 at 320 points): the panel, and "Je ne trouve pas mon produit".
 // - Mes propositions, under the search: each proposal a card with its status and its way in.
 // Stage 1's F34 and F35 (a product proposed, and its review) gave way to Mes produits' F12 to F15 in
@@ -16,7 +16,7 @@ import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Notice, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
@@ -31,9 +31,6 @@ export type ResultItem = {
   title: string;
   /** What tells it apart, then its pack: "Grain long · sac de 25 kg". */
   line: string;
-  /** "Marque" or "Qualité", and its value; none for a variant with neither. */
-  brand?: { label: string; value: string } | undefined;
-  pack: string;
   /** Already counted at this branch: choosing opens its history. */
   stocked: boolean;
 };
@@ -53,13 +50,6 @@ function Result({ item, onChoose }: { item: ResultItem; onChoose?: (() => void) 
   return (
     <Card testID={`catalog-result-${item.id}`}>
       <CardHead card={{ id: item.id, title: item.title, line: item.line, named: label, photo: null }} />
-      <Rows
-        bare
-        rows={[
-          ...(item.brand ? [{ label: item.brand.label, value: item.brand.value }] : []),
-          { label: tp("catalog.pack"), value: item.pack },
-        ]}
-      />
       {item.stocked ? <Txt variant="sub">{tp("catalog.stocked")}</Txt> : null}
       {onChoose ? (
         <Button

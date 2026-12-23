@@ -54,7 +54,15 @@ import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import type { CardView } from "../screens/Products.tsx";
 import { StockCount, StockGap, StockHistory, StockList, type StockCounts } from "../screens/Stock.tsx";
-import { movementUnits, movementWord, recordedBy, unitsWord } from "./catalogWords.ts";
+import {
+  grouped,
+  movementUnits,
+  movementWord,
+  promisedUnits,
+  settleFirst,
+  recordedBy,
+  unitsWord,
+} from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
 import { cardOf } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
@@ -95,11 +103,11 @@ const nowOf = (...times: (string | null | undefined)[]) =>
     .sort()
     .at(-1) ?? new Date().toISOString();
 
-/** A count typed below what reservations and Plans d'offre hold leaves promised units missing (the
- * api lane's slice 5 part 2 records it so, spec §9's physical exceptions). */
-export function shortCount(counted: string, counts: OwnLine["counts"] | null): boolean {
+/** How many promised units a count typed would leave missing: those reservations and Plans d'offre
+ * hold beyond it (the api lane's slice 5 part 2 records it so, spec §9's physical exceptions). */
+export function shortCount(counted: string, counts: OwnLine["counts"] | null): number {
   const n = unitsOf(counted);
-  return counts !== null && n !== null && n < counts.reserved + counts.pooled;
+  return counts === null || n === null ? 0 : Math.max(promisedUnits(counts) - n, 0);
 }
 
 /** Whole units as typed ("50", "1 000"), at most the contract's million; else null. */
@@ -194,14 +202,12 @@ export function StockListFlow() {
   return (
     <StockList
       header={header}
-      lines={read.data.items.map((line) => ({
+      lines={settleFirst(read.data.items).map((line) => ({
         id: line.variant.id,
         condition: line.condition,
         label: line.variant.label,
         conditionWord: conditionWord(line.condition),
-        onHand: line.counts.on_hand,
-        free: line.counts.free,
-        uncovered: line.counts.uncovered ?? 0,
+        counts: line.counts,
       }))}
       stale={!online || stock.isError ? { refreshedAt: read.at, onRetry: () => void stock.refetch() } : null}
       onLine={(id, condition) => {
@@ -633,7 +639,7 @@ type Choice = {
 };
 
 /** The line a count is for: the route's condition; else the one the catalog allows, or, when it
- * allows two, the one the person chooses ("État de l’article", part 6's F32). A variant
+ * allows two, the one the person chooses (part 6's F32). A variant
  * the catalog doesn't publish (Stage 1's alone) allows new alone, as the server does. */
 function CountChoice({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
@@ -840,7 +846,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
       n === null
         ? tp("stock.errors.counted")
         : n >= start.counts.on_hand
-          ? tp("stock.errors.notBelow", { units: unitsWord(start.counts.on_hand) })
+          ? tp("stock.errors.notBelow", { n: grouped(start.counts.on_hand) })
           : undefined;
     setPresentError(nError);
     setMotiveError(reason ? undefined : tp("stock.errors.motive"));

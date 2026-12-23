@@ -47,6 +47,7 @@ import {
   world,
   type Branch,
   type Proposal,
+  fillCatalog,
 } from "./fake-api.ts";
 import { nextPhoto } from "./files.ts";
 
@@ -195,6 +196,8 @@ const openProposal = (id = "cpr_tv") =>
   renderRouter(app, { initialUrl: `/pro/boutique/produits/proposition?id=${id}` });
 
 test("F11's “not in the list” opens F12 with the search's words and subcategory; the category's attributes come from its schema", async () => {
+  // More than a page of products: the search shows its filters.
+  fillCatalog();
   const router = await openAs("/pro/boutique/produits/recherche");
   await fireEvent.changeText(await screen.findByTestId("products-search-field"), "Smart TV 50");
   await pick("products-subcategory", "cat_tv");
@@ -231,13 +234,10 @@ test("a proposal is sent with its attributes, condition and consent; a lost answ
   expect(again?.body).toEqual(first?.body);
   expect(world.proposals).toHaveLength(1);
 
-  expect(screen.getByText(tp("proposals.sent.status"))).toBeTruthy();
+  expect(screen.getByText(tp("proposals.sent.body"))).toBeTruthy();
   expect(screen.getByLabelText(`Écran, 50${NBSP}pouces`)).toBeTruthy();
   expect(screen.getByLabelText(`Résolution, 4K`)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("proposals.rows.condition")}, ${tp("products.condition.used")}`)).toBeTruthy();
-  expect(
-    screen.getByLabelText(`${tp("proposals.rows.registration")}, ${tp("proposals.rows.notRegistered")}`),
-  ).toBeTruthy();
   expect(screen.getByTestId("proposal-consent")).toHaveTextContent(tp("proposals.consentGiven"));
 
   // "Voir ma proposition": the proposal as it waits, with its withdrawal.
@@ -513,13 +513,12 @@ test("Mes produits lists this branch's proposals still waiting, each opening its
   const router = await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
   expect(await screen.findByTestId("products-pending-cpr_wait")).toBeTruthy();
   expect(screen.getByTestId("products-pending-status-cpr_asked")).toHaveTextContent(
-    tp("proposals.pending.badge", { status: tp("catalog.status.needs_information") }),
+    tp("catalog.status.needs_information"),
   );
   expect(screen.queryByTestId("products-pending-cpr_done")).toBeNull();
   expect(screen.queryByTestId("products-pending-cpr_there")).toBeNull();
-  // The private photo's placeholder only where the shop sent one; else the missing-photo state.
-  expect(screen.getAllByLabelText(tp("proposals.pending.photoSpoken"))).toHaveLength(1);
-  expect(screen.getAllByText(tp("products.photoNone"))).toHaveLength(1);
+  // What they have in common is said once, above them.
+  expect(screen.getAllByText(tp("proposals.pending.none"))).toHaveLength(1);
   // A decided proposal's reason and exchanges aren't kept on the phone with the branch's list.
   expect(savedCache()).not.toContain("Doublon");
   expect(sent("GET", `/v1/merchants/${merchant.id}/catalog-proposals`)[0]?.query).toContain(`branch_id=${here.id}`);
@@ -688,30 +687,37 @@ test("a withdrawal refused for too many tries says the server's wait, never that
   expect(screen.getByTestId("proposal-withdraw-confirm").props.accessibilityState).toMatchObject({ disabled: false });
 });
 
-test("F15: approved and registered, the registration reads as Mes produits holds it, paused included", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  const row = registered(BRANCH, HISENSE, { state: "paused", condition: "new" });
-  const merchantBranch = world.pro.branches[0]?.branch;
-  if (!merchantBranch) throw new Error("no branch");
-  proposalAt(merchantBranch, {
-    status: "accepted",
-    version: 3,
-    variant: { id: HISENSE.id, label: HISENSE.title },
-    decided_at: "2026-12-09T07:45:00.000Z",
-    registration: { outcome: "registered", branch_product_id: row.id },
-  });
-  signIn();
-  const router = await openProposal();
-  expect(await screen.findByTestId("proposal-registered")).toBeTruthy();
-  expect(screen.getByText(tp("proposals.approved.title"))).toBeTruthy();
-  expect(await screen.findByTestId("proposal-state")).toBeTruthy();
-  expect(screen.getByLabelText(`${tp("proposals.rows.state")}, ${tp("products.state.paused")}`)).toBeTruthy();
-  expect(screen.getByLabelText(`${tp("proposals.rows.sold")}, ${tp("products.condition.new")}`)).toBeTruthy();
-  expect(screen.queryByTestId("proposal-withdraw")).toBeNull();
-  await fireEvent.press(screen.getByTestId("proposal-products"));
-  expect(await screen.findByTestId("products")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
-});
+test.each([
+  ["active", "unknown", true],
+  ["active", "available", false],
+  ["paused", "unknown", false],
+  ["removed", "unknown", false],
+] as const)(
+  "F15: approved and registered, then %s and %s: its condition, and its availability asked only while it's still to say",
+  async (state, availability, asked) => {
+    addMerchant("Maison Awa", [gounghin], "approved");
+    const row = registered(BRANCH, HISENSE, { state, availability, condition: "new" });
+    const merchantBranch = world.pro.branches[0]?.branch;
+    if (!merchantBranch) throw new Error("no branch");
+    proposalAt(merchantBranch, {
+      status: "accepted",
+      version: 3,
+      variant: { id: HISENSE.id, label: HISENSE.title },
+      decided_at: "2026-12-09T07:45:00.000Z",
+      registration: { outcome: "registered", branch_product_id: row.id },
+    });
+    signIn();
+    const router = await openProposal();
+    expect(await screen.findByTestId("proposal-registered")).toBeTruthy();
+    expect(screen.getByText(tp("proposals.approved.title"))).toBeTruthy();
+    expect(await screen.findByText(new RegExp(`· ${tp("products.condition.new")}$`))).toBeTruthy();
+    expect(screen.queryByText(tp("proposals.approved.registeredBody")) !== null).toBe(asked);
+    expect(screen.queryByTestId("proposal-withdraw")).toBeNull();
+    await fireEvent.press(screen.getByTestId("proposal-products"));
+    expect(await screen.findByTestId(state === "removed" ? "products-none" : "products")).toBeTruthy();
+    expect(router.getPathname()).toBe("/pro/boutique/produits");
+  },
+);
 
 test("the catalog's product a proposal became: its photo once read, and nothing said of one until then (F15, F25)", async () => {
   const alt = "Téléviseur Hisense noir, de face";
@@ -825,7 +831,7 @@ test("offline, a proposal reads from Mes produits' copy with its time, and nothi
   expect(writesSent()).toEqual([]);
 });
 
-test.each(["no_consent", "not_as_described", "condition_not_allowed"] as const)(
+test.each(["no_consent", "not_as_described"] as const)(
   "approved but not registered (%s): the reason, and the product offered for the shop",
   async (reason) => {
     withProposal({
@@ -838,6 +844,27 @@ test.each(["no_consent", "not_as_described", "condition_not_allowed"] as const)(
     expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
     expect(screen.getByText(tp("proposals.approved.title"))).toBeTruthy();
     expect(screen.getByText(tp(`proposals.approved.reasons.${reason}`))).toBeTruthy();
+    expect(screen.getByTestId("proposal-choose")).toBeTruthy();
+  },
+);
+
+test.each([
+  ["used", "newOnly", "neuf"],
+  ["new", "usedOnly", "d’occasion"],
+] as const)(
+  "a %s product the catalog doesn't take so: said with the one condition it takes",
+  async (condition, words, one) => {
+    withProposal({
+      status: "accepted",
+      version: 3,
+      condition,
+      variant: { id: HISENSE.id, label: HISENSE.title },
+      registration: { outcome: "not_registered", reason: "condition_not_allowed" },
+    });
+    await openProposal();
+    expect(await screen.findByTestId("proposal-unregistered")).toBeTruthy();
+    expect(screen.getByText(tp(`proposals.approved.${words}`))).toBeTruthy();
+    expect(tp(`proposals.approved.${words}`)).toContain(`si vous le vendez ${one}.`);
     expect(screen.getByTestId("proposal-choose")).toBeTruthy();
   },
 );

@@ -2,7 +2,8 @@
 // pack as the frames write it ("sac de 25 kg"), units with their figure kept on one line ("50
 // unités", groups of three split by a narrow no-break space, as T48 writes amounts), a movement's
 // reason and units, and a proposal's status. The words not in the frames come from the spec and are
-// flagged in the PR; FQ30's default names the Plan d'offre's units.
+// flagged in the PR. A line's stock is three numbers, « En boutique », « Réservés » and « Libres », a
+// Plan d'offre's units among the second (FQ30; docs/plans/simple-products.md).
 import { tp } from "../copy/index.ts";
 import type { OwnMovement } from "../api/catalog.ts";
 import type { ProposalBody, VariantBody } from "../api/shapes.ts";
@@ -18,6 +19,31 @@ export const grouped = (n: number): string => String(n).replace(/\B(?=(?:\d{3})+
 /** "50 unités", "1 unité": the figure and its word never part at a line's end. */
 export const unitsWord = (n: number): string =>
   tp(Math.abs(n) <= 1 ? "stock.unit" : "stock.units", { n: grouped(Math.abs(n)) }).replace(" ", NBSP);
+
+/** What's promised of a line's stock: buyers' reservations, and a Plan d'offre's units. */
+export const promisedUnits = (counts: { reserved: number; pooled: number }): number => counts.reserved + counts.pooled;
+
+/** The lines whose reservations hold units the branch no longer has first: they're the ones to settle.
+ * The rest keep their order. */
+export function settleFirst<Line extends { counts: { on_hand: number; uncovered?: number } }>(
+  lines: readonly Line[],
+): Line[] {
+  const toSettle = (line: Line) => (line.counts.uncovered ?? 0) > 0;
+  return [...lines.filter(toSettle), ...lines.filter((line) => !toSettle(line))];
+}
+
+/** A line's three numbers in one line, no figure parted from its word and no dot at a line's start:
+ * « 50 en boutique · 35 réservés · 15 libres ». French counts 0 and 1 as singular. */
+export function countsWord(counts: { on_hand: number; free: number; reserved: number; pooled: number }): string {
+  const held = promisedUnits(counts);
+  return [
+    tp("stock.says.onHand", { n: grouped(counts.on_hand) }),
+    tp(held < 2 ? "stock.says.reservedOne" : "stock.says.reservedMany", { n: grouped(held) }),
+    tp(counts.free < 2 ? "stock.says.freeOne" : "stock.says.freeMany", { n: grouped(counts.free) }),
+  ]
+    .map((part) => part.replace(/ /gu, NBSP))
+    .join(`${NBSP}· `);
+}
 
 /** A pack's amount as French writes it: "25 kg", "1,5 l". */
 function sizeWord(size: NonNullable<Pack["size"]>): string {
@@ -60,7 +86,7 @@ export function variantHead(variant: Pick<VariantBody, "product_name" | "brand" 
 export type ProposalStatus = ProposalBody["status"];
 export const proposalStatusWord = (status: ProposalStatus): string => tp(`catalog.status.${status}`);
 
-/** A movement's reason in words; a line's first count is "Comptage initial" (F37). */
+/** A movement's reason in words; a line's first count says so (F37). */
 export function movementWord(movement: Pick<OwnMovement, "reason" | "version_after">): string {
   if (movement.reason === "count" && movement.version_after === 1) return tp("stock.reason.countFirst");
   return tp(`stock.reason.${movement.reason}`);

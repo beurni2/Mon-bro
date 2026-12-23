@@ -2,7 +2,7 @@
 // state, an availability, and the plural lines the frames draw ("2 produits sélectionnés"). French
 // counts 0 and 1 as singular.
 import { tp, type ProKey } from "../copy/index.ts";
-import type { Availability, Condition, OwnAttribute, OwnCard, RegistrationState } from "../api/products.ts";
+import type { Availability, Condition, OwnAttribute, OwnCard } from "../api/products.ts";
 
 /** One attribute as a card says it: a yes-or-no one by its label ("Wi-Fi"), or "Wi-Fi : Non";
  * the others by their value ("43 pouces"). */
@@ -29,7 +29,6 @@ export const exactLine = (card: OwnCard): string =>
     .join(" · ");
 
 export const conditionWord = (condition: Condition) => tp(`products.condition.${condition}`);
-export const stateWord = (state: RegistrationState) => tp(`products.state.${state}`);
 export const availabilityWord = (availability: Availability) => tp(`products.availability.${availability}`);
 
 /** "1 produit sélectionné", "2 produits sélectionnés": the key ending in One for 0 and 1. */

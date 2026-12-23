@@ -13,8 +13,8 @@
 //   merchant's list (offline, with the time of its last answer, T52); the answer to Studio's request
 //   and the withdrawal, each under its own key with the version read (T54), offered only to someone
 //   holding a catalog task at the branch the proposal came from (T20), so a command never moves a
-//   proposal for a branch the person isn't working at. A proposal approved and registered shows the
-//   registration as Mes produits holds it, so one found paused reads paused.
+//   proposal for a branch the person isn't working at. A proposal approved and registered asks for
+//   its availability only while Mes produits holds it active with none said.
 // Nothing is queued offline (T52).
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -839,7 +839,6 @@ function ProposalScreen() {
         }}
         answerError={answerError}
         photo={mayPhoto && proposal.photos.length < MOST_PHOTOS ? photoProps(photo, busy || !online) : null}
-        consent={consent}
         busy={busy}
         locked={here && stopped?.of === "answer"}
         offline={!online}
@@ -859,7 +858,7 @@ function ProposalScreen() {
       <ProposalSent
         header={header}
         place={atItsBranch ? undefined : place}
-        product={proposalCard(proposal, tp("proposals.rows.notRegistered"), categoryName)}
+        product={proposalCard(proposal, categoryName)}
         sentAt={sentAt}
         consent={consent}
         onSee={() => {
@@ -881,8 +880,7 @@ function ProposalScreen() {
           line: card.line,
           photo: card.photo,
           condition: registration.condition,
-          state: registration.state,
-          availability: registration.availability,
+          toSay: registration.state === "active" && registration.availability === "unknown",
         }
       : undefined,
     {

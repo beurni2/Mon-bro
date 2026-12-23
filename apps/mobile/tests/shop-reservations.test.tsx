@@ -299,15 +299,13 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   );
   expect(screen.getByTestId("shop-reservation-passed")).toHaveTextContent("Échéance passée · 9 décembre à 7 h");
   expect(screen.queryByTestId("shop-reservation-cancelled")).toBeNull();
-  expect(screen.getByText(tp("reservations.released.panelTitle"))).toBeTruthy();
-  expect(screen.getByText("2 unités ont été rendues au stock libre.")).toBeTruthy();
+  expect(screen.getByText("2 unités sont de nouveau libres")).toBeTruthy();
   expect(screen.getByTestId("shop-reservation-recorded")).toHaveTextContent(
     "Libération enregistrée le 9 décembre à 7 h",
   );
   expect(screen.getByTestId("shop-reservation-recorded").props.accessibilityLabel).toBe(
     tp("reservations.released.recordedAt", { date: formatFullDateTime(lapsed.deadline) }),
   );
-  expect(screen.getByText(tp("reservations.released.once"))).toBeTruthy();
   expect(proBranch()).toBe("Gounghin");
   // Nothing is sent: a shop never ends a buyer's reservation (FQ45).
   expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);

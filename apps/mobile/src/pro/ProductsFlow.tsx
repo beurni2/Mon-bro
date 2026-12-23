@@ -55,6 +55,7 @@ import { useVoice } from "../requests/dictation.ts";
 import { ProGuidedSearch, proVoiceFrame, type ProGuidedStatus } from "../screens/ProGuided.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
+  LONG,
   ProductChanges,
   Products,
   ProductSearch,
@@ -63,12 +64,11 @@ import {
   SelectionReview,
   ShopTypes,
   VariantCheck,
-  type AvailabilityFilter,
   type CardView,
   type ChangeAction,
   type ProductView,
   type RowView,
-  type StateFilter,
+  type ProductFilter,
 } from "../screens/Products.tsx";
 import { waitText } from "../screens/failures.ts";
 import type { Stopped } from "../screens/Register.tsx";
@@ -267,9 +267,11 @@ export function useLost(error: unknown) {
   }, [lost, client]);
 }
 
-const shown = (product: OwnProduct, state: StateFilter, availability: AvailabilityFilter) =>
-  (state === "all" ? product.state !== "removed" : product.state === state) &&
-  (availability === "all" || product.availability === availability);
+const shown = (product: OwnProduct, filter: ProductFilter) => {
+  if (filter === "all") return product.state !== "removed";
+  if (filter === "paused" || filter === "removed") return product.state === filter;
+  return product.state === "active" && product.availability === filter;
+};
 
 /** F02 · Mes produits and F03 · Aucun produit. */
 export function ProductsHome() {
@@ -290,8 +292,7 @@ export function ProductsHome() {
     queryFn: branchProposalsQuery(send, merchantId, branchId),
     enabled: branchId !== "" && merchantId !== "",
   });
-  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
-  const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>("all");
+  const [filter, setFilter] = useState<ProductFilter>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -377,25 +378,29 @@ export function ProductsHome() {
     }
   }
 
-  const items = all.filter((one) => shown(one, stateFilter, availabilityFilter)).map(productOf);
+  // A short list has no filter, and forgets the one chosen while it was long: nothing stays hidden
+  // when it grows again.
+  const long = all.filter((one) => one.state !== "removed").length > LONG;
+  if (!long && filter !== "all") setFilter("all");
+  const items = all.filter((one) => shown(one, long ? filter : "all")).map(productOf);
   return (
     <Products
       header={header}
       items={items}
       none={all.every((one) => one.state === "removed")}
       stale={!online || products.isError ? { refreshedAt: read.at, onRetry: () => void products.refetch() } : null}
-      stateFilter={stateFilter}
-      availabilityFilter={availabilityFilter}
-      onStateFilter={(value) => {
-        setStateFilter(value);
-        setOpen(null);
-        say(null);
-      }}
-      onAvailabilityFilter={(value) => {
-        setAvailabilityFilter(value);
-        setOpen(null);
-        say(null);
-      }}
+      filter={
+        long
+          ? {
+              value: filter,
+              onChoose: (value) => {
+                setFilter(value);
+                setOpen(null);
+                say(null);
+              },
+            }
+          : null
+      }
       open={open}
       onOpen={setOpen}
       editable={editable}
@@ -499,6 +504,9 @@ export function ProductsSearch() {
   const [brand, setBrand] = useState<string | null>(null);
   const [subcategory, setSubcategory] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Whether the last results read ran past one page: kept while other words are read, so the filters
+  // don't come and go at each letter.
+  const [many, setMany] = useState(false);
   /** The cursors of the pages reached for the search's words and filters: the first page has none. */
   const [paging, setPaging] = useState<{ key: string; cursors: (string | null)[] }>({ key: "", cursors: [null] });
   const opened = useOpenedFor(branchId);
@@ -704,6 +712,8 @@ export function ProductsSearch() {
       />
     );
   }
+  const pages = pagesOf(page.data?.data.total ?? 0, cursors.length, next !== null);
+  if (page.data && many !== pages > 1) setMany(pages > 1);
   return (
     <ProductSearch
       guideNote={guideView.kind === "catalog" ? guideView.note : manual}
@@ -738,7 +748,8 @@ export function ProductsSearch() {
       stopped={page.data ? null : stopOf(page, () => void page.refetch())}
       onTick={onTick}
       page={cursors.length}
-      pages={pagesOf(page.data?.data.total ?? 0, cursors.length, next !== null)}
+      pages={pages}
+      filters={many || subcategory !== null || brand !== null}
       onPrevious={
         cursors.length > 1
           ? () => {
@@ -782,8 +793,14 @@ export function ProductsVariant() {
   const [availability, setAvailability] = useState<Availability>(inSelection?.availability ?? "unknown");
   const [error, setError] = useState<string | undefined>(undefined);
   const conditions = entry.data?.data.conditions;
-  // A variant sold in one condition only has it chosen already; with two, nothing is (cat §5.2).
-  const condition = chosen ?? (conditions?.length === 1 ? (conditions[0] ?? null) : null);
+  // A variant sold in one condition only has it chosen already; with two, nothing is (cat §5.2). One
+  // chosen before the catalog stopped taking it no longer counts.
+  const condition =
+    chosen !== null && conditions?.includes(chosen) !== false
+      ? chosen
+      : conditions?.length === 1
+        ? (conditions[0] ?? null)
+        : null;
 
   const opened = useOpenedFor(branchId);
   const gate = useGate(context, "products-waiting");
@@ -869,7 +886,7 @@ const heldOf = (items: readonly OwnProduct[] | undefined, one: Picked) =>
   );
 
 /** A registration's answer, as F09 shows it. */
-type Done = { rows: RowView[]; active: number | null; confirmed: number; rejected: number; at: string };
+type Done = { rows: RowView[]; active: number | null; confirmed: number; rejected: number };
 
 /** `active`: the branch's active registrations once the answer is folded in (F09's first line,
  * "2 produits actifs dans cette boutique"); `confirmed`: this answer's rows held by the branch. */
@@ -892,7 +909,7 @@ function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null)
               photo: null,
               condition: "",
             }),
-        outcome: { label: tp("products.done.rejected"), line: REASONS[reason](), done: false },
+        outcome: { label: tp("products.done.rejected"), line: REASONS[reason]() },
       };
     }
     confirmed += 1;
@@ -901,13 +918,11 @@ function doneOf(sent: readonly Picked[], batch: OwnBatch, active: number | null)
       ...cardOf(product.variant),
       condition: conditionWord(product.condition),
       availability: availabilityWord(product.availability),
-      outcome: {
-        label: result.outcome === "unchanged" ? tp("products.done.unchanged") : tp("products.done.registered"),
-        done: true,
-      },
+      // Registered as asked, the page's title says it.
+      ...(result.outcome === "unchanged" ? { outcome: { label: tp("products.done.unchanged") } } : {}),
     };
   });
-  return { rows, active, confirmed, rejected, at: batch.server_time };
+  return { rows, active, confirmed, rejected };
 }
 
 const REASONS = {
@@ -1007,7 +1022,6 @@ export function ProductsReview() {
         active={done.active}
         confirmed={done.confirmed}
         rejected={done.rejected}
-        at={done.at}
         onSee={() => {
           router.dismissTo(HOME);
         }}
@@ -1023,10 +1037,10 @@ export function ProductsReview() {
       );
     const rows = selection.items.map((one) =>
       confirmed(one)
-        ? rowOf(one, { label: tp("products.resume.received"), done: true })
-        : rowOf(one, { label: tp("products.resume.notReceived"), line: tp("products.resume.notShown"), done: false }),
+        ? rowOf(one, { label: tp("products.resume.received") })
+        : rowOf(one, { label: tp("products.resume.notReceived") }),
     );
-    const count = rows.filter((one) => one.outcome?.done).length;
+    const count = selection.items.filter(confirmed).length;
     return (
       <RegistrationResume
         header={header}

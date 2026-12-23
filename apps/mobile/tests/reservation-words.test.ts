@@ -293,12 +293,12 @@ test("M12 / Libérée is only for one released: its units back once, and when, f
   expect(releasedOf(shop({ state: "collected" }), now)).toBeNull();
   const expired = releasedOf(shop({ deadline: "2026-12-09T07:00:00.000Z", quantity: 3 }), now);
   expect(expired?.line).toBe("Polo en coton · Taille M · coton · Neuf · quantité 3");
-  expect(expired?.units).toBe("3 unités ont été rendues au stock libre.");
+  expect(expired?.units).toBe("3 unités sont de nouveau libres");
   expect(plain(expired?.recordedAt?.text)).toBe("Libération enregistrée le 9 décembre à 7 h");
   expect(expired?.cancelled).toBeNull();
   const cancelled = releasedOf(shop({ state: "cancelled", condition: "used" }), now);
   expect(cancelled?.line).toBe("Polo en coton · Taille M · coton · D’occasion · quantité 1");
-  expect(cancelled?.units).toBe("Une unité a été rendue au stock libre.");
+  expect(cancelled?.units).toBe("1 unité est de nouveau libre");
   expect([cancelled?.passed, cancelled?.recordedAt]).toEqual([null, null]);
   expect(cancelled?.cancelled).toBe("L’acheteur a annulé cette réservation.");
 });
