@@ -108,9 +108,10 @@ export const keys = {
    * wrote, and what was decided. Memory only (T14). */
   supportCase: (caseId: string) => ["support-case", caseId] as const,
   supportCases: () => ["support-cases"] as const,
-  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation or a purchase and not
-   * sent, with its photo's upload, kept when the form closes: memory only, emptied with the cache at
-   * sign-out. */
+  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation, a purchase or a
+   * request, or about nothing in particular (""), and not sent, with its photo's upload, kept when the form
+   * closes; and, about nothing in particular, the try whose answer isn't known: memory only, emptied with
+   * the cache at sign-out. */
   caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,

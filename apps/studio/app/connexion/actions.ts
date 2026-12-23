@@ -29,7 +29,7 @@ import {
   signInState,
 } from "../../src/cookies.ts";
 import { field } from "../../src/form.ts";
-import { burkinaNumber, sixDigits } from "../../src/phone.ts";
+import { burkinaNumber, PHONE_LENGTH, sixDigits } from "../../src/phone.ts";
 import { endSession, revoke } from "../../src/sign-out.ts";
 import { failure, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
@@ -52,7 +52,7 @@ async function sendCode(phone: string): Promise<ApiResult<CodeChallengeBody>> {
 
 /** Step 1: the number, then the SMS code is sent. */
 export async function requestCode(_previous: StepResult, form: FormData): Promise<StepResult> {
-  const typed = field(form, "phone").slice(0, 14);
+  const typed = field(form, "phone").slice(0, PHONE_LENGTH);
   const phone = burkinaNumber(typed);
   if (phone === null) return { message: t("signin.phone.invalid"), field: "phone", typed };
   const result = await sendCode(phone);

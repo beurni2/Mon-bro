@@ -8,6 +8,7 @@
 // Reservations, payments, savings and favourites join Moi as their stages build them (ux §15).
 // Slice 7b: « Mes réservations » (B22 / Mes réservations), first for a signed-in account, as Moi is
 // the stable entry for reservations (ux §15); built from Mes préférences' card, as F09 draws none.
+// Slice 10b: « Assistance » (B30 / Mes dossiers), last of the account's pages, on the same card.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -28,6 +29,8 @@ export type MeProps =
       onPreferences: () => void;
       /** Slice 7b: Mes réservations (B22). */
       onReservations: () => void;
+      /** Slice 10b: the buyer's support cases (B30). */
+      onSupport: () => void;
       onPro: () => void;
       onSignOut: () => void;
     };
@@ -48,6 +51,7 @@ function SignedIn({
   phoneSuffix,
   onPreferences,
   onReservations,
+  onSupport,
   onPro,
   onSignOut,
 }: Extract<MeProps, { signedIn: true }>) {
@@ -69,6 +73,10 @@ function SignedIn({
       <Card>
         <Link label={tb("me.prefsTitle")} chevron onPress={onPreferences} testID="me-preferences" />
         <Txt variant="sub">{tb("me.prefsLine")}</Txt>
+      </Card>
+      <Card>
+        <Link label={tb("me.supportTitle")} chevron onPress={onSupport} testID="me-support" />
+        <Txt variant="sub">{tb("me.supportLine")}</Txt>
       </Card>
       <Card>
         <Txt variant="section">{tb("me.proTitle")}</Txt>

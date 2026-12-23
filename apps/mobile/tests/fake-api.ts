@@ -2535,7 +2535,7 @@ export type FakeCase = {
   reference: string;
   kind: string;
   state: "open" | "in_review" | "resolved" | "appealed";
-  subject?: { type: string; id: string; reference: string; title: string; branch: unknown };
+  subject?: { type: string; id: string; reference: string; title: string; branch?: unknown };
   statement: string;
   evidence: string[];
   on_hold: boolean;
@@ -2558,33 +2558,41 @@ const servedCase = (one: FakeCase) => ({
   server_time: world.intentTime,
 });
 
-/** A case as the server would have opened it about one of the buyer's reservations, held by it, or as a
- * test plants it. */
-export function supportCase(about: FakeReservation, more: Partial<FakeCase> = {}): FakeCase {
+/** A case as the server would have opened it about one of the buyer's reservations, held by it, about one
+ * of their requests, or about nothing in particular (null), or as a test plants it. */
+export function supportCase(about: FakeReservation | FakeIntent | null, more: Partial<FakeCase> = {}): FakeCase {
   const n = world.cases.length + 1;
   const statement = more.statement ?? "Le produit présenté ne correspond pas à l’offre.";
+  const held = about && "deadline" in about ? about : null;
+  const asked = about && !("deadline" in about) ? about : null;
   const one: FakeCase = {
     id: `cas_${String(n)}`,
     reference: `C2X${"LMNPQRSTUV"[n % 10] ?? "L"}-9PDF`,
-    kind: "pickup_problem",
+    kind: held ? "pickup_problem" : "other",
     state: "open",
-    subject: {
-      type: "reservation",
-      id: about.id,
-      reference: about.reference,
-      title: (about.product as { variant: { title: string } }).variant.title,
-      branch: about.branch,
-    },
+    ...(held
+      ? {
+          subject: {
+            type: "reservation",
+            id: held.id,
+            reference: held.reference,
+            title: (held.product as { variant: { title: string } }).variant.title,
+            branch: held.branch,
+          },
+        }
+      : asked
+        ? { subject: { type: "intent", id: asked.id, reference: asked.reference, title: asked.product.title } }
+        : {}),
     statement,
     evidence: [],
-    on_hold: true,
+    on_hold: held !== null,
     history: [{ kind: "opened", at: world.intentTime, text: statement }],
     opened_at: world.intentTime,
     updated_at: world.intentTime,
     ...more,
   };
   world.cases.push(one);
-  if (one.on_hold) about.on_hold = true;
+  if (held && one.on_hold) held.on_hold = true;
   return one;
 }
 
@@ -2600,11 +2608,17 @@ function evidenceRefusal(ids: readonly string[]): Response | null {
   return null;
 }
 
-function casesAnswer(method: string, path: string, body: unknown): Response | null {
+function casesAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
   if (method === "GET" && path === "/v1/me/support-cases") {
+    // Those still open first, then the last changed first; a page of 20 unless asked otherwise.
     const items = [...world.cases]
       .reverse()
-      .sort((a, b) => Number(a.state === "resolved") - Number(b.state === "resolved"))
+      .sort(
+        (a, b) =>
+          Number(a.state === "resolved") - Number(b.state === "resolved") ||
+          Date.parse(b.updated_at) - Date.parse(a.updated_at),
+      )
+      .slice(0, Number(query.get("limit") ?? 20))
       .map(({ id, reference, kind, state, subject, on_hold, opened_at, updated_at }) => ({
         id,
         reference,
@@ -2624,13 +2638,35 @@ function casesAnswer(method: string, path: string, body: unknown): Response | nu
   if (method === "POST" && path === "/v1/support-cases") {
     const { kind, subject } = sent as { kind: string; subject?: { type: string; id: string } };
     if (!words(sent.statement)) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    // Slice 10b: a case about a request of theirs, or about nothing in particular.
+    if (subject === undefined || subject.type === "intent") {
+      const asked = subject ? world.intents.find((one) => one.id === subject.id) : null;
+      if (asked === undefined) return refusal(404, "NOT_FOUND", { param: "subject" });
+      const refused = evidenceRefusal(photos);
+      if (refused?.status === 404) return refused;
+      if (kind !== "other") return refusal(422, "INVALID_REQUEST", { param: "subject" });
+      if (refused) return refused;
+      if (asked && world.cases.some((one) => one.subject?.id === asked.id && one.state !== "resolved"))
+        return refusal(409, "STATE_CONFLICT");
+      const statement = sent.statement as string;
+      const history = [
+        {
+          kind: "opened",
+          at: world.intentTime,
+          text: statement,
+          ...(photos.length > 0 ? { photos: photos.length } : {}),
+        },
+      ];
+      return json(201, servedCase(supportCase(asked, { statement, evidence: photos, history })));
+    }
     const about = world.reservations.find((one) =>
-      subject?.type === "purchase" ? one.purchase_id === subject.id : one.id === subject?.id,
+      subject.type === "purchase" ? one.purchase_id === subject.id : one.id === subject.id,
     );
-    if (!subject || !about) return refusal(404, "NOT_FOUND", { param: "subject" });
+    if (!about) return refusal(404, "NOT_FOUND", { param: "subject" });
+    const refused = evidenceRefusal(photos);
+    if (refused?.status === 404) return refused;
     if (kind !== (subject.type === "purchase" ? "purchase_problem" : "pickup_problem"))
       return refusal(422, "INVALID_REQUEST", { param: "subject" });
-    const refused = evidenceRefusal(photos);
     if (refused) return refused;
     const theirs = world.cases.filter((one) => one.subject?.id === subject.id);
     const state = servedReservation(about).state;
@@ -4012,7 +4048,7 @@ export function answer(
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
     reservationsAnswer(method, path, query, ifMatch, body) ??
-    casesAnswer(method, path, body) ??
+    casesAnswer(method, path, query, body) ??
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
     leadsAnswer(method, path, query) ??

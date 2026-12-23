@@ -177,7 +177,7 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
   };
   const back = () => {
     if (router.canGoBack()) router.back();
-    else router.replace("/moi/reservations");
+    else router.replace("/moi/dossiers", { withAnchor: true });
   };
   // Android's Back closes what's being written first; its words stay until the case closes.
   const closing = useRef(close);
@@ -234,7 +234,16 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
                 testID: "case-receipt",
               },
             ]
-          : [];
+          : [
+              {
+                label: tb("edit.see"),
+                onPress: () => {
+                  // From Mes dossiers, « Mes recherches » goes beneath it, so its Back leads there.
+                  router.dismissTo({ pathname: "/recherches/[id]", params: { id: subject.id } }, { withAnchor: true });
+                },
+                testID: "case-request",
+              },
+            ];
 
   const offline = !online || read.fetchStatus === "paused";
   const unread = read.error !== null && read.fetchStatus !== "fetching";

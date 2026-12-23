@@ -1017,6 +1017,35 @@
     "id": "B30-introuvable"
   },
   {
+    "id": "B30-mes-dossiers",
+    "reference": "design/reference/screens/B22-mes-reservations.png"
+  },
+  {
+    "id": "B30-mes-dossiers-bas",
+    "reference": "design/reference/screens/B22-mes-reservations.png"
+  },
+  {
+    "id": "B30-mes-dossiers-aucun"
+  },
+  {
+    "id": "B30-mes-dossiers-hors-connexion-lu",
+    "reference": "design/reference/screens/B22-mes-reservations-hors-ligne.png"
+  },
+  {
+    "id": "B30-mes-dossiers-chargement"
+  },
+  {
+    "id": "B30-mes-dossiers-erreur"
+  },
+  {
+    "id": "B30-contacter-l-assistance",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
+    "id": "B30-contacter-recherche",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
     "id": "B31-fiche",
     "reference": "design/reference/screens/B31-fiche.png"
   },
