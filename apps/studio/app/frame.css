@@ -273,12 +273,17 @@ html:has(.drawer[open]) {
   transform: rotate(180deg);
 }
 
-/* The type of report above its list (studio §8.4). */
+/* The type of report above its list (studio §8.4), as a choice like those of `.filters`: its name,
+   then its values; beside them, where the line is long enough. */
 .types {
+  display: grid;
+}
+
+.list-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--mon_bro-space-5);
+  align-items: flex-end;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-8);
 }
 
 /* A section: a thin rule over it, then its words. Its box, where the sign-in and the pages that
@@ -437,6 +442,234 @@ html:has(.drawer[open]) {
   border-top: 1px solid var(--hairline);
 }
 
+/* A list's choices, on one row: each label over its select, then "Afficher". Below 768 points they
+   open under one line, which says what is chosen. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-4);
+}
+
+.filter {
+  display: grid;
+  gap: var(--mon_bro-space-1);
+}
+
+.filters-narrow {
+  display: none;
+}
+
+/* A line that opens what's under it: its words, then a chevron that turns. */
+.filters-narrow > summary,
+.action > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  color: var(--mon_bro-forest);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.filters-narrow > summary::-webkit-details-marker,
+.action > summary::-webkit-details-marker {
+  display: none;
+}
+
+.filters-narrow > summary .secondary {
+  font-weight: 400;
+}
+
+.filters-narrow > summary > .icon,
+.action > summary > .icon {
+  transform: rotate(90deg);
+}
+
+.filters-narrow[open] > summary > .icon,
+.action[open] > summary > .icon {
+  transform: rotate(-90deg);
+}
+
+/* A queue's table (globals.css, .datatable): its action at the right, and what holds a purchase in
+   words, bold. */
+.worklist .open {
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .worklist .when {
+    white-space: nowrap;
+  }
+}
+
+.worklist q {
+  quotes: "«\A0" "\A0»";
+}
+
+.held-line {
+  display: block;
+  font-weight: 700;
+}
+
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--mon_bro-space-2);
+  padding-top: var(--mon_bro-space-5);
+  border-top: 1px solid var(--hairline);
+}
+
+/* What a record is, under its title: its reference, its state. */
+.head-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mon_bro-space-1) var(--mon_bro-space-3);
+}
+
+/* A record: what it holds, what can be done with it, then its history. Beside the first and the
+   last, the actions have a column of 320 to 360 points (studio §4.2); below 1024 they follow the
+   order they're read in. */
+.record {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 22.5rem);
+  grid-template-rows: auto 1fr;
+  gap: var(--mon_bro-space-5) var(--mon_bro-space-6);
+}
+
+.record-main,
+.record-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--mon_bro-space-5);
+}
+
+.record-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: var(--mon_bro-space-4);
+  padding-left: var(--mon_bro-space-6);
+  border-left: 1px solid var(--hairline);
+}
+
+/* A record's facts: the label, then its value beside it, or under it once the line is too short. */
+.facts {
+  display: grid;
+  gap: var(--mon_bro-space-2);
+}
+
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mon_bro-space-5);
+}
+
+.facts dt {
+  flex: 1 0 min(11rem, 40%);
+  max-width: 11rem;
+  color: var(--mon_bro-secondary);
+}
+
+.facts dd {
+  flex: 1 1 11rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* A decision's name, then what it does. */
+.facts .block,
+.action .block {
+  display: block;
+}
+
+.facts.stacked {
+  gap: var(--mon_bro-space-3);
+}
+
+.facts.stacked > div {
+  display: block;
+}
+
+.fact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mon_bro-space-5);
+}
+
+/* The photos joined to a case: a link each, and until when it works. */
+.evidence {
+  list-style: none;
+  padding: 0;
+}
+
+.evidence > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-4);
+}
+
+/* What can be done, one line each, one open at a time. */
+.action {
+  border-top: 1px solid var(--hairline);
+}
+
+.action:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.action > form {
+  padding: var(--mon_bro-space-2) 0 var(--mon_bro-space-5);
+}
+
+/* A record's history, oldest first, a rule between its steps. The team's own note has an edge of its
+   own and a padlock beside its words, so it never reads as what the buyer received. */
+.history {
+  list-style: none;
+  padding: 0;
+}
+
+.history > li {
+  display: grid;
+  gap: 2px;
+  padding: var(--mon_bro-space-3) 0;
+  border-top: 1px solid var(--row-rule);
+}
+
+.history > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* What happened at the left, who and when at the right, or under it. */
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--mon_bro-space-4);
+}
+
+.history h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2);
+}
+
+.history .reader {
+  font-weight: 400;
+}
+
+.history .note {
+  padding-left: var(--mon_bro-space-4);
+  border-left: 3px solid var(--mon_bro-control);
+}
+
 /* A button is as wide as its words, at the left of its column; the whole width on a phone. */
 @media (min-width: 768px) {
   .studio .work :is(.primary, .secondary-button) {
@@ -454,6 +687,28 @@ html:has(.drawer[open]) {
 }
 
 @media (max-width: 1023px) {
+  .record {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .record-actions {
+    grid-column: auto;
+    grid-row: auto;
+    padding: var(--mon_bro-space-5) 0 0;
+    border-top: 1px solid var(--hairline);
+    border-left: 0;
+  }
+
+  .record-history > .card {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .worklist .open {
+    text-align: left;
+  }
+
   .studio {
     grid-template-columns: 11.5rem minmax(0, 1fr);
   }
@@ -469,19 +724,39 @@ html:has(.drawer[open]) {
 }
 
 @media (max-width: 767px) {
+  .facts > .long {
+    display: block;
+  }
+
+  .facts > .long dt {
+    max-width: none;
+  }
+
   .studio {
     display: block;
   }
 
   .side,
   .bar-viewer,
-  .tabs {
+  .tabs,
+  .filters-wide {
     display: none;
   }
 
   .bar-brand,
-  .tabs-narrow {
+  .tabs-narrow,
+  .filters-narrow {
     display: block;
+  }
+
+  .list-tools {
+    display: grid;
+    gap: var(--mon_bro-space-2);
+  }
+
+  .filters {
+    display: grid;
+    padding-bottom: var(--mon_bro-space-4);
   }
 
   /* The wordmark over the environment, "Menu" beside both. */

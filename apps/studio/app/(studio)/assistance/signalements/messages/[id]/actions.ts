@@ -7,9 +7,11 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
+import { decisionStepOf } from "../../../../../../src/decision.ts";
 import { field } from "../../../../../../src/form.ts";
 import { reportIdOf } from "../../../../../../src/review-reports.ts";
 import { endSession } from "../../../../../../src/sign-out.ts";
+import { review } from "../../report-check.ts";
 import { decide, stateOf, typedOf, type DecisionState } from "../../report-steps.ts";
 
 export async function decisionStep(previous: unknown, form: FormData): Promise<DecisionState> {
@@ -19,14 +21,11 @@ export async function decisionStep(previous: unknown, form: FormData): Promise<D
   if (report === null) return from;
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const outcome = await decide(
-    from,
-    "message",
-    report,
-    typedOf({ outcome: form.get("outcome"), reason: field(form, "reason") }),
-    session.access_token,
-    await mockCookie(),
-  );
+  const typed = typedOf({ outcome: form.get("outcome"), reason: field(form, "reason") });
+  // Shown for a check first; only the check's own button sends it (src/decision.ts).
+  const step = decisionStepOf(form.get("step"));
+  if (step !== "confirm") return review(from, typed, step);
+  const outcome = await decide(from, "message", report, typed, session.access_token, await mockCookie());
   if (outcome.ended) {
     await endSession();
     redirect("/connexion?motif=session");

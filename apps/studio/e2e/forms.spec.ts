@@ -167,21 +167,23 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioAccount: "example=web-account-deletion" },
   },
+  // A list's filters are a search in the address, in the page twice: in a row, and under one line on a
+  // phone (app/(studio)/filters.tsx).
   {
     path: "/assistance/dossiers",
     heading: "Dossiers d’assistance",
-    forms: 0,
+    forms: 2,
     choices: { listStudioSupportCases: "example=web-cases-queue" },
   },
   {
     path: "/assistance/dossiers/cas_debby_a",
-    heading: "Dossier C2XL-9PDF",
+    heading: "Problème au retrait",
     forms: 3,
     choices: { getStudioSupportCase: "example=web-case-held" },
   },
   {
     path: "/assistance/dossiers/cas_ben_recovery",
-    heading: "Dossier R5JB-7TQS",
+    heading: "Numéro perdu ou réattribué",
     forms: 3,
     choices: { getStudioSupportCase: "example=web-case-recovery" },
   },
@@ -200,7 +202,7 @@ const PAGES: readonly Shown[] = [
   {
     path: "/assistance/signalements/messages",
     heading: "Messages signalés",
-    forms: 0,
+    forms: 2,
     choices: { listStudioMessageReports: "example=web-messages-queue" },
   },
   {
@@ -392,18 +394,23 @@ test.describe("before the page's scripts run", () => {
     });
     const here = "/assistance/dossiers/cas_debby_a";
     await page.goto(here);
-    await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
+    await expect(title(page)).toHaveText("Problème au retrait");
     expect(refused).toBeGreaterThan(0);
     const note = "Rappeler la boutique à 14 h pour la photo du rayon.";
-    await page.getByRole("textbox", { name: "Note", exact: true }).fill(note);
+    // The browser itself opens an action's line.
+    const line = page.locator("summary").filter({ hasText: "Ajouter une note interne" });
+    await line.click();
+    const field = page.getByRole("textbox", { name: "Note interne · Jamais lue par l’acheteur" });
+    await field.fill(note);
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Ajouter la note" }).click();
+    await page.getByRole("button", { name: "Enregistrer la note interne" }).click();
     const answer = await pressed;
     expect(answer.request().postData() ?? "").toContain("Rappeler la boutique");
     await expect(page).toHaveURL(`${BASE}${here}`);
-    await expect(page.getByRole("heading", { name: "Note ajoutée" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Note interne enregistrée" })).toBeVisible();
     // The note sent starts empty again, so a second press never sends it twice.
-    await expect(page.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("");
+    await line.click();
+    await expect(field).toHaveValue("");
     const posts = (await seenByApi()).filter(
       (r) => r.method === "POST" && r.path === "/v1/studio/support-cases/cas_debby_a/actions",
     );
@@ -412,12 +419,53 @@ test.describe("before the page's scripts run", () => {
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  test("a case's decision is checked by Studio's server first, then sent once confirmed (spec §14, §19; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioSupportCase: "example=in_review",
+      resolveStudioSupportCase: "example=web-case-decided",
+    });
+    const here = "/assistance/dossiers/cas_debby_a";
+    await page.goto(here);
+    expect(refused).toBeGreaterThan(0);
+    await page.locator("summary").filter({ hasText: "Résoudre le dossier" }).click();
+    await page.getByRole("radio", { name: /^Annuler la réservation/u }).check();
+    await page.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill("Ta réservation est annulée.");
+    await page.getByRole("textbox", { name: "Motif interne" }).fill("Photo concordante.");
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    await checked;
+    // The decision's line is open on its check; nothing is decided yet, and "Modifier" gives the words back.
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    await page.getByRole("button", { name: "Modifier" }).click();
+    await expect(page.getByRole("textbox", { name: "Motif interne" })).toHaveValue("Photo concordante.");
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    await page.getByRole("button", { name: "Confirmer et annuler la réservation" }).click();
+    await expect(page.getByRole("heading", { name: "Dossier résolu" })).toBeVisible();
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    const posts = (await seenByApi()).filter((r) => r.method === "POST");
+    expect(posts.map((r) => [r.path, r.body])).toEqual([
+      [
+        "/v1/studio/support-cases/cas_debby_a/resolution",
+        {
+          action: "resolve",
+          outcome: "reservation_cancelled",
+          message: "Ta réservation est annulée.",
+          reason: "Photo concordante.",
+        },
+      ],
+    ]);
+  });
+
   test("a reported review's decision goes to Studio's server with its key, never to the address (spec §20; T13, T54)", async ({
     page,
     context,
   }) => {
     await signIn(context, {
-      getStudioReviewReport: "example=web-review-open-then-kept",
+      getStudioReviewReport: "example=open",
       decideStudioReviewReport: "example=kept",
     });
     const here = "/assistance/signalements/avis/rpt_rev_awa_b";
@@ -427,14 +475,22 @@ test.describe("before the page's scripts run", () => {
     const reason = "L’avis décrit une expérience d’achat sans contenu interdit.";
     await page.getByRole("radio", { name: /Conserver l’avis/u }).check();
     await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    // Checked first, by the server too: nothing is decided until it's confirmed.
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    await checked;
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    // The page is read again with each press; once confirmed, it's decided.
+    await mock(context, { getStudioReviewReport: "example=kept", decideStudioReviewReport: "example=kept" });
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+    await page.getByRole("button", { name: "Confirmer et conserver l’avis" }).click();
     const answer = await pressed;
     expect(answer.request().postData() ?? "").toContain("sans contenu interdit");
     await expect(page).toHaveURL(`${BASE}${here}`);
     await expect(page.getByRole("heading", { name: "Décision enregistrée" })).toBeVisible();
     // Read again: the decision in place of the form, so a second press can't send it twice.
-    await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
     const posts = (await seenByApi()).filter(
       (r) => r.method === "POST" && r.path === "/v1/studio/review-reports/rpt_rev_awa_b/decision",
     );
@@ -448,7 +504,7 @@ test.describe("before the page's scripts run", () => {
     context,
   }) => {
     await signIn(context, {
-      getStudioMessageReport: "example=web-message-open-then-hidden",
+      getStudioMessageReport: "example=open",
       decideStudioMessageReport: "example=hidden",
     });
     const here = "/assistance/signalements/messages/rpt_msg_awa_r";
@@ -458,13 +514,21 @@ test.describe("before the page's scripts run", () => {
     const reason = "Propos injurieux envers la boutique.";
     await page.getByRole("radio", { name: /Masquer le message/u }).check();
     await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    // Checked first, by the server too: nothing is decided until it's confirmed.
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    await checked;
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    // The page is read again with each press; once confirmed, it's decided.
+    await mock(context, { getStudioMessageReport: "example=hidden", decideStudioMessageReport: "example=hidden" });
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Enregistrer la décision" }).click();
+    await page.getByRole("button", { name: "Confirmer et masquer le message" }).click();
     const answer = await pressed;
     expect(answer.request().postData() ?? "").toContain("Propos injurieux");
     await expect(page).toHaveURL(`${BASE}${here}`);
     await expect(page.getByRole("heading", { name: "Décision enregistrée" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Enregistrer la décision" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
     const posts = (await seenByApi()).filter(
       (r) => r.method === "POST" && r.path === "/v1/studio/message-reports/rpt_msg_awa_r/decision",
     );

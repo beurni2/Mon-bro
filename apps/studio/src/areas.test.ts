@@ -8,18 +8,20 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
+  AI_PAGES,
   areaAt,
   areaHref,
+  type AreaKey,
   areaOf,
   areaPages,
   AREAS,
-  AI_PAGES,
+  backTo,
   groupPages,
+  listAddress,
   placeOf,
   REPORT_PAGES,
   SEARCH_PAGES,
   wayfinding,
-  type AreaKey,
 } from "./areas.ts";
 import { OLD_ADDRESSES } from "./old-addresses.ts";
 import type { StudioRole } from "./roles.ts";
@@ -228,6 +230,33 @@ describe("where a page stands", () => {
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
     expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
+  });
+
+  it("finds the list as it was: its choices and its page, and nothing else of the record's address", () => {
+    const back = (path: string, query: string) => {
+      const found = wayfinding(path, ["admin"]);
+      return found?.kind === "back" ? backTo(found, new URLSearchParams(query)) : null;
+    };
+    expect(back("/assistance/dossiers/cas_1", "curseur=page-2&etat=appealed&objet=other")).toBe(
+      "/assistance/dossiers?curseur=page-2&etat=appealed&objet=other",
+    );
+    expect(back("/assistance/dossiers/cas_1", "")).toBe("/assistance/dossiers");
+    expect(back("/assistance/dossiers/cas_1", "etat=&action=note")).toBe("/assistance/dossiers");
+    expect(back("/assistance/signalements/messages/rpt_1", "etat=tous&boutique=b_1")).toBe(
+      "/assistance/signalements/messages?etat=tous",
+    );
+    expect(back("/assistance/signalements/avis/rpt_1", "etat=tous&boutique=b_1")).toBe(
+      "/assistance/signalements/avis?boutique=b_1&etat=tous",
+    );
+    expect(back("/catalogue/fusion", "etat=tous")).toBe("/catalogue/produits");
+  });
+
+  it("knows a list by what its address says, whatever the order and the choices left empty", () => {
+    const address = (query: string) => listAddress("/assistance/dossiers", new URLSearchParams(query));
+    expect(address("")).toBe("/assistance/dossiers");
+    expect(address("etat=&objet=")).toBe("/assistance/dossiers");
+    expect(address("objet=other&etat=open")).toBe(address("etat=open&objet=other"));
+    expect(address("etat=open")).not.toBe(address("etat=resolved"));
   });
 
   it("leads back from a short list's page to the list, unless it's the only one the roles read", () => {

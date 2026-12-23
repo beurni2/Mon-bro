@@ -19,6 +19,7 @@ import {
   type CaseOutcome,
   type Result,
 } from "../app/(studio)/assistance/dossiers/[id]/steps.ts";
+import { review } from "../app/(studio)/assistance/dossiers/[id]/check.ts";
 import { call, type ApiResult } from "./api.ts";
 import type { Typed } from "./cases.ts";
 import { contractExample } from "./contract-examples.ts";
@@ -329,5 +330,42 @@ describe("what the browser sends back", () => {
       reason: "r",
       outcome: null,
     });
+  });
+});
+
+describe("a decision's check, before it's sent", () => {
+  const decision = typed({
+    outcome: "hold_lifted",
+    message: "La remise peut reprendre.",
+    reason: "Bon modèle en rayon.",
+  });
+  const doubtful: CaseActionState = {
+    commands: { resolve: { key: "k", sentFor: "d" } },
+    unanswered: { resolve: "k" },
+    doubts: { resolve: [{ typed: decision, version: 5, since: READ }] },
+  };
+
+  it("shows the words, says what they lack, or gives them back, and sends nothing", () => {
+    expect(review(UNSENT, "resolve", decision, "review").last).toEqual({
+      action: "resolve",
+      typed: decision,
+      result: { kind: "review" },
+    });
+    expect(review(UNSENT, "resolve", typed({ message: " " }), "review").last?.result).toEqual({
+      kind: "missing",
+      fields: ["outcome", "message", "reason"],
+    });
+    expect(review(UNSENT, "answer_appeal", typed({ message: "Maintenue." }), "review").last?.result).toEqual({
+      kind: "missing",
+      fields: ["reason"],
+    });
+    // Its words again, whatever they lack.
+    expect(review(UNSENT, "resolve", NOTHING_TYPED, "edit").last?.result).toEqual({ kind: "edit" });
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("keeps an attempt in doubt, and its key", () => {
+    expect(review(doubtful, "resolve", decision, "review")).toMatchObject(doubtful);
+    expect(review(doubtful, "resolve", decision, "edit")).toMatchObject(doubtful);
   });
 });

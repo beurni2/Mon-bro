@@ -116,6 +116,15 @@ export const MESSAGE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Decided reports.
   "web-messages-decided": { ...list, body: { items: [awaHidden], server_time: READ } },
+  // A page past the first whose reports were all decided since, then the first page.
+  "web-messages-page-emptied": {
+    ...list,
+    body: { items: [], server_time: READ },
+    inTurn: [
+      { items: [], server_time: READ },
+      { items: [awaOpen, wendOpen], server_time: READ },
+    ],
+  },
   // A cursor the API no longer takes.
   "web-messages-bad-cursor": {
     ...list,

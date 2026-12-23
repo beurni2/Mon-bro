@@ -327,6 +327,21 @@ export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // The queue's last page.
   "web-cases-last": { ...list, body: { items: [lastSummary], server_time: QUEUE_READ } },
+  // A page past the first whose cases were all handled since, then the first page.
+  "web-cases-page-emptied": {
+    ...list,
+    body: { items: [], server_time: QUEUE_READ },
+    inTurn: [
+      { items: [], server_time: QUEUE_READ },
+      { items: [recoverySummary], server_time: QUEUE_READ },
+    ],
+  },
+  // A cursor the API no longer takes.
+  "web-cases-bad-cursor": {
+    ...list,
+    status: 422,
+    body: error("INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_cases_cursor", "cursor"),
+  },
   // The queue filtered to appeals.
   "web-cases-appealed": { ...list, body: { items: [appealSummary], server_time: QUEUE_READ } },
   // Debby's held case, then, once a note is added, the case with it (version 6).
@@ -384,6 +399,16 @@ export const CASE_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...decide,
     status: 422,
     body: error("INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_case_outcome", "outcome"),
+  },
+  // Someone else changed the case between the decision's check and its confirmation.
+  "web-case-decision-conflict": {
+    ...decide,
+    status: 409,
+    body: error(
+      "VERSION_CONFLICT",
+      "Ces informations ont été modifiées entre-temps. Recharger la page avant de réessayer.",
+      "req_web_case_decision_version",
+    ),
   },
   // A decision the API refuses for the operator's roles, changed since the page's read (T6).
   "web-case-decision-forbidden": {

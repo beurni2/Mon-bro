@@ -23,6 +23,9 @@ export interface Leaf extends Page {
   readonly operation: StudioOperation;
   /** What it holds, in a short list's words. */
   readonly about?: StringKey;
+  /** What its list's address says that its records' addresses carry too, for the way back to find it
+   * as it was: the choices made and the page (studio §3.3). */
+  readonly keeps?: readonly string[];
   /** The addresses under it, when they aren't all below its own. */
   readonly under?: readonly string[];
 }
@@ -107,12 +110,14 @@ export const REPORT_PAGES: Group = {
       key: "reviews",
       href: "/assistance/signalements/avis",
       label: "nav.reported.reviews",
+      keeps: ["etat", "boutique"],
       operation: "listStudioReviewReports",
     },
     {
       key: "messages",
       href: "/assistance/signalements/messages",
       label: "nav.reported.messages",
+      keeps: ["etat", "curseur"],
       operation: "listStudioMessageReports",
     },
   ],
@@ -188,7 +193,13 @@ export const AREAS: readonly Area[] = [
     name: "nav.assistance",
     href: "/assistance",
     pages: [
-      { key: "cases", href: "/assistance/dossiers", label: "nav.cases", operation: "listStudioSupportCases" },
+      {
+        key: "cases",
+        href: "/assistance/dossiers",
+        label: "nav.cases",
+        operation: "listStudioSupportCases",
+        keeps: ["etat", "objet", "curseur"],
+      },
       REPORT_PAGES,
       { key: "accounts", href: "/assistance/comptes", label: "nav.accounts", operation: "searchStudioAccounts" },
     ],
@@ -294,7 +305,24 @@ export function areaAt(path: string): Area | null {
  * below one (studio §3.3: "Direct links open the record with a visible parent/back link"). */
 export type Wayfinding =
   | { readonly kind: "pages"; readonly area: Area; readonly pages: readonly OpenPage[]; readonly shown: string }
-  | { readonly kind: "back"; readonly href: string; readonly label: StringKey };
+  | {
+      readonly kind: "back";
+      readonly href: string;
+      readonly label: StringKey;
+      /** What the page's own address hands back to the list (`backTo`). */
+      readonly keeps: readonly string[];
+    };
+
+/** An address as the lists' scroll is kept by: its parameters that say something, in one order (a
+ * form sends "" for a choice not made, a link leaves it out). */
+export function listAddress(path: string, query: URLSearchParams): string {
+  const said = [...query].filter(([, value]) => value !== "").sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return said.length === 0 ? path : `${path}?${new URLSearchParams(said).toString()}`;
+}
+
+/** Where a way back leads: the list with the choices and the page the record's address carries. */
+export const backTo = (way: { readonly href: string; readonly keeps: readonly string[] }, query: URLSearchParams) =>
+  listAddress(way.href, new URLSearchParams([...query].filter(([name]) => way.keeps.includes(name))));
 
 /** What stands above a page's title; null when nothing does: an area with one page, a page these
  * roles can't read (its refusal has its own way back), or an address outside the areas. */
@@ -304,11 +332,13 @@ export function wayfinding(path: string, roles: Roles): Wayfinding | null {
   const { area, page, leaf } = place;
   const own = leaf ?? page;
   if (opensAt(own, roles) === null) return null;
-  if (path !== own.href) return { kind: "back", href: own.href, label: own.label };
+  if (path !== own.href) {
+    return { kind: "back", href: own.href, label: own.label, keeps: isGroup(own) ? [] : (own.keeps ?? []) };
+  }
   // A short list's page leads back to it, unless it's the only one these roles read: then it stands
   // in the list's place.
   if (own !== page && isGroup(page) && page.opens === "list" && opensAt(page, roles) !== own.href) {
-    return { kind: "back", href: page.href, label: page.label };
+    return { kind: "back", href: page.href, label: page.label, keeps: [] };
   }
   const pages = areaPages(area, roles);
   return pages.length < 2 ? null : { kind: "pages", area, pages, shown: page.key };

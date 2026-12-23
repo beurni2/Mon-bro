@@ -1,29 +1,28 @@
 "use client";
-// S04's layout and decision for a reported review (Avis signalé; spec §20) or message (Message
-// signalé; spec §19), as handoff 4's part 8 draws it (F22 to F33; ux §19: the narrower actions panel beside the record;
-// T6, T13, T54), on the page's own step (./report-steps.ts, through the page's server action): for an
-// admin, an open report's "Décision de modération", keep or hide ("Conserver l’avis", "Masquer le
-// message"…), each with what it does, the reason and "Enregistrer la décision"; for a message, that it
-// decides the message's other open reports too; for support, that the decision is the
-// Administration's (ux §01: hide what the role can't do; the API decides anyway, T6). How the last
-// send ended shows in the form's card while the form stays, in a card of its own once a decision
-// stands, with a reason that wasn't recorded under it; focus moves there, or to the field a send
-// lacked. A report gone takes the page's record with it (T7). The form posts to the server action before the page's scripts run too (T13); what was
-// chosen and typed is the page's own state, kept on every failure (`sendWith`) and cleared once the
-// decision is recorded.
-import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+// S04's decision on a reported review (Avis signalé; spec §20) or message (Message signalé; spec
+// §19; studio §8.4, §12 FS-05; T6, T13, T54), on the page's own step (./report-steps.ts, through the
+// page's server action). What was reported and why, then "Décision" beside it from 1024 points and
+// under it below. For an admin, an open report's choice, keep or hide, each with what it means for
+// those who read it, and the reason; then the decision to check before it's sent
+// (../../decision-review.tsx), for a message with the other open reports it settles too. For
+// support, whose the decision is (the API decides anyway, T6). How the last send ended shows over
+// the form while it stays, and in its place once a decision stands, with a reason that wasn't
+// recorded under it; focus moves there, or to the field a send lacked. A report gone takes the page's
+// record with it (T7). The form posts to the server action before the page's scripts run too (T13);
+// what was chosen and typed is the page's own state, kept on every failure (`sendWith`) and cleared
+// once the decision is recorded.
+import { useActionState, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
-import { OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
+import { decisionStepOf } from "../../../../src/decision.ts";
+import { excerpt, OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import type { StudioOperation } from "../../../../src/roles.ts";
-import type { IconName } from "../../../icons.tsx";
 import { sendWith } from "../../catalogue/produits/[id]/flow.tsx";
-import { CircleCard } from "../../circle-card.tsx";
+import { DecisionReview } from "../../decision-review.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { OperatorLine } from "../../viewer-access.tsx";
+import { review } from "./report-check.ts";
 import type { DecisionState, ReportKind, Result } from "./report-steps.ts";
 
 /** Each kind's own words, and the operation a refusal names. */
@@ -33,9 +32,10 @@ const WORDS = {
     keptHelp: "reviews.decision.keptHelp",
     hidden: "reviews.decision.hidden",
     hiddenHelp: "reviews.decision.hiddenHelp",
+    keptConfirm: "reviews.decision.keptConfirm",
+    hiddenConfirm: "reviews.decision.hiddenConfirm",
     missingOutcome: "reviews.decision.missingOutcome",
-    decisionTitle: "reviews.report.decisionTitle",
-    back: "reviews.report.back",
+    label: "reviews.report.reviewTitle",
     note: null,
     operation: "decideStudioReviewReport",
   },
@@ -44,9 +44,10 @@ const WORDS = {
     keptHelp: "messages.decision.keptHelp",
     hidden: "messages.decision.hidden",
     hiddenHelp: "messages.decision.hiddenHelp",
+    keptConfirm: "messages.decision.keptConfirm",
+    hiddenConfirm: "messages.decision.hiddenConfirm",
     missingOutcome: "messages.decision.missingOutcome",
-    decisionTitle: "messages.report.decisionTitle",
-    back: "messages.report.back",
+    label: "messages.report.messageTitle",
     note: "messages.decision.everyReport",
     operation: "decideStudioMessageReport",
   },
@@ -54,7 +55,10 @@ const WORDS = {
   Record<
     ReportKind,
     Readonly<
-      Record<"kept" | "keptHelp" | "hidden" | "hiddenHelp" | "missingOutcome" | "decisionTitle" | "back", StringKey>
+      Record<
+        "kept" | "keptHelp" | "keptConfirm" | "hidden" | "hiddenHelp" | "hiddenConfirm" | "missingOutcome" | "label",
+        StringKey
+      >
     > & {
       readonly note: StringKey | null;
       readonly operation: StudioOperation;
@@ -62,67 +66,86 @@ const WORDS = {
   >
 >;
 
-/** The report as the page read it: its head, what was reported, and the report's own card. */
+/** The report as the page read it: its head, what was reported, and the report. */
 export interface ReportRecord {
   readonly head: ReactNode;
   /** The head once the report is gone: nothing of it stays on the page (T7). */
   readonly goneHead: ReactNode;
-  /** What was reported, the page's left column. */
   readonly reported: ReactNode;
-  /** Why, by whom and when, over the decision. */
+  /** Why, by whom and when. */
   readonly report: ReactNode;
-  /** The decision recorded, once there is one: under how the send ended, above a reason that wasn't. */
+  /** The words of what was reported, said again in the decision's check. */
+  readonly quoted: string | null;
+  /** The decision recorded, once there is one. */
   readonly decided: ReactNode;
 }
 
-/** How the last send ended, said in the form's own card while the form stays (F25, F32), in a card of
- * its own otherwise (F22, F24, F31); none for a send refused for a missing field (said beside the
- * field) or before any send. A refusal of the role and a report gone are the page's to say, below. */
-function ResultCard({
+/** How the last send ended; nothing for a send refused for a missing field (said beside the field),
+ * a decision being checked, or before any send. A refusal of the role and a report gone are the
+ * page's to say, below. */
+function ResultPanel({
   result,
-  inForm,
+  typed,
   doubt,
 }: {
   readonly result: Exclude<Result, { readonly kind: "forbidden" | "gone" }>;
-  readonly inForm: boolean;
+  /** The reason last sent, which a report decided meanwhile didn't take. */
+  readonly typed: string;
   /** An earlier send still in doubt: a refusal then says it may have been recorded, never that nothing changed. */
   readonly doubt: boolean;
 }) {
-  const card = (icon: IconName, title: StringKey, body: ReactNode) => (
-    <CircleCard id="result-title" icon={icon} tone="neutral" title={t(title)} level={inForm ? 3 : 2} role="alert">
-      {body}
-    </CircleCard>
-  );
   switch (result.kind) {
     case "missing":
-      return null;
+    case "review":
+    case "edit":
+      return doubt ? <p className="strong">{t("common.earlier")}</p> : null;
     case "done":
       return (
-        <CircleCard
-          id="result-title"
-          icon="check"
+        <StatusPanel
           tone="confirmed"
           title={t("reviews.decision.doneTitle")}
+          level={3}
           role="status"
+          titleId="result-title"
         />
       );
     case "unknown":
-      return card("clock", "reviews.decision.unknownTitle", <p>{t("reviews.decision.unknown")}</p>);
+      return (
+        <StatusPanel
+          tone="neutral"
+          title={t("reviews.decision.unknownTitle")}
+          level={3}
+          role="alert"
+          titleId="result-title"
+        >
+          <p>{t("reviews.decision.unknown")}</p>
+        </StatusPanel>
+      );
     case "conflict":
-      return card(
-        "info",
-        "reviews.decision.conflictTitle",
-        <>
+      return (
+        <StatusPanel
+          tone="neutral"
+          title={t("reviews.decision.conflictTitle")}
+          level={3}
+          role="alert"
+          titleId="result-title"
+        >
           <p>{t("reviews.decision.conflict")}</p>
           {result.uncertain ? <p>{t("reviews.decision.maybeYours")}</p> : null}
-        </>,
+          {typed === "" ? null : (
+            <div>
+              <h4>{t("reviews.decision.typed")}</h4>
+              <p className="kept-text">{typed}</p>
+            </div>
+          )}
+        </StatusPanel>
       );
     case "refused":
       return (
         <StatusPanel
           tone="critical"
           title={t("reviews.decision.failedTitle")}
-          level={inForm ? 3 : 2}
+          level={3}
           role="alert"
           titleId="result-title"
         >
@@ -135,6 +158,12 @@ function ResultCard({
   }
 }
 
+/** Whether the decision stands to be checked: shown for it, or sent and not settled, so that sending
+ * it again is the same words (T54). */
+const checking = (last: DecisionState["last"]) =>
+  last !== undefined &&
+  (last.result.kind === "review" || last.result.kind === "unknown" || last.result.kind === "refused");
+
 export function ReportFlow({
   kind,
   record,
@@ -142,23 +171,24 @@ export function ReportFlow({
   reportId,
   open,
   admin,
-  back,
   initial,
 }: {
   readonly kind: ReportKind;
   readonly record: ReportRecord;
-  /** The page's server action, which runs ./report-steps.ts decide for its kind. */
+  /** The page's server action, which runs ./report-steps.ts for its kind. */
   readonly action: (previous: unknown, form: FormData) => Promise<DecisionState>;
   readonly reportId: string;
   /** The report waits for a decision. */
   readonly open: boolean;
   /** The viewer may decide (an admin, FQ71's rule for decisions). */
   readonly admin: boolean;
-  /** The queue's address, with its filters. */
-  readonly back: string;
   readonly initial: DecisionState;
 }) {
-  const [state, act, pending] = useActionState(action, initial);
+  const [answered, act, pending] = useActionState(action, initial);
+  // The decision's check, or its words again, shown by the page over the last answer it stands on.
+  const [own, setOwn] = useState<{ readonly over: DecisionState; readonly state: DecisionState } | null>(null);
+  const shownHere = own !== null && own.over === answered;
+  const state = shownHere ? own.state : answered;
   // What was chosen and typed, kept when the send didn't go through; a decision recorded starts the
   // form empty, also when the page was answered before its scripts ran.
   const typed = state.last !== undefined && state.last.result.kind !== "done" ? state.last.typed : null;
@@ -182,10 +212,18 @@ export function ReportFlow({
     shown.current = state;
     if (before === null || state.last === undefined) return;
     const result = state.last.result;
-    // A choice missing: the first choice, whose group's name and error the screen reader reads, and
-    // whose focus a sighted keyboard user sees.
+    // A choice missing, or its words taken up again: the first choice, whose group's name and error
+    // the screen reader reads, and whose focus a sighted keyboard user sees.
     const target =
-      result.kind !== "missing" ? "result-title" : result.fields.includes("outcome") ? "field-outcome" : "field-reason";
+      result.kind === "review"
+        ? "check-title"
+        : result.kind === "edit"
+          ? "field-outcome"
+          : result.kind !== "missing"
+            ? "result-title"
+            : result.fields.includes("outcome")
+              ? "field-outcome"
+              : "field-reason";
     document.getElementById(target)?.focus();
   }, [state]);
 
@@ -193,128 +231,136 @@ export function ReportFlow({
     state.last?.result.kind === "missing" && state.last.result.fields.includes(field);
   const last = state.last;
   const doubt = state.unanswered !== undefined;
-  const wayBack = (
-    <Link className="link-button centred-link" href={back} prefetch={false}>
-      {t(WORDS[kind].back)}
-    </Link>
-  );
+  const words = WORDS[kind];
   // A report gone, or a refusal of the role, ends the step: no form until the page is read again
   // (src/command.ts settlesDoubt), so an earlier send still in doubt is said there.
   if (last?.result.kind === "gone") {
     return (
       <>
         {record.goneHead}
-        <CircleCard id="result-title" icon="info" tone="neutral" title={t("reviews.decision.goneTitle")} role="alert">
+        <StatusPanel tone="neutral" title={t("reviews.decision.goneTitle")} role="alert" titleId="result-title">
           <p>{t("reviews.decision.gone")}</p>
           {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
-        </CircleCard>
-        {wayBack}
+        </StatusPanel>
       </>
     );
   }
   const refusal = last?.result.kind === "forbidden" ? last.result : null;
   const form = open && admin && refusal === null;
-  const result =
-    last === undefined || last.result.kind === "forbidden" ? null : (
-      <ResultCard result={last.result} inForm={form} doubt={doubt} />
-    );
+  const send = sendWith(act);
+  const submit = (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
+    const step = decisionStepOf(new FormData(event.currentTarget, event.nativeEvent.submitter).get("step"));
+    if (step === "confirm") {
+      send(event);
+      return;
+    }
+    event.preventDefault();
+    setOwn({ over: answered, state: review(answered, { outcome, reason }, step) });
+  };
 
   return (
     <>
       {record.head}
-      <div className="recordgrid">
-        <div className="stack">{record.reported}</div>
-        <div className="stack">
+      <div className="record">
+        <div className="record-main">
+          {record.reported}
           {record.report}
+        </div>
+        <section className="record-actions" aria-labelledby="decision-title">
+          <h2 id="decision-title">{t("reviews.decision.title")}</h2>
+          {last === undefined || last.result.kind === "forbidden" ? null : (
+            <ResultPanel result={last.result} typed={last.typed.reason.trim()} doubt={doubt} />
+          )}
           {refusal === null ? null : (
             <Refused
-              operation={WORDS[kind].operation}
+              operation={words.operation}
               scope="action"
               roles={refusal.roles}
               reference={refusal.reference}
               titleId="result-title"
             >
-              {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
-              <Link className="secondary-button" href={back} prefetch={false}>
-                {t(WORDS[kind].back)}
-              </Link>
+              {/* The way back is above the page's title. */}
+              {doubt ? <p className="strong">{t("common.earlier")}</p> : <></>}
             </Refused>
           )}
           {form ? (
-            <section className="card stack" aria-labelledby="decision-title">
-              <h2 id="decision-title">{t(WORDS[kind].decisionTitle)}</h2>
-              {result}
-              <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
-                <input type="hidden" name="report" value={reportId} />
-                <fieldset className="choices" aria-invalid={missing("outcome")}>
-                  <legend className="visually-hidden">{t("reviews.decision.outcomeLabel")}</legend>
-                  {OUTCOMES.map((choice, index) => (
-                    <label key={choice} className="choice helped">
-                      <input
-                        type="radio"
-                        name="outcome"
-                        {...(index === 0 ? { id: "field-outcome" } : {})}
-                        value={choice}
-                        checked={outcome === choice}
-                        onChange={() => {
-                          setOutcome(choice);
-                        }}
-                      />
-                      <span>
-                        <span className="strong block">{t(WORDS[kind][choice])}</span>
-                        <span className="secondary block">{t(WORDS[kind][`${choice}Help`])}</span>
-                      </span>
-                    </label>
-                  ))}
-                  <p className="field-error" role="alert">
-                    {missing("outcome") ? t(WORDS[kind].missingOutcome) : null}
-                  </p>
-                </fieldset>
-                <ReasonField
-                  label={t("reviews.decision.reasonLabel")}
-                  help={t("reviews.decision.reasonHelp")}
-                  missing={t("reviews.decision.missingReason")}
-                  placeholder=""
-                  value={reason}
-                  required
-                  invalid={missing("reason")}
-                  onChange={setReason}
-                  onBlur={() => undefined}
-                />
-                {WORDS[kind].note === null ? null : (
-                  <p id="decision-note" className="secondary">
-                    {t(WORDS[kind].note)}
-                  </p>
-                )}
-                <OperatorLine operation={WORDS[kind].operation} effect="access.takesEffect" />
-                <button
-                  type="submit"
-                  className="primary wide-button"
-                  disabled={pending}
-                  aria-describedby={WORDS[kind].note === null ? undefined : "decision-note"}
-                >
-                  {pending ? t("reviews.decision.sending") : t("reviews.decision.submit")}
-                </button>
-              </form>
-            </section>
-          ) : (
-            result
-          )}
-          {open && !admin && refusal === null ? (
-            <CircleCard id="admin-only" icon="lock" tone="neutral" title={t("cases.actions.adminOnlyTitle")}>
-              <p>{t("reviews.decision.adminOnly")}</p>
-            </CircleCard>
+            <form action={act} onSubmit={submit} className="stack" noValidate>
+              <input type="hidden" name="report" value={reportId} />
+              {checking(last) && outcome !== null ? (
+                <>
+                  <input type="hidden" name="outcome" value={outcome} />
+                  <input type="hidden" name="reason" value={reason} />
+                  <DecisionReview
+                    facts={[
+                      {
+                        label: t("reviews.decision.title"),
+                        value: (
+                          <>
+                            <span className="strong block">{t(words[outcome])}</span>
+                            <span className="secondary block">{t(words[`${outcome}Help`])}</span>
+                          </>
+                        ),
+                      },
+                      record.quoted === null ? null : { label: t(words.label), value: excerpt(record.quoted) },
+                      {
+                        label: t("reviews.decision.reasonLabel"),
+                        value: <span className="kept-text">{reason.trim()}</span>,
+                      },
+                    ]}
+                    {...(words.note === null ? {} : { note: t(words.note) })}
+                    confirm={t(words[`${outcome}Confirm`])}
+                    disabled={pending}
+                    sending={pending}
+                    asked={shownHere}
+                  />
+                </>
+              ) : (
+                <>
+                  <fieldset className="choices" aria-invalid={missing("outcome")}>
+                    <legend className="visually-hidden">{t("reviews.decision.title")}</legend>
+                    {OUTCOMES.map((choice, index) => (
+                      <label key={choice} className="choice helped">
+                        <input
+                          type="radio"
+                          name="outcome"
+                          {...(index === 0 ? { id: "field-outcome" } : {})}
+                          value={choice}
+                          checked={outcome === choice}
+                          onChange={() => {
+                            setOutcome(choice);
+                          }}
+                        />
+                        <span>
+                          <span className="strong block">{t(words[choice])}</span>
+                          <span className="secondary block">{t(words[`${choice}Help`])}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <p className="field-error" role="alert">
+                      {missing("outcome") ? t(words.missingOutcome) : null}
+                    </p>
+                  </fieldset>
+                  <ReasonField
+                    label={t("reviews.decision.reasonLabel")}
+                    help={t("reviews.decision.reasonHelp")}
+                    missing={t("reviews.decision.missingReason")}
+                    placeholder=""
+                    value={reason}
+                    required
+                    invalid={missing("reason")}
+                    onChange={setReason}
+                    onBlur={() => undefined}
+                  />
+                  <button type="submit" name="step" value="review" className="primary" disabled={pending}>
+                    {t("review.open")}
+                  </button>
+                </>
+              )}
+            </form>
           ) : null}
+          {open && !admin && refusal === null ? <p>{t("reviews.decision.adminOnly")}</p> : null}
           {record.decided}
-          {last?.result.kind === "conflict" && last.typed.reason.trim() !== "" ? (
-            <section className="card stack internal" aria-labelledby="typed-title">
-              <h2 id="typed-title">{t("reviews.decision.typed")}</h2>
-              <p className="kept-text">{last.typed.reason}</p>
-            </section>
-          ) : null}
-          {/* The refusal gives its own way back, the only one. */}
-          {refusal === null ? wayBack : null}
-        </div>
+        </section>
       </div>
     </>
   );

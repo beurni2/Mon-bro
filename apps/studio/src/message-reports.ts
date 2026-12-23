@@ -139,13 +139,34 @@ export function messageFilterOf(params: Readonly<Record<string, string | string[
   return etat === "decided" ? "decided" : etat === "tous" ? "all" : "open";
 }
 
-/** The filter as an address's query. */
-export function messageFileQuery(filter: MessageFilter): URLSearchParams {
-  const query = new URLSearchParams();
-  if (filter === "decided") query.set("etat", "decided");
-  if (filter === "all") query.set("etat", "tous");
-  return query;
+/** The page an address carries (`?curseur=`, the contract's cursor, 1 to 512 characters); anything
+ * else is the first. */
+export function cursorIn(params: Readonly<Record<string, string | string[] | undefined>>): string | null {
+  const value = params["curseur"];
+  return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
 }
+
+/** The filter as the address says it; "" for the default, which it leaves out. */
+export const messageFilterValue = (filter: MessageFilter): "" | "decided" | "tous" =>
+  filter === "decided" ? "decided" : filter === "all" ? "tous" : "";
+
+const QUEUE = "/assistance/signalements/messages";
+
+function withQuery(path: string, filter: MessageFilter, cursor: string | null): string {
+  const query = new URLSearchParams();
+  const etat = messageFilterValue(filter);
+  if (etat !== "") query.set("etat", etat);
+  if (cursor !== null) query.set("curseur", cursor);
+  return query.size === 0 ? path : `${path}?${query.toString()}`;
+}
+
+/** The queue's address for its filter and a page. */
+export const messageQueueHref = (filter: MessageFilter, cursor: string | null = null): string =>
+  withQuery(QUEUE, filter, cursor);
+
+/** A report's address, carrying the queue's filter and page, so its way back finds the queue as it was. */
+export const messageReportHref = (id: string, filter: MessageFilter, cursor: string | null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}`, filter, cursor);
 
 /** The filter and the page as the contract's query (`state`, `cursor`). */
 export function messageApiQuery(filter: MessageFilter, cursor: string | null): URLSearchParams {

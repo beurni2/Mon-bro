@@ -52,7 +52,6 @@ describe("the queue", () => {
           onHold: true,
           assignee: { name: null },
           openedAt: "2026-12-03T11:10:00Z",
-          updatedAt: "2026-12-03T11:30:00Z",
         },
       ],
       next: null,
