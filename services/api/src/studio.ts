@@ -5,8 +5,10 @@
 // decision (slice 5v); the catalog proposals queue counts the missing products waiting for S02's decision,
 // shops' proposals (slice 6) and buyers' suggestions (slice 2d); the support cases queue counts the cases
 // not resolved (S04, slice 8); the reported requests (S05, one per request), reviews and thread messages
-// count those Studio hasn't decided (none is decided before slice 8's part 3). From Stage 2A, the month's AI
-// spending line once it crossed 50 %, for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`).
+// count those Studio hasn't decided (none is decided before slice 8's part 3). An operator gets only the queues
+// their roles may list: another's count is left out, never given as 0 (T6, T9;
+// docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line once it crossed 50 %,
+// for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -18,7 +20,7 @@ import { send } from "./respond.ts";
 import { spendingLine } from "./studio-ai.ts";
 import { contractInstant } from "./time/instants.ts";
 
-const ROLES = OPERATIONS.find((op) => op.id === "getStudioOverview")?.studioRoles ?? [];
+const rolesOf = (id: string) => OPERATIONS.find((op) => op.id === id)?.studioRoles ?? [];
 
 export async function getStudioOverview(
   deps: Deps,
@@ -28,7 +30,8 @@ export async function getStudioOverview(
   const actor = request.authenticated?.actor ?? GUEST;
   const answer = await deps.sql.begin(async (tx) => {
     const now = await deps.clock.sample(tx);
-    const decision = decide(actor, { action: "studio.call", roles: ROLES }, now);
+    const decided = (operation: string) => decide(actor, { action: "studio.call", roles: rolesOf(operation) }, now);
+    const decision = decided("getStudioOverview");
     if (!decision.allowed) return { refusal: decision.refusal };
     const [counts] = await tx<
       {
@@ -61,12 +64,17 @@ export async function getStudioOverview(
       viewerName: viewer?.display_name ?? undefined,
       counts: { active: counts?.active ?? 0, inactive: counts?.inactive ?? 0 },
       branches: counts?.branches ?? 0,
-      verifications: counts?.verifications ?? 0,
-      proposals: counts?.proposals ?? 0,
-      cases: counts?.cases ?? 0,
-      intentReports: counts?.intent_reports ?? 0,
-      reviewReports: counts?.review_reports ?? 0,
-      messageReports: counts?.message_reports ?? 0,
+      // Each queue with the operation that lists it, whose roles alone may know its count (T6).
+      queues: (
+        [
+          ["catalog_proposals", "listStudioCatalogSubmissions", counts?.proposals],
+          ["verifications", "listStudioVerifications", counts?.verifications],
+          ["support_cases", "listStudioSupportCases", counts?.cases],
+          ["intent_reports", "listStudioIntentReports", counts?.intent_reports],
+          ["review_reports", "listStudioReviewReports", counts?.review_reports],
+          ["message_reports", "listStudioMessageReports", counts?.message_reports],
+        ] as const
+      ).flatMap(([queue, list, open]) => (decided(list).allowed ? [{ queue, open: open ?? 0 }] : [])),
       aiSpending: await spendingLine(tx, actor, now),
       now,
     };
@@ -77,14 +85,7 @@ export async function getStudioOverview(
     viewer_roles: actor.kind === "studio" ? [...actor.roles] : [],
     localities: answer.counts,
     active_branches: answer.branches,
-    queues: [
-      { queue: "catalog_proposals", open: answer.proposals },
-      { queue: "verifications", open: answer.verifications },
-      { queue: "support_cases", open: answer.cases },
-      { queue: "intent_reports", open: answer.intentReports },
-      { queue: "review_reports", open: answer.reviewReports },
-      { queue: "message_reports", open: answer.messageReports },
-    ],
+    queues: answer.queues,
     environment: deps.environment,
     ai_spending: answer.aiSpending,
     server_time: contractInstant(answer.now.epochMicroseconds),

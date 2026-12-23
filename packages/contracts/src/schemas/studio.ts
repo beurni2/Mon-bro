@@ -78,7 +78,7 @@ export const StudioAiSpendingLine = named(
 
 export const StudioOverview = named(
   "StudioOverview",
-  "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+  "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
   Type.Object({
     viewer_display_name: opt(
       Type.String({ description: "The signed-in operator's own name. Absent while the account has none." }),
@@ -86,7 +86,10 @@ export const StudioOverview = named(
     viewer_roles: Type.Array(StudioRole, { minItems: 1 }),
     localities: Type.Object({ active: count("Open localities."), inactive: count("Listed but not open.") }),
     active_branches: count("Branches in an active zone of an active locality."),
-    queues: Type.Array(StudioQueue),
+    queues: Type.Array(StudioQueue, {
+      description:
+        "Only the queues whose list one of the operator's roles may read (each list operation's `studioRoles`): another's count is left out, never given as 0. Empty for finance alone.",
+    }),
     environment: Type.Enum(["dev", "prod"], {
       description:
         "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so.",
