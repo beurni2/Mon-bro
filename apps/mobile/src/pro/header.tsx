@@ -5,8 +5,9 @@
 import { useRouter } from "expo-router";
 
 import { tp } from "../copy/index.ts";
-import { ProHeader, type ProHeaderProps, type ProScope } from "../screens/Pro.tsx";
+import { ProHeader, type ProHeaderProps } from "../screens/Pro.tsx";
 import type { ProContextState } from "./context.tsx";
+import { rolesLine } from "./words.ts";
 
 export function headerOf(context: ProContextState): ProHeaderProps {
   if (!context.pro) return {};
@@ -16,13 +17,11 @@ export function headerOf(context: ProContextState): ProHeaderProps {
       branch: tp("header.none"),
     };
   if (!context.active) return { business: context.merchant.business_name, branch: tp("header.none") };
-  return { business: context.merchant.business_name, branch: context.active.branch.zone.name };
-}
-
-/** The active branch as the tabs' panels name it ("Maison Awa · Gounghin"). */
-export function scopeOf(context: ProContextState): ProScope | undefined {
-  if (!context.merchant || !context.active) return undefined;
-  return { business: context.merchant.business_name, branch: context.active.branch.zone.name };
+  return {
+    business: context.merchant.business_name,
+    branch: context.active.branch.zone.name,
+    role: rolesLine(context.active.roles),
+  };
 }
 
 export function useProHeader(context: ProContextState) {

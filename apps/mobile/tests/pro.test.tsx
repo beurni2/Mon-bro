@@ -41,6 +41,7 @@ import {
   world,
 } from "./fake-api.ts";
 import { CACHE, filesLeft, nextDocument, nextPhoto, putFile, refuseCamera } from "./files.ts";
+import { proBranch, proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -585,7 +586,7 @@ test("a role without the right to answer sees Demandes and Offres refused, with 
   signIn();
   const router = await renderRouter(app, { initialUrl: "/pro/demandes" });
   expect(await screen.findByTestId("denied-requests")).toBeTruthy();
-  expect(screen.getByText(tp("branches.denied.activeRole", { role: tp("roles.finance") }))).toBeTruthy();
+  expect(screen.getByTestId("pro-mode")).toHaveTextContent(`Espace Pro · ${tp("roles.finance")}`);
   // Offres the same (FQ104's default): the tab stays, and never says that there's no offer.
   await fireEvent.press(screen.getByTestId("tab-offres"));
   expect(await screen.findByTestId("denied-offers")).toBeTruthy();
@@ -657,7 +658,8 @@ test("switching branch lists each business's branches with the role there, sends
 
   expect(await screen.findByTestId("role")).toBeTruthy();
   expect(screen.getByText(tp("roles.owner"))).toBeTruthy();
-  expect(screen.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
+  expect(proMode()).toBe("Espace Pro · Propriétaire");
   expect(note("mb.pro.branch.v1")).toEqual({ tag: TAG, branch_id: "brn_mer_1_1" });
   expect(writesSent()).toEqual([]);
 });
@@ -895,12 +897,12 @@ test("a photo the check refuses: said on its card, step 2 stays with the place k
   expect(world.merchants.size).toBe(1);
   expect(sent("PATCH", "/v1/branches/brn_mer_1_1")).toHaveLength(0);
   expect(sent("POST", "/v1/merchants/mer_1/verification-submissions")).toHaveLength(0);
-  // The branch exists: the dock names it (handoff 4's part 6, F01).
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  // The branch exists: the header names it.
+  expect(proBranch()).toBe("Gounghin");
   // The refused copy is deleted at once: another must be picked.
   expect(filesLeft()).not.toContain(first);
   await addPhoto("nette.jpg");
-  // While the next try goes, the place stays kept and the dock keeps naming the branch.
+  // While the next try goes, the place stays kept.
   const gate = held();
   reply("PATCH /v1/branches/brn_mer_1_1", gate.reply);
   await fireEvent.press(screen.getByTestId("register-submit"));
@@ -910,7 +912,6 @@ test("a photo the check refuses: said on its card, step 2 stays with the place k
   expect(screen.getByTestId("register-submit").props.accessibilityState).toMatchObject({ disabled: true });
   expect(screen.getByTestId("register-place-kept")).toBeTruthy();
   expect(screen.queryByTestId("register-zone")).toBeNull();
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
   await gate.release();
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   expect(sent("POST", "/v1/merchants")).toHaveLength(1);
@@ -956,12 +957,10 @@ test("documents asked: F23 lists them, step 2 asks for each before sending, and 
   await fireEvent.press(screen.getByTestId("register-submit"));
   expect(await screen.findByTestId("file")).toBeTruthy();
   expect(screen.getByLabelText(`${tp("attach.kind.branch_document")}, ${tp("file.toAdd")}`)).toBeTruthy();
-  // The dock names the branch above « Compléter mon dossier » (F03), then above « Soumettre » (F02).
-  expect(within(screen.getByTestId("file")).getByText("Maison Awa · Gounghin")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("file-complete"));
   expect(await screen.findByTestId("register-document-identity_document")).toBeTruthy();
   expect(screen.getByText(tp("attach.documentsTitle"))).toBeTruthy();
-  expect(within(screen.getByTestId("register-branch")).getByText("Maison Awa · Gounghin")).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
   expect(screen.getByText(tp("attach.photoSaved"))).toBeTruthy();
 
   // Nothing goes until each document asked is chosen.

@@ -626,7 +626,7 @@ export function SuggestionView(props: SuggestionViewProps) {
         </StatusCard>
         {entry ? (
           <Card testID="suggestion-entry">
-            <EntryPhoto entry={entry} size="full" />
+            <EntryPhoto entry={entry} size="wide" />
             <Txt variant="section">{entry.title}</Txt>
             <Txt variant="sub">{tb("suggest.view.official")}</Txt>
             {rows.length > 0 ? <Rows bare rows={rows} /> : null}

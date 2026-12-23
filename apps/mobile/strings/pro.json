@@ -1,6 +1,7 @@
 {
   "header": {
     "mode": "Espace Pro",
+    "modeRole": "Espace Pro · {role}",
     "noBranch": "Aucune boutique active",
     "noBusiness": "Aucune entreprise",
     "firstBranch": "Première boutique",
@@ -197,7 +198,6 @@
     "sent": "Envoi · {when}",
     "asked": "Demande · {when}",
     "decided": "Décision · {when}",
-    "file": "Dossier · {business} · {zone}",
     "plans": "Plans d’offre · {status}",
     "plansStatus": {
       "not_started": "Non évalués",
@@ -293,7 +293,6 @@
       "requestsBody": "Les demandes sont traitées par les rôles qui peuvent répondre aux recherches.",
       "offersTitle": "Accès aux offres refusé",
       "offersBody": "Les offres sont traitées par les rôles qui peuvent répondre aux recherches.",
-      "activeRole": "Rôle actif · {role}",
       "howTitle": "Pour obtenir ce droit",
       "howBody": "Le propriétaire peut modifier votre rôle et vos droits pour cette boutique.",
       "back": "Revenir à Boutique",
@@ -520,7 +519,6 @@
     "gap": "Signaler un écart",
     "countNew": "Compter le stock neuf",
     "countUsed": "Compter le stock d’occasion",
-    "branchLine": "Boutique · {place}",
     "conditionOf": "État · {condition}",
     "conditionLabel": "État de l’article",
     "newLine": "Nouvel article : aucun stock n’est encore enregistré dans cette boutique.",
@@ -723,7 +721,6 @@
   "products": {
     "entry": "Mes produits",
     "title": "Mes produits",
-    "of": "Produits de {place}",
     "stateFilter": "Filtrer par état",
     "availabilityFilter": "Filtrer par disponibilité",
     "filters": {
@@ -747,15 +744,13 @@
       "unknown": "Inconnue",
       "unavailable": "Indisponible"
     },
-    "photo": "Photo du catalogue",
     "photoKind": {
       "exact": "exacte",
       "representative": "représentative"
     },
-    "photoNone": "Visuel non disponible",
+    "photoNone": "Pas de photo",
+    "photoFailed": "Photo non disponible",
     "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
-    "photoNoneSpoken": "Photo du catalogue, visuel non disponible",
-    "photoNoneSpokenOf": "Photo du catalogue, {kind}, visuel non disponible",
     "sold": "État vendu",
     "availabilityLabel": "Disponibilité",
     "availabilityOf": "Disponibilité de {title}",
@@ -864,7 +859,6 @@
       "activeMany": "{count} produits actifs dans cette boutique",
       "confirmedOne": "L’enregistrement de votre sélection est confirmé.",
       "confirmedMany": "L’enregistrement de vos {count} sélections est confirmé.",
-      "at": "{when} · {place}",
       "registered": "Enregistré",
       "unchanged": "Déjà dans Mes produits",
       "rejected": "Non enregistré",
@@ -882,8 +876,8 @@
     },
     "change": {
       "title": "Gérer les produits sélectionnés",
-      "countOne": "1 produit · {place}",
-      "countMany": "{count} produits · {place}",
+      "countOne": "1 produit",
+      "countMany": "{count} produits",
       "yours": "Votre sélection",
       "actions": {
         "pause": "Mettre en pause",
@@ -1123,7 +1117,6 @@
       "gone": "Demande indisponible",
       "paused": "Demande en pause"
     },
-    "reference": "Recherche {reference}",
     "allBrands": "Toutes marques",
     "photoPrivate": "Photo de l’acheteur · privée",
     "photoSpoken": "Photo de l’acheteur, privée",
@@ -1252,7 +1245,6 @@
       "asked": "Valeur demandée",
       "meansRequired": "La demande exige cette valeur : le produit que vous proposez doit l’avoir.",
       "meansPreferred": "L’acheteur préfère cette valeur sans l’exiger : votre offre reste possible sans elle.",
-      "explainOf": "Exigence de la recherche {reference}",
       "back": "Revenir au formulaire"
     },
     "preview": {
@@ -1279,7 +1271,6 @@
       "revisedNow": "La nouvelle version de votre offre a été envoyée.",
       "withdrawnNow": "Votre offre a été retirée.",
       "sentAt": "Envoyée le {date}",
-      "version": "Offre version {version}",
       "declinedLine": "L’acheteur a décliné votre offre.",
       "declinedBody": "Cette réponse reste dans votre historique.",
       "withdrawnLine": "L’acheteur ne peut pas réserver cette offre.",
@@ -1288,14 +1279,13 @@
       "reservedLine": "L’acheteur a réservé cette offre.",
       "acceptedLine": "La version {version} de votre offre est en vigueur",
       "acceptedBody": "L’acheteur a accepté votre révision.",
-      "reservedOf": "Recherche {reference} · version {revision} · Offre version {version}",
       "history": "Historique",
       "reconfirmTitle": "À reconfirmer",
-      "reconfirmBody": "La version {revision} de la demande porte sur {count} articles. Votre brouillon est conservé.",
-      "reconfirmBodyOne": "La version {revision} de la demande porte sur 1 article. Votre brouillon est conservé.",
+      "reconfirmBody": "L’acheteur demande maintenant {count} articles. Votre brouillon est conservé.",
+      "reconfirmBodyOne": "L’acheteur demande maintenant 1 article. Votre brouillon est conservé.",
       "current": "Demande actuelle",
       "currentLine": "{title} · {condition} · quantité {count}",
-      "kept": "Brouillon conservé · version {revision}",
+      "kept": "Brouillon conservé",
       "keptQuantity": "Quantité de votre brouillon",
       "adjust": "Ajustez la quantité et confirmez le stock avant de renvoyer votre offre.",
       "reconfirm": "Reconfirmer sans modification",
@@ -1306,7 +1296,7 @@
       "withdrawConfirm": "Retirer définitivement",
       "withdrawCancel": "Garder mon offre",
       "gone": "Cette offre n’est pas disponible pour cette boutique.",
-      "reconfirmBodyUnread": "La demande a changé depuis votre offre. Votre brouillon est conservé."
+      "reconfirmBodyChanged": "La demande a changé depuis votre offre. Votre brouillon est conservé."
     },
     "list": {
       "title": "Offres",
@@ -1336,11 +1326,10 @@
   "thread": {
     "title": "Conversation privée",
     "open": "Conversation avec l’acheteur",
-    "reference": "Recherche {reference}",
     "request": "{title} · quantité {count}",
     "yourOffer": "Votre offre {product}",
     "warranty": "Garantie",
-    "buyer": "Acheteur · {reference}",
+    "buyer": "Acheteur",
     "you": "Votre boutique · {zone}",
     "spoken": "{author}, {date}. {body}",
     "label": "Votre réponse",

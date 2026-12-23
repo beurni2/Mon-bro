@@ -1,11 +1,11 @@
 // The counter, Espace Pro's Ventes (ux §16; spec §14, §18; docs/plans/stage-2-app-counter.md, part 8b),
 // as handoff 3's part 2 and handoff 0 draw it:
-// - M16 (F30 to F32): the role, « Ventes », the filters « À remettre », « Remis », « Contestés ». À
+// - M16 (F30 to F32): « Ventes », the filters « À remettre », « Remis », « Contestés ». À
 //   remettre's cards: « À remettre », the title, « Quantité 1 », « Réservation R3K8-4TXD », « À
 //   encaisser au comptoir » and the amount, « Échéance · … », « Ouvrir cette réservation ». Remis':
 //   « Remise confirmée », « Remis le … », « Ouvrir le reçu ». Contestés': F32's head card (the
 //   reference, the title and the quantity) above the sale's card, « Vente · Remise suspendue », the
-//   amount and why it waits. Then « Réservations de la boutique » (M12), and the dock: the branch and
+//   amount and why it waits. Then « Réservations de la boutique » (M12), and the dock:
 //   « Ouvrir le comptoir ».
 // - M17 (F21, F33, F34, F37): « Confirmer la remise », the order, the amount to collect on forest
 //   beside what was paid online, the code the buyer presents (one field, the digits shown as typed),
@@ -33,7 +33,7 @@ import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
 
 /** One card of M16's board (F30, F31), or Contestés' two (F32). */
@@ -103,7 +103,6 @@ export function BoardCard({ card, onOpen }: { card: BoardCardView; onOpen: (card
 
 export type SalesBoardProps = {
   header: ReactNode;
-  role?: string | undefined;
   filters: readonly { filter: CounterFilter; label: string }[];
   filter: CounterFilter;
   onFilter: (filter: CounterFilter) => void;
@@ -114,8 +113,6 @@ export type SalesBoardProps = {
   failed?: { offline: boolean; onRetry: () => void } | null | undefined;
   onOpen: (card: BoardCardView) => void;
   onReservations: () => void;
-  /** « Maison Awa · Gounghin », above « Ouvrir le comptoir ». */
-  place: string;
   onCounter: () => void;
 };
 
@@ -127,12 +124,11 @@ export function SalesBoard(props: SalesBoardProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("counter.counterOpen")} onPress={props.onCounter} testID="counter-board-counter" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.title")}
       </Txt>
@@ -191,7 +187,6 @@ export function SalesBoard(props: SalesBoardProps) {
 
 export type HandoverFormProps = {
   header: ReactNode;
-  role?: string | undefined;
   view: HandoverView;
   code: string;
   onCode: (typed: string) => void;
@@ -238,7 +233,6 @@ export function HandoverForm(props: HandoverFormProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.handover.title")}
       </Txt>
@@ -298,14 +292,12 @@ export function HandoverForm(props: HandoverFormProps) {
 
 export type HandoverReceiptProps = {
   header: ReactNode;
-  role?: string | undefined;
   /** Just handed over (« Remise confirmée ») or found handed over (« Cette remise est déjà
    * enregistrée. »). */
   done: boolean;
   receipt: ReceiptView;
   /** An attempt met it handed over: « Aucune nouvelle remise effectuée ». */
   met: boolean;
-  place: string;
   onBack: () => void;
 };
 
@@ -318,12 +310,11 @@ export function HandoverReceipt(props: HandoverReceiptProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header" testID="handover-receipt-title">
         {props.done ? tp("counter.receipt.done") : tp("counter.receipt.already")}
       </Txt>
@@ -357,7 +348,6 @@ function OrderCard({ order }: { order: OrderView }) {
         {order.reference.text}
       </Txt>
       <Txt>{order.line}</Txt>
-      <Txt variant="sub">{order.place}</Txt>
       <View accessible accessibilityLabel={order.due.spoken}>
         <AmountRow label={order.due.label} amount={order.due.text} testID="handover-order-due" />
       </View>
@@ -370,7 +360,6 @@ function OrderCard({ order }: { order: OrderView }) {
 
 export type HandoverUnconfirmedProps = {
   header: ReactNode;
-  role?: string | undefined;
   order: OrderView;
   last: Said;
   checking: boolean;
@@ -399,7 +388,6 @@ export function HandoverUnconfirmed(props: HandoverUnconfirmedProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.unconfirmed.title")}
       </Txt>
@@ -419,25 +407,18 @@ export function HandoverUnconfirmed(props: HandoverUnconfirmedProps) {
 }
 
 /** M17 / Remise suspendue: a case holds it; nothing to confirm until it's decided (spec §17). */
-export function HandoverSuspended(props: {
-  header: ReactNode;
-  role?: string | undefined;
-  order: OrderView;
-  place: string;
-  onBack: () => void;
-}) {
+export function HandoverSuspended(props: { header: ReactNode; order: OrderView; onBack: () => void }) {
   return (
     <Screen
       testID="handover-suspended"
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.suspended.title")}
       </Txt>
@@ -450,24 +431,18 @@ export function HandoverSuspended(props: {
 }
 
 /** Another branch's purchase, or one that isn't there (T7): said the same (F44). */
-export function HandoverMissing(props: {
-  header: ReactNode;
-  role?: string | undefined;
-  place: string;
-  onBack: () => void;
-}) {
+export function HandoverMissing(props: { header: ReactNode; onBack: () => void }) {
   return (
     <Screen
       testID="handover-missing"
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("counter.back")} onPress={props.onBack} testID="handover-back" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.missing.title")}
       </Txt>
@@ -478,7 +453,6 @@ export function HandoverMissing(props: {
 
 export type CounterSearchProps = {
   header: ReactNode;
-  role?: string | undefined;
   value: string;
   onChange: (typed: string) => void;
   error?: string | null | undefined;
@@ -488,7 +462,6 @@ export type CounterSearchProps = {
   /** The answer: the purchase found, none, or not asked yet. */
   found: BoardCardView | "none" | null;
   onOpen: (card: BoardCardView) => void;
-  place: string;
 };
 
 /** The counter's search: the branch's order by the reference the buyer shows (spec §14). */
@@ -499,7 +472,7 @@ export function CounterSearch(props: CounterSearchProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("counter.search.send")}
             onPress={props.onSearch}
@@ -512,7 +485,6 @@ export function CounterSearch(props: CounterSearchProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("counter.search.title")}
       </Txt>

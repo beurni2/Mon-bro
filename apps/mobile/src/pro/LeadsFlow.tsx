@@ -25,7 +25,7 @@ import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
-import { scopeOf, useProHeader } from "./header.tsx";
+import { useProHeader } from "./header.tsx";
 import { LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import {
   answerable,
@@ -37,9 +37,9 @@ import {
   reportable,
 } from "./leadWords.ts";
 import { AnswerForm, type HeldLead } from "./OffersFlow.tsx";
-import { HOME as PRODUCTS, mayRegister, placeOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { HOME as PRODUCTS, mayRegister, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { useReportSend } from "./reporting.ts";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** F16 · Liste, M05 / Aucune demande, or M03 / Accès refusé. */
 export function LeadsHome() {
@@ -61,15 +61,14 @@ export function LeadsHome() {
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} active={active} what="requests" />;
+  if (!allowed) return <Denied context={context} what="requests" />;
   const read = leads.data;
   if (read && read.data.items.length === 0 && !leads.isError && online)
     return (
       <ProEmpty
         tab="requests"
         header={header}
-        head={<LeadsHead role={rolesLine(active.roles)} />}
-        scope={scopeOf(context)}
+        head={<LeadsHead />}
         onBack={() => {
           router.dismissTo("/moi");
         }}
@@ -86,7 +85,6 @@ export function LeadsHome() {
   return (
     <Leads
       header={header}
-      role={rolesLine(active.roles)}
       items={read ? read.data.items.map((lead) => leadCardOf(lead, now)) : null}
       stopped={read ? null : stopOf(leads, () => void leads.refetch())}
       stale={read && (!online || leads.isError) ? { refreshedAt: read.at, onRetry: () => void leads.refetch() } : null}
@@ -196,8 +194,6 @@ export function LeadPage() {
       <Stack.Screen options={{ gestureEnabled: true }} />
       <Lead
         header={header}
-        role={rolesLine(active.roles)}
-        place={placeOf(context, active)}
         refusal={read ? closed : undefined}
         view={read ? leadPageOf(found, theOffer) : null}
         stopped={read ? null : stopOf(lead, () => void lead.refetch())}

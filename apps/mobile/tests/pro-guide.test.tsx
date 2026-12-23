@@ -42,6 +42,7 @@ import {
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
+import { proBranch, proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 type Audio = { permission: { granted: boolean; canAskAgain: boolean }; size: number; duration: number | null };
@@ -135,7 +136,7 @@ test("M07's search opens one session for the branch, and nothing is searched bef
   expect(screen.getByTestId("products-guided")).toBeTruthy();
   expect(screen.getByText(tp("products.guide.field"))).toBeTruthy();
   expect(screen.getByTestId("products-guide-describe")).toHaveTextContent(tp("products.guide.describe"));
-  expect(screen.getByText("Rôle · Propriétaire")).toBeTruthy();
+  expect(proMode()).toBe("Espace Pro · Propriétaire");
   await fireEvent.changeText(screen.getByTestId("products-guide-words"), "télé hisense");
   await settle(2_000);
   expect(sent("POST", MESSAGES)).toHaveLength(0);
@@ -433,8 +434,8 @@ test("the consent in vous, then the recording on the branch's own paths; « Cont
   expect(screen.getByTestId("voice-consent")).toBeTruthy();
   expect(screen.getByText(tp("voice.consent1Sent"))).toBeTruthy();
   expect(screen.getByText(tp("voice.consent1Choice"))).toBeTruthy();
-  // The branch stays named above the step's action, as F22 draws it.
-  expect(screen.getAllByText("Maison Awa · Gounghin").length).toBeGreaterThan(0);
+  // The branch stays named, in the header (T20).
+  expect(proBranch()).toBe("Gounghin");
   await press("voice-accept");
   expect(screen.getByTestId("voice-recording")).toBeTruthy();
   expect(screen.getByText(tp("voice.recordingTitle"))).toBeTruthy();

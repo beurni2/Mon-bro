@@ -29,7 +29,7 @@ import { capitalized, packWord, variantHead } from "./catalogWords.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { proposedName, statusWord } from "./proposalWords.ts";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** Mes produits' F12 and a proposal's review (slice 3b, src/pro/ProposalsFlow.tsx). */
 const PROPOSE = "/pro/boutique/produits/proposer";
@@ -159,7 +159,6 @@ export function CatalogFlow() {
   return (
     <CatalogSearch
       header={header}
-      role={rolesLine(active.roles)}
       words={words}
       onWords={setWords}
       state={state}

@@ -14,7 +14,7 @@
 // can't change yet (the business's name, number or categories, the zone, the hours) stays listed
 // with the line that it can be sent from the app soon (T53). As handoff 4's part 6 draws it (F04), a
 // piece chosen is no longer listed as asked for, the ways out are text buttons, and while it's all
-// sent « Voir mon dossier » is held and support's isn't offered: the dock names the branch.
+// sent « Voir mon dossier » is held and support's isn't offered.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -87,8 +87,6 @@ const PLANS_ICON = {
 export type VerificationProps = {
   header: ReactNode;
   merchant: MerchantBody & { verification: { status: Decided } };
-  /** The active branch's zone, for "Dossier · Maison Awa · Gounghin". */
-  zone: string;
   /** The server's now, for the dates (FQ29: the year only when it isn't this one). */
   now: string;
   onFile: () => void;
@@ -153,7 +151,6 @@ function when(
 export function Verification({
   header,
   merchant,
-  zone,
   now,
   onFile,
   onSupport,
@@ -187,7 +184,6 @@ export function Verification({
         : status === "approved"
           ? null
           : when(verification.decided_at, now, "verification.decided");
-  const file = tp("verification.file", { business: merchant.business_name, zone });
   const activities = verification.permitted_activities.map(activityWord);
   const showsActivities = status === "approved" || status === "restricted";
   const asking = status === "needs_information" ? resend : undefined;
@@ -204,7 +200,7 @@ export function Verification({
         status === "approved" ? (
           <Button label={tp("verification.openPro")} onPress={onOpenPro} testID="verification-open-pro" />
         ) : asking ? (
-          <Dock place={tp("scope", { business: merchant.business_name, branch: zone })}>
+          <Dock>
             <Offline offline={asking.offline} />
             <Button
               label={tp("resend.send")}
@@ -231,8 +227,6 @@ export function Verification({
           <Txt variant="sub" accessibilityLabel={date.spoken}>
             {date.text}
           </Txt>
-        ) : status === "approved" ? (
-          <Txt variant="sub">{file}</Txt>
         ) : null}
       </StatusCard>
       {asking ? (
@@ -311,7 +305,6 @@ export function Verification({
       {status === "approved" && plans === "eligible" ? <Notice>{tp("verification.paidNote")}</Notice> : null}
       {pending ? (
         <>
-          <Txt variant="sub">{file}</Txt>
           <Button
             kind="secondary"
             label={tp("verification.createPlan")}
@@ -324,7 +317,6 @@ export function Verification({
       {status === "submitted" ? (
         <Card testID="verification-sent">
           <Txt variant="section">{tp("verification.sentCard")}</Txt>
-          <Txt>{tp("scope", { business: merchant.business_name, branch: zone })}</Txt>
           <Txt variant="sub">{tp("verification.sentCardLine")}</Txt>
         </Card>
       ) : null}

@@ -145,7 +145,7 @@ test("« Décrire mon offre avec mes mots » opens one session for the branch an
   expect(sent("POST", createPath(lead))[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
   expect(screen.getByTestId("offer-describe")).toBeTruthy();
   expect(screen.getByText(tp("offers.guide.describeTitle"))).toBeTruthy();
-  expect(screen.getByTestId("offer-guide-lead")).toHaveTextContent(/Recherche P3VN\W*-\W*8JRC/u);
+  expect(screen.queryByText(/P3VN/u)).toBeNull();
   expect(screen.getByTestId("offer-guide-lead")).toHaveTextContent(/Téléviseur 43 pouces · neuf · quantité 1/u);
   expect(screen.getByTestId("offer-guide-lead")).toHaveTextContent(/43 pouces · Smart TV · Wi-Fi/u);
   expectNonePlanted();
@@ -384,7 +384,7 @@ test("the step `explain` draws the lead's own requirement in the app's words; An
   expect(screen.getAllByText("Wi-Fi · obligatoire").length).toBeGreaterThan(0);
   expect(screen.getByTestId("offer-explain-value").props.accessibilityLabel).toBe("Valeur demandée, Oui");
   expect(screen.getByText(tp("offers.guide.meansRequired"))).toBeTruthy();
-  expect(screen.getByTestId("offer-explain-of")).toHaveTextContent(/Exigence de la recherche P3VN\W*-\W*8JRC/u);
+  expect(screen.queryByText(/P3VN/u)).toBeNull();
   expectNonePlanted();
   let handled: boolean | null | undefined;
   await act(() => {

@@ -11,8 +11,8 @@
 //   "Réessayer" sends exactly that. The draft is kept on the phone once something is typed
 //   (src/pro/offerDrafts.ts) and deleted once the offer is sent, reconfirmed or withdrawn. On two
 //   pages: the form, then what the buyer will read (ADR-067, docs/plans/simple-answer.md).
-// - `OfferPageFlow`: the branch's offer by its id, read afresh, with its lead for the reference and
-//   the current revision; "Reconfirmer sans modification" and the withdrawal, each under its own key
+// - `OfferPageFlow`: the branch's offer by its id, read afresh, with its lead for the current
+//   revision; "Reconfirmer sans modification" and the withdrawal, each under its own key
 //   with the version read (T54).
 // - `OffersHome`: Offres, the branch's offers, or M06 / Aucune offre.
 // A screen opened for one branch closes when another is chosen (T20). Nothing is queued offline (T52).
@@ -52,7 +52,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
-import { scopeOf, useProHeader } from "./header.tsx";
+import { useProHeader } from "./header.tsx";
 import { LEAD, LEADS, OFFER_FROM_LEAD, REVISE_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import { dropOffer, keepOffer, keptOffer, type DraftBase } from "./offerDrafts.ts";
 import { useOfferGuide } from "./offerGuide.ts";
@@ -82,7 +82,7 @@ import {
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
 import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { RESERVATIONS } from "./ReservationsFlow.tsx";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 export const OFFERS = "/pro/offres";
 
@@ -715,7 +715,6 @@ function ComposeForm({
         {options}
         <OfferDescribe
           header={header}
-          role={rolesLine(active.roles)}
           card={describeCardOf(lead)}
           words={words}
           onWords={setWords}
@@ -736,13 +735,7 @@ function ComposeForm({
     return (
       <>
         {options}
-        <OfferExplain
-          header={header}
-          role={rolesLine(active.roles)}
-          view={explainOf(explained, lead.reference)}
-          onBack={guide.back}
-          offline={!online}
-        />
+        <OfferExplain header={header} view={explainOf(explained)} onBack={guide.back} offline={!online} />
       </>
     );
   const shownProposals = proposals
@@ -783,7 +776,6 @@ function ComposeForm({
         {options}
         <OfferPreview
           header={header}
-          role={rolesLine(active.roles)}
           card={checked.card}
           photos={photos.length}
           busy={busy}
@@ -803,8 +795,6 @@ function ComposeForm({
       {options}
       <OfferCompose
         header={header}
-        role={rolesLine(active.roles)}
-        place={place}
         view={view}
         fields={fields}
         // What the server or the photos' own checks said stands before the form's own check of the field.
@@ -921,11 +911,7 @@ export function OfferPageFlow() {
   const gone = offer.data !== undefined && found === null;
 
   const gate = useGate(context, "offer-page-waiting");
-  const view = useMemo(
-    () =>
-      found && context.active ? offerPageOf(found, lead.data?.data ?? null, placeOf(context, context.active)) : null,
-    [found, lead.data, context],
-  );
+  const view = useMemo(() => (found ? offerPageOf(found, lead.data?.data ?? null) : null), [found, lead.data]);
   if (gate || !active) return gate;
   if (!here) return <Redirect href={routes.home} />;
 
@@ -980,8 +966,6 @@ export function OfferPageFlow() {
   return (
     <OfferPage
       header={header}
-      role={rolesLine(active.roles)}
-      place={placeOf(context, active)}
       view={view}
       gone={gone}
       stopped={found || gone ? null : stopOf(offer, () => void offer.refetch())}
@@ -1065,14 +1049,13 @@ export function OffersHome() {
   useReadOnReturn(branchId, "offers", allowed);
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} active={active} what="offers" />;
+  if (!allowed) return <Denied context={context} what="offers" />;
   const read = offers.data;
   if (read && read.data.items.length === 0 && !offers.isError)
     return (
       <ProEmpty
         tab="offers"
         header={header}
-        scope={scopeOf(context)}
         onBack={() => {
           router.dismissTo("/moi");
         }}
@@ -1088,7 +1071,6 @@ export function OffersHome() {
   return (
     <OffersList
       header={header}
-      role={rolesLine(active.roles)}
       items={read ? read.data.items.map((one) => offerListCardOf(one, now)) : null}
       stopped={read ? null : stopOf(offers, () => void offers.refetch())}
       stale={

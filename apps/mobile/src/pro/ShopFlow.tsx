@@ -232,7 +232,6 @@ export function ShopHome() {
     return (
       <File
         header={header}
-        place={tp("scope", { business: read.data.business_name, branch: active.branch.zone.name })}
         tabbed
         savedAt={read.data.created_at}
         now={nowOf(read.at, shown.at)}
@@ -271,7 +270,6 @@ export function ShopHome() {
         header={header}
         merchant={{ ...shown, verification: { ...shown.verification, status } }}
         branchId={active.branch.id}
-        zone={active.branch.zone.name}
         now={nowOf(read.at, context.answer?.at)}
         stale={stale}
         onFile={() => {
@@ -286,7 +284,6 @@ export function ShopHome() {
     <Verification
       header={header}
       merchant={shown}
-      zone={active.branch.zone.name}
       now={nowOf(read.at, context.answer?.at)}
       stale={stale}
       onFile={() => {
@@ -335,8 +332,6 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
     <ActiveRole
       header={header}
       stale={online ? null : { refreshedAt: context.answer?.at ?? null, onRetry: context.retry }}
-      business={context.merchant?.business_name ?? ""}
-      zone={active.branch.zone.name}
       role={rolesLine(active.roles)}
       owner={active.roles.includes("owner")}
       capabilities={capabilityWords(active.capabilities)}
@@ -450,7 +445,6 @@ export function SwitchFlow() {
         asking && drafts
           ? {
               drafts,
-              role: rolesLine(active.roles),
               business: activeBusiness,
               zone: active.branch.zone.name,
               onKeep: open,

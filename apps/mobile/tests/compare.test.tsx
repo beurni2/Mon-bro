@@ -158,7 +158,7 @@ test("B08 opens Comparer les offres: receipt order, the same fields on every car
   expect(screen.queryByText(formatAmount(160_000))).toBeNull();
   expect(fieldsOf(first.id)).toEqual(fieldsOf(second.id));
   expect(text(`compare-total-${first.id}`)).toBe(formatAmount(125_000));
-  expect(text("private-budget-amount")).toBe(formatAmount(150_000));
+  expect(text("private-budget-amount")).toBe(tb("publish.yours", { amount: formatAmount(150_000) }));
   expect(text("compare-line")).toBe(tb("compare.line", { title: intent.product.title, count: "1" }));
   expect(screen.queryByText(OFFER_SENTINEL)).toBeNull();
   // The cards draw no photo of the actual item: their signed URLs aren't kept, even in memory.
@@ -259,7 +259,7 @@ test("offers for an earlier version wait apart, after Ta recherche a changé (F3
   await open(`/recherches/${intent.id}/offres`);
   expect(screen.getByTestId("compare-changed")).toBeTruthy();
   expect(screen.getByText(tb("compare.changedQuantity", { count: "2" }))).toBeTruthy();
-  expect(text("compare-older-1")).toBe(tb("compare.older", { revision: "1", count: "1" }));
+  expect(text("compare-older-1")).toBe(tb("compare.older", { count: "1" }));
   expect(words(`compare-card-${waiting.id}-state`)).toBe(badge("compare.badges.to_reconfirm"));
   expect(screen.getByTestId("compare-reconfirm-note")).toBeTruthy();
 });
@@ -674,17 +674,17 @@ test("from an offer not there, the top bar's back and Android's lead to the requ
   }
 });
 
-test("the shop's photo of the item is said as such; with none, a screen reader hears that there is none (T71)", async () => {
+test("the shop's photo of the item is said as such; with none, the page says so in one line (T71)", async () => {
   signIn();
   const intent = published({ offers_received: 2 });
   const shown = theirOffer(intent);
   const none = theirOffer(intent, { photos: [] });
   await open(`/recherches/${intent.id}/offre?offre=${shown.id}`);
   expect(screen.getByLabelText(tb("compare.itemPhotoSpoken"))).toBeTruthy();
-  expect(screen.queryByLabelText(tb("compare.itemPhotoNoneSpoken"))).toBeNull();
+  expect(screen.queryByText(tb("compare.itemPhotosNone"))).toBeNull();
   await screen.unmount();
   await open(`/recherches/${intent.id}/offre?offre=${none.id}`);
-  expect(screen.getByLabelText(tb("compare.itemPhotoNoneSpoken"))).toBeTruthy();
+  expect(screen.getByText(tb("compare.itemPhotosNone"))).toBeTruthy();
   expect(screen.queryByLabelText(tb("compare.itemPhotoSpoken"))).toBeNull();
 });
 

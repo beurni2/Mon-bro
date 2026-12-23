@@ -7,20 +7,10 @@ import { usePathname, useRouter } from "expo-router";
 
 import { useAndroidBack } from "../nav/back.ts";
 import { AccessDenied, type DeniedProps } from "../screens/Branches.tsx";
-import type { BranchAccess, ProContextState } from "./context.tsx";
+import type { ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
-import { placeOf } from "./ProductsFlow.tsx";
-import { rolesLine } from "./words.ts";
 
-export function Denied({
-  context,
-  active,
-  what,
-}: {
-  context: ProContextState;
-  active: BranchAccess;
-  what: DeniedProps["what"];
-}) {
+export function Denied({ context, what }: { context: ProContextState; what: DeniedProps["what"] }) {
   const header = useProHeader(context);
   const router = useRouter();
   const inBoutique = usePathname().startsWith("/pro/boutique");
@@ -29,13 +19,5 @@ export function Denied({
     else router.navigate("/pro/boutique");
   };
   useAndroidBack(back);
-  return (
-    <AccessDenied
-      header={header}
-      place={placeOf(context, active)}
-      what={what}
-      role={rolesLine(active.roles)}
-      onBack={back}
-    />
-  );
+  return <AccessDenied header={header} what={what} onBack={back} />;
 }

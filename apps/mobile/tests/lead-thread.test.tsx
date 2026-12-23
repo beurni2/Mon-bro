@@ -42,6 +42,7 @@ import {
   world,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -110,7 +111,7 @@ const expectNonePlanted = () => {
     expect(text).not.toContain(one);
 };
 
-test("an open lead offers the conversation; the first message opens its thread naming the branch, then goes with it (T20)", async () => {
+test("an open lead offers the conversation; the first message opens its thread, then goes with the branch the header names (T20)", async () => {
   const lead = awaWithLead();
   await open(`/pro/demandes/demande?id=${lead.id}`);
   expect(screen.getByTestId("offer-preview")).toBeTruthy();
@@ -119,11 +120,11 @@ test("an open lead offers the conversation; the first message opens its thread n
   expect(screen).toHavePathname("/pro/demandes/conversation");
   // The lead is read again as the conversation opens (a colleague may have opened its thread).
   expect(leadReads(lead.id)).toBe(before + 1);
-  expect(screen.getByText(tp("thread.reference", { reference: shownReference(lead.reference) }))).toBeTruthy();
+  expect(screen.getByTestId("thread-request")).toHaveTextContent(/Téléviseur 43 pouces/u);
   // No offer yet: the request alone above the messages, and the field asks about the request.
   expect(screen.queryByTestId("thread-rows")).toBeNull();
   expect(screen.getByTestId("thread-field").props.placeholder).toBe(tp("thread.placeholderLead"));
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
   expect(screen.queryByTestId("thread-closed")).toBeNull();
   await write(FIRST);
   await press("thread-send");

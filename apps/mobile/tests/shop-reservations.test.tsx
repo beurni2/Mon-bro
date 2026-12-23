@@ -42,6 +42,7 @@ import {
   type FakeReservation,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
+import { proBranch, proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -139,7 +140,7 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   expect(await screen.findByTestId("shop-reservations")).toBeTruthy();
   expect(sent("GET", LIST)[0]?.query).toBe("?limit=100");
   expect(screen.getByText(tp("reservations.title"))).toBeTruthy();
-  expect(badge("pro-role")).toBe(tp("branches.role", { role: tp("roles.cashier") }).replace(/\s+/gu, " "));
+  expect(proMode()).toBe("Espace Pro · Caisse");
 
   // F28's filters, each count as of the read.
   expect(chip("all")).toBe(tp("reservations.filters.all"));
@@ -307,7 +308,7 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
     tp("reservations.released.recordedAt", { date: formatFullDateTime(lapsed.deadline) }),
   );
   expect(screen.getByText(tp("reservations.released.once"))).toBeTruthy();
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
   // Nothing is sent: a shop never ends a buyer's reservation (FQ45).
   expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
   // The owner may manage stock: M11's line of that variant and condition, to read, inside Ventes.

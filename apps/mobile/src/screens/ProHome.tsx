@@ -23,7 +23,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { BoardCard } from "./Counter.tsx";
-import { ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { ProStalePanel, type ProStale } from "./Pro.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
 export type HomeFailure = { kind: "offline" | "unavailable"; retry: () => void };
@@ -127,7 +127,6 @@ export function Dashboard(props: DashboardProps) {
 
 export type CounterDashboardProps = {
   header: ReactNode;
-  role: string;
   /** The next purchases to hand over, the nearest deadline first; null until the first answer. */
   cards: readonly BoardCardView[] | null;
   stale?: ProStale | null | undefined;
@@ -142,7 +141,6 @@ export type CounterDashboardProps = {
 export function CounterDashboard(props: CounterDashboardProps) {
   return (
     <Screen testID="pro-home-counter" tabbed header={props.header}>
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("home.counter.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="pro-home" /> : null}
       <Txt variant="section">{tp("home.counter.next")}</Txt>

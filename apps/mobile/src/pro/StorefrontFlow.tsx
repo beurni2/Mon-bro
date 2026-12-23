@@ -48,7 +48,7 @@ import {
   type HoursErrors,
   type Slot,
 } from "./hours.ts";
-import { mayManage, oneLine, rolesLine } from "./words.ts";
+import { mayManage, oneLine } from "./words.ts";
 
 export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -85,7 +85,7 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!mayManage(active)) return <Denied context={context} active={active} what="storefront" />;
+  if (!mayManage(active)) return <Denied context={context} what="storefront" />;
   return null;
 }
 
@@ -122,13 +122,6 @@ function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: 
   else if (start && cached && cached.version > start.version && same(cached, start)) setStart(cached);
   return [start, setStart] as const;
 }
-
-/** The branch as the dock names it (« Maison Awa · Gounghin »). */
-const placeOf = (context: ProContextState, active: BranchAccess) =>
-  tp("branches.scope", {
-    business: context.merchant?.business_name ?? active.branch.name,
-    zone: active.branch.zone.name,
-  });
 
 /** The fiche as typed and not saved, with the fields it was typed over: in memory, under its branch
  * (src/api/cache.ts: it goes with the branch's access and at sign-out, and never reaches the phone's
@@ -343,8 +336,6 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   return (
     <StorefrontFiche
       header={header}
-      role={rolesLine(active.roles)}
-      place={placeOf(context, active)}
       stale={stale}
       name={shownName}
       onName={(text) => {
@@ -447,8 +438,6 @@ function Hours({ context, active }: { context: ProContextState; active: BranchAc
   return (
     <StorefrontHours
       header={header}
-      role={rolesLine(active.roles)}
-      place={placeOf(context, active)}
       stale={stale}
       groups={shown}
       errors={errors}
@@ -513,7 +502,6 @@ function Preview({ context, active }: { context: ProContextState; active: Branch
   return (
     <StorefrontPreview
       header={header}
-      role={rolesLine(active.roles)}
       stale={
         !online || preview.isError
           ? {

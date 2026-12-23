@@ -28,11 +28,10 @@ import type { Stopped } from "../screens/Register.tsx";
 import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useProHeader } from "./header.tsx";
 import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
-import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { failureOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { kindOf } from "./leadWords.ts";
 import { useReportSend } from "./reporting.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "./threadWords.ts";
-import { rolesLine } from "./words.ts";
 
 /** M06 / Conversation (F27). */
 export function ProThreadFlow() {
@@ -89,7 +88,6 @@ export function ProThreadFlow() {
   const gate = useGate(context, "thread-waiting");
   if (gate || !active) return gate;
   if (!here) return <Redirect href={routes.home} />;
-  const place = placeOf(context, active);
 
   async function sendMessage() {
     const body = text.trim();
@@ -202,15 +200,12 @@ export function ProThreadFlow() {
   const leadShut = byLead && ["closed", "expired", "paused"].includes(kindOf(known));
   const closed = closedNow || page?.thread.state === "read_only" || known?.state === "ended" || leadShut;
   const messages =
-    ready && (threadId === null || page)
-      ? proMessages(page?.items ?? [], ready.lead, active.branch.zone.name, now)
-      : null;
+    ready && (threadId === null || page) ? proMessages(page?.items ?? [], active.branch.zone.name, now) : null;
   return (
     <ThreadScreen
       audience="pro"
       title={tp("thread.title")}
       header={header}
-      role={rolesLine(active.roles)}
       card={ready ? (ready.offer ? proCard(ready.offer, ready.lead) : leadThreadCard(ready.lead)) : null}
       messages={messages}
       older={
@@ -245,7 +240,6 @@ export function ProThreadFlow() {
             }
           : null
       }
-      dockPlace={place}
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={shown}
       stale={page && !online ? { refreshedAt: thread.data?.pages[0]?.at ?? null, onRetry: retryReads } : null}
@@ -254,7 +248,7 @@ export function ProThreadFlow() {
       offline={!online ? tp("stopped.offlineReason") : null}
       report={
         ready && messages && threadId !== null
-          ? reportView(report, proReportWords(ready.lead), online, reporting.failures, reporting.send, reporting.clear)
+          ? reportView(report, proReportWords, online, reporting.failures, reporting.send, reporting.clear)
           : null
       }
     />

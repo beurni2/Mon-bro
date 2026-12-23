@@ -44,6 +44,7 @@ import {
   TCL,
   world,
 } from "./fake-api.ts";
+import { proBranch, proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -122,11 +123,10 @@ test("Boutique opens Mes produits; with nothing registered, F03; Ajouter des pro
   expect(await screen.findByTestId("products-none")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits");
   expect(screen.getByText(tp("products.emptyTitle"))).toBeTruthy();
-  // F03 names the branch in its panel and above "Ajouter des produits".
-  expect(screen.getAllByText("Maison Awa · Gounghin")).toHaveLength(2);
-  // Every M07 frame names the person's role at the branch under the header.
-  expect(screen.getByTestId("pro-role")).toBeTruthy();
-  expect(screen.getByText("Rôle · Propriétaire")).toBeTruthy();
+  // The branch and the person's role there, once, in the header.
+  expect(proBranch()).toBe("Gounghin");
+  expect(proMode()).toBe("Espace Pro · Propriétaire");
+  expect(screen.queryByText("Maison Awa · Gounghin")).toBeNull();
 
   await fireEvent.press(screen.getByTestId("products-add"));
   expect(await screen.findByTestId("products-types")).toBeTruthy();

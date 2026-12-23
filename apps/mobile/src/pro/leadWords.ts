@@ -17,7 +17,6 @@ import type { OwnCard } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import type { RequestReportWords } from "../requests/reportFlow.ts";
 import { unsaid } from "../requests/terms.ts";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import type {
   AskView,
   LeadCardView,
@@ -26,7 +25,6 @@ import type {
   MatchView,
   OfferView,
   Row,
-  Said,
   When,
 } from "../screens/Leads.tsx";
 import type { CardView } from "../screens/Products.tsx";
@@ -94,12 +92,6 @@ export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt"
   if (lead.offerState) return tp(`leads.badges.${lead.offerState}`);
   if (lead.state === "paused") return tp("leads.badges.paused");
   return null;
-}
-
-/** « Recherche RCH7-K4TX »: letter by letter to a screen reader. */
-function referenceOf(reference: string): Said {
-  const said = (shown: string) => tp("leads.reference", { reference: shown });
-  return { text: said(shownReference(reference)), spoken: said(spokenReference(reference)) };
 }
 
 /** « Expire le 9 décembre à 10 h », or « Expirée le … » once it has, by the server's time (T1). */
@@ -254,7 +246,6 @@ export function askOf(lead: LeadDetail): AskView {
       line,
       named: line ? tp("products.named", { title: product.title, line }) : product.title,
       photo: product.image ?? null,
-      photoKind: product.kind === "family" ? "representative" : "exact",
     },
     terms: [
       quantityLine(lead),
@@ -265,7 +256,6 @@ export function askOf(lead: LeadDetail): AskView {
     words: wordsOf(lead),
     photos: lead.photos,
     expires: expiryOf(lead, lead.serverTime),
-    reference: referenceOf(lead.reference),
   };
 }
 

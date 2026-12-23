@@ -30,7 +30,6 @@ import {
   requestCard,
   waitingOf,
 } from "../src/requests/threadWords.ts";
-import { spokenReference } from "../src/ui/reference.ts";
 import { Screen } from "../src/ui/Screen.tsx";
 import { THREAD_SENTINELS } from "./fake-api.ts";
 
@@ -129,7 +128,7 @@ test("B08's rows: the newest last message first, those with none after, in the o
 });
 
 test("a conversation opened by its thread shows the request alone, no offer's row and no link", () => {
-  const card = requestCard({ reference: "RCH7-K4TX", title: "Téléviseur 43 pouces", quantity: 1 });
+  const card = requestCard({ title: "Téléviseur 43 pouces", quantity: 1 });
   expect(card.rows).toEqual([]);
   expect(card.link).toBeUndefined();
   expect(card.request).toBe(tb("thread.request", { title: "Téléviseur 43 pouces", count: "1" }));
@@ -161,7 +160,7 @@ test("F36's wait follows only the buyer's own last message", () => {
 
 test("reporting a message: the buyer's words in tu, the shop's in vous, the five reasons in Studio's words (FQ34)", () => {
   const buyer = buyerReportWords();
-  const pro = proReportWords({ reference: "RCH7-K4TX" });
+  const pro = proReportWords;
   expect(buyer.question).toBe(tb("thread.report.question"));
   expect(buyer.question).toContain("signales-tu");
   expect(buyer.privacy).toContain("La boutique ne saura pas");
@@ -170,8 +169,7 @@ test("reporting a message: the buyer's words in tu, the shop's in vous, the five
   const studio = ["Contenu interdit", "Coordonnées personnelles", "Propos abusifs", "Publicité ou spam", "Autre motif"];
   expect(REPORT_REASONS.map(buyer.reason)).toEqual(studio);
   expect(REPORT_REASONS.map(pro.reason)).toEqual(studio);
-  // Each button says whose message, and when, in full (T4); the shop hears the reference spelled
-  // out, as the message itself says it.
+  // Each button says whose message, and when, in full (T4).
   const [branchSaid] = buyerMessages(
     [threadLine(message("m1", { author: "branch" }))],
     { branch: { id: "brn_1", name: "Maison Awa", zone: "Gounghin" } },
@@ -181,11 +179,11 @@ test("reporting a message: the buyer's words in tu, the shop's in vous, the five
   expect(buyer.spoken(branchSaid)).toBe(
     tb("thread.report.actionSpoken", { author: "Maison Awa · Gounghin", date: branchSaid.when.spoken }),
   );
-  const [buyerSaid] = proMessages([line("m2")], { reference: "RCH7-K4TX" }, "Gounghin", "2026-12-02T09:30:00Z");
+  const [buyerSaid] = proMessages([line("m2")], "Gounghin", "2026-12-02T09:30:00Z");
   if (!buyerSaid) throw new Error("one message");
   expect(pro.spoken(buyerSaid)).toBe(
     tp("thread.report.actionSpoken", {
-      author: tp("thread.buyer", { reference: spokenReference("RCH7-K4TX") }),
+      author: tp("thread.buyer"),
       date: buyerSaid.when.spoken,
     }),
   );
@@ -201,21 +199,19 @@ test("a report goes with a reason, and a note too for « Autre motif »", () => 
 test("the shop's card says the request's quantity now, not the offer's (T26)", () => {
   const card = proCard(
     { variant: { title: "TCL 43″" } as never, total: 135_000, warrantyMonths: 12 },
-    { reference: "RCH7-K4TX", product: { kind: "family", title: "Téléviseur 43 pouces" } as never, quantity: 2 },
+    { product: { kind: "family", title: "Téléviseur 43 pouces" } as never, quantity: 2 },
   );
   expect(card.request).toBe(tp("thread.request", { title: "Téléviseur 43 pouces", count: "2" }));
 });
 
 test("part 6d, part 3: a conversation by the lead shows the request as the offer's card does, without its rows", () => {
   const lead = {
-    reference: "RCH7-K4TX",
     product: { kind: "family", title: "Téléviseur 43 pouces" } as never,
     quantity: 2,
   };
   const card = leadThreadCard(lead);
   const withOffer = proCard({ variant: { title: "TCL 43″" } as never, total: 135_000, warrantyMonths: 12 }, lead);
-  expect(card).toEqual({ reference: withOffer.reference, request: withOffer.request, rows: [] });
-  expect(card.reference.spoken).toBe(tp("thread.reference", { reference: spokenReference("RCH7-K4TX") }));
+  expect(card).toEqual({ request: withOffer.request, rows: [] });
   expect(withOffer.rows).toHaveLength(2);
 });
 

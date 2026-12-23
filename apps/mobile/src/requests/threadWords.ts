@@ -10,11 +10,10 @@ import type { OwnThread, ReportReason, ThreadLine, ThreadSummary } from "../api/
 import { tb } from "../copy/index.ts";
 import type { MessageView, Said, ThreadCardView } from "../screens/Thread.tsx";
 import type { ReportWords } from "./reportFlow.ts";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { countText } from "./terms.ts";
 
 /** The request as B09's conversation names it. */
-export type ThreadRequest = { reference: string; title: string; quantity: number };
+export type ThreadRequest = { title: string; quantity: number };
 
 const dated = (words: (date: string) => string, at: string, now: string): Said => ({
   text: words(formatDateTime(at, { now })),
@@ -27,10 +26,6 @@ export const buyerLine = (offer: Pick<TheirOffer, "branch" | "variant">) =>
 
 /** The request alone above a conversation opened by its thread (part 6d, part 2): no offer's row. */
 export const requestCard = (request: ThreadRequest): ThreadCardView => ({
-  reference: {
-    text: tb("thread.reference", { reference: shownReference(request.reference) }),
-    spoken: tb("thread.reference", { reference: spokenReference(request.reference) }),
-  },
   request: tb("thread.request", { title: request.title, count: countText(request.quantity) }),
   rows: [],
 });

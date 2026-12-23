@@ -10,7 +10,7 @@
 // - Coordonnées détectées: the description that seems to hold contact details, before it goes
 //   (spec §4, T14): "Modifier ma description" or "Publier tel quel".
 // - Recherche publiée, and Envoi en double when the answer came to a retry of the same key (T54):
-//   one request, opened by "Voir ma recherche". The request's short reference (FQ48) heads its line.
+//   one request, opened by "Voir ma recherche".
 // The count being read or stopped, and a publish that stopped, are said on "Vérifie ta recherche".
 // The flow (src/requests/PublishFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -36,7 +36,6 @@ import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { entryOf } from "./Compose.tsx";
@@ -116,7 +115,8 @@ function CountLine({ count, onRetry, onZones }: { count: Count; onRetry: () => v
   );
 }
 
-/** "Visible uniquement par toi": the budget for the quantity, which no shop reads (T8). */
+/** The budget and who sees it, wherever the buyer reads it: « Ton budget : 150 000 F CFA », for how many
+ * when there's more than one, « Visible uniquement par toi » (T8; ADR-067). No shop reads any of it. */
 export function PrivateBudget({
   budget,
   quantity,
@@ -128,58 +128,34 @@ export function PrivateBudget({
   /** The budget before an edit changed it, struck under « Avant » above the new one (handoff 4's
    * part 4 F25). */
   before?: number | undefined;
-  /** What a screen adds about the value before « Ton budget reste privé. » (B05's tag and actions,
-   * handoff 4's part 1 F03). */
+  /** What a screen adds about the value (B05's tag and actions, handoff 4's part 1 F03). */
   children?: ReactNode;
 }) {
-  return (
-    <View style={styles.private} testID="private-budget">
-      <View style={styles.inline}>
-        <Icon name="lock" color={color.ink} />
-        <Txt variant="strong" style={styles.grow}>
-          {tb("publish.onlyYou")}
-        </Txt>
-      </View>
-      {before !== undefined ? (
-        <View accessible accessibilityLabel={`${tb("edit.before")}, ${formatAmount(before)}`}>
-          <Txt variant="fine" tone="forest" style={styles.semibold}>
-            {tb("edit.before")}
-          </Txt>
-          <Txt tone="secondary" style={[styles.semibold, styles.struck]} testID="private-budget-before">
-            {formatAmount(before)}
-          </Txt>
-        </View>
-      ) : null}
-      <Txt variant="fine" tone="forest" style={styles.semibold}>
-        {tb("publish.budget")}
-      </Txt>
-      <Txt variant="section" testID="private-budget-amount">
-        {formatAmount(budget)}
-      </Txt>
-      <Txt variant="sub">
-        {quantity === 1 ? tb("compose.budgetForOne") : tb("compose.budgetFor", { count: countText(quantity) })}
-      </Txt>
-      {children}
-      <Txt variant="sub">{tb("compose.budgetPrivate")}</Txt>
-    </View>
-  );
-}
-
-/** The budget on the check page, apart from what shops read (T8): the amount, for how many, and who
- * sees it. */
-function OwnBudget({ budget, quantity }: { budget: number; quantity: number }) {
   const amount = formatAmount(budget);
   return (
-    <View style={styles.inline} testID="private-budget">
-      <Icon name="lock" color={color.ink} />
-      <View style={styles.grow}>
-        <Txt variant="strong" testID="private-budget-amount">
-          {quantity === 1
-            ? tb("publish.yours", { amount })
-            : tb("publish.yoursFor", { amount, count: countText(quantity) })}
-        </Txt>
-        <Txt variant="sub">{tb("publish.onlyYou")}</Txt>
+    <View style={styles.budget} testID="private-budget">
+      <View style={styles.inline}>
+        <Icon name="lock" color={color.ink} />
+        <View style={styles.grow}>
+          {before !== undefined ? (
+            <View accessible accessibilityLabel={`${tb("edit.before")}, ${formatAmount(before)}`}>
+              <Txt variant="fine" tone="forest" style={styles.semibold}>
+                {tb("edit.before")}
+              </Txt>
+              <Txt tone="secondary" style={[styles.semibold, styles.struck]} testID="private-budget-before">
+                {formatAmount(before)}
+              </Txt>
+            </View>
+          ) : null}
+          <Txt variant="strong" testID="private-budget-amount">
+            {quantity === 1
+              ? tb("publish.yours", { amount })
+              : tb("publish.yoursFor", { amount, count: countText(quantity) })}
+          </Txt>
+          <Txt variant="sub">{tb("publish.onlyYou")}</Txt>
+        </View>
       </View>
+      {children}
     </View>
   );
 }
@@ -568,7 +544,7 @@ export function Preview(props: PreviewProps) {
         />
       </View>
       <CountLine count={props.count} onRetry={props.onRetryCount} onZones={props.onZones} />
-      <OwnBudget budget={budgetOf(terms.budget) ?? 0} quantity={quantity} />
+      <PrivateBudget budget={budgetOf(terms.budget) ?? 0} quantity={quantity} />
       {expiry ? (
         <DateLine
           text={tb("publish.expires", { date: formatDateTime(expiry, { now: props.serverTime ?? expiry }) })}
@@ -648,7 +624,6 @@ export function ContactWarning({
 export function Published({
   onBack,
   twice,
-  reference,
   product,
   eligible,
   zones,
@@ -660,8 +635,6 @@ export function Published({
   onBack: () => void;
   /** The answer came to a retry of the same key: one request was made. */
   twice: boolean;
-  /** The request's short reference, as the server drew it (FQ48). */
-  reference: string;
   product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
   eligible: number;
   zones: readonly string[];
@@ -671,11 +644,8 @@ export function Published({
   onSee: () => void;
 }) {
   const now = { now: serverTime };
-  // F19: « Recherche RCH7-K4TX · 2 décembre à 10 h »; F18: « … · publiée le 2 décembre à 10 h ».
-  const lineOf = (date: string, said: string) =>
-    tb(twice ? "publish.doubleReference" : "publish.reference", { reference: said, date });
-  const published = lineOf(formatDateTime(createdAt, now), shownReference(reference));
-  const publishedSpoken = lineOf(formatFullDateTime(createdAt), spokenReference(reference));
+  const published = tb("publish.publishedAt", { date: formatDateTime(createdAt, now) });
+  const publishedSpoken = tb("publish.publishedAt", { date: formatFullDateTime(createdAt) });
   return (
     <Screen
       title={tb("find.title")}
@@ -741,14 +711,7 @@ const styles = StyleSheet.create({
   semibold: { fontFamily: "SourceSans3_600SemiBold" },
   struck: { textDecorationLine: "line-through" },
   ruled: { gap: 8, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },
-  private: {
-    borderWidth: 1,
-    borderColor: color.forest,
-    borderRadius: radius.card,
-    backgroundColor: color.surface,
-    padding: 16,
-    gap: 8,
-  },
+  budget: { gap: 8 },
   photoBox: { minHeight: 160, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
   dashed: {
     borderWidth: 1.5,

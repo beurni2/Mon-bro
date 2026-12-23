@@ -67,7 +67,6 @@ import {
   failureOf,
   HOME,
   mayRegister,
-  placeOf,
   PROPOSAL,
   PROPOSE,
   stopOf,
@@ -86,7 +85,7 @@ import {
   proposedName,
 } from "./proposalWords.ts";
 import { useSending } from "./sending.ts";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** How long the typing rests before the close references are searched. */
 const SETTLE_MS = 350;
@@ -501,8 +500,6 @@ function ProposeForm({
   return (
     <ProposalForm
       header={header}
-      role={rolesLine(active.roles)}
-      place={placeOf(context, active)}
       categories={categories.data ? categoryNames(categories.data.data.items) : null}
       attributes={attributes}
       attributesFailed={
@@ -646,7 +643,6 @@ function ProposalScreen() {
   }
 
   const place = proposalPlace(context, proposal);
-  const role = rolesLine(active.roles);
   const now = nowOf(read.at, context.answer?.at);
   const sentAt = whenOf(proposal.created_at, now);
   const decidedAt = proposal.decided_at ? whenOf(proposal.decided_at, now) : undefined;
@@ -800,8 +796,6 @@ function ProposalScreen() {
     return (
       <WithdrawQuestion
         header={header}
-        role={role}
-        place={place}
         product={name}
         busy={busy}
         offline={!online}
@@ -835,8 +829,6 @@ function ProposalScreen() {
     return (
       <ProposalAsked
         header={header}
-        role={role}
-        place={place}
         product={name}
         request={request ? { message: request.message, at: whenOf(request.at, now) } : { message: "", at: sentAt }}
         earlier={exchanges.slice(0, Math.max(0, lastAsked))}
@@ -866,8 +858,7 @@ function ProposalScreen() {
     return (
       <ProposalSent
         header={header}
-        role={role}
-        place={place}
+        place={atItsBranch ? undefined : place}
         product={proposalCard(proposal, tp("proposals.rows.notRegistered"), categoryName)}
         sentAt={sentAt}
         consent={consent}
@@ -916,8 +907,7 @@ function ProposalScreen() {
   return (
     <ProposalView
       header={header}
-      role={role}
-      place={place}
+      place={atItsBranch ? undefined : place}
       sentAt={sentAt}
       decidedAt={decidedAt}
       exchanges={exchanges}

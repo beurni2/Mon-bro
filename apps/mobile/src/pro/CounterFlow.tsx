@@ -69,10 +69,10 @@ import {
   type CounterFilter,
 } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
-import { scopeOf, useProHeader } from "./header.tsx";
+import { useProHeader } from "./header.tsx";
 import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
 const offline = (query: { error: unknown; fetchStatus: string }) =>
@@ -140,14 +140,13 @@ export function SalesHome() {
   const gate = useGate(context, "counter-waiting");
   const active = context.active;
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} active={active} what="sales" />;
+  if (!allowed) return <Denied context={context} what="sales" />;
   const stopped = !online || offline(list);
   if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
     return (
       <ProEmpty
         tab="sales"
         header={header}
-        scope={scopeOf(context)}
         onBack={() => {
           router.dismissTo("/moi");
         }}
@@ -157,7 +156,6 @@ export function SalesHome() {
   return (
     <SalesBoard
       header={header}
-      role={rolesLine(active.roles)}
       filters={board.filters}
       filter={filter}
       onFilter={(filtre) => {
@@ -181,7 +179,6 @@ export function SalesHome() {
       onReservations={() => {
         router.push(RESERVATIONS);
       }}
-      place={placeOf(context, active)}
       onCounter={() => {
         router.push(COUNTER);
       }}
@@ -270,14 +267,12 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
 
   const gate = useGate(context, "handover-waiting");
   if (gate || !active) return gate;
-  const role = rolesLine(active.roles);
   const place = placeOf(context, active);
   const back = () => {
     router.dismissTo(SALES);
   };
-  if (!allowed) return <Denied context={context} active={active} what="sales" />;
-  if (readKind === "missing" || purchaseId === "")
-    return <HandoverMissing header={header} role={role} place={place} onBack={back} />;
+  if (!allowed) return <Denied context={context} what="sales" />;
+  if (readKind === "missing" || purchaseId === "") return <HandoverMissing header={header} onBack={back} />;
   if (!purchase)
     return <ProWaiting header={header} testID="handover-waiting" stopped={stopOf(read, () => void read.refetch())} />;
 
@@ -404,11 +399,9 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
     return (
       <HandoverReceipt
         header={header}
-        role={role}
         done={outcome === "done"}
         receipt={receiptView}
         met={outcome === "met"}
-        place={place}
         onBack={back}
       />
     );
@@ -416,7 +409,6 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
     return (
       <HandoverUnconfirmed
         header={header}
-        role={role}
         order={orderOf(purchase)}
         last={lastTryOf(lastTry)}
         checking={phase === "checking"}
@@ -435,8 +427,7 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
       return <ProWaiting header={header} testID="handover-waiting" stopped={stopOf(read, () => void read.refetch())} />;
     const state = boardStateAt(purchase, now);
     if (state === "ended") return <Redirect href={{ pathname: RELEASED, params: { id: purchase.reservationId } }} />;
-    if (state === "held")
-      return <HandoverSuspended header={header} role={role} order={orderOf(purchase)} place={place} onBack={back} />;
+    if (state === "held") return <HandoverSuspended header={header} order={orderOf(purchase)} onBack={back} />;
   }
   const view = handoverOf(purchase);
   const acked = ackedAmount === purchase.amountDue;
@@ -451,7 +442,6 @@ function Handover({ context, purchaseId }: { context: ProContextState; purchaseI
   return (
     <HandoverForm
       header={header}
-      role={role}
       view={view}
       code={code}
       onCode={(typed) => {
@@ -512,7 +502,7 @@ function Search({ context }: { context: ProContextState }) {
   const active = context.active;
   if (gate || !active) return gate;
   const branchId = active.branch.id;
-  if (!allowedAt(context)) return <Denied context={context} active={active} what="sales" />;
+  if (!allowedAt(context)) return <Denied context={context} what="sales" />;
   const open = (purchaseId: string) => {
     router.push({ pathname: HANDOVER, params: { id: purchaseId } });
   };
@@ -558,7 +548,6 @@ function Search({ context }: { context: ProContextState }) {
   return (
     <CounterSearch
       header={header}
-      role={rolesLine(active.roles)}
       value={value}
       onChange={(typed) => {
         setValue(typed);
@@ -574,7 +563,6 @@ function Search({ context }: { context: ProContextState }) {
       onOpen={(card) => {
         open(card.id);
       }}
-      place={placeOf(context, active)}
     />
   );
 }

@@ -690,10 +690,14 @@ function BranchForm({ mode: given }: { mode: Mode }) {
 
   return (
     <BranchStep
-      header={<ProHeader business={business} branch={made?.zone ?? headerZone} />}
-      role={further && context.active ? rolesLine(context.active.roles) : undefined}
+      header={
+        <ProHeader
+          business={business}
+          branch={made?.zone ?? headerZone}
+          role={context.active ? rolesLine(context.active.roles) : undefined}
+        />
+      }
       kept={kept}
-      place={kept ? tp("scope", { business, branch: kept.zone }) : undefined}
       cities={places.active}
       city={city ? { ...city, active: true } : null}
       citiesOpen={places.open}

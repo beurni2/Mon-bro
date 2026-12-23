@@ -27,7 +27,7 @@ import { useProHeader } from "./header.tsx";
 import { countsReadAt, homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
 import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
  * in Ventes. */
@@ -134,7 +134,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
 }
 
 /** M04 / Caissier: its purchases are the list Ventes keeps, placed as of the server's time (T1). */
-function CounterHome({ context, active, onBack }: HomeProps) {
+function CounterHome({ context, onBack }: HomeProps) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
@@ -142,7 +142,6 @@ function CounterHome({ context, active, onBack }: HomeProps) {
   return (
     <CounterDashboard
       header={header}
-      role={rolesLine(active.roles)}
       cards={kept ? boardOf(kept.data.items, now, "ready").cards.slice(0, NEXT) : null}
       stale={kept && (!online || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}
       failed={kept ? null : stopOf(list, retry)}

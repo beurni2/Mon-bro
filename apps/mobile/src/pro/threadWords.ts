@@ -10,26 +10,21 @@ import { tp } from "../copy/index.ts";
 import type { ReportWords } from "../requests/reportFlow.ts";
 import type { MessageView, ThreadCardView } from "../screens/Thread.tsx";
 import { countText } from "../requests/terms.ts";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 
 /** Part 6d, part 3: the card of a conversation the branch opened from its lead before any offer:
- * the request by its reference, its product and its quantity now, and no offer's rows. */
-export function leadThreadCard(lead: Pick<LeadDetail, "reference" | "product" | "quantity">): ThreadCardView {
+ * the request by its product and its quantity now, and no offer's rows. */
+export function leadThreadCard(lead: Pick<LeadDetail, "product" | "quantity">): ThreadCardView {
   return {
-    reference: {
-      text: tp("thread.reference", { reference: shownReference(lead.reference) }),
-      spoken: tp("thread.reference", { reference: spokenReference(lead.reference) }),
-    },
     request: tp("thread.request", { title: lead.product.title, count: countText(lead.quantity) }),
     rows: [],
   };
 }
 
-/** F27's card: the request by its reference, its product and its quantity now (after a revision, the
+/** F27's card: the request by its product and its quantity now (after a revision, the
  * request's, not the offer's, T26), the branch's offer and its warranty. */
 export function proCard(
   offer: Pick<OwnOffer, "variant" | "total" | "warrantyMonths">,
-  lead: Pick<LeadDetail, "reference" | "product" | "quantity">,
+  lead: Pick<LeadDetail, "product" | "quantity">,
 ): ThreadCardView {
   return {
     ...leadThreadCard(lead),
@@ -48,19 +43,11 @@ export function proCard(
   };
 }
 
-/** Each message as the branch reads it: the buyer by the request's reference, its own by its zone. */
-export function proMessages(
-  lines: readonly ThreadLine[],
-  lead: Pick<LeadDetail, "reference">,
-  zone: string,
-  now: string,
-) {
+/** Each message as the branch reads it: the buyer's « Acheteur » (no name, T9), its own by its zone. */
+export function proMessages(lines: readonly ThreadLine[], zone: string, now: string) {
   return lines.map((line): MessageView => {
     const buyer = line.author === "buyer";
-    const author = buyer
-      ? tp("thread.buyer", { reference: shownReference(lead.reference) })
-      : tp("thread.you", { zone });
-    const heard = buyer ? tp("thread.buyer", { reference: spokenReference(lead.reference) }) : author;
+    const author = buyer ? tp("thread.buyer") : tp("thread.you", { zone });
     const body = line.hidden ? tp("thread.hidden") : line.body;
     const when = { text: formatDateTime(line.sentAt, { now }), spoken: formatFullDateTime(line.sentAt) };
     return {
@@ -70,20 +57,15 @@ export function proMessages(
       body,
       hidden: line.hidden,
       when,
-      spoken: tp("thread.spoken", { author: heard, date: when.spoken, body }),
+      spoken: tp("thread.spoken", { author, date: when.spoken, body }),
     };
   });
 }
 
-/** Part 6d: reporting the buyer's message, in vous; a screen reader hears the request's reference
- * letter by letter, as the message itself says it. */
-export const proReportWords = (lead: Pick<LeadDetail, "reference">): ReportWords => ({
+/** Part 6d: reporting the buyer's message, in vous. */
+export const proReportWords: ReportWords = {
   label: tp("thread.report.action"),
-  spoken: (view) =>
-    tp("thread.report.actionSpoken", {
-      author: tp("thread.buyer", { reference: spokenReference(lead.reference) }),
-      date: view.when.spoken,
-    }),
+  spoken: (view) => tp("thread.report.actionSpoken", { author: tp("thread.buyer"), date: view.when.spoken }),
   done: tp("thread.report.done"),
   thanks: { title: tp("thread.report.done"), body: tp("thread.report.thanks") },
   title: tp("thread.report.title"),
@@ -95,4 +77,4 @@ export const proReportWords = (lead: Pick<LeadDetail, "reference">): ReportWords
   send: tp("thread.report.send"),
   sending: tp("thread.report.sending"),
   cancel: tp("thread.report.cancel"),
-});
+};

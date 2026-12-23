@@ -37,37 +37,23 @@ import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
  * they couldn't be, or the service. */
 export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { kind: "failed" };
 
-/** A photo's kind as its pill says it: a family's stands for every model, a model's is the
- * product itself (cat §4). Without a photo, the placeholder says which it would be. */
-const photoKind = (entry: BuyerEntry) => entry.image?.kind ?? (entry.kind === "family" ? "representative" : "exact");
-
 /** The photo heard: its words from the catalog, then what it is and its kind. */
-const photoSpoken = (entry: BuyerEntry, alt: string) => {
-  const kind = tb(`find.photoKind.${photoKind(entry)}`);
-  return alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
-};
+const photoSpoken = (alt: string, kind: string) =>
+  alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
 
-/** The entry's catalog photo with its label, or the labelled placeholder (FQ56): `small` in a
- * head's photo column (`MediaHead`), `wide` under it at large text, `full` across B08 / Produit
- * ajouté's card (F28); drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
+/** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
+ * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`
+ * under it at large text and across a card; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
 export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize }) {
-  const kind = tb(`find.photoKind.${photoKind(entry)}`);
+  const kind = entry.image ? tb(`find.photoKind.${entry.image.kind}`) : null;
   return (
     <CatalogPhoto
       photo={
-        entry.image
-          ? {
-              uri: size === "small" ? entry.image.thumb : entry.image.wide,
-              spoken: photoSpoken(entry, entry.image.alt),
-            }
+        entry.image && kind
+          ? { uri: size === "small" ? entry.image.thumb : entry.image.wide, spoken: photoSpoken(entry.image.alt, kind) }
           : null
       }
-      words={{
-        label: tb("find.photo"),
-        kind,
-        none: tb("find.photoNone"),
-        noneSpoken: tb("find.photoNoneSpoken", { kind }),
-      }}
+      words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
       size={size}
       testID={`find-photo-${entry.id}`}
     />
@@ -150,7 +136,7 @@ function EntryRow({
 }) {
   const line = entryLine(entry);
   const counted = count === undefined ? null : countWords(count);
-  const photo = entry.image ? photoSpoken(entry, entry.image.alt) : null;
+  const photo = entry.image ? photoSpoken(entry.image.alt, tb(`find.photoKind.${entry.image.kind}`)) : null;
   return (
     <Pressable
       onPress={() => {

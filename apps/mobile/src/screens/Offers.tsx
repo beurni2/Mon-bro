@@ -48,7 +48,7 @@ import {
   type When,
 } from "./Leads.tsx";
 import { ProposalCard } from "./OfferGuide.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { CardHead, PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import type { ReportItemView } from "./Report.tsx";
@@ -79,8 +79,9 @@ export type OfferPhotoItem = { key: string; label: string; removeLabel: string }
 export type OfferCardView = {
   card: CardView;
   alternative: boolean;
-  /** "Maison Awa · Gounghin". */
-  place: string;
+  /** "Maison Awa · Gounghin", on the check of what the buyer will read; the shop's own offers don't
+   * say it, under a header that does. */
+  place?: string | undefined;
   /** "Total pour 1 article", in its box. */
   total: Row & { spoken: string };
   /** Prix unitaire and Frais obligatoires when they aren't the total said twice, État, Garantie, Validité. */
@@ -129,8 +130,6 @@ export type ComposeGuide = {
 
 export type ComposeProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
   view: ComposeView;
   fields: OfferFields;
   errors: OfferErrors;
@@ -435,7 +434,6 @@ export function OfferCompose(props: ComposeProps) {
           {guide.note}
         </Txt>
       ) : null}
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {view.title}
       </Txt>
@@ -586,7 +584,7 @@ export function OfferCompose(props: ComposeProps) {
       {props.onThread && !reporting ? (
         <Button kind="text" label={tp("thread.open")} onPress={props.onThread} testID="lead-thread" />
       ) : null}
-      {props.report ? <LeadReport report={props.report} place={props.place} /> : null}
+      {props.report ? <LeadReport report={props.report} /> : null}
       <Offline offline={props.offline} />
     </Screen>
   );
@@ -605,7 +603,7 @@ export function OfferCardBlock({ view, testID }: { view: OfferCardView; testID: 
           <Badge label={tp("leads.alternative")} testID={`${testID}-alternative`} />
         </View>
       ) : null}
-      <Txt variant="sub">{view.place}</Txt>
+      {view.place ? <Txt variant="sub">{view.place}</Txt> : null}
       <View style={styles.totalBox} accessible accessibilityLabel={view.total.spoken} testID={view.total.testID}>
         <Txt variant="strong" style={styles.grow}>
           {view.total.label}
@@ -621,7 +619,6 @@ export function OfferCardBlock({ view, testID }: { view: OfferCardView; testID: 
 
 export type PreviewProps = {
   header: ReactNode;
-  role?: string | undefined;
   card: OfferCardView;
   /** How many photos of the actual item go with it. */
   photos: number;
@@ -658,7 +655,6 @@ export function OfferPreview(props: PreviewProps) {
   );
   return (
     <Screen testID="offer-preview-screen" tabbed header={props.header} dock={dock}>
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.preview.title")}
       </Txt>
@@ -690,10 +686,9 @@ export type ReconfirmView = {
 export type OfferPageView = {
   title: string;
   status: OfferStatus | null;
-  /** The buyer reserved it (F24): « Recherche RCH7-K4TX · version 1 · Offre version 2 » under the title,
-   * null while the request isn't read; its `line` in « Historique ». */
-  taken: { of: Said | null } | null;
-  /** "Offre version 2 · Envoyée le 2 décembre à 09:20". */
+  /** The buyer reserved it (F24): its `line` in « Historique ». */
+  taken: boolean;
+  /** "Envoyée le 2 décembre à 09:20". */
   line: Said;
   card: OfferCardView;
   reconfirm: ReconfirmView | null;
@@ -707,8 +702,6 @@ export type OfferPageView = {
 
 export type OfferPageProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
   /** The offer; null while it's read, or when the branch can't read it ("gone"). */
   view: OfferPageView | null;
   gone: boolean;
@@ -746,7 +739,7 @@ export function OfferPage(props: OfferPageProps) {
   const problems = <Problems stopped={props.commandStopped} refusal={props.refusal} id="offer-command" />;
   const dock =
     view?.revise || view?.withdraw ? (
-      <Dock place={props.place}>
+      <Dock>
         {view.revise ? (
           <Button label={tp("offers.page.revise")} onPress={props.onRevise} disabled={held} testID="offer-revise" />
         ) : null}
@@ -763,21 +756,15 @@ export function OfferPage(props: OfferPageProps) {
         ) : null}
       </Dock>
     ) : view?.backToLeads === "dock" ? (
-      <Dock place={props.place}>
+      <Dock>
         <Button label={tp("leads.back")} onPress={props.onLeads} testID="offer-leads" />
       </Dock>
     ) : undefined;
   return (
     <Screen testID={view ? "offer-page" : "offer-page-waiting"} tabbed header={props.header} dock={dock}>
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {view?.title ?? (props.gone ? tp("offers.page.titles.ended") : tp("loading"))}
       </Txt>
-      {view?.taken?.of ? (
-        <Txt variant="sub" accessibilityLabel={view.taken.of.spoken} testID="offer-taken-of">
-          {view.taken.of.text}
-        </Txt>
-      ) : null}
       {props.done ? <StatusCard icon="check" title={props.done} edge="confirmed" testID="offer-done" /> : null}
       {props.gone ? <Txt testID="offer-gone">{tp("offers.page.gone")}</Txt> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offer-page" /> : null}
@@ -868,7 +855,6 @@ export function OfferPage(props: OfferPageProps) {
         testID="offer-withdraw-ask"
       >
         <Txt>{tp("offers.page.withdrawBody")}</Txt>
-        <Txt variant="fine">{props.place}</Txt>
         {problems}
         <Button
           label={tp("offers.page.withdrawConfirm")}
@@ -905,7 +891,6 @@ export type OfferListCard = {
 
 export type OffersListProps = {
   header: ReactNode;
-  role?: string | undefined;
   items: readonly OfferListCard[] | null;
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
@@ -918,7 +903,6 @@ export type OffersListProps = {
 export function OffersList(props: OffersListProps) {
   return (
     <Screen testID="offers" tabbed header={props.header}>
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.list.title")}
       </Txt>

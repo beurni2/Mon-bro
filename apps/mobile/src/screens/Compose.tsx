@@ -52,7 +52,6 @@ import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from 
 import { CheckRow, Chip } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline } from "../ui/theme.ts";
@@ -431,9 +430,6 @@ export type ComposeFormProps = {
         /** Nothing differs from the request as published: « Vérifier mes modifications » waits,
          * « Tu n’as rien modifié. » above it (handoff 4's part 4 F21). */
         nothing: boolean;
-        /** « Recherche RCH7-K4TX · version 1 » under the intro (F21). */
-        reference?: string | undefined;
-        revision?: number | undefined;
       }
     | undefined;
 };
@@ -548,18 +544,6 @@ export function ComposeForm(props: ComposeFormProps) {
         {edit ? tb("edit.heading") : tb("compose.heading")}
       </Txt>
       {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
-      {edit?.reference !== undefined && edit.revision !== undefined ? (
-        <Txt
-          variant="sub"
-          accessibilityLabel={tb("mine.referenceVersion", {
-            reference: spokenReference(edit.reference),
-            revision: String(edit.revision),
-          })}
-          testID="edit-reference"
-        >
-          {tb("mine.referenceVersion", { reference: shownReference(edit.reference), revision: String(edit.revision) })}
-        </Txt>
-      ) : null}
       <Card testID="compose-product">
         <ProductLines entry={entryOf(product)} line={productLine(product)} />
         {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. */}

@@ -80,22 +80,30 @@ export function ReservationCard({
           </Txt>
         </MediaHead>
         {card.pay ? <PayRow amount={card.pay.text} testID={`reservation-card-${card.id}-pay`} /> : null}
-        <View style={card.pay ? styles.ruled : undefined}>
-          {card.deadline ? (
-            // Beside its clock, as part 5's F06 draws it; not DateLine, whose own label would be heard
-            // apart from the card's words, read as one.
-            <View style={styles.inline}>
-              <Icon name="clock" color={color.ink} />
-              <Txt variant="sub" style={[styles.grow, styles.semibold]} testID={`reservation-card-${card.id}-deadline`}>
-                {card.deadline.text}
+        {card.deadline || card.held || card.ended ? (
+          <View style={card.pay ? styles.ruled : undefined}>
+            {card.deadline ? (
+              // Beside its clock, as part 5's F06 draws it; not DateLine, whose own label would be heard
+              // apart from the card's words, read as one.
+              <View style={styles.inline}>
+                <Icon name="clock" color={color.ink} />
+                <Txt
+                  variant="sub"
+                  style={[styles.grow, styles.semibold]}
+                  testID={`reservation-card-${card.id}-deadline`}
+                >
+                  {card.deadline.text}
+                </Txt>
+              </View>
+            ) : null}
+            {card.held ? <Txt testID={`reservation-card-${card.id}-held`}>{card.held}</Txt> : null}
+            {card.ended ? (
+              <Txt variant="sub" testID={`reservation-card-${card.id}-ended`}>
+                {card.ended.text}
               </Txt>
-            </View>
-          ) : null}
-          {card.held ? <Txt testID={`reservation-card-${card.id}-held`}>{card.held}</Txt> : null}
-          <Txt variant="sub" testID={`reservation-card-${card.id}-reference`}>
-            {card.reference.text}
-          </Txt>
-        </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       <Button
         kind={card.pickup ? "secondary" : "text"}
@@ -134,9 +142,6 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
       tabbed
       testID="my-reservations"
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("reserve.listTitle")}
-      </Txt>
       {stopped?.kind === "offline" ? (
         <StalePanel stale={stopped.stale} id="my-reservations" look="notice" body={tb("pickup.offlineBody")} />
       ) : null}

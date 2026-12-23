@@ -31,7 +31,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, RoleLine } from "./Pro.tsx";
+import { Dock } from "./Pro.tsx";
 import { CardHead, type ResultView } from "./Products.tsx";
 import { proVoice, WordsField, type VoiceFrame, type VoiceSlot } from "./Voice.tsx";
 
@@ -52,9 +52,6 @@ export type ProGuidedStatus =
 
 export type ProGuidedProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   words: string;
   onWords: (words: string) => void;
   onSearch: () => void;
@@ -274,10 +271,10 @@ function PendingCard({
   );
 }
 
-/** The selection's count and « Vérifier ma sélection », under the branch, as F05 and F21. */
-function SelectionDock({ place, selected, onReview }: { place: string; selected: number; onReview: () => void }) {
+/** The selection's count and « Vérifier ma sélection », as F05 and F21. */
+function SelectionDock({ selected, onReview }: { selected: number; onReview: () => void }) {
   return (
-    <Dock place={place}>
+    <Dock>
       <Txt variant="strong" testID="products-selected">
         {counted("products.search.selectedOne", "products.search.selectedMany", selected)}
       </Txt>
@@ -302,9 +299,8 @@ export function ProGuidedSearch(props: ProGuidedProps) {
       testID="products-guided"
       tabbed
       header={props.header}
-      dock={<SelectionDock place={props.place} selected={props.selected} onReview={props.onReview} />}
+      dock={<SelectionDock selected={props.selected} onReview={props.onReview} />}
     >
-      <RoleLine role={props.role} />
       <WordsField
         words={props.words}
         onWords={props.onWords}
@@ -404,25 +400,23 @@ export function ProGuidedSearch(props: ProGuidedProps) {
 }
 
 /** M07's voice steps (M07 / Consentement, Enregistrement, Transcription and their stops): the
- * Espace Pro header, the person's roles and the branch above the dock, as F22 to F24 draw them,
- * with no title row. A step whose dock has no way back of its own (Enregistrement, Transcription)
+ * Espace Pro header, with no title row. A step whose dock has no way back of its own (Enregistrement, Transcription)
  * gets one there, since an iPhone has no back button (T51; ai §11.1): « Abandonner et supprimer cet
  * enregistrement », « Revenir à Mes produits sans envoyer ce texte » (src/requests/dictation.ts). */
 export const proVoiceFrame =
-  (header: ReactNode, place: string, role: string | undefined): VoiceFrame =>
+  (header: ReactNode): VoiceFrame =>
   ({ testID, onBack, backLabel, dockBack, dock, children }) => (
     <Screen
       testID={testID}
       tabbed
       header={header}
       dock={
-        <Dock place={place}>
+        <Dock>
           {dock}
           {dockBack ? <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" /> : null}
         </Dock>
       }
     >
-      <RoleLine role={role} />
       {children}
     </Screen>
   );

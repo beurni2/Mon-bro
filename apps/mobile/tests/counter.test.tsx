@@ -214,6 +214,8 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
   expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
   expect(screen.getByText(tp("counter.handover.ack", { amount: formatAmount(125_000) }))).toBeTruthy();
 
+  // The branch that hands the goods over, right above the button (T20).
+  expect(screen.getByTestId("dock-place")).toHaveTextContent("Maison Awa · Gounghin");
   // Held until all three are there: a press sends nothing.
   await press("handover-confirm");
   await type("handover-code", PICKUP_CODE);

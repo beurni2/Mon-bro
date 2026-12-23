@@ -17,7 +17,6 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
-import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   AWA_GOUNGHIN,
@@ -144,7 +143,7 @@ test("no conversation: no card, the request as before", async () => {
   signIn();
   const intent = published();
   await open(`/recherches/${intent.id}`);
-  expect(screen.getByTestId("request-version")).toBeTruthy();
+  expect(screen.getByTestId("request-state")).toBeTruthy();
   expect(screen.queryByTestId("request-conversations")).toBeNull();
 });
 
@@ -160,7 +159,7 @@ test("a list answering for another request is no answer: no card, the request as
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5000);
   });
-  expect(screen.getByTestId("request-version")).toBeTruthy();
+  expect(screen.getByTestId("request-state")).toBeTruthy();
   expect(screen.queryByTestId("request-conversations")).toBeNull();
   expect(shown()).not.toContain(HELLO);
   expect(screen.queryByTestId("request-failed")).toBeNull();
@@ -175,7 +174,7 @@ test("a list that can't be read: no card, the request as before, with no failure
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5000);
   });
-  expect(screen.getByTestId("request-version")).toBeTruthy();
+  expect(screen.getByTestId("request-state")).toBeTruthy();
   expect(screen.queryByTestId("request-conversations")).toBeNull();
   expect(screen.queryByTestId("request-failed")).toBeNull();
 });
@@ -195,7 +194,7 @@ test("a conversation opened from B08 reads its thread, shows the branch and the 
   expect(screen).toHavePathname(`/recherches/${intent.id}/conversation`);
   expect(screen.getByTestId("thread-branch").props.children).toBe("Maison Awa");
   expect(screen.getByTestId("thread-line").props.children).toBe("Gounghin");
-  expect(screen.getByText(tb("thread.reference", { reference: shownReference(intent.reference) }))).toBeTruthy();
+  expect(screen.getByTestId("thread-request")).toHaveTextContent(new RegExp(intent.product.title, "u"));
   expect(screen.getByText(HELLO)).toBeTruthy();
   // No offer: no row, no way to one, nothing to compare yet.
   expect(screen.queryByTestId("thread-rows")).toBeNull();

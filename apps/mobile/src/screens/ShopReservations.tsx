@@ -1,6 +1,6 @@
 // M12 · Réservations, Espace Pro's Ventes (ux §16; spec §9, §14, §18; docs/plans/stage-2-app-reservations.md,
 // part 7c), as handoff 3's part 2 draws it:
-// - F28 · Liste: the role under the header, « Réservations de la boutique », the filters « Toutes »,
+// - F28 · Liste: « Réservations de la boutique », the filters « Toutes »,
 //   « Réservées · 1 », « Expirées · 1 », then a section per state. Each card: its state's badge, the
 //   product's title, « Neuf · quantité 1 », « Réservation R3K8-4TXD »; while reserved « À encaisser au
 //   comptoir » with the amount and « Échéance · 3 décembre à 14 h »; once expired or cancelled
@@ -24,7 +24,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { TimeLine } from "./Leads.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 
 /** A label and its amount at the row's end, as F28 and F29 draw them; the amount under its label when
  * the text is large for the screen (T51). Not a node of its own for a screen reader: the card's
@@ -91,8 +91,6 @@ export function ShopReservationCard({ card, onOpen }: { card: ShopCardView; onOp
 
 export type ShopReservationsProps = {
   header: ReactNode;
-  /** The person's roles at the branch (« Caisse »). */
-  role?: string | undefined;
   /** Each with its words, and as a screen reader hears it (« Réservées, 1 »). */
   filters: readonly { filter: ShopFilter; label: string; spoken: string }[];
   filter: ShopFilter;
@@ -112,7 +110,6 @@ export type ShopReservationsProps = {
 export function ShopReservations(props: ShopReservationsProps) {
   return (
     <Screen testID="shop-reservations" tabbed header={props.header}>
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("reservations.title")}
       </Txt>
@@ -178,11 +175,8 @@ export function ShopReservations(props: ShopReservationsProps) {
 
 export type ReleasedReservationProps = {
   header: ReactNode;
-  role?: string | undefined;
   /** The reservation released; null when the list no longer holds it. */
   released: ReleasedView | null;
-  /** « Maison Awa · Gounghin », above the way back. */
-  place: string;
   /** M11's history of the line, for a role that may manage stock; none otherwise. */
   onMovement?: (() => void) | undefined;
   onBack: () => void;
@@ -197,12 +191,11 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("reservations.released.back")} onPress={props.onBack} testID="shop-reservation-back" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {released ? tp("reservations.released.title") : tp("reservations.title")}
       </Txt>
