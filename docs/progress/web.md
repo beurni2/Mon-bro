@@ -86,7 +86,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #301, merged at 10:54 UTC on 2026-12-23 (`5c509d455`, at the approved head, `359d81b`): the redesign's slice 2, the support cases and the reported messages: their lists, one page per record, the actions apart, a decision checked before it's sent.
     - PR #304, merged at 12:33 UTC on 2026-12-23 (`816cf00a1`, at the approved head, `1b4bab743`; `ci`, `web` and `deploy-dev` green on `main`): the redesign's slice 3, the product proposals and the shops' files. The founder looked at the menu and the five main screens on `dev`: "its all good" (16:22 UTC).
     - PR #312, merged at 19:26 UTC on 2026-12-23 (`0614d6075`, at the approved head, `c5090b32a`): the redesign's slice 4, the catalog's products.
-- **In progress:** `web/st2a-redesign-shops`: Founder Studio's redesign, the shops, built and reviewed, its PR to open.
+- **In progress:** `web/st2a-redesign-shops`: Founder Studio's redesign, the shops, built and reviewed, PR #315, waiting for its approval.
 - **Next:** this branch's PR; the redesign's slice 5 in two parts (categories, shop types and photos; then the search pages), then slices 6 to 8; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api (2026-12-23), agreed at 03:32 UTC, built after its open work (`docs/plans/studio-redesign.md`, section 6):** `getStudioOverview`'s queues limited to those the operator may list; every shop's list and one shop's own record; whether a shop was told of a decision.
