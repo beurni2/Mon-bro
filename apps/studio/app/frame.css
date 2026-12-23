@@ -595,6 +595,10 @@ html:has(.drawer[open]) {
   display: block;
 }
 
+.facts.stacked dt {
+  max-width: none;
+}
+
 .fact-actions {
   display: flex;
   flex-wrap: wrap;
@@ -623,17 +627,20 @@ html:has(.drawer[open]) {
   border-bottom: 1px solid var(--hairline);
 }
 
-.action > form {
+.action > :not(summary) {
   padding: var(--mon_bro-space-2) 0 var(--mon_bro-space-5);
 }
 
-/* A record's history, oldest first, a rule between its steps. The team's own note has an edge of its
-   own and a padlock beside its words, so it never reads as what the buyer received. */
+/* What there is to check in a shop's dossier, and a record's history, oldest first: a rule between
+   one and the next. In the history, the team's own note has an edge of its own, so it never reads as
+   what the buyer or the shop received. */
+.checks,
 .history {
   list-style: none;
   padding: 0;
 }
 
+.checks > li,
 .history > li {
   display: grid;
   gap: 2px;
@@ -641,6 +648,21 @@ html:has(.drawer[open]) {
   border-top: 1px solid var(--row-rule);
 }
 
+.checks .action {
+  border: 0;
+}
+
+.checks .action > summary {
+  justify-content: flex-start;
+}
+
+.checks .evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mon_bro-space-5);
+}
+
+.checks > li:first-child,
 .history > li:first-child {
   padding-top: 0;
   border-top: 0;

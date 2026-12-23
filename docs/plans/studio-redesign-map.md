@@ -97,6 +97,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Suggestion / Décision enregistrée | `S02-suggestion-decision-enregistree` | `/catalogue/suggestions/<id>` | `/catalogue/suggestions/<id>` | FS-03 | 3 | built | `suggestion-decisions.spec.ts` |
 | S02 / Suggestion modifiée | `S02-suggestion-modifiee` | `/catalogue/suggestions/<id>` | `/catalogue/suggestions/<id>` | FS-03 | 3 | built | `suggestion-decisions.spec.ts` |
 | S02 / Suggestion déjà décidée | `S02-suggestion-deja-decidee` | `/catalogue/suggestions/<id>` | `/catalogue/suggestions/<id>` | FS-03 | 3 | built | `suggestion-decisions.spec.ts` |
+| S02 / Proposition / vérification | `S02-proposition-verification` | none | `/catalogue/<id>` | FS-03 | 3 | built | `decisions.spec.ts` |
 | S02 / Refus avec motif | `S02-refus-avec-motif` | `/catalogue/<id>` | `/catalogue/<id>` | FS-03 | 3 | built | `decisions.spec.ts` |
 | S02 / Fusion bloquée | `S02-fusion-bloquee` | `/catalogue/fusion` | `/catalogue/fusion` | FS-04 | 4 | built | `catalog.spec.ts` |
 | S02 / Fusion faite | `S02-fusion-faite` | `/catalogue/fusion` | `/catalogue/fusion` | FS-04 | 4 | built | `catalog.spec.ts` |
@@ -290,7 +291,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 232 rows: S01 17, S02 103, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 225, 202 are on a page today (slice 1: 11, slice 2: 20, slice 3: 38, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 233 rows: S01 17, S02 104, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 226, 203 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

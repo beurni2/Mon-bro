@@ -42,14 +42,14 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { previewGeographyChange: "example=web-close-ouagadougou" },
   },
-  { path: "/catalogue", heading: "Propositions et suggestions", forms: 0 },
+  { path: "/catalogue", heading: "Propositions", forms: 2 },
   {
     path: "/catalogue/cpr_telesahel_43ts",
-    heading: "Examiner la proposition",
-    forms: 1,
+    heading: "Proposition de produit",
+    forms: 4,
     choices: { getStudioCatalogProposal: "example=web-proposal-v2", listCategories: "example=web-categories-tv" },
   },
-  { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Examiner la suggestion", forms: 1 },
+  { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Suggestion de produit", forms: 3 },
   { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
   {
     path: "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43",
@@ -134,11 +134,12 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioVocabularyTerm: "example=web-vocabulary-term-ventilo" },
   },
-  { path: "/boutiques", heading: "Vérification des boutiques", forms: 0 },
+  { path: "/boutiques", heading: "Boutiques", forms: 2 },
   {
     path: "/boutiques/ver_maison_awa",
-    heading: "Dossier Maison Awa",
-    forms: 1,
+    heading: "Maison Awa",
+    // The four answers, then the two documents' reasons, whose buttons wait for the scripts.
+    forms: 6,
     choices: { getStudioVerification: "example=web-awa" },
   },
   {

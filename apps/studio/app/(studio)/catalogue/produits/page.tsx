@@ -127,6 +127,11 @@ export default async function CatalogListPage({
           {t("catalog.entries.create.newFamily")}
         </Link>
       ) : null}
+      {roles === null || allows(roles, "mergeVariants") ? (
+        <Link className="link-button" href="/catalogue/fusion" prefetch={false}>
+          {t("catalog.entries.merge")}
+        </Link>
+      ) : null}
       <div role="search" aria-label={t("catalog.entries.search")}>
         <form method="get" action="/catalogue/produits" className="catalog-filters">
           <div className="search-field">

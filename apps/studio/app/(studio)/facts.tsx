@@ -11,6 +11,15 @@ export interface Fact {
   readonly long?: boolean;
 }
 
+/** Several things under one label, one a line. */
+export function Lines({ lines }: { readonly lines: readonly string[] }) {
+  return lines.map((line) => (
+    <span key={line} className="block">
+      {line}
+    </span>
+  ));
+}
+
 export function Facts({
   facts,
   stacked = false,
@@ -22,8 +31,9 @@ export function Facts({
     <dl className={stacked ? "facts stacked" : "facts"}>
       {facts
         .filter((fact) => fact !== null)
-        .map((fact) => (
-          <div key={fact.label} className={fact.long === true ? "long" : undefined}>
+        .map((fact, index) => (
+          // Two facts may bear one label (an attribute, and a detail the shop added): their order is the key.
+          <div key={index} className={fact.long === true ? "long" : undefined}>
             <dt>{fact.label}</dt>
             <dd className={fact.figure === true ? "figure" : undefined}>{fact.value}</dd>
           </div>

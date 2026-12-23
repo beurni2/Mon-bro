@@ -155,6 +155,16 @@ export async function refusedInDoubt(page: Page, earlier: string): Promise<void>
   await expect(page.getByText(/Rien n’a été modifié/u)).toHaveCount(0);
 }
 
+/** The same on a page that names what became of each send: only this one is said not to have gone,
+ * whichever action the earlier one was. */
+export async function notTaken(page: Page, earlier: string): Promise<void> {
+  const title = page.locator("#result-title");
+  await expect(title).toHaveText("Cet envoi n’a pas abouti");
+  await expect(title).toBeFocused();
+  await expect(page.getByText(earlier, { exact: true })).toBeVisible();
+  await expect(page.getByText(/Rien n’a été modifié|peut-être (?:envoyée|enregistrée)$/u)).toHaveCount(0);
+}
+
 /** No WCAG 2.2 A or AA violation axe can find (docs/TECH-DESIGN.md section 9). */
 export async function accessible(page: Page): Promise<void> {
   // Next sets the title after a navigation: wait for it, and fail if it never comes.

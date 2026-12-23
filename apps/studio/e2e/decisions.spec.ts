@@ -1,16 +1,13 @@
-// S02's decisions on a shop's proposal against the contract's mock (slice 4b; cat §6.1, §6.2; FQ33,
-// FQ54, FQ79; T9, T54): F30's "Poursuivre la revue" on the Télésahel 43TS (e2e/submission-fixtures.ts),
-// an approval naming the published variant Studio prepared, a match among the close references (F32),
-// a request for information (F28) and a rejection (F34), each recorded as decideCatalogSubmission
-// answered it (F31), with what Studio's server sent the API: the body, If-Match the version the page
-// read, and the Idempotency-Key kept across a retry. Then a proposal that changed meanwhile, one
-// decided meanwhile (F33), a variant the API won't take, and the refused state (F47).
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+// S02's decisions on a shop's proposal against the contract's mock (studio §6.2, §12 FS-02, §14.1,
+// §15; cat §6.1, §6.2; FQ33, FQ54, FQ79; T9, T54): the Télésahel 43TS (e2e/submission-fixtures.ts)
+// matched to a published product found by a search or listed as close, approved with the variant
+// prepared for it, sent back with a question, or refused, each on its own row of "Actions", a product
+// chosen and a refusal checked before they're sent, with what Studio's server sent the API: the body,
+// If-Match the version the page read, and the Idempotency-Key kept across a retry. Then a proposal
+// that changed meanwhile, one decided meanwhile, a product the API won't take, and a refusal.
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { accessible, box, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
-
-/** Who confirms, as handoff 3's F28 and F32 write it over a proposal's decision. */
-const TAKES_EFFECT = "Ben · Administration · prise d’effet à la confirmation";
+import { accessible, mock, notTaken, plant, resetSeen, seenByApi, shoot, studioSession, wayBack } from "./helpers.ts";
 import { ASKED_AGAIN, ASKED_NOTE, PLANTED_BUYER, REJECTED_REASON } from "./submission-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -18,32 +15,71 @@ const PROPOSAL = "/catalogue/cpr_telesahel_43ts";
 const READ = "/v1/studio/catalog-proposals/cpr_telesahel_43ts";
 const REVIEWS = `${READ}/reviews`;
 const TELESAHEL = "var_telesahel_43ts";
+const EARLIER = "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.";
+const NOTE = "Même téléviseur ; la taille reste à vérifier.";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
+const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
+const decision = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
+/** The line that opens an action's form, and the form it opens. */
+const row = (page: Page, name: string): Locator => actions(page).locator("summary").filter({ hasText: name });
+const form = (page: Page): Locator => actions(page).locator("details[open]");
+const result = (page: Page) => page.locator("#result-title");
+const check = (page: Page) => page.getByRole("heading", { name: "Vérifiez avant de confirmer" });
+/** What the check says: each fact, its label and its value. */
+const checked = (page: Page) => form(page).locator(".facts > div");
+const described = (page: Page) =>
+  form(page).getByRole("checkbox", { name: "Même identité et même état que la proposition" });
+const note = (page: Page) => form(page).getByRole("textbox", { name: "Note interne", exact: true });
+const reason = (page: Page) => form(page).getByRole("textbox", { name: "Motif lu par la boutique" });
 
-async function openProposal(
-  page: Page,
-  context: BrowserContext,
-  choices: Readonly<Record<string, string>> = {},
-  example = "web-proposal-v2",
-): Promise<void> {
-  await plant(context, "__Host-mb_session", studioSession());
-  await mock(context, {
+/** The mock's answers from now on: the proposal as read, then a decision's. */
+const answers = (context: BrowserContext, example: string, decideCatalogSubmission?: string) =>
+  mock(context, {
     getStudioCatalogProposal: `example=${example}`,
     listCategories: "example=web-categories-tv",
-    ...choices,
+    ...(decideCatalogSubmission === undefined ? {} : { decideCatalogSubmission }),
   });
+
+async function openProposal(page: Page, context: BrowserContext, example = "web-proposal-v2"): Promise<void> {
+  await plant(context, "__Host-mb_session", studioSession());
+  await answers(context, example);
   await resetSeen();
   await page.goto(PROPOSAL);
-  await expect(title(page)).toHaveText("Examiner la proposition");
+  await expect(title(page)).toHaveText("Proposition de produit");
+}
+
+/** Looks for a published product in the open form, and waits for what it found. */
+async function search(page: Page, q: string): Promise<Locator> {
+  await form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" }).fill(q);
+  await form(page).getByRole("button", { name: "Chercher", exact: true }).click();
+  const results = form(page).getByRole("group", { name: `Résultats pour «\u00a0${q}\u00a0»` });
+  await expect(results.locator("legend")).toBeFocused();
+  return results;
+}
+
+/** Asks to check the open form, and waits for the check. */
+async function toCheck(page: Page): Promise<void> {
+  await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(check(page)).toBeFocused();
+}
+
+/** Presses a button and waits for Studio's server to answer the step. */
+async function press(page: Page, name: string): Promise<string> {
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname === PROPOSAL,
+  );
+  await form(page).getByRole("button", { name, exact: true }).click();
+  await answered;
+  return name;
 }
 
 /** The answer to the server action a click sends: the page's HTML after it lacks the action's
  * payload, so the payload itself is read for what may not reach the browser (T9, T13). It's read
  * through the route, as Studio's server sent it, since the browser may not keep a streamed answer's
  * body for the test to read once the page has moved on (support.spec.ts `actionAnswers`). */
-async function actionAnswer(page: Page, click: () => Promise<void>): Promise<string> {
+async function actionAnswer(page: Page, click: () => Promise<unknown>): Promise<string> {
   const path = (url: URL) => url.pathname === PROPOSAL;
   let answer: string | undefined;
   await page.route(path, async (route) => {
@@ -67,115 +103,64 @@ function noBuyer(text: string): void {
   }
 }
 
-test("an approval names the published variant Studio prepared, ticked as described, and shows the registration the API answered (F31)", async ({
+test("a published product found by its name is checked, then matched: Studio says whether it's the product described (FQ79)", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "example=web-decided-approved" });
-  await page.getByRole("button", { name: "Préparer une nouvelle variante" }).click();
-  await expect(title(page)).toHaveText("Approuver comme nouvelle variante");
-  await expect(title(page)).toBeFocused();
-  await expect(page.getByText("cpr_telesahel_43ts · Maison Awa · Gounghin", { exact: true })).toBeVisible();
-  // Part 7's F07: the proposal's status and version as badges, its description as on its page.
-  await expect(page.locator(".page-head .badges .badge")).toHaveText(["En revue", "Version 3"]);
-  await expect(page.getByRole("region", { name: "Description de la boutique" })).toContainText(
-    /^Description de la boutique\s*Télésahel 43TS\s+· Smart TV 43 pouces\s*Écran 43 pouces\s+· Wi-Fi Oui\s*Catégorie/u,
-  );
-  const prepare = page.getByRole("region", { name: "Préparer la variante" });
-  // The editor opens prefilled from the proposal and comes back with the variant (slice 4c,
-  // e2e/proposal-editor.spec.ts), outlined the card's width (F07).
-  const editor = prepare.getByRole("link", { name: "Préparer la variante dans l’éditeur" });
-  await expect(editor).toHaveAttribute("href", "/catalogue/produits/nouvelle-variante?proposition=cpr_telesahel_43ts");
-  await expect(editor).toHaveClass(/secondary-button/u);
-  // F07's right column: the note's card, then the shop's consent.
-  await expect(page.locator(".recordgrid > .stack").nth(1).getByRole("region", { name: "Consentement" })).toContainText(
-    "Enregistrer dans cette boutique si le produit est approuvé tel que décrit",
-  );
-  // An approval names the variant made for it: the close references are no choice here.
-  await expect(page.getByRole("group", { name: "Références proches" })).toHaveCount(0);
-  const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });
-  await expect(asDescribed).not.toBeChecked();
-  const confirm = page.getByRole("button", { name: "Confirmer l’approbation" });
-  await expect(confirm).toBeDisabled();
-  const note = page.getByRole("textbox", { name: "Motif" });
-  await expect(
-    page.getByText(
-      /^Consentement donné pour Maison Awa · Gounghin\s: la variante y sera inscrite une seule fois si vous la trouvez telle que décrite/u,
-    ),
-  ).toBeVisible();
-  await expect(page.getByText(/État après confirmation\s*Ajoutée au catalogue/u)).toBeVisible();
-  await page.getByRole("searchbox", { name: "Chercher une variante publiée" }).fill("tele 43");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
-  const results = page.getByRole("group", { name: "Résultats pour « tele 43 »" });
-  await expect(page.locator("#results-title")).toBeFocused();
+  await openProposal(page, context);
+  await row(page, "Chercher un produit existant").click();
+  // Nothing to choose from yet: the search alone.
+  await expect(form(page).getByRole("radio")).toHaveCount(0);
+  await expect(form(page).getByRole("button")).toHaveText(["Chercher"]);
+  const results = await search(page, "tele 43");
   // Studio's catalog answers a family and a draft too (the contract's example): only the published
-  // variants are offered, each with its stable id and its published version.
+  // variants are offered.
   await expect(results.getByRole("radio")).toHaveCount(2);
-  // F07: each variant a box of its own, forest once chosen.
-  await expect(results.locator(".choice-card")).toHaveCount(2);
-  await expect(results).toContainText(
-    /Télésahel 43TS · 43 pouces\s*Télésahel\s+· 43TS\s+· À l’unité\s+· Écran\s+: 43 pouces\s*Identifiant stable\s+: var_telesahel_43ts · version publiée 1/u,
+  await expect(results.locator("label").filter({ hasText: "Télésahel" })).toHaveText(
+    /^Télésahel 43TS · 43 pouces\s*Télésahel\s+· 43TS\s+· À l’unité\s+· Écran\s+: 43 pouces$/u,
   );
   expect((await sent("/v1/studio/catalog-entries")).at(-1)?.path).toBe(
     "/v1/studio/catalog-entries?q=tele+43&kind=variant&state=published",
   );
   await accessible(page);
-  // F07 as drawn, before anything is said missing.
-  await confirmedBy(page, page.getByRole("button", { name: "Confirmer l’approbation", exact: true }), TAKES_EFFECT);
-  await shoot(page, "S02-approbation", ["1280", "390"]);
-  await note.focus();
-  await note.blur();
-  await expect(page.getByText("Indiquez le motif pour le dossier, en 500 caractères au plus.")).toBeVisible();
-  await expect(page.getByText("Choisissez la variante publiée.")).toBeVisible();
-  // A variant merely missing is said at the field: the card's critical edge is F11's, for a refusal.
-  await expect(page.getByRole("region", { name: "Variante préparée pour cette proposition" })).not.toHaveClass(
-    /\binvalid\b/u,
-  );
+  await shoot(page, "S02-rattachement");
+
+  // What's missing is said at its field, and nothing is sent.
+  await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(form(page).getByText("Choisissez un produit publié.")).toBeVisible();
+  await expect(form(page).getByText("Écrivez une note, en 500 caractères au plus.")).toBeVisible();
+  await expect(results.getByRole("radio").first()).toBeFocused();
   await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
-  // The variant chosen, its box on forest (F07).
-  const forest = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--mon_bro-forest)";
-    document.body.append(probe);
-    const colour = getComputedStyle(probe).color;
-    probe.remove();
-    return colour;
-  });
-  await expect(results.locator(".choice-card").filter({ has: page.getByRole("radio", { checked: true }) })).toHaveCSS(
-    "border-top-color",
-    forest,
-  );
-  await expect(
-    results.locator(".choice-card").filter({ has: page.getByRole("radio", { checked: false }) }),
-  ).not.toHaveCSS("border-top-color", forest);
-  await asDescribed.check();
-  await note.fill("  Variante préparée depuis la proposition ; identité vérifiée. ");
-  const answer = await actionAnswer(page, () => confirm.click());
-  noBuyer(answer);
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
-  await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("region", { name: "Nouvelle variante approuvée et publiée" })).toContainText(
-    "Télésahel 43TS · 43 pouces · var_telesahel_43ts",
-  );
-  const shop = page.getByRole("region", { name: "Boutique · Maison Awa · Gounghin" });
-  await expect(shop).toContainText(/Identité et état\s*Conformes à la proposition/u);
-  await expect(shop).toContainText(/Inscription\s*Inscription créée à la boutique/u);
-  const action = page.getByRole("region", { name: "Action enregistrée" });
-  await expect(action).toContainText(/Ben · 2\s+décembre à 08:40/u);
-  // F09: the note a card of its own, under its name.
-  await expect(page.getByRole("region", { name: "Motif", exact: true })).toContainText(
-    "Variante préparée depuis la proposition",
-  );
-  await expect(page.getByRole("link", { name: "Ouvrir la variante publiée" })).toHaveAttribute(
-    "href",
-    `/catalogue/produits/${TELESAHEL}`,
-  );
+  await expect(described(page)).not.toBeChecked();
+  await described(page).check();
+  await note(page).fill("  Identité vérifiée sur la fiche du fabricant. ");
+  await toCheck(page);
+  await expect(checked(page)).toHaveText([
+    /^Décision\s*Rattacher à un produit existant$/u,
+    /^Produit envoyé\s*Smart TV 43 pouces$/u,
+    /^Produit choisi\s*Télésahel 43TS · 43 pouces\s*Télésahel\s+· 43TS/u,
+    /^Même identité et même état\s*Oui$/u,
+    /^Inscription dans la boutique\s*La variante sera inscrite une seule fois pour Maison Awa · Gounghin, si elle autorise l’état vendu et si la boutique peut encore l’inscrire\.$/u,
+    /^Note interne\s*Identité vérifiée sur la fiche du fabricant\.$/u,
+  ]);
+  expect(await sent(REVIEWS)).toHaveLength(0);
+  await accessible(page);
+  await shoot(page, "S02-proposition-verification");
+
+  await answers(context, "web-proposal-registered", "example=web-decided-approved");
+  noBuyer(await actionAnswer(page, () => press(page, "Confirmer et rattacher")));
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  await expect(result(page)).toBeFocused();
+  // The page read again: the decision as the API recorded it, and nothing left to do.
+  await expect(decision(page)).toContainText(/Produit choisi\s*Télésahel 43TS · 43 pouces/u);
+  await expect(decision(page)).toContainText(/Inscription dans la boutique\s*Inscription créée à la boutique/u);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({
-    outcome: "approve",
+    outcome: "match",
     entry_id: TELESAHEL,
     as_described: true,
-    reason: "Variante préparée depuis la proposition ; identité vérifiée.",
+    reason: "Identité vérifiée sur la fiche du fabricant.",
   });
   expect(request?.ifMatch).toBe('"3"');
   expect(request?.idempotencyKey).toMatch(UUID);
@@ -184,323 +169,197 @@ test("an approval names the published variant Studio prepared, ticked as describ
   await shoot(page, "S02-decision-enregistree");
 });
 
-test("a match chooses a close reference, not ticked as described: nothing registered, the shop chooses (F32)", async ({
+test("a close product is listed at once; not ticked as described, nothing is registered and the shop chooses", async ({
   page,
   context,
 }) => {
-  await openProposal(
-    page,
-    context,
-    { decideCatalogSubmission: "example=web-decided-matched" },
-    "web-proposal-v2-close",
+  await openProposal(page, context, "web-proposal-v2-close");
+  await expect(page.getByRole("region", { name: "Produits proches du catalogue" }).getByRole("link")).toHaveAttribute(
+    "href",
+    `/catalogue/produits/${TELESAHEL}`,
   );
-  await page.getByRole("button", { name: "Rattacher à une entrée" }).click();
-  await expect(title(page)).toHaveText("Rattacher à une variante existante");
-  const close = page.getByRole("group", { name: "Références proches" });
-  await expect(close).toContainText(/Télésahel 43TS · 43 pouces\s*Identifiant stable\s+: var_telesahel_43ts$/u);
-  await expect(
-    page.getByText(
-      "Les références, versions convenues et dossiers de litige sont conservés. Aucun engagement existant n’est réécrit.",
-    ),
-  ).toBeVisible();
-  await expect(page.getByText(/État après confirmation\s*Rattachée à une référence existante/u)).toBeVisible();
-  await close.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur ; la taille reste à vérifier.");
-  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le rattachement", exact: true }), TAKES_EFFECT);
-  await accessible(page);
-  await shoot(page, "S02-rattachement");
-  await page.getByRole("button", { name: "Confirmer le rattachement" }).click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
-  await expect(page.getByRole("region", { name: "Proposition rattachée à une variante existante" })).toBeVisible();
-  const shop = page.getByRole("region", { name: "Boutique · Maison Awa · Gounghin" });
-  await expect(shop).toContainText(/Identité et état\s*Non conformes à la proposition/u);
-  await expect(shop).toContainText(
-    "Aucune inscription : Studio ne l’a pas trouvée telle que décrite. La boutique choisira dans Mes produits.",
+  await row(page, "Chercher un produit existant").click();
+  await form(page)
+    .getByRole("group", { name: "Produits proches" })
+    .getByRole("radio", { name: /^Télésahel 43TS/u })
+    .check();
+  await note(page).fill(NOTE);
+  await toCheck(page);
+  await expect(checked(page).filter({ hasText: "Même identité" })).toHaveText(/Non$/u);
+  await expect(checked(page).filter({ hasText: "Inscription" })).toHaveText(
+    /Aucune\s: ce n’est pas exactement le produit décrit\. La boutique choisira dans Mes produits\.$/u,
   );
-  const [request] = await sent(REVIEWS);
-  expect(request?.body).toEqual({
-    outcome: "match",
-    entry_id: TELESAHEL,
-    as_described: false,
-    reason: "Même téléviseur ; la taille reste à vérifier.",
-  });
-  await shoot(page, "S02-decision-non-inscrite", ["1280", "390"]);
+  // "Modifier" gives the words back, with no request.
+  await form(page).getByRole("button", { name: "Modifier" }).click();
+  await expect(form(page).getByRole("radio", { name: /^Télésahel 43TS/u })).toBeFocused();
+  await expect(note(page)).toHaveValue(NOTE);
+  await toCheck(page);
+  await answers(context, "web-proposal-not-registered", "example=web-decided-matched");
+  await press(page, "Confirmer et rattacher");
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  await expect(decision(page)).toContainText(/Même identité et même état\s*Non/u);
+  const reviews = await sent(REVIEWS);
+  expect(reviews.map((r) => r.body)).toEqual([
+    { outcome: "match", entry_id: TELESAHEL, as_described: false, reason: NOTE },
+  ]);
 });
 
-test("a request for information sends the message the shop reads and Studio's own note (F28)", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogSubmission: "example=web-decided-asked" });
-  await page.getByRole("button", { name: "Demander des informations" }).click();
-  await expect(title(page)).toHaveText("Demander une précision");
-  const proposal = page.getByRole("region", { name: "Proposition en attente de réponse" });
-  await expect(proposal).toContainText(/Source\s*Boutique/u);
-  await expect(proposal).toContainText(/État après envoi\s*Informations demandées/u);
-  const send = page.getByRole("button", { name: "Envoyer la demande de précision" });
-  await expect(send).toBeDisabled();
-  const message = page.getByRole("textbox", { name: "Votre message" });
-  await message.focus();
-  await message.blur();
-  await expect(page.getByText("Écrivez le message adressé à la boutique, en 500 caractères au plus.")).toBeVisible();
-  // Studio's own note is optional.
-  await expect(page.getByText("Indiquez le motif pour le dossier", { exact: false })).toHaveCount(0);
-  await expect(page.getByText("La boutique conserve sa proposition et peut répondre dans son suivi.")).toBeVisible();
-  await confirmedBy(
-    page,
-    page.getByRole("button", { name: "Envoyer la demande de précision", exact: true }),
-    TAKES_EFFECT,
-  );
+test("a question goes to the shop from its form, with Studio's own note apart (F28)", async ({ page, context }) => {
+  await openProposal(page, context);
+  await row(page, "Demander des informations").click();
+  const message = form(page).getByRole("textbox", { name: "Message lu par la boutique" });
+  await expect(form(page)).toContainText("La boutique y répond depuis sa proposition.");
+  await expect(form(page)).toContainText("Gardée dans le dossier, jamais lue par la boutique.");
+  await form(page).getByRole("button", { name: "Envoyer la demande" }).click();
+  await expect(form(page).getByText("Écrivez le message, en 500 caractères au plus.")).toBeVisible();
+  await expect(message).toBeFocused();
+  expect(await sent(REVIEWS)).toHaveLength(0);
   await accessible(page);
   await shoot(page, "S02-informations-demandees");
   await message.fill(ASKED_AGAIN);
-  await page.getByRole("textbox", { name: "Motif" }).fill(ASKED_NOTE);
-  await send.click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
-  await expect(page.getByRole("region", { name: "Demande de précision envoyée" })).toContainText(
-    "La boutique lit votre message dans le suivi de sa proposition et peut y répondre.",
-  );
-  // F09: the message the shop reads and Studio's own note, each a card of its own; who sent it
-  // and when.
-  await expect(page.getByRole("region", { name: "Message adressé à la boutique" })).toContainText(ASKED_AGAIN);
-  await expect(page.getByRole("region", { name: "Note interne · jamais lue par la boutique" })).toContainText(
-    ASKED_NOTE,
-  );
-  await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(/Ben · 2\s+décembre à 08:40/u);
-  await expect(page.getByRole("region", { name: "Consentement" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveClass(/secondary-button/u);
-  await expect(page.getByRole("link", { name: "Ouvrir la variante publiée" })).toHaveCount(0);
+  await form(page).getByRole("textbox", { name: "Note interne (facultative)" }).fill(ASKED_NOTE);
+  await answers(context, "web-proposal-v2-asked", "example=web-decided-asked");
+  noBuyer(await actionAnswer(page, () => press(page, "Envoyer la demande")));
+  await expect(result(page)).toHaveText("Demande envoyée");
+  await expect(result(page)).toBeFocused();
+  await expect(decision(page)).toContainText("La boutique peut y répondre depuis sa proposition.");
+  await expect(decision(page)).toContainText("La boutique doit d’abord répondre.");
+  const asked = page.getByRole("region", { name: "Échanges avec la boutique" }).getByRole("listitem").last();
+  await expect(asked).toContainText(ASKED_AGAIN);
+  await expect(asked).toContainText(new RegExp(`Note interne · jamais lue par la boutique\\s*${ASKED_NOTE}`, "u"));
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({ outcome: "request_information", message: ASKED_AGAIN, reason: ASKED_NOTE });
+  expect(request?.ifMatch).toBe('"3"');
   await accessible(page);
   await shoot(page, "S02-demande-envoyee", ["1280", "390"]);
 });
 
-test("a rejection's reason is what the shop reads, and says what's missing (F34; FQ33)", async ({ page, context }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "example=web-decided-rejected" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await expect(title(page)).toHaveText("Refuser la proposition");
-  await expect(page.getByRole("region", { name: "La boutique recevra ce motif" })).toBeVisible();
-  await expect(page.getByText(/Dites ce qui manque ou ce qui ne convient pas/u)).toBeVisible();
-  await confirmedBy(page, page.getByRole("button", { name: "Confirmer le refus", exact: true }), TAKES_EFFECT);
+test("a refusal's reason is what the shop reads: checked, then recorded (F34; FQ33)", async ({ page, context }) => {
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await expect(form(page)).toContainText(
+    "Dites ce qui manque ou ne convient pas, pour que la boutique puisse proposer à nouveau.",
+  );
   await accessible(page);
   await shoot(page, "S02-refus");
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill(REJECTED_REASON);
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
-  await expect(page.getByRole("region", { name: "Proposition refusée" })).toContainText(
-    "La boutique pourra lire le motif dans le suivi de sa proposition.",
-  );
-  await expect(page.getByRole("region", { name: "Motif transmis à la boutique" })).toContainText(REJECTED_REASON);
+  await reason(page).fill(REJECTED_REASON);
+  await toCheck(page);
+  await expect(checked(page)).toHaveText([
+    /^Décision\s*Refuser la proposition$/u,
+    /^Produit envoyé\s*Smart TV 43 pouces$/u,
+    /^Motif lu par la boutique\s*Ce modèle existe déjà au catalogue/u,
+  ]);
+  await answers(context, "web-proposal-v2-rejected", "example=web-decided-rejected");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  await expect(decision(page)).toContainText(`Motif lu par la boutique${REJECTED_REASON}`);
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({ outcome: "reject", reason: REJECTED_REASON });
+  await accessible(page);
   await shoot(page, "S02-refus-enregistre", ["1280", "390"]);
 });
 
-test("a decision that got no answer may have been recorded: its retry sends the same key at the same version (T54)", async ({
+test("a decision that got no answer keeps its check: confirming it again is the same decision, its words changed another (T54)", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=502" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Photo illisible.");
-  const confirm = page.getByRole("button", { name: "Confirmer le refus" });
-  await confirm.click();
-  const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
-  await expect(problem).toContainText(
-    "Le service n’a pas répondu\u00a0: la décision a peut-être été enregistrée. Confirmez à nouveau sans rien modifier\u00a0: elle ne sera enregistrée qu’une fois.",
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Photo illisible.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2", "code=502");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await expect(result(page)).toBeFocused();
+  await expect(actions(page).getByRole("alert").first()).toContainText(
+    /Confirmez-la à nouveau sans rien modifier\s: elle ne le sera qu’une fois\./u,
   );
-  await expect(problem.getByRole("heading")).toBeFocused();
-  // What went wrong over the step (part 7's F10), the rejection's too.
-  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
-  await confirm.click();
+  await expect(check(page)).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S02-decision-sans-reponse", ["1280", "390"]);
+  await press(page, "Confirmer et refuser");
   await expect.poll(async () => (await sent(REVIEWS)).length).toBe(2);
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Photo de l’étiquette illisible.");
-  await confirm.click();
-  await expect.poll(async () => (await sent(REVIEWS)).length).toBe(3);
+  await form(page).getByRole("button", { name: "Modifier" }).click();
+  await expect(page.getByText(EARLIER)).toBeVisible();
+  await reason(page).fill("Photo de l’étiquette illisible.");
+  await toCheck(page);
+  await expect(page.getByText(EARLIER)).toBeVisible();
+  // The service answers now, and refuses these words: the first send is still in doubt.
+  await answers(context, "web-proposal-v2", "code=422, example=INVALID_REQUEST");
+  await press(page, "Confirmer et refuser");
+  await notTaken(page, EARLIER);
   const requests = await sent(REVIEWS);
   const keys = requests.map((r) => r.idempotencyKey);
+  expect(keys).toHaveLength(3);
   expect(keys[0]).toMatch(UUID);
   expect(keys[1]).toBe(keys[0]);
   expect(keys[2]).toMatch(UUID);
   expect(keys[2]).not.toBe(keys[0]);
   expect(requests.map((r) => r.ifMatch)).toEqual(['"3"', '"3"', '"3"']);
-  await shoot(page, "S02-decision-sans-reponse", ["1280", "390"]);
 });
 
-test("a proposal the shop answered meanwhile is read again with what was typed kept, and the decision goes at its new version", async ({
+test("a proposal the shop answered meanwhile is read again with the words kept, and the question goes at its new version", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=409, example=VERSION_CONFLICT" });
-  await page.getByRole("button", { name: "Demander des informations" }).click();
-  await page.getByRole("textbox", { name: "Votre message" }).fill(ASKED_AGAIN);
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-moved",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
-  });
+  await openProposal(page, context);
+  await row(page, "Demander des informations").click();
+  const message = form(page).getByRole("textbox", { name: "Message lu par la boutique" });
+  await message.fill(ASKED_AGAIN);
+  await answers(context, "web-proposal-v2-moved", "code=409, example=VERSION_CONFLICT");
   const readBefore = (await sent(READ)).length;
-  await page.getByRole("button", { name: "Envoyer la demande de précision" }).click();
-  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
-  await expect(problem.getByRole("heading")).toBeFocused();
-  await expect(problem).toContainText(
-    "La proposition a changé depuis votre lecture\u00a0: la boutique a répondu ou l’a corrigée. Elle a été rechargée\u00a0; vérifiez-la, puis confirmez à nouveau.",
+  await press(page, "Envoyer la demande");
+  await expect(result(page)).toHaveText("La proposition a changé");
+  await expect(result(page)).toBeFocused();
+  await expect(actions(page).getByRole("alert").first()).toContainText(
+    /Votre texte est conservé\s: vérifiez-la avant d’envoyer votre demande\.$/u,
   );
-  await expect(problem).toContainText("Rien n’a été enregistré.");
-  await expect(problem).not.toContainText("décoché");
-  // Over the step (part 7's F10), the request's too.
-  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
+  await expect(actions(page).getByRole("alert").first()).not.toContainText("décoché");
   expect((await sent(READ)).length).toBeGreaterThan(readBefore);
-  await expect(title(page)).toHaveText("Demander une précision");
-  await expect(page.getByRole("textbox", { name: "Votre message" })).toHaveValue(ASKED_AGAIN);
+  await expect(message).toHaveValue(ASKED_AGAIN);
+  // What changed is in view: the shop's newest answer.
+  await expect(page.getByRole("region", { name: "Échanges avec la boutique" })).toContainText(
+    "Oui, 43 pouces de diagonale.",
+  );
   await accessible(page);
   await shoot(page, "S02-version-modifiee-demande", ["1280", "390"]);
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-moved",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "example=web-decided-asked",
-  });
-  await page.getByRole("button", { name: "Envoyer la demande de précision" }).click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
+  await answers(context, "web-proposal-v2-asked", "example=web-decided-asked");
+  await press(page, "Envoyer la demande");
+  await expect(result(page)).toHaveText("Demande envoyée");
   const requests = await sent(REVIEWS);
   expect(requests.map((r) => r.ifMatch)).toEqual(['"3"', '"5"']);
   expect(requests[1]?.idempotencyKey).not.toBe(requests[0]?.idempotencyKey);
 });
 
-test("a proposal decided meanwhile shows the decision recorded first and the note kept, never sent again (F33)", async ({
+test("a decision checked before the proposal changed is checked again, and the box that says it's as described is unticked (FQ79)", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=409, example=VERSION_CONFLICT" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Le modèle n’est pas précisé.");
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-registered",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
-  });
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Une décision existe déjà");
-  await expect(title(page)).toBeFocused();
-  const conflict = page.getByRole("region", { name: "Une autre décision a été enregistrée" });
-  await expect(conflict).toContainText(
-    "La proposition a été rechargée. Ce que vous avez saisi n’a pas été enregistré.",
-  );
-  await expect(conflict).toContainText("Proposition · Ajoutée au catalogue");
-  await expect(conflict).not.toContainText("peut-être");
-  const first = page.getByRole("region", { name: "Décision enregistrée en premier" });
-  await expect(first).toContainText(/Résultat\s*Ajoutée au catalogue/u);
-  await expect(first).toContainText(/Par\s*Ben/u);
-  await expect(first).toContainText(/Motif\s*Identité et Wi-Fi vérifiés/u);
-  const kept = page.getByRole("region", { name: "Votre note conservée" });
-  await expect(kept).toContainText("Le modèle n’est pas précisé.");
-  await expect(kept).toContainText("Gardé ici pour mémoire\u00a0; cela ne remplace pas la décision déjà enregistrée.");
-  await accessible(page);
-  await shoot(page, "S02-deja-decidee");
-  await page.getByRole("button", { name: "Recharger la proposition" }).click();
-  await expect(title(page)).toHaveText("Examiner la proposition");
-  await expect(page.getByRole("region", { name: "Poursuivre la revue" }).getByRole("button")).toHaveCount(0);
-  expect(await sent(REVIEWS)).toHaveLength(1);
-});
-
-test("after a decision that got no answer, a conflict says the decision recorded may be the operator's own; one withdrawn meanwhile says it changed", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=502" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  const reason = page.getByRole("textbox", { name: "Motif du refus" });
-  await reason.fill("Le modèle n’est pas précisé.");
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-registered",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
-  });
-  await reason.fill("Le modèle exact n’est pas précisé.");
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Une décision existe déjà");
-  const recorded = page.getByRole("region", { name: "Une décision a été enregistrée" });
-  await expect(recorded).toContainText(
-    "Un envoi précédent est resté sans réponse\u00a0: la décision enregistrée est peut-être la vôtre. Vérifiez-la ci-dessous.",
-  );
-  await expect(recorded).not.toContainText("n’a pas été enregistré");
-  await expect(page.getByRole("region", { name: "Votre note conservée" })).toContainText(
-    "Gardé ici pour mémoire. Un envoi précédent a peut-être été enregistré\u00a0; rien n’a été envoyé à nouveau.",
-  );
-  const keys = (await sent(REVIEWS)).map((r) => r.idempotencyKey);
-  expect(keys).toHaveLength(2);
-  expect(keys[1]).not.toBe(keys[0]);
-
-  await openProposal(page, context, { decideCatalogSubmission: "code=409, example=VERSION_CONFLICT" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Le modèle n’est pas précisé.");
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-withdrawn",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
-  });
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Proposition modifiée");
-  await expect(page.getByRole("region", { name: "La proposition a changé" })).toContainText("Proposition · Retirée");
-  await expect(page.getByRole("region", { name: "Votre note conservée" })).toContainText(
-    "Gardé ici pour mémoire\u00a0: rien n’a été enregistré.",
-  );
-});
-
-test("an approval ticked as described is unticked when the shop changed the proposal meanwhile, and goes unticked unless ticked again (FQ79)", async ({
-  page,
-  context,
-}) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=409, example=VERSION_CONFLICT" });
-  await page.getByRole("button", { name: "Préparer une nouvelle variante" }).click();
-  await page.getByRole("searchbox", { name: "Chercher une variante publiée" }).fill("tele 43");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
-  const results = page.getByRole("group", { name: "Résultats pour « tele 43 »" });
+  await openProposal(page, context);
+  await row(page, "Chercher un produit existant").click();
+  const results = await search(page, "tele 43");
   await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
-  const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });
-  await asDescribed.check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("Variante préparée.");
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-moved",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
-  });
-  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
-  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
-  await expect(problem).toContainText("La proposition a changé depuis votre lecture");
-  await expect(problem.getByRole("heading")).toBeFocused();
-  // Part 7's F10: what went wrong over the step, the whole width; the box unticked said beside it,
-  // until it's ticked again.
-  expect((await box(problem)).y).toBeLessThan((await box(page.locator(".recordgrid"))).y);
-  const unticked = page.getByRole("region", { name: "Variante préparée pour cette proposition" }).getByRole("status");
-  await expect(unticked).toHaveText(
-    "«\u00a0Même identité et même état que la proposition\u00a0» a été décoché\u00a0: vérifiez la description à nouveau avant de le cocher.",
+  await described(page).check();
+  await note(page).fill("Même téléviseur.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2-moved", "code=409, example=VERSION_CONFLICT");
+  await press(page, "Confirmer et rattacher");
+  await expect(result(page)).toHaveText("La proposition a changé");
+  await expect(actions(page).getByRole("alert").first()).toContainText(
+    /«\sMême identité et même état que la proposition\s» a été décoché/u,
   );
-  await expect(asDescribed).not.toBeChecked();
-  // The box says why it's unticked, as its description.
-  await expect(asDescribed).toHaveAccessibleDescription(
-    /^Cochez seulement .+«\u00a0Même identité et même état que la proposition\u00a0» a été décoché/u,
-  );
+  // The words again, not the check: the choice and the note as they were, the box to tick again.
+  await expect(check(page)).toHaveCount(0);
   await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toBeChecked();
-  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Variante préparée.");
+  await expect(note(page)).toHaveValue("Même téléviseur.");
+  await expect(described(page)).not.toBeChecked();
   await accessible(page);
   await shoot(page, "S02-version-modifiee", ["1280", "390"]);
-  await asDescribed.check();
-  await expect(unticked).toHaveCount(0);
-  // Unticked again, it's the operator's own choice: the note doesn't come back.
-  await asDescribed.uncheck();
-  await expect(unticked).toHaveCount(0);
-  await expect(asDescribed).not.toHaveAccessibleDescription(/décoché/u);
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2-moved",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "example=web-decided-approved",
-  });
-  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
+  await toCheck(page);
+  await expect(checked(page).filter({ hasText: "Même identité" })).toHaveText(/Non$/u);
+  await answers(context, "web-proposal-not-registered", "example=web-decided-matched");
+  await press(page, "Confirmer et rattacher");
+  await expect(result(page)).toHaveText("Décision enregistrée");
   const requests = await sent(REVIEWS);
   expect(requests.map((r) => [r.ifMatch, (r.body as { as_described?: boolean }).as_described])).toEqual([
     ['"3"', true],
@@ -508,75 +367,225 @@ test("an approval ticked as described is unticked when the shop changed the prop
   ]);
 });
 
+test("a proposal decided meanwhile shows the decision recorded and the words kept, never sent again (F33)", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Le modèle n’est pas précisé.");
+  await toCheck(page);
+  await answers(context, "web-proposal-registered", "code=409, example=VERSION_CONFLICT");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Une décision existe déjà");
+  await expect(result(page)).toBeFocused();
+  const conflict = decision(page).getByRole("alert");
+  await expect(conflict).toContainText("Votre envoi n’a rien changé.");
+  await expect(conflict).toContainText(/Votre texte, non enregistré\s*Le modèle n’est pas précisé\./u);
+  await expect(conflict).not.toContainText("peut-être");
+  await expect(decision(page)).toContainText(/Ajoutée au catalogue\s*Produit choisi/u);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S02-deja-decidee");
+  await page.reload();
+  await expect(result(page)).toHaveCount(0);
+  await expect(decision(page)).toContainText("Ajoutée au catalogue");
+  expect(await sent(REVIEWS)).toHaveLength(1);
+});
+
+test("after a decision that got no answer, a conflict says the one recorded may be the operator's own; one withdrawn meanwhile says it changed", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Le modèle n’est pas précisé.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2", "code=502");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await form(page).getByRole("button", { name: "Modifier" }).click();
+  await reason(page).fill("Le modèle exact n’est pas précisé.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2-rejected", "code=409, example=VERSION_CONFLICT");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Une décision existe déjà");
+  await expect(decision(page).getByRole("alert")).toContainText(
+    "Votre envoi précédent, resté sans réponse, est peut-être celui qui a été enregistré.",
+  );
+  await expect(decision(page).getByRole("alert")).not.toContainText("n’a rien changé");
+  // The words typed may be the ones recorded.
+  await expect(decision(page).getByRole("alert")).toContainText("Votre texte");
+  await expect(decision(page).getByRole("alert")).not.toContainText("non enregistré");
+
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Le modèle n’est pas précisé.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2-withdrawn", "code=409, example=VERSION_CONFLICT");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("La proposition a changé");
+  await expect(decision(page)).toContainText("La boutique a retiré sa proposition. Aucune décision n’est possible.");
+  // Its photos were there to decide it: withdrawn, none is linked (T71).
+  await expect(page.getByRole("region", { name: /^Photo fournie par la boutique/u })).toHaveCount(0);
+  await expect(decision(page).getByRole("alert")).toContainText(/non enregistré\s*Le modèle n’est pas précisé\./u);
+});
+
+test("a product the API won't take is said over the choices and dropped, the note kept", async ({ page, context }) => {
+  await openProposal(page, context);
+  await row(page, "Chercher un produit existant").click();
+  const results = await search(page, "tele 43");
+  await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
+  await note(page).fill("Même téléviseur.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2", "example=web-entry-refused");
+  await press(page, "Confirmer et rattacher");
+  const error = form(page).locator("#error-match-entry");
+  await expect(error).toHaveText(
+    /^Ce produit ne peut pas être choisi\s: il n’est pas publié, ou il a été archivé ou fusionné\. Choisissez-en un autre\.$/u,
+  );
+  await expect(results.getByRole("radio")).toHaveCount(1);
+  await expect(results.getByRole("radio", { name: /^Écranor 43EX1/u })).toBeFocused();
+  await expect(note(page)).toHaveValue("Même téléviseur.");
+  await accessible(page);
+  await shoot(page, "S02-variante-refusee", ["1280", "390"]);
+  // Another search never offers it again.
+  await search(page, "43 pouces");
+  await expect(form(page).getByRole("radio", { name: /^Télésahel 43TS/u })).toHaveCount(0);
+  await form(page)
+    .getByRole("radio", { name: /^Écranor 43EX1/u })
+    .check();
+  await expect(error).toHaveText("");
+});
+
 test("a text the API refuses though Studio let it through is said at its field, with the refusal's reference", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "example=web-message-refused" });
-  await page.getByRole("button", { name: "Demander des informations" }).click();
-  const message = page.getByRole("textbox", { name: "Votre message" });
+  await openProposal(page, context);
+  await row(page, "Demander des informations").click();
+  const message = form(page).getByRole("textbox", { name: "Message lu par la boutique" });
   await message.fill(ASKED_AGAIN);
-  await page.getByRole("button", { name: "Envoyer la demande de précision" }).click();
+  await answers(context, "web-proposal-v2", "example=web-message-refused");
+  await press(page, "Envoyer la demande");
   await expect(message).toBeFocused();
   await expect(message).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator("#message-error")).toHaveText(
-    "Le service n’a pas accepté ce texte\u00a0: modifiez-le, puis envoyez à nouveau.",
-  );
-  const problem = page.getByRole("alert", { name: "Décision non enregistrée" });
-  await expect(problem).toContainText("Référence req_web_message_refused");
-  await message.fill(`${ASKED_AGAIN} Merci.`);
-  await expect(page.locator("#message-error")).toHaveText("");
+  await expect(form(page).getByText("Le service n’a pas accepté ce texte. Modifiez-le, puis réessayez.")).toBeVisible();
+  await expect(result(page)).toHaveText("Demande non envoyée");
+  await expect(actions(page).getByRole("alert").first()).toContainText("Rien n’a été modifié.");
+  await expect(actions(page).getByRole("alert").first()).toContainText("Référence req_web_message_refused");
 });
 
-test("a variant the API won't take is said at its field and dropped, the form kept", async ({ page, context }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "example=web-entry-refused" });
-  await page.getByRole("button", { name: "Préparer une nouvelle variante" }).click();
-  await page.getByRole("searchbox", { name: "Chercher une variante publiée" }).fill("tele 43");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
-  const results = page.getByRole("group", { name: "Résultats pour « tele 43 »" });
-  await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("Variante préparée.");
-  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
-  const error = page.locator("#variant-error");
-  await expect(error).toHaveText(
-    "Cette variante ne peut pas être choisie\u00a0: elle n’est pas publiée, ou elle a été archivée ou fusionnée. Choisissez-en une autre. Rien n’a été enregistré.",
-  );
-  await expect(error).toBeFocused();
-  // Part 7's F11: the card on a critical edge, the refusal under the search and above the choices.
-  const choose = page.getByRole("region", { name: "Variante préparée pour cette proposition" });
-  await expect(choose).toHaveClass(/\binvalid\b/u);
-  const searchButton = page.getByRole("button", { name: "Chercher", exact: true });
-  expect((await box(error)).y).toBeGreaterThan((await box(searchButton)).y);
-  expect((await box(error)).y).toBeLessThan((await box(results)).y);
-  await expect(results.getByRole("radio")).toHaveCount(1);
-  await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Variante préparée.");
-  await accessible(page);
-  await shoot(page, "S02-variante-refusee", ["1280", "390"]);
-  await results.getByRole("radio", { name: /^Écranor 43EX1/u }).check();
-  await expect(error).toHaveText("");
-  await expect(choose).not.toHaveClass(/\binvalid\b/u);
-});
-
-test("a decision the API refuses shows the refused state without signing out; an ended session signs in again", async ({
+test("a decision the API refuses takes the actions away without signing out; an ended session signs in again; a proposal gone says so", async ({
   page,
   context,
 }) => {
-  await openProposal(page, context, { decideCatalogSubmission: "code=403, example=FORBIDDEN" });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Le modèle n’est pas précisé.");
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
-  await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.getByText(/^Référence /u)).toBeVisible();
-  await page.getByRole("button", { name: "Revenir à la proposition" }).click();
-  await expect(title(page)).toHaveText("Examiner la proposition");
-  await mock(context, {
-    getStudioCatalogProposal: "example=web-proposal-v2",
-    listCategories: "example=web-categories-tv",
-    decideCatalogSubmission: "code=401, example=UNAUTHENTICATED",
-  });
-  await page.getByRole("button", { name: "Refuser avec un motif" }).click();
-  await page.getByRole("textbox", { name: "Motif du refus" }).fill("Le modèle n’est pas précisé.");
-  await page.getByRole("button", { name: "Confirmer le refus" }).click();
+  const refuse = async () => {
+    await openProposal(page, context);
+    await row(page, "Refuser la proposition").click();
+    await reason(page).fill("Le modèle n’est pas précisé.");
+    await toCheck(page);
+  };
+  await refuse();
+  await answers(context, "web-proposal-v2", "code=403, example=FORBIDDEN");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Le service a refusé cette action.");
+  await expect(page.getByText(/^Référence req_/u)).toBeVisible();
+  await expect(page.locator(".record-actions summary")).toHaveCount(0);
+  // The refusal alone: the proposal still waits, and was read whole.
+  await expect(page.locator(".record-actions")).not.toContainText("lue en entier");
+  await expect(title(page)).toHaveText("Proposition de produit");
+  await accessible(page);
+
+  await refuse();
+  await answers(context, "web-proposal-v2", "code=404, example=NOT_FOUND");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Proposition introuvable");
+  await expect(result(page)).toBeFocused();
+  // Nothing of it stays on the page (T7).
+  await expect(page.getByText("Smart TV 43 pouces")).toHaveCount(0);
+  await expect(page.getByText("Maison Awa")).toHaveCount(0);
+  await expect(wayBack(page)).toHaveAttribute("href", "/catalogue");
+  await accessible(page);
+
+  await refuse();
+  await answers(context, "web-proposal-v2", "code=401, example=UNAUTHENTICATED");
+  await form(page).getByRole("button", { name: "Confirmer et refuser" }).click();
   await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
+});
+
+test("a question refused while a decision is in doubt says only that the question didn't go", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Photo illisible.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2", "code=502");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await row(page, "Demander des informations").click();
+  await form(page).getByRole("textbox", { name: "Message lu par la boutique" }).fill(ASKED_AGAIN);
+  await answers(context, "web-proposal-v2", "code=422, example=INVALID_REQUEST");
+  await press(page, "Envoyer la demande");
+  await notTaken(page, EARLIER);
+  await accessible(page);
+});
+
+test("an operator who loses the role while deciding is told so, with nothing of the proposal left and an earlier send still said", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context);
+  await row(page, "Refuser la proposition").click();
+  await reason(page).fill("Photo illisible.");
+  await toCheck(page);
+  await answers(context, "web-proposal-v2", "code=502");
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Décision peut-être enregistrée");
+  await mock(context, {
+    getStudioOverview: "example=web-support",
+    getStudioCatalogProposal: "code=403, example=FORBIDDEN",
+    decideCatalogSubmission: "code=403, example=FORBIDDEN",
+    listCategories: "example=web-categories-tv",
+  });
+  await press(page, "Confirmer et refuser");
+  await expect(result(page)).toHaveText("Cette action est réservée aux administrateurs.");
+  await expect(result(page)).toBeFocused();
+  await expect(page.getByText(EARLIER, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Référence req_/u)).toBeVisible();
+  await expect(page.getByText("Smart TV 43 pouces")).toHaveCount(0);
+  await expect(page.getByText("Maison Awa")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await accessible(page);
+});
+
+test("one form at a time, each keeping its own words; what a search found stays when another form is sent", async ({
+  page,
+  context,
+}) => {
+  await openProposal(page, context);
+  await row(page, "Chercher un produit existant").click();
+  const results = await search(page, "tele 43");
+  await results.getByRole("radio", { name: /^Télésahel 43TS/u }).check();
+  await note(page).fill("Même téléviseur.");
+  await row(page, "Demander des informations").click();
+  await expect(actions(page).locator("details[open]")).toHaveCount(1);
+  await form(page).getByRole("textbox", { name: "Message lu par la boutique" }).fill(ASKED_AGAIN);
+  await answers(context, "web-proposal-v2", "code=502");
+  await press(page, "Envoyer la demande");
+  await expect(result(page)).toHaveText("Demande peut-être envoyée");
+  await row(page, "Chercher un produit existant").click();
+  await expect(results.getByRole("radio", { name: /^Télésahel 43TS/u })).toBeChecked();
+  await expect(note(page)).toHaveValue("Même téléviseur.");
+  await toCheck(page);
+  await expect(page.getByText(EARLIER)).toBeVisible();
+  // Back to the question, its words as they were: it's the same one, under the same key (T54).
+  await row(page, "Demander des informations").click();
+  await press(page, "Envoyer la demande");
+  await expect.poll(async () => (await sent(REVIEWS)).length).toBe(2);
+  const [first, again] = await sent(REVIEWS);
+  expect(again?.idempotencyKey).toBe(first?.idempotencyKey);
+  expect(again?.body).toEqual(first?.body);
 });

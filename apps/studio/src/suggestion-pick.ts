@@ -1,7 +1,6 @@
-// What of a buyer's suggestion reaches the browser (T9, T13): S02 / Suggestion hands the suggestion to
-// its steps (app/(studio)/catalogue/suggestions/[id]/flow.tsx), and a decision's answer comes back
-// through its server action, so both are rebuilt here from the contract's fields, one by one, at
-// every level (StudioCatalogSuggestion and the objects it holds). The contract gives Studio nothing
+// What of a buyer's suggestion its page works from (T9, T13): S02 / Suggestion's record
+// (app/(studio)/catalogue/suggestions/[id]/page.tsx) reads the suggestion rebuilt here from the
+// contract's fields, one by one, at every level (StudioCatalogSuggestion and the objects it holds). The contract gives Studio nothing
 // of the buyer, and a field the API adds later (a buyer's name or phone among them) reaches no page
 // until it's named here: src/suggestion-pick.test.ts plants one at each level and checks every
 // example of the contract comes back whole. Operators are by name alone already (src/api.ts `call`,

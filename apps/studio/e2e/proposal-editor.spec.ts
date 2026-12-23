@@ -1,4 +1,4 @@
-// S02's "Préparer une nouvelle variante" against the contract's mock (slice 4c; cat §3.2, §6.1;
+// S02's "Préparer un produit" against the contract's mock (slice 4c; cat §3.2, §6.1;
 // FQ79; T7, T9, T54, T71): from the approval of the Télésahel 43TS proposal
 // (e2e/submission-fixtures.ts), the editor offers its category's families, starts the new variant's
 // form from the shop's words and attributes, creates the draft with the proposal kept, and the
@@ -19,6 +19,9 @@ const IN_TV43 = "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43&p
 const TELESAHEL = "var_telesahel_43ts";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
+/** The form of the action that's open on the proposal's page. */
+const form = (page: Page) => actions(page).locator("details[open]");
 const fields = (page: Page) => page.getByRole("region", { name: /^Champs de/u });
 const sent = async (path: string, method?: string) =>
   (await seenByApi()).filter((r) => r.path.split("?")[0] === path && (method === undefined || r.method === method));
@@ -68,11 +71,12 @@ test("from the approval, the editor offers the families of the proposal's catego
 }) => {
   await signIn(context, { listStudioCatalog: "example=web-tv-families" });
   await page.goto(PROPOSAL);
-  await page.getByRole("button", { name: "Préparer une nouvelle variante" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Approuver comme nouvelle variante");
-  const prepare = page.getByRole("region", { name: "Préparer la variante" });
-  await expect(prepare).toContainText("L’éditeur du catalogue s’ouvre prérempli avec la description de la boutique.");
-  const open = prepare.getByRole("link", { name: "Préparer la variante dans l’éditeur" });
+  await actions(page).locator("summary").filter({ hasText: "Préparer un produit" }).click();
+  // Publishing a variant approves nothing by itself (studio §6.2).
+  await expect(form(page)).toContainText(
+    /^Préparer un produit\s*L’éditeur s’ouvre avec la description de la boutique\. Publiez la variante, puis revenez ici\s: la publier n’approuve pas la proposition\./u,
+  );
+  const open = form(page).getByRole("link", { name: "Ouvrir l’éditeur" });
   await expect(open).toHaveAttribute("href", EDITOR);
   await expect(open).not.toHaveAttribute("target", /.+/u);
   await resetSeen();
@@ -193,40 +197,46 @@ test("the form starts from the proposal's words and attributes, its family's val
   await shoot(page, "S02-variante-proposition", ["1280", "390"]);
 });
 
-test("back from the editor, the approval opens with the published variant chosen and unticked, and sends it (FQ79)", async ({
+test("back from the editor, the approval opens with the published variant chosen and unticked, checks it and sends it (FQ79)", async ({
   page,
   context,
 }) => {
-  await signIn(context, {
-    getStudioCatalogEntry: "example=web-entry-telesahel",
-    decideCatalogSubmission: "example=web-decided-approved",
-  });
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(title(page)).toHaveText("Approuver comme nouvelle variante");
+  await expect(title(page)).toHaveText("Proposition de produit");
   expect((await sent(`/v1/studio/catalog-entries/${TELESAHEL}`)).length).toBe(1);
   // The way back opens the page once: a reload opens the proposal as it is.
   await expect(page).toHaveURL(/\/catalogue\/cpr_telesahel_43ts$/u);
-  const prepared = page.getByRole("group", { name: "Variante préparée dans l’éditeur" });
+  const prepared = form(page).getByRole("group", { name: "Produit préparé" });
   await expect(prepared.getByRole("radio")).toHaveCount(1);
   await expect(prepared.getByRole("radio", { name: /^Télésahel 43TS · 43 pouces/u })).toBeChecked();
-  await expect(prepared).toContainText(/Famille Smart TV 43 pouces\s+· Télésahel/u);
-  await expect(prepared).toContainText(/Identifiant stable\s+: var_telesahel_43ts · version publiée 1/u);
+  // It's the one to choose: no editor and no search beside it.
+  await expect(form(page).getByRole("link")).toHaveCount(0);
+  await expect(form(page).getByRole("searchbox")).toHaveCount(0);
   // The page as its server sent it: the entry read for it holds an operator's id, which never
   // reaches the browser (T9; PR #134).
   const html = await (await page.request.get(`${PROPOSAL}?approuver=${TELESAHEL}`)).text();
-  expect(html).toContain("Variante préparée dans l’éditeur");
+  expect(html).toContain("Produit préparé");
   for (const kept of NEVER) expect(html).not.toContain(kept);
   // Studio says whether it's the product described: never ticked for the operator (FQ79).
-  const asDescribed = page.getByRole("checkbox", { name: "Même identité et même état que la proposition" });
+  const asDescribed = form(page).getByRole("checkbox", { name: "Même identité et même état que la proposition" });
   await expect(asDescribed).not.toBeChecked();
-  await expect(page.getByRole("region", { name: "Préparer la variante" }).getByRole("status")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-approbation-preparee", ["1280", "390"]);
 
   await asDescribed.check();
-  await page.getByRole("textbox", { name: "Motif" }).fill("Variante préparée depuis la proposition.");
-  await page.getByRole("button", { name: "Confirmer l’approbation" }).click();
-  await expect(title(page)).toHaveText("Décision catalogue enregistrée");
+  await form(page)
+    .getByRole("textbox", { name: "Note interne", exact: true })
+    .fill("Variante préparée depuis la proposition.");
+  await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeFocused();
+  await expect(form(page).locator(".facts > div").first()).toHaveText(/^Décision\s*Approuver le produit préparé$/u);
+  await choose(context, {
+    getStudioCatalogProposal: "example=web-proposal-registered",
+    decideCatalogSubmission: "example=web-decided-approved",
+  });
+  await form(page).getByRole("button", { name: "Confirmer et approuver" }).click();
+  await expect(page.locator("#result-title")).toHaveText("Décision enregistrée");
   const [request] = await sent("/v1/studio/catalog-proposals/cpr_telesahel_43ts/reviews");
   expect(request?.body).toEqual({
     outcome: "approve",
@@ -237,49 +247,78 @@ test("back from the editor, the approval opens with the published variant chosen
   expect(request?.ifMatch).toBe('"3"');
 });
 
+test("the variant prepared stays when the proposal changed meanwhile: chosen, its note kept, never prepared twice", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel" });
+  await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
+  await expect(page).toHaveURL(/\/catalogue\/cpr_telesahel_43ts$/u);
+  // The row says what it does now, not that a product is still to prepare.
+  await expect(
+    page.locator(".record-actions summary").filter({ hasText: "Approuver le produit préparé" }),
+  ).toBeVisible();
+  await expect(page.locator(".record-actions summary").filter({ hasText: "Préparer un produit" })).toHaveCount(0);
+  const note = form(page).getByRole("textbox", { name: "Note interne", exact: true });
+  await note.fill("Variante préparée depuis la proposition.");
+  await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
+  await choose(context, {
+    getStudioCatalogProposal: "example=web-proposal-v2-moved",
+    decideCatalogSubmission: "code=409, example=VERSION_CONFLICT",
+  });
+  await form(page).getByRole("button", { name: "Confirmer et approuver" }).click();
+  await expect(page.locator("#result-title")).toHaveText("La proposition a changé");
+  await expect(form(page).getByRole("radio", { name: /^Télésahel 43TS · 43 pouces/u })).toBeChecked();
+  await expect(note).toHaveValue("Variante préparée depuis la proposition.");
+  await expect(form(page).getByRole("link", { name: "Ouvrir l’éditeur" })).toHaveCount(0);
+  // The API won't take it any more: it says why, and the editor and the search come back.
+  await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
+  await choose(context, {
+    getStudioCatalogProposal: "example=web-proposal-v2-moved",
+    decideCatalogSubmission: "example=web-entry-refused",
+  });
+  await form(page).getByRole("button", { name: "Confirmer et approuver" }).click();
+  await expect(form(page).locator("p[role='status']")).toContainText(`L’entrée ${TELESAHEL} ne peut pas être choisie`);
+  await expect(form(page).getByRole("link", { name: "Ouvrir l’éditeur" })).toHaveAttribute("href", EDITOR);
+});
+
 test("a variant not published yet, one that can't be chosen or read, and a proposal no longer waiting each say so", async ({
   page,
   context,
 }) => {
-  // Part 7's R10: why the variant prepared can't be chosen, a panel of its own beside its pictogram,
-  // right under "Préparer la variante".
-  const notice = page.locator(".recordgrid .panel.with-icon[role='status']");
+  /** Why the variant prepared can't be chosen, first in the form. */
+  const why = form(page).locator("p[role='status']");
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-for-proposal" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(
-    notice.getByText(
-      /^La variante var_telesahel_43ts n’est pas encore publiée\s: publiez-la dans l’éditeur, puis revenez ici\.$/u,
-    ),
-  ).toBeVisible();
+  await expect(why).toHaveText(
+    "La variante var_telesahel_43ts n’est pas encore publiée. Publiez-la, puis revenez ici.",
+  );
   // Its own editor, the proposal kept: never a second variant started from the proposal.
-  await expect(notice.getByRole("link", { name: "Ouvrir la variante dans l’éditeur" })).toHaveAttribute(
+  await expect(form(page).getByRole("link")).toHaveText(["Ouvrir la variante dans l’éditeur"]);
+  await expect(form(page).getByRole("link")).toHaveAttribute(
     "href",
     `/catalogue/produits/${TELESAHEL}?proposition=cpr_telesahel_43ts`,
   );
-  await expect(notice.getByRole("link")).toHaveClass(/secondary-button/u);
-  await expect(
-    page.getByRole("region", { name: "Préparer la variante" }).locator("xpath=following-sibling::*[1]"),
-  ).toHaveClass(/\bpanel\b/u);
-  await expect(page.getByRole("group", { name: "Variante préparée dans l’éditeur" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Confirmer l’approbation" })).toBeDisabled();
+  await expect(form(page).getByRole("radio")).toHaveCount(0);
+  await expect(form(page).getByRole("button", { name: "Vérifier la décision" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-approbation-non-publiee", ["1280", "390"]);
 
   // A family is no variant to approve with.
   await page.goto(`${PROPOSAL}?approuver=prd_smart_tv_43`);
-  await expect(notice).toContainText("L’entrée prd_smart_tv_43 ne peut pas être choisie");
-  await expect(notice.getByRole("link")).toHaveCount(0);
+  await expect(why).toContainText("L’entrée prd_smart_tv_43 ne peut pas être choisie");
+  await expect(form(page).getByRole("link", { name: "Ouvrir l’éditeur" })).toHaveAttribute("href", EDITOR);
 
   // A variant of another category isn't offered as the one prepared for this proposal.
   await page.goto(`${PROPOSAL}?approuver=var_ventilateur_16`);
-  await expect(notice).toHaveText(
-    /^La variante var_ventilateur_16 n’est pas dans la catégorie de la proposition\s: elle n’est pas proposée ici\. Choisissez-en une autre\.$/u,
+  await expect(why).toHaveText(
+    "La variante var_ventilateur_16 n’est pas dans la catégorie de la proposition. Choisissez-en une autre.",
   );
-  await expect(page.getByRole("group", { name: "Variante préparée dans l’éditeur" })).toHaveCount(0);
+  await expect(form(page).getByRole("radio")).toHaveCount(0);
 
   await choose(context, { getStudioCatalogEntry: "code=502" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(notice).toContainText("La variante var_telesahel_43ts n’a pas pu être lue");
+  await expect(why).toHaveText("La variante var_telesahel_43ts n’a pas pu être lue. Cherchez-la ci-dessous.");
 
   // A role the API refuses for the entry is refused, as everywhere in Studio.
   await choose(context, { getStudioCatalogEntry: "code=403" });
@@ -291,18 +330,19 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
   await choose(context, { getStudioCatalogProposal: "example=web-proposal-registered" });
   await resetSeen();
   await page.goto(`${PROPOSAL}?approuver=var_telesahel_32ts`);
-  await expect(title(page)).toHaveText("Examiner la proposition");
+  await expect(title(page)).toHaveText("Proposition de produit");
   await expect(page.getByRole("status").filter({ hasText: "préparée pour elle" })).toHaveText(
-    /^Cette proposition n’attend pas de décision de Studio\s: la variante var_telesahel_32ts préparée pour elle reste dans le catalogue\.$/u,
+    /^Cette proposition n’attend pas de décision\s: la variante var_telesahel_32ts, préparée pour elle, reste dans le catalogue\.$/u,
   );
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(title(page)).toHaveText("Examiner la proposition");
+  await expect(title(page)).toHaveText("Proposition de produit");
   await expect(page.getByRole("status").filter({ hasText: "préparée pour elle" })).toHaveCount(0);
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
   // An id Studio wouldn't send reads nothing.
   await choose(context);
   await page.goto(`${PROPOSAL}?approuver=..%2Fx`);
-  await expect(title(page)).toHaveText("Examiner la proposition");
+  await expect(title(page)).toHaveText("Proposition de produit");
+  await expect(form(page)).toHaveCount(0);
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
 });
 

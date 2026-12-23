@@ -1,7 +1,7 @@
-// What of a shop's proposal reaches the browser (T9): S02 / Proposition hands the proposal to its
-// steps (app/(studio)/catalogue/[id]/flow.tsx), and a decision's answer comes back through its
-// server action, so both are rebuilt here from the contract's fields, one by one, at every level
-// (StudioCatalogProposal and the objects it holds). A field the API adds later reaches no page until
+// What of a shop's proposal its pages work from (T9): S02 / Proposition's record
+// (app/(studio)/catalogue/[id]/page.tsx) and the variant prepared for it read the proposal rebuilt here
+// from the contract's fields, one by one, at every level (StudioCatalogProposal and the objects it
+// holds). A field the API adds later reaches no page until
 // it's named here: src/proposal-pick.test.ts plants one at each level and checks every example of
 // the contract comes back whole, so a field the contract adds fails that test until it's chosen.
 // Operators are by name alone already (src/api.ts `call`, src/operators.ts); a name is all that's

@@ -108,6 +108,27 @@ export function unansweredOf(value: unknown): { unanswered?: string } {
   return value === "*" || (typeof value === "string" && UUID.test(value)) ? { unanswered: value } : {};
 }
 
+/** The keys a record's other forms were last sent with, by form: an operator who goes from one to the
+ * other and back sends the same words under the same key (T54). */
+export type OtherKeys<V extends string> = Readonly<Partial<Record<V, CommandKey>>>;
+
+/** The key a form starts from, and the other forms' own, once a step was taken in the same form or in
+ * another. */
+export function keysFor<V extends string>(
+  from: { readonly view: V; readonly command?: CommandKey; readonly others?: OtherKeys<V> },
+  view: V,
+): { readonly command?: CommandKey; readonly others?: OtherKeys<V> } {
+  const others: Partial<Record<V, CommandKey>> = { ...from.others };
+  if (from.command !== undefined) others[from.view] = from.command;
+  const command = others[view];
+  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+  delete others[view];
+  return {
+    ...(command === undefined ? {} : { command }),
+    ...(Object.keys(others).length === 0 ? {} : { others }),
+  };
+}
+
 /** digestOf's SHA-256 in base64url. */
 const DIGEST = /^[A-Za-z0-9_-]{43}$/u;
 
@@ -119,4 +140,14 @@ export function commandOf(value: unknown): CommandKey | null {
   if (typeof key !== "string" || !UUID.test(key)) return null;
   if (!(sentFor === null || (typeof sentFor === "string" && DIGEST.test(sentFor)))) return null;
   return { key, sentFor };
+}
+
+/** The other forms' keys as the browser sent them back, for the forms the record has. */
+export function otherKeysOf<V extends string>(value: unknown, views: readonly V[]): { others?: OtherKeys<V> } {
+  if (typeof value !== "object" || value === null) return {};
+  const keys = views.flatMap((view) => {
+    const command = commandOf((value as Readonly<Record<string, unknown>>)[view]);
+    return command === null ? [] : [[view, command] as const];
+  });
+  return keys.length === 0 ? {} : { others: Object.fromEntries(keys) as Partial<Record<V, CommandKey>> };
 }

@@ -1016,11 +1016,9 @@ h3 {
   font-weight: 700;
 }
 
-/* The labelled missing-photo state (FQ19), F40's placeholder for a document and part 7's F01 box for
-   a private photo's link: a dashed box with its pictogram and its words, never an image. */
-.photo-missing,
-.photo-tile,
-.doc-placeholder {
+/* Part 7's F01 box for a private photo's link: a dashed box with its pictogram and its words, never
+   an image. */
+.photo-tile {
   display: grid;
   justify-items: center;
   gap: var(--mon_bro-space-1);
@@ -1029,14 +1027,6 @@ h3 {
   border-radius: var(--mon_bro-radius-control);
   background: var(--mon_bro-cream);
   text-align: center;
-}
-
-.photo-links {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--mon_bro-space-4);
 }
 
 /* The dossier's history, oldest first, a rule between its steps. */
@@ -1055,11 +1045,6 @@ h3 {
 
 .history-list li:last-child {
   border-bottom: 0;
-}
-
-/* F53's "Informations demandées": the status the shop will be in, as a badge. */
-.card > .status-badge {
-  align-self: flex-start;
 }
 
 /* F44's reason typed, as typed, its lines kept. */
@@ -2000,16 +1985,6 @@ td > .hold-tag {
   gap: var(--mon_bro-space-1);
 }
 
-/* A submission's exchanges (S02): each request or answer apart from the next, a rule between them. */
-.exchanges {
-  gap: var(--mon_bro-space-2);
-}
-
-.exchanges > li + li {
-  padding-top: var(--mon_bro-space-2);
-  border-top: 1px solid var(--hairline);
-}
-
 /* F07's rows: the review's reference and branch, bold, on its own line. */
 .datatable .strong.block {
   display: block;
@@ -2301,24 +2276,6 @@ td > .hold-tag {
   font-weight: 700;
 }
 
-/* F35: each queue row holds two lines per cell and the dossier's button; so does each row of part
-   7's R01, its badges over their lines. */
-.datatable.verification-queue tbody th,
-.datatable.verification-queue tbody td,
-.datatable.submission-queue tbody th,
-.datatable.submission-queue tbody td {
-  height: auto;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-.datatable.submission-queue .badge + .cell-line {
-  margin-top: 6px;
-}
-.datatable.verification-queue .secondary-button,
-.datatable.submission-queue .secondary-button {
-  margin-top: 6px;
-}
-
 /* S13's usage: a provider's model name breaks anywhere rather than push a card sideways; in F11's
    tables after its slashes and hyphens (reglages/ia/usage/page.tsx `PathWords`), never inside a word, since a
    table gives a column at least its longest part. */
@@ -2477,100 +2434,10 @@ td > .hold-tag {
   align-items: center;
 }
 
-/* Handoff 4's part 7 (S02's proposals, F01 to F11). F01's exchanges: the section's title over them,
-   each request or answer a card of its own whose head folds it, its chevron turning as it opens (the
-   summary tells assistive technology itself); the head a 48-point target. */
-.exchanges-section,
-.exchanges-section > .exchanges {
-  display: grid;
-  gap: var(--mon_bro-space-3);
-}
-
-/* Each exchange a card of its own: no rule between them, as there is between the older list's. */
-.exchanges-section > .exchanges > li + li {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.card.exchange {
-  display: block;
-}
-
-.card.exchange > * + * {
-  margin-top: var(--mon_bro-space-2);
-}
-
-.card.exchange > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--mon_bro-space-2);
-  min-height: var(--mon_bro-touch-target);
-  margin-block: calc(-1 * var(--mon_bro-space-2));
-  list-style: none;
-  cursor: pointer;
-}
-
-.card.exchange > summary::-webkit-details-marker {
-  display: none;
-}
-
-.card.exchange > summary::before {
-  content: "";
-  flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  margin: 0 2px 2px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 0.15s;
-}
-
-.card.exchange[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-/* What follows the head and "Description corrigée" keep their distance: the head's negative margin
-   would otherwise take it back. */
-.card.exchange > summary + * {
-  margin-top: calc(2 * var(--mon_bro-space-2));
-}
-
-.card.exchange h4 {
-  margin: var(--mon_bro-space-2) 0 0;
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
-  font-weight: 700;
-}
-
-/* F01's internal note: an inset on cream, its padlock and title over the note. */
-.inset-note {
-  display: grid;
-  gap: var(--mon_bro-space-1);
-  padding: var(--mon_bro-space-3);
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-control);
-  background: var(--mon_bro-cream);
-}
-
-.inset-title {
-  display: flex;
-  align-items: center;
-  gap: var(--mon_bro-space-2);
-  font-weight: 700;
-}
-
-/* F01's group: each other submission by its source, the way to examine it centred under it; F01's
-   photo, each in its dashed box. */
-.group-list,
+/* A photo in its dashed box. */
 .photo-tiles {
   display: grid;
   gap: var(--mon_bro-space-2);
-}
-
-.group-list > li {
-  display: grid;
-  gap: var(--mon_bro-space-1);
 }
 
 /* F05's decision: its result as the card's badge (.card > .badge), the variant in a box of its own,
@@ -2608,18 +2475,6 @@ td > .hold-tag {
 
 .choice-card:has(input:checked) {
   border-color: var(--mon_bro-forest);
-}
-
-/* Part 7's F16, F17 and F20: a catalog entry, its kind as a badge over its title and stable id, in a
-   box of its own or as a choice. */
-.entry-card {
-  display: grid;
-  justify-items: start;
-  gap: var(--mon_bro-space-1);
-}
-
-.entry-card > p {
-  margin: 0;
 }
 
 .choice .block-badge {
