@@ -170,6 +170,7 @@ import {
   VariantCheck,
   type ProductView,
   type RowView,
+  type ProductFilter,
 } from "../screens/Products.tsx";
 import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
@@ -184,12 +185,11 @@ import {
 } from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
 import {
-  capitalized,
   movementUnits,
   movementWord,
-  packWord,
   proposalStatusWord,
   recordedBy,
+  settleFirst,
   variantHead,
 } from "../pro/catalogWords.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
@@ -417,8 +417,6 @@ const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures
 const rizResult: ResultItem = {
   id: labCatalog.riz.id,
   ...variantHead(labCatalog.riz),
-  brand: { label: tp("catalog.brand"), value: labCatalog.riz.brand },
-  pack: capitalized(packWord(labCatalog.riz.pack)),
   stocked: true,
 };
 const mine = labCatalog.mine.map((one) => ({ ...one, status: proposalStatusWord(one.status) }));
@@ -446,17 +444,14 @@ const mine3 = labProducts.registered.map((one): ProductView => ({
   availability: one.availability,
   archived: one.archived,
 }));
-const products = (offline: boolean, none = false) =>
+const products = (offline: boolean, none = false, filter?: ProductFilter) =>
   shop(
     <Products
       header={awaHeader}
-      items={none ? [] : mine3}
+      items={none ? [] : mine3.filter((one) => filter === undefined || one.availability === filter)}
       none={none}
       stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
-      stateFilter="all"
-      availabilityFilter="all"
-      onStateFilter={noop}
-      onAvailabilityFilter={noop}
+      filter={filter === undefined ? null : { value: filter, onChoose: noop }}
       open={null}
       onOpen={noop}
       editable
@@ -706,6 +701,7 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
     <ProductSearch
       guideNote={unguided}
       header={awaHeader}
+      filters={!none && !unguided}
       words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
       onWords={noop}
       subcategories={labProducts.subcategories}
@@ -727,7 +723,7 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
       }
       onTick={noop}
       page={1}
-      pages={pagesOf(labProducts.total, 1, true)}
+      pages={unguided ? 1 : pagesOf(labProducts.total, 1, true)}
       onNext={noop}
       selected={none || unguided ? 0 : 2}
       full={false}
@@ -839,10 +835,10 @@ const movementItem = (movement: (typeof labCatalog.movements)[number] | (typeof 
 const movementItems = labCatalog.movements.map(movementItem);
 const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
 /** The TV's line with reserved units missing (the api lane's slice 5 part 2). */
-const shortLines = stockLines.map((line) =>
-  line.id === labCatalog.tv.id && line.condition === "new"
-    ? { ...line, onHand: labUncovered.counts.on_hand, free: 0, uncovered: labUncovered.counts.uncovered }
-    : line,
+const shortLines = settleFirst(
+  stockLines.map((line) =>
+    line.id === labCatalog.tv.id && line.condition === "new" ? { ...line, counts: labUncovered.counts } : line,
+  ),
 );
 const stock = (lines: typeof stockLines) =>
   shop(<StockList header={awaHeader} lines={lines} onLine={noop} onCatalog={noop} />);
@@ -2761,6 +2757,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-catalogue-partage-bas": () => atEnd(sharedCatalog()),
   "M07-mes-produits": () => products(false),
   "M07-mes-produits-bas": () => atEnd(products(false)),
+  // A list longer than ten products: its one filter, on those available.
+  "M07-mes-produits-longue": () => products(false, false, "available"),
   "M07-mes-produits-hors-connexion": () => products(true),
   "M07-aucun-produit": () => products(false, true),
   "M07-type-de-boutique": () =>
@@ -2795,9 +2793,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <RegistrationResume
         header={awaHeader}
         rows={rowsOf((index) =>
-          index === 0
-            ? { label: tp("products.resume.received"), done: true }
-            : { label: tp("products.resume.notReceived"), line: tp("products.resume.notShown"), done: false },
+          index === 0 ? { label: tp("products.resume.received") } : { label: tp("products.resume.notReceived") },
         )}
         confirmed={1}
         waiting={1}
@@ -2809,17 +2805,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M07-produits-enregistres": () =>
-    shop(
-      <RegistrationDone
-        header={awaHeader}
-        rows={rowsOf(() => ({ label: tp("products.done.registered"), done: true }))}
-        active={2}
-        confirmed={2}
-        rejected={0}
-        at={labProducts.doneAt}
-        onSee={noop}
-      />,
-    ),
+    shop(<RegistrationDone header={awaHeader} rows={rowsOf()} active={2} confirmed={2} rejected={0} onSee={noop} />),
   "M07-mettre-en-pause": () => productChanges,
   "M07-mettre-en-pause-bas": () => atEnd(productChanges),
   "M07-produit-propose": () => proposalForm,
@@ -2828,7 +2814,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ProposalSent
         header={awaHeader}
-        product={proposalCard(labProposals.submitted, tp("proposals.rows.notRegistered"), polosName)}
+        product={proposalCard(labProposals.submitted, polosName)}
         sentAt={whenOf(labProposals.submitted.created_at, proposalNow)}
         consent
         onSee={noop}
@@ -2844,7 +2830,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         answer="L’étiquette indique L et coton."
         onAnswer={noop}
         photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
-        consent
         onSend={noop}
         onWithdraw={noop}
       />,
@@ -2858,8 +2843,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         line: cardOf(registered.variant).line,
         photo: cardOf(registered.variant).photo,
         condition: registered.condition,
-        state: registered.state,
-        availability: registered.availability,
+        toSay: true,
       },
     ),
   "M07-ma-proposition": () => proposalView(labProposals.answered, { onWithdraw: noop }),
@@ -2941,12 +2925,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
+        // Two more than the free stock gone: two promised units will be missing.
         counts={labCatalog.counts}
-        present=""
+        present="33"
         onPresent={noop}
-        motive=""
+        motive="Casse au déchargement"
         onMotive={noop}
-        missing={null}
+        missing={17}
         onSave={noop}
       />,
     ),

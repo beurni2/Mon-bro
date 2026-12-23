@@ -1730,6 +1730,18 @@ const cardOfEntry = (entry: Entry) => ({
   ...(entry.image === undefined ? {} : { image: entry.image }),
 });
 
+/** Twelve more televisions of one brand in the catalog: two pages of ten, so M07's search shows its
+ * filters. */
+export function fillCatalog() {
+  for (let index = 0; index < 12; index += 1)
+    world.entries.push({
+      ...TCL,
+      id: `var_sony_${String(index)}`,
+      title: `Sony 50″ Smart TV ${String(index)}`,
+      brand: "Sony",
+    });
+}
+
 /** A registration at a branch, as a test sets it up. */
 export function registered(branchId: string, entry: Entry, more: Partial<Registration> = {}): Registration {
   const branch = world.branches.get(branchId)?.ref ?? accessAt(branchId)?.branch;

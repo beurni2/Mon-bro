@@ -1,31 +1,28 @@
 // M11 · Stock de la boutique, in Espace Pro's Boutique tab (ux §16: "Count branch stock, review
 // allocation history and report discrepancies. Block over-allocation."; spec §9;
-// docs/plans/stage-1-app-pro-catalog-stock.md):
-// - Handoff 4's part 6 F29 and F33 · Stock: the branch's lines, each a card that opens its history:
-//   its product, then its condition ("Neuf", "D’occasion": a variant held both ways has two lines,
-//   ADR-052), its stock on hand and its free stock; one whose reservations hold units the branch no
-//   longer has says how many are missing, on the critical edge. "Ouvrir le catalogue" in the dock.
-//   With none, handoff 2's F16 · Aucun article.
-// - F37 · Historique des allocations, as part 6's reference R02 and its F30 and F34 draw it: the four
-//   counts (FQ30's default for the Plan d'offre's units), the movements newest first, each with its
-//   reason, its units (held, released or handed over, or the change a count or an écart made), who
-//   recorded it, when (branch time) and its reason in words; for a person who may move stock,
-//   "Compter le stock" in the dock, the other condition's count when the catalog allows it and the
-//   branch holds none, and "Signaler un écart". Offline (F30) or while units are missing (F34) the
+// docs/plans/stage-1-app-pro-catalog-stock.md), said in a shop's words with three numbers (ADR-067;
+// docs/plans/simple-products.md): « En boutique », the stock on hand; « Réservés », what buyers'
+// reservations and a Plan d'offre hold; « Libres », what's left. They come from handoff 4's part 6
+// (F29 to F34) and handoff 1's F16 and F36 to F39:
+// - Stock (F29, F33): the branch's lines, each a card that opens its product, with its condition
+//   ("Neuf", "D’occasion": a variant held both ways has two lines, ADR-052) and the three numbers.
+//   Those whose reservations hold units the branch no longer has come first, « À régler », on the
+//   critical edge. "Ajouter un produit au stock" in the dock; F16 · none yet.
+// - A product (F37, R02; F30 offline, F34 with units missing): its name, the three numbers, then its
+//   history, newest first: each movement's reason, its units (held, released or handed over, or the
+//   change a count made), who recorded it, when (branch time) and its note; for a person who may
+//   move stock, "Compter le stock" in the dock, the other condition's count when the catalog allows
+//   it and the branch holds none, and "Retirer des unités". Offline or while units are missing the
 //   three are outlined buttons at the page's end, offline held with the reason. F37's "Dans le pool
 //   de 30" card waits for Stage 4's pools: the contract has no per-pool counts (T53).
-// - F36 · Comptage: the counts read when the count started, "Quantité physiquement comptée",
-//   "Motif du comptage", F36's line, "Enregistrer le comptage". A new article says no stock is
-//   recorded yet; one the catalog allows new and used asks "État de l’article" first, its fields
-//   after (part 6's F32).
-// - F38 · Écart: "Stock réellement présent", the required "Motif", the difference to be recorded,
-//   "Enregistrer l'écart". F38's "Vérification nécessaire" shows only while units are reserved or in a
-//   Plan d'offre, and, once a number is typed, only if the écart takes more than free stock: only then
-//   does it leave promised units missing, which pauses the line's new reservations (the api lane's
-//   slice 5 part 2, spec §9). A count below what's reserved or pooled says the same; so does the
-//   history while units are missing (F34).
-// - A count or an écart on a reference Studio merged meanwhile (part 6's F31): what it became under
-//   the article, what was typed held, and "Ouvrir la référence qui la remplace" in the dock.
+// - Compter (F36): the numbers recorded when the count started, how many were counted, a note that
+//   can stay empty. A product the catalog allows new and used asks which first, its fields after (F32).
+// - Retirer des unités (F38, the contract's discrepancy): how many are left, and what happened.
+// - A number typed that leaves promised units missing says how many, before it's saved: the line's
+//   new reservations pause (the api lane's slice 5 part 2, spec §9). The product's page says the same
+//   while units are missing (F34).
+// - A count on a reference Studio merged meanwhile (F31): what it became under the product, what was
+//   typed held, and "Ouvrir le produit qui le remplace" in the dock.
 // - F39 · Allocation impossible: a Lab state until Plans d'offre allocate stock (Stage 6).
 // The free stock is the emphasised row, as the frames draw it; every count is a whole number of units.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -34,7 +31,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { LineCondition } from "../api/catalog.ts";
 import { tp } from "../copy/index.ts";
-import { grouped, unitsWord } from "../pro/catalogWords.ts";
+import { countsWord, grouped, promisedUnits, unitsWord } from "../pro/catalogWords.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
@@ -43,7 +40,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, font, hairline, touch } from "../ui/theme.ts";
+import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, ROOM_MARGIN, Txt } from "../ui/Txt.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { CardHead, type CardView } from "./Products.tsx";
@@ -51,42 +48,36 @@ import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 export type StockCounts = { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
 
-/** One count of the card, read as one with its units; `missing`, the units reservations hold that the
- * branch no longer has, in the critical colour and in bold (part 6's F34). */
-function CountRow(props: { label: string; value: number; ruled?: boolean; missing?: boolean; testID?: string }) {
-  const tone = props.missing ? { tone: "critical" as const } : {};
+/** One count of the card, read as one with its units. */
+function CountRow(props: { label: string; value: number; ruled?: boolean; testID?: string }) {
   return (
     <View
       accessible
       accessibilityLabel={`${props.label}, ${unitsWord(props.value)}`}
       testID={props.testID}
-      style={[styles.row, props.ruled && styles.rule, props.missing && styles.ruleUnder]}
+      style={[styles.row, props.ruled && styles.rule]}
     >
-      <Txt variant="sub" {...tone} style={[styles.grow, props.missing && styles.bold]}>
-        {props.label}
-      </Txt>
-      <Txt variant="strong" {...tone}>
-        {grouped(props.value)}
-      </Txt>
+      <Txt style={styles.grow}>{props.label}</Txt>
+      <Txt variant="strong">{grouped(props.value)}</Txt>
     </View>
   );
 }
 
-/** The four counts, free stock last and emphasised (F36 to F39); while reservations hold units the
- * branch no longer has, those too, before free stock (part 6's F34). */
-export function CountsCard({ title, counts, testID }: { title?: string; counts: StockCounts; testID?: string }) {
+/** The three numbers, free stock last and emphasised; what a Plan d'offre holds of the reserved ones
+ * under them, only when it holds some. */
+export function CountsCard({ counts, testID }: { counts: StockCounts; testID?: string }) {
   const id = (row: string) => (testID ? { testID: `${testID}-${row}` } : {});
   return (
     <Card testID={testID}>
-      {title ? <Txt variant="section">{title}</Txt> : null}
       <View>
         <CountRow label={tp("stock.onHand")} value={counts.on_hand} {...id("on-hand")} />
-        <CountRow label={tp("stock.reserved")} value={counts.reserved} ruled {...id("reserved")} />
-        <CountRow label={tp("stock.pooled")} value={counts.pooled} ruled {...id("pooled")} />
+        <CountRow label={tp("stock.reserved")} value={promisedUnits(counts)} ruled {...id("reserved")} />
+        {counts.pooled > 0 ? (
+          <Txt variant="sub" {...id("pooled")}>
+            {tp("stock.pooled", { n: grouped(counts.pooled) })}
+          </Txt>
+        ) : null}
       </View>
-      {counts.uncovered ? (
-        <CountRow label={tp("stock.uncovered")} value={counts.uncovered} missing {...id("uncovered")} />
-      ) : null}
       <View
         accessible
         accessibilityLabel={`${tp("stock.free")}, ${unitsWord(counts.free)}`}
@@ -104,25 +95,40 @@ export function CountsCard({ title, counts, testID }: { title?: string; counts: 
   );
 }
 
-/** F38's "Vérification nécessaire": promised units are missing, so the line's new reservations pause
- * until a count settles it, and the Mon Bro team handles the orders already made (spec §9). */
-function CheckPanel({ id }: { id: string }) {
+/** The numbers a count or a removal starts from, in one line. */
+function Recorded({ counts, testID }: { counts: StockCounts; testID: string }) {
   return (
-    <FailurePanel tone="stopped" icon="warning" title={tp("stock.checkTitle")} testID={`${id}-check`}>
-      {tp("stock.checkBody")}
+    <Txt variant="sub" testID={testID}>
+      {tp("stock.recorded", { counts: countsWord(counts) })}
+    </Txt>
+  );
+}
+
+/** F38's "Vérification nécessaire": promised units are missing (or will be, `ahead`, once what's
+ * typed is saved), so the line's new reservations pause until a count settles it, and the Mon Bro team
+ * handles the orders already made (spec §9). */
+function CheckPanel({ missing, ahead, id }: { missing: number; ahead?: boolean; id: string }) {
+  return (
+    <FailurePanel
+      tone="stopped"
+      icon="warning"
+      title={tp(ahead ? "stock.willTitle" : "stock.checkTitle", { units: unitsWord(missing) })}
+      testID={`${id}-check`}
+    >
+      {tp(ahead ? "stock.willBody" : "stock.checkBody")}
     </FailurePanel>
   );
 }
 
-/** The article: its label and its condition ("État · Neuf") once known. The branch it's at is in the
- * header, and again above the button that moves its stock (T20). */
+/** The product a count is for, and its condition once known. The branch it's at is in the header, and
+ * again above the button that moves its stock (T20). */
 function Article({ label, condition }: { label: string; condition?: string | undefined }) {
   return (
     <Card>
       <Txt variant="strong">{label}</Txt>
       {condition ? (
         <Txt variant="sub" testID="stock-article-condition">
-          {tp("stock.conditionOf", { condition })}
+          {condition}
         </Txt>
       ) : null}
     </Card>
@@ -135,10 +141,7 @@ export type StockLineItem = {
   label: string;
   /** "Neuf", "D’occasion". */
   conditionWord: string;
-  onHand: number;
-  free: number;
-  /** Units reservations hold that the branch no longer has; 0 when none. */
-  uncovered: number;
+  counts: StockCounts;
 };
 
 export type StockListProps = {
@@ -149,30 +152,33 @@ export type StockListProps = {
   onCatalog: () => void;
 };
 
-/** One line, the whole card its way to its history: the title beside the chevron, its counts under
- * them across the card; units missing on the critical edge, said in its words too (part 6's F33). */
+/** One line, the whole card its way to its product's page: the title beside the chevron, its condition
+ * and its numbers under them across the card; units missing first in what's said, on the critical
+ * edge (part 6's F33). */
 function LineCard({ line, onPress }: { line: StockLineItem; onPress: () => void }) {
-  const counts = tp(line.uncovered > 0 ? "stock.lineUncovered" : "stock.line", {
-    condition: line.conditionWord,
-    onHand: grouped(line.onHand),
-    free: grouped(line.free),
-    uncovered: grouped(line.uncovered),
-  });
+  const counts = `${line.conditionWord}\u00A0· ${countsWord(line.counts)}`;
+  const uncovered = line.counts.uncovered ?? 0;
+  const short = uncovered > 0 ? tp("stock.short", { units: unitsWord(uncovered) }) : null;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={`${line.label}. ${counts}`}
+      accessibilityLabel={[line.label, short, counts].filter(Boolean).join(". ")}
       testID={`stock-line-${line.id}-${line.condition}`}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
     >
-      <Card style={line.uncovered > 0 ? styles.short : styles.line}>
+      <Card style={short ? styles.short : styles.line}>
         <View style={styles.inline}>
           <Txt variant="strong" style={styles.grow}>
             {line.label}
           </Txt>
           <Icon name="forward" color={color.ink} />
         </View>
+        {short ? (
+          <Txt variant="strong" tone="critical">
+            {short}
+          </Txt>
+        ) : null}
         <Txt variant="sub">{counts}</Txt>
       </Card>
     </Pressable>
@@ -247,11 +253,10 @@ function Movement({ movement, now }: { movement: MovementItem; now: Date }) {
   const at = new Date(movement.at);
   const by = tp("stock.by", { who: movement.by, when: formatDateTime(at, { now }) });
   const spokenBy = tp("stock.by", { who: movement.by, when: formatFullDateTime(at) });
-  const note = movement.note ? tp("stock.note", { note: movement.note }) : null;
   return (
     <View
       accessible
-      accessibilityLabel={[`${movement.reason}, ${movement.units}`, spokenBy, note].filter(Boolean).join(". ")}
+      accessibilityLabel={[`${movement.reason}, ${movement.units}`, spokenBy, movement.note].filter(Boolean).join(". ")}
       testID={`stock-movement-${movement.id}`}
       style={styles.movement}
     >
@@ -265,12 +270,12 @@ function Movement({ movement, now }: { movement: MovementItem; now: Date }) {
         </Txt>
       </View>
       <Txt variant="sub">{by}</Txt>
-      {note ? <Txt variant="sub">{note}</Txt> : null}
+      {movement.note ? <Txt variant="sub">{movement.note}</Txt> : null}
     </View>
   );
 }
 
-/** F37 · Historique des allocations, as R02 draws it; F30 offline and F34 with units missing. */
+/** A product in the stock: F37, as R02 draws it; F30 offline and F34 with units missing. */
 export function StockHistory(props: StockHistoryProps) {
   const now = new Date(props.now);
   // F30 and F34 set the actions at the page's end, under what they answer to; R02 leads with the
@@ -292,11 +297,15 @@ export function StockHistory(props: StockHistoryProps) {
       header={props.header}
       dock={count && !inPage ? <Dock>{count}</Dock> : undefined}
     >
-      <Txt variant="title">{tp("stock.historyTitle")}</Txt>
+      <View style={styles.named}>
+        <Txt variant="title">{props.label}</Txt>
+        <Txt variant="sub" testID="stock-article-condition">
+          {props.condition}
+        </Txt>
+      </View>
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
-      <Article label={props.label} condition={props.condition} />
+      {props.counts.uncovered ? <CheckPanel missing={props.counts.uncovered} id="stock-history" /> : null}
       <CountsCard counts={props.counts} testID="stock-counts" />
-      {props.counts.uncovered ? <CheckPanel id="stock-history" /> : null}
       <Card testID="stock-movements">
         <Txt variant="section">{tp("stock.movements")}</Txt>
         {props.movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
@@ -399,7 +408,7 @@ function MoveDock(props: MoveForm & { label: string; hint?: string | undefined; 
   );
 }
 
-/** "État de l’article", when the catalog allows the article new and used and the count doesn't
+/** « Neuf ou d’occasion ? », when the catalog allows the product new and used and the count doesn't
  * name one yet (F32). */
 export type ConditionChoice = {
   options: readonly { value: LineCondition; label: string }[];
@@ -425,9 +434,8 @@ export type StockCountProps = MoveForm & {
   countedError?: string | undefined;
   note: string;
   onNote: (text: string) => void;
-  /** The number typed is below what reservations and Plans d'offre hold: promised units would be
-   * missing (F38's "Vérification nécessaire"). */
-  short?: boolean | undefined;
+  /** How many promised units the number typed would leave missing (F38's "Vérification nécessaire"). */
+  short?: number | undefined;
 };
 
 /** F36 · Comptage; F32 with the condition to choose; F31 once its reference was merged. */
@@ -486,11 +494,6 @@ export function StockCount(props: StockCountProps) {
               />
             ))}
           </View>
-          {unchosen ? (
-            <Txt variant="sub" tone="critical" testID="stock-condition-error">
-              {tp("stock.errors.chooseCondition")}
-            </Txt>
-          ) : null}
         </View>
       ) : null}
       {unchosen ? null : (
@@ -500,7 +503,7 @@ export function StockCount(props: StockCountProps) {
               {tp("loading")}
             </Txt>
           ) : props.counts && !merged ? (
-            <CountsCard title={tp("stock.recorded")} counts={props.counts} testID="stock-count-counts" />
+            <Recorded counts={props.counts} testID="stock-count-counts" />
           ) : null}
           <TextField
             label={tp("stock.counted")}
@@ -524,8 +527,7 @@ export function StockCount(props: StockCountProps) {
             focusOnError={!props.countedError}
             testID="stock-count-note"
           />
-          {props.short && !props.closed ? <CheckPanel id="stock-count" /> : null}
-          {props.closed ? null : <Txt variant="sub">{tp("stock.countNote")}</Txt>}
+          {props.short && !props.closed ? <CheckPanel missing={props.short} ahead id="stock-count" /> : null}
         </>
       )}
       {merged ? null : <Refusal refusal={props.refusal} id="stock-count" />}
@@ -549,8 +551,10 @@ export type StockGapProps = MoveForm & {
 
 /** F38 · Écart; as F31 once its reference was merged. */
 export function StockGap(props: StockGapProps) {
-  const committed = props.counts.reserved + props.counts.pooled > 0;
   const merged = Boolean(wayOn(props.refusal));
+  // The promised units that what's left won't cover, those already missing included.
+  const left = props.counts.on_hand - (props.missing ?? 0);
+  const short = props.missing === null ? 0 : Math.max(promisedUnits(props.counts) - left, 0);
   useRefusalSaid(props.refusal);
   return (
     <Screen
@@ -565,11 +569,10 @@ export function StockGap(props: StockGapProps) {
       {merged ? (
         <Refusal refusal={props.refusal} id="stock-gap" />
       ) : (
-        <CountsCard counts={props.counts} testID="stock-gap-counts" />
+        <Recorded counts={props.counts} testID="stock-gap-counts" />
       )}
       <TextField
         label={tp("stock.present")}
-        placeholder={tp("stock.presentPlaceholder")}
         value={props.present}
         onChange={props.onPresent}
         error={props.presentError}
@@ -597,9 +600,7 @@ export function StockGap(props: StockGapProps) {
         held={props.closed}
         testID="stock-motive"
       />
-      {committed && !props.closed && (props.missing === null || props.missing > props.counts.free) ? (
-        <CheckPanel id="stock-gap" />
-      ) : null}
+      {short > 0 && !props.closed ? <CheckPanel missing={short} ahead id="stock-gap" /> : null}
       {merged ? null : <Refusal refusal={props.refusal} id="stock-gap" />}
       <Problems stopped={props.stopped} id="stock-gap" />
       <Offline offline={props.offline} />
@@ -660,8 +661,7 @@ export function AllocationRefused(props: AllocationRefusedProps) {
 const styles = StyleSheet.create({
   row: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
-  ruleUnder: { borderBottomWidth: 1, borderBottomColor: hairline.row },
-  bold: { fontFamily: font.bold },
+  named: { gap: 4 },
   grow: { flex: 1 },
   free: {
     minHeight: touch,

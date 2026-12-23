@@ -1315,14 +1315,14 @@ describe("M07 and M11 (slice 6)", () => {
   const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
 
-  test("a result's Choisir cette référence says which reference it chooses; the missing photo is labelled (FQ19)", async () => {
+  test("a result's Choisir ce produit says which product it chooses, its pack said once; the missing photo is labelled (FQ19)", async () => {
     await show("M07-catalogue-partage");
     const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
     expect(choose.props.accessibilityHint).toBe(
       tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · Sac de 25${NBSP}kg` }),
     );
     expect(screen.getAllByText(tp("products.photoNone")).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText(`${tp("catalog.pack")}, Sac de 25${NBSP}kg`)).toBeTruthy();
+    expect(screen.getAllByText(/Sac de 25 kg/u)).toHaveLength(1);
   });
 
   test("F12 names the category after its parent, each attribute's value, the close references and how each differs, the private photo and the consent", async () => {
@@ -1363,23 +1363,23 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByText(tp("catalog.searchHint"))).toBeTruthy();
   });
 
-  test("a proposal's times stand under its state's card, each beside its clock and read in full; one waiting says so, one withdrawn says nothing more (F24, F26, F27)", async () => {
+  test("a proposal's times stand under its state's card, each beside its clock and read in full; one waiting says « En revue », one withdrawn says nothing more (F24, F26, F27)", async () => {
     await show("M07-ma-proposition");
     expect(within(screen.getByTestId("proposal-status")).queryByText(/Proposition envoyée/u)).toBeNull();
     expect(screen.getByTestId("proposal-sent-at").props.accessibilityLabel).toBe(
       tp("proposals.sent.at", { when: formatFullDateTime("2026-12-02T09:05:00.000Z") }),
     );
-    expect(screen.getByTestId("proposal-undecided")).toHaveTextContent("Réponse · En attente");
+    expect(screen.getByText(tp("proposals.sent.status"))).toBeTruthy();
     expect(screen.queryByTestId("proposal-decided-at")).toBeNull();
     await show("M07-proposition-rejetee");
     expect(screen.getByTestId("proposal-decided-at").props.accessibilityLabel).toBe(
       tp("proposals.view.decidedAt", { when: formatFullDateTime("2026-12-02T11:00:00.000Z") }),
     );
-    expect(screen.queryByTestId("proposal-undecided")).toBeNull();
-    // The consent given still says its reach on a refusal.
-    expect(screen.getByTestId("proposal-foot")).toHaveTextContent(tp("proposals.consentGiven"));
+    // Refused, its title and Studio's reason say it all.
+    expect(screen.queryByTestId("proposal-status")).toBeNull();
+    expect(screen.queryByTestId("proposal-foot")).toBeNull();
     await show("M07-proposition-retiree");
-    expect(screen.queryByTestId("proposal-undecided")).toBeNull();
+    expect(screen.queryByTestId("proposal-status")).toBeNull();
     expect(screen.queryByTestId("proposal-decided-at")).toBeNull();
     expect(screen.queryByTestId("proposal-foot")).toBeNull();
   });
@@ -1432,14 +1432,16 @@ describe("M07 and M11 (slice 6)", () => {
     }
   });
 
-  test("the counts read as one each, the free stock last and in units: 'Stock libre, 15 unités'", async () => {
+  test("three numbers, each read as one, the free stock last and in units: 'Libres, 15 unités' (ADR-067)", async () => {
     await show("M11-historique");
     expect(screen.getByTestId("stock-counts-on-hand").props.accessibilityLabel).toBe(
       `${tp("stock.onHand")}, 50${NBSP}unités`,
     );
-    expect(screen.getByTestId("stock-counts-pooled").props.accessibilityLabel).toBe(
-      `${tp("stock.pooled")}, 30${NBSP}unités`,
+    // What buyers reserved and the Plan d'offre's units together, the second said under it.
+    expect(screen.getByTestId("stock-counts-reserved").props.accessibilityLabel).toBe(
+      `${tp("stock.reserved")}, 35${NBSP}unités`,
     );
+    expect(screen.getByTestId("stock-counts-pooled")).toHaveTextContent(tp("stock.pooled", { n: "30" }));
     expect(screen.getByTestId("stock-counts-free").props.accessibilityLabel).toBe(
       `${tp("stock.free")}, 15${NBSP}unités`,
     );
@@ -1451,7 +1453,7 @@ describe("M07 and M11 (slice 6)", () => {
       [
         `${tp("stock.reason.discrepancy")}, −2${NBSP}unités`,
         tp("stock.by", { who: "Awa", when: formatFullDateTime("2026-12-02T09:05:00.000Z") }),
-        tp("stock.note", { note: "Casse au déchargement" }),
+        "Casse au déchargement",
       ].join(". "),
     );
     // A later count shows the change it made (R02).
@@ -1513,9 +1515,10 @@ describe("M07 and M11 (slice 6)", () => {
     expect(units("received", 12, 0)).toBe(`+12${NBSP}unités`);
   });
 
-  test("F38's Vérification nécessaire shows while units are reserved or in a Plan d'offre, and only then", async () => {
+  test("removing more than the free stock says how many promised units will be missing, and only then (F38)", async () => {
     const committed = await show("M11-ecart");
     expect(screen.getByTestId("stock-gap-check")).toBeTruthy();
+    expect(screen.getByText(tp("stock.willTitle", { units: `2${NBSP}unités` }))).toBeTruthy();
     await committed.unmount();
     await render(
       <StockGap
@@ -1546,7 +1549,6 @@ describe("M07 and M11 (slice 6)", () => {
     expect(words.slice(words.lastIndexOf(awaPlace))).toEqual([awaPlace, tp("stock.openNext")]);
     expect(screen.queryByTestId("stock-count-save")).toBeNull();
     expect(screen.queryByTestId("stock-count-counts")).toBeNull();
-    expect(screen.queryByText(tp("stock.countNote"))).toBeNull();
     // The panel before the fields, which keep what was typed, held.
     expect(words.indexOf(tp("stock.errors.mergedTitle"))).toBeLessThan(words.indexOf(tp("stock.counted")));
     expect(screen.getByTestId("stock-counted").props.value).toBe("50");
@@ -1561,7 +1563,11 @@ describe("M07 and M11 (slice 6)", () => {
     expect(style("stock-catalog")?.backgroundColor).not.toBe(color.forest);
     const line = screen.getByTestId(`stock-line-${labCatalog.tv.id}-new`);
     expect(line.props.accessibilityRole).toBe("link");
-    expect(line.props.accessibilityLabel).toContain(`Manquant${NBSP}·${NBSP}2`);
+    // What's to settle comes first, on the page and in what's heard.
+    expect(words.indexOf(labCatalog.tv.label)).toBeLessThan(words.indexOf(labCatalog.riz.label));
+    expect(line.props.accessibilityLabel).toContain(
+      `${labCatalog.tv.label}. ${tp("stock.short", { units: `2${NBSP}unités` })}`,
+    );
     const edges = (id: string) =>
       StyleSheet.flatten((screen.getByTestId(id).children[0] as TestInstance).props.style as StyleProp<ViewStyle>);
     expect(edges(`stock-line-${labCatalog.tv.id}-new`)).toMatchObject({
@@ -1583,15 +1589,12 @@ describe("M07 and M11 (slice 6)", () => {
     expect(style("stock-gap")?.borderColor).toBe("transparent");
   });
 
-  test("units missing: their row in the critical colour, and the three actions outlined at the page's end (F34)", async () => {
+  test("units missing: how many, in a panel over the numbers, and the three actions outlined at the page's end (F34)", async () => {
     await show("M11-historique-manquant");
-    const row = within(screen.getByTestId("stock-counts-uncovered"));
-    for (const one of [tp("stock.uncovered"), "2"])
-      expect(StyleSheet.flatten(row.getByText(one).props.style as StyleProp<TextStyle>)).toMatchObject({
-        color: color.critical,
-        fontFamily: font.bold,
-      });
     const words = texts(screen.getByTestId("stock-history")).map((one) => one.trim());
+    const missing = words.indexOf(tp("stock.checkTitle", { units: `2${NBSP}unités` }));
+    expect(missing).toBeGreaterThan(-1);
+    expect(missing).toBeLessThan(words.indexOf(tp("stock.onHand")));
     expect(words.slice(-2)).toEqual([tp("stock.count"), tp("stock.gap")]);
     for (const id of ["stock-count", "stock-gap"]) expect(style(id)?.borderColor).toBe(color.forest);
     // A first count says what it found.
@@ -1609,7 +1612,6 @@ describe("M07 and M11 (slice 6)", () => {
     const group = screen.getByLabelText(tp("stock.conditionLabel"));
     expect(group.props.accessibilityRole).toBe("radiogroup");
     expect(within(group).getAllByRole("radio")).toHaveLength(2);
-    expect(screen.getByTestId("stock-condition-error")).toHaveTextContent(tp("stock.errors.chooseCondition"));
     expect(screen.queryByTestId("stock-counted")).toBeNull();
     const save = screen.getByTestId("stock-count-save");
     expect(save.props.accessibilityState).toMatchObject({ disabled: true });

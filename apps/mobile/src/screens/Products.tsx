@@ -1,12 +1,11 @@
 // M07 · Mes produits, in Espace Pro's Boutique tab (cat §5; ux §16: "Search exact reference, assign
 // branch items and propose a missing product. Track review."; docs/plans/stage-2-app-mes-produits.md),
 // as handoff 3's part 2 draws it:
-// - F02 · Mes produits: the branch's registrations, filtered by state and availability, each card
-//   with its title and line, its catalog photo labelled (or the labelled placeholder, FQ56), its
-//   state, the condition sold, its availability (a picker for a role with a catalog task), "Ce
-//   produit ne reçoit aucune nouvelle demande." when it brings none, and "Gérer ce produit"; F02's
-//   notice; "Ajouter des produits". Choosing several for F10 is
-//   built from components: a checkbox on each card, as F05's.
+// - F02 · Mes produits, a plain list (ADR-067; docs/plans/simple-products.md): each product's photo or
+//   the labelled placeholder (FQ56), its name, its line with the condition sold, and whether it's
+//   available, which someone with a catalog task changes there; paused, that alone. One filter, only
+//   for a list longer than `LONG`. Choosing several for F10 is under the list: a checkbox on each
+//   card, as F05's.
 // - F03 · Aucun produit: the panel and "Ajouter des produits".
 // - F04 · Type de boutique; F05 · Recherche and F11 · Aucun résultat; F06 · Variante et état; F07 ·
 //   Vérifier la sélection; F08 · Enregistrement à reprendre; F09 · Produits enregistrés; F10 ·
@@ -21,7 +20,7 @@ import { sameBrand, type Availability } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import { counted } from "../pro/productWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
@@ -63,14 +62,15 @@ export type ProductView = CardView & {
   archived: boolean;
 };
 
-export type StateFilter = "all" | "active" | "paused" | "removed";
-export type AvailabilityFilter = "all" | Availability;
+/** What a long list may be narrowed to: everything but what was removed, one availability among the
+ * active ones, the paused, or the removed. */
+export type ProductFilter = "all" | Availability | "paused" | "removed";
 
 export const AVAILABILITIES: readonly Availability[] = ["available", "unknown", "unavailable"];
+const FILTERS: readonly ProductFilter[] = ["all", ...AVAILABILITIES, "paused", "removed"];
 
-/** Whether a registration brings no new request (T65): paused, removed, unavailable or archived. */
-export const silent = (product: ProductView) =>
-  product.state !== "active" || product.availability === "unavailable" || product.archived;
+/** Up to this many products a list is read at a glance: no filter. */
+export const LONG = 10;
 
 /** A registration as a screen reader names it: its variant and its condition (one variant may be
  * registered new and used). */
@@ -129,6 +129,12 @@ export function PlainHead({ card }: { card: CardView }) {
 const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
 
+/** A card's line and the condition sold: « 43 pouces · Smart TV · Wi-Fi · Neuf ». */
+const withCondition = (card: CardView, condition: string | undefined): CardView => ({
+  ...card,
+  line: [card.line, condition].filter(Boolean).join(" · "),
+});
+
 export type ProductCardProps = {
   product: ProductView;
   /** The person may change it (a catalog task); else the card only reads. */
@@ -151,17 +157,20 @@ export type ProductCardProps = {
 /** One of F02's cards. */
 export function ProductCard(props: ProductCardProps) {
   const { product } = props;
-  const changeable = props.editable && !product.archived && product.state !== "removed";
+  const changeable = props.editable && !product.archived && product.state === "active";
+  // What stands in the way of its availability, or its availability for someone who only reads.
+  const said = product.archived
+    ? tp("products.archived")
+    : product.state === "active"
+      ? tp(`products.availability.${product.availability}`)
+      : tp(`products.state.${product.state}`);
   return (
     <Card testID={`products-item-${product.registration}`}>
-      <CardHead card={product} />
-      <View style={styles.badges}>
-        <Badge label={tp(`products.state.${product.state}`)} testID={`products-state-${product.registration}`} />
-      </View>
-      <Rows bare rows={[{ label: tp("products.sold"), value: product.condition }]} />
+      <CardHead card={withCondition(product, product.condition)} />
       {changeable ? (
         <Picker
           label={tp("products.availabilityLabel")}
+          labelHeard
           spoken={tp("products.availabilityOf", { title: spokenOf(product) })}
           value={product.availability}
           options={availabilityOptions()}
@@ -175,26 +184,14 @@ export function ProductCard(props: ProductCardProps) {
           id={`products-availability-${product.registration}`}
         />
       ) : (
-        <Rows
-          bare
-          rows={[
-            {
-              label: tp("products.availabilityLabel"),
-              value: tp(`products.availability.${product.availability}`),
-              testID: `products-availability-${product.registration}`,
-            },
-          ]}
-        />
+        <Txt variant="strong" testID={`products-said-${product.registration}`}>
+          {said}
+        </Txt>
       )}
       {props.error ? (
         <Txt variant="sub" tone="critical" accessibilityRole="alert" testID={`products-error-${product.registration}`}>
           {props.error}
         </Txt>
-      ) : null}
-      {product.archived ? (
-        <Txt variant="sub">{tp("products.archived")}</Txt>
-      ) : silent(product) ? (
-        <Txt variant="sub">{tp("products.noDemand")}</Txt>
       ) : null}
       {props.selecting ? (
         <CheckRow
@@ -222,34 +219,20 @@ export type PendingView = {
   title: string;
   line: string;
   status: string;
-  /** Whether the shop sent a reference photo: its private placeholder, else the missing-photo state. */
-  photo: boolean;
 };
 
-/** F02's pending card: what the proposal is, that it isn't registered, and that it brings nothing. */
+/** F02's pending card: what the shop proposed, where it stands, and the way to follow it. */
 export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: () => void }) {
   const named = view.line ? tp("products.named", { title: view.title, line: view.line }) : view.title;
   return (
     <Card testID={`products-pending-${view.id}`}>
-      <View style={styles.badges}>
-        <Badge
-          label={tp("proposals.pending.badge", { status: view.status })}
-          testID={`products-pending-status-${view.id}`}
-        />
-      </View>
       <View testID={`products-head-${view.id}`}>
         <Txt variant="section">{view.title}</Txt>
         {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
       </View>
-      {view.photo ? <EvidencePhoto /> : <ProductPhoto photo={null} size="wide" />}
-      <Rows
-        bare
-        rows={[
-          { label: tp("proposals.rows.registration"), value: tp("proposals.rows.pending") },
-          { label: tp("proposals.rows.availability"), value: tp("products.availability.unknown") },
-        ]}
-      />
-      <Txt variant="sub">{tp("proposals.pending.none")}</Txt>
+      <Txt variant="strong" testID={`products-pending-status-${view.id}`}>
+        {view.status}
+      </Txt>
       <Link
         label={tp("proposals.pending.follow")}
         accessibilityLabel={tp("proposals.pending.followOn", { product: named })}
@@ -269,11 +252,9 @@ export type ProductsProps = {
   none: boolean;
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
-  stateFilter: StateFilter;
-  availabilityFilter: AvailabilityFilter;
-  onStateFilter: (value: StateFilter) => void;
-  onAvailabilityFilter: (value: AvailabilityFilter) => void;
-  /** Which picker is open: "state", "availability", or a registration's id. */
+  /** The one filter, for a long list only; null for none. */
+  filter: { value: ProductFilter; onChoose: (value: ProductFilter) => void } | null;
+  /** Which picker is open: "filter", or a registration's id. */
   open: string | null;
   onOpen: (which: string | null) => void;
   /** The person holds a catalog task at the branch: availability, "Gérer" and "Ajouter". */
@@ -298,16 +279,26 @@ export type ProductsProps = {
 
 /** The branch's pending proposals, each with its way to follow it. */
 function Pending({ pending, onFollow }: Pick<ProductsProps, "pending" | "onFollow">) {
-  if (!pending || !onFollow) return null;
-  return pending.map((view) => (
-    <PendingCard
-      key={view.id}
-      view={view}
-      onFollow={() => {
-        onFollow(view.id);
-      }}
-    />
-  ));
+  if (!pending || pending.length === 0 || !onFollow) return null;
+  return (
+    <>
+      <View style={styles.named}>
+        <Txt variant="section" accessibilityRole="header">
+          {tp("proposals.pending.title")}
+        </Txt>
+        <Txt variant="sub">{tp("proposals.pending.none")}</Txt>
+      </View>
+      {pending.map((view) => (
+        <PendingCard
+          key={view.id}
+          view={view}
+          onFollow={() => {
+            onFollow(view.id);
+          }}
+        />
+      ))}
+    </>
+  );
 }
 
 /** F02 · Mes produits and F03 · Aucun produit. */
@@ -337,6 +328,19 @@ export function Products(props: ProductsProps) {
       <Button label={tp("products.add")} onPress={props.onAdd} disabled={props.offline} testID="products-add" />
     </Dock>
   );
+  // Under a short list, which is read first; above a long one, whose end is far.
+  const several = (items?.filter((one) => one.state !== "removed").length ?? 0) > 1;
+  const select =
+    props.editable && !selected && several ? (
+      <Link
+        label={tp("products.select")}
+        onPress={() => {
+          props.onSelecting(true);
+        }}
+        role="button"
+        testID="products-select"
+      />
+    ) : null;
   return (
     <Screen testID={props.none ? "products-none" : "products"} tabbed header={props.header} dock={dock}>
       <Txt variant="title">{tp("products.title")}</Txt>
@@ -356,45 +360,22 @@ export function Products(props: ProductsProps) {
         </>
       ) : (
         <>
-          <Picker
-            label={tp("products.stateFilter")}
-            value={props.stateFilter}
-            options={[
-              { value: "all", label: tp("products.filters.allStates") },
-              { value: "active", label: tp("products.filters.active") },
-              { value: "paused", label: tp("products.filters.paused") },
-              { value: "removed", label: tp("products.filters.removed") },
-            ]}
-            open={props.open === "state"}
-            onOpen={() => {
-              props.onOpen(props.open === "state" ? null : "state");
-            }}
-            onChoose={props.onStateFilter}
-            id="products-filter-state"
-          />
-          <Picker
-            label={tp("products.availabilityFilter")}
-            value={props.availabilityFilter}
-            options={[{ value: "all", label: tp("products.filters.allAvailabilities") }, ...availabilityOptions()]}
-            open={props.open === "availability"}
-            onOpen={() => {
-              props.onOpen(props.open === "availability" ? null : "availability");
-            }}
-            onChoose={props.onAvailabilityFilter}
-            id="products-filter-availability"
-          />
-          {items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-          {items && items.length === 0 ? <Txt variant="sub">{tp("products.noneMatch")}</Txt> : null}
-          {props.editable && items && items.length > 0 && !selected ? (
-            <Link
-              label={tp("products.select")}
-              onPress={() => {
-                props.onSelecting(true);
+          {props.filter ? (
+            <Picker
+              label={tp("products.filter")}
+              value={props.filter.value}
+              options={FILTERS.map((value) => ({ value, label: tp(`products.filters.${value}`) }))}
+              open={props.open === "filter"}
+              onOpen={() => {
+                props.onOpen(props.open === "filter" ? null : "filter");
               }}
-              role="button"
-              testID="products-select"
+              onChoose={props.filter.onChoose}
+              id="products-filter"
             />
           ) : null}
+          {props.filter ? select : null}
+          {items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+          {items && items.length === 0 ? <Txt variant="sub">{tp("products.noneMatch")}</Txt> : null}
           {items?.map((product) => (
             <ProductCard
               key={product.registration}
@@ -426,8 +407,10 @@ export function Products(props: ProductsProps) {
               offline={props.offline}
             />
           ))}
+          {props.filter ? null : select}
+          {/* Under a filter, the products shown may be those that bring none. */}
+          {!props.filter || props.filter.value === "all" ? <Notice>{tp("products.notice")}</Notice> : null}
           <Pending {...props} />
-          <Notice>{tp("products.notice")}</Notice>
         </>
       )}
       <Offline offline={props.offline && !props.stale} />
@@ -464,7 +447,7 @@ export function ShopTypes(props: ShopTypesProps) {
       }
     >
       <Txt variant="title">{tp("products.types.title")}</Txt>
-      <Txt variant="sub">{tp("products.types.several")}</Txt>
+      <Txt variant="sub">{tp("products.types.lead")}</Txt>
       {props.stopped ? <Problems stopped={props.stopped} id="products-types" /> : null}
       {props.types === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.types ? (
@@ -482,9 +465,6 @@ export function ShopTypes(props: ShopTypesProps) {
           ))}
         </View>
       ) : null}
-      <StatusCard icon="info" title={tp("products.types.noteTitle")}>
-        <Txt>{tp("products.types.noteBody")}</Txt>
-      </StatusCard>
     </Screen>
   );
 }
@@ -503,6 +483,9 @@ export type ProductSearchProps = {
   header: ReactNode;
   words: string;
   onWords: (words: string) => void;
+  /** The subcategory and the brand to narrow by: only for more than a page of results, or while one
+   * is on. */
+  filters: boolean;
   /** The subcategories the chosen shop types show; none chosen is "Toutes". */
   subcategories: readonly { id: string; name: string }[];
   subcategory: string | null;
@@ -543,7 +526,7 @@ export type ProductSearchProps = {
 export function ProductSearch(props: ProductSearchProps) {
   const { results } = props;
   const none = results !== null && results.length === 0;
-  const onPage = results?.filter((one) => one.picked).length ?? 0;
+  const filters = !none && props.filters;
   return (
     <Screen
       testID={none ? "products-search-none" : "products-search"}
@@ -577,7 +560,6 @@ export function ProductSearch(props: ProductSearchProps) {
               disabled={props.selected === 0}
               testID="products-review"
             />
-            <Txt variant="sub">{tp("products.search.nothingYet")}</Txt>
           </Dock>
         )
       }
@@ -592,7 +574,7 @@ export function ProductSearch(props: ProductSearchProps) {
         testID="products-search-field"
       />
       {props.guideNote ? <Txt testID="products-guide-unavailable">{tp("products.guide.unavailable")}</Txt> : null}
-      {!none && props.subcategories.length > 0 ? (
+      {filters && props.subcategories.length > 0 ? (
         <Picker
           label={tp("products.search.subcategory")}
           value={props.subcategory ?? "all"}
@@ -610,7 +592,7 @@ export function ProductSearch(props: ProductSearchProps) {
           id="products-subcategory"
         />
       ) : null}
-      {none ? null : <BrandPicker {...props} />}
+      {filters ? <BrandPicker {...props} /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.full ? <Notice icon="warning">{tp("products.search.full")}</Notice> : null}
@@ -641,14 +623,11 @@ export function ProductSearch(props: ProductSearchProps) {
       ))}
       {results && results.length > 0 ? (
         <View style={styles.stack}>
-          <View style={styles.pageRow}>
+          {props.pages > 1 ? (
             <Txt variant="strong" testID="products-page">
               {tp("products.search.page", { page: props.page, pages: props.pages })}
             </Txt>
-            <Txt variant="sub" style={styles.pageKept}>
-              {tp("products.search.kept")}
-            </Txt>
-          </View>
+          ) : null}
           {props.onPrevious || props.onNext ? (
             <View style={styles.pageButtons}>
               <View style={styles.grow}>
@@ -671,8 +650,6 @@ export function ProductSearch(props: ProductSearchProps) {
               </View>
             </View>
           ) : null}
-          <Txt variant="sub">{counted("products.search.onPageOne", "products.search.onPageMany", onPage)}</Txt>
-          <Txt variant="sub">{tp("products.search.phone")}</Txt>
         </View>
       ) : null}
       {results && results.length > 0 && props.onNotListed ? (
@@ -784,6 +761,8 @@ export type VariantCheckProps = {
 export function VariantCheck(props: VariantCheckProps) {
   const { card } = props;
   const known = props.conditions.some((one) => one.registered);
+  // Sold in one condition only, it's said on its own line under the product: there's nothing to choose.
+  const only = !known && props.conditions.length === 1 ? props.conditions[0]?.label : undefined;
   return (
     <Screen
       testID="products-variant"
@@ -813,25 +792,15 @@ export function VariantCheck(props: VariantCheckProps) {
       {card === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {card ? (
         <>
-          {known ? (
-            <Card>
-              <CardHead card={card} />
-            </Card>
-          ) : (
-            <>
-              <CardHead card={card} />
-              <Card>
-                <Txt variant="section">{tp("products.variant.exact")}</Txt>
-                <Txt>{card.title}</Txt>
-                {card.exact ? <Txt variant="sub">{card.exact}</Txt> : null}
-              </Card>
-            </>
-          )}
+          <Card>
+            <CardHead card={{ ...card, line: card.exact || card.line }} />
+            {only ? <Txt testID="products-variant-only">{tp("products.variant.only", { condition: only })}</Txt> : null}
+          </Card>
           {props.gone ? (
             <Txt variant="sub" tone="critical" testID="products-variant-gone">
               {tp("products.variant.gone")}
             </Txt>
-          ) : (
+          ) : only ? null : (
             <View style={styles.stack}>
               <Txt variant="section">{tp("products.variant.condition")}</Txt>
               <View
@@ -901,26 +870,25 @@ export function VariantCheck(props: VariantCheckProps) {
 export type RowView = CardView & {
   condition: string;
   availability?: string | undefined;
-  /** F08's and F09's line for it: "Enregistré", "Confirmation non reçue"… */
-  outcome?: { label: string; line?: string | undefined; done: boolean } | undefined;
+  /** What F08's and F09's own words don't say of it: "Pas encore confirmé", "Déjà dans Mes produits",
+   * "Non enregistré" and why. */
+  outcome?: { label: string; line?: string | undefined } | undefined;
 };
 
 function Row({ row, id }: { row: RowView; id: string }) {
   return (
     <Card testID={id}>
-      <CardHead card={row} />
+      <CardHead card={withCondition(row, row.condition)} />
       {row.outcome ? (
         <View style={styles.badges}>
           <Badge label={row.outcome.label} testID={`${id}-outcome`} />
         </View>
       ) : null}
-      <Rows
-        bare
-        rows={[
-          { label: tp("products.review.conditionLabel"), value: row.condition },
-          ...(row.availability ? [{ label: tp("products.availabilityLabel"), value: row.availability }] : []),
-        ]}
-      />
+      {row.availability ? (
+        <Txt variant="strong" testID={`${id}-availability`}>
+          {row.availability}
+        </Txt>
+      ) : null}
       {row.outcome?.line ? <Txt variant="sub">{row.outcome.line}</Txt> : null}
     </Card>
   );
@@ -963,13 +931,14 @@ export function SelectionReview(props: SelectionReviewProps) {
         </Dock>
       }
     >
-      <Txt variant="title">{tp("products.review.title")}</Txt>
-      <Txt variant="sub">{tp("products.review.count", { count: props.rows.length })}</Txt>
-      {props.rows.length === 0 ? <Txt variant="sub">{tp("products.review.empty")}</Txt> : null}
+      <Txt variant="title">
+        {props.rows.length === 0
+          ? tp("products.review.empty")
+          : counted("products.review.countOne", "products.review.countMany", props.rows.length)}
+      </Txt>
       {props.rows.map((row) => (
         <Row key={row.id} row={row} id={`products-row-${row.id}`} />
       ))}
-      <Notice>{tp("products.review.notice")}</Notice>
       <Problems stopped={props.stopped ?? undefined} refusal={props.refusal} id="products-review" />
       <Offline offline={props.offline} />
     </Screen>
@@ -999,7 +968,6 @@ export function RegistrationResume(props: RegistrationResumeProps) {
       ? [counted("products.resume.confirmedOne", "products.resume.confirmedMany", props.confirmed)]
       : []),
     ...(props.waiting > 0 ? [counted("products.resume.waitingOne", "products.resume.waitingMany", props.waiting)] : []),
-    tp("products.resume.kept"),
   ].join(" ");
   return (
     <Screen
@@ -1050,14 +1018,12 @@ export type RegistrationDoneProps = {
   /** This answer's rows registered or already held. */
   confirmed: number;
   rejected: number;
-  /** The server's time of the answer (T1). */
-  at: string;
   onSee: () => void;
 };
 
 /** F09 · Produits enregistrés: the batch's answer, row by row, in the order sent. */
 export function RegistrationDone(props: RegistrationDoneProps) {
-  const at = new Date(props.at);
+  const active = props.active ?? 0;
   const title =
     props.rejected === 0
       ? tp("products.done.title")
@@ -1076,32 +1042,23 @@ export function RegistrationDone(props: RegistrationDoneProps) {
       }
     >
       <Txt variant="title">{title}</Txt>
-      <StatusCard
-        icon={props.confirmed > 0 ? "check" : "warning"}
-        title={
-          props.active !== null && props.active > 0
-            ? counted("products.done.activeOne", "products.done.activeMany", props.active)
-            : props.rejected === 0
-              ? counted("products.done.confirmedOne", "products.done.confirmedMany", props.confirmed)
-              : tp("products.done.keptRejected")
-        }
-        edge={props.confirmed > 0 ? "confirmed" : "warn"}
-      >
-        {props.active !== null && props.active > 0 ? (
-          props.rejected === 0 ? (
-            <Txt>{counted("products.done.confirmedOne", "products.done.confirmedMany", props.confirmed)}</Txt>
-          ) : (
-            <Txt>{tp("products.done.keptRejected")}</Txt>
-          )
-        ) : null}
-        <Txt variant="sub" accessibilityLabel={formatFullDateTime(at)}>
-          {formatDateTime(at, { now: at })}
-        </Txt>
-      </StatusCard>
+      {props.confirmed > 0 ? (
+        <StatusCard
+          icon="check"
+          title={
+            active > 0
+              ? counted("products.done.activeOne", "products.done.activeMany", active)
+              : tp("products.done.notice")
+          }
+          edge="confirmed"
+        >
+          {active > 0 ? <Txt>{tp("products.done.notice")}</Txt> : null}
+        </StatusCard>
+      ) : null}
+      {props.rejected > 0 ? <Notice icon="warning">{tp("products.done.keptRejected")}</Notice> : null}
       {props.rows.map((row, index) => (
         <Row key={`${row.id}-${String(index)}`} row={row} id={`products-row-${row.id}`} />
       ))}
-      <Notice>{tp("products.done.notice")}</Notice>
     </Screen>
   );
 }
@@ -1127,14 +1084,15 @@ export type ProductChangesProps = {
 };
 
 const goLabel = (action: ChangeAction | null, count: number) => {
-  const kind = action ?? "pause";
-  return count === 1 ? tp(`products.change.go.${kind}One`) : tp(`products.change.go.${kind}Many`, { count });
+  if (!action) return tp("products.change.go.none");
+  return count === 1 ? tp(`products.change.go.${action}One`) : tp(`products.change.go.${action}Many`, { count });
 };
 
-/** F10 · Mettre en pause: pause, resume, removal or re-confirm, what stops and what stays said
- * first (cat §5.2, §5.3). */
+/** F10 · Mettre en pause: pause, resume, removal or re-confirm. The one chosen says in a line or two
+ * what stops and what goes on, before it's sent (cat §5.2, §5.3). */
 export function ProductChanges(props: ProductChangesProps) {
-  const stops = props.action === "pause" || props.action === "remove" || props.action === null;
+  const many = props.chosen.length;
+  const title = many === 1 ? tp("products.manageOne") : tp("products.manageMany", { count: many });
   return (
     <Screen
       testID="products-change"
@@ -1143,7 +1101,7 @@ export function ProductChanges(props: ProductChangesProps) {
       dock={
         <Dock>
           <Button
-            label={goLabel(props.action, props.action === null ? props.chosen.length : props.changing)}
+            label={goLabel(props.action, props.changing)}
             onPress={props.onGo}
             busy={props.busy}
             busyLabel={tp("products.change.busy")}
@@ -1159,21 +1117,15 @@ export function ProductChanges(props: ProductChangesProps) {
         </Dock>
       }
     >
-      <Txt variant="title">{tp("products.change.title")}</Txt>
-      <Txt variant="sub">
-        {props.chosen.length === 1
-          ? tp("products.change.countOne")
-          : tp("products.change.countMany", { count: props.chosen.length })}
-      </Txt>
+      <Txt variant="title">{title}</Txt>
       <Card>
-        <Txt variant="section">{tp("products.change.yours")}</Txt>
         {props.chosen.map((one) => (
           <Txt key={one.id} testID={`products-chosen-${one.id}`}>
             {one.title}
           </Txt>
         ))}
       </Card>
-      <View accessibilityRole="radiogroup" accessibilityLabel={tp("products.change.title")}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={title}>
         {props.actions.map((action) => (
           <RadioRow
             key={action}
@@ -1191,22 +1143,11 @@ export function ProductChanges(props: ProductChangesProps) {
           {props.error}
         </Txt>
       ) : null}
-      {stops ? (
-        <>
-          <StatusCard icon="info" title={tp("products.change.stops")}>
-            <Txt>{tp("products.change.stopsBody")}</Txt>
-            {props.action === "remove" ? <Txt>{tp("products.change.removeBody")}</Txt> : null}
-          </StatusCard>
-          <Card>
-            <Txt variant="section">{tp("products.change.stays")}</Txt>
-            <Txt>{tp("products.change.staysBody")}</Txt>
-          </Card>
-        </>
-      ) : (
-        <StatusCard icon="info" title={tp("products.change.changes")}>
-          <Txt>{tp(props.action === "resume" ? "products.change.resumeBody" : "products.change.confirmBody")}</Txt>
-        </StatusCard>
-      )}
+      {props.action ? (
+        <Notice testID="products-change-effect">
+          {tp(`products.change.effect.${props.action}${props.changing === 1 ? "One" : "Many"}`)}
+        </Notice>
+      ) : null}
       <Problems stopped={props.stopped ?? undefined} refusal={props.refusal} id="products-change" />
       <Offline offline={props.offline} />
     </Screen>
@@ -1232,8 +1173,6 @@ const styles = StyleSheet.create({
     gap: 6,
     padding: 6,
   },
-  pageRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
-  pageKept: { flexShrink: 1, textAlign: "right" },
   pageButtons: { flexDirection: "row", gap: 8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   noted: { flexDirection: "row", alignItems: "center", gap: 8 },

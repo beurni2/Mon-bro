@@ -284,7 +284,6 @@ function SelectionDock({ selected, onReview }: { selected: number; onReview: () 
         disabled={selected === 0}
         testID="products-review"
       />
-      <Txt variant="sub">{tp("products.search.nothingYet")}</Txt>
     </Dock>
   );
 }

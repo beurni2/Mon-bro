@@ -223,20 +223,13 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
               </View>
             ) : null}
           </Card>
-          <StatusCard
-            icon="check"
-            title={tp("reservations.released.panelTitle")}
-            edge="confirmed"
-            testID="shop-reservation-units"
-          >
-            <Txt>{released.units}</Txt>
+          <StatusCard icon="check" title={released.units} edge="confirmed" testID="shop-reservation-units">
             {released.recordedAt ? (
               <Txt variant="sub" accessibilityLabel={released.recordedAt.spoken} testID="shop-reservation-recorded">
                 {released.recordedAt.text}
               </Txt>
             ) : null}
           </StatusCard>
-          <Txt variant="sub">{tp("reservations.released.once")}</Txt>
           {props.onMovement ? (
             <Button
               kind="secondary"

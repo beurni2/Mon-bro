@@ -1,12 +1,12 @@
 // A proposal's words, as M07's proposal screens and F02's pending card say them (slice 3b): the
 // product's line ("Marque · Référence · Taille L · Coton"), its rows, its status, the branch it came
 // from ("Maison Awa · Gounghin"), and Studio's exchanges with their times.
-import type { Availability, Condition, RegistrationState } from "../api/products.ts";
+import type { Condition } from "../api/products.ts";
 import type { OwnProposal, OwnProposed } from "../api/proposals.ts";
 import { tp } from "../copy/index.ts";
 import type { PendingView, PhotoView } from "../screens/Products.tsx";
 import type { ExchangeView, ProposalCardView, ProposalViewProps } from "../screens/Proposals.tsx";
-import { availabilityWord, conditionWord, stateWord } from "./productWords.ts";
+import { conditionWord } from "./productWords.ts";
 import { whenOf } from "../screens/Proposals.tsx";
 import { capitalized, packWord } from "./catalogWords.ts";
 import type { ProContextState } from "./context.tsx";
@@ -35,7 +35,6 @@ export function pendingOf(proposal: OwnProposal): PendingView {
     title: described.product_name,
     line: proposedLine(described),
     status: statusWord(proposal),
-    photo: proposal.photos.length > 0,
   };
 }
 
@@ -47,9 +46,8 @@ export function proposalPlace(context: ProContextState, proposal: OwnProposal): 
 }
 
 /** The product as described, as F13's and F24's cards show it: its line under its name, then each
- * attribute stated, the condition proposed, the pack, and the registration's row (`registration`:
- * "Non enregistrée" while it waits); no photo, as the catalog hasn't it yet. */
-export function proposalCard(proposal: OwnProposal, registration: string | null, category?: string): ProposalCardView {
+ * attribute stated, the condition proposed and the pack; no photo, as the catalog hasn't it yet. */
+export function proposalCard(proposal: OwnProposal, category?: string): ProposalCardView {
   const described = describedOf(proposal);
   return {
     title: described.product_name,
@@ -64,9 +62,6 @@ export function proposalCard(proposal: OwnProposal, registration: string | null,
         testID: "proposal-condition",
       },
       { label: tp("catalog.pack"), value: capitalized(packWord(described.pack)) },
-      ...(registration === null
-        ? []
-        : [{ label: tp("proposals.rows.registration"), value: registration, testID: "proposal-registration" }]),
     ],
   };
 }
@@ -79,12 +74,9 @@ export const exchangesOf = (proposal: OwnProposal, now: string): ExchangeView[] 
  * labelled missing-photo state). */
 export type VariantShown = { title: string; line: string; photo: PhotoView };
 
-/** The registration an approval made, as Mes produits holds it: its variant and its state. */
-export type RegistrationShown = VariantShown & {
-  condition: Condition;
-  state: RegistrationState;
-  availability: Availability;
-};
+/** The registration an approval made, as Mes produits holds it: its variant, its condition, and
+ * whether the shop still has to say it's available (not once said, paused or removed). */
+export type RegistrationShown = VariantShown & { condition: Condition; toSay: boolean };
 
 /** What the person may do from the proposal's screen; each left out where they may not (T20). */
 export type ProposalActions = {
@@ -96,7 +88,7 @@ export type ProposalActions = {
 
 export type ProposalViewPart = Pick<
   ProposalViewProps,
-  "testID" | "title" | "status" | "undecided" | "product" | "reason" | "foot" | "action" | "onWithdraw"
+  "testID" | "title" | "status" | "product" | "reason" | "foot" | "action" | "onWithdraw"
 >;
 
 /** F15 and the proposal's other states after F13 (handoff 4's part 6, F24 to F27), by status, as
@@ -112,7 +104,7 @@ export function proposalViewOf(
   became?: VariantShown,
 ): ProposalViewPart {
   const consent = proposal.consented_at !== undefined;
-  const waiting = proposalCard(proposal, tp("proposals.rows.notRegistered"), category);
+  const waiting = proposalCard(proposal, category);
   const again = actions.onAgain
     ? { label: tp("proposals.rejected.again"), onPress: actions.onAgain, testID: "proposal-again" }
     : undefined;
@@ -121,7 +113,6 @@ export function proposalViewOf(
       testID: "proposal-view",
       title: tp("proposals.view.title"),
       status: { icon: "clock", title: tp("proposals.sent.status"), lines: [tp("proposals.sent.body")] },
-      undecided: true,
       product: waiting,
       foot: tp(consent ? "proposals.consentGiven" : "proposals.consentNone"),
       onWithdraw: actions.onWithdraw,
@@ -130,17 +121,14 @@ export function proposalViewOf(
     return {
       testID: "proposal-rejected",
       title: tp("proposals.rejected.title"),
-      status: { icon: "info", title: tp("proposals.rejected.status"), lines: [tp("proposals.rejected.none")] },
       reason: proposal.reason,
       product: waiting,
-      foot: consent ? tp("proposals.consentGiven") : undefined,
       action: again,
     };
   if (proposal.status === "withdrawn")
     return {
       testID: "proposal-withdrawn",
       title: tp("proposals.withdrawn.title"),
-      status: { icon: "info", title: tp("proposals.withdrawn.status"), lines: [tp("proposals.withdrawn.body")] },
       product: waiting,
       action: again,
     };
@@ -154,47 +142,36 @@ export function proposalViewOf(
       status: {
         icon: "check",
         title: tp("proposals.approved.registered"),
-        lines: [tp("proposals.approved.registeredBody")],
+        lines: shown?.toSay ? [tp("proposals.approved.registeredBody")] : [],
       },
       product: {
         title: shown?.title ?? variant?.label ?? describedOf(proposal).product_name,
-        line: shown?.line ?? "",
+        line: [shown?.line, conditionWord(shown?.condition ?? proposal.condition ?? "new")].filter(Boolean).join(" · "),
         photo: shown?.photo,
-        rows: [
-          {
-            label: tp("proposals.rows.sold"),
-            value: conditionWord(shown?.condition ?? proposal.condition ?? "new"),
-            testID: "proposal-condition",
-          },
-          ...(shown
-            ? [
-                { label: tp("proposals.rows.state"), value: stateWord(shown.state), testID: "proposal-state" },
-                {
-                  label: tp("proposals.rows.availability"),
-                  value: availabilityWord(shown.availability),
-                  testID: "proposal-availability",
-                },
-              ]
-            : []),
-        ],
+        rows: [],
       },
-      foot: tp("proposals.approved.manage"),
       action: { label: tp("proposals.approved.see"), onPress: actions.onProducts, testID: "proposal-products" },
     };
   const reason = registration?.outcome === "not_registered" ? registration.reason : "no_consent";
+  const condition = proposal.condition ?? "new";
   return {
     testID: "proposal-unregistered",
     title,
     status: {
       icon: "info",
       title: tp("proposals.approved.notRegistered"),
-      lines: [tp(`proposals.approved.reasons.${reason}`)],
+      // The condition proposed is refused, so the catalog takes the other alone.
+      lines: [
+        reason === "condition_not_allowed"
+          ? tp(condition === "used" ? "proposals.approved.newOnly" : "proposals.approved.usedOnly")
+          : tp(`proposals.approved.reasons.${reason}`),
+      ],
     },
     product: {
       title: became?.title ?? variant?.label ?? describedOf(proposal).product_name,
       line: became?.line ?? (variant ? "" : proposedLine(describedOf(proposal))),
       photo: became?.photo,
-      rows: [{ label: tp("proposals.rows.condition"), value: conditionWord(proposal.condition ?? "new") }],
+      rows: [{ label: tp("proposals.rows.condition"), value: conditionWord(condition) }],
     },
     action:
       actions.onChoose && variant && reason !== "not_authorized"

@@ -21,11 +21,10 @@ import { useOnline } from "../api/online.ts";
 import { proposalsQuery } from "../api/proposals.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import type { VariantBody } from "../api/shapes.ts";
-import { tp } from "../copy/index.ts";
 import { CatalogSearch, type ResultItem, type SearchState } from "../screens/Catalog.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
-import { capitalized, packWord, variantHead } from "./catalogWords.ts";
+import { variantHead } from "./catalogWords.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { proposedName, statusWord } from "./proposalWords.ts";
@@ -66,16 +65,9 @@ function useSettled(value: string, ms: number): string {
 
 /** A variant as F23's card shows it. */
 export function resultOf(variant: VariantBody, stocked: boolean): ResultItem {
-  const brand = variant.brand
-    ? { label: tp("catalog.brand"), value: variant.brand }
-    : variant.grade
-      ? { label: tp("catalog.grade"), value: variant.grade }
-      : undefined;
   return {
     id: variant.id,
     ...variantHead(variant),
-    brand,
-    pack: capitalized(packWord(variant.pack)),
     stocked,
   };
 }
