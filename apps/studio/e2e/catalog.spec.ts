@@ -16,6 +16,7 @@ import {
   seenByApi,
   shoot,
   studioSession,
+  wayBack,
 } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -40,7 +41,7 @@ async function openProposal(
 ): Promise<void> {
   await signIn(context, choices);
   await page.goto(path);
-  await expect(title(page)).toHaveText("Examiner la proposition");
+  await expect(title(page)).toHaveText("Proposition de produit");
 }
 
 async function openMerge(page: Page, context: BrowserContext, choices: Readonly<Record<string, string>> = {}) {
@@ -49,38 +50,35 @@ async function openMerge(page: Page, context: BrowserContext, choices: Readonly<
   await expect(title(page)).toHaveText("Choisir la référence à conserver");
 }
 
-test("a proposal without its version shows the product, the missing photo and the close references, and offers no decision (F33)", async ({
+test("a proposal without its version shows the product, the missing photo and the close products, and offers no decision (F33)", async ({
   page,
   context,
 }) => {
   await openProposal(page, context);
-  await expect(page.getByText("cpr_riz_5kg · Alimentation Wend · Pissy", { exact: true })).toBeVisible();
-  // Part 7's F06: its status alone as a badge, with no version to show.
-  await expect(page.locator(".page-head .badges .badge")).toHaveText(["En revue"]);
-  const product = page.getByRole("region", { name: "Description de la boutique" });
-  await expect(product).toContainText(/^Description de la boutique\s*Marque du Marché\s+· Riz parfumé\s*Catégorie/u);
-  await expect(product).toContainText(/Référence fabricant\s*Non renseignée/u);
-  await expect(product).toContainText(/Catégorie\s*Alimentation/u);
-  await expect(product).toContainText(/Conditionnement\s*Sac de 5\s+kg/u);
-  await expect(product).toContainText(/Reçue\s*1er\s+décembre à 16:05/u);
-  const photos = page.getByRole("region", { name: "Photo de référence · preuve privée" });
-  await expect(photos).toContainText("Photo du produit");
-  await expect(photos).toContainText("La boutique n’a pas joint de photo.");
-  await expect(page.getByRole("region", { name: "Références proches" })).toContainText(
-    "Riz parfumé · Marque du Marché · sac de 25 kg",
+  await expect(page.locator(".page-head")).toHaveText(
+    /^Proposition de produit\s*cpr_riz_5kg\s*À examiner\s*Alimentation Wend · Pissy/u,
   );
+  await expect(page.getByRole("region", { name: "Riz parfumé" }).locator(".facts > div")).toHaveText([
+    /^Catégorie\s*Alimentation$/u,
+    /^Marque\s*Marque du Marché$/u,
+    /^Conditionnement\s*Sac de 5\s+kg$/u,
+    /^Reçue\s*1er\s+décembre à 16:05$/u,
+    /^Inscription demandée\s*Non\s: la boutique choisira dans Mes produits\.$/u,
+  ]);
+  await expect(page.getByRole("region", { name: "Photo fournie par la boutique · référence seulement" })).toContainText(
+    "La boutique n’a pas joint de photo.",
+  );
+  await expect(page.getByRole("region", { name: "Produits proches du catalogue" }).getByRole("link")).toHaveText([
+    "Riz parfumé · Marque du Marché · sac de 25 kg",
+  ]);
   // The contract's Stage 1 example predates slice 2d's version, which a decision sends back in
   // If-Match: nothing to decide from this read.
-  const decide = page.getByRole("region", { name: "Poursuivre la revue" });
-  await expect(decide).toContainText("Cette proposition ne donne pas sa version : rechargez la page avant de décider.");
-  await expect(decide.getByRole("button")).toHaveCount(0);
-  // F06's way to read it again: the same proposal, its whole page made again.
-  const refresh = decide.getByRole("link", { name: "Actualiser" });
-  await expect(refresh).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
-  await expect(refresh).toHaveClass(/secondary-button/u);
-  await expect(decide).toContainText("La décision et son motif restent dans le dossier.");
+  await expect(page.getByRole("region", { name: "Décision", exact: true })).toContainText(
+    "Cette proposition n’a pas pu être lue en entier. Rechargez la page avant de décider.",
+  );
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/catalogue");
+  await expect(wayBack(page)).toHaveAttribute("href", "/catalogue");
   await accessible(page);
   await shoot(page, "S02-proposition-sans-version", ["1280", "390"]);
 });
@@ -89,17 +87,14 @@ test("a proposal's note and photos: links to the public derivatives, opened in a
   page,
   context,
 }) => {
-  await openProposal(
-    page,
-    context,
-    { getStudioCatalogProposal: "example=web-proposal-tv" },
-    "/catalogue/cpr_tv_43?file=submitted",
-  );
-  await expect(page.getByRole("region", { name: "Note de la boutique" })).toContainText(
+  await openProposal(page, context, { getStudioCatalogProposal: "example=web-proposal-tv" }, "/catalogue/cpr_tv_43");
+  await expect(page.locator(".facts > div").filter({ hasText: "Note de la boutique" })).toContainText(
     "Même modèle que la Smart TV, carton neuf.",
   );
-  await expect(page.getByRole("region", { name: "Description de la boutique" })).toContainText(/Écran\s*43 pouces/u);
-  const links = page.getByRole("region", { name: "Photo de référence · preuve privée" }).getByRole("link");
+  await expect(page.locator(".facts > div").filter({ hasText: "Écran" })).toHaveText(/^Écran\s*43 pouces$/u);
+  const links = page
+    .getByRole("region", { name: "Photo fournie par la boutique · référence seulement" })
+    .getByRole("link");
   await expect(links).toHaveText(["Ouvrir la photo 1 (nouvelle fenêtre)", "Ouvrir la photo 2 (nouvelle fenêtre)"]);
   await expect(links.first()).toHaveAttribute(
     "href",
@@ -109,10 +104,6 @@ test("a proposal's note and photos: links to the public derivatives, opened in a
   await expect(links.first()).toHaveAttribute("rel", "noopener noreferrer");
   // Studio loads no image from another origin (src/headers.ts): the photos stay links.
   await expect(page.locator('img[src*="storage.example.invalid"]')).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
-    "href",
-    "/catalogue?statut=submitted",
-  );
   await accessible(page);
   await shoot(page, "S02-proposition-photos", ["1280", "390"]);
 });
@@ -122,13 +113,9 @@ test("a decided proposal shows its decision and the reason the shop reads, with 
   context,
 }) => {
   await openProposal(page, context, { getStudioCatalogProposal: "example=rejected" });
-  // Part 7's F05: the result as the decision's badge; when and why in "Action enregistrée".
-  await expect(page.getByRole("region", { name: "Refusée" })).toBeVisible();
-  const action = page.getByRole("region", { name: "Action enregistrée" });
-  await expect(action).toContainText(/2\s+décembre à 08:40/u);
-  await expect(action).toContainText(/Motif transmis à la boutique\s+· Le format n’est pas précisé sur l’emballage\./u);
-  // No decision left to take: no card offers one.
-  await expect(page.getByRole("region", { name: "Poursuivre la revue" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Décision", exact: true })).toHaveText(
+    /^Décision\s*Refusée\s*Décidée\s*2\s+décembre à 08:40\s*Motif lu par la boutique\s*Le format n’est pas précisé sur l’emballage\. Ajouter une photo de l’étiquette\.$/u,
+  );
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-proposition-refusee", ["1280", "390"]);
@@ -148,7 +135,7 @@ test("a proposal the API doesn't show, or an id Studio wouldn't send, is missing
   expect(await sent("/v1/studio/catalog-proposals/..%2Fstudio")).toEqual([]);
   await mock(context, { getStudioCatalogProposal: "code=502" });
   await page.goto("/catalogue/cpr_riz_5kg");
-  await expect(title(page)).toHaveText("Proposition indisponible");
+  await expect(page.getByRole("alert").filter({ hasText: "Proposition indisponible" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
 });
 

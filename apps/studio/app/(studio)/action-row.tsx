@@ -15,7 +15,7 @@ export function ActionRow({
   children,
 }: {
   readonly group: string;
-  readonly title: string;
+  readonly title: ReactNode;
   readonly open: boolean;
   /** The operator opened it, or closed it. */
   readonly onOpen: (open: boolean) => void;

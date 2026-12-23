@@ -337,8 +337,8 @@ export function PhotoDecision({
                   </span>
                   <span className="secondary block code">
                     {item.version === null
-                      ? t("catalog.suggestion.resolveForm.code", { id: item.id })
-                      : t("catalog.suggestion.resolveForm.codeVersion", { id: item.id, number: item.version })}
+                      ? t("catalog.code", { id: item.id })
+                      : t("catalog.codeVersion", { id: item.id, number: item.version })}
                   </span>
                 </span>
               </label>

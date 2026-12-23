@@ -1,11 +1,11 @@
-// S03's server actions (app/(studio)/boutiques/[id]/actions.ts), with Next's cache and navigation,
-// the cookies, the sign-out and the API client replaced: the state the browser sends back is checked
-// before it's used, every way back reads the dossier again, a decision goes out with the version its
-// form opened with whatever the form sends (T54), and a session the API no longer takes is
-// forgotten, the page sent to the sign-in.
+// S03's server actions (app/(studio)/boutiques/[id]/actions.ts), with Next's cache and navigation, the
+// cookies, the sign-out and the API client replaced: the state the browser sends back is checked before
+// it's used, a form Studio doesn't write does nothing, only a button that confirms sends, a session the
+// API no longer takes is forgotten, and a document's link is asked for with an id and a reason only.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readDocumentLink, verificationStep } from "../app/(studio)/boutiques/[id]/actions.ts";
+import { RECORD } from "../app/(studio)/boutiques/[id]/verification-form.ts";
 import { call } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
 import { endSession } from "./sign-out.ts";
@@ -22,120 +22,91 @@ vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["admin"])) }));
 
 const { refresh } = await import("next/cache");
+const called = vi.mocked(call);
 
-const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
-const SESSION = { access_token: "tok" } as never;
-const DOSSIER = { view: "dossier", kept: null } as const;
-
-const formData = (fields: Readonly<Record<string, string>>): FormData => {
+const formData = (fields: Readonly<Record<string, string | readonly string[]>>): FormData => {
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  for (const [name, value] of Object.entries({ verification: "ver_maison_awa", version: "3", ...fields })) {
+    for (const one of typeof value === "string" ? [value] : value) form.append(name, one);
+  }
   return form;
 };
-
-const rejectForm = {
-  view: "reject",
-  verification: "ver_maison_awa",
-  version: 4,
-  command: { key: KEY, sentFor: null },
-  draft: { decision: "reject", activities: [], items: [], reason: "" },
-} as const;
+const refused = (status: number, code: string) =>
+  ({ ok: false, kind: "error", status, error: { code } as never }) as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(sessionState).mockResolvedValue(SESSION);
-  vi.mocked(mockCookie).mockResolvedValue(undefined);
+  called.mockReset();
+  vi.mocked(sessionState).mockResolvedValue({ access_token: "tok" } as never);
+  vi.mocked(mockCookie).mockResolvedValue("code=201");
 });
 
-describe("the way back to the dossier", () => {
-  it("reads the dossier again, and keeps a conflict's reason with the form it was typed in", async () => {
-    const kept = { reason: "Adresse introuvable", view: "reject", decision: "reject" };
-    const state = await verificationStep(
-      { view: "conflict", code: "VERSION_CONFLICT", kept },
-      formData({ intent: "back" }),
+describe("a dossier's forms", () => {
+  it("do nothing when they name no decision on a dossier at a version", async () => {
+    for (const fields of [
+      { form: "suspend" },
+      { form: "reject", verification: "../x" },
+      { form: "reject", version: "" },
+      { form: "" },
+    ]) {
+      expect(await verificationStep(RECORD, formData({ step: "confirm", reason: "x", ...fields }))).toEqual(RECORD);
+    }
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("show the check, or the words again, and send nothing, unless the button confirms", async () => {
+    const typed = { form: "reject", reason: "Adresse introuvable." };
+    for (const step of ["review", "", "decide"]) {
+      expect(await verificationStep(RECORD, formData({ ...typed, step }))).toMatchObject({
+        view: "reject",
+        stage: "review",
+        draft: { reason: "Adresse introuvable." },
+      });
+    }
+    expect(await verificationStep(RECORD, formData({ ...typed, step: "edit" }))).toMatchObject({ stage: "edit" });
+    expect(called).not.toHaveBeenCalled();
+  });
+
+  it("send a decision at the version the form sent, with only its own fields, and read it again on a conflict", async () => {
+    called.mockResolvedValueOnce(refused(409, "VERSION_CONFLICT"));
+    const sent = formData({
+      form: "restrict",
+      step: "confirm",
+      activity: ["offer_plans", "answer_requests", "everything"],
+      item: "branch_photo",
+      reason: "Stock à vérifier.",
+    });
+    expect(await verificationStep(RECORD, sent)).toMatchObject({ view: "restrict", problem: { kind: "changed" } });
+    expect(called).toHaveBeenCalledWith(
+      "decideVerification",
+      expect.objectContaining({
+        token: "tok",
+        mock: "code=201",
+        ifMatch: 3,
+        body: {
+          decision: "restrict",
+          permitted_activities: ["answer_requests", "offer_plans"],
+          reason: "Stock à vérifier.",
+        },
+      }),
     );
-    expect(state).toEqual({ view: "dossier", kept });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps nothing from a step it can't check, and still reads the dossier again", async () => {
-    for (const previous of [
-      null,
-      "conflict",
-      { view: "conflict", kept: { reason: 5, view: "reject", decision: "reject" } },
-      { view: "conflict", kept: { reason: "x".repeat(601), view: "reject", decision: "reject" } },
-      { view: "conflict", reason: "the old shape" },
-    ]) {
-      expect(await verificationStep(previous, formData({ intent: "back" }))).toEqual(DOSSIER);
-    }
-    expect(refresh).toHaveBeenCalledTimes(5);
-  });
-});
-
-describe("opening a form", () => {
-  it("keeps the dossier and the version the page showed", async () => {
-    const state = await verificationStep(
-      DOSSIER,
-      formData({ intent: "open", form: "decision", verification: "ver_maison_awa", version: "4" }),
-    );
-    expect(state).toMatchObject({ view: "decision", verification: "ver_maison_awa", version: 4 });
+  it("read the dossier again once a decision is recorded", async () => {
+    called.mockResolvedValueOnce({ ok: true, status: 201, data: { status: "rejected" } });
+    const sent = formData({ form: "reject", step: "confirm", reason: "Adresse introuvable." });
+    expect(await verificationStep(RECORD, sent)).toEqual({ view: "recorded", status: "rejected" });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("stays on the dossier when the form's fields aren't Studio's", async () => {
-    for (const fields of [
-      { form: "approve", verification: "ver_maison_awa", version: "4" },
-      { form: "decision", verification: "../overview", version: "4" },
-      { form: "decision", verification: "ver_maison_awa", version: "four" },
-    ]) {
-      expect(await verificationStep(DOSSIER, formData({ intent: "open", ...fields }))).toEqual(DOSSIER);
-    }
-  });
-
-  it("sends a page without a session to the sign-in", async () => {
-    vi.mocked(sessionState).mockResolvedValueOnce(null);
-    await expect(
-      verificationStep(DOSSIER, formData({ intent: "open", form: "reject", verification: "ver_a", version: "1" })),
-    ).rejects.toThrow("redirect /connexion");
-  });
-});
-
-describe("sending a decision", () => {
-  it("uses the version its form opened with, whatever version the form sends (T54)", async () => {
-    vi.mocked(call).mockResolvedValueOnce({ ok: false, kind: "unreachable" });
-    await verificationStep(
-      rejectForm,
-      formData({
-        intent: "decide",
-        decision: "reject",
-        reason: "Adresse introuvable",
-        version: "9",
-        verification: "ver_x",
-      }),
-    );
-    expect(vi.mocked(call).mock.calls[0]?.[1]).toMatchObject({
-      path: "/v1/studio/verifications/ver_maison_awa/decisions",
-      idempotencyKey: KEY,
-      ifMatch: 4,
-    });
-  });
-
-  it("forgets a session the API no longer takes, and the sign-in says so", async () => {
-    vi.mocked(call).mockResolvedValueOnce({
-      ok: false,
-      kind: "error",
-      status: 401,
-      error: { code: "UNAUTHENTICATED", message: "", request_id: "req_1" } as never,
-    });
-    await expect(
-      verificationStep(rejectForm, formData({ intent: "decide", decision: "reject", reason: "Adresse introuvable" })),
-    ).rejects.toThrow("redirect /connexion?motif=session");
+  it("forget a session the API no longer takes, and send the page to the sign-in", async () => {
+    called.mockResolvedValueOnce(refused(401, "UNAUTHENTICATED"));
+    const sent = formData({ form: "reject", step: "confirm", reason: "x" });
+    await expect(verificationStep(RECORD, sent)).rejects.toThrow("redirect /connexion?motif=session");
     expect(endSession).toHaveBeenCalledTimes(1);
-  });
-
-  it("does nothing for a decision sent from a step that isn't a form", async () => {
-    const recorded = { view: "recorded", record: {}, at: "" };
-    expect(await verificationStep(recorded, formData({ intent: "decide", reason: "x" }))).toBe(recorded);
-    expect(call).not.toHaveBeenCalled();
+    vi.mocked(sessionState).mockResolvedValueOnce(null);
+    await expect(verificationStep(RECORD, sent)).rejects.toThrow("redirect /connexion");
   });
 });
 

@@ -110,6 +110,21 @@ const fan = {
   duplicates: [],
 };
 
+/** The Télésahel 43TS's row in the queue. */
+const telesahelRow = {
+  source: "shop",
+  id: waiting.id,
+  product_name: proposed.product_name,
+  category_id: televiseurs,
+  duplicates: 1,
+  created_at: waiting.created_at,
+  merchant: maisonAwa,
+  branch: awaGounghin,
+  condition: "new",
+  consent: true,
+  status: "submitted",
+};
+
 const proposal = {
   operation: "getStudioCatalogProposal",
   method: "GET",
@@ -136,6 +151,17 @@ const decided = (fields: Readonly<Record<string, unknown>>) => ({
 export const ASKED_AGAIN = "Le modèle exact est-il 43TS ou 43TS-B ? Ajoutez une photo de la plaque au dos.";
 export const ASKED_NOTE = "Deux modèles Télésahel de 43 pouces existent.";
 export const REJECTED_REASON = "Ce modèle existe déjà au catalogue : enregistrez-le depuis Mes produits.";
+/** The Télésahel 43TS waiting for its shop again, once Ben asked. */
+const askedAgain = {
+  ...waiting,
+  status: "needs_information",
+  duplicates: [],
+  version: 4,
+  exchanges: [
+    ...waiting.exchanges,
+    { kind: "request", message: ASKED_AGAIN, reason: ASKED_NOTE, by: ben, at: SERVER_TIME },
+  ],
+};
 const suggestion = {
   operation: "getStudioCatalogSuggestion",
   method: "GET",
@@ -230,19 +256,7 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
           consent: false,
           status: "needs_information",
         },
-        {
-          source: "shop",
-          id: waiting.id,
-          product_name: proposed.product_name,
-          category_id: televiseurs,
-          duplicates: 1,
-          created_at: waiting.created_at,
-          merchant: maisonAwa,
-          branch: awaGounghin,
-          condition: "new",
-          consent: true,
-          status: "submitted",
-        },
+        telesahelRow,
         {
           source: "buyer",
           id: suggestionAsked.id,
@@ -264,6 +278,15 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ],
       next_cursor: "page-2",
     },
+  },
+  // A page past the first whose submissions were all decided since, then the first page.
+  "web-submissions-page-emptied": {
+    operation: "listStudioCatalogSubmissions",
+    method: "GET",
+    path: "/v1/studio/catalog-submissions",
+    status: 200,
+    body: { items: [] },
+    inTurn: [{ items: [] }, { items: [telesahelRow] }],
   },
   // Studio's categories, with the televisions' (the contract's listCategories example predates them).
   "web-categories-tv": {
@@ -345,6 +368,9 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Read again after a conflict: withdrawn by the shop meanwhile.
   "web-proposal-v2-withdrawn": { ...proposal, body: { ...waiting, status: "withdrawn", duplicates: [], version: 4 } },
+  // Read again after a decision that leaves it with the shop, or refuses it.
+  "web-proposal-v2-asked": { ...proposal, body: askedAgain },
+  "web-proposal-v2-rejected": { ...proposal, body: decided({ status: "rejected", reason: REJECTED_REASON }) },
   // decideCatalogSubmission's answers (F31): approved as described and registered (cat §6.2).
   "web-decided-approved": {
     ...decision,
@@ -368,19 +394,7 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
     }),
   },
   // Information requested: waiting for the shop, with the message it reads and Studio's own note.
-  "web-decided-asked": {
-    ...decision,
-    body: {
-      ...waiting,
-      status: "needs_information",
-      duplicates: [],
-      version: 4,
-      exchanges: [
-        ...waiting.exchanges,
-        { kind: "request", message: ASKED_AGAIN, reason: ASKED_NOTE, by: ben, at: SERVER_TIME },
-      ],
-    },
-  },
+  "web-decided-asked": { ...decision, body: askedAgain },
   // Rejected, with the reason the shop reads.
   "web-decided-rejected": { ...decision, body: decided({ status: "rejected", reason: REJECTED_REASON }) },
   // A variant the API won't take (a family, a draft, an archived or merged variant): INVALID_REQUEST

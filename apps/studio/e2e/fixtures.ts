@@ -218,6 +218,34 @@ const awaDecided = (status: string, fields: Record<string, unknown>, reason?: st
   history: [...awaHistory, { status, at: DECIDED_AT, by: "studio", ...(reason === undefined ? {} : { reason }) }],
   version: 5,
 });
+const awaAfter = {
+  approved: awaDecided(
+    "approved",
+    { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
+    "Pièces et adresse conformes.",
+  ),
+  restricted: awaDecided(
+    "restricted",
+    { permitted_activities: ["answer_requests"] },
+    "Stock à vérifier avant publication.",
+  ),
+  asked: awaDecided(
+    "needs_information",
+    { requested_items: ["branch_address", "branch_photo"] },
+    "Veuillez remplacer la photo de façade illisible et confirmer l’adresse de retrait.",
+  ),
+  rejected: awaDecided("rejected", {}, "L’adresse de retrait et la façade n’ont pas pu être vérifiées."),
+};
+const awaMoved = {
+  ...awaDossier,
+  note: "Nouvelle photo de la façade ajoutée ce matin.",
+  history: [
+    ...awaHistory,
+    { status: "needs_information", at: DECIDED_AT, by: "studio", reason: "Veuillez ajouter une photo de la façade." },
+    { status: "submitted", at: "2026-12-02T09:30:00Z", by: "merchant" },
+  ],
+  version: 6,
+};
 const dossier = {
   operation: "getStudioVerification",
   method: "GET",
@@ -1020,35 +1048,17 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...dossier,
     body: awaDecided("rejected", {}, "Adresse introuvable."),
   },
-  // F43: the decisions recorded, as decideVerification answers them.
-  "web-awa-decided-approved": {
-    ...decided,
-    body: awaDecided(
-      "approved",
-      { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
-      "Pièces et adresse conformes.",
-    ),
-  },
-  "web-awa-decided-restricted": {
-    ...decided,
-    body: awaDecided(
-      "restricted",
-      { permitted_activities: ["answer_requests"] },
-      "Stock à vérifier avant publication.",
-    ),
-  },
-  "web-awa-decided-asked": {
-    ...decided,
-    body: awaDecided(
-      "needs_information",
-      { requested_items: ["branch_address", "branch_photo"] },
-      "Veuillez remplacer la photo de façade illisible et confirmer l’adresse de retrait.",
-    ),
-  },
-  "web-awa-decided-rejected": {
-    ...decided,
-    body: awaDecided("rejected", {}, "L’adresse de retrait et la façade n’ont pas pu être vérifiées."),
-  },
+  // The same dossier sent back to its shop and sent again since: it still waits, at another version.
+  "web-awa-moved": { ...dossier, body: awaMoved },
+  // F43: the decisions recorded, as decideVerification answers them, then as the dossier reads after.
+  "web-awa-decided-approved": { ...decided, body: awaAfter.approved },
+  "web-awa-decided-restricted": { ...decided, body: awaAfter.restricted },
+  "web-awa-decided-asked": { ...decided, body: awaAfter.asked },
+  "web-awa-decided-rejected": { ...decided, body: awaAfter.rejected },
+  "web-awa-after-approved": { ...dossier, body: awaAfter.approved },
+  "web-awa-after-restricted": { ...dossier, body: awaAfter.restricted },
+  "web-awa-after-asked": { ...dossier, body: awaAfter.asked },
+  "web-awa-after-rejected": { ...dossier, body: awaAfter.rejected },
   // F41: a document's link that expires two seconds after the API's answer (T1).
   "web-link-soon": {
     operation: "createDocumentReadUrl",
@@ -1057,7 +1067,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     status: 200,
     body: {
       url: "https://storage.example.invalid/object/sign/private/doc_awa_identite?token=soon",
-      // Seven seconds on the API's clock: the page drops a link five seconds early (document.tsx).
+      // Seven seconds on the API's clock: the page drops a link five seconds early (document-read.tsx).
       expires_at: "2026-12-02T08:40:07Z",
       server_time: SERVER_TIME,
     },

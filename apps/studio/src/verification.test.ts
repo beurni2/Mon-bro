@@ -1,5 +1,5 @@
-// S03's rules (src/verification.ts): the queue's filters, which dossiers wait for a decision, the
-// decision bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2),
+// S03's rules (src/verification.ts): the list's choice and its address, which dossiers wait for a
+// decision, the decision bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2),
 // the masked business phone (T13), opening hours and document sizes as the brand writes them. The
 // bodies are checked against the contract's VerificationDecision schema, so a change there fails here.
 import { VerificationDecision } from "@monbro/contracts";
@@ -8,17 +8,24 @@ import Schema from "typebox/schema";
 
 import {
   ACTIVITIES,
+  blankDraft,
   decidable,
   decisionBody,
+  DECISIONS,
+  fileHref,
+  filesHref,
+  filesPath,
   hourWords,
   ITEMS,
   lastEvent,
   isHttps,
   maskedPhone,
+  placeInFiles,
   sizeWords,
   STATUSES,
   statusOf,
   submittedAt,
+  TO_EXAMINE,
   week,
   type Draft,
 } from "./verification.ts";
@@ -59,6 +66,37 @@ describe("the queue's filters", () => {
     expect(statusOf("SUBMITTED")).toBeNull();
     expect(statusOf(["submitted"])).toBeNull();
     expect(statusOf(undefined)).toBeNull();
+  });
+
+  it("opens on what waits for Studio, and goes from an address to the choice and back, the cursor last", () => {
+    expect(placeInFiles({})).toEqual(TO_EXAMINE);
+    expect(filesHref(TO_EXAMINE)).toBe("/boutiques");
+    // The work list's own link.
+    expect(placeInFiles({ statut: "submitted" })).toEqual(TO_EXAMINE);
+    const at = placeInFiles({ statut: "needs_information", curseur: "c_2" });
+    expect(at).toEqual({ status: "needs_information", cursor: "c_2" });
+    expect(filesHref(at)).toBe("/boutiques?statut=needs_information&curseur=c_2");
+    const every = placeInFiles({ statut: "tous" });
+    expect(every).toEqual({ status: null, cursor: null });
+    expect(filesHref(every)).toBe("/boutiques?statut=tous");
+    expect(placeInFiles({ statut: ["rejected"], curseur: "" })).toEqual(TO_EXAMINE);
+  });
+
+  it("asks the API with the contract's names, never the address's", () => {
+    expect(filesPath(TO_EXAMINE)).toBe("/v1/studio/verifications?status=submitted");
+    expect(filesPath({ status: null, cursor: null })).toBe("/v1/studio/verifications");
+    expect(filesPath({ status: "approved", cursor: "abc" })).toBe(
+      "/v1/studio/verifications?status=approved&cursor=abc",
+    );
+  });
+
+  it("goes with a dossier, whose address says where the list was as the list's own does", () => {
+    expect(fileHref("ver_maison_awa", TO_EXAMINE)).toBe("/boutiques/ver_maison_awa");
+    const at = { status: "rejected", cursor: "c_2" } as const;
+    const href = fileHref("ver_maison_awa", at);
+    expect(href).toBe("/boutiques/ver_maison_awa?statut=rejected&curseur=c_2");
+    expect(placeInFiles(Object.fromEntries(new URL(href, "https://studio.test").searchParams))).toEqual(at);
+    expect(fileHref("a/b", TO_EXAMINE)).toBe("/boutiques/a%2Fb");
   });
 });
 
@@ -159,6 +197,14 @@ describe("the decision bodies", () => {
     expect(missingOf({ decision: "reject" })).toEqual(["reason"]);
   });
 
+  it("are four, each starting with nothing chosen and nothing typed", () => {
+    expect(DECISIONS).toEqual(["request_information", "approve", "restrict", "reject"]);
+    for (const decision of DECISIONS) {
+      expect(blankDraft(decision)).toEqual({ decision, activities: [], items: [], reason: "" });
+      expect(decisionBody(blankDraft(decision))).toHaveProperty("missing");
+    }
+  });
+
   it("offer every activity and item the contract names", () => {
     expect(ACTIVITIES).toHaveLength(3);
     expect(ITEMS).toHaveLength(9);
@@ -194,27 +240,28 @@ describe("what a dossier shows", () => {
     expect(hourWords("07:30")).toBe("07:30");
   });
 
-  it("lays a branch's week out Monday first, its periods in order, closed days empty", () => {
-    const days = week([
+  it("lays a branch's week out Monday first, its periods in order, days in a row with the same times once", () => {
+    const morning = ["tuesday", "wednesday", "thursday"].map((day) => ({ day, opens: "08:00", closes: "12:00" }));
+    const spans = week([
       { day: "monday", opens: "15:00", closes: "19:00" },
       { day: "monday", opens: "08:00", closes: "12:00" },
       { day: "saturday", opens: "08:30", closes: "13:00" },
+      ...(morning as { day: "tuesday"; opens: string; closes: string }[]),
     ]);
-    expect(days.map((d) => d.day)).toEqual([
-      "monday",
-      "tuesday",
-      "wednesday",
-      "thursday",
-      "friday",
-      "saturday",
-      "sunday",
+    expect(spans).toEqual([
+      {
+        days: ["monday"],
+        periods: [
+          ["8\u00A0h", "12\u00A0h"],
+          ["15\u00A0h", "19\u00A0h"],
+        ],
+      },
+      { days: ["tuesday", "wednesday", "thursday"], periods: [["8\u00A0h", "12\u00A0h"]] },
+      { days: ["friday"], periods: [] },
+      { days: ["saturday"], periods: [["08:30", "13\u00A0h"]] },
+      { days: ["sunday"], periods: [] },
     ]);
-    expect(days[0]?.periods).toEqual([
-      ["8\u00A0h", "12\u00A0h"],
-      ["15\u00A0h", "19\u00A0h"],
-    ]);
-    expect(days[1]?.periods).toEqual([]);
-    expect(days[5]?.periods).toEqual([["08:30", "13\u00A0h"]]);
+    expect(week([])).toHaveLength(1);
   });
 
   it("gives a document's size in ko under a megabyte, then in Mo", () => {

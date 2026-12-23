@@ -1,6 +1,5 @@
 // S02's rules (src/catalog.ts) and the command helpers it shares (src/command.ts): the queue's
-// statuses, how a pack reads (spec §26), the decision bodies the contract's CatalogSubmissionDecision
-// takes and what a form still lacks (FQ33, FQ79; ux §19's reason for every change), the merge's checks before it's
+// statuses, how a pack reads (spec §26), the merge's checks before it's
 // sent (handoff 2's F51), a command's key as the browser sends it back, and the attempt left in doubt
 // by a send that got no answer (T54).
 import { describe, expect, it } from "vitest";
@@ -8,20 +7,13 @@ import { describe, expect, it } from "vitest";
 import type { ApiErrorBody, VariantBody } from "./api.ts";
 import {
   capitalised,
-  decidable,
-  decisionBody,
   idOf,
   MERGE_CHECKS,
   mergeBody,
   packText,
-  proposedLine,
-  suggestionBody,
-  suggestionDecidable,
   variantLine,
   withinCategory,
-  type Draft,
   type ProposalStatus,
-  type SuggestionDraft,
 } from "./catalog.ts";
 import { answerOf, commandOf, settlesDoubt, unansweredAfter, unansweredOf } from "./command.ts";
 import { t } from "./strings.ts";
@@ -35,25 +27,13 @@ describe("a proposal's statuses", () => {
       (status: ProposalStatus) => t(`catalog.status.${status}`),
     );
     expect(words).toEqual([
-      "En revue",
+      "À examiner",
       "Informations demandées",
       "Ajoutée au catalogue",
-      "Rattachée à une référence existante",
+      "Déjà au catalogue",
       "Refusée",
       "Retirée",
     ]);
-  });
-
-  it("offers a decision only on a proposal waiting for Studio (a decided one answers STATE_CONFLICT)", () => {
-    const statuses: readonly ProposalStatus[] = [
-      "submitted",
-      "needs_information",
-      "accepted",
-      "matched",
-      "rejected",
-      "withdrawn",
-    ];
-    expect(statuses.filter(decidable)).toEqual(["submitted"]);
   });
 
   it("takes ids as the contract writes them, and nothing that would leave the path", () => {
@@ -84,14 +64,6 @@ describe("a pack in words", () => {
     expect(capitalised("")).toBe("");
   });
 
-  it("sets a proposal apart by its brand, or its grade, then its pack", () => {
-    const pack = { count: 1, size: { value: 5, unit: "kg" }, container: "sac" } as const;
-    const base = { category_id: "cat_alimentation", product_name: "Riz parfumé", pack, specs: [] };
-    expect(proposedLine({ ...base, brand: "Marque du Marché" })).toBe(`Marque du Marché${NB}· sac de 5${NB}kg`);
-    expect(proposedLine({ ...base, grade: "Premier choix" })).toBe(`Premier choix${NB}· sac de 5${NB}kg`);
-    expect(proposedLine(base)).toBe(`sac de 5${NB}kg`);
-  });
-
   it("lists an existing variant's pack and specs, for a choice", () => {
     const tv: VariantBody = {
       id: "var_smart_tv_43",
@@ -105,145 +77,6 @@ describe("a pack in words", () => {
       version: 1,
     };
     expect(variantLine(tv)).toBe(`À l’unité${NB}· Écran${NB}: 43 pouces`);
-  });
-});
-
-describe("a decision's body (decideCatalogSubmission, slice 4b)", () => {
-  const draft = (outcome: Draft["outcome"], fields: Partial<Draft> = {}): Draft => ({
-    outcome,
-    variant: "",
-    asDescribed: false,
-    message: "",
-    reason: "",
-    ...fields,
-  });
-  const VARIANT = "var_telesahel_43ts";
-
-  it("approves or matches with the variant named, whether Studio found it as described (FQ79), and a note", () => {
-    for (const outcome of ["approve", "match"] as const) {
-      expect(
-        decisionBody(draft(outcome, { variant: VARIANT, asDescribed: true, reason: "  Identité vérifiée.  " })),
-      ).toEqual({ body: { outcome, entry_id: VARIANT, as_described: true, reason: "Identité vérifiée." } });
-      expect(decisionBody(draft(outcome, { variant: VARIANT, reason: "Taille différente." }))).toEqual({
-        body: { outcome, entry_id: VARIANT, as_described: false, reason: "Taille différente." },
-      });
-      expect(decisionBody(draft(outcome, { reason: "Même produit" }))).toEqual({ missing: ["variant"] });
-      expect(decisionBody(draft(outcome, { variant: "../x", reason: "Même produit" }))).toEqual({
-        missing: ["variant"],
-      });
-      expect(decisionBody(draft(outcome))).toEqual({ missing: ["variant", "reason"] });
-    }
-  });
-
-  it("asks for information with the message the shop reads, Studio's own note only when written", () => {
-    expect(
-      decisionBody(
-        draft("request_information", { message: "  Le Wi-Fi est-il intégré ?  ", reason: " Vérifier la fiche. " }),
-      ),
-    ).toEqual({
-      body: { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?", reason: "Vérifier la fiche." },
-    });
-    expect(decisionBody(draft("request_information", { message: "Le Wi-Fi est-il intégré ?" }))).toEqual({
-      body: { outcome: "request_information", message: "Le Wi-Fi est-il intégré ?" },
-    });
-    expect(decisionBody(draft("request_information", { reason: "Vérifier" }))).toEqual({ missing: ["message"] });
-    expect(decisionBody(draft("request_information", { message: "x".repeat(501) }))).toEqual({
-      missing: ["message"],
-    });
-    expect(decisionBody(draft("request_information", { message: "Lequel ?", reason: "x".repeat(501) }))).toEqual({
-      missing: ["reason"],
-    });
-  });
-
-  it("rejects with the reason the shop reads, trimmed, at most the contract's 500 characters", () => {
-    expect(decisionBody(draft("reject", { reason: "Ajouter une photo de l’étiquette." }))).toEqual({
-      body: { outcome: "reject", reason: "Ajouter une photo de l’étiquette." },
-    });
-    expect(decisionBody(draft("reject"))).toEqual({ missing: ["reason"] });
-    expect(decisionBody(draft("reject", { reason: "   " }))).toEqual({ missing: ["reason"] });
-    expect(decisionBody(draft("reject", { reason: "x".repeat(501) }))).toEqual({ missing: ["reason"] });
-    expect(decisionBody(draft("reject", { reason: "x".repeat(500) }))).toMatchObject({ body: { outcome: "reject" } });
-  });
-
-  it("sends nothing a decision doesn't take: no variant or message with a rejection, no variant with a request", () => {
-    expect(
-      decisionBody(draft("reject", { variant: VARIANT, asDescribed: true, message: "Lequel ?", reason: "Non" })),
-    ).toEqual({ body: { outcome: "reject", reason: "Non" } });
-    expect(
-      decisionBody(draft("request_information", { variant: VARIANT, asDescribed: true, message: "Lequel ?" })),
-    ).toEqual({
-      body: { outcome: "request_information", message: "Lequel ?" },
-    });
-  });
-});
-
-describe("a decision's body on a buyer's suggestion (decideCatalogSuggestion, slice 4d)", () => {
-  const draft = (outcome: SuggestionDraft["outcome"], fields: Partial<SuggestionDraft> = {}): SuggestionDraft => ({
-    outcome,
-    entry: "",
-    message: "",
-    reason: "",
-    ...fields,
-  });
-  const ENTRY = "prd_smart_tv_43";
-
-  it("waits for Studio only while submitted", () => {
-    expect((["submitted", "needs_information", "resolved", "rejected"] as const).map(suggestionDecidable)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
-  });
-
-  it("resolves to the published entry named, with a note for the record Studio asks for every decision", () => {
-    expect(suggestionBody(draft("resolve", { entry: ENTRY, reason: "  Même téléviseur.  " }))).toEqual({
-      body: { outcome: "resolve", entry_id: ENTRY, reason: "Même téléviseur." },
-    });
-    expect(suggestionBody(draft("resolve", { reason: "Même téléviseur." }))).toEqual({ missing: ["entry"] });
-    expect(suggestionBody(draft("resolve", { entry: "../x", reason: "Même téléviseur." }))).toEqual({
-      missing: ["entry"],
-    });
-    expect(suggestionBody(draft("resolve", { entry: ENTRY, reason: "x".repeat(501) }))).toEqual({
-      missing: ["reason"],
-    });
-    expect(suggestionBody(draft("resolve"))).toEqual({ missing: ["entry", "reason"] });
-  });
-
-  it("asks for information with the message the buyer reads, Studio's own note only when written", () => {
-    expect(
-      suggestionBody(draft("request_information", { message: " Connais-tu le modèle ? ", reason: " Deux modèles. " })),
-    ).toEqual({ body: { outcome: "request_information", message: "Connais-tu le modèle ?", reason: "Deux modèles." } });
-    expect(suggestionBody(draft("request_information", { message: "Connais-tu le modèle ?", reason: "  " }))).toEqual({
-      body: { outcome: "request_information", message: "Connais-tu le modèle ?" },
-    });
-    expect(suggestionBody(draft("request_information", { reason: "Deux modèles." }))).toEqual({
-      missing: ["message"],
-    });
-    expect(suggestionBody(draft("request_information", { message: "Lequel ?", reason: "x".repeat(501) }))).toEqual({
-      missing: ["reason"],
-    });
-  });
-
-  it("rejects with the reason the buyer reads, trimmed, at most the contract's 500 characters", () => {
-    expect(suggestionBody(draft("reject", { reason: " Pas vendu ici. " }))).toEqual({
-      body: { outcome: "reject", reason: "Pas vendu ici." },
-    });
-    expect(suggestionBody(draft("reject"))).toEqual({ missing: ["reason"] });
-    expect(suggestionBody(draft("reject", { reason: "x".repeat(501) }))).toEqual({ missing: ["reason"] });
-    expect(suggestionBody(draft("reject", { reason: "x".repeat(500) }))).toMatchObject({ body: { outcome: "reject" } });
-  });
-
-  it("sends nothing a decision doesn't take: no entry or message with a rejection, no entry with a request", () => {
-    expect(suggestionBody(draft("reject", { entry: ENTRY, message: "Lequel ?", reason: "Non" }))).toEqual({
-      body: { outcome: "reject", reason: "Non" },
-    });
-    expect(suggestionBody(draft("request_information", { entry: ENTRY, message: "Lequel ?" }))).toEqual({
-      body: { outcome: "request_information", message: "Lequel ?" },
-    });
-    expect(suggestionBody(draft("resolve", { entry: ENTRY, message: "Lequel ?", reason: "Oui" }))).toEqual({
-      body: { outcome: "resolve", entry_id: ENTRY, reason: "Oui" },
-    });
   });
 });
 

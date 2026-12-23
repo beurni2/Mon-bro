@@ -1,10 +1,11 @@
-// S03's verification (spec §18, §19; ux §19, §27; T13, T54), the parts that are rules rather than
-// layout: the statuses Studio filters the queue by, whether a dossier waits for Studio's decision,
-// the decision bodies the contract takes and what a form still lacks, when a dossier was received,
-// the masked business phone, and how a branch's opening hours and a document's size read. The
-// pages and the server steps use these; src/verification.test.ts tests them.
+// S03's verification (spec §18, §19; studio §7; T13, T54), the parts that are rules rather than
+// layout: the list's choices and its address, whether a dossier waits for Studio's decision, the
+// decision bodies the contract takes and what a form still lacks, when a dossier was received, the
+// masked business phone, and how a branch's opening hours and a document's size read. The pages and
+// the server steps use these; src/verification.test.ts tests them.
 import type { VerificationBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
+import { cursorOf, EVERY_STATE, joined } from "./submissions.ts";
 
 export type VerificationStatus = VerificationBody["status"];
 export type Activity = VerificationBody["permitted_activities"][number];
@@ -45,6 +46,44 @@ export const ITEMS: readonly VerificationItem[] = [
 export function statusOf(value: unknown): VerificationStatus | null {
   return STATUSES.find((status) => status === value) ?? null;
 }
+
+/** The list's one choice and its page. */
+export interface FilePlace {
+  /** One status, the dossiers that wait for Studio unless said; null for every one. */
+  readonly status: VerificationStatus | null;
+  readonly cursor: string | null;
+}
+
+/** The list as it opens: what waits for Studio's decision. */
+export const TO_EXAMINE: FilePlace = { status: "submitted", cursor: null };
+
+/** The list's choice and page from an address (`?statut=&curseur=`): its own, or a dossier's, which
+ * carries them for the way back (src/areas.ts `keeps`). */
+export function placeInFiles(params: Readonly<Record<string, string | string[] | undefined>>): FilePlace {
+  return {
+    status: params["statut"] === EVERY_STATE ? null : (statusOf(params["statut"]) ?? TO_EXAMINE.status),
+    cursor: cursorOf(params["curseur"]),
+  };
+}
+
+const address = (path: string, { status, cursor }: FilePlace) =>
+  joined(path, [
+    ["statut", status === TO_EXAMINE.status ? null : (status ?? EVERY_STATE)],
+    ["curseur", cursor],
+  ]);
+
+/** The list's address for its choice and a page. */
+export const filesHref = (at: FilePlace): string => address("/boutiques", at);
+
+/** The API's path for a page of the list: listStudioVerifications. */
+export const filesPath = ({ status, cursor }: FilePlace): string =>
+  joined("/v1/studio/verifications", [
+    ["status", status],
+    ["cursor", cursor],
+  ]);
+
+/** A dossier's address, with where the list was. */
+export const fileHref = (id: string, at: FilePlace): string => address(`/boutiques/${encodeURIComponent(id)}`, at);
 
 /** True when the dossier waits for Studio's decision. Only a submitted one does: the shop is still
  * writing a draft, owes the information asked for, or the dossier is decided, and the contract's
@@ -89,6 +128,12 @@ export type DecisionBody =
   | { decision: "restrict"; permitted_activities: Activity[]; reason: string }
   | { decision: "request_information"; requested_items: VerificationItem[]; reason: string }
   | { decision: "reject"; reason: string };
+
+/** A form as it opens: nothing chosen, nothing typed. */
+export const blankDraft = (decision: Decision): Draft => ({ decision, activities: [], items: [], reason: "" });
+
+/** The decisions a dossier takes, in the order Studio offers them (studio §7.2). */
+export const DECISIONS: readonly Decision[] = ["request_information", "approve", "restrict", "reject"];
 
 /** The activities chosen, each once, in the contract's order. */
 const chosenActivities = (draft: Draft) => ACTIVITIES.filter((activity) => draft.activities.includes(activity));
@@ -162,16 +207,29 @@ export const DAYS: readonly OpeningHours["day"][] = [
   "sunday",
 ];
 
-/** A branch's week, Monday first: each day with its periods in order ("8 h", "12 h"), none when the
- * branch is closed that day. */
-export function week(hours: readonly OpeningHours[]): { day: OpeningHours["day"]; periods: [string, string][] }[] {
-  return DAYS.map((day) => ({
-    day,
-    periods: hours
+/** Days in a row that open and close at the same times. */
+export interface SameDays {
+  readonly days: readonly [OpeningHours["day"], ...OpeningHours["day"][]];
+  /** Its opening times in order ("8 h", "12 h"), none when the branch is closed. */
+  readonly periods: readonly (readonly [string, string])[];
+}
+
+/** A branch's week, Monday first, the days in a row with the same times said once. */
+export function week(hours: readonly OpeningHours[]): readonly SameDays[] {
+  const spans: SameDays[] = [];
+  for (const day of DAYS) {
+    const periods = hours
       .filter((period) => period.day === day)
       .sort((a, b) => a.opens.localeCompare(b.opens))
-      .map((period): [string, string] => [hourWords(period.opens), hourWords(period.closes)]),
-  }));
+      .map((period): [string, string] => [hourWords(period.opens), hourWords(period.closes)]);
+    const last = spans.at(-1);
+    if (last !== undefined && JSON.stringify(last.periods) === JSON.stringify(periods)) {
+      spans[spans.length - 1] = { ...last, days: [...last.days, day] };
+    } else {
+      spans.push({ days: [day], periods });
+    }
+  }
+  return spans;
 }
 
 /** A document's size in French units, a no-break space before the unit: "482 ko", "1,5 Mo". Uploads

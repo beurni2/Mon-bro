@@ -8,16 +8,14 @@ import { describe, expect, it } from "vitest";
 import type { ProposalBody, SubmissionPageBody } from "./api.ts";
 import { contractExample } from "./contract-examples.ts";
 import { withoutOperatorIds } from "./operators.ts";
-import { t } from "./strings.ts";
 import {
+  attributeFacts,
   conditionWord,
   cursorOf,
-  describedLine,
   describedNow,
-  filtersOf,
   groupWords,
   isDecided,
-  NO_FILTER,
+  placeInQueue,
   queueHref,
   queuePath,
   registrationWords,
@@ -26,11 +24,11 @@ import {
   SUBMISSION_STATUSES,
   submissionHref,
   submissionStatusOf,
+  WAITING,
 } from "./submissions.ts";
 
 const queue = withoutOperatorIds(contractExample("listStudioCatalogSubmissions", "waiting")) as SubmissionPageBody;
 const approved = withoutOperatorIds(contractExample("decideCatalogSubmission", "approved")) as ProposalBody;
-const stageOne = withoutOperatorIds(contractExample("getStudioCatalogProposal", "waiting")) as ProposalBody;
 
 describe("the queue's filters", () => {
   it("reads the contract's seven states from a link, waiting for Studio first, and nothing else", () => {
@@ -55,27 +53,32 @@ describe("the queue's filters", () => {
     for (const value of [undefined, "", "Shop", "merchant", ["buyer"]]) expect(sourceOf(value)).toBeNull();
   });
 
-  it("words every state, each its own (T47), the ones Espace Pro shares in its words (FQ34)", () => {
+  it("words every state, each its own (T47): what waits for Studio as the shops' files say it, the others in the statuses' own words (FQ34)", () => {
     const words = SUBMISSION_STATUSES.map(statusWord);
     expect(new Set(words).size).toBe(SUBMISSION_STATUSES.length);
-    expect(statusWord("submitted")).toBe("En revue");
+    expect(statusWord("submitted")).toBe("À examiner");
     expect(statusWord("needs_information")).toBe("Informations demandées");
     expect(statusWord("withdrawn")).toBe("Retirée");
     expect(statusWord("resolved")).toBe("Résolue");
   });
 
-  it("goes from an address to the filters and back, the page's cursor last", () => {
-    const filters = filtersOf({ statut: "needs_information", source: "shop" });
-    expect(filters).toEqual({ status: "needs_information", source: "shop" });
-    expect(queueHref(filters)).toBe("/catalogue?statut=needs_information&source=shop");
-    expect(queueHref(filters, "c_2")).toBe("/catalogue?statut=needs_information&source=shop&curseur=c_2");
-    expect(queueHref(NO_FILTER)).toBe("/catalogue");
-    expect(filtersOf({ statut: ["submitted"], source: "everyone" })).toEqual(NO_FILTER);
+  it("opens on what waits for Studio, and goes from an address to the choices and back, the cursor last", () => {
+    expect(placeInQueue({})).toEqual(WAITING);
+    expect(queueHref(WAITING)).toBe("/catalogue");
+    const at = placeInQueue({ statut: "needs_information", source: "shop", curseur: "c_2" });
+    expect(at).toEqual({ status: "needs_information", source: "shop", cursor: "c_2" });
+    expect(queueHref(at)).toBe("/catalogue?statut=needs_information&source=shop&curseur=c_2");
+    const every = placeInQueue({ statut: "tous" });
+    expect(every).toEqual({ status: null, source: null, cursor: null });
+    expect(queueHref(every)).toBe("/catalogue?statut=tous");
+    expect(placeInQueue({ statut: "submitted" })).toEqual(WAITING);
+    expect(placeInQueue({ statut: ["rejected"], source: "everyone" })).toEqual(WAITING);
   });
 
   it("asks the API with the contract's names, never the address's", () => {
-    expect(queuePath(NO_FILTER, null)).toBe("/v1/studio/catalog-submissions");
-    expect(queuePath({ status: "resolved", source: "buyer" }, "abc")).toBe(
+    expect(queuePath(WAITING)).toBe("/v1/studio/catalog-submissions?status=submitted");
+    expect(queuePath({ status: null, source: null, cursor: null })).toBe("/v1/studio/catalog-submissions");
+    expect(queuePath({ status: "resolved", source: "buyer", cursor: "abc" })).toBe(
       "/v1/studio/catalog-submissions?status=resolved&source=buyer&cursor=abc",
     );
   });
@@ -88,20 +91,20 @@ describe("the queue's filters", () => {
 });
 
 describe("a row of the queue", () => {
-  it("opens a shop's proposal and a buyer's suggestion each at its own page, the filters carried", () => {
+  it("opens a shop's proposal and a buyer's suggestion each at its own page, where the list was carried", () => {
     const [shop, buyer] = queue.items;
     if (shop === undefined || buyer === undefined) throw new Error("the contract's example lists two rows");
-    expect(submissionHref(shop, NO_FILTER)).toBe("/catalogue/cpr_telesahel_43ts");
-    expect(submissionHref(buyer, { status: "submitted", source: "buyer" })).toBe(
-      "/catalogue/suggestions/csg_telesahel_43ts?file=submitted&source=buyer",
-    );
-    expect(submissionHref({ source: "shop", id: "a/b" }, NO_FILTER)).toBe("/catalogue/a%2Fb");
-    expect(filtersOf({ file: "submitted", source: "buyer" }, "file")).toEqual({ status: "submitted", source: "buyer" });
+    expect(submissionHref(shop, WAITING)).toBe("/catalogue/cpr_telesahel_43ts");
+    const at = { status: "rejected", source: "buyer", cursor: "c_2" } as const;
+    const href = submissionHref(buyer, at);
+    expect(href).toBe("/catalogue/suggestions/csg_telesahel_43ts?statut=rejected&source=buyer&curseur=c_2");
+    // The record's address says where the list was, as the list's own does.
+    expect(placeInQueue(Object.fromEntries(new URL(href, "https://studio.test").searchParams))).toEqual(at);
+    expect(submissionHref({ source: "shop", id: "a/b" }, WAITING)).toBe("/catalogue/a%2Fb");
   });
 
   it("counts the group with the submission itself, and says nothing for one alone", () => {
-    expect(groupWords(1)).toBe(t("catalog.queue.grouped", { n: 2 }));
-    expect(groupWords(1)).toBe("2 dossiers regroupés");
+    expect(groupWords(1)).toBe("2 envois du même produit");
     for (const value of [0, -1, 1.5, Number.NaN]) expect(groupWords(value)).toBeNull();
   });
 
@@ -120,14 +123,12 @@ describe("a shop's proposal", () => {
     expect(describedNow({ proposed: approved.proposed })).toBe(approved.proposed);
   });
 
-  it("reads in one line, its brand, model, pack and attributes in that order", () => {
-    expect(describedLine(approved.proposed)).toBe("Télésahel\u00A0· 43TS\u00A0· À l’unité\u00A0· 43 pouces");
-    // The contract's correction adds the Wi-Fi, a yes or no, which reads with its name.
-    expect(describedLine(approved.current ?? approved.proposed)).toBe(
-      "Télésahel\u00A0· 43TS\u00A0· À l’unité\u00A0· 43 pouces\u00A0· Wi-Fi\u00A0: Oui",
-    );
-    // Stage 1's rice names its brand and its pack, and no model or attribute.
-    expect(describedLine(stageOne.proposed)).toBe("Marque du Marché\u00A0· sac de 5\u00A0kg");
+  it("says each attribute by its label", () => {
+    expect(attributeFacts(approved.current?.attributes)).toEqual([
+      { label: "Écran", value: "43 pouces" },
+      { label: "Wi-Fi", value: "Oui" },
+    ]);
+    expect(attributeFacts(undefined)).toEqual([]);
   });
 
   it("counts as decided only once Studio decided it, never while waiting or withdrawn", () => {

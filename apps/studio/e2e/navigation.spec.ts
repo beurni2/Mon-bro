@@ -92,7 +92,7 @@ test("the menu holds the areas, and an area's pages stand above its lists' title
 
   // An area with one page has nothing above its title.
   await page.goto("/boutiques");
-  await expect(title(page)).toHaveText("Vérification des boutiques");
+  await expect(title(page)).toHaveText("Boutiques");
   await standsIn(page, "Boutiques", null);
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
@@ -170,7 +170,7 @@ test("a frame whose operator isn't known yet asks again at the next link, whatev
 }) => {
   await signedIn(context, { getStudioOverview: "code=502" });
   await page.goto("/boutiques");
-  await expect(title(page)).toHaveText("Vérification des boutiques");
+  await expect(title(page)).toHaveText("Boutiques");
   await expect(page.getByText("Environnement dev", { exact: true })).toHaveCount(0);
   await mock(context, { getStudioOverview: "example=web-support" });
   await menu(page).getByRole("link", { name: "Réglages" }).click();
@@ -314,7 +314,7 @@ test("below 768 points, Menu opens the areas over the page, and every way out gi
   await menu(page).getByRole("link", { name: "Boutiques" }).click();
   await expect(page).toHaveURL(`${BASE}/boutiques`);
   await expect(drawer(page)).toBeHidden();
-  await expect(title(page)).toHaveText("Vérification des boutiques");
+  await expect(title(page)).toHaveText("Boutiques");
 });
 
 test.describe("on a phone, before the page's scripts run", () => {

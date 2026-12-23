@@ -166,6 +166,7 @@ export const AREAS: readonly Area[] = [
         href: "/catalogue",
         label: "nav.proposals",
         operation: "listStudioCatalogSubmissions",
+        keeps: ["statut", "source", "curseur"],
         // A shop's proposal is /catalogue/<id> (PROPOSAL, below).
         under: ["/catalogue/suggestions"],
       },
@@ -186,7 +187,15 @@ export const AREAS: readonly Area[] = [
     key: "shops",
     name: "nav.shops",
     href: "/boutiques",
-    pages: [{ key: "files", href: "/boutiques", label: "nav.shops", operation: "listStudioVerifications" }],
+    pages: [
+      {
+        key: "files",
+        href: "/boutiques",
+        label: "nav.shops",
+        operation: "listStudioVerifications",
+        keeps: ["statut", "curseur"],
+      },
+    ],
   },
   {
     key: "assistance",

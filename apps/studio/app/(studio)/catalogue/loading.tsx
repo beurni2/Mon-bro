@@ -6,7 +6,7 @@ import { t } from "../../../src/strings.ts";
 export default function Loading() {
   return (
     <div className="loading" role="status">
-      <p className="visually-hidden">{t("catalog.queue.loading")}</p>
+      <p className="visually-hidden">{t("catalog.submissions.loading")}</p>
       <div className="page-head" aria-hidden="true">
         <span className="bone title" />
         <span className="bone third" />

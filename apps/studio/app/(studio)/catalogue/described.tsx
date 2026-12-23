@@ -1,7 +1,7 @@
-// A shop's proposal as it stands, as part 7 of handoff 4 draws its "Description de la boutique" (F01,
-// F12, F13): on the proposal's page (./[id]/flow.tsx), and beside the family choice and the
-// prefilled form of the variant prepared for it (./produits/nouvelle-variante/proposal.tsx). Only
-// the proposal's description and its condition reach it (T9).
+// A shop's proposal as it stands, in words: its identity and its description in one line, for its
+// record (./submission-record.tsx), and as a card beside the family choice and the prefilled form of
+// the variant prepared for it (./produits/nouvelle-variante/proposal.tsx; part 7 of handoff 4's F12
+// and F13). Only the proposal's description and its condition reach it (T9).
 import type { ReactNode } from "react";
 
 import type { ProposalBody } from "../../../src/api.ts";
@@ -31,21 +31,17 @@ export function productLine(described: Described): string {
 
 /** The product as it stands: as the shop's latest answer corrected it, else as sent. Its identity
  * first, then its attributes and specs in one line (productWords); then its category by name, brand
- * or grade, model ("Non renseignée" without one), barcode, pack and the condition sold as rows, and,
- * on the proposal's page, when it was received; then, when the shop corrected it, the original as
- * sent in one line (productLine); then what the page adds. */
+ * or grade, model ("Non renseignée" without one), barcode, pack and the condition sold as rows; then,
+ * when the shop corrected it, the original as sent in one line (productLine); then what the page adds. */
 export function DescribedCard({
   proposal,
   category,
-  received,
   barcode = true,
   children,
 }: {
   readonly proposal: ProposalBody;
   /** The category, by name. */
   readonly category: string;
-  /** When the proposal was received, as the page writes it; none beside the editor. */
-  readonly received?: string;
   /** The barcode's row; none where the page lists it as left out of the form (F13). */
   readonly barcode?: boolean;
   readonly children?: ReactNode;
@@ -92,12 +88,6 @@ export function DescribedCard({
           <div className="row">
             <dt>{t("catalog.proposal.condition")}</dt>
             <dd>{conditionWord(proposal.condition)}</dd>
-          </div>
-        )}
-        {received === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.received")}</dt>
-            <dd>{received}</dd>
           </div>
         )}
       </dl>
