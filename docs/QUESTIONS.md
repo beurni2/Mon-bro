@@ -60,6 +60,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - ux §01 lists Studio's destinations as Marchés, Catalogue, Boutiques, Demandes et offres, Finances, Litiges, Paramètres. The S10 render's rail has Vue d'ensemble, Marchés, Catalogue, Plans d'offre, Paiements, Remboursements, Règlements, Litiges. Spec §19 organizes the work as seven queues.
     - **Default:** ux §01's list, with each queue of spec §19 and each screen S01 to S14 placed under it. Handoff 0 asks Claude Design to propose the rail within ux §01 and §19.
     - Needed by: Stage 1.
+    - Replaced on 23 December 2026 by the founder's Studio redesign specification (studio §3.1; ADR-066): À traiter, Catalogue, Boutiques, Assistance, Finances and Réglages.
 - **FQ9. Sunshine outside Plans d'offre.**
     - The brand guide gives sunshine to "Collective offers" (brand p3), and the UI/UX spec to "Campaign highlights and provisional pricing" (ux §02). Its token picture labels sunshine "Plan d'offre" and pale coral "Plan d'achat".
     - The renders also use sunshine for:
@@ -590,3 +591,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Answered by the founder on 22 December 2026, on a decision card in the api thread ("All published products", 03:31 UTC): `dev`'s evaluation may give the live model the whole published catalog. Every other call still reads the test adapters (FQ93).
     - The question listed what slice 7c's part 1 sends. Part 2 (`api/st2a-live-embedding`) also sends each published entry's other names, its model and its grade; the other names are Studio's, shown nowhere in the app. The answer is read as covering them, and that PR's card tells the founder so before anything is sent.
     - Needed by: the first live run (`ai-eval`), after `api/st2a-live`.
+- **FQ105. Whether a buyer sees products within their budget before their request goes to shops.**
+    - The founder's Studio redesign specification (studio §1, §18's scenario 24 and §21's point 8) mentions a later decision about Trouve-moi ça: "show qualifying products in budget first; route a below-listed-price request only when the buyer explicitly chooses it". No other source has it, and nothing built does it. Today a buyer publishes a request with a private total budget, the eligible shops answer in private, and an offer above the budget is quietly left out (T8; spec §4). No product has a listed price in Trouve-moi ça: a price belongs to a shop's private answer, or to Le Prix du Jour, whose prices Trouve-moi ça may not show (T66; FQ51). The specification itself calls it "a cross-product regression test, not a new Studio feature". Raised while planning the redesign (`web/st2a-redesign-plan`, `docs/plans/studio-redesign.md`); reserved through the coordinator, who asked the founder in the project's chat on 23 December 2026.
+    - **Default, until answered:** today's flow, unchanged, and nothing about it in the redesign.
+    - The other readings: Trouve-moi ça first shows the products whose current confirmed prices are within the budget, which would change T66 and FQ51; or it shows matching published products without any price, and the buyer then chooses to send a request.
+    - Needed by: nobody yet. The app and api lanes, if the answer changes the flow.
