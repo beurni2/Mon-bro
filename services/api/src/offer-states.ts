@@ -4,13 +4,13 @@
 //
 // Only what a person did is stored (db/migrations/0025_offers.sql): sent, withdrawn by its branch, declined
 // by its buyer. Everything else is read at each read, by the server's clock (T1): whether it's reserved (a
-// reservation of it held now: reserved, and before its deadline or held by a case; ./reservations.ts),
-// whether its validity
-// has passed, its request is still open, its registration still behind it as at a send (active, available,
-// its line holding the quantity free: spec §5's "withdraw a match when stock... expires"), the request
-// revised since (to reconfirm, T26), and whether the request's current terms still take the offer from
-// its registration: the eligibility predicate's own matches for its branch, or its alternatives (FQ69,
-// FQ82, FQ83; `stillAnswering`). The buyer never lists, and can't read, an offer whose total is above the
+// reservation of it held now: reserved, and before its deadline or held by a case; or one handed over, until
+// the buyer opens the request again for another unit; ./reservations.ts), whether its validity has passed,
+// its request is still open, its registration still behind it as at a send (active, available, its line
+// holding the quantity free: spec §5's "withdraw a match when stock... expires"), the request revised since
+// (to reconfirm, T26), and whether the request's current terms still take the offer from its registration:
+// the eligibility predicate's own matches for its branch, or its alternatives (FQ69, FQ82, FQ83;
+// `stillAnswering`). The buyer never lists, and can't read, an offer whose total is above the
 // request's budget now (T8), and only the buyer's reads select the budget; the branch's states never
 // depend on it, so its own offer reads the same whether the buyer sees it or not. A request reserved now
 // pauses new solicitation (spec §4): its other offers read to their branches as on a request no longer
@@ -81,9 +81,17 @@ export interface OfferRow {
   readonly request_reserved_until_us: string | null;
   /**
    * A reservation of this offer is held now (reserved, before its deadline or held by a case), or was handed
-   * over (collected: the offer stays reserved, never withdrawn or ended after the sale).
+   * over (collected: the offer stays reserved, never withdrawn or ended after the sale) for the revision the
+   * request is still at. Once its buyer opens the request again for another unit, a new revision (spec §4;
+   * ./intents.ts `renewIntent`), the offer sold waits for its shop as every earlier one does (T26), then can
+   * be reserved again; the sale stands on its own reservation.
    */
   readonly reserved: boolean;
+  /**
+   * When that reservation was made: its buyer then accepted the offer's current version (T27), since none is
+   * sent while it's reserved. Null for an offer not reserved.
+   */
+  readonly accepted_us: string | null;
   /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
   readonly budget_xof: number | null;
   /** The request's current terms an alternative is read against (FQ82). */
@@ -111,6 +119,20 @@ const us = (column: postgres.PendingQuery<postgres.Row[]>, tx: postgres.Transact
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
 
 /**
+ * The reservation that keeps the offer `o`, of the request `i`, reserved at `now` (T1; OfferRow's `reserved`),
+ * at most one: held, or handed over for the revision the request is still at.
+ */
+export const reservationOf = (tx: postgres.TransactionSql, now: ServerNow) => tx`
+  SELECT r.created_at
+  FROM app.reservation r
+  JOIN app.offer_version rv ON rv.offer_id = r.offer_id AND rv.version = r.offer_version
+  WHERE r.offer_id = o.id
+    AND ((r.state = 'collected' AND rv.intent_revision = i.revision)
+         OR (r.state = 'reserved' AND (r.on_hold OR r.deadline > ${pgInstant(now.epochMicroseconds)})))
+  ORDER BY r.created_at DESC
+  LIMIT 1`;
+
+/**
  * The offers `rest` selects (a fragment after `WHERE`, on the offer `o`), each at its current version, in
  * no order, as they stand at `now` (T1). `budget` selects the request's budget, for its buyer's reads
  * alone (T8).
@@ -136,10 +158,7 @@ export function offerRows(
            ov.note, ov.sent_by, ${us(tx`ov.sent_at`, tx)} AS sent_us, snapshot.version AS product,
            i.user_id AS buyer_id, i.state AS request_state, i.revision AS request_revision,
            ${us(tx`i.expires_at`, tx)} AS request_expires_us, ${reservedUntilUs(tx)} AS request_reserved_until_us,
-           EXISTS (SELECT 1 FROM app.reservation r
-                   WHERE r.offer_id = o.id
-                     AND (r.state = 'collected'
-                          OR (r.state = 'reserved' AND (r.on_hold OR r.deadline > ${at})))) AS reserved,
+           taken.created_at IS NOT NULL AS reserved, ${us(tx`taken.created_at`, tx)} AS accepted_us,
            ${options.budget === true ? tx`i.max_total_xof::int4` : tx`NULL::int4`} AS budget_xof,
            rc.entry_id AS request_entry_id, rc.condition AS request_condition,
            rc.accepts_alternatives AS request_accepts_alternatives,
@@ -157,6 +176,7 @@ export function offerRows(
     JOIN app.branch b ON b.id = o.branch_id
     JOIN app.zone z ON z.id = b.zone_id
     LEFT JOIN app.thread t ON t.intent_id = o.intent_id AND t.branch_id = o.branch_id
+    LEFT JOIN LATERAL (${reservationOf(tx, now)}) taken ON true
     JOIN LATERAL (${versionNumbered(tx, tx`ov.variant_id`, tx`ov.catalog_version`)}) snapshot ON true
     WHERE ${rest}
   `;
@@ -317,7 +337,7 @@ export async function stillAnswering(tx: postgres.TransactionSql, rows: readonly
 /**
  * The offer's state for its buyer at `now` (the contract's BuyerOfferState), `answering` saying whether the
  * request's current terms still take it (`stillAnswering`). In this order: declined by the buyer;
- * suspended with its request's removal (FQ74); reserved while a reservation of it is held; withdrawn by its
+ * suspended with its request's removal (FQ74); reserved (OfferRow's `reserved`: held or sold); withdrawn by its
  * shop, with its registration no longer behind it (paused, removed, not marked available, or its line
  * short of the quantity: cat §5.3, spec §5), or, while the request is open or reserved, no longer taken by
  * its terms (FQ69, FQ83); expired once its validity passed or its request is no longer open or reserved; to
@@ -338,7 +358,7 @@ export function buyerState(row: OfferRow, now: ServerNow, answering: boolean): B
 /**
  * The offer's state for its branch at `now` (the contract's BranchOfferState), `answering` saying whether
  * the request's current terms still take it (`stillAnswering`). In this order: declined by the buyer, as
- * the buyer reads it; reserved while a reservation of it is held; withdrawn, by the branch or with its
+ * the buyer reads it; reserved (OfferRow's `reserved`: held or sold); withdrawn, by the branch or with its
  * registration no longer behind it; ended once the request is no longer open or its terms no longer take
  * the offer, whatever ended it (a close, an expiry, a removal, another offer's reservation or a revision
  * the registration doesn't meet read alike, FQ69, FQ83); expired at its validity; to reconfirm when it

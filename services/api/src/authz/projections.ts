@@ -1021,6 +1021,20 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "photo_ids[]",
       "state",
       "sent_at",
+      "accepted_at",
+      "previous:OfferVersion",
+    ],
+    // The shop's own version before, always there from version 2 on (T8).
+    OfferVersion: [
+      "version",
+      "product:OfferProduct",
+      "quantity",
+      "unit_price_xof",
+      "fees:OfferFee[]",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+      "note",
     ],
     BranchOfferPage: ["items:BranchOfferSummary[]", "next_cursor", "server_time"],
     BranchOfferSummary: [
