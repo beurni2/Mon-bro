@@ -1404,6 +1404,17 @@
     "id": "M06-a-reconfirmer-bas"
   },
   {
+    "id": "M06-revision-acceptee",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-revision-acceptee-bas",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-offre-reservee"
+  },
+  {
     "id": "M06-refusee",
     "reference": "design/reference/screens/M06-refusee.png"
   },

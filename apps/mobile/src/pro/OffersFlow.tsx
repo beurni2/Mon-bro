@@ -80,6 +80,7 @@ import {
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
 import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { RESERVATIONS } from "./ReservationsFlow.tsx";
 import { hasCapability, rolesLine } from "./words.ts";
 
 export const OFFERS = "/pro/offres";
@@ -781,6 +782,8 @@ export function OfferPageFlow() {
   const opened = useOpenedFor(branchId);
   const here = allowed && opened === branchId && id !== "";
   const offer = useOffer(branchId, id, here);
+  // The page stays mounted under another tab: back from the reservations, it says what the offer is now.
+  useReadOnReturn(branchId, "offer", here, false, id);
   const found = offer.data?.data ?? null;
   const lead = useLead(branchId, found?.intentId ?? "", here && found !== null);
   const [asking, setAsking] = useState(false);
@@ -893,6 +896,15 @@ export function OfferPageFlow() {
       onLeads={() => {
         router.navigate(LEADS);
       }}
+      onReservations={
+        hasCapability(active.capabilities, "confirm_pickups")
+          ? () => {
+              // Read again with it: the list may be from before this reservation.
+              void client.invalidateQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
+              router.push(RESERVATIONS, { withAnchor: true });
+            }
+          : undefined
+      }
       onConversation={
         found && (found.threadId !== null || found.state !== "ended")
           ? () => {

@@ -968,6 +968,16 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
+  /** F24: its second version, sent at 13:05 (the frame names no sending time), reserved by the buyer. */
+  accepted: {
+    ...leadOffer,
+    state: "reserved" as const,
+    version: 2,
+    sentAt: "2026-12-02T13:05:00.000Z",
+    serverTime: "2026-12-02T13:45:00.000Z",
+  },
+  /** Its first version reserved. */
+  reserved: { ...leadOffer, state: "reserved" as const },
   /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
   expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
   expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
