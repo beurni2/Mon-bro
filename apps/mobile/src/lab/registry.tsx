@@ -123,7 +123,8 @@ import {
   type ComposeStopped,
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
-import { FindGuided, GuideNote, type GuidedView } from "../screens/Guided.tsx";
+import { tooManyTitle } from "../screens/failures.ts";
+import { FindGuided, GuideNote, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
 import { ProGuidedSearch, proVoiceFrame } from "../screens/ProGuided.tsx";
 import {
@@ -1095,7 +1096,7 @@ const findFamily = () => (
 );
 
 /** B05 guided by the buyer's words (Stage 2A slice 3), as src/requests/FindFlow.tsx draws it. */
-const guided = (view: GuidedView, more: { voice?: VoiceSlot } = {}) => (
+const guided = (view: GuidedView, more: { voice?: VoiceSlot; tapStop?: TapStop } = {}) => (
   <FindGuided
     onBack={noop}
     words={labGuide.words}
@@ -2198,6 +2199,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // Reprise draws the question where Ben left it, as part 1's F08 draws it (the same as F02).
   "B05-reprise": () => guided({ kind: "question", question: labGuide.question, turn: 3 }),
   "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
+  // A tap past the limit (RATE_LIMITED): the server's wait, above the values.
+  "B05-choix-trop-d-essais": () => guided(guideReview, { tapStop: { kind: "limited", wait: labGuide.wait } }),
   "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
   "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),
   "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
@@ -2458,6 +2461,18 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B09-decliner": () =>
     theirOfferPage(hisenseOffer ?? null, {
       decline: { asking: true, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop },
+    }),
+  // A decline past the limit (RATE_LIMITED): the server's wait in the sheet, the next try held.
+  "B09-decliner-trop-d-essais": () =>
+    theirOfferPage(hisenseOffer ?? null, {
+      decline: {
+        asking: true,
+        busy: false,
+        onAsk: noop,
+        onConfirm: noop,
+        onCancel: noop,
+        notice: { title: tooManyTitle(42), body: tb("manage.rateLimitedBody"), wait: 42 },
+      },
     }),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
   "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),

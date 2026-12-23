@@ -199,6 +199,9 @@
     "reference": "design/reference/screens/B05-guidage-trop-d-essais.png"
   },
   {
+    "id": "B05-choix-trop-d-essais"
+  },
+  {
     "id": "B05-micro",
     "reference": "design/reference/screens/B05-micro.png"
   },
@@ -682,6 +685,9 @@
   {
     "id": "B09-decliner",
     "reference": "design/reference/screens/B09-decliner.png"
+  },
+  {
+    "id": "B09-decliner-trop-d-essais"
   },
   {
     "id": "B09-offre-declinee",

@@ -54,8 +54,10 @@ export type GuidedView =
   /** `rows`: the values the session had, drawn without actions, when they're enough to go on. */
   | { kind: "expired"; canContinue: boolean; rows: readonly Row[] };
 
-/** A tap whose answer never came (offline, or lost): it's tried again under its own key. */
-export type TapStop = { offline: boolean };
+/** A tap that wasn't taken: its answer never came (offline, or lost), or too many tries, with the
+ * seconds left of the server's wait as the flow counts them down (null when it gave none) and whether
+ * the same tap went before with no answer. It's tried again under its own key. */
+export type TapStop = { kind: "offline" | "lost" } | { kind: "limited"; wait: number | null; doubt?: boolean };
 
 export type FindGuidedProps = {
   onBack: () => void;
@@ -87,17 +89,32 @@ export function GuideNote({ kind }: { kind: "unavailable" | "manual" | "spent" |
   return <Txt testID={`guide-note-${kind}`}>{tb(`guide.${kind}`)}</Txt>;
 }
 
-/** A tap whose answer never came: "Réessayer" sends it again under its own key. */
+/** A tap that wasn't taken: "Réessayer" sends it again under its own key, once the server's wait has
+ * ended after too many tries. Said once as it appears, never again as its wait counts down. */
 export function GuideTapStop({ stop, onRetry }: { stop: TapStop; onRetry: () => void }) {
+  const limited = stop.kind === "limited" ? stop : null;
+  const title = limited ? tooManyTitle(limited.wait) : tb("guide.tapTitle");
+  const body = limited
+    ? tb(limited.doubt ? "guide.tapBody" : "manage.rateLimitedBody")
+    : stop.kind === "offline"
+      ? tb("guide.interruptedOffline")
+      : tb("guide.tapBody");
+  useAnnounce(stop.kind, `${title}${limited ? "" : "."} ${body}`);
   return (
     <FailurePanel
-      tone="stopped"
-      icon={stop.offline ? "offline" : "warning"}
-      title={tb("guide.tapTitle")}
-      retry={{ label: tb("guide.retry"), onPress: onRetry, testID: "guide-tap-retry" }}
+      tone={limited ? "wait" : "stopped"}
+      look="notice"
+      icon={limited ? "clock" : stop.kind === "offline" ? "offline" : "warning"}
+      title={title}
+      retry={{
+        label: tb("guide.retry"),
+        onPress: onRetry,
+        disabled: limited !== null && limited.wait !== null && limited.wait > 0,
+        testID: "guide-tap-retry",
+      }}
       testID="guide-tap-stopped"
     >
-      {stop.offline ? tb("guide.interruptedOffline") : tb("guide.tapBody")}
+      {body}
     </FailurePanel>
   );
 }

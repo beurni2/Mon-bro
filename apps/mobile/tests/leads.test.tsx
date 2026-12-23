@@ -21,6 +21,7 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { BADGE_ROOM } from "../src/ui/Card.tsx";
+import { ICONS } from "../src/ui/Icon.tsx";
 import {
   addLead,
   addMerchant,
@@ -257,6 +258,10 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
   expect(await screen.findByTestId("lead-reconfirm")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.reconfirm"))).toBeTruthy();
+  // F18's refresh icon on « Votre offre est suspendue », not a warning.
+  const draws = (node: ReturnType<typeof screen.getByTestId>, path: string): boolean =>
+    node.props.d === path || node.children.some((child) => typeof child !== "string" && draws(child, path));
+  expect(draws(screen.getByTestId("lead-suspended-panel"), ICONS.refresh)).toBe(true);
   expect(screen.getByTestId("lead-version").props.children).toBe(
     tp("leads.referenceVersion", { reference: `H6PX${WJ}-${WJ}2CRV`, revision: 2 }),
   );

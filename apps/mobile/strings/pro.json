@@ -27,7 +27,7 @@
       "leads": "Demandes sans réponse",
       "offers": "Offres à reconfirmer"
     },
-    "todoLine": "{label} · {count}",
+    "todoLine": "{label} · {count}",
     "todoSpoken": "{label}, {count}",
     "counter": {
       "title": "Votre comptoir",

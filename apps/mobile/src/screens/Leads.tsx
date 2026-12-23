@@ -479,7 +479,7 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
         <Button kind="secondary" label={tp("leads.prepare")} disabled testID="lead-prepare-held" />
       ) : null}
       {view.kind === "reconfirm" ? (
-        <StatusCard icon="warning" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
+        <StatusCard icon="refresh" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
           {view.suspended ? <Txt>{view.suspended}</Txt> : null}
         </StatusCard>
       ) : null}

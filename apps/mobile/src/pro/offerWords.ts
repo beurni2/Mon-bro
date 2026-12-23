@@ -366,7 +366,7 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
   switch (offer.state) {
     case "to_reconfirm":
       return {
-        icon: "warning",
+        icon: "refresh",
         title: tp("offers.page.reconfirmTitle"),
         // The request's new version and quantity only as read: never guessed.
         body: lead
