@@ -173,6 +173,8 @@ test("each state of the offer allows only its own actions", () => {
   // To reconfirm: the same terms again only for the same quantity; otherwise a revision.
   const second = lead({ revision: 2, quantity: 1 });
   expect(page({ state: "to_reconfirm" }, second).reconfirm?.sameQuantity).toBe(true);
+  // F26 of handoff 3's part 2: the refresh icon, not a warning.
+  expect(page({ state: "to_reconfirm" }, second).status?.icon).toBe("refresh");
   expect(page({ state: "to_reconfirm" }, lead({ revision: 2, quantity: 2 })).reconfirm?.sameQuantity).toBe(false);
   // Past the expiry by the server's time, nothing can be revised.
   const late = lead({ serverTime: "2026-12-09T10:00:00.000Z" });

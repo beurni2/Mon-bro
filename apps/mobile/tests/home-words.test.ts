@@ -11,15 +11,18 @@ const MANAGER = ["answer_requests", "confirm_prices", "publish_offers", "adjust_
 test("« À traiter » names what waits and how many: the pickups, what to check, then the requests (KD11)", () => {
   const todos = todosOf(labDashboard.some, OWNER);
   expect(todos.map((one) => one.kind)).toEqual(["pickups", "held", "stock", "leads", "offers"]);
+  // No-break spaces: at 200 % text the count goes to the next line with its last word, never alone.
   expect(todos.map((one) => one.label)).toEqual([
-    "Retraits en attente · 2",
-    "Ventes contestées · 1",
-    "Exceptions à vérifier · 1",
-    "Demandes sans réponse · 3",
-    "Offres à reconfirmer · 1",
+    "Retraits en attente\u00a0·\u00a02",
+    "Ventes contestées\u00a0·\u00a01",
+    "Exceptions à vérifier\u00a0·\u00a01",
+    "Demandes sans réponse\u00a0·\u00a03",
+    "Offres à reconfirmer\u00a0·\u00a01",
   ]);
   expect(todos[0]?.spoken).toBe("Retraits en attente, 2");
-  expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[3]?.label).toBe("Demandes sans réponse · 1\u202f200");
+  expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[3]?.label).toBe(
+    "Demandes sans réponse\u00a0·\u00a01\u202f200",
+  );
 });
 
 test("nothing is listed at zero, for a count the server left out, or for a right not held now (T20)", () => {

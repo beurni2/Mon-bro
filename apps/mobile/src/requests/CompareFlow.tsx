@@ -22,6 +22,7 @@ import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
+import { useAndroidBack } from "../nav/back.ts";
 import { failureOf } from "../prefs/save.ts";
 import {
   CompareOffers,
@@ -32,6 +33,7 @@ import {
 } from "../screens/Compare.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce } from "../ui/a11y.ts";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { compareOf, isHistory, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
 import { toShop } from "./open.ts";
 
@@ -205,24 +207,42 @@ export function CompareScreen() {
 /** The versions the buyer checked, by offer: memory only, in the query cache, gone at sign-out. */
 const CHECKED = ["checked-offers"] as const;
 
+/** The version of the offer a decline was sent for: what « Réessayer » sends again, whatever the page
+ * shows by then (T27: never a version the buyer hasn't seen). */
+type Declining = { id: string; version: number };
+/** What became of the last decline, and what it was for; `doubt`: nobody knows whether it arrived. */
+type DeclineNotice = NonNullable<DeclineProps["notice"]> & { doubt: boolean; turn: number; sent: Declining };
+
+const declineLost = (retry: () => void) => ({
+  title: tb("manage.lostTitle"),
+  body: tb("manage.lostBody"),
+  retry,
+  doubt: true,
+});
+
 /** What a decline's failure says, and whether trying again can do something (T54: same key). It is
  * only sent online (its buttons wait for the connection), so a try with no answer may have arrived:
- * "Action non confirmée", whose "Réessayer" sends the same key. */
-function declineNotice(error: unknown, retry: () => void): NonNullable<DeclineProps["notice"]> {
+ * "Action non confirmée", whose "Réessayer" sends the same key. Too many tries judge nothing: a try in
+ * `doubt` stays so, its « Réessayer » held for the server's wait. */
+function declineNotice(error: unknown, doubt: boolean, retry: () => void): Omit<DeclineNotice, "turn" | "sent"> {
   const failure = failureOf(error);
   switch (failure.kind) {
     case "offline":
     case "unavailable":
-      return { title: tb("manage.lostTitle"), body: tb("manage.lostBody"), retry };
+      return declineLost(retry);
     case "rateLimited":
-      return { title: tooManyTitle(failure.waitSeconds), body: tb("manage.rateLimitedBody") };
+      return {
+        ...(doubt ? declineLost(retry) : { body: tb("manage.rateLimitedBody"), doubt: false }),
+        title: tooManyTitle(failure.waitSeconds),
+        ...(failure.waitSeconds === null ? {} : { wait: failure.waitSeconds }),
+      };
     case "versionConflict":
-      return { title: tb("manage.failedTitle"), body: tb("compare.declineChanged") };
+      return { title: tb("manage.failedTitle"), body: tb("compare.declineChanged"), doubt: false };
     case "stateConflict":
     case "missing":
-      return { title: tb("manage.failedTitle"), body: tb("compare.declineEnded") };
+      return { title: tb("manage.failedTitle"), body: tb("compare.declineEnded"), doubt: false };
     default:
-      return { title: tb("manage.failedTitle"), body: tb("manage.failedBody") };
+      return { title: tb("manage.failedTitle"), body: tb("manage.failedBody"), doubt: false };
   }
 }
 
@@ -253,9 +273,16 @@ export function TheirOfferScreen() {
   const flying = useRef(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<(DeclineProps["notice"] & { turn: number }) | null>(null);
+  const [notice, setNotice] = useState<DeclineNotice | null>(null);
   const [declined, setDeclined] = useState(false);
   const turns = useRef(0);
+  // The server's wait counted down; then the notice goes, or says again that the try may have arrived.
+  const waitLeft = useWaitDown(notice, (ended) => {
+    turns.current += 1;
+    const { sent } = ended;
+    const lost = ended.doubt ? { ...declineLost(() => void decline(sent, true)), turn: turns.current, sent } : null;
+    setNotice((now) => (now === ended ? lost : now));
+  });
   const found = intent.data?.data;
   const one = offer.data?.data;
   // An offer that answers for another request than the one it was opened from is not there (T7).
@@ -267,15 +294,22 @@ export function TheirOfferScreen() {
       : offerId === "" || one === null || (one !== undefined && !mine)
         ? "offer"
         : null;
-  // A try nobody knows the end of stops being offered once the offer, read again, is out of the
-  // comparison (declined by that try, or closed meanwhile).
-  const shownNotice = notice?.retry && mine && !mayDecline(stateAt(mine, now)) ? null : notice;
+  // A try nobody knows the end of, or a wait, stops being said once the offer, read again, is out of the
+  // comparison (declined by that try, or closed meanwhile); a try in doubt also once the shop revised it,
+  // since an offer declined can't be.
+  const spent =
+    notice !== null &&
+    mine !== null &&
+    (((notice.doubt || waitLeft !== null) && !mayDecline(stateAt(mine, now))) ||
+      (notice.doubt && notice.sent.version !== mine.version));
+  const drawn = spent ? null : notice;
+  const shownNotice = drawn && waitLeft !== null ? { ...drawn, title: tooManyTitle(waitLeft), wait: waitLeft } : drawn;
   // For a screen reader: the question as it opens, each try's outcome as it comes (ux §03), and the
   // focus back on « Décliner cette offre » when the question closes.
   useAnnounce(asking ? "ask" : null, `${tb("compare.declineTitle")} ${tb("compare.declineBody")}`);
   useAnnounce(
     shownNotice ? `notice:${String(shownNotice.turn)}` : null,
-    shownNotice ? `${shownNotice.title}. ${shownNotice.body}` : "",
+    shownNotice ? `${shownNotice.title}${shownNotice.title.endsWith(".") ? "" : "."} ${shownNotice.body}` : "",
   );
   useAnnounce(declined ? "declined" : null, `${tb("compare.declinedTitle")}. ${tb("compare.declinedBody")}`);
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
@@ -288,22 +322,30 @@ export function TheirOfferScreen() {
     if (router.canGoBack()) router.back();
     else toCompare();
   };
+  const toRequest = () => {
+    if (intentId === "") router.dismissTo("/recherches");
+    else router.dismissTo({ pathname: "/recherches/[id]", params: { id: intentId } });
+  };
+  // F29: from an offer not there, the top bar's back and Android's lead to the request, as its dock.
+  const missing = !(mine && found) && gone !== null;
+  useAndroidBack(missing ? toRequest : null);
   const retry = () => {
     readAgain(client, keys.intent(intentId), intentQuery(send, intentId));
     readAgain(client, keys.theirOffer(offerId), theirOfferQuery(send, offerId));
   };
 
-  async function decline() {
-    if (flying.current || !mine) return;
+  /** Declines `sent`; `doubt` when the same decline went before and nobody knows its end. */
+  async function decline(sent: Declining, doubt: boolean) {
+    if (flying.current) return;
     flying.current = true;
     setBusy(true);
     setNotice(null);
     try {
       const answer = await declineOffer(
         send,
-        command.key(`decline ${mine.id} ${String(mine.version)}`),
-        mine.id,
-        mine.version,
+        command.key(`decline ${sent.id} ${String(sent.version)}`),
+        sent.id,
+        sent.version,
       );
       command.settle();
       client.setQueryData<Fetched<OneOffer | null>>(keys.theirOffer(offerId), { data: answer.data, at: answer.at });
@@ -313,12 +355,7 @@ export function TheirOfferScreen() {
     } catch (error) {
       command.settle(error);
       turns.current += 1;
-      setNotice({
-        ...declineNotice(error, () => {
-          void decline();
-        }),
-        turn: turns.current,
-      });
+      setNotice({ ...declineNotice(error, doubt, () => void decline(sent, true)), turn: turns.current, sent });
       const kind = failureOf(error).kind;
       if (kind !== "offline" && kind !== "unavailable" && kind !== "rateLimited") {
         // What changed is read again: a newer version shows F33, a closed one its state.
@@ -345,8 +382,8 @@ export function TheirOfferScreen() {
     <>
       <Stack.Screen options={{ gestureEnabled: !asking }} />
       <TheirOfferPage
-        onBack={back}
-        backLabel={tb("compare.backOffers")}
+        onBack={missing ? toRequest : back}
+        backLabel={missing ? tb("compare.back") : tb("compare.backOffers")}
         offer={ready?.offer ?? null}
         request={ready?.request ?? null}
         reference={found ? referenceOf(found.reference, found.product.title) : null}
@@ -364,23 +401,22 @@ export function TheirOfferScreen() {
           busy,
           notice: shownNotice,
           onAsk: () => {
-            setNotice(null);
+            // A wait still running, or a try nobody knows the end of, stays said with the question.
+            if (!shownNotice?.doubt && shownNotice?.wait === undefined) setNotice(null);
             setAsking(true);
           },
           onConfirm: () => {
-            // Held while offline (its button waits for the connection): a press that gets through
-            // anyway sends nothing.
-            if (!online) return;
-            void decline();
+            // Held while offline and while the server's wait runs (its button waits too): a press that
+            // gets through anyway sends nothing.
+            if (!online || !mine || shownNotice?.wait) return;
+            void decline({ id: mine.id, version: mine.version }, Boolean(shownNotice?.doubt));
           },
           onCancel: () => {
             setAsking(false);
           },
         }}
         onOthers={toCompare}
-        onRequest={() => {
-          router.dismissTo({ pathname: "/recherches/[id]", params: { id: intentId } });
-        }}
+        onRequest={toRequest}
         onAsk={
           mine && (mine.threadId !== null || !isHistory(stateAt(mine, now)))
             ? () => {

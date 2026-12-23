@@ -14,10 +14,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
+import { tooManyTitle } from "../src/screens/failures.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
@@ -64,6 +66,7 @@ const TAG = "tag-ben";
 const CREATE = "/v1/intent-guidance";
 const MESSAGES = "/v1/intent-guidance/aig_1/messages";
 const ANSWERS = "/v1/intent-guidance/aig_1/answers";
+const SESSION = "/v1/intent-guidance/aig_1";
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: TAG }));
@@ -636,6 +639,95 @@ test("a lost answer is sent again under the same key and version; a double tap s
   expect(taps).toHaveLength(3);
   expect(taps[2]?.key).toBe(taps[1]?.key);
   expect(screen.queryByTestId("guide-pending-product")).toBeNull();
+});
+
+test("a tap past the limit says the server's wait, holds « Réessayer » until it ends, then sends the same one (T54)", async () => {
+  signIn();
+  await open();
+  await search("télé 43 pouces");
+  const reads = sent("GET", SESSION).length;
+  reply(`POST ${ANSWERS}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("guide-confirm-product");
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  expect(screen.getByText(tb("manage.rateLimitedBody"))).toBeTruthy();
+  expect(disabled("guide-tap-retry")).toBe(true);
+  // Nothing was judged: the value still waits, and the session isn't read again.
+  expect(screen.getByTestId("guide-pending-product")).toBeTruthy();
+  expect(sent("GET", SESSION)).toHaveLength(reads);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(41_000);
+  });
+  expect(screen.getByText(tooManyTitle(1))).toBeTruthy();
+  await press("guide-tap-retry");
+  expect(sent("POST", ANSWERS)).toHaveLength(1);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(screen.getByText(tb("guide.tapTitle"))).toBeTruthy();
+  await press("guide-tap-retry");
+  const taps = sent("POST", ANSWERS);
+  expect(taps).toHaveLength(2);
+  expect(taps[1]?.key).toBe(taps[0]?.key);
+  expect(taps[1]?.body).toEqual(taps[0]?.body);
+  expect(screen.queryByTestId("guide-tap-stopped")).toBeNull();
+  expect(screen.queryByTestId("guide-pending-product")).toBeNull();
+});
+
+test("a tap in doubt stays so through too many tries, said once and not at every second (T54)", async () => {
+  signIn();
+  await open();
+  await search("télé 43 pouces");
+  reply(
+    `POST ${ANSWERS}`,
+    network(),
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 10 }),
+    refusal(429, "RATE_LIMITED"),
+  );
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
+  await press("guide-confirm-product");
+  expect(said.mock.calls.flat()).toContain(`${tb("guide.tapTitle")}. ${tb("guide.interruptedOffline")}`);
+  said.mockClear();
+  await press("guide-tap-retry");
+  // The first may have arrived: « Rien n’a changé. » isn't said.
+  expect(screen.getByText(tooManyTitle(10))).toBeTruthy();
+  expect(screen.getByText(tb("guide.tapBody"))).toBeTruthy();
+  expect(screen.queryByText(tb("manage.rateLimitedBody"))).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(said.mock.calls.flat().filter((one) => one.startsWith("Trop d’essais"))).toEqual([
+    `${tooManyTitle(10)} ${tb("guide.tapBody")}`,
+  ]);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  // No wait given: « Réessayer » is free at once.
+  await press("guide-tap-retry");
+  expect(screen.getByText(tooManyTitle(null))).toBeTruthy();
+  expect(disabled("guide-tap-retry")).toBe(false);
+  await press("guide-tap-retry");
+  const taps = sent("POST", ANSWERS);
+  expect(taps).toHaveLength(4);
+  expect(new Set(taps.map((one) => one.key)).size).toBe(1);
+  expect(screen.queryByTestId("guide-tap-stopped")).toBeNull();
+});
+
+test("a tap's wait goes with its session: cleared, nothing of it reaches the next one", async () => {
+  signIn();
+  await open();
+  await search("télé 43 pouces");
+  reply(`POST ${ANSWERS}`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
+  await press("guide-confirm-product");
+  expect(screen.getByTestId("guide-tap-stopped")).toBeTruthy();
+  await search("");
+  expect(screen.queryByTestId("guide-tap-stopped")).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(43_000);
+  });
+  expect(screen.queryByTestId("guide-tap-stopped")).toBeNull();
+  expect(sent("POST", ANSWERS)).toHaveLength(1);
+  expect(sent("POST", "/v1/intent-guidance/aig_2/answers")).toHaveLength(0);
 });
 
 test("without AI every flow works (T69): unavailable at the opening, B05 searches the catalog with one line", async () => {
