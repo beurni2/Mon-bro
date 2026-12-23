@@ -61,7 +61,7 @@ import { useProContext, type BranchAccess, type ProContextState } from "./contex
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -175,7 +175,7 @@ function useGate(context: ProContextState, allowed: boolean, testID: string): Re
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!allowed) return <Denied context={context} active={active} what="stock" />;
+  if (!allowed) return <Denied context={context} what="stock" />;
   return null;
 }
 
@@ -194,8 +194,6 @@ export function StockListFlow() {
   return (
     <StockList
       header={header}
-      role={rolesLine(active.roles)}
-      place={placeOf(context, active)}
       lines={read.data.items.map((line) => ({
         id: line.variant.id,
         condition: line.condition,
@@ -279,10 +277,8 @@ function History({ readOnly }: { readOnly: boolean }) {
   return (
     <StockHistory
       header={header}
-      role={rolesLine(active.roles)}
       label={line.variant.label}
       condition={conditionWord(condition)}
-      place={placeOf(context, active)}
       counts={line.counts}
       movements={
         movements.data?.data.items.map((movement) => ({
@@ -760,7 +756,6 @@ function CountForm({
   return (
     <StockCount
       header={header}
-      role={rolesLine(active.roles)}
       label={label}
       product={choice?.product}
       unstocked={unstocked}
@@ -863,7 +858,6 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   return (
     <StockGap
       header={header}
-      role={rolesLine(active.roles)}
       label={shown.label}
       condition={conditionWord(condition)}
       place={placeOf(context, active)}

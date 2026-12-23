@@ -37,6 +37,7 @@ import {
   type FakeReservation,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
+import { proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -304,7 +305,7 @@ test("the cashier reads « Votre comptoir »: the next to hand over, the counter
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
-  expect(screen.getByTestId("pro-role")).toBeTruthy();
+  expect(proMode()).toBe("Espace Pro · Caisse");
   const heads = screen.getAllByRole("header").map((one) => String(one.props.children));
   expect(heads.slice(0, 2)).toEqual([tp("home.counter.title"), tp("home.counter.next")]);
   expect(heads.at(-1)).toBe(tp("home.counter.checkTitle"));

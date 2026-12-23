@@ -125,24 +125,22 @@ test("each proposal in words: its field, its value, where it came from", () => {
   expect(waitingWords(4)).toBe("4 valeurs à confirmer");
 });
 
-test("F26's card names the request, its product and what it requires, never the buyer (T8); F28's words are the app's, from the lead's own requirement", () => {
+test("F26's card names the request's product and what it requires, never the buyer (T8); F28's words are the app's, from the lead's own requirement", () => {
   const card = describeCardOf(lead());
-  expect(card.reference.text).toMatch(/^Recherche RCH7\W*-\W*K4TX$/u);
   expect(card.product).toBe("Téléviseur 43 pouces · neuf · quantité 1");
   expect(card.required).toMatch(/^Obligatoire\s:\s43 pouces · Smart TV · Wi-Fi$/u);
   expect(describeCardOf(lead({ requirements: [] })).required).toBeNull();
   const [screenSize, , wifi, resolution] = labLeads.open.requirements;
   if (!screenSize || !wifi || !resolution) throw new Error("the lab's requirements");
-  expect(explainOf(wifi, "RCH7-K4TX")).toMatchObject({
+  expect(explainOf(wifi)).toMatchObject({
     title: "Wi-Fi · obligatoire",
     value: "Oui",
     meaning: tp("offers.guide.meansRequired"),
   });
-  expect(explainOf(resolution, "RCH7-K4TX")).toMatchObject({
+  expect(explainOf(resolution)).toMatchObject({
     title: "Résolution · préférence",
     value: "4K",
     meaning: tp("offers.guide.meansPreferred"),
   });
-  expect(explainOf({ ...screenSize, comparison: "at_least" }, "RCH7-K4TX").value).toBe("au moins 43 pouces");
-  expect(explainOf(wifi, "RCH7-K4TX").of.text).toMatch(/^Exigence de la recherche RCH7\W*-\W*K4TX$/u);
+  expect(explainOf({ ...screenSize, comparison: "at_least" }).value).toBe("au moins 43 pouces");
 });

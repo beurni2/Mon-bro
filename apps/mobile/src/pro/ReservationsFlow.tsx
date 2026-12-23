@@ -29,10 +29,10 @@ import { ReleasedReservation, ShopReservations } from "../screens/ShopReservatio
 import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
-import { scopeOf, useProHeader } from "./header.tsx";
-import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
+import { useProHeader } from "./header.tsx";
+import { stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { releasedOf, shopListOf, type ShopFilter } from "./reservationWords.ts";
-import { hasCapability, rolesLine } from "./words.ts";
+import { hasCapability } from "./words.ts";
 
 /** Ventes' pages (src/pro/CounterFlow.tsx): M16, M17, the counter's search, then M12's. */
 export const SALES = "/pro/ventes";
@@ -97,14 +97,13 @@ export function ReservationsHome() {
   const [filter, setFilter] = useState<ShopFilter>("all");
   const gate = useGate(context, "reservations-waiting");
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} active={active} what="sales" />;
+  if (!allowed) return <Denied context={context} what="sales" />;
   const stopped = !online || offline(list);
   if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
     return (
       <ProEmpty
         tab="sales"
         header={header}
-        scope={scopeOf(context)}
         onBack={() => {
           router.dismissTo("/moi");
         }}
@@ -114,7 +113,6 @@ export function ReservationsHome() {
   return (
     <ShopReservations
       header={header}
-      role={rolesLine(active.roles)}
       filters={shown.filters}
       filter={filter}
       onFilter={setFilter}
@@ -154,7 +152,7 @@ export function ReleasedPage() {
   const back = () => {
     router.dismissTo(RESERVATIONS);
   };
-  if (!allowed) return <Denied context={context} active={active} what="sales" />;
+  if (!allowed) return <Denied context={context} what="sales" />;
   if (!kept) return <ProWaiting header={header} testID="reservation-waiting" stopped={stopOf(list, retry)} />;
   const one = kept.data.items.find((each) => each.id === id) ?? null;
   const released = one ? releasedOf(one, now) : null;
@@ -165,9 +163,7 @@ export function ReleasedPage() {
   return (
     <ReleasedReservation
       header={header}
-      role={rolesLine(active.roles)}
       released={released}
-      place={placeOf(context, active)}
       onMovement={
         released && one && mayMoveStock
           ? () => {

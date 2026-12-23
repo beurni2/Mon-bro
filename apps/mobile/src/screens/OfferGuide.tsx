@@ -23,18 +23,16 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import type { Said } from "./Leads.tsx";
-import { Dock, RoleLine } from "./Pro.tsx";
+import { Dock } from "./Pro.tsx";
 import { PlainHead } from "./Products.tsx";
 import { Offline } from "./Register.tsx";
 
-/** F26's card of the request: its reference, the product with its condition and quantity, and what
+/** F26's card of the request: the product with its condition and quantity, and what
  * the buyer requires (never the budget or the buyer, T8). */
-export type DescribeCard = { reference: Said; product: string; required: string | null };
+export type DescribeCard = { product: string; required: string | null };
 
 export type DescribeProps = {
   header: ReactNode;
-  role?: string | undefined;
   card: DescribeCard;
   words: string;
   onWords: (words: string) => void;
@@ -76,14 +74,10 @@ export function OfferDescribe(props: DescribeProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.guide.describeTitle")}
       </Txt>
       <Card testID="offer-guide-lead">
-        <Txt variant="strong" accessibilityLabel={card.reference.spoken}>
-          {card.reference.text}
-        </Txt>
         <Txt>{card.product}</Txt>
         {card.required ? <Txt variant="sub">{card.required}</Txt> : null}
       </Card>
@@ -187,13 +181,11 @@ export function ProposalCard({
 /** M06 / Explication (F28): the requirement, its value, what it means for the offer. */
 export function OfferExplain({
   header,
-  role,
   view,
   onBack,
   offline,
 }: {
   header: ReactNode;
-  role?: string | undefined;
   view: ExplainView;
   onBack: () => void;
   offline: boolean;
@@ -209,18 +201,13 @@ export function OfferExplain({
         </Dock>
       }
     >
-      <RoleLine role={role} />
       <Txt variant="title" accessibilityRole="header">
         {view.title}
       </Txt>
       <Card testID="offer-explain-card">
-        <Txt variant="section">{view.title}</Txt>
         <Rows bare rows={[{ label: tp("offers.guide.asked"), value: view.value, testID: "offer-explain-value" }]} />
         <Txt>{view.meaning}</Txt>
       </Card>
-      <Txt variant="sub" accessibilityLabel={view.of.spoken} testID="offer-explain-of">
-        {view.of.text}
-      </Txt>
       <Offline offline={offline} />
     </Screen>
   );

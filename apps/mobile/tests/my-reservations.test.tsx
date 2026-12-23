@@ -15,7 +15,6 @@ import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-r
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
-import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -114,8 +113,8 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(text("my-reservations-due-title")).toBe(tb("reserve.toCollect"));
   expect(text("my-reservations-history-title")).toBe(tb("reserve.history"));
 
-  // À retirer: the card to collect, as F38 draws it, with « Neuf · quantité 1 » and the labelled
-  // placeholder of a variant with no approved photo (FQ56), now that the list carries the product.
+  // À retirer: the card to collect, as F38 draws it, with « Neuf · quantité 1 » and « Pas de photo » for
+  // a variant with no approved one (FQ56), now that the list carries the product.
   expect(badge(`reservation-card-${due.id}-state`)).toBe(tb("reserve.badges.reserved"));
   expect(text(`reservation-card-${due.id}-line`)).toBe("Neuf · quantité 1");
   // Silent for a screen reader: the card's words name the product already.
@@ -132,17 +131,19 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(text(`reservation-card-${due.id}-deadline`)).toBe(
     tb("reserve.before", { date: "9\u00A0décembre à 14\u00A0h" }),
   );
-  expect(text(`reservation-card-${due.id}-reference`)).toContain(due.reference.slice(0, 4));
+  // Its reference is on its own page, for the counter (ADR-067).
+  expect(screen.queryByText(new RegExp(due.reference.slice(0, 4), "u"))).toBeNull();
 
-  // The history: the one that lapsed reads expired with when it ended, the cancelled one its reference;
-  // neither says what the counter collects.
+  // The history: the one that lapsed reads expired with when it ended; neither says what the counter
+  // collects.
   expect(badge(`reservation-card-${lapsed.id}-state`)).toBe(tb("reserve.badges.expired"));
   expect(badge(`reservation-card-${cancelled.id}-state`)).toBe(tb("reserve.badges.cancelled"));
   expect(screen.queryByTestId(`reservation-card-${lapsed.id}-pay`)).toBeNull();
   expect(screen.queryByTestId(`reservation-card-${cancelled.id}-deadline`)).toBeNull();
-  expect(text(`reservation-card-${lapsed.id}-reference`)).toBe(
-    tb("reserve.ended", { reference: shownReference(lapsed.reference), date: "9\u00A0décembre à 7\u00A0h" }),
+  expect(text(`reservation-card-${lapsed.id}-ended`)).toBe(
+    tb("reserve.endedAt", { date: "9\u00A0décembre à 7\u00A0h" }),
   );
+  expect(screen.queryByTestId(`reservation-card-${cancelled.id}-ended`)).toBeNull();
   // In the server's order: À retirer, then the history, the newest first (the one past its deadline
   // already there, read expired by the server).
   expect(cardOrder()).toEqual([
@@ -320,11 +321,12 @@ test("a reserved variant's approved photo shows on its card, labelled, and only 
   // The image's id isn't part of what the card draws.
   expect(kept).not.toContain("img_hisense_kept");
 
-  // Offline from the copy kept, or once Studio withdrew the image, it can't load: the labelled
-  // placeholder, never an empty box.
+  // Offline from the copy kept, or once Studio withdrew the image, it can't load: the box says so, with no
+  // kind, never empty.
   await fireEvent(image, "error");
-  expect(card().getByText(tb("find.photoNone"), hidden)).toBeTruthy();
-  expect(card().getByText(kind, hidden)).toBeTruthy();
+  expect(card().getByText(tb("find.photoFailed"), hidden)).toBeTruthy();
+  expect(card().queryByText(tb("find.photoNone"), hidden)).toBeNull();
+  expect(card().queryByText(kind, hidden)).toBeNull();
 });
 
 test("offline with nothing kept, the list says so; a read that failed says so, and Réessayer reads it again", async () => {

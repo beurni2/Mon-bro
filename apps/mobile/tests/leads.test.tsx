@@ -54,8 +54,6 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const LEADS = `/v1/branches/${BRANCH}/leads`;
-/** The word joiner a request's reference carries on each side of its hyphen on screen (FQ48). */
-const WJ = "\u2060";
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -140,11 +138,6 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   expect(await screen.findByTestId("offer-compose")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.open"))).toBeTruthy();
   expect(screen.getByText("Toutes marques · Smart TV · Wi-Fi")).toBeTruthy();
-  // The request's short reference, whole on one line (a word joiner on each side of its hyphen),
-  // and letter by letter to a screen reader (FQ48).
-  const reference = screen.getByTestId("lead-reference");
-  expect(reference.props.children).toBe(tp("leads.reference", { reference: `P3VN${WJ}-${WJ}8JRC` }));
-  expect(reference.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "P 3 V N, 8 J R C" }));
   expect(screen.getByTestId("lead-terms")).toHaveTextContent("1 article · Neuf");
   expect(screen.getByTestId("lead-wishes").props.children).toBe(tp("leads.wishes", { values: "4K" }));
   // The buyer's own words, quoted, and said as theirs; no warranty asked, so no line about one.
@@ -260,9 +253,6 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   const draws = (node: ReturnType<typeof screen.getByTestId>, path: string): boolean =>
     node.props.d === path || node.children.some((child) => typeof child !== "string" && draws(child, path));
   expect(draws(screen.getByTestId("lead-suspended-panel"), ICONS.refresh)).toBe(true);
-  expect(screen.getByTestId("lead-reference").props.children).toBe(
-    tp("leads.reference", { reference: `H6PX${WJ}-${WJ}2CRV` }),
-  );
   expect(screen.getByText(tp("leads.suspendedBody"))).toBeTruthy();
   expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
@@ -563,9 +553,9 @@ test("a lead opened at one branch reads nothing for another once it's chosen (T2
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers/"))).toEqual([]);
 });
 
-// The request's short reference (FQ48; the api lane's PR #148): the label the shop and the buyer
-// both say, never a way in (T7) and nothing about the buyer (T8).
-test("a lead's page says its request's reference once, whatever became of it; the list keeps it on the phone", async () => {
+// The request's short reference (FQ48; the api lane's PR #148) is for support: a shop answers a buyer by
+// their product, so its pages leave it out (ADR-067).
+test("no page of a lead says its request's reference; the list keeps it on the phone for support", async () => {
   awa();
   const lead = addLead(BRANCH, { reference: "M4QA-7WZE" });
   const ended = addLead(BRANCH, { id: "int_ended", state: "ended", reference: "B9DK-3TSN" });
@@ -575,12 +565,15 @@ test("a lead's page says its request's reference once, whatever became of it; th
   // The list is kept on the phone as the server sent it: the reference as drawn, without the joiners.
   expect(savedCache()).toContain("M4QA-7WZE");
 
-  // F21: the neutral line, then the request's reference, its offer below.
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  expect(screen.queryByText(/M4QA/u)).toBeNull();
+  await act(() => {
+    navigation.back();
+  });
   await fireEvent.press(screen.getByTestId(`leads-item-${ended.id}`));
   expect(await screen.findByTestId("lead-closed")).toBeTruthy();
-  const line = screen.getByTestId("lead-reference");
-  expect(line.props.children).toBe(tp("leads.reference", { reference: `B9DK${WJ}-${WJ}3TSN` }));
-  expect(line.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "B 9 D K, 3 T S N" }));
+  expect(screen.queryByText(/B9DK/u)).toBeNull();
 });
 
 test("a lead served without its reference is refused like any answer the app can't read", async () => {

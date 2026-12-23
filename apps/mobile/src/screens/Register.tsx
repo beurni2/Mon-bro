@@ -11,8 +11,7 @@
 //   for each document the last submission said is missing, the notice, "Soumettre le dossier" and
 //   "Enregistrer et continuer plus tard". When the branch already exists ("Compléter mon dossier",
 //   or a save that went through before the photo did), its city and zone are shown as kept, in the
-//   fields' place but not fields (F01, F02), and the dock names the branch: a branch keeps its zone
-//   (the contract's BranchChange). The documents come under « Documents demandés » (F02).
+//   fields' place but not fields (F01, F02): a branch keeps its zone (the contract's BranchChange). The documents come under « Documents demandés » (F02).
 // - F23 · Dossier incomplet: the application saved, the time it was saved in branch time (T4), its
 //   rows with "Enregistrée", "Ajoutée", "À ajouter" or "À renseigner" (a document row only when the
 //   server asked for it), and "Compléter mon dossier" while something the form can add is missing;
@@ -44,7 +43,7 @@ import {
   type PhotoCardProps,
 } from "./Attachments.tsx";
 import { CityPicker, type City, type PickerWords, type Place } from "./Places.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 
 export type { City, Place };
 
@@ -349,8 +348,6 @@ function KeptPlace({ city, zone }: { city: string; zone: string }) {
 export type BranchStepProps = Shared & {
   /** The branch exists: its city and zone are kept, shown, not chosen. */
   kept?: { city: string; zone: string } | null | undefined;
-  /** The branch as the dock names it above its actions ("Maison Awa · Gounghin"), once it exists. */
-  place?: string | undefined;
   /** The active cities; null while they're read. */
   cities: readonly City[] | null;
   city: City | null;
@@ -384,8 +381,6 @@ export type BranchStepProps = Shared & {
    * bar, titled "Ajouter une boutique", with one action, "Ajouter la boutique", and nothing of the
    * application (built from F22, new copy). */
   further?: boolean | undefined;
-  /** The owner's roles, first on a further branch's form (handoff 4's part 6, F49). */
-  role?: string | undefined;
   /** A further branch's name ("Nom commercial", as F40), first in its form. */
   name?: string | undefined;
   onName?: ((text: string) => void) | undefined;
@@ -416,7 +411,7 @@ export function BranchStep(props: BranchStepProps) {
             />
           </>
         ) : (
-          <Dock place={props.place}>
+          <Dock>
             <Offline offline={props.offline} />
             <Button
               label={tp("register.submit")}
@@ -441,7 +436,6 @@ export function BranchStep(props: BranchStepProps) {
     >
       {props.further ? (
         <>
-          <RoleLine role={props.role} />
           <Txt variant="title">{tp("storefront.addBranch")}</Txt>
           <TextField
             label={tp("storefront.name")}
@@ -537,8 +531,6 @@ export type FileRow = "saved" | "added" | "toAdd" | "toFill";
 
 export type FileProps = {
   header: ReactNode;
-  /** The branch as the dock names it above « Compléter mon dossier » (F03). */
-  place?: string | undefined;
   /** When the application was saved (the merchant's `created_at`), and the server's now. */
   savedAt: string;
   now: string;
@@ -597,7 +589,7 @@ export function File(props: FileProps) {
       header={props.header}
       tabbed={Boolean(props.tabbed)}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           {props.onComplete ? (
             <Button label={tp("file.complete")} onPress={props.onComplete} testID="file-complete" />
           ) : props.onSubmit ? (

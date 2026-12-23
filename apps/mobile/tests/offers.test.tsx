@@ -24,7 +24,6 @@ import { tp } from "../src/copy/index.ts";
 import { draftKindsFor, forgetDrafts } from "../src/pro/drafts.ts";
 import { keepOffer } from "../src/pro/offerDrafts.ts";
 import { tooManyPro } from "../src/pro/ProductsFlow.tsx";
-import { spokenReference } from "../src/ui/reference.ts";
 import {
   addLead,
   addMerchant,
@@ -796,7 +795,6 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
   const offer = addOffer(lead, { state: "reserved", version: 2 });
   await open(`/pro/offres/offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
-  expect(await onPage().findByTestId("offer-taken-of")).toBeTruthy();
   expect(onPage().getByRole("header", { name: tp("offers.page.titles.accepted") })).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.acceptedLine", { version: 2 }))).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.acceptedBody"))).toBeTruthy();
@@ -805,11 +803,8 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
   expect(screen.queryByTestId("offer-revise")).toBeNull();
   expect(screen.queryByTestId("offer-withdraw")).toBeNull();
   expectNonePlanted(pageShown());
-  // Heard as shown: the reference letter by letter, the sending's date in full.
-  const of = screen.getByTestId("offer-taken-of");
-  expect(of.props.accessibilityLabel).toBe(
-    tp("offers.page.reservedOf", { reference: spokenReference(lead.reference), revision: 1, version: 2 }),
-  );
+  // The sending's date is heard in full; the request's reference is for support (ADR-067).
+  expect(screen.queryByText(new RegExp(lead.reference.slice(0, 4), "u"))).toBeNull();
   expect(screen.getByTestId("offer-line").props.accessibilityLabel).toContain(
     formatFullDateTime(String(offer.sent_at)),
   );

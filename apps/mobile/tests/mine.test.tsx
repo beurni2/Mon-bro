@@ -115,17 +115,12 @@ test("a request's detail: the budget for the buyer alone, and each state's card"
 
   await open("/recherches/int_1");
   expect(await screen.findByTestId("request")).toBeTruthy();
-  // The request's short reference, as F20 draws it, and letter by letter to a screen reader (FQ48).
-  expect(text("request-version")).toBe(
-    tb("mine.referenceVersion", { reference: "RCH2\u2060-\u2060K4TX", revision: "1" }),
-  );
-  expect(screen.getByTestId("request-version").props.accessibilityLabel).toBe(
-    tb("mine.referenceVersion", { reference: "R C H 2, K 4 T X", revision: "1" }),
-  );
+  // Its short reference is for support: B30 says it, this page doesn't (ADR-067).
+  expect(screen.queryByText(/RCH2/u)).toBeNull();
   expect(text("request-line")).toBe(
     [tb("compose.allBrands"), tb("compose.conditions.new"), tb("mine.quantityLine", { count: "1" })].join(" · "),
   );
-  expect(text("private-budget-amount")).toBe(formatAmount(185_000));
+  expect(text("private-budget-amount")).toBe(tb("publish.yours", { amount: formatAmount(185_000) }));
   expect(screen.getByText(tb("mine.noAnswerBody", { count: "3" }))).toBeTruthy();
   expect(screen.getByTestId("request-expires")).toBeTruthy();
   expect(screen.getByTestId("request-zones")).toBeTruthy();
@@ -360,5 +355,5 @@ test("a request served without its short reference is refused like any answer th
   });
   expect(await screen.findByTestId("request-stopped")).toBeTruthy();
   expect(screen.getByText(tb("mine.failedTitle"))).toBeTruthy();
-  expect(screen.queryByTestId("request-version")).toBeNull();
+  expect(screen.queryByTestId("request-state")).toBeNull();
 });

@@ -6,7 +6,7 @@
 //   contract needs one; F12 draws none, built from Stage 1's fields), "Références proches du
 //   catalogue" with "Choisir cette référence", the reference photo as private evidence, the consent
 //   "Enregistrer dans cette boutique si le produit est approuvé tel que décrit", unticked until the
-//   person ticks it; the branch above "Envoyer ma proposition" and "Garder le brouillon" (ux §16).
+//   person ticks it; "Envoyer ma proposition" and "Garder le brouillon".
 // - F13 · En revue, after sending; F14 · Informations demandées: Studio's question, "Votre réponse",
 //   one more private photo, "Envoyer ma réponse"; F15 · Ma proposition: approved and registered once
 //   (the registration's own state and availability).
@@ -35,8 +35,8 @@ import { Icon, type IconName } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { AttachAction, PhotoProblem, type PhotoCardProps } from "./Attachments.tsx";
-import { CardHead, EvidencePhoto, type CardView, type PhotoKind, type PhotoView } from "./Products.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { CardHead, EvidencePhoto, type CardView, type PhotoView } from "./Products.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** The units a pack's amount can be in (the contract's). */
@@ -165,9 +165,6 @@ export type NearView = CardView & { differs?: string | undefined };
 
 export type ProposalFormProps = {
   header: ReactNode;
-  role?: string | undefined;
-  /** "Maison Awa · Gounghin". */
-  place: string;
   /** The catalog's categories, as F12 names them ("Vêtements · Polos"); null while they're read. */
   categories: readonly { id: string; name: string }[] | null;
   /** The chosen category's published attributes; null while they're read; `failed` when they can't be. */
@@ -285,7 +282,7 @@ export function ProposalForm(props: ProposalFormProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("proposals.send")}
             onPress={props.onSend}
@@ -304,7 +301,6 @@ export function ProposalForm(props: ProposalFormProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("proposals.title")}</Txt>
       <TextField label={tp("proposals.name")} maxLength={80} autoCapitalize="sentences" {...text("product")} />
       <TextField
@@ -485,12 +481,9 @@ export type ProposalCardView = {
    * and for a product only described yet (the shop's own photo is private evidence, T71); undefined
    * while the catalog's product isn't read: nothing is said of its photo. */
   photo: PhotoView | undefined;
-  /** What the missing photo's box says it would be: « exacte » for the catalog's product, nothing for
-   * one only described yet. */
-  photoKind: PhotoKind | null;
 };
 
-function ProposalCard({ product, place }: { product: ProposalCardView; place: string }) {
+function ProposalCard({ product, place }: { product: ProposalCardView; place?: string | undefined }) {
   const { title, line, photo } = product;
   const named = line ? tp("products.named", { title, line }) : title;
   return (
@@ -501,18 +494,18 @@ function ProposalCard({ product, place }: { product: ProposalCardView; place: st
           {line ? <Txt variant="sub">{line}</Txt> : null}
         </>
       ) : (
-        <CardHead card={{ id: "proposal", title, line, named, photo, photoKind: product.photoKind }} />
+        <CardHead card={{ id: "proposal", title, line, named, photo }} />
       )}
       <Rows bare rows={product.rows} />
-      <Txt variant="sub">{place}</Txt>
+      {place ? <Txt variant="sub">{place}</Txt> : null}
     </Card>
   );
 }
 
 export type ProposalSentProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
+  /** Its branch, when it isn't the one the header names. */
+  place?: string | undefined;
   product: ProposalCardView;
   sentAt: When;
   consent: boolean;
@@ -527,12 +520,11 @@ export function ProposalSent(props: ProposalSentProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("proposals.sent.see")} onPress={props.onSee} testID="proposal-see" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("proposals.sent.title")}</Txt>
       <StatusCard icon="clock" title={tp("proposals.sent.status")}>
         <Txt>{tp("proposals.sent.body")}</Txt>
@@ -590,8 +582,6 @@ function Said({ text }: { text?: string | null | undefined }) {
 
 export type ProposalAskedProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
   product: string;
   /** Studio's latest request. */
   request: { message: string; at: When };
@@ -627,7 +617,7 @@ export function ProposalAsked(props: ProposalAskedProps) {
       header={props.header}
       dock={
         onSend ? (
-          <Dock place={props.place}>
+          <Dock>
             <Button
               label={tp("proposals.asked.send")}
               onPress={onSend}
@@ -640,7 +630,6 @@ export function ProposalAsked(props: ProposalAskedProps) {
         ) : undefined
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("proposals.asked.title")}</Txt>
       <View style={styles.badges}>
         <Badge label={tp("catalog.status.needs_information")} testID="proposal-status" />
@@ -696,8 +685,8 @@ export function ProposalAsked(props: ProposalAskedProps) {
 
 export type ProposalViewProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
+  /** Its branch, when it isn't the one the header names. */
+  place?: string | undefined;
   testID: string;
   title: string;
   status: { icon: IconName; title: string; lines: readonly string[] };
@@ -731,11 +720,11 @@ export function ProposalView(props: ProposalViewProps) {
       header={props.header}
       dock={
         action ? (
-          <Dock place={props.place}>
+          <Dock>
             <Button label={action.label} onPress={action.onPress} testID={action.testID} />
           </Dock>
         ) : onWithdraw ? (
-          <Dock place={props.place}>
+          <Dock>
             <Button
               label={tp("proposals.view.withdraw")}
               onPress={onWithdraw}
@@ -746,7 +735,6 @@ export function ProposalView(props: ProposalViewProps) {
         ) : undefined
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{props.title}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="proposal" /> : null}
       <Said text={props.said} />
@@ -790,8 +778,6 @@ export function ProposalView(props: ProposalViewProps) {
 
 export type ProposalWithdrawProps = {
   header: ReactNode;
-  role?: string | undefined;
-  place: string;
   product: string;
   busy?: boolean | undefined;
   offline?: boolean | undefined;
@@ -810,7 +796,7 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("proposals.withdraw.confirm")}
             onPress={props.onConfirm}
@@ -829,7 +815,6 @@ export function ProposalWithdraw(props: ProposalWithdrawProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("proposals.withdraw.title")}</Txt>
       {/* Above the cards: while it stands, its "Réessayer" is the only way to send again. */}
       <Problems stopped={props.stopped} refusal={props.refusal} id="proposal-withdraw" />

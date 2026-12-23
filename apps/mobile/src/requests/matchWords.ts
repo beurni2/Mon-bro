@@ -9,7 +9,6 @@ import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "
 
 import type { MatchState, TheirOffer, TheirTerms } from "../api/matches.ts";
 import { tb } from "../copy/index.ts";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { countText } from "./terms.ts";
 
 /** Words on the screen, and what a screen reader says for them (T4). */
@@ -17,7 +16,6 @@ export type Said = { text: string; spoken: string };
 
 /** What the request says about itself, for its offers. */
 export type RequestFacts = {
-  reference: string;
   title: string;
   revision: number;
   quantity: number;
@@ -121,14 +119,14 @@ export function cardOf(offer: TheirOffer, now: number): MatchCardView {
 }
 
 /** B09 / Comparer: the request's line, and its offers in the order the server gave, those made for an
- * earlier version of the request apart, after "Ta recherche a changé", one group per version, the
- * latest first (F31; T26). */
+ * earlier version of the request apart, after "Ta recherche a changé", one group per quantity asked
+ * then, the latest first (F31; T26). */
 export type CompareView = {
   line: string;
   /** F31's change, when offers wait for their shop after the buyer's edit. */
   changed: string | null;
   current: MatchCardView[];
-  older: { revision: number; heading: string; cards: MatchCardView[] }[];
+  older: { quantity: number; heading: string; cards: MatchCardView[] }[];
 };
 
 export function compareOf(offers: readonly TheirOffer[], request: RequestFacts, now: number): CompareView {
@@ -145,22 +143,17 @@ export function compareOf(offers: readonly TheirOffer[], request: RequestFacts, 
         : request.quantity === 1
           ? tb("compare.changedQuantityOne")
           : tb("compare.changedQuantity", { count: countText(request.quantity) });
-  const revisions = [...new Set(older.map((one) => one.intentRevision))].sort((a, b) => b - a);
+  const latestFirst = [...older].sort((a, b) => b.intentRevision - a.intentRevision);
+  const quantities = [...new Set(latestFirst.map((one) => one.quantity))];
   return {
     line: tb("compare.line", { title: request.title, count: countText(request.quantity) }),
     changed,
     current: current.map((one) => cardOf(one, now)),
-    older: revisions.map((revision) => {
-      const cards = older.filter((one) => one.intentRevision === revision);
-      return {
-        revision,
-        heading: tb("compare.older", {
-          revision: String(revision),
-          count: countText(cards[0]?.quantity ?? request.quantity),
-        }),
-        cards: cards.map((one) => cardOf(one, now)),
-      };
-    }),
+    older: quantities.map((quantity) => ({
+      quantity,
+      heading: tb("compare.older", { count: countText(quantity) }),
+      cards: older.filter((one) => one.quantity === quantity).map((one) => cardOf(one, now)),
+    })),
   };
 }
 
@@ -281,13 +274,6 @@ export function changesOf(offer: TheirOffer, now: number) {
  * an offer kept as history (F32). */
 export const validityOf = (offer: Pick<TheirOffer, "validUntil">, now: number, old: boolean) =>
   dated(old ? "oldValidUntil" : "validUntil", offer.validUntil, now);
-
-/** F29's line above the badge: « Recherche RCH7-K4TX · Téléviseur 43 pouces », the reference whole
- * on one line and spelled out to a screen reader (FQ48; src/ui/reference.ts). */
-export const referenceOf = (reference: string, title: string): Said => ({
-  text: tb("compare.reference", { reference: shownReference(reference), title }),
-  spoken: tb("compare.reference", { reference: spokenReference(reference), title }),
-});
 
 /** F29's line under the product: « Neuf · quantité 1 ». */
 export const productLine = (offer: Pick<TheirOffer, "condition" | "quantity">) =>

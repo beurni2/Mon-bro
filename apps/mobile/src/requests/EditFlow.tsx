@@ -656,8 +656,6 @@ export function EditScreen() {
         // that's not nothing, and the press says what's wrong.
         edit={{
           nothing: !changed && !pending && problemsOf(terms, open, needed).length === 0,
-          reference: opened.reference,
-          revision: opened.revision,
         }}
         onBack={leave}
         product={product}

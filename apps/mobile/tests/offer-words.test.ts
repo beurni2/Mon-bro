@@ -23,7 +23,6 @@ import {
   warrantyChoices,
 } from "../src/pro/offerWords.ts";
 import type { OfferFields } from "../src/screens/Offers.tsx";
-import { shownReference, spokenReference } from "../src/ui/reference.ts";
 
 const NBSP = String.fromCharCode(0xa0);
 const NNBSP = String.fromCharCode(0x202f);
@@ -123,8 +122,7 @@ test("F22's checks name each field that stops the preview", () => {
 test("each state of the offer allows only its own actions", () => {
   const open = lead({ offers: [{ id: "off_tv43", version: 1, state: "sent" }] });
   const ended = lead({ state: "ended" });
-  const page = (more: Partial<OwnOffer>, read: LeadDetail | null = open) =>
-    offerPageOf(offer(more), read, "Maison Awa · Gounghin");
+  const page = (more: Partial<OwnOffer>, read: LeadDetail | null = open) => offerPageOf(offer(more), read);
   const actions = (view: ReturnType<typeof page>) => ({
     revise: view.revise,
     withdraw: view.withdraw,
@@ -188,7 +186,7 @@ test("each state of the offer allows only its own actions", () => {
 
 test("F24: a revision the buyer reserved is the version in force, a first version reserved says so alone", () => {
   const page = (more: Partial<OwnOffer>, read: LeadDetail | null = lead()) =>
-    offerPageOf(offer({ state: "reserved", ...more }), read, "Maison Awa · Gounghin");
+    offerPageOf(offer({ state: "reserved", ...more }), read);
   const second = page({ version: 2 });
   expect(second.title).toBe("Version acceptée");
   expect(second.status).toEqual({
@@ -196,20 +194,18 @@ test("F24: a revision the buyer reserved is the version in force, a first versio
     title: "La version 2 de votre offre est en vigueur",
     body: "L’acheteur a accepté votre révision.",
   });
-  expect(second.taken?.of?.text).toBe(`Recherche ${shownReference("RCH7-K4TX")} · version 1 · Offre version 2`);
-  expect(second.taken?.of?.spoken).toBe(`Recherche ${spokenReference("RCH7-K4TX")} · version 1 · Offre version 2`);
-  expect(second.line.text).toContain("Offre version 2 · Envoyée le");
-  // The server ends the lead of an offer the buyer reserved: the page still names the request.
-  expect(page({ version: 2 }, lead({ state: "ended" })).taken).toEqual(second.taken);
+  expect(second.taken).toBe(true);
+  expect(second.line.text).toMatch(/^Envoyée le/u);
+  // The server ends the lead of an offer the buyer reserved: the page says it's taken all the same, and
+  // so does one whose request can't be read.
+  expect(page({ version: 2 }, lead({ state: "ended" })).taken).toBe(true);
+  expect(page({ version: 2 }, null).taken).toBe(true);
   const first = page({ version: 1 });
   expect(first.title).toBe("Offre réservée");
   expect(first.status).toEqual({ icon: "check", title: "L’acheteur a réservé cette offre." });
-  expect(first.taken?.of?.text).toBe(`Recherche ${shownReference("RCH7-K4TX")} · version 1 · Offre version 1`);
-  // The request not read: its reference is left out, never guessed.
-  expect(page({ version: 2 }, null).taken).toEqual({ of: null });
-  // Any other state has none of it.
+  // Any other state isn't.
   for (const state of ["sent", "to_reconfirm", "declined", "withdrawn", "expired", "ended"] as const)
-    expect(page({ state, version: 2 }).taken).toBeNull();
+    expect(page({ state, version: 2 }).taken).toBe(false);
 });
 
 test("a revision stays on the offer's own registration: another one the lead matches is never taken for it", () => {
@@ -223,8 +219,8 @@ test("a revision stays on the offer's own registration: another one the lead mat
   // The lead matching only another registration: the form chooses none, and the page offers no revision.
   expect(fieldsFromOffer(offer(), [other]).registration).toBeNull();
   const elsewhere = lead({ matches: [other] });
-  expect(offerPageOf(offer({ state: "sent" }), elsewhere, "Maison Awa · Gounghin").revise).toBe(false);
-  expect(offerPageOf(offer({ state: "sent" }), lead(), "Maison Awa · Gounghin").revise).toBe(true);
+  expect(offerPageOf(offer({ state: "sent" }), elsewhere).revise).toBe(false);
+  expect(offerPageOf(offer({ state: "sent" }), lead()).revise).toBe(true);
 });
 
 test("a revision restates the offer's fee lines and note as read when its fees are unchanged; reconfirming restates every term", () => {
@@ -260,9 +256,20 @@ test("a revision restates the offer's fee lines and note as read when its fees a
   });
 });
 
+test("an offer to reconfirm says the new quantity only when that's what changed", () => {
+  const body = (quantity: number) =>
+    offerPageOf(offer({ state: "to_reconfirm", quantity: 1 }), lead({ revision: 2, quantity })).status?.body;
+  expect(body(2)).toBe("L’acheteur demande maintenant 2 articles. Votre brouillon est conservé.");
+  // The condition changed, say: nothing false about the quantity.
+  expect(body(1)).toBe("La demande a changé depuis votre offre. Votre brouillon est conservé.");
+  expect(
+    offerPageOf(offer({ state: "to_reconfirm", quantity: 2 }), lead({ revision: 2, quantity: 1 })).status?.body,
+  ).toBe("L’acheteur demande maintenant 1 article. Votre brouillon est conservé.");
+});
+
 test("an offer to reconfirm whose lead can't be read says only that the request changed, never a guessed version", () => {
-  const view = offerPageOf(offer({ state: "to_reconfirm" }), null, "Maison Awa · Gounghin");
-  expect(view.status?.body).toBe(tp("offers.page.reconfirmBodyUnread"));
+  const view = offerPageOf(offer({ state: "to_reconfirm" }), null);
+  expect(view.status?.body).toBe(tp("offers.page.reconfirmBodyChanged"));
   expect(view.reconfirm).toBeNull();
   expect(view.revise).toBe(false);
 });

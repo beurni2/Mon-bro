@@ -45,7 +45,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, touch } from "../ui/theme.ts";
 import { Room, ROOM_MARGIN, Txt } from "../ui/Txt.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { CardHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
@@ -114,9 +114,9 @@ function CheckPanel({ id }: { id: string }) {
   );
 }
 
-/** The article and where it is: its label, its condition ("État · Neuf") once known, then the branch
- * (F36's "Boutique · Maison Awa · Gounghin", F37's "Maison Awa · Gounghin"). */
-function Article({ label, condition, place }: { label: string; condition?: string | undefined; place: string }) {
+/** The article: its label and its condition ("État · Neuf") once known. The branch it's at is in the
+ * header, and again above the button that moves its stock (T20). */
+function Article({ label, condition }: { label: string; condition?: string | undefined }) {
   return (
     <Card>
       <Txt variant="strong">{label}</Txt>
@@ -125,7 +125,6 @@ function Article({ label, condition, place }: { label: string; condition?: strin
           {tp("stock.conditionOf", { condition })}
         </Txt>
       ) : null}
-      <Txt variant="sub">{place}</Txt>
     </Card>
   );
 }
@@ -144,10 +143,6 @@ export type StockLineItem = {
 
 export type StockListProps = {
   header: ReactNode;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
-  /** "Maison Awa · Gounghin". */
-  place: string;
   lines: readonly StockLineItem[];
   stale?: ProStale | null | undefined;
   onLine: (id: string, condition: LineCondition) => void;
@@ -185,7 +180,7 @@ function LineCard({ line, onPress }: { line: StockLineItem; onPress: () => void 
 }
 
 /** F29 and F33 · the branch's lines; F16 · Aucun article when it has none. */
-export function StockList({ header, role, place, lines, stale, onLine, onCatalog }: StockListProps) {
+export function StockList({ header, lines, stale, onLine, onCatalog }: StockListProps) {
   const empty = lines.length === 0;
   return (
     <Screen
@@ -196,19 +191,17 @@ export function StockList({ header, role, place, lines, stale, onLine, onCatalog
         empty ? (
           <Button label={tp("stock.openCatalog")} onPress={onCatalog} testID="stock-catalog" />
         ) : (
-          <Dock place={place}>
+          <Dock>
             <Button kind="secondary" label={tp("stock.openCatalog")} onPress={onCatalog} testID="stock-catalog" />
           </Dock>
         )
       }
     >
-      <RoleLine role={role} />
       <Txt variant="title">{tp("stock.title")}</Txt>
       {stale ? <ProStalePanel stale={stale} id="stock" /> : null}
       {empty ? (
         <StatusCard icon="list" title={tp("stock.emptyTitle")}>
           <Txt>{tp("stock.emptyBody")}</Txt>
-          <Txt variant="sub">{place}</Txt>
         </StatusCard>
       ) : (
         lines.map((line) => (
@@ -229,11 +222,9 @@ export type MovementItem = { id: string; reason: string; units: string; by: stri
 
 export type StockHistoryProps = {
   header: ReactNode;
-  role?: string | undefined;
   label: string;
   /** The line's condition: "Neuf", "D’occasion". */
   condition: string;
-  place: string;
   counts: StockCounts;
   /** Newest first; null while they're read. */
   movements: readonly MovementItem[] | null;
@@ -299,12 +290,11 @@ export function StockHistory(props: StockHistoryProps) {
       testID="stock-history"
       tabbed
       header={props.header}
-      dock={count && !inPage ? <Dock place={props.place}>{count}</Dock> : undefined}
+      dock={count && !inPage ? <Dock>{count}</Dock> : undefined}
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("stock.historyTitle")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
-      <Article label={props.label} condition={props.condition} place={props.place} />
+      <Article label={props.label} condition={props.condition} />
       <CountsCard counts={props.counts} testID="stock-counts" />
       {props.counts.uncovered ? <CheckPanel id="stock-history" /> : null}
       <Card testID="stock-movements">
@@ -342,7 +332,6 @@ export function StockHistory(props: StockHistoryProps) {
 
 type MoveForm = {
   header: ReactNode;
-  role?: string | undefined;
   label: string;
   /** The line's condition, once known: "Neuf", "D’occasion". */
   condition?: string | undefined;
@@ -447,7 +436,6 @@ export function StockCount(props: StockCountProps) {
   const { choice, product } = props.closed ? {} : props;
   const unchosen = choice !== undefined && choice.value === null;
   const merged = Boolean(wayOn(props.refusal));
-  const branch = tp("stock.branchLine", { place: props.place });
   const isNew = unchosen ? Boolean(props.unstocked) : !props.reading && !props.counts;
   useRefusalSaid(props.refusal);
   return (
@@ -467,15 +455,13 @@ export function StockCount(props: StockCountProps) {
         />
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("stock.count")}</Txt>
       {product ? (
         <Card>
           <CardHead card={product} />
-          <Txt variant="sub">{branch}</Txt>
         </Card>
       ) : (
-        <Article label={props.label} condition={props.condition} place={branch} />
+        <Article label={props.label} condition={props.condition} />
       )}
       {merged ? <Refusal refusal={props.refusal} id="stock-count" /> : null}
       {isNew && !merged ? (
@@ -574,9 +560,8 @@ export function StockGap(props: StockGapProps) {
       header={props.header}
       dock={<MoveDock {...props} label={tp("stock.gapSave")} testID="stock-gap-save" />}
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("stock.gap")}</Txt>
-      <Article label={props.label} condition={props.condition} place={props.place} />
+      <Article label={props.label} condition={props.condition} />
       {merged ? (
         <Refusal refusal={props.refusal} id="stock-gap" />
       ) : (
@@ -625,7 +610,6 @@ export function StockGap(props: StockGapProps) {
 export type AllocationRefusedProps = {
   header: ReactNode;
   label: string;
-  place: string;
   counts: StockCounts;
   asked: number;
   checkedAt: string;
@@ -647,7 +631,6 @@ export function AllocationRefused(props: AllocationRefusedProps) {
       <Txt variant="title">{tp("stock.allocTitle")}</Txt>
       <Card>
         <Txt variant="strong">{props.label}</Txt>
-        <Txt variant="sub">{props.place}</Txt>
       </Card>
       <CountsCard counts={props.counts} />
       <TextField
@@ -669,7 +652,6 @@ export function AllocationRefused(props: AllocationRefusedProps) {
       >
         {tp("stock.allocBody", { asked: unitsWord(props.asked), free: unitsWord(props.counts.free) })}
       </FailurePanel>
-      <Txt variant="sub">{props.place}</Txt>
       <Link label={tp("stock.allocSee")} onPress={props.onSee} chevron />
     </Screen>
   );

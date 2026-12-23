@@ -33,7 +33,6 @@ export type ResendFlowProps = {
   merchant: MerchantBody & { verification: { status: "needs_information" } };
   /** The active branch, the owner's: the branch Studio's request is about. */
   branchId: string;
-  zone: string;
   now: string;
   stale?: ProStale | null | undefined;
   onFile: () => void;
@@ -227,7 +226,6 @@ export function Resend(props: ResendFlowProps) {
     <Verification
       header={props.header}
       merchant={merchant}
-      zone={props.zone}
       now={props.now}
       stale={props.stale}
       onFile={props.onFile}

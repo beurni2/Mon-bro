@@ -22,7 +22,6 @@ import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveDraft } from "../src/requests/draft.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
-import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -123,10 +122,6 @@ test("the form opens on the request's terms, budget included; nothing changed se
   await openPrecisions();
   expect(screen.getByTestId("compose-description").props.value).toBe("Pour le salon, avec la télécommande.");
   expect(checked("compose-alternatives")).toBe(false);
-  // Its reference and version under the intro (handoff 4's part 4 F21).
-  expect(screen.getByTestId("edit-reference").props.children).toBe(
-    tb("mine.referenceVersion", { reference: shownReference("RCH2-K4TX"), revision: "1" }),
-  );
 
   // Nothing changed yet: « Vérifier mes modifications » waits, « Tu n’as rien modifié. » above it.
   expect(screen.getByTestId("edit-nothing")).toBeTruthy();
@@ -209,7 +204,6 @@ test("a material edit: only what changed goes, at the version opened, and the co
   expect(JSON.stringify(body)).not.toContain("185000");
 
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
-  expect(screen.getByText(tb("edit.doneVersion", { version: "2" }))).toBeTruthy();
   expect(screen.getByText(tb("edit.doneReconfirm", { count: "2" }))).toBeTruthy();
   expect(screen.getByText(tb("edit.doneWithdrawnOne"))).toBeTruthy();
   expect(world.intents[0]?.quantity).toBe(2);
@@ -234,8 +228,7 @@ test("a lower budget alone: not material, said so, and the shops told nothing", 
   expect(lastEdit()).toEqual({ max_total_xof: 150_000 });
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
   expect(screen.getByText(tb("edit.doneMinor"))).toBeTruthy();
-  // "Version N" is the request's revision, as its detail says: unchanged by a minor edit.
-  expect(screen.getByText(tb("edit.doneVersion", { version: "1" }))).toBeTruthy();
+  // A minor edit keeps the request's revision: no shop has anything to confirm.
   expect(world.intents[0]?.revision).toBe(1);
   // Nothing of the edit or the request's budget kept on the phone (T8).
   expect(persisted()).not.toContain("150000");
@@ -294,7 +287,6 @@ test("an answer lost: Réessayer sends the same edit, and the request read again
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
   // Without the answer, the counts aren't known: none claimed.
   expect(screen.getByText(tb("edit.doneMaterial"))).toBeTruthy();
-  expect(screen.getByText(tb("edit.doneVersion", { version: "2" }))).toBeTruthy();
   expect(world.intents[0]?.version).toBe(2);
   expect(world.intents[0]?.quantity).toBe(3);
 });
@@ -761,10 +753,10 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
     { type: "choice", key: "resolution", value: "uhd_4k", importance: "preferred", source: "explicit" },
   ]);
   expect(await screen.findByTestId("edit-done")).toBeTruthy();
-  // What the offers become, then the new version under them (F26).
+  // What the offers become (F26).
   expect(screen.getByTestId("edit-done-line-0").props.children).toBe(tb("edit.doneReconfirmOne"));
   expect(screen.getByTestId("edit-done-line-1").props.children).toBe(tb("edit.doneWithdrawnOne"));
-  expect(screen.getByTestId("edit-done-version").props.children).toBe(tb("edit.doneVersion", { version: "2" }));
+  expect(world.intents[0]?.revision).toBe(2);
   expect(world.intents[0]?.product).toMatchObject({ kind: "variant", entry_id: HISENSE.id, title: HISENSE.title });
   // Trouve-moi ça's draft, on the phone, as it was (T66); nothing of the edit's search persisted.
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBe(draftBefore);

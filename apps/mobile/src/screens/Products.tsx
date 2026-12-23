@@ -5,14 +5,13 @@
 //   with its title and line, its catalog photo labelled (or the labelled placeholder, FQ56), its
 //   state, the condition sold, its availability (a picker for a role with a catalog task), "Ce
 //   produit ne reçoit aucune nouvelle demande." when it brings none, and "Gérer ce produit"; F02's
-//   notice; "Ajouter des produits" with the branch above it (ux §16). Choosing several for F10 is
+//   notice; "Ajouter des produits". Choosing several for F10 is
 //   built from components: a checkbox on each card, as F05's.
 // - F03 · Aucun produit: the panel and "Ajouter des produits".
 // - F04 · Type de boutique; F05 · Recherche and F11 · Aucun résultat; F06 · Variante et état; F07 ·
 //   Vérifier la sélection; F08 · Enregistrement à reprendre; F09 · Produits enregistrés; F10 ·
 //   Mettre en pause.
-// Every M07 frame names the person's role at the branch under the header ("Rôle · Responsable"):
-// registering decides which requests the branch receives (T65). Every amount of state comes from the
+// Registering decides which requests the branch receives (T65). Every amount of state comes from the
 // flow (src/pro/ProductsFlow.tsx); these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
@@ -33,7 +32,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 /** A photo of the product itself, or of its family (cat §4). */
@@ -51,10 +50,6 @@ export type CardView = {
   line: string;
   named: string;
   photo: PhotoView;
-  /** The kind the pill says without a photo too: a variant's photo would be the product itself, a
-   * family's one for all its models (cat §4). None for a product only described yet, which the
-   * catalog doesn't have. */
-  photoKind: PhotoKind | null;
 };
 
 /** A registration as F02's card shows it. */
@@ -82,28 +77,14 @@ export const silent = (product: ProductView) =>
 const spokenOf = (product: ProductView) =>
   tp("products.namedWith", { name: product.named, condition: product.condition });
 
-/** The catalog photo with its kind, or the labelled placeholder that says which it would be, as
- * handoff 4's part 6 draws them (src/ui/CatalogPhoto.tsx, the buyer's too): `small` in a card's head,
- * `wide` across the card. A product the catalog doesn't have yet has no kind. */
-export function ProductPhoto({ photo, kind, size }: { photo: PhotoView; kind: PhotoKind | null; size: PhotoSize }) {
-  const shown = photo?.kind ?? kind;
-  const word = shown ? tp(`products.photoKind.${shown}`) : null;
+/** The catalog photo with its kind (T71), as handoff 4's part 6 draws it (src/ui/CatalogPhoto.tsx, the
+ * buyer's too), or « Pas de photo »: `small` in a card's head, `wide` across the card. */
+export function ProductPhoto({ photo, size }: { photo: PhotoView; size: PhotoSize }) {
+  const kind = photo ? tp(`products.photoKind.${photo.kind}`) : null;
   return (
     <CatalogPhoto
-      photo={
-        photo
-          ? {
-              uri: photo.url,
-              spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind: tp(`products.photoKind.${photo.kind}`) }),
-            }
-          : null
-      }
-      words={{
-        label: tp("products.photo"),
-        kind: word,
-        none: tp("products.photoNone"),
-        noneSpoken: word ? tp("products.photoNoneSpokenOf", { kind: word }) : tp("products.photoNoneSpoken"),
-      }}
+      photo={photo && kind ? { uri: photo.url, spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }) } : null}
+      words={{ kind, none: tp("products.photoNone"), failed: tp("products.photoFailed") }}
       size={size}
     />
   );
@@ -126,10 +107,7 @@ export function EvidencePhoto() {
  * text is large for the screen (`HeadLayout`). */
 export function CardHead({ card }: { card: CardView }) {
   return (
-    <HeadLayout
-      testID={`products-head-${card.id}`}
-      photo={(size) => <ProductPhoto photo={card.photo} kind={card.photoKind} size={size} />}
-    >
+    <HeadLayout testID={`products-head-${card.id}`} photo={(size) => <ProductPhoto photo={card.photo} size={size} />}>
       <Txt variant="section">{card.title}</Txt>
       {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
     </HeadLayout>
@@ -263,7 +241,7 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
         <Txt variant="section">{view.title}</Txt>
         {view.line ? <Txt variant="sub">{view.line}</Txt> : null}
       </View>
-      {view.photo ? <EvidencePhoto /> : <ProductPhoto photo={null} kind={null} size="wide" />}
+      {view.photo ? <EvidencePhoto /> : <ProductPhoto photo={null} size="wide" />}
       <Rows
         bare
         rows={[
@@ -285,10 +263,6 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
 
 export type ProductsProps = {
   header: ReactNode;
-  /** "Maison Awa · Gounghin". */
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   /** The registrations the filters leave; null while they're read. */
   items: readonly ProductView[] | null;
   /** The branch has registered nothing at all: F03. */
@@ -340,7 +314,7 @@ function Pending({ pending, onFollow }: Pick<ProductsProps, "pending" | "onFollo
 export function Products(props: ProductsProps) {
   const { items, selected } = props;
   const dock = !props.editable ? undefined : selected ? (
-    <Dock place={props.place}>
+    <Dock>
       <Button
         label={selected.length === 1 ? tp("products.manageOne") : tp("products.manageMany", { count: selected.length })}
         onPress={() => {
@@ -359,15 +333,13 @@ export function Products(props: ProductsProps) {
       />
     </Dock>
   ) : (
-    <Dock place={props.place}>
+    <Dock>
       <Button label={tp("products.add")} onPress={props.onAdd} disabled={props.offline} testID="products-add" />
     </Dock>
   );
   return (
     <Screen testID={props.none ? "products-none" : "products"} tabbed header={props.header} dock={dock}>
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.title")}</Txt>
-      {props.none ? null : <Txt variant="sub">{tp("products.of", { place: props.place })}</Txt>}
       {props.stale ? <ProStalePanel stale={props.stale} id="products" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products" /> : null}
       {props.notice ? (
@@ -379,7 +351,6 @@ export function Products(props: ProductsProps) {
         <>
           <StatusCard icon="bag" title={tp("products.emptyTitle")} testID="products-empty">
             <Txt>{tp("products.emptyBody")}</Txt>
-            <Txt variant="sub">{props.place}</Txt>
           </StatusCard>
           <Pending {...props} />
         </>
@@ -466,9 +437,6 @@ export function Products(props: ProductsProps) {
 
 export type ShopTypesProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   /** The shop types; null while they're read. */
   types: readonly { id: string; name: string }[] | null;
   chosen: readonly string[];
@@ -485,7 +453,7 @@ export function ShopTypes(props: ShopTypesProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("products.types.go")}
             onPress={props.onGo}
@@ -495,7 +463,6 @@ export function ShopTypes(props: ShopTypesProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.types.title")}</Txt>
       <Txt variant="sub">{tp("products.types.several")}</Txt>
       {props.stopped ? <Problems stopped={props.stopped} id="products-types" /> : null}
@@ -534,9 +501,6 @@ export type ProductSearchProps = {
   /** M07 / Guidage indisponible (F25): the search by words as before, with its one line (T69). */
   guideNote?: boolean | undefined;
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   words: string;
   onWords: (words: string) => void;
   /** The subcategories the chosen shop types show; none chosen is "Toutes". */
@@ -587,7 +551,7 @@ export function ProductSearch(props: ProductSearchProps) {
       header={props.header}
       dock={
         none ? (
-          <Dock place={props.place}>
+          <Dock>
             {props.onNotListed ? (
               <Button
                 label={tp("products.search.notListed")}
@@ -603,7 +567,7 @@ export function ProductSearch(props: ProductSearchProps) {
             />
           </Dock>
         ) : (
-          <Dock place={props.place}>
+          <Dock>
             <Txt variant="strong" testID="products-selected">
               {counted("products.search.selectedOne", "products.search.selectedMany", props.selected)}
             </Txt>
@@ -618,7 +582,6 @@ export function ProductSearch(props: ProductSearchProps) {
         )
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.search.title")}</Txt>
       {none ? <Txt variant="strong">{tp("products.search.yours")}</Txt> : null}
       <SearchField
@@ -793,9 +756,6 @@ function BrandPicker(props: ProductSearchProps) {
 
 export type VariantCheckProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   /** The variant; null while it's read. */
   card: (CardView & { exact: string }) | null;
   conditions: readonly { value: "new" | "used"; label: string; registered: boolean }[];
@@ -830,7 +790,7 @@ export function VariantCheck(props: VariantCheckProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("products.variant.confirm")}
             onPress={props.onConfirm}
@@ -848,7 +808,6 @@ export function VariantCheck(props: VariantCheckProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.variant.title")}</Txt>
       {props.stopped ? <Problems stopped={props.stopped} id="products-variant" /> : null}
       {card === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
@@ -969,9 +928,6 @@ function Row({ row, id }: { row: RowView; id: string }) {
 
 export type SelectionReviewProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   rows: readonly RowView[];
   onSend: () => void;
   onChange: () => void;
@@ -989,7 +945,7 @@ export function SelectionReview(props: SelectionReviewProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("products.review.send")}
             onPress={props.onSend}
@@ -1007,7 +963,6 @@ export function SelectionReview(props: SelectionReviewProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.review.title")}</Txt>
       <Txt variant="sub">{tp("products.review.count", { count: props.rows.length })}</Txt>
       {props.rows.length === 0 ? <Txt variant="sub">{tp("products.review.empty")}</Txt> : null}
@@ -1023,9 +978,6 @@ export function SelectionReview(props: SelectionReviewProps) {
 
 export type RegistrationResumeProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   rows: readonly RowView[];
   confirmed: number;
   waiting: number;
@@ -1055,7 +1007,7 @@ export function RegistrationResume(props: RegistrationResumeProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("products.resume.retry")}
             onPress={props.onRetry}
@@ -1067,7 +1019,6 @@ export function RegistrationResume(props: RegistrationResumeProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.resume.title")}</Txt>
       {/* F08 draws the neutral edge: the selection is kept and nothing failed for good. */}
       <FailurePanel
@@ -1093,9 +1044,6 @@ export function RegistrationResume(props: RegistrationResumeProps) {
 
 export type RegistrationDoneProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   rows: readonly RowView[];
   /** The branch's active registrations after this answer; null when the list wasn't known. */
   active: number | null;
@@ -1122,12 +1070,11 @@ export function RegistrationDone(props: RegistrationDoneProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button label={tp("products.done.see")} onPress={props.onSee} testID="products-see" />
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{title}</Txt>
       <StatusCard
         icon={props.confirmed > 0 ? "check" : "warning"}
@@ -1147,11 +1094,8 @@ export function RegistrationDone(props: RegistrationDoneProps) {
             <Txt>{tp("products.done.keptRejected")}</Txt>
           )
         ) : null}
-        <Txt
-          variant="sub"
-          accessibilityLabel={tp("products.done.at", { when: formatFullDateTime(at), place: props.place })}
-        >
-          {tp("products.done.at", { when: formatDateTime(at, { now: at }), place: props.place })}
+        <Txt variant="sub" accessibilityLabel={formatFullDateTime(at)}>
+          {formatDateTime(at, { now: at })}
         </Txt>
       </StatusCard>
       {props.rows.map((row, index) => (
@@ -1166,9 +1110,6 @@ export type ChangeAction = "pause" | "resume" | "remove" | "confirm";
 
 export type ProductChangesProps = {
   header: ReactNode;
-  place: string;
-  /** The person's roles at the branch ("Responsable"). */
-  role?: string | undefined;
   /** The chosen products' titles, with their condition. */
   chosen: readonly { id: string; title: string }[];
   actions: readonly ChangeAction[];
@@ -1200,7 +1141,7 @@ export function ProductChanges(props: ProductChangesProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={goLabel(props.action, props.action === null ? props.chosen.length : props.changing)}
             onPress={props.onGo}
@@ -1218,12 +1159,11 @@ export function ProductChanges(props: ProductChangesProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       <Txt variant="title">{tp("products.change.title")}</Txt>
       <Txt variant="sub">
         {props.chosen.length === 1
-          ? tp("products.change.countOne", { place: props.place })
-          : tp("products.change.countMany", { count: props.chosen.length, place: props.place })}
+          ? tp("products.change.countOne")
+          : tp("products.change.countMany", { count: props.chosen.length })}
       </Txt>
       <Card>
         <Txt variant="section">{tp("products.change.yours")}</Txt>

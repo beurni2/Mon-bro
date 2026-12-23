@@ -162,7 +162,7 @@ test("À retirer keeps the server's order; one that lapsed since the read heads 
   expect(after.history.map((one) => one.id)).toEqual(["res_lapsing", "res_cancelled"]);
 });
 
-test("a card to collect says what the counter collects and until when; an ended one only its reference or when it ended", () => {
+test("a card to collect says what the counter collects and until when; an expired one when it ended; none its reference", () => {
   const now = at(SERVER);
   const live = reservationCardOf(own(), now);
   expect(live.badge).toBe(tb("reserve.badges.reserved"));
@@ -179,9 +179,10 @@ test("a card to collect says what the counter collects and until when; an ended 
   expect(live.deadline?.text).toBe(tb("reserve.before", { date: "9\u00A0décembre à 14\u00A0h" }));
   expect(live.deadline?.spoken).toBe(tb("reserve.before", { date: "mercredi 9\u00A0décembre\u00A02026 à 14\u00A0h" }));
   expect(live.held).toBeNull();
-  expect(live.reference).toEqual(referenceLine("K7QM-4TXD"));
+  expect(live.ended).toBeNull();
   expect(live.spoken).toContain(live.pay?.spoken);
-  expect(live.spoken).toContain(live.reference.spoken);
+  // The reference is on the reservation's own page, for the counter (ADR-067).
+  expect(JSON.stringify(live)).not.toMatch(/K ?7 ?Q ?M/u);
 
   const held = reservationCardOf(own({ onHold: true }), now);
   expect(held.held).toBe(tb("reserve.onHoldBody"));
@@ -191,15 +192,15 @@ test("a card to collect says what the counter collects and until when; an ended 
   expect(lapsed.badge).toBe(tb("reserve.badges.expired"));
   expect(lapsed.pay).toBeNull();
   expect(lapsed.deadline).toBeNull();
-  expect(lapsed.reference.text).toBe(
-    tb("reserve.ended", { reference: shownReference("K7QM-4TXD"), date: "9\u00A0décembre à 7\u00A0h" }),
-  );
+  expect(lapsed.ended?.text).toBe(tb("reserve.endedAt", { date: "9\u00A0décembre à 7\u00A0h" }));
+  expect(lapsed.ended?.spoken).toBe(tb("reserve.endedAt", { date: "mercredi 9\u00A0décembre\u00A02026 à 7\u00A0h" }));
+  expect(lapsed.spoken).toContain(lapsed.ended?.spoken);
   for (const state of ["cancelled", "collected", "resolved"] as const) {
     const card = reservationCardOf(own({ state, amountDue: 0 }), now);
     expect(card.badge).toBe(badgeOf(state));
     expect(card.pay).toBeNull();
     expect(card.deadline).toBeNull();
-    expect(card.reference).toEqual(referenceLine("K7QM-4TXD"));
+    expect(card.ended).toBeNull();
     expect(card.spoken).not.toContain("0 franc");
   }
 });

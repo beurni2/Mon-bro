@@ -39,6 +39,7 @@ import {
   world,
   type Merchant,
 } from "./fake-api.ts";
+import { proBranch, proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -101,12 +102,9 @@ describe("the team (F19)", () => {
     // The owner's own card says « Vous » (F51): only they read the team.
     const mine = within(screen.getByTestId("staff-owner"));
     expect(mine.getByText(tp("staff.you"))).toBeTruthy();
-    expect(mine.getByText(tp("branches.scope", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
     expect(screen.queryByText("Ben")).toBeNull();
-    expect(screen.getByTestId("pro-role")).toHaveTextContent(
-      tp("branches.role", { role: tp("roles.owner") }).replace(/\s+/gu, " "),
-      { exact: false },
-    );
+    expect(proBranch()).toBe("Gounghin");
+    expect(proMode()).toBe("Espace Pro · Propriétaire");
     expect(screen.getByTestId("staff-owner")).toHaveTextContent(tp("staff.alone"), { exact: false });
     expect(screen.getByTestId("staff-alone")).toHaveTextContent(tp("staff.aloneBody"));
     expect(lists()).toHaveLength(1);
@@ -168,7 +166,7 @@ describe("the team (F19)", () => {
     await open("/pro/boutique/equipe");
     expect(await screen.findByTestId("denied-staff")).toBeTruthy();
     expect(screen.getByText(tp("branches.denied.staffTitle"))).toBeTruthy();
-    expect(screen.getByText(tp("branches.denied.activeRole", { role: tp("roles.manager") }))).toBeTruthy();
+    expect(screen.getByTestId("pro-mode")).toHaveTextContent(`Espace Pro · ${tp("roles.manager")}`);
     // Only the owner manages the team: no role change would give it, so no "Pour obtenir ce droit".
     expect(screen.queryByText(tp("branches.denied.howTitle"))).toBeNull();
     expect(lists()).toHaveLength(0);
@@ -280,8 +278,8 @@ describe("an invitation (F43)", () => {
     expect(posts[1]?.key).toBe(posts[0]?.key);
     expect(posts[1]?.body).toEqual({ phone: "+22670112227", role: "manager", branch_id: "brn_mer_1_2" });
     expect(world.grants.filter((grant) => grant.status === "invited")).toHaveLength(1);
-    // The branch chosen, in the card and in the dock.
-    expect(screen.getAllByText(tp("branches.scope", { business: "Maison Awa", zone: "Pissy" }))).toHaveLength(2);
+    // The branch chosen, in the card: it may not be the header's.
+    expect(screen.getAllByText(tp("branches.scope", { business: "Maison Awa", zone: "Pissy" }))).toHaveLength(1);
     // Opened by a link, "Revenir à l’équipe" still lands on the team.
     await fireEvent.press(screen.getByTestId("staff-back"));
     expect(await screen.findByTestId("staff-team")).toBeTruthy();
@@ -562,7 +560,7 @@ describe("an invitation received (F20)", () => {
     expect(await screen.findByText(tp("staff.verified", { number: "+226 •• •• •• 27" }))).toBeTruthy();
     await fireEvent.press(screen.getByTestId("staff-accept"));
     expect(await screen.findByTestId("role")).toBeTruthy();
-    expect(screen.getByText(tp("branches.scope", { business: "Wend Électronique", zone: "Pissy" }))).toBeTruthy();
+    expect(proBranch()).toBe("Pissy");
     expect(sent("POST", "/v1/staff-grants/grt_wend/acceptance")).toHaveLength(1);
     expect(screen.queryByTestId("invitation-grt_wend")).toBeNull();
     // Leaving after its acceptance, F20 never said the invitation ended.

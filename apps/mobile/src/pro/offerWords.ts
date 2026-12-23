@@ -10,7 +10,6 @@ import type { OfferSummary, OfferTerms } from "../api/offers.ts";
 import type { OwnProduct } from "../api/products.ts";
 import type { OwnLine } from "../api/catalog.ts";
 import { tp } from "../copy/index.ts";
-import type { When } from "../screens/Leads.tsx";
 import type {
   ComposeView,
   OfferCardView,
@@ -21,7 +20,6 @@ import type {
   OfferPhotoItem,
   OfferStatus,
 } from "../screens/Offers.tsx";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { askOf, leadConditionWord, matchOf, priceRows, requiredLine, shortCardOf, whenOf } from "./leadWords.ts";
 import { cardOf } from "./ProductsFlow.tsx";
 import { conditionWord } from "./productWords.ts";
@@ -330,12 +328,12 @@ type CardTerms = {
   inStock?: boolean;
 };
 
-function cardViewOf(terms: CardTerms, place: string): OfferCardView {
+function cardViewOf(terms: CardTerms, place?: string): OfferCardView {
   const totalLabel = countWord("leads.totalOne", "leads.total", terms.quantity);
   return {
     card: shortCardOf(terms.match.variant),
     alternative: terms.match.alternative,
-    place,
+    ...(place ? { place } : {}),
     total: {
       label: totalLabel,
       value: formatAmount(terms.total),
@@ -381,20 +379,17 @@ export function previewCardOf(match: OwnMatch, terms: OfferTerms, place: string,
 }
 
 /** The branch's offer as its page shows it. */
-export const offerCardOf = (offer: OwnOffer, place: string): OfferCardView =>
-  cardViewOf(
-    {
-      match: offer,
-      quantity: offer.quantity,
-      unitPrice: offer.unitPrice,
-      fees: offer.fees,
-      total: offer.total,
-      warrantyMonths: offer.warrantyMonths,
-      validUntil: offer.validUntil,
-      now: offer.serverTime,
-    },
-    place,
-  );
+export const offerCardOf = (offer: OwnOffer): OfferCardView =>
+  cardViewOf({
+    match: offer,
+    quantity: offer.quantity,
+    unitPrice: offer.unitPrice,
+    fees: offer.fees,
+    total: offer.total,
+    warrantyMonths: offer.warrantyMonths,
+    validUntil: offer.validUntil,
+    now: offer.serverTime,
+  });
 
 /** The offer's state as its page says it: neutral words, no reason (FQ69), nothing about whether the
  * buyer sees it (T8). */
@@ -405,20 +400,19 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
       return {
         icon: "refresh",
         title: tp("offers.page.reconfirmTitle"),
-        // The request's new version and quantity only as read: never guessed.
-        body: lead
-          ? tp(lead.quantity <= 1 ? "offers.page.reconfirmBodyOne" : "offers.page.reconfirmBody", {
-              revision: lead.revision,
-              count: lead.quantity,
-            })
-          : tp("offers.page.reconfirmBodyUnread"),
+        // The quantity only when it's what changed, as read: never guessed.
+        body:
+          lead && lead.quantity !== offer.quantity
+            ? tp(lead.quantity === 1 ? "offers.page.reconfirmBodyOne" : "offers.page.reconfirmBody", {
+                count: lead.quantity,
+              })
+            : tp("offers.page.reconfirmBodyChanged"),
       };
     case "declined":
       return {
         icon: "info",
         title: tp("offers.page.declinedLine"),
         body: tp("offers.page.declinedBody"),
-        ...(lead ? { when: referenceSaid(lead.reference) } : {}),
       };
     case "withdrawn":
       return { icon: "info", title: tp("offers.page.withdrawnLine") };
@@ -444,23 +438,15 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
   }
 }
 
-function referenceSaid(reference: string): When {
-  return {
-    text: tp("leads.reference", { reference: shownReference(reference) }),
-    spoken: tp("leads.reference", { reference: spokenReference(reference) }),
-  };
-}
-
 /** Whether the lead takes a revision now: open, and not past its expiry by the server's time (T1). */
 const leadOpen = (lead: LeadDetail | null) =>
   lead !== null && lead.state === "open" && Date.parse(lead.expiresAt) > Date.parse(lead.serverTime);
 
 /** M06's page for the branch's offer, by its state; the lead (read alongside, null when it can't
- * be) gives its reference and current revision. */
-export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: string): OfferPageView {
+ * be) gives its current revision. */
+export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null): OfferPageView {
   const now = offer.serverTime;
   const sent = formatDateTime(offer.sentAt, { now });
-  const line = tp("offers.page.version", { version: offer.version });
   // A revision stays on the offer's own registration: none while the lead no longer matches it.
   const open = leadOpen(lead) && (lead?.matches.some((one) => isOffersMatch(offer, one)) ?? false);
   const reconfirm =
@@ -476,7 +462,7 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: str
             required: requiredLine(lead.requirements),
           },
           kept: {
-            title: tp("offers.page.kept", { revision: offer.intentRevision }),
+            title: tp("offers.page.kept"),
             card: cardOf(offer.variant),
             rows: [
               { label: tp("offers.page.keptQuantity"), value: String(offer.quantity), testID: "offer-kept-quantity" },
@@ -492,23 +478,15 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: str
         }
       : null;
   const taken = offer.state === "reserved";
-  const takenOf = (reference: string) =>
-    tp("offers.page.reservedOf", { reference, revision: offer.intentRevision, version: offer.version });
   return {
     title: tp(taken && offer.version > 1 ? "offers.page.titles.accepted" : `offers.page.titles.${offer.state}`),
     status: statusOf(offer, lead),
-    taken: taken
-      ? {
-          of: lead
-            ? { text: takenOf(shownReference(lead.reference)), spoken: takenOf(spokenReference(lead.reference)) }
-            : null,
-        }
-      : null,
+    taken,
     line: {
-      text: `${line} · ${tp("offers.page.sentAt", { date: sent })}`,
-      spoken: `${line} · ${tp("offers.page.sentAt", { date: formatFullDateTime(offer.sentAt) })}`,
+      text: tp("offers.page.sentAt", { date: sent }),
+      spoken: tp("offers.page.sentAt", { date: formatFullDateTime(offer.sentAt) }),
     },
-    card: offerCardOf(offer, place),
+    card: offerCardOf(offer),
     reconfirm,
     revise: open && (offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "expired"),
     // Nothing to withdraw once it's expired: the buyer can't reserve it (part 6's F17 draws its revision

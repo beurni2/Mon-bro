@@ -1,6 +1,6 @@
 // A catalog product's photo and head, as every handoff 4 frame draws them for the buyer and for
 // Espace Pro (`.catalogphoto`, `.imagekind`, `.mediahead` in the parts' style.css): the photo with its
-// kind on a pill, or the labelled dashed box when there's none (FQ56); the head sets the title and its
+// kind on a pill, or « Pas de photo » in a small dashed box (FQ56, ADR-067); the head sets the title and its
 // lines beside the photo's column, their tops aligned, the photo under them when the text is large.
 // The words come from the screens (src/screens/Find.tsx in tu, src/screens/Products.tsx in vous).
 import { useState, type ReactNode } from "react";
@@ -11,12 +11,13 @@ import { Icon } from "./Icon.tsx";
 import { color, radius, type } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
-/** The head's photo column at the phone's own text size (handoff 4's `.mediahead`). */
+/** The head's photo column at the phone's own text size (handoff 4's `.mediahead`), and the narrower one
+ * that « Pas de photo » takes. */
 const PHOTO_COLUMN = 126;
+const NONE_COLUMN = 92;
 
-/** `small` in a head's photo column, `wide` across a card, `full` across B08 / Produit ajouté's card
- * (part 4's F28), whose placeholder is as tall as the photo would be (4:3), or taller for large text. */
-export type PhotoSize = "small" | "wide" | "full";
+/** `small` in a head's photo column, `wide` across a card. */
+export type PhotoSize = "small" | "wide";
 
 /** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
  * the head's 12 points beside a title, never broken mid-word. */
@@ -31,7 +32,7 @@ function KindTag({ label, small }: { label: string; small: boolean }) {
 }
 
 /** A photo that can't be loaded (offline from a list kept on the phone, or since Studio withdrew it,
- * ADR-046) shows the placeholder too, never an empty box. */
+ * ADR-046) says so in the same box, never an empty one. */
 export function CatalogPhoto({
   photo,
   words,
@@ -41,14 +42,12 @@ export function CatalogPhoto({
   /** Where the photo is, and what a screen reader hears for it with its kind; null for none. */
   photo: { uri: string; spoken: string } | null;
   words: {
-    /** « Photo du catalogue », over the empty box. */
-    label: string;
-    /** « exacte », « représentative »; none for a product the catalog doesn't have yet. */
+    /** The photo's kind, « exacte » or « représentative » (T71). */
     kind: string | null;
-    /** « Visuel non disponible ». */
+    /** « Pas de photo », all that the box says without one; « Photo non disponible » for one that can't
+     * be loaded. */
     none: string;
-    /** The empty box as a screen reader hears it. */
-    noneSpoken: string;
+    failed: string;
   };
   size: PhotoSize;
   testID?: string | undefined;
@@ -83,21 +82,18 @@ export function CatalogPhoto({
         ) : null}
       </View>
     );
+  const missing = photo ? words.failed : words.none;
   return (
     <View
-      style={[box, styles.dashed, size === "full" && fontScale <= 1.3 ? styles.missingFull : null]}
+      style={[styles.photo, styles.dashed, small ? { width: Math.round(NONE_COLUMN * Math.max(1, fontScale)) } : null]}
       accessible
-      accessibilityLabel={words.noneSpoken}
+      accessibilityLabel={missing}
       testID={testID}
     >
-      <Icon name="image" color={color.secondary} size={small ? 24 : 28} />
-      <Txt variant="fine" style={[styles.centred, small && styles.smallWords]}>
-        {words.label}
-      </Txt>
-      {words.kind ? <KindTag label={words.kind} small={small} /> : null}
-      {/* The caption is 12 points whatever the box (`.missingcaption`). */}
-      <Txt variant="sub" style={[styles.centred, styles.smallWords]}>
-        {words.none}
+      <Icon name="image" color={color.secondary} size={24} />
+      {/* 12 points whatever the box (handoff 4's `.missingcaption`), across it. */}
+      <Txt variant="sub" style={[styles.centred, styles.smallWords, styles.across]}>
+        {missing}
       </Txt>
     </View>
   );
@@ -127,6 +123,7 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },
+  across: { alignSelf: "stretch" },
   // Handoff 4's `.mediahead`: the photo's column beside the words, their tops aligned.
   headRow: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   headStacked: { gap: 12 },
@@ -136,8 +133,13 @@ const styles = StyleSheet.create({
   // size), at least 128 tall, 8 points over and 4 beside the words.
   photoSmall: { minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
-  missingFull: { aspectRatio: 4 / 3 },
-  dashed: { borderWidth: 1, borderStyle: "dashed", borderColor: color.control, backgroundColor: color.cream },
+  dashed: {
+    minHeight: 72,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    borderColor: color.control,
+    backgroundColor: color.cream,
+  },
   // In the head, the photo's words are 12 points: the tab label's size (`type.tab`).
   smallWords: { ...type.tab },
   kind: {

@@ -10,9 +10,8 @@ import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { LeadDetail, OwnRequirement } from "../api/leads.ts";
 import type { OfferGuidanceBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
-import type { MatchView, Said } from "../screens/Leads.tsx";
+import type { MatchView } from "../screens/Leads.tsx";
 import type { DescribeCard } from "../screens/OfferGuide.tsx";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { leadConditionWord, requiredLine, valueWord } from "./leadWords.ts";
 import { isWarranty, MAX_TOTAL, validityUntil } from "./offerWords.ts";
 import { conditionWord } from "./productWords.ts";
@@ -174,10 +173,9 @@ export const waitingWords = (count: number) =>
 
 /** M06 / Explication (F28), from the lead's own requirement in the app's words (T67): the catalog
  * holds no approved explanation of an attribute yet, so none is drawn. */
-export type ExplainView = { title: string; value: string; meaning: string; of: Said };
+export type ExplainView = { title: string; value: string; meaning: string };
 
-export function explainOf(requirement: OwnRequirement, reference: string): ExplainView {
-  const of = (shown: string) => tp("offers.guide.explainOf", { reference: shown });
+export function explainOf(requirement: OwnRequirement): ExplainView {
   const required = requirement.importance === "required";
   return {
     title: tp(required ? "offers.guide.explainRequired" : "offers.guide.explainPreferred", {
@@ -185,18 +183,15 @@ export function explainOf(requirement: OwnRequirement, reference: string): Expla
     }),
     value: valueWord(requirement),
     meaning: tp(required ? "offers.guide.meansRequired" : "offers.guide.meansPreferred"),
-    of: { text: of(shownReference(reference)), spoken: of(spokenReference(reference)) },
   };
 }
 
 /** F26's card of the request, as the branch reads it (T8: no budget, no buyer). */
 export function describeCardOf(
-  lead: Pick<LeadDetail, "reference" | "product" | "condition" | "quantity" | "requirements">,
+  lead: Pick<LeadDetail, "product" | "condition" | "quantity" | "requirements">,
 ): DescribeCard {
-  const reference = (shown: string) => tp("leads.reference", { reference: shown });
   const required = requiredLine(lead.requirements);
   return {
-    reference: { text: reference(shownReference(lead.reference)), spoken: reference(spokenReference(lead.reference)) },
     product: tp("offers.guide.leadLine", {
       title: lead.product.title,
       condition: leadConditionWord(lead.condition).toLocaleLowerCase("fr"),

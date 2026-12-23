@@ -21,7 +21,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import { useReportParts, type ReportItemView } from "./Report.tsx";
@@ -67,8 +67,6 @@ export type AskView = {
   words: string | null;
   photos: readonly { id: string; url: string }[];
   expires: When;
-  /** « Recherche RCH7-K4TX » (FQ48). */
-  reference: Said;
 };
 
 /** The branch's own offer, as F18, F20 and F21 show it. */
@@ -147,8 +145,6 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
 
 export type LeadsProps = {
   header: ReactNode;
-  /** The person's roles at the branch ("Vente"). */
-  role?: string | undefined;
   /** The leads; null while they're read. */
   items: readonly LeadCardView[] | null;
   stopped?: Stopped | null | undefined;
@@ -157,12 +153,11 @@ export type LeadsProps = {
   offline: boolean;
 };
 
-/** What stands over the requests: the role and the title, and over a list, what to do with it. The
- * branch and its zone are in the header (T20). */
-export function LeadsHead({ role, children }: { role?: string | undefined; children?: ReactNode }) {
+/** What stands over the requests: the title, and over a list, what to do with it. The role, the branch
+ * and its zone are in the header (T20). */
+export function LeadsHead({ children }: { children?: ReactNode }) {
   return (
     <>
-      <RoleLine role={role} />
       <Txt variant="title" accessibilityRole="header">
         {tp("leads.title")}
       </Txt>
@@ -175,7 +170,7 @@ export function LeadsHead({ role, children }: { role?: string | undefined; child
 export function Leads(props: LeadsProps) {
   return (
     <Screen testID="leads" tabbed header={props.header}>
-      <LeadsHead role={props.role}>
+      <LeadsHead>
         {props.items?.some((lead) => lead.badge === null) ? <Txt variant="sub">{tp("leads.line")}</Txt> : null}
       </LeadsHead>
       {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
@@ -210,9 +205,6 @@ export function AskCard({ ask, answering = false }: { ask: AskView; answering?: 
       ) : null}
       {answering ? ask.photos.map((photo) => <BuyerPhoto key={photo.id} photo={photo} />) : null}
       <TimeLine when={ask.expires} testID="lead-expires" />
-      <Txt variant="sub" accessibilityLabel={ask.reference.spoken} testID="lead-reference">
-        {ask.reference.text}
-      </Txt>
     </Card>
   );
 }
@@ -285,9 +277,6 @@ function OfferHistory({ offer }: { offer: OfferView }) {
 
 export type LeadProps = {
   header: ReactNode;
-  role?: string | undefined;
-  /** "Maison Awa · Gounghin", above F19's "Revenir aux demandes". */
-  place: string;
   /** The lead; null while it's read. */
   view: LeadPageView | null;
   stopped?: Stopped | null | undefined;
@@ -337,7 +326,6 @@ export function Lead(props: LeadProps) {
       header={props.header}
       dock={reporting ? undefined : dock}
     >
-      <RoleLine role={props.role} />
       {view ? (
         <Txt variant="title" accessibilityRole="header">
           {view.title}
@@ -347,18 +335,19 @@ export function Lead(props: LeadProps) {
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
       {view && !reporting ? conversation : null}
-      {view && props.report ? <LeadReport report={props.report} place={props.place} /> : null}
+      {view && props.report ? <LeadReport report={props.report} /> : null}
       <Offline offline={props.offline && reporting} />
     </Screen>
   );
 }
 
 /** « Signaler cette demande » and what follows it, as M06 draws a message's report (src/screens/Report.tsx). */
-export function LeadReport({ report, place }: { report: ReportItemView; place: string }) {
-  const { action, after } = useReportParts(report, { name: "lead-report", pro: true, place });
+export function LeadReport({ report }: { report: ReportItemView }) {
+  const { action, after } = useReportParts(report, { name: "lead-report", pro: true });
   return (
     <View style={styles.block}>
-      {action}
+      {/* Said once: the thanks, then, the page opened again, the words alone. */}
+      {report.reported && report.thanked ? null : action}
       {after}
     </View>
   );
@@ -382,12 +371,8 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
   if (view.kind === "closed" || view.kind === "gone")
     return (
       <>
+        {view.ask && !view.offer ? <Txt variant="section">{view.ask.card.title}</Txt> : null}
         <Txt testID="lead-closed-line">{tp("leads.closedBody")}</Txt>
-        {view.ask ? (
-          <Txt variant="sub" accessibilityLabel={view.ask.reference.spoken} testID="lead-reference">
-            {view.ask.reference.text}
-          </Txt>
-        ) : null}
         {view.offer ? <OfferHistory offer={view.offer} /> : offerProblem}
         {view.offer ? <Txt variant="sub">{tp("leads.historyNote")}</Txt> : null}
       </>

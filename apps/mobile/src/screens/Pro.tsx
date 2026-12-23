@@ -1,10 +1,11 @@
-// Espace Pro before Stage 2 (spec §18; ux §01, §16): its header names the mode, the business and the
-// active branch by its zone with its pin, as handoffs 0 to 2 draw it (pressable to M03 / Changer de
+// Espace Pro before Stage 2 (spec §18; ux §01, §16): its header names the mode with the person's role,
+// the business and the active branch by its zone with its pin, as handoffs 0 to 2 draw it, once for
+// every page (ADR-067) (pressable to M03 / Changer de
 // boutique when the person works at more than one branch); during M01's first step it says
 // "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
 // "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
-// M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17), each naming the
-// branch under its panel (M04's is src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes
+// M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17) (M04's is
+// src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes
 // and its "Catalogue partagé" M07 (slice 6). "Revenir à mes achats" returns to the buyer's Moi, where
 // the mode was entered: the frames draw no way back but Android's Back, and iOS has none.
 //
@@ -19,7 +20,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, FailurePanel, StatusCard, WayCard } from "../ui/Card.tsx";
+import { FailurePanel, StatusCard, useStacked, WayCard } from "../ui/Card.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -27,9 +28,6 @@ import { color, hairline, touch } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
 
 export type ProTab = "requests" | "offers" | "sales";
-
-/** The active branch: its business and its name, as the header and the panels name it. */
-export type ProScope = { business: string; branch: string };
 
 type Key = Parameters<typeof tp>[0];
 
@@ -44,23 +42,28 @@ export type ProHeaderProps = {
   business?: string | undefined;
   /** The active branch's zone, or what stands in its place ("Première boutique", "Aucune boutique"). */
   branch?: string | undefined;
+  /** The person's roles at the active branch (« Vente »), said here once for every page (ADR-067). */
+  role?: string | undefined;
   /** Opens M03 / Changer de boutique: only for someone who works at more than one branch. */
   onSwitch?: (() => void) | undefined;
 };
 
-export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
+export function ProHeader({ business, branch, role, onSwitch }: ProHeaderProps) {
   const scope = branch ? (
     <>
       <Icon name="pin" color={color.forest} />
-      <Txt variant="strong" tone="forest" style={styles.shrink}>
+      <Txt variant="strong" tone="forest" style={styles.shrink} testID="pro-branch">
         {branch + HANG}
       </Txt>
     </>
   ) : null;
+  const stacked = useStacked();
   return (
-    <View style={styles.top}>
-      <View style={styles.names}>
-        <Txt variant="fine">{tp("header.mode")}</Txt>
+    <View style={[styles.top, stacked && styles.topStacked]}>
+      <View style={!stacked && styles.names}>
+        <Txt variant="fine" testID="pro-mode">
+          {role ? tp("header.modeRole", { role }) : tp("header.mode")}
+        </Txt>
         <Txt variant="strong" tone="forest">
           {business ?? tp("header.noBranch")}
         </Txt>
@@ -82,23 +85,13 @@ export function ProHeader({ business, branch, onSwitch }: ProHeaderProps) {
   );
 }
 
-/** The person's roles at the branch, on a pill under the header, as Espace Pro's frames name them. */
-export function RoleLine({ role }: { role?: string | undefined }) {
-  if (!role) return null;
-  return (
-    <View style={styles.badges}>
-      <Badge label={tp("branches.role", { role })} testID="pro-role" />
-    </View>
-  );
-}
-
 /** The branch named above an action that commits it (ux §16), small and in forest as handoffs 3 and
  * 4 draw it, then the actions; the actions alone while there's no branch to name. */
 export function Dock({ place, children }: { place?: string | undefined; children: ReactNode }) {
   return (
     <View style={styles.dock}>
       {place ? (
-        <Txt variant="fine" tone="forest" style={styles.place}>
+        <Txt variant="fine" tone="forest" style={styles.place} testID="dock-place">
           {place}
         </Txt>
       ) : null}
@@ -266,7 +259,6 @@ export function ProWaiting({
 
 export function ProEmpty({
   tab,
-  scope,
   onBack,
   onRequests,
   onCatalog,
@@ -275,7 +267,6 @@ export function ProEmpty({
   head,
 }: {
   tab: ProTab;
-  scope?: ProScope | undefined;
   onBack?: () => void;
   /** Opens Demandes (M06's "Voir les demandes"). */
   onRequests?: () => void;
@@ -284,22 +275,17 @@ export function ProEmpty({
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
-  header?: ReactNode;
-  /** What stands over the panel in place of the tab's title, naming the branch, so the panel doesn't
-   * (M05's, src/screens/Leads.tsx `LeadsHead`). */
+  header: ReactNode;
+  /** What stands over the panel in place of the tab's title (M05's, src/screens/Leads.tsx
+   * `LeadsHead`). */
   head?: ReactNode;
 }) {
   const empty = EMPTY[tab];
   return (
-    <Screen
-      testID={`pro-${tab}`}
-      tabbed
-      header={header ?? <ProHeader business={scope?.business} branch={scope?.branch} />}
-    >
+    <Screen testID={`pro-${tab}`} tabbed header={header}>
       {head ?? <Txt variant="title">{tp(empty.heading)}</Txt>}
       <StatusCard icon={empty.icon} title={tp(empty.title)}>
         <Txt>{tp(empty.body)}</Txt>
-        {scope && !head ? <Txt variant="sub">{tp("scope", scope)}</Txt> : null}
       </StatusCard>
       {tab === "offers" && onRequests ? (
         <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
@@ -328,13 +314,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  // The names take what the scope leaves; neither wraps onto a line of its own. At 200 % each part
-  // grows onto more lines in its own share.
+  // The names take what the scope leaves; neither wraps onto a line of its own. With large text the
+  // branch goes under them, so the role's word is never broken.
   names: { gap: 4, flex: 1 },
+  topStacked: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
   scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
   shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   dock: { gap: 4 },
   place: { textAlign: "center" },
 });

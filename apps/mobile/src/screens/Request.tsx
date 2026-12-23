@@ -36,7 +36,6 @@ import { Button } from "../ui/Button.tsx";
 import { ActionCard, Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -120,10 +119,6 @@ function Conversations({ rows }: { rows: readonly ConversationRow[] }) {
     </View>
   );
 }
-
-/** F20 to F25's line under the title: « Recherche RCH7-K4TX · version 1 » (FQ48). */
-const versionOf = (revision: number, reference: string) =>
-  tb("mine.referenceVersion", { reference, revision: String(revision) });
 
 /** B08 · Ma recherche while it's read, when the read stopped, or when it isn't there (T7). */
 export function RequestWaiting({
@@ -265,13 +260,6 @@ export function Request({
       <View style={styles.stack}>
         <Txt variant="title" accessibilityRole="header">
           {intent.product.title}
-        </Txt>
-        <Txt
-          variant="sub"
-          accessibilityLabel={versionOf(intent.revision, spokenReference(intent.reference))}
-          testID="request-version"
-        >
-          {versionOf(intent.revision, shownReference(intent.reference))}
         </Txt>
         <Txt variant="sub" testID="request-line">
           {line}

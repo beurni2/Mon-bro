@@ -519,7 +519,7 @@ test("Mes produits lists this branch's proposals still waiting, each opening its
   expect(screen.queryByTestId("products-pending-cpr_there")).toBeNull();
   // The private photo's placeholder only where the shop sent one; else the missing-photo state.
   expect(screen.getAllByLabelText(tp("proposals.pending.photoSpoken"))).toHaveLength(1);
-  expect(screen.getAllByLabelText(tp("products.photoNoneSpoken"))).toHaveLength(1);
+  expect(screen.getAllByText(tp("products.photoNone"))).toHaveLength(1);
   // A decided proposal's reason and exchanges aren't kept on the phone with the branch's list.
   expect(savedCache()).not.toContain("Doublon");
   expect(sent("GET", `/v1/merchants/${merchant.id}/catalog-proposals`)[0]?.query).toContain(`branch_id=${here.id}`);

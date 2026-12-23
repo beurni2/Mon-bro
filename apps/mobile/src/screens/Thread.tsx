@@ -5,11 +5,11 @@
 //   total and « Voir l’offre », the messages (« Toi » set in on the right, the branch's « Maison Awa ·
 //   Gounghin » on the left), F36's « En attente de réponse » after the buyer's last message, « Seule
 //   cette boutique peut lire cet échange. », « Comparer les 2 offres », « Ton message » and « Envoyer »;
-// - the shop's: Espace Pro's header and role, « Conversation privée », the request's card with « Votre
-//   offre … » and « Garantie », the messages (« Acheteur · RCH-4827 » on the left, « Votre boutique ·
-//   Gounghin » set in on the right), « Votre réponse », and the branch named above « Envoyer le
-//   message » (T20), as part 6 draws them again (F19 to F22): the report's button in the buyer's
-//   message, its panel in the reply's place, and the reply in the dock with its send.
+// - the shop's: Espace Pro's header, which names the branch (T20), « Conversation privée », the
+//   request's card with « Votre offre … » and « Garantie », the messages (« Acheteur » on the left,
+//   « Votre boutique · Gounghin » set in on the right), « Votre réponse » and « Envoyer le message »,
+//   as part 6 draws them again (F19 to F22): the report's button in the buyer's message, its panel in
+//   the reply's place, and the reply in the dock with its send.
 // Built from components: older messages, and being read, offline or failed; and part 6d's « Signaler
 // ce message » under the other side's messages, with its panel, its thanks and what became of a report
 // that stopped. Handoff 4's part 3 draws the buyer's other states (F31 to F39, slice 8.3c): a closed
@@ -27,7 +27,7 @@ import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, ProStalePanel, RoleLine } from "./Pro.tsx";
+import { Dock, ProStalePanel } from "./Pro.tsx";
 import { Problems, type Stopped } from "./Register.tsx";
 import { NoticePanel, useReportParts, type NoticeView, type ReportPanelView } from "./Report.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
@@ -51,7 +51,6 @@ export type MessageView = {
 
 /** The request's card above the messages. */
 export type ThreadCardView = {
-  reference: Said;
   request: string;
   rows: readonly { label: string; value: string; testID?: string }[];
   link?: { label: string; onPress: () => void } | undefined;
@@ -115,8 +114,6 @@ export type ThreadProps = {
   onBack?: (() => void) | undefined;
   backLabel?: string | undefined;
   header?: ReactNode;
-  /** The member's roles at the branch (« Vente »), shown « Rôle · Vente ». */
-  role?: string | undefined;
   /** F35's branch name and its line, above the card. */
   heading?: { name: string; line: string } | null | undefined;
   card: ThreadCardView | null;
@@ -129,8 +126,6 @@ export type ThreadProps = {
   /** Read-only: the request ended for the branch; still read, no longer written. */
   closed?: { title: string; body: string } | null | undefined;
   composer: ComposerView | null;
-  /** Espace Pro names the branch above its send (T20). */
-  dockPlace?: string | undefined;
   stopped?: ThreadStopped | null | undefined;
   /** A read again stopped while the last answer shows (T52). */
   stale?: Stale | null | undefined;
@@ -172,17 +167,7 @@ function Message({ view, pro, children }: { view: MessageView; pro: boolean; chi
 /** One message and, for the other side's, its report: the button (in Espace Pro's message, under the
  * buyer's), then its panel while open, or what came of it. A message reported is the block the Lab's
  * « Message signalé » states open at (its parts: src/screens/Report.tsx). */
-function Entry({
-  view,
-  report,
-  pro,
-  place,
-}: {
-  view: MessageView;
-  report: ReportView | null | undefined;
-  pro: boolean;
-  place: string | undefined;
-}) {
+function Entry({ view, report, pro }: { view: MessageView; report: ReportView | null | undefined; pro: boolean }) {
   const anchor = useLabAnchor();
   if (!report || view.mine || view.hidden)
     return (
@@ -193,22 +178,12 @@ function Entry({
   const reported = report.reported.includes(view.id);
   return (
     <View ref={reported ? anchor : undefined} style={styles.entry}>
-      <Reported view={view} report={report} pro={pro} place={place} />
+      <Reported view={view} report={report} pro={pro} />
     </View>
   );
 }
 
-function Reported({
-  view,
-  report,
-  pro,
-  place,
-}: {
-  view: MessageView;
-  report: ReportView;
-  pro: boolean;
-  place: string | undefined;
-}) {
+function Reported({ view, report, pro }: { view: MessageView; report: ReportView; pro: boolean }) {
   const { action, after } = useReportParts(
     {
       label: report.label,
@@ -223,7 +198,7 @@ function Reported({
       },
       panel: report.panel?.target === view.id ? report.panel : null,
     },
-    { name: "thread-report", suffix: `-${view.id}`, pro, place },
+    { name: "thread-report", suffix: `-${view.id}`, pro },
   );
   return (
     <>
@@ -349,8 +324,8 @@ export function ThreadScreen(props: ThreadProps) {
   const endKey = props.followEnd === undefined || said === "··" ? props.followEnd : `${props.followEnd ?? ""} ${said}`;
   const back = !pro && props.stopped?.kind === "gone" ? props.stopped.back : undefined;
   const dock =
-    pro && composer && props.dockPlace ? (
-      <Dock place={props.dockPlace}>
+    pro && composer ? (
+      <Dock>
         {replyInDock ? composer.field : null}
         {composer.send}
       </Dock>
@@ -369,7 +344,6 @@ export function ThreadScreen(props: ThreadProps) {
       {...(replyInDock ? { keepsFoot: docked } : {})}
       testID={props.messages ? "thread" : "thread-waiting"}
     >
-      {pro ? <RoleLine role={props.role} /> : null}
       {pro ? (
         <Txt variant="title" accessibilityRole="header">
           {props.title}
@@ -391,14 +365,9 @@ export function ThreadScreen(props: ThreadProps) {
       {props.stopped ? <Stopped stopped={props.stopped} pro={pro} /> : null}
       {props.card ? (
         <Card testID="thread-card">
-          <Txt
-            variant={pro ? "section" : "strong"}
-            accessibilityLabel={props.card.reference.spoken}
-            testID="thread-reference"
-          >
-            {props.card.reference.text}
+          <Txt variant={pro ? "section" : "strong"} testID="thread-request">
+            {props.card.request}
           </Txt>
-          <Txt variant="sub">{props.card.request}</Txt>
           {props.card.rows.length > 0 ? <Rows bare rows={props.card.rows} testID="thread-rows" /> : null}
           {props.card.link ? (
             // Part 3's F31 to F38: a text button across the card, centred, no chevron.
@@ -417,7 +386,7 @@ export function ThreadScreen(props: ThreadProps) {
         />
       ) : null}
       {props.messages?.map((view) => (
-        <Entry key={view.id} view={view} report={props.report} pro={pro} place={props.dockPlace} />
+        <Entry key={view.id} view={view} report={props.report} pro={pro} />
       ))}
       {props.waiting ? (
         <StatusCard icon="clock" title={props.waiting.title} edge="confirmed" testID="thread-waiting-reply">

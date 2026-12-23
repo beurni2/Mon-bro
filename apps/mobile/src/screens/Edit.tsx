@@ -480,7 +480,6 @@ export function EditDoneScreen({ done, onSee }: { done: EditDone; onSee: () => v
     : done.offers > 0
       ? [tb("edit.doneMinor")]
       : [];
-  const version = tb("edit.doneVersion", { version: countText(done.revision) });
   return (
     <Screen
       title={tb("edit.header")}
@@ -496,9 +495,6 @@ export function EditDoneScreen({ done, onSee }: { done: EditDone; onSee: () => v
             {line}
           </Txt>
         ))}
-        <Txt variant="sub" testID="edit-done-version">
-          {version}
-        </Txt>
       </StatusCard>
     </Screen>
   );

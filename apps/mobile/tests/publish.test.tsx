@@ -33,7 +33,6 @@ import { tb } from "../src/copy/index.ts";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
 import type { Terms } from "../src/requests/terms.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
-import { shownReference } from "../src/ui/reference.ts";
 import {
   app,
   ben,
@@ -928,9 +927,9 @@ test("a guest's draft not marked, or past its time, never goes into an account",
   expect(await kept()).toBeNull();
 });
 
-// The request's short reference (FQ48; the api lane's PR #148): drawn by the server at publication,
-// said on F19 and F18 as the frames draw it, and letter by letter to a screen reader.
-test("« Recherche publiée » says the reference the server drew, letter by letter to a screen reader", async () => {
+// The request's short reference (FQ48; the api lane's PR #148) is drawn by the server at publication and
+// said by support alone (ADR-067): here, when it was published.
+test("« Recherche publiée » says when, by the server's time, and no reference", async () => {
   signIn();
   await openWith();
   await onPreview();
@@ -940,12 +939,12 @@ test("« Recherche publiée » says the reference the server drew, letter by let
   const reference = world.intents[0]?.reference ?? "";
   expect(reference).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/u);
   const line = screen.getByTestId("published-line");
-  // Whole on one line: a word joiner on each side of its hyphen (src/ui/reference.ts).
-  expect(String(line.props.children)).toMatch(new RegExp(`^Recherche ${shownReference(reference)} · \\d`, "u"));
-  expect(line.props.accessibilityLabel).toMatch(/^Recherche R C H \d, K 4 T X · /u);
+  expect(String(line.props.children)).toMatch(/^Publiée le \d/u);
+  expect(line.props.accessibilityLabel).toMatch(/^Publiée le \p{L}+ \d/u);
+  expect(screen.queryByText(new RegExp(reference.slice(0, 4), "u"))).toBeNull();
 });
 
-test("« Envoi en double » says the same request's reference, published on its date", async () => {
+test("« Envoi en double » says when the one request was published", async () => {
   signIn();
   await openWith();
   await onPreview();
@@ -959,10 +958,7 @@ test("« Envoi en double » says the same request's reference, published on its 
   await settle();
   expect(await screen.findByTestId("published-double")).toBeTruthy();
   expect(world.intents).toHaveLength(1);
-  const reference = world.intents[0]?.reference ?? "";
-  expect(String(screen.getByTestId("published-line").props.children)).toMatch(
-    new RegExp(`^Recherche ${shownReference(reference)} · publiée le \\d`, "u"),
-  );
+  expect(String(screen.getByTestId("published-line").props.children)).toMatch(/^Publiée le \d/u);
 });
 
 test("a publication answered without its reference can't be read: said as not confirmed, never as published", async () => {

@@ -54,6 +54,7 @@ import {
   WEND_PISSY,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -119,7 +120,7 @@ test("« Poser une question privée » opens the conversation; the first message
   await press("offer-ask");
   expect(screen).toHavePathname(`/recherches/${intent.id}/conversation`);
   expect(screen.getByTestId("thread-branch").props.children).toBe(WEND_PISSY.name);
-  expect(screen.getByText(tb("thread.reference", { reference: shownReference(intent.reference) }))).toBeTruthy();
+  expect(screen.getByTestId("thread-request")).toHaveTextContent(new RegExp(intent.product.title, "u"));
   expect(screen.getByText(formatAmount(offer.total_xof))).toBeTruthy();
   expect(screen.getByText(tb("thread.compareCount", { count: "2" }))).toBeTruthy();
   // Nothing to send yet: the button waits for words.
@@ -555,16 +556,15 @@ function awaWithOffer() {
   return { lead, offer };
 }
 
-test("M06's conversation: the branch opens its lead's thread naming itself, and sends with its id (T20)", async () => {
+test("M06's conversation: the branch opens its lead's thread, and sends with the id of the one the header names (T20)", async () => {
   const { lead, offer } = awaWithOffer();
   await open(`/pro/offres/offre?id=${offer.id}`);
   await press("offer-thread");
   expect(screen).toHavePathname("/pro/offres/conversation");
-  expect(screen.getByText(tp("thread.reference", { reference: shownReference(lead.reference) }))).toBeTruthy();
+  expect(screen.getByTestId("thread-request")).toHaveTextContent(/Téléviseur 43 pouces/u);
   expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
   expect(screen.getByText(tp("leads.months", { count: 12 }))).toBeTruthy();
-  // The branch named above its send (T20).
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
   await write(ANSWER);
   await press("thread-send");
   const opened = sent("POST", `/v1/intents/${lead.id}/threads`);

@@ -46,7 +46,6 @@ import {
   type CompareView,
   type MatchCardView,
   type RequestFacts,
-  type Said,
 } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
@@ -256,8 +255,8 @@ export function CompareOffers(props: CompareProps) {
         <MatchCard key={card.id} view={card} onOpen={props.onOpen} stale={stale} />
       ))}
       {view?.older.map((group) => (
-        <View key={group.revision} style={styles.group}>
-          <Txt variant="section" accessibilityRole="header" testID={`compare-older-${String(group.revision)}`}>
+        <View key={group.quantity} style={styles.group}>
+          <Txt variant="section" accessibilityRole="header" testID={`compare-older-${String(group.quantity)}`}>
             {group.heading}
           </Txt>
           {group.cards.map((card) => (
@@ -329,29 +328,22 @@ function Waiting({
 }
 
 /** A photo of the actual item, through its signed URL, never cached in memory or on disk (T14), apart
- * from the catalog's (T71); the labelled placeholder shows under it until it has loaded, or when it
- * can't be, and alone with none, said so. */
-function ItemPhoto({ photo }: { photo: { id: string; url: string } | null }) {
+ * from the catalog's (T71); its label shows under it until it has loaded, or when it can't be. */
+function ItemPhoto({ photo }: { photo: { id: string; url: string } }) {
   return (
-    <View
-      style={styles.item}
-      accessible
-      accessibilityLabel={tb(photo ? "compare.itemPhotoSpoken" : "compare.itemPhotoNoneSpoken")}
-    >
+    <View style={styles.item} accessible accessibilityLabel={tb("compare.itemPhotoSpoken")}>
       <Icon name="image" color={color.ink} size={24} />
       <Txt variant="fine" tone="ink">
         {tb("compare.itemPhoto")}
       </Txt>
-      <Txt variant="fine">{tb("compare.itemPhotoNone")}</Txt>
-      {photo ? (
-        <Image
-          source={{ uri: photo.url }}
-          cachePolicy="none"
-          contentFit="contain"
-          style={styles.itemImage}
-          testID={`offer-photo-${photo.id}`}
-        />
-      ) : null}
+      <Txt variant="fine">{tb("find.photoFailed")}</Txt>
+      <Image
+        source={{ uri: photo.url }}
+        cachePolicy="none"
+        contentFit="contain"
+        style={styles.itemImage}
+        testID={`offer-photo-${photo.id}`}
+      />
     </View>
   );
 }
@@ -375,8 +367,8 @@ export type TheirOfferProps = {
   /** The offer and its request; null while read, or when it can't be shown. */
   offer: TheirOffer | null;
   request: RequestFacts | null;
-  /** The request's reference as shown and as heard (FQ48). */
-  reference: Said | null;
+  /** What the request looks for: « Téléviseur 43 pouces ». */
+  search: string | null;
   /** The server's time now, in milliseconds (T1). */
   now: number;
   /** F33: the buyer pressed "Vérifier la nouvelle offre" for this version. */
@@ -555,7 +547,7 @@ function OfferBody(
     history: boolean;
   },
 ) {
-  const { offer, request, state, history, now, openerRef, decline: declining, offline, reference } = props;
+  const { offer, request, state, history, now, openerRef, decline: declining, offline, search } = props;
   const status = statusOf(offer, request, now);
   const alternative = alternativeOf(offer, request);
   const own = stateBadge(state);
@@ -592,9 +584,9 @@ function OfferBody(
           <Badge label={own} testID="offer-state" />
         </View>
       ) : null}
-      {reference ? (
-        <Txt variant="sub" accessibilityLabel={reference.spoken} testID="offer-reference">
-          {reference.text}
+      {search ? (
+        <Txt variant="sub" testID="offer-search">
+          {tb("compare.search", { title: search })}
         </Txt>
       ) : null}
       {history ? statusCard : null}
@@ -633,15 +625,20 @@ function OfferBody(
         bare
         testID="offer-terms"
       />
-      <Txt variant="section" accessibilityRole="header">
-        {tb("compare.itemPhotos")}
-      </Txt>
       {offer.photos.length === 0 ? (
-        <ItemPhoto photo={null} />
+        <Txt variant="sub" testID="offer-no-photo">
+          {tb("compare.itemPhotosNone")}
+        </Txt>
       ) : (
-        offer.photos.map((photo) => <ItemPhoto key={photo.id} photo={photo} />)
+        <>
+          <Txt variant="section" accessibilityRole="header">
+            {tb("compare.itemPhotos")}
+          </Txt>
+          {offer.photos.map((photo) => (
+            <ItemPhoto key={photo.id} photo={photo} />
+          ))}
+        </>
       )}
-      <Txt variant="sub">{tb("compare.apart")}</Txt>
       {history ? <DateLine {...validityOf(offer, now, true)} testID="offer-validity" /> : null}
       {!history && state !== "expired" ? <DateLine {...validityOf(offer, now, false)} testID="offer-validity" /> : null}
       {!history ? statusCard : null}

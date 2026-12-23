@@ -45,6 +45,7 @@ import {
   type Movement,
   world,
 } from "./fake-api.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -147,12 +148,10 @@ test("M06's Catalogue partagé opens M07; the search waits for 2 characters and 
   expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
   expect(searches()).toHaveLength(1);
   expect(searches()[0]?.query).toBe("?q=riz%2025&limit=20");
-  // F23: the product with its brand, its pack under them and in its row, the labelled missing photo.
+  // F23: the product with its brand, its pack under them and in its row, « Pas de photo ».
   expect(screen.getByText("Riz parfumé · Marque du Marché")).toBeTruthy();
   expect(screen.getAllByText(`Sac de 25${NBSP}kg`)).toHaveLength(2);
-  expect(
-    screen.getByLabelText(tp("products.photoNoneSpokenOf", { kind: tp("products.photoKind.exact") })),
-  ).toBeTruthy();
+  expect(screen.getByText(tp("products.photoNone"))).toBeTruthy();
   expect(screen.getByText(tp("catalog.check"))).toBeTruthy();
   expect(screen.queryByTestId(`catalog-result-${TV.id}`)).toBeNull();
   // A search is read, never saved on the phone.
@@ -183,6 +182,8 @@ test("choosing a reference opens its count in Boutique; the first count sends ve
   // No read of the variant: the search's answer named it.
   expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toEqual([]);
 
+  // The branch whose stock it counts, right above the save (T20).
+  expect(screen.getByTestId("dock-place")).toHaveTextContent("Maison Awa · Gounghin");
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(screen.getByText(tp("stock.errors.counted"))).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("stock-counted"), "1 200");
@@ -823,7 +824,7 @@ test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le c
   await fireEvent.press(await screen.findByTestId("verification-stock"));
   expect(await screen.findByTestId("stock-empty")).toBeTruthy();
   expect(screen.getByText(tp("stock.emptyTitle"))).toBeTruthy();
-  expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
+  expect(proBranch()).toBe("Gounghin");
   await fireEvent.press(screen.getByTestId("stock-catalog"));
   expect(await screen.findByTestId("catalog-short")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/catalogue");

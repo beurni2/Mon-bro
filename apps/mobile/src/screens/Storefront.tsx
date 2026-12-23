@@ -9,8 +9,7 @@
 //   "Régler chaque jour" splits a card (built from components, new copy).
 // - F42 · Aperçu public: the server's public projection only (T9), F42's badge while unpublished, the
 //   standing, the address and hours, the categories, "Aucun Plan d’offre actif", "Revenir à la fiche".
-// Handoff 4's part 6 (F47, F48) names the role first and the branch in the dock, with why a save is
-// held above it, and draws the ways to the hours, the preview and back as text buttons.
+// Handoff 4's part 6 (F47, F48) says why a save is held above it, and draws the ways to the hours, the preview and back as text buttons.
 // Offline, what was read shows with the time of its last answer and the saves are held (T52).
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -27,14 +26,11 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 type Saving = {
   header: ReactNode;
-  /** The person's roles at the branch, and the branch as the dock names it ("Maison Awa · Gounghin"). */
-  role: string;
-  place: string;
   /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   busy?: boolean | undefined;
@@ -69,7 +65,7 @@ export function StorefrontFiche(props: FicheProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Offline offline={props.offline} />
           <Button
             label={tp("storefront.saveFiche")}
@@ -82,7 +78,6 @@ export function StorefrontFiche(props: FicheProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="fiche" /> : null}
       <Txt variant="title">{tp("storefront.ficheTitle")}</Txt>
       <TextField
@@ -260,7 +255,7 @@ export function StorefrontHours(props: HoursProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Offline offline={props.offline} />
           <Button
             label={tp("storefront.saveHours")}
@@ -273,7 +268,6 @@ export function StorefrontHours(props: HoursProps) {
         </Dock>
       }
     >
-      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="hours" /> : null}
       <Txt variant="title">{tp("storefront.hoursTitle")}</Txt>
       {props.groups.map((group, at) => (
@@ -287,7 +281,6 @@ export function StorefrontHours(props: HoursProps) {
 
 export type PreviewProps = {
   header: ReactNode;
-  role: string;
   stale?: ProStale | null | undefined;
   published: boolean;
   name: string;
@@ -308,7 +301,6 @@ export type PreviewProps = {
 export function StorefrontPreview(props: PreviewProps) {
   return (
     <Screen testID="preview" tabbed header={props.header}>
-      <RoleLine role={props.role} />
       {props.stale ? <ProStalePanel stale={props.stale} id="preview" /> : null}
       <Badge
         label={tp(props.published ? "storefront.previewBadgePublished" : "storefront.previewBadge")}

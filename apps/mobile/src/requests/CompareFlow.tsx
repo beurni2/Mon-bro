@@ -34,7 +34,7 @@ import {
 import { tooManyTitle } from "../screens/failures.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { compareOf, isHistory, mayDecline, referenceOf, stateAt, type RequestFacts } from "./matchWords.ts";
+import { compareOf, isHistory, mayDecline, stateAt, type RequestFacts } from "./matchWords.ts";
 import { toShop } from "./open.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
@@ -71,7 +71,6 @@ export function useServerNow(serverTime: string | undefined, receivedAt: number,
 }
 
 const factsOf = (intent: IntentBody): RequestFacts => ({
-  reference: intent.reference,
   title: intent.product.title,
   revision: intent.revision,
   quantity: intent.quantity,
@@ -386,7 +385,7 @@ export function TheirOfferScreen() {
         backLabel={missing ? tb("compare.back") : tb("compare.backOffers")}
         offer={ready?.offer ?? null}
         request={ready?.request ?? null}
-        reference={found ? referenceOf(found.reference, found.product.title) : null}
+        search={found ? found.product.title : null}
         now={now}
         checked={checked}
         onCheck={() => {

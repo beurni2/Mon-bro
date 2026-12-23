@@ -173,8 +173,8 @@ export function splitReservations(items: readonly OwnReservation[], now: number)
 }
 
 /** One reservation's card (F38, F01): its state, the product with its catalog photo, the branch, the
- * condition and quantity; to collect, « À payer au retrait » with the amount and « Avant le … »; then
- * its reference, or when it ended. */
+ * condition and quantity; to collect, « À payer au retrait » with the amount and « Avant le … »; or when
+ * it ended. Its reference is on its own page, for the counter (ADR-067). */
 export type ReservationCardView = {
   id: string;
   badge: string;
@@ -188,7 +188,9 @@ export type ReservationCardView = {
   deadline: Said | null;
   /** A case holds it: the counter can't hand it over until the case is decided. */
   held: string | null;
-  reference: Said;
+  /** « Terminée le 3 décembre à 14 h » once expired; none for one collected, cancelled or resolved, since
+   * the list doesn't say when (docs/plans/simple-labels.md asks for it). */
+  ended: Said | null;
   /** What a screen reader hears for the whole card, which opens the reservation. */
   spoken: string;
   /** Slice 8a: to collect, its link opens B23 / Mon retrait (« Voir mon retrait »; F38, F01); an
@@ -215,7 +217,13 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
         }
       : null;
   const held = live && reservation.onHold ? tb("reserve.onHoldBody") : null;
-  const reference = state === "expired" ? endedOf(reservation, now) : referenceLine(reservation.reference);
+  const ended =
+    state === "expired"
+      ? {
+          text: tb("reserve.endedAt", { date: at(reservation.deadline, now) }),
+          spoken: tb("reserve.endedAt", { date: formatFullDateTime(reservation.deadline) }),
+        }
+      : null;
   const shownPlace = place(reservation);
   return {
     id: reservation.id,
@@ -227,7 +235,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     pay,
     deadline,
     held,
-    reference,
+    ended,
     pickup: live,
     spoken: [
       tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
@@ -236,7 +244,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
       pay?.spoken,
       deadline?.spoken,
       held,
-      reference.spoken,
+      ended?.spoken,
     ]
       .filter((part): part is string => typeof part === "string")
       .join(". "),

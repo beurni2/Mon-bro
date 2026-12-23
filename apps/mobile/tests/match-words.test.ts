@@ -45,7 +45,6 @@ const revised = theirOffer(example("revised"));
 const offer = (more: Partial<TheirOffer> = {}): TheirOffer => ({ ...active, ...more });
 const NOW = at("2026-12-02T09:30:00Z");
 const request: RequestFacts = {
-  reference: "P3VN-8JRC",
   title: "Téléviseur 43 pouces",
   revision: 1,
   quantity: 1,
@@ -146,13 +145,13 @@ test("offers for an earlier version of the request wait apart, after the change,
   const view = compareOf([waiting, fresh], edited, NOW);
   expect(view.current.map((card) => card.id)).toEqual(["off_new"]);
   expect(view.older.map((group) => group.cards.map((card) => card.id))).toEqual([["off_old"]]);
-  expect(view.older[0]?.heading).toBe(tb("compare.older", { revision: "1", count: "1" }));
+  expect(view.older[0]?.heading).toBe(tb("compare.older", { count: "1" }));
   expect(view.changed).toBe(tb("compare.changedQuantity", { count: "2" }));
   // An edit that kept the quantity says only that the request changed.
   expect(compareOf([waiting], { ...request, revision: 2 }, NOW).changed).toBe(tb("compare.changedBody"));
   // An older offer no longer waiting (withdrawn) stays apart, without the change's card.
   expect(compareOf([offer({ intentRevision: 1, state: "withdrawn" })], edited, NOW).changed).toBeNull();
-  // Offers for several earlier versions: one group each, the latest first, each with its own quantity.
+  // Offers for several earlier versions: one group for each quantity asked, the latest first.
   const third: RequestFacts = { ...request, revision: 3, quantity: 3 };
   const groups = compareOf(
     [
@@ -164,9 +163,16 @@ test("offers for an earlier version of the request wait apart, after the change,
     NOW,
   ).older;
   expect(groups.map((group) => [group.heading, group.cards.map((card) => card.id)])).toEqual([
-    [tb("compare.older", { revision: "2", count: "2" }), ["off_v2"]],
-    [tb("compare.older", { revision: "1", count: "1" }), ["off_v1"]],
+    [tb("compare.older", { count: "2" }), ["off_v2"]],
+    [tb("compare.older", { count: "1" }), ["off_v1"]],
   ]);
+  // Two versions that asked for the same quantity read as one group, never the same title twice.
+  const same = compareOf(
+    [offer({ id: "off_v1", intentRevision: 1 }), offer({ id: "off_v2", intentRevision: 2 })],
+    third,
+    NOW,
+  ).older;
+  expect(same.map((group) => group.cards.map((card) => card.id))).toEqual([["off_v1", "off_v2"]]);
 });
 
 test("a card kept as history says until when it was valid, never that it expires (F32)", () => {

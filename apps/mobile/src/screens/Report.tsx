@@ -84,9 +84,8 @@ type PanelProps = {
   /** The tests' names: "thread-report", "lead-report". */
   name: string;
   panel: ReportPanelView;
-  /** Espace Pro's: its send is the screen's main action, under the branch it's sent for (T20). */
+  /** Espace Pro's: its send is the screen's main action, for the branch the header names (T20). */
   pro: boolean;
-  place: string | undefined;
 };
 
 /** A report's parts, for the screen to place: `action`, the button or what became of it; `after`, the
@@ -95,7 +94,7 @@ type PanelProps = {
  * `suffix` tells one message's from another's in the tests' names. */
 export function useReportParts(
   report: ReportItemView,
-  { name, suffix = "", pro, place }: Omit<PanelProps, "panel"> & { suffix?: string },
+  { name, suffix = "", pro }: Omit<PanelProps, "panel"> & { suffix?: string },
 ): { action: ReactNode; after: ReactNode } {
   const { reported } = report;
   const thanked = reported && report.thanked;
@@ -139,7 +138,7 @@ export function useReportParts(
           </StatusCard>
         </View>
       ) : null}
-      {panel ? <OpenPanel name={name} panel={panel} pro={pro} place={place} /> : null}
+      {panel ? <OpenPanel name={name} panel={panel} pro={pro} /> : null}
     </>
   );
   return { action, after };
@@ -155,7 +154,7 @@ function OpenPanel(props: PanelProps) {
   );
 }
 
-function ReportPanel({ name, panel, pro, place }: PanelProps) {
+function ReportPanel({ name, panel, pro }: PanelProps) {
   const group = useRef<Focusable | null>(null);
   useEffect(() => {
     if (group.current) AccessibilityInfo.sendAccessibilityEvent(group.current, "focus");
@@ -197,8 +196,6 @@ function ReportPanel({ name, panel, pro, place }: PanelProps) {
       <Txt variant="sub" testID={`${name}-privacy`}>
         {panel.privacy}
       </Txt>
-      {/* The branch the report is sent for (part 6's F20; T20). */}
-      {pro && place ? <Txt variant="fine">{place}</Txt> : null}
       {panel.notice ? <NoticePanel notice={panel.notice} id={name} /> : null}
       {pro ? <Problems stopped={panel.proStopped} refusal={panel.refusal} id={name} /> : null}
       <Button

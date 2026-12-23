@@ -422,12 +422,8 @@ export function BuyerThreadScreen() {
       card={
         ready && found
           ? mine
-            ? buyerCard(
-                mine,
-                { reference: found.reference, title: found.product.title, quantity: found.quantity },
-                toOffer,
-              )
-            : requestCard({ reference: found.reference, title: found.product.title, quantity: found.quantity })
+            ? buyerCard(mine, { title: found.product.title, quantity: found.quantity }, toOffer)
+            : requestCard({ title: found.product.title, quantity: found.quantity })
           : null
       }
       messages={messages}

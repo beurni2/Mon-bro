@@ -120,7 +120,8 @@ test("a request is reported with a reason and a comment, once, naming the branch
   expect(screen.getByTestId("lead-report-thanks").props.accessibilityLabel).toBe(
     `${tp("leads.report.done")}. ${tp("leads.report.thanks")}`,
   );
-  expect(screen.getByTestId("lead-reported").props.children).toBe(tp("leads.report.done"));
+  // Said once: the thanks alone, then the words alone when the page opens again.
+  expect(screen.queryByTestId("lead-reported")).toBeNull();
   expect(screen.queryByTestId("lead-report")).toBeNull();
   // The request can still be answered.
   expect(screen.getByTestId("offer-preview")).toBeTruthy();
@@ -132,7 +133,7 @@ test("a request is reported with a reason and a comment, once, naming the branch
   // Opened again in the same session: said, not thanked twice.
   await screen.unmount();
   await open(lead.id);
-  expect(screen.getByTestId("lead-reported")).toBeTruthy();
+  expect(screen.getByTestId("lead-reported").props.children).toBe(tp("leads.report.done"));
   expect(screen.queryByTestId("lead-report-thanks")).toBeNull();
   // Under the branch, so it goes when the branch's access to its requests does (T20).
   const kept = keys.reported(keys.branch(BRANCH, "lead", lead.id));

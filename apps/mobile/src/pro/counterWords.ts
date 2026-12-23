@@ -273,13 +273,12 @@ export function receiptOf(purchase: CounterPurchase, now: number): ReceiptView |
 }
 
 /** F36's card: the order as last read, with what the counter collects beside what was paid online. */
-export type OrderView = { reference: Said; line: string; place: string; due: AmountView; paidOnline: AmountView };
+export type OrderView = { reference: Said; line: string; due: AmountView; paidOnline: AmountView };
 
 export function orderOf(purchase: CounterPurchase): OrderView {
   return {
     reference: referenceLine(purchase.reference),
     line: titled(purchase),
-    place: tp("counter.receipt.branchName", { name: purchase.branch.name, zone: purchase.branch.zone }),
     due: amountRow(tp("reservations.due"), purchase.amountDue),
     paidOnline: amountRow(tp("counter.handover.paidOnline"), 0),
   };

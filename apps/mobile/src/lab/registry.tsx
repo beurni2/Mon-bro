@@ -111,7 +111,7 @@ import { reportView, requestReportView, type ReportFlow, type ReportWords } from
 import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
-import { compareOf, isHistory, referenceOf, stateAt, type RequestFacts } from "../requests/matchWords.ts";
+import { compareOf, isHistory, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
 import type { PublicReview, Shop } from "../api/storefront.ts";
 import type { IntentBody } from "../api/shapes.ts";
@@ -396,11 +396,15 @@ const overview = (props: Partial<OverviewProps>) => (
 /** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it. */
 const pro = (tab: ProTab, route: string) => (
   <WithTabs active={route} pro>
-    <ProEmpty tab={tab} scope={fixtures.pro} onBack={noop} onRequests={noop} />
+    <ProEmpty tab={tab} header={awaHeader} onBack={noop} onRequests={noop} />
   </WithTabs>
 );
 
-const awaHeader = <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} />;
+/** Maison Awa · Gounghin's header, under the role its person holds there. */
+const awaAs = (role: string) => <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} role={role} />;
+const awaHeader = awaAs(rolesLine(["manager"]));
+const ownerRole = rolesLine(["owner"]);
+const ownerHeader = awaAs(ownerRole);
 const shop = (children: ReactNode) => (
   <WithTabs active="boutique" pro>
     {children}
@@ -410,8 +414,6 @@ const shop = (children: ReactNode) => (
 /** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
  * and F16 draw them. */
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
-/** Every M07 frame names the role under the header: "Rôle · Responsable". */
-const awaManager = rolesLine(["manager"]);
 const rizResult: ResultItem = {
   id: labCatalog.riz.id,
   ...variantHead(labCatalog.riz),
@@ -425,7 +427,6 @@ const sharedCatalog = () =>
   shop(
     <CatalogSearch
       header={awaHeader}
-      role={awaManager}
       words={labCatalog.riz.product_name}
       onWords={noop}
       state={{ kind: "results", items: [rizResult] }}
@@ -449,8 +450,6 @@ const products = (offline: boolean, none = false) =>
   shop(
     <Products
       header={awaHeader}
-      place={awaPlace}
-      role={awaManager}
       items={none ? [] : mine3}
       none={none}
       stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
@@ -507,7 +506,7 @@ const labReportFlow = <R extends ReportReason | IntentReportReason>(state: LabRe
 const labReport = (words: ReportWords, state: LabReport = {}) =>
   reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
 /** M05 · Demandes for Maison Awa · Gounghin (slice 5; docs/plans/simple-answer.md), from handoff 3's part
- * 2 F16 to F21, seen by a sales clerk ("Rôle · Vente"). */
+ * 2 F16 to F21, seen by a sales clerk. */
 const vente = rolesLine(["sales_clerk"]);
 const requests = (children: ReactNode) => (
   <WithTabs active="demandes" pro>
@@ -517,8 +516,7 @@ const requests = (children: ReactNode) => (
 const leadsList = (items: readonly OwnLead[], offline = false) =>
   requests(
     <Leads
-      header={awaHeader}
-      role={vente}
+      header={awaAs(vente)}
       items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
       stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
       onOpen={noop}
@@ -536,9 +534,7 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
   requests(
     <Lead
       report={leadReport(lead)}
-      header={awaHeader}
-      role={vente}
-      place={awaPlace}
+      header={awaAs(vente)}
       view={leadPageOf(lead, offer)}
       onList={noop}
       // The dock and the link as LeadPage gives them (src/pro/LeadsFlow.tsx).
@@ -568,9 +564,7 @@ const offerCompose = (
 ) =>
   requests(
     <OfferCompose
-      header={awaHeader}
-      role={vente}
-      place={awaPlace}
+      header={awaAs(vente)}
       view={composeOf(
         lead,
         labLeads.registrations,
@@ -607,8 +601,7 @@ function offerPreview() {
   if (!terms || !match) throw new Error("The Lab's F22 form doesn't pass its checks.");
   return requests(
     <OfferPreview
-      header={awaHeader}
-      role={vente}
+      header={awaAs(vente)}
       card={previewCardOf(match, terms, awaPlace, labLeads.open.serverTime)}
       photos={0}
       busy={false}
@@ -625,8 +618,7 @@ function offerPreview() {
 const offerDescribe = () =>
   requests(
     <OfferDescribe
-      header={awaHeader}
-      role={vente}
+      header={awaAs(vente)}
       card={describeCardOf(labLeads.open)}
       words={labOfferGuide.words}
       onWords={noop}
@@ -672,15 +664,7 @@ const offerUnguided = () =>
 function offerExplain() {
   const wifi = labLeads.open.requirements.find((one) => one.key === "wifi");
   if (!wifi) throw new Error("The Lab's lead states no Wi-Fi.");
-  return requests(
-    <OfferExplain
-      header={awaHeader}
-      role={vente}
-      view={explainOf(wifi, labLeads.open.reference)}
-      onBack={noop}
-      offline={false}
-    />,
-  );
+  return requests(<OfferExplain header={awaAs(vente)} view={explainOf(wifi)} onBack={noop} offline={false} />);
 }
 const offerPage = (
   offer: OwnOffer,
@@ -689,10 +673,8 @@ const offerPage = (
 ) =>
   (more.fromLead ? requests : offersTab)(
     <OfferPage
-      header={awaHeader}
-      role={vente}
-      place={awaPlace}
-      view={offerPageOf(offer, lead, awaPlace)}
+      header={awaAs(vente)}
+      view={offerPageOf(offer, lead)}
       gone={false}
       done={more.done ?? null}
       asking={more.asking ?? false}
@@ -711,8 +693,7 @@ const offerPage = (
 const offersList = () =>
   offersTab(
     <OffersList
-      header={awaHeader}
-      role={vente}
+      header={awaAs(vente)}
       items={labOffers.list.map((one) => offerListCardOf(one, labLeads.serverTime))}
       onOpen={noop}
       offline={false}
@@ -725,8 +706,6 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
     <ProductSearch
       guideNote={unguided}
       header={awaHeader}
-      place={awaPlace}
-      role={awaManager}
       words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
       onWords={noop}
       subcategories={labProducts.subcategories}
@@ -762,8 +741,6 @@ const variantCheck = (held: boolean) =>
   shop(
     <VariantCheck
       header={awaHeader}
-      place={awaPlace}
-      role={awaManager}
       card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
       conditions={[
         { value: "new", label: conditionWord("new"), registered: held },
@@ -792,8 +769,6 @@ const rowsOf = (outcome?: (index: number) => RowView["outcome"]): RowView[] =>
 const productChanges = shop(
   <ProductChanges
     header={awaHeader}
-    place={awaPlace}
-    role={awaManager}
     chosen={[
       { id: "bpr_tcl", title: tcl.title },
       { id: "bpr_polo_m", title: "Polo en coton · taille M" },
@@ -813,8 +788,6 @@ const productChanges = shop(
 const proposalForm = shop(
   <ProposalForm
     header={awaHeader}
-    role={awaManager}
-    place={awaPlace}
     categories={labProposals.categories}
     attributes={labProposals.schema}
     fields={labProposals.fields}
@@ -850,8 +823,6 @@ const proposalView = (
   shop(
     <ProposalView
       header={awaHeader}
-      role={awaManager}
-      place={awaPlace}
       {...proposalTimes(proposal)}
       {...proposalViewOf(proposal, shown, { onProducts: noop, ...actions }, polosName, became)}
     />,
@@ -874,18 +845,14 @@ const shortLines = stockLines.map((line) =>
     : line,
 );
 const stock = (lines: typeof stockLines) =>
-  shop(
-    <StockList header={awaHeader} role={awaManager} place={awaPlace} lines={lines} onLine={noop} onCatalog={noop} />,
-  );
+  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onCatalog={noop} />);
 /** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
 const history = (offline: boolean) =>
   shop(
     <StockHistory
       header={awaHeader}
-      role={awaManager}
       label={labCatalog.tv.label}
       condition={conditionWord("new")}
-      place={awaPlace}
       counts={labCatalog.counts}
       movements={movementItems}
       now={labServerTime}
@@ -902,10 +869,8 @@ const history = (offline: boolean) =>
 const historyShort = shop(
   <StockHistory
     header={awaHeader}
-    role={awaManager}
     label={labCatalog.tv.label}
     condition={conditionWord("new")}
-    place={awaPlace}
     counts={labUncovered.counts}
     movements={labUncovered.movements.map(movementItem)}
     now={labServerTime}
@@ -923,20 +888,9 @@ const noShop = (state: NoShop, header: ReactNode) =>
 /** M21 for Maison Awa · Gounghin (slice 7b), as handoff 1's F43 to F45 and handoff 2's F19 and F20
  * draw it, and handoff 4's part 6 F51 to F55: the owner, a member who accepted and one invited. */
 const awaScope = tp("branches.scope", { business: fixtures.pro.business, zone: fixtures.pro.branch });
-const ownerRole = rolesLine(["owner"]);
 const salif = memberName({ display_name: "Salif", phone_suffix: "42" });
 const team = (members: Parameters<typeof StaffTeam>[0]["members"]) =>
-  shop(
-    <StaffTeam
-      header={awaHeader}
-      acting={ownerRole}
-      place={awaScope}
-      owner
-      members={members}
-      onMember={noop}
-      onInvite={noop}
-    />,
-  );
+  shop(<StaffTeam header={ownerHeader} owner members={members} onMember={noop} onInvite={noop} />);
 const noBusinessHeader = <ProHeader business={tp("header.noBusiness")} branch={tp("header.none")} />;
 
 /** M01 for Maison Awa, as handoff 1's F21 and F22 draw it. */
@@ -964,7 +918,8 @@ const photoCard = (state: PhotoCardProps["state"], error: PhotoCardProps["error"
 /** F22, the photo chosen as the frame draws it ("Remplacer"); `more` for the states built from it. */
 const branchStepWith = (more: Partial<Parameters<typeof BranchStep>[0]> = {}) => (
   <BranchStep
-    header={awaHeader}
+    // No role before the business has a branch (src/pro/RegisterFlow.tsx).
+    header={<ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} />}
     cities={fixtures.cities.filter((one) => one.active)}
     city={ouagadougou}
     citiesOpen={false}
@@ -987,8 +942,8 @@ const branchStepWith = (more: Partial<Parameters<typeof BranchStep>[0]> = {}) =>
   />
 );
 const branchStep = branchStepWith();
-/** Step 2 once the branch is saved: its place kept, the dock naming it. */
-const keptPlace = { kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name }, place: awaPlace };
+/** Step 2 once the branch is saved: its place kept, the role there in the header. */
+const keptPlace = { header: ownerHeader, kept: { city: ouagadougou.name, zone: fixtures.cityZones[0].name } };
 /** Step 2 again from F23, the branch saved: the photo refused by the server's check. */
 const photoRefused = branchStepWith({
   ...keptPlace,
@@ -1009,8 +964,6 @@ const piecesAsked = branchStepWith({
 const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
   <StorefrontFiche
     header={awaHeader}
-    role={rolesLine(["manager"])}
-    place={awaScope}
     name={fixtures.pro.business}
     onName={noop}
     city={ouagadougou.name}
@@ -1026,7 +979,6 @@ const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
 const preview = (standing: "verified" | "restricted", published: boolean) => (
   <StorefrontPreview
     header={awaHeader}
-    role={rolesLine(["manager"])}
     published={published}
     name={fixtures.pro.business}
     zone={fixtures.pro.branch}
@@ -1043,9 +995,8 @@ const preview = (standing: "verified" | "restricted", published: boolean) => (
 const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps) =>
   shop(
     <Verification
-      header={awaHeader}
+      header={ownerHeader}
       merchant={merchant as Parameters<typeof Verification>[0]["merchant"]}
-      zone={fixtures.pro.branch}
       now={labServerTime}
       onFile={noop}
       onSupport={noop}
@@ -1068,7 +1019,7 @@ const resendFields = (busy: boolean): ResendProps => ({
 });
 
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
-const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" onSwitch={noop} />;
+const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" role={vente} onSwitch={noop} />;
 const switchBranch = (question: KeepQuestion | null) =>
   shop(
     <SwitchBranch
@@ -1168,8 +1119,6 @@ const proGuided = (unconfirmed = false) =>
   shop(
     <ProGuidedSearch
       header={awaHeader}
-      place={awaPlace}
-      role={awaManager}
       words={labGuide.proWords}
       onWords={noop}
       onSearch={noop}
@@ -1212,7 +1161,7 @@ const proVoiceStep = (view: FindVoiceProps["view"]) =>
       onEdit={noop}
       onGo={noop}
       w={proVoice}
-      frame={proVoiceFrame(awaHeader, awaPlace, awaManager)}
+      frame={proVoiceFrame(awaHeader)}
       label={tp("products.guide.field")}
       backLabel={tp("voice.writeBack")}
     />,
@@ -1381,7 +1330,6 @@ const published = (twice: boolean) => (
   <Published
     onBack={noop}
     twice={twice}
-    reference={labMine.intent.reference}
     product={labCompose.family}
     eligible={labMine.intent.eligible_branches}
     zones={labMine.intent.zones.map((zone) => zone.name)}
@@ -1481,7 +1429,7 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
         backLabel={tb("compare.backOffers")}
         offer={offer}
         request={request}
-        reference={referenceOf(request.reference, request.title)}
+        search={request.title}
         now={compareNow}
         checked={false}
         onCheck={noop}
@@ -1560,7 +1508,7 @@ const myReservations = (
   );
 };
 /** M12 · Réservations (slice 7c) for Maison Awa · Gounghin, as handoff 3's part 2 F28 and F29 draw
- * them: the list seen by a cashier (« Rôle · Caisse »), the release by a manager, inside Ventes. */
+ * them: the list seen by a cashier, the release by a manager, inside Ventes. */
 const sales = (children: ReactNode) => (
   <WithTabs active="ventes" pro>
     {children}
@@ -1571,8 +1519,7 @@ const shopList = (items: readonly ShopReservation[], offline = false) => {
   const shown = shopListOf(items, shopNow, "all");
   return sales(
     <ShopReservations
-      header={awaHeader}
-      role={rolesLine(["cashier"])}
+      header={awaAs(rolesLine(["cashier"]))}
       filters={shown.filters}
       filter="all"
       onFilter={noop}
@@ -1587,9 +1534,7 @@ const shopReleased = () =>
   sales(
     <ReleasedReservation
       header={awaHeader}
-      role={rolesLine(["manager"])}
       released={releasedOf(labShopReservations.released, shopNow)}
-      place={awaPlace}
       onMovement={noop}
       onBack={noop}
     />,
@@ -1601,8 +1546,7 @@ const counterBoard = (filter: CounterFilter) => {
   const board = boardOf(labCounter.board, counterNow, filter);
   return sales(
     <SalesBoard
-      header={awaHeader}
-      role={rolesLine(["cashier"])}
+      header={awaAs(rolesLine(["cashier"]))}
       filters={board.filters}
       filter={filter}
       onFilter={noop}
@@ -1610,7 +1554,6 @@ const counterBoard = (filter: CounterFilter) => {
       none={board.none}
       onOpen={noop}
       onReservations={noop}
-      place={awaPlace}
       onCounter={noop}
     />,
   );
@@ -1638,8 +1581,7 @@ const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeo
 const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}) =>
   homeTab(
     <CounterDashboard
-      header={awaHeader}
-      role={rolesLine(["cashier"])}
+      header={awaAs(rolesLine(["cashier"]))}
       cards={boardOf(labCounter.board, counterNow, "ready").cards}
       onOpen={noop}
       onCounter={noop}
@@ -1651,8 +1593,7 @@ const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}
 const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
   sales(
     <HandoverForm
-      header={awaHeader}
-      role={rolesLine(["cashier"])}
+      header={awaAs(rolesLine(["cashier"]))}
       view={handoverOf(labCounter.ready)}
       code={labCounter.enteredCode}
       onCode={noop}
@@ -1673,15 +1614,7 @@ const handoverReceipt = (done: boolean) => {
   const receipt = receiptOf(labCounter.collected, counterNow);
   if (!receipt) throw new Error("the Lab's handed-over purchase has its receipt");
   return sales(
-    <HandoverReceipt
-      header={awaHeader}
-      role={rolesLine(["cashier"])}
-      done={done}
-      receipt={receipt}
-      met={!done}
-      place={awaPlace}
-      onBack={noop}
-    />,
+    <HandoverReceipt header={awaAs(rolesLine(["cashier"]))} done={done} receipt={receipt} met={!done} onBack={noop} />,
   );
 };
 const counterFound = boardCardOf(labCounter.found, counterNow);
@@ -2023,14 +1956,12 @@ const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabRep
     <ThreadScreen
       audience="pro"
       title={tp("thread.title")}
-      header={awaHeader}
-      role={vente}
+      header={awaAs(vente)}
       card={byLead ? leadThreadCard(labThread.leadOpened) : proCard(labThread.leadOffer, labThread.lead)}
-      messages={proMessages(lines, labThread.lead, fixtures.pro.branch, labThread.now)}
+      messages={proMessages(lines, fixtures.pro.branch, labThread.now)}
       closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
       composer={closed ? null : threadComposer("pro", tp(byLead ? "thread.placeholderLead" : "thread.placeholder"))}
-      dockPlace={awaPlace}
-      report={labReport(proReportWords(labThread.lead), report)}
+      report={labReport(proReportWords, report)}
     />,
   );
 /** B08 · Ajouter des zones (built from components). */
@@ -2402,7 +2333,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-modifier": () => (
     <WithTabs active="recherches">
       {compose({
-        edit: { nothing: true, reference: labMine.intent.reference, revision: labMine.intent.revision },
+        edit: { nothing: true },
       })}
     </WithTabs>
   ),
@@ -2496,7 +2427,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       },
     }),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
-  "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
+  "B09-offre-introuvable": () => theirOfferPage(null, { request: null, search: null, stopped: { kind: "gone" } }),
   // Slice 7a: another offer of the request reserved; this one, active, gives way to a note.
   "B09-recherche-reservee": () =>
     atEnd(theirOfferPage(tclOffer ?? null, { onReserve: undefined, reservedElsewhere: true })),
@@ -2774,7 +2705,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dashboard(labDashboard.some, { refreshed: null, stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
   "M04-chargement": () => dashboard(null),
-  "M04-finance": () => dashboard(labDashboard.nothing, { all: false, refreshed: null, onAnswer: undefined }),
+  "M04-finance": () =>
+    dashboard(labDashboard.nothing, {
+      header: awaAs(rolesLine(["finance"])),
+      all: false,
+      refreshed: null,
+      onAnswer: undefined,
+    }),
   "M04-caissier": () => counterHome(),
   "M04-caissier-bas": () => atEnd(counterHome()),
   "M04-caissier-rien": () => counterHome({ cards: [] }),
@@ -2784,8 +2721,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     <WithTabs active="demandes" pro>
       <ProEmpty
         tab="requests"
-        scope={fixtures.pro}
-        head={<LeadsHead role={vente} />}
+        header={awaHeader}
+        head={<LeadsHead />}
         onBack={noop}
         onRequests={noop}
         onProducts={noop}
@@ -2821,7 +2758,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M06-aucune-offre": () => (
     <WithTabs active="offres" pro>
-      <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />
+      <ProEmpty tab="offers" header={awaHeader} onBack={noop} onRequests={noop} onCatalog={noop} />
     </WithTabs>
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
@@ -2875,8 +2812,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ShopTypes
         header={awaHeader}
-        place={awaPlace}
-        role={awaManager}
         types={labProducts.types}
         chosen={["sht_electronique", "sht_vetements"]}
         onToggle={noop}
@@ -2898,23 +2833,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-variante-deja-enregistree": () => variantCheck(true),
   "M07-verifier-la-selection": () =>
     shop(
-      <SelectionReview
-        header={awaHeader}
-        place={awaPlace}
-        role={awaManager}
-        rows={rowsOf()}
-        onSend={noop}
-        onChange={noop}
-        busy={false}
-        offline={false}
-      />,
+      <SelectionReview header={awaHeader} rows={rowsOf()} onSend={noop} onChange={noop} busy={false} offline={false} />,
     ),
   "M07-enregistrement-a-reprendre": () =>
     shop(
       <RegistrationResume
         header={awaHeader}
-        place={awaPlace}
-        role={awaManager}
         rows={rowsOf((index) =>
           index === 0
             ? { label: tp("products.resume.received"), done: true }
@@ -2933,8 +2857,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <RegistrationDone
         header={awaHeader}
-        place={awaPlace}
-        role={awaManager}
         rows={rowsOf(() => ({ label: tp("products.done.registered"), done: true }))}
         active={2}
         confirmed={2}
@@ -2951,8 +2873,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ProposalSent
         header={awaHeader}
-        role={awaManager}
-        place={awaPlace}
         product={proposalCard(labProposals.submitted, tp("proposals.rows.notRegistered"), polosName)}
         sentAt={whenOf(labProposals.submitted.created_at, proposalNow)}
         consent
@@ -2963,8 +2883,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ProposalAsked
         header={awaHeader}
-        role={awaManager}
-        place={awaPlace}
         product={proposedName(labProposals.asked.proposed)}
         request={{ message: labProposals.request.message, at: whenOf(labProposals.request.at, proposalNow) }}
         earlier={[]}
@@ -2999,8 +2917,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ProposalWithdraw
         header={awaHeader}
-        role={awaManager}
-        place={awaPlace}
         product={proposedName(labProposals.submitted.proposed)}
         onConfirm={noop}
         onKeep={noop}
@@ -3010,8 +2926,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ProposalWithdraw
         header={awaHeader}
-        role={awaManager}
-        place={awaPlace}
         product={proposedName(labProposals.submitted.proposed)}
         stopped={{ kind: "unavailable", retry: noop, nothingKept: true }}
         onConfirm={noop}
@@ -3031,7 +2945,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockCount
         header={awaHeader}
-        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -3049,7 +2962,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockCount
         header={awaHeader}
-        role={awaManager}
         label={labProducts.cards.hisense.title}
         product={cardOf(labProducts.cards.hisense)}
         unstocked
@@ -3071,7 +2983,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockGap
         header={awaHeader}
-        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -3090,7 +3001,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StockCount
         header={awaHeader}
-        role={awaManager}
         label={labCatalog.tv.label}
         condition={conditionWord("new")}
         place={awaPlace}
@@ -3113,7 +3023,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <AllocationRefused
         header={awaHeader}
         label={labCatalog.tv.label}
-        place={awaPlace}
         counts={labCatalog.counts}
         asked={30}
         checkedAt={labCatalog.sentAt}
@@ -3137,8 +3046,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M17-retrait-remise-non-confirmee": () =>
     sales(
       <HandoverUnconfirmed
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
+        header={awaAs(rolesLine(["cashier"]))}
         order={orderOf(labCounter.ready)}
         last={lastTryOf(Date.parse(labCounter.lastTry))}
         checking={false}
@@ -3150,26 +3058,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M17-retrait-montant-modifie": () =>
     handover({ code: "", acked: false, ready: false, notice: tp("counter.handover.balanceChanged") }),
   "M17-retrait-remise-suspendue": () =>
-    sales(
-      <HandoverSuspended
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
-        order={orderOf(labCounter.held)}
-        place={awaPlace}
-        onBack={noop}
-      />,
-    ),
+    sales(<HandoverSuspended header={awaAs(rolesLine(["cashier"]))} order={orderOf(labCounter.held)} onBack={noop} />),
   // Too many tries (RATE_LIMITED): the wait the server gave; the code forgotten, the tick kept.
   "M17-retrait-trop-d-essais": () =>
     handover({ code: "", ready: false, waiting: true, notice: tooManyOf(labCounter.waitSeconds) }),
   // Another branch's, or gone (NOT_FOUND, T7): nothing of it shown.
-  "M17-retrait-introuvable": () =>
-    sales(<HandoverMissing header={awaHeader} role={rolesLine(["cashier"])} place={awaPlace} onBack={noop} />),
+  "M17-retrait-introuvable": () => sales(<HandoverMissing header={awaAs(rolesLine(["cashier"]))} onBack={noop} />),
   "M17-comptoir": () =>
     sales(
       <CounterSearch
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
+        header={awaAs(rolesLine(["cashier"]))}
         value={labCounter.found.reference}
         onChange={noop}
         busy={false}
@@ -3177,14 +3075,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSearch={noop}
         found={counterFound}
         onOpen={noop}
-        place={awaPlace}
       />,
     ),
   "M17-comptoir-aucun-resultat": () =>
     sales(
       <CounterSearch
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
+        header={awaAs(rolesLine(["cashier"]))}
         value={labCounter.missing}
         onChange={noop}
         busy={false}
@@ -3192,7 +3088,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSearch={noop}
         found="none"
         onOpen={noop}
-        place={awaPlace}
       />,
     ),
   "M12-liste": () => shopList(labShopReservations.list),
@@ -3208,8 +3103,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M12-echec": () =>
     sales(
       <ShopReservations
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
+        header={awaAs(rolesLine(["cashier"]))}
         filters={[]}
         filter="all"
         onFilter={noop}
@@ -3220,19 +3114,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M12-introuvable": () =>
-    sales(
-      <ReleasedReservation
-        header={awaHeader}
-        role={rolesLine(["cashier"])}
-        released={null}
-        place={awaPlace}
-        onBack={noop}
-      />,
-    ),
+    sales(<ReleasedReservation header={awaAs(rolesLine(["cashier"]))} released={null} onBack={noop} />),
   "M03-acces-refuse-ventes": () =>
-    sales(
-      <AccessDenied header={awaHeader} place={awaPlace} what="sales" role={rolesLine(["sales_clerk"])} onBack={noop} />,
-    ),
+    sales(<AccessDenied header={awaAs(rolesLine(["sales_clerk"]))} what="sales" onBack={noop} />),
   "M01-entreprise": () => (
     <BusinessStep
       header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}
@@ -3255,13 +3139,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M01-dossier-incomplet": () =>
     shop(
       <File
-        header={awaHeader}
-        place={awaPlace}
+        header={ownerHeader}
+        business={fixtures.pro.business}
+        zone={fixtures.pro.branch}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
-        business={fixtures.pro.business}
-        zone={fixtures.pro.branch}
         address="saved"
         photo="toAdd"
         hours={null}
@@ -3272,8 +3155,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M01-dossier-incomplet-pieces": () =>
     shop(
       <File
-        header={awaHeader}
-        place={awaPlace}
+        header={ownerHeader}
         tabbed
         savedAt="2026-12-02T09:05:00.000Z"
         now={labServerTime}
@@ -3328,7 +3210,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-garder-le-brouillon": () =>
     switchBranch({
       drafts: ["answer"],
-      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -3338,7 +3219,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-garder-les-brouillons": () =>
     switchBranch({
       drafts: ["answer", "proposal"],
-      role: rolesLine(["sales_clerk"]),
       business: "Wend Électronique",
       zone: "Pissy",
       onKeep: noop,
@@ -3349,8 +3229,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <ActiveRole
         header={awaHeader}
-        business={fixtures.pro.business}
-        zone={fixtures.pro.branch}
         role={rolesLine(["manager"])}
         owner={false}
         capabilities={capabilityWords(managerCapabilities)}
@@ -3358,17 +3236,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onContinue={noop}
       />,
     ),
-  "M03-acces-refuse": () =>
-    shop(<AccessDenied header={awaHeader} place={awaPlace} what="stock" role={rolesLine(["cashier"])} onBack={noop} />),
+  "M03-acces-refuse": () => shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="stock" onBack={noop} />),
   "M03-acces-refuse-demandes": () => (
     <WithTabs active="demandes" pro>
-      <AccessDenied header={awaHeader} place={awaPlace} what="requests" role={rolesLine(["finance"])} onBack={noop} />
+      <AccessDenied header={awaAs(rolesLine(["finance"]))} what="requests" onBack={noop} />
     </WithTabs>
   ),
   // Offres refused (FQ104's default), as Demandes.
   "M03-acces-refuse-offres": () => (
     <WithTabs active="offres" pro>
-      <AccessDenied header={awaHeader} place={awaPlace} what="offers" role={rolesLine(["cashier"])} onBack={noop} />
+      <AccessDenied header={awaAs(rolesLine(["cashier"]))} what="offers" onBack={noop} />
     </WithTabs>
   ),
   "M20-aucune-boutique": () =>
@@ -3390,8 +3267,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <StorefrontHours
         header={awaHeader}
-        role={rolesLine(["manager"])}
-        place={awaScope}
         groups={groupsOf(workweek)}
         errors={{}}
         branch={fixtures.pro.business}
@@ -3409,9 +3284,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-ajouter-une-boutique": () =>
     shop(
       branchStepWith({
-        header: <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
+        header: <ProHeader business={fixtures.pro.business} branch={tp("header.none")} role={ownerRole} />,
         further: true,
-        role: ownerRole,
         name: "Maison Awa",
         photo: photoCard("none"),
         address: "",
@@ -3429,8 +3303,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onInvitation={noop}
       />,
     ),
-  "M03-acces-refuse-equipe": () =>
-    shop(<AccessDenied header={awaHeader} place={awaPlace} what="staff" role={rolesLine(["manager"])} onBack={noop} />),
+  "M03-acces-refuse-equipe": () => shop(<AccessDenied header={awaHeader} what="staff" onBack={noop} />),
   "M21-seul-membre": () => team([]),
   "M21-equipe": () =>
     team([
@@ -3445,8 +3318,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-inviter": () =>
     shop(
       <StaffInvite
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         phone={fixtures.phone}
         onPhone={noop}
         branches={[{ id: "brn_lab", label: awaScope }]}
@@ -3460,8 +3332,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-invitation-enregistree": () =>
     shop(
       <StaffInviteSent
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         number={memberName({ phone_suffix: fixtures.phoneSuffix })}
         role={rolesLine(["cashier"])}
         scope={awaScope}
@@ -3471,8 +3342,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-droits-par-boutique": () =>
     shop(
       <StaffMember
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         name={salif}
         scope={awaScope}
         role={rolesLine(["cashier"])}
@@ -3486,8 +3356,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-droits-acces-retire": () =>
     shop(
       <StaffMember
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         name={salif}
         scope={awaScope}
         role={rolesLine(["cashier"])}
@@ -3501,8 +3370,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-retirer-l-acces": () =>
     shop(
       <StaffRevokeAsk
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         name={salif}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}
@@ -3513,8 +3381,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-acces-retire": () =>
     shop(
       <StaffRevoked
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         name={salif}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}
@@ -3526,8 +3393,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M21-invitation-retiree": () =>
     shop(
       <StaffRevoked
-        header={awaHeader}
-        acting={ownerRole}
+        header={ownerHeader}
         name={memberName({ phone_suffix: "05" })}
         business={fixtures.pro.business}
         zone={fixtures.pro.branch}

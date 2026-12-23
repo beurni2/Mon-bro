@@ -147,9 +147,6 @@ export function Overview(props: OverviewProps) {
         />
       }
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("settings.title")}
-      </Txt>
       {props.stale ? (
         <StalePanel stale={props.stale} id="settings" look="notice" body={tb("pickup.offlineBody")} />
       ) : null}
@@ -263,9 +260,6 @@ export function LeaveQuestion({ changed, lines, offline, busy, onSave, onDrop, o
       tabbed
       testID="settings-leave"
     >
-      <Txt variant="title" accessibilityRole="header">
-        {header ?? tb("settings.title")}
-      </Txt>
       {changed.name !== undefined ? (
         <Card>
           <Txt variant="section">{tb("settings.profileTitle")}</Txt>
