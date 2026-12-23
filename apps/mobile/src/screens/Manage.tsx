@@ -408,15 +408,11 @@ export function AddZones(props: AddZonesProps) {
       <Txt variant="sub">{props.title}</Txt>
       {props.notice ? <ManageNoticePanel notice={props.notice} onRetry={props.onRetry} /> : null}
       <ZoneChoice
-        withDefaults
-        open
         defaultsTitle={tb("manage.zonesNow")}
         defaults={props.zones}
         extra={props.picked}
         others={props.others}
         othersStopped={props.othersStopped}
-        adding
-        onAdding={() => undefined}
         onToggle={props.onToggle}
         search={props.search}
         onSearch={props.onSearch}

@@ -89,6 +89,12 @@ async function startEdit() {
   expect(await screen.findByTestId("edit-form")).toBeTruthy();
 }
 
+/** « Modifier mes précisions », or « Ajouter une précision »: the optional part of the form. */
+async function openPrecisions() {
+  await fireEvent.press(await screen.findByTestId("compose-precise"));
+  expect(screen.getByTestId("compose-precisions")).toBeTruthy();
+}
+
 async function toReview() {
   await fireEvent.press(screen.getByTestId("edit-next"));
   expect(await screen.findByTestId("edit-review")).toBeTruthy();
@@ -108,8 +114,15 @@ test("the form opens on the request's terms, budget included; nothing changed se
   expect(screen.getByTestId("compose-change")).toBeTruthy();
   expect(screen.getByTestId("compose-quantity").props.value).toBe("1");
   expect(screen.getByTestId("compose-budget").props.value).toBe("185 000");
+  // What it asks beyond them is said on one line, and opened to change it.
+  expect(screen.getByTestId("compose-precisions-said").props.children).toBe(
+    [tb("compose.precisions.required"), tb("compose.precisions.exactOnly"), tb("compose.precisions.description")].join(
+      " · ",
+    ),
+  );
+  await openPrecisions();
   expect(screen.getByTestId("compose-description").props.value).toBe("Pour le salon, avec la télécommande.");
-  expect(screen.getByTestId("compose-alternatives-no").props.accessibilityState).toMatchObject({ checked: true });
+  expect(checked("compose-alternatives")).toBe(false);
   // Its reference and version under the intro (handoff 4's part 4 F21).
   expect(screen.getByTestId("edit-reference").props.children).toBe(
     tb("mine.referenceVersion", { reference: shownReference("RCH2-K4TX"), revision: "1" }),
@@ -155,6 +168,7 @@ test("a material edit: only what changed goes, at the version opened, and the co
   world.editOffers = { reconfirm: ["off_1", "off_2"], withdrawn: ["off_3"] };
   await startEdit();
   await fireEvent.changeText(screen.getByTestId("compose-quantity"), "2");
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-open-resolution-uhd_4k"));
   await toReview();
   expect(screen.getByTestId("edit-material")).toBeTruthy();
@@ -236,6 +250,7 @@ test("the catalog moved since: changed requirements name the product's current v
   published();
   world.families = world.families.map((one) => (one.id === TV_FAMILY.id ? { ...one, version: 2 } : one));
   await startEdit();
+  await openPrecisions();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
   await toReview();
   // No offer received: nothing waits for a shop, and nothing says so.
@@ -248,6 +263,7 @@ test("the catalog moved since: changed requirements name the product's current v
 
   await fireEvent.press(await screen.findByTestId("manage-edit"));
   await screen.findByTestId("edit-form");
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-open-resolution-hd"));
   await toReview();
   expect(screen.getByText(tb("edit.materialNoneTitle"))).toBeTruthy();
@@ -308,6 +324,7 @@ test("a held try goes again as it was sent, even once the catalog read again mov
   signIn();
   published();
   await startEdit();
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-open-resolution-hd"));
   await toReview();
   reply("PATCH /v1/intents/int_1", lostOnTheWay);
@@ -501,9 +518,13 @@ test("a contact detail in the new description is flagged before saving (T14)", a
   signIn();
   published();
   await startEdit();
+  await openPrecisions();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Appelle-moi au 70 12 34 56.");
   await toReview();
   expect(screen.getByTestId("edit-contact")).toBeTruthy();
+  // Back to the form, the words to change are there, not behind « Modifier les précisions ».
+  await fireEvent.press(screen.getByTestId("edit-keep-editing"));
+  expect((await screen.findByTestId("compose-description")).props.value).toBe("Appelle-moi au 70 12 34 56.");
 });
 
 test("the request's photo removed: an empty list goes, and the review says Retirée", async () => {
@@ -518,6 +539,7 @@ test("the request's photo removed: an empty list goes, and the review says Retir
     ],
   });
   await startEdit();
+  await openPrecisions();
   expect(screen.getByTestId("compose-photo-sent")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("compose-photo-remove"));
   await toReview();
@@ -541,6 +563,7 @@ test("a new photo gone before the save: said as the photo, the request's own kep
   });
   await startEdit();
   // Replaced: the request's photo removed, a new one added.
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-photo-remove"));
   nextPhoto({ name: "tele.jpg" });
   await fireEvent.press(await screen.findByTestId("compose-photo-add"));
@@ -573,6 +596,7 @@ test("a new photo gone before the save, on a request with none: the form back to
   published();
   await startEdit();
   nextPhoto({ name: "tele.jpg" });
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
@@ -595,6 +619,7 @@ test("a new photo refused and the request not read again: said as a failure, not
   published();
   await startEdit();
   nextPhoto({ name: "tele.jpg" });
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
@@ -612,6 +637,7 @@ test("a new photo refused and the request changed meanwhile: said as changed, no
   published();
   await startEdit();
   nextPhoto({ name: "tele.jpg" });
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
@@ -631,6 +657,7 @@ test("a new photo and a request gone meanwhile: said as the request gone, not th
   published();
   await startEdit();
   nextPhoto({ name: "tele.jpg" });
+  await openPrecisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
@@ -694,6 +721,7 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
   await saveDraft("tag-ben", { words: "polo", chosen: null, keptAt: new Date().toISOString() });
   const draftBefore = await AsyncStorage.getItem(FIND_DRAFT);
   await startEdit();
+  await openPrecisions();
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Pour la chambre.");
   await fireEvent.press(screen.getByTestId("compose-change"));
 
@@ -711,6 +739,7 @@ test("Changer de produit: B05 inside the edit, then one edit with the new produc
   // The form on the model: the description changed before kept, the 4K preference too (it asks it).
   expect(await screen.findByTestId("edit-form")).toBeTruthy();
   expect(within(screen.getByTestId("compose-product")).getByText(HISENSE.title)).toBeTruthy();
+  await openPrecisions();
   expect(screen.getByTestId("compose-description").props.value).toBe("Pour la chambre.");
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
   // "Occasion" isn't the model's: its one condition.
@@ -759,12 +788,17 @@ test("a family's Garder toutes les marques from inside the edit; back from B05 k
   expect(screen.getByTestId("compose-quantity").props.value).toBe("2");
   await fireEvent.press(screen.getByTestId("compose-change"));
   await searchFor("smart");
-  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  await fireEvent.press(screen.getByTestId(`find-choose-${TV_FAMILY.id}`));
   await settle();
-  expect(await screen.findByTestId(`find-model-${HISENSE.id}`)).toBeTruthy();
+  // The family at once; its models are opened from the form, and Back or « Garder toutes les marques »
+  // keeps it.
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("compose-choose-model"));
+  await settle();
+  expect(await screen.findByTestId(`find-choose-${HISENSE.id}`)).toBeTruthy();
   expect(await pressBack()).toBe(true);
-  expect(await screen.findByTestId(`find-see-${TV_FAMILY.id}`)).toBeTruthy();
-  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
+  expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("compose-choose-model"));
   await settle();
   await fireEvent.press(await screen.findByTestId("find-keep-all"));
   await settle();
@@ -887,6 +921,7 @@ test("back on the request's own product after another, the request's answers com
   intent.requirements = [...intent.requirements, resolution4k];
   hisenseNewOnly(true);
   await startEdit();
+  await openPrecisions();
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
   await fireEvent.press(screen.getByTestId("compose-change"));
   await searchFor("hisense");
@@ -894,15 +929,15 @@ test("back on the request's own product after another, the request's answers com
   await settle();
   // The model fixes its resolution: no question on it.
   expect(await screen.findByTestId("edit-form")).toBeTruthy();
+  await openPrecisions();
   expect(screen.queryByTestId("compose-open-resolution-uhd_4k")).toBeNull();
   await fireEvent.press(screen.getByTestId("compose-change"));
   await searchFor("smart");
-  await fireEvent.press(screen.getByTestId(`find-see-${TV_FAMILY.id}`));
-  await settle();
-  await fireEvent.press(await screen.findByTestId("find-keep-all"));
+  await fireEvent.press(screen.getByTestId(`find-choose-${TV_FAMILY.id}`));
   await settle();
   expect(await screen.findByTestId("edit-form")).toBeTruthy();
   expect(within(screen.getByTestId("compose-product")).getByText(TV_FAMILY.title)).toBeTruthy();
+  await openPrecisions();
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
   await fireEvent.press(screen.getByTestId("edit-next"));
   expect(await screen.findByTestId("edit-nothing")).toBeTruthy();

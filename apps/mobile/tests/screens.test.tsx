@@ -1694,8 +1694,8 @@ describe("M07 and M11 (slice 6)", () => {
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
 
-    // B06 / Modèle (part 3's F05): beside « Fixée par le produit » at 200 %, a catalog's one-word
-    // label had a third of the card's width; the tag goes under it (app/st2a-frames-buyer).
+    // B08's new product (part 4's F36), as part 3's F05: beside « Fixée par le produit » at 200 %, a
+    // catalog's one-word label had a third of the card's width; the tag goes under it.
     test.each([
       [390, 2, "stacks", false],
       [320, 1.3, "stacks", false],
@@ -1703,8 +1703,8 @@ describe("M07 and M11 (slice 6)", () => {
       [320, 1, "keeps the tag beside the label", true],
     ])("%i points at text ×%d, a fixed value's head %s", async (width, fontScale, _what, row) => {
       Dimensions.set({ window: { ...window, width, fontScale } });
-      await show("B06-modele");
-      const head = screen.getByTestId("compose-brand-head");
+      await show("B08-verifier-nouveau-produit");
+      const head = screen.getByTestId("edit-product-brand-head");
       const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
@@ -1898,21 +1898,20 @@ describe("B08's edit rebuilt from handoff 4's part 4 (slice 8.4b)", () => {
     return draws(screen.getByTestId(id));
   };
 
-  test("the form: its reference under the intro, the brand after what the product fixes, « Vérifier » held while nothing changed (F21)", async () => {
+  test("the form: its reference under the intro, « Vérifier » held while nothing changed (F21)", async () => {
     await show("B08-modifier");
     expect(at("edit-reference")).toBeLessThan(at("compose-product"));
     expect(screen.getByTestId("edit-reference").props.children).toContain("version 1");
-    const firstFixed = JSON.stringify(screen.toJSON()).search(/"testID":"compose-fixed-/u);
-    expect(firstFixed).toBeGreaterThan(-1);
-    expect(firstFixed).toBeLessThan(at("compose-brand"));
     expect(at("edit-nothing")).toBeLessThan(at("edit-next"));
     expect(held("edit-next")).toBe(true);
   });
 
-  test("B06 keeps the brand first (part 3's F05)", async () => {
-    await show("B06-etape-1");
-    const firstFixed = JSON.stringify(screen.toJSON()).search(/"testID":"compose-fixed-/u);
-    expect(at("compose-brand")).toBeLessThan(firstFixed);
+  test("the same short form as B06: the product, what a shop needs, then the precisions' line", async () => {
+    await show("B08-modifier");
+    const order = ["compose-product", "compose-quantity", "compose-condition-new", "compose-budget", "compose-precise"];
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
+    expect(at("compose-product")).toBeGreaterThan(-1);
+    expect(screen.queryByTestId("compose-precisions")).toBeNull();
   });
 
   test("leaving: « Continuer à modifier » over « Abandonner mes modifications », outlined (F22)", async () => {
@@ -2123,13 +2122,13 @@ describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
     const label = screen.getByText(tb("prefs.zonesSearch"));
     expect(label.type).toBe("Text");
     expect(screen.getByTestId("publish-zones-search").props.placeholder).toBe(tb("prefs.zonesSearch"));
-    expect(screen.getByTestId("publish-add-close").props.accessibilityRole).toBe("button");
+    expect(screen.getByTestId("zones-done").props.accessibilityRole).toBe("button");
   });
 
   test("the count being read is a line of its own, not a card (F19)", async () => {
     await show("B07-comptage");
     expect(screen.getByTestId("publish-counting").type).toBe("Text");
-    expect(held("publish-to-preview")).toBe(true);
+    expect(held("preview-publish")).toBe(true);
   });
 
   test.each([
@@ -2211,8 +2210,6 @@ describe("the catalog product's head as handoff 4 draws it", () => {
 
   // [state, what sits above the head, or null]
   test.each([
-    ["B05-recherche-invite", tb("find.family")],
-    ["B06-modele", tb("compose.model")],
     ["B08-fermer", tb("find.family")],
     ["B08-verifier-modifications", tb("find.family")],
     ["B09-trier", null],
@@ -2244,15 +2241,19 @@ describe("the catalog product's head as handoff 4 draws it", () => {
     }
   });
 
-  test("B07's preview keeps the product's badge over its title, beside the photo (part 3's F22 to F24)", async () => {
-    await show("B07-publication-impossible");
-    const preview = screen.getByTestId("preview-shops");
-    const [photo] = within(preview).getAllByTestId(/^find-photo-/, { includeHiddenElements: true });
-    if (!photo) throw new Error("no photo");
-    const row = rowOf(photo);
-    expect(texts(nodes(row)[0] ?? null).map((words) => words.trim())).toEqual(
-      expect.arrayContaining([tb("find.family")]),
-    );
+  // Publishing a request says each thing once (docs/plans/simple-publish.md; T71): no photo in the
+  // catalog, no empty frame; a photo keeps its label, whatever the page.
+  test.each([
+    "B05-resultats",
+    "B05-modele-a-preciser",
+    "B06-etape-1",
+    "B06-modele",
+    "B07-apercu-boutique",
+    "B07-recherche-publiee",
+    "B08-modifier",
+  ])("%s draws no photo frame where the catalog has none", async (id) => {
+    await show(id);
+    expect(screen.queryAllByTestId(/^find-photo-/, { includeHiddenElements: true })).toHaveLength(0);
   });
 
   test("the guidance's product row has its label above the head (part 1's F03)", async () => {
