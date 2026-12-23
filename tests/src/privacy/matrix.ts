@@ -6722,6 +6722,84 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The shops (studio §7.1), Boutiques: each with its branches, their
+    // localities and where its verification stands, nothing of an owner or staff.
+    operationId: "listStudioShops",
+    states: [
+      { name: "the merchants", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the world's merchant by its name",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { q: planted(world).shops.merchantName } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "those waiting for Studio, a page of one",
+        database: "answers",
+        request: () => Promise.resolve({ query: { status: "submitted", limit: "1" } }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one of the merchants'",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: `n.QWxwaGE.${random("mer")}` } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A shop's page (studio §7.3): its details, its branches with their public page, their products
+    // counted and their team, a role and a number's last two digits (T13); never a name, an offer, a
+    // price or a stock quantity.
+    operationId: "getStudioShop",
+    states: [
+      {
+        name: "the world's merchant",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).shops.merchant }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        // Approved, so its branches say their public page's id and standing.
+        name: "a published merchant",
+        database: "answers",
+        params: (world) => ({ merchant_id: planted(world).requests.offerShops.place.merchant }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown merchant",
+        database: "answers",
+        params: () => ({ merchant_id: unknownId("mer") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A branch's registered products, as its own staff list them (cat §5.1).
+    operationId: "listStudioBranchProducts",
+    states: [
+      {
+        name: "the world's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "a cursor at the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).registrations.competitor } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
     // Studio's operators (S14), masked (T13): their names and their numbers' last two digits.
     operationId: "listStudioStaff",
     states: [{ name: "the operators", database: "answers", cells: ADMIN_ONLY(studio(200)) }],

@@ -235,6 +235,31 @@ const linkTo = (storefront: typeof maisonAwaStorefront) => ({
   standing: storefront.standing,
 });
 
+// Studio's list of shops (Boutiques), and one shop's page (studio §7.1, §7.3).
+const awaInList = {
+  id: maisonAwa.id,
+  business_name: maisonAwa.business_name,
+  branches: maisonAwa.branches,
+  localities: [ouaga],
+  verification: { id: approved.id, status: approved.status, submitted_at: approved.submitted_at },
+  updated_at: "2026-12-01T17:20:00Z",
+};
+const issaInList = {
+  id: merchants.comptoirIssa.id,
+  business_name: merchants.comptoirIssa.business_name,
+  branches: [branches.comptoirIssaPatteDoie],
+  localities: [ouaga],
+  verification: { id: pendingVerification.id, status: "submitted", submitted_at: "2026-12-01T10:05:00Z" },
+  updated_at: "2026-12-01T10:05:00Z",
+};
+const teamLine = (grant: typeof cashierGrant | typeof invitedGrant) => ({
+  grant_id: grant.id,
+  role: grant.role,
+  capabilities: grant.capabilities,
+  status: grant.status,
+  phone_suffix: grant.member.phone_suffix,
+});
+
 const studioProposal = {
   id: proposal.id,
   merchant: merchants.alimentationWend,
@@ -1065,6 +1090,75 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       },
     },
     empty: { summary: "No merchant by that name", value: { items: [] } },
+  },
+  listStudioShops: {
+    awa: {
+      summary: "Searching for “awa”",
+      value: {
+        items: [awaInList],
+        server_time: SERVER_TIME,
+      },
+    },
+    submitted: {
+      summary: "Waiting for Studio (`status=submitted`), oldest first, with a next page",
+      value: { items: [issaInList], next_cursor: "0.ver_comptoir_issa_submitted", server_time: SERVER_TIME },
+    },
+    empty: { summary: "No merchant by that name", value: { items: [], server_time: SERVER_TIME } },
+  },
+  getStudioShop: {
+    maison_awa: {
+      summary: "Maison Awa: two branches, one of them closed to buyers",
+      value: {
+        id: maisonAwa.id,
+        business_name: maisonAwa.business_name,
+        business_phone_suffix: maisonAwa.business_phone_suffix,
+        category_ids: maisonAwa.category_ids,
+        created_at: maisonAwa.created_at,
+        updated_at: awaInList.updated_at,
+        owner: { phone_suffix: ownerGrant.member.phone_suffix },
+        verification: {
+          ...awaInList.verification,
+          permitted_activities: approved.permitted_activities,
+          requested_items: approved.requested_items,
+          campaign_eligibility: maisonAwa.campaign_eligibility,
+        },
+        branches: [
+          {
+            branch: boutiqueAwaPissy,
+            published: true,
+            public_id: boutiqueAwaStorefront.public_id,
+            standing: boutiqueAwaStorefront.standing,
+            products: { active: 0, paused: 3 },
+            team: [teamLine(cashierGrant)],
+          },
+          {
+            branch: maisonAwaGounghin,
+            published: true,
+            public_id: maisonAwaStorefront.public_id,
+            standing: maisonAwaStorefront.standing,
+            products: { active: 14, paused: 2 },
+            team: [{ ...teamLine(invitedGrant), expires_at: "2027-01-31T18:00:00Z" }],
+          },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    comptoir_issa: {
+      summary: "Comptoir Issa, waiting for Studio: no public page yet, no staff, no product",
+      value: {
+        ...pendingVerification.merchant,
+        updated_at: issaInList.updated_at,
+        owner: { phone_suffix: pendingVerification.merchant.business_phone_suffix },
+        verification: {
+          ...issaInList.verification,
+          permitted_activities: [],
+          requested_items: [],
+          campaign_eligibility: pendingVerification.campaign_eligibility,
+        },
+        branches: [{ branch: comptoirIssaPatteDoie, published: false, products: { active: 0, paused: 0 }, team: [] }],
+        server_time: SERVER_TIME,
+      },
+    },
   },
   listStudioStaff: {
     founder: {

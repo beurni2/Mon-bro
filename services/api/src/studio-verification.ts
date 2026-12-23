@@ -80,7 +80,7 @@ interface SummaryRow {
 }
 
 /** A queue position: waiting or not, the last submission's instant (or none), and the id. */
-interface Position {
+export interface Position {
   readonly waiting: number;
   readonly sortAt: string;
   readonly id: string;
@@ -99,7 +99,7 @@ function cursorAfter(row: SummaryRow): string {
  * verification's id), so a decision or a resubmission since moves the item, never the place: the
  * next page starts where the last one ended. It carries no time.
  */
-async function positionOf(tx: postgres.TransactionSql, cursor: string): Promise<Position | null> {
+export async function positionOf(tx: postgres.TransactionSql, cursor: string): Promise<Position | null> {
   const match = CURSOR.exec(cursor);
   if (match === null) return null;
   const [, mark = "", id = ""] = match;

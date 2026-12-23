@@ -99,6 +99,7 @@ import {
   listStudioStaff,
   previewFeatureSwitch,
 } from "./studio-switches.ts";
+import { getStudioShop, listStudioBranchProducts, listStudioShops } from "./studio-shops.ts";
 import { getStudioOverview } from "./studio.ts";
 import { getStudioAiBudget, getStudioAiModels, getStudioAiUsage } from "./studio-ai.ts";
 import { getStudioCatalogMeasures, listStudioUnmetSearches } from "./studio-demand.ts";
@@ -307,6 +308,9 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   applyFeatureSwitch,
   listFeatureSwitchChanges,
   listStudioMerchants,
+  listStudioShops,
+  getStudioShop,
+  listStudioBranchProducts,
   listStudioStaff,
   listStudioCategories,
   createStudioCategory,

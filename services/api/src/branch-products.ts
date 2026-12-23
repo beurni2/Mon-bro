@@ -128,10 +128,59 @@ async function mayAt(
   return "refusal" in who ? who : { ...who, merchantId: facts.merchantId };
 }
 
+/** Which of a branch's registrations a page shows, and from where. */
+export interface RegistrationQuery {
+  readonly state?: State;
+  readonly availability?: Availability;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
 /**
- * A branch's registrations (listBranchProducts; M07), by its variant's published title in French
- * order, then condition (new first), then id; filtered by state and availability. The cursor is the
- * last registration's id. Another branch's, or a missing one, NOT_FOUND (T7).
+ * A page of a branch's registrations (the contract's BranchProductPage), for whoever the caller has
+ * let read them: by its variant's published title in French order, then condition (new first), then
+ * id; filtered by state and availability. The cursor is the last registration's id; `invalid` when it
+ * names none of the branch's.
+ */
+export async function registrationPage(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  branchId: string,
+  query: RegistrationQuery,
+): Promise<{ readonly page: Record<string, unknown> } | { readonly invalid: "cursor" }> {
+  const limit = query.limit ?? 20;
+  let after: { title: string; condition: Condition; id: string } | null = null;
+  if (query.cursor !== undefined) {
+    if (!ID.test(query.cursor)) return { invalid: "cursor" };
+    const [from] = await registrationRows(tx, tx`p.id = ${query.cursor} AND p.branch_id = ${branchId}`);
+    if (from?.title == null) return { invalid: "cursor" };
+    after = { title: from.title, condition: from.condition, id: from.id };
+  }
+  const rows = await registrationRows(
+    tx,
+    tx`p.branch_id = ${branchId}
+       AND (${query.state === undefined} OR p.state = ${query.state ?? "active"})
+       AND (${query.availability === undefined} OR p.availability = ${query.availability ?? "unknown"})
+       AND (${after === null}
+            OR (published_title COLLATE app.fr, p.condition COLLATE "C", p.id COLLATE "C")
+               > (${after?.title ?? ""}::text COLLATE app.fr, ${after?.condition ?? "new"}::text COLLATE "C",
+                  ${after?.id ?? ""}::text COLLATE "C"))
+       ORDER BY published_title COLLATE app.fr, p.condition COLLATE "C", p.id COLLATE "C"
+       LIMIT ${limit + 1}`,
+  );
+  const items = rows.slice(0, limit);
+  const last = rows.length > limit ? items.at(-1) : undefined;
+  return {
+    page: {
+      items: items.map((row) => registrationOf(deps, row)),
+      ...(last === undefined ? {} : { next_cursor: last.id }),
+    },
+  };
+}
+
+/**
+ * A branch's registrations for its staff (listBranchProducts; M07), as `registrationPage` lists them.
+ * Another branch's, or a missing one, NOT_FOUND (T7).
  */
 export async function listBranchProducts(
   deps: Deps,
@@ -139,40 +188,14 @@ export async function listBranchProducts(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const query = request.query as { state?: State; availability?: Availability; cursor?: string; limit?: number };
-  const limit = query.limit ?? 20;
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayAt(deps, tx, request, branchId, "branch.read");
     if ("refusal" in who) return who;
-    let after: { title: string; condition: Condition; id: string } | null = null;
-    if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await registrationRows(tx, tx`p.id = ${query.cursor} AND p.branch_id = ${branchId}`);
-      if (from?.title == null) return { invalid: "cursor" };
-      after = { title: from.title, condition: from.condition, id: from.id };
-    }
-    const rows = await registrationRows(
-      tx,
-      tx`p.branch_id = ${branchId}
-         AND (${query.state === undefined} OR p.state = ${query.state ?? "active"})
-         AND (${query.availability === undefined} OR p.availability = ${query.availability ?? "unknown"})
-         AND (${after === null}
-              OR (published_title COLLATE app.fr, p.condition COLLATE "C", p.id COLLATE "C")
-                 > (${after?.title ?? ""}::text COLLATE app.fr, ${after?.condition ?? "new"}::text COLLATE "C",
-                    ${after?.id ?? ""}::text COLLATE "C"))
-         ORDER BY published_title COLLATE app.fr, p.condition COLLATE "C", p.id COLLATE "C"
-         LIMIT ${limit + 1}`,
-    );
-    return { rows };
+    return registrationPage(deps, tx, branchId, request.query as RegistrationQuery);
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  const items = answer.rows.slice(0, limit);
-  const last = answer.rows.length > limit ? items.at(-1) : undefined;
-  return send(reply, 200, "branch", "BranchProductPage", {
-    items: items.map((row) => registrationOf(deps, row)),
-    ...(last === undefined ? {} : { next_cursor: last.id }),
-  });
+  return send(reply, 200, "branch", "BranchProductPage", answer.page);
 }
 
 // ---- Writing.

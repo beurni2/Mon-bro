@@ -4,9 +4,10 @@
 // by the operator who made them; another operator's preview answers NOT_FOUND.
 import Type from "typebox";
 
-import { pageQuery } from "../common.ts";
+import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
+import { BranchProductPage, RegistrationState } from "../schemas/assortment.ts";
 import { CatalogProposalStatus } from "../schemas/catalog.ts";
 import { VerificationStatus } from "../schemas/pro.ts";
 import * as st from "../schemas/studio.ts";
@@ -227,6 +228,51 @@ export const STUDIO_OPERATIONS: Operation[] = [
       ...pageQuery,
     }),
     ok: { status: 200, json: st.StudioMerchantPage },
+  },
+  {
+    id: "listStudioShops",
+    method: "get",
+    path: "/v1/studio/shops",
+    summary: "List the shops",
+    description:
+      "The shops (Boutiques; studio §7.1): each merchant with its branches, their localities and where its verification stands. By business name, then id; with `status=submitted`, those waiting for Studio, oldest submission first, as `GET /v1/studio/verifications` lists them. A cursor continues the order it came from: one of the other order, or that names nothing, answers INVALID_REQUEST with `param` `cursor`.",
+    studioRoles: ["admin", "support"],
+    query: Type.Object({
+      q: opt(
+        Type.String({
+          minLength: 1,
+          maxLength: 80,
+          description:
+            "Words of the business name or of a branch's name: \"awa\". Or a merchant's or a branch's id, whole: a part of one finds nothing.",
+        }),
+      ),
+      status: opt(VerificationStatus),
+      locality_id: opt(id("With a branch in this locality.")),
+      zone_id: opt(id("With a branch in this zone.")),
+      ...pageQuery,
+    }),
+    ok: { status: 200, json: st.StudioShopPage },
+  },
+  {
+    id: "getStudioShop",
+    method: "get",
+    path: "/v1/studio/shops/{merchant_id}",
+    summary: "Open a shop",
+    description:
+      "A shop's page in Studio (Boutique): its details, its verification, and each branch with its public page, how many products it registers and its team. Its documents, its history and any decision stay in the verification (S03). Never a private offer, a price, a stock quantity, a buyer, a staff member's name or a whole number (T9, T13).",
+    studioRoles: ["admin", "support"],
+    ok: { status: 200, json: st.StudioShop },
+  },
+  {
+    id: "listStudioBranchProducts",
+    method: "get",
+    path: "/v1/studio/branches/{branch_id}/products",
+    summary: "List a branch's products",
+    description:
+      "The products a branch registers, as its own staff list them (`GET /v1/branches/{branch_id}/products`): each variant, its condition, its state, whether the shop says it has it, and when it last confirmed. Never a stock quantity, a price or an offer.",
+    studioRoles: ["admin", "support"],
+    query: Type.Object({ state: opt(RegistrationState), ...pageQuery }),
+    ok: { status: 200, json: BranchProductPage },
   },
   {
     id: "listStudioStaff",

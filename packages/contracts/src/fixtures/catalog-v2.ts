@@ -777,6 +777,13 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     all: { summary: "Boutique A · Gounghin's products", value: { items: [regEcranorNew, regTelesahelUsed] } },
     empty: { summary: "Nothing registered yet", value: { items: [] } },
   },
+  listStudioBranchProducts: {
+    all: {
+      summary: "Boutique A · Gounghin's products, as Studio reads them",
+      value: { items: [regEcranorNew, regTelesahelUsed] },
+    },
+    empty: { summary: "Nothing registered yet", value: { items: [] } },
+  },
   registerBranchProducts: {
     unknown: {
       summary: "Écranor 43EX1 registered new, its availability left out: unknown",

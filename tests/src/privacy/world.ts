@@ -1102,6 +1102,20 @@ export const inS05 = (...operations: readonly string[]): Reading => ({
   roles: ["studio.support", "studio.admin"],
   onlyIn: operations,
 });
+/**
+ * Where Studio's support and admin read the shops (studio §7.1, §7.3), each value in the answers that carry it
+ * alone: a shop's branches by name and id in the list and its own page, with a branch's address, landmark and
+ * photos, and its team's grants, in its page alone; a branch's registered products in their own list, which
+ * names that branch. Never a revoked grant, nor the owner's own (they're said once, by their number's end).
+ * The matrix opens the world's merchant alone, so the competitor's values are read in the list and nowhere else.
+ */
+const inShops = (
+  ...operations: readonly ("listStudioShops" | "getStudioShop" | "listStudioBranchProducts")[]
+): Reading => ({ roles: ["studio.support", "studio.admin"], onlyIn: operations });
+const SHOP_LIST = inShops("listStudioShops");
+const SHOP_BRANCHES = inShops("listStudioShops", "getStudioShop");
+const SHOP_PAGE = inShops("getStudioShop");
+const SHOP_PRODUCTS = inShops("listStudioBranchProducts");
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
 /** The queue alone (listStudioIntentReports). */
@@ -1556,13 +1570,29 @@ export async function plantWorld(
   // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark.
   const branchName = {
     ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
-    alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION],
+    alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION, SHOP_BRANCHES, SHOP_PRODUCTS],
   };
-  const landmark = { ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF), alsoTo: ownerReads };
-  const otherBranchName = nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF));
-  const archivedBranchName = nameSentinel("the branch in the archived zone's name", refs(["staff.owner"]));
-  const suspendedBranchName = nameSentinel("the suspended branch's name", refs(SUSPENDED_BRANCH_STAFF));
-  const competitorBranchName = nameSentinel("the competitor's branch's name", refs(C_STAFF));
+  const landmark = {
+    ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF),
+    alsoTo: [ownerReads, SHOP_PAGE],
+  };
+  const inAShop = (sentinel: Sentinel): Sentinel => ({ ...sentinel, alsoTo: SHOP_BRANCHES });
+  const otherBranchName = {
+    ...nameSentinel("the second branch's name", refs(SECOND_BRANCH_STAFF)),
+    alsoTo: SHOP_BRANCHES,
+  };
+  const archivedBranchName = {
+    ...nameSentinel("the branch in the archived zone's name", refs(["staff.owner"])),
+    alsoTo: SHOP_BRANCHES,
+  };
+  const suspendedBranchName = {
+    ...nameSentinel("the suspended branch's name", refs(SUSPENDED_BRANCH_STAFF)),
+    alsoTo: SHOP_BRANCHES,
+  };
+  const competitorBranchName = {
+    ...nameSentinel("the competitor's branch's name", refs(C_STAFF)),
+    alsoTo: SHOP_LIST,
+  };
   const reason = nameSentinel("Studio's reason to the merchant's owner", ["staff.owner"]);
   const verification = random("ver");
   const uploads = {
@@ -1599,13 +1629,13 @@ export async function plantWorld(
     },
     {
       ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
-      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION],
+      alsoTo: [ownerReads, OWNER_CASES, STUDIO_CASE_SUBJECTS, STUDIO_MODERATION, SHOP_BRANCHES, SHOP_PRODUCTS],
     },
-    shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF)),
-    shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"])),
-    shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF)),
+    inAShop(shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF))),
+    inAShop(shopSentinel("the branch in the archived zone's id", [archivedBranch], refs(["staff.owner"]))),
+    inAShop(shopSentinel("the suspended branch's id", [suspendedBranch], refs(SUSPENDED_BRANCH_STAFF))),
     shopSentinel("the competitor's id", [competitor], [...refs(C_STAFF), ...DOSSIER_READERS]),
-    shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)),
+    { ...shopSentinel("the competitor's branch's id", [competitorBranch], refs(C_STAFF)), alsoTo: SHOP_LIST },
     shopSentinel("the verification's id", [verification], ["staff.owner", ...DOSSIER_READERS]),
     shopSentinel("the first branch's public id", [publicIds.branch], ["staff.owner", "staff.manager"]),
     shopSentinel("the second branch's public id", [publicIds.otherBranch], ["staff.owner"]),
@@ -1621,7 +1651,7 @@ export async function plantWorld(
     shopSentinel("the manager's upload's id", [uploads.manager], ["staff.manager"]),
     shopSentinel("the revoked manager's upload's id", [uploads.revoked], []),
     // In each answer about the first branch, as its photo's id and in its read URL's path.
-    shopSentinel("the first branch's photo's id", [uploads.photo], FIRST_BRANCH_STAFF),
+    { ...shopSentinel("the first branch's photo's id", [uploads.photo], FIRST_BRANCH_STAFF), alsoTo: SHOP_PAGE },
     // A public copy of it, as if made (ADR-056): its merchant isn't published, so no answer names it.
     shopSentinel("the first branch's photo's public copy's key", [firstCopyKey], []),
   );
@@ -1725,7 +1755,8 @@ export async function plantWorld(
               : role === "manager" && at === suspendedBranch
                 ? SUSPENDED_BRANCH_STAFF
                 : ["staff.owner"];
-      sentinels.push(shopSentinel(`${role} ${user}'s grant's id`, [id], readers));
+      const grant = shopSentinel(`${role} ${user}'s grant's id`, [id], readers);
+      sentinels.push(of === merchant && role !== "owner" ? { ...grant, alsoTo: SHOP_PAGE } : grant);
       if (of === merchant && role === "owner") team.ownerGrant = id;
       if (of === competitor && role === "sales_clerk") team.competitorGrant = id;
       await tx`
@@ -2178,7 +2209,11 @@ export async function plantWorld(
         shopSentinel(`${label}'s owner's id`, [shop.owner], []),
         ...(registers ? [shopSentinel(`${label}'s registration's id`, [shop.registration], [clerk])] : []),
         shopSentinel(`${label}'s owner's grant's id`, [shop.grants.owner], []),
-        shopSentinel(`${label}'s sales clerk's grant's id`, [shop.grants.clerk], []),
+        // The matrix opens the storefront's shop in Studio (getStudioShop), which lists its sales clerk's grant.
+        {
+          ...shopSentinel(`${label}'s sales clerk's grant's id`, [shop.grants.clerk], []),
+          ...(storefront ? { alsoTo: SHOP_PAGE } : {}),
+        },
       );
       return shop;
     };
@@ -3943,7 +3978,11 @@ export async function plantWorld(
     await sql.begin(async (tx) => {
       for (const [id, at, label, readers] of places) {
         const when = new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
-        sentinels.push(shopSentinel(`${label}'s id`, [id], readers), shopSentinel(`${label}'s time`, [when], readers));
+        const studio = at === branch ? { alsoTo: SHOP_PRODUCTS } : {};
+        sentinels.push(
+          { ...shopSentinel(`${label}'s id`, [id], readers), ...studio },
+          { ...shopSentinel(`${label}'s time`, [when], readers), ...studio },
+        );
         await tx`
           INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
                                           registered_at, updated_at, version)
@@ -3978,12 +4017,10 @@ export async function plantWorld(
         const name = nameSentinel(`${label}'s name`, readers);
         const phone = phoneSentinel(`${label}'s number`);
         phones.push(phone.e164);
-        sentinels.push(
-          name,
-          phone,
-          shopSentinel(`${label}'s id`, [keeper.user], []),
-          shopSentinel(`${label}'s grant's id`, [keeper.grant], readers),
-        );
+        sentinels.push(name, phone, shopSentinel(`${label}'s id`, [keeper.user], []), {
+          ...shopSentinel(`${label}'s grant's id`, [keeper.grant], readers),
+          ...(of === merchant ? { alsoTo: SHOP_PAGE } : {}),
+        });
         await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
                  VALUES (${keeper.user}, ${name.name}, 1, ${AT}, ${AT})`;
         await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at)
