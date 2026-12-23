@@ -204,6 +204,15 @@ export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support
  * note, its photos and the decision. Never support or finance.
  */
 export const PROPOSAL_READERS: readonly Role[] = ["studio.admin"];
+/** Who learns how many cases wait in each of Studio's queues (S01; spec §32): those who may list it. */
+const OVERVIEW_QUEUES: readonly (readonly [queue: string, readers: readonly Role[]])[] = [
+  ["catalog_proposals", ["studio.admin"]],
+  ["verifications", ["studio.admin", "studio.support"]],
+  ["support_cases", ["studio.admin", "studio.support"]],
+  ["intent_reports", ["studio.admin", "studio.support"]],
+  ["review_reports", ["studio.admin", "studio.support"]],
+  ["message_reports", ["studio.admin", "studio.support"]],
+];
 /**
  * Who reads the world's open requests as leads (M05, M06; T65): the sales clerks of the branches the
  * predicate admits, each at their own branch: the requests place's (`seller.eligible_branch`), the
@@ -4844,6 +4853,16 @@ export async function plantWorld(
   const searchedName = nameSentinel("a person's name searched in vain", []);
   const searchedPhone = phoneSentinel("a phone searched in vain");
   sentinels.push(searchedName, searchedPhone);
+  // S01's counts (getStudioOverview): a queue's name, where its count is, reaches only the roles that may list it
+  // (spec §32). Written out here, not read from the contract's roles.
+  for (const [queue, readers] of OVERVIEW_QUEUES) {
+    sentinels.push({
+      label: `the overview's count of ${queue}`,
+      forms: [`"queue":"${queue}"`],
+      visibleTo: readers,
+      onlyIn: ["getStudioOverview"],
+    });
+  }
   await sql.begin(async (tx) => {
     const now = await clock.sample(tx);
     const day = new Date(Number(now.epochMicroseconds / 1000n)).toISOString().slice(0, 10);

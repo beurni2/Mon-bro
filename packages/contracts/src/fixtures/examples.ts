@@ -793,6 +793,24 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    support: {
+      summary: "For support: no count of the missing products, whose list it can't read",
+      value: {
+        viewer_display_name: people.founder.display_name,
+        viewer_roles: ["support"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [
+          { queue: "verifications", open: 1 },
+          { queue: "support_cases", open: 1 },
+          { queue: "intent_reports", open: 1 },
+          { queue: "review_reports", open: 1 },
+          { queue: "message_reports", open: 1 },
+        ],
+        environment: "dev",
+        server_time: SERVER_TIME,
+      },
+    },
     ai_spending: {
       summary: "Stage 2A: the month's AI spending crossed 80 %, so S01 shows its line",
       value: {

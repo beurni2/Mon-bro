@@ -861,8 +861,9 @@ function proposalRequest(
     // Since slice 2d: described by its model, barcode and the category's attribute, used, with the
     // shop's consent (cat §6.1, §6.2), each for the branch's staff and Studio's admin.
     const model = nameSentinel(`a proposed product's model (${kind})`, at.readers);
-    // Its barcode in digits 0 to 5, so no planted sign-in code (`plantedCode`: 6 to 9 first) sits inside it.
-    const barcode = Array.from(randomBytes(13), (byte) => String(byte % 6)).join("");
+    // Its barcode in digits 1 to 5, so neither a planted sign-in code (`plantedCode`: 6 to 9 first) nor a
+    // planted number (`phoneSentinel`: 00 in each of its forms) sits inside it by chance.
+    const barcode = Array.from(randomBytes(13), (byte) => String(1 + (byte % 5))).join("");
     const gtin: Sentinel = { label: `a proposed product's barcode (${kind})`, forms: [barcode], visibleTo: at.readers };
     if (kind === "described") sentinels.push(model, gtin);
     const body = {
@@ -11960,6 +11961,19 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: queried({ kind: "pickup_problem" }),
         cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        // With a next page, so with its cursor.
+        name: "a page of one",
+        database: "answers",
+        request: queried({ limit: "1" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor at a case that isn't there",
+        database: "answers",
+        request: () => Promise.resolve({ query: { cursor: `w.${random("cas")}` } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
       },
       {
         name: "a cursor that isn't one",

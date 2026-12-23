@@ -388,6 +388,12 @@ const HIDING = { outcome: "hidden", reason: "Propos injurieux envers le vendeur"
 const grantOf = async (userId: string) =>
   (await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${userId}`)[0]?.id ?? "";
 
+/** The overview's count of reported reviews not decided (S04's tile). */
+const waiting = async (who: Who): Promise<number> => {
+  const answer = (await call(kit, "GET", "/v1/studio/overview", who?.access)).json<Json>();
+  return (answer["queues"] as Json[]).find((one) => one["queue"] === "review_reports")?.["open"] as number;
+};
+
 describe("Studio's reported reviews (S04; spec §19, §20; FQ44, FQ71, FQ91; slice 8's part 3)", () => {
   it("lists them for support and admin, open first, by branch: the review, its response and the report, never the buyer or the purchase; finance and an app account FORBIDDEN; a guessed one NOT_FOUND", async () => {
     const { at, awa, purchaseId } = await handed();
@@ -400,7 +406,9 @@ describe("Studio's reported reviews (S04; spec §19, §20; FQ44, FQ71, FQ91; sli
     // The review's own instant is kept from Studio: the report comes a minute later.
     kit.clock.advance(MINUTE_MS);
     made(await respond(at.owner, at.branchId, idOf(reviewed), "Merci pour votre visite"));
+    const before = await waiting(admin);
     const receipt = made(await report(at.owner, at.branchId, idOf(reviewed)));
+    expect(await waiting(admin)).toBe(before + 1);
     for (const who of [admin, support]) {
       const listed = await allReviewReports(who, `&branch_id=${at.branchId}`);
       expect(listed).toEqual([

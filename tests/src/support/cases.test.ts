@@ -783,6 +783,30 @@ describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () =
     expect(position(second)).toBeLessThan(position(third));
     expect(position(third)).toBeLessThan(position(first));
   });
+
+  it("goes on from the last case's own place, though it was resolved since, and refuses a cursor that isn't one of the queue's", async () => {
+    const awa = await counter.shopper([]);
+    const admin = await operator(kit, "admin");
+    const waiting: Json[] = [];
+    for (const statement of ["Une.", "Deux.", "Trois."]) {
+      kit.clock.advance(1_000);
+      waiting.push(made(await open(awa, { kind: "other", statement })));
+    }
+    const [one, two, three] = waiting.map(idOf);
+    const all = items(await queue(admin, "?kind=other&limit=100")).map(idOf);
+    const at = all.indexOf(one ?? "");
+    const page = async (query: string) => (await queue(admin, `?kind=other${query}`)).json<Json>();
+    // The page ends on the first of the three, which is resolved before the next one is asked for.
+    const cursor = (await page(`&limit=${String(at + 1)}`))["next_cursor"] as string;
+    made(await decide(admin, one ?? "", resolve("closed"), 1));
+    const next = await page(`&limit=2&cursor=${encodeURIComponent(cursor)}`);
+    expect((next["items"] as Json[]).map(idOf)).toEqual([two, three]);
+    // One names a group of the queue and a case, nothing else.
+    for (const wrong of [one, `x.${one ?? ""}`, `w.${one ?? ""}.1`, "w.", "w.cas_none", "."]) {
+      const refused = await queue(admin, `?cursor=${encodeURIComponent(wrong ?? "")}`);
+      expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([422, "INVALID_REQUEST"]);
+    }
+  });
 });
 
 describe("resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71, FQ73; T22, T23)", () => {

@@ -42537,7 +42537,7 @@
       "get": {
         "operationId": "getStudioOverview",
         "summary": "Open Studio's overview",
-        "description": "The operator's own name and roles, the market's shape and the queues' counts (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
+        "description": "The operator's own name and roles, the market's shape and the counts of the queues their roles may list (S01). Empty in Stage 0. Studio roles: admin, support, finance.",
         "x-studio-roles": [
           "admin",
           "support",
@@ -42617,6 +42617,44 @@
                           "queue": "catalog_proposals",
                           "open": 2
                         },
+                        {
+                          "queue": "verifications",
+                          "open": 1
+                        },
+                        {
+                          "queue": "support_cases",
+                          "open": 1
+                        },
+                        {
+                          "queue": "intent_reports",
+                          "open": 1
+                        },
+                        {
+                          "queue": "review_reports",
+                          "open": 1
+                        },
+                        {
+                          "queue": "message_reports",
+                          "open": 1
+                        }
+                      ],
+                      "environment": "dev",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "support": {
+                    "summary": "For support: no count of the missing products, whose list it can't read",
+                    "value": {
+                      "viewer_display_name": "Ben",
+                      "viewer_roles": [
+                        "support"
+                      ],
+                      "localities": {
+                        "active": 1,
+                        "inactive": 1
+                      },
+                      "active_branches": 7,
+                      "queues": [
                         {
                           "queue": "verifications",
                           "open": 1
@@ -62777,7 +62815,7 @@
         }
       },
       "StudioOverview": {
-        "description": "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+        "description": "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
         "type": "object",
         "required": [
           "viewer_roles",
@@ -62827,7 +62865,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StudioQueue"
-            }
+            },
+            "description": "Only the queues whose list one of the operator's roles may read (each list operation's `studioRoles`): another's count is left out, never given as 0. Empty for finance alone."
           },
           "environment": {
             "type": "string",

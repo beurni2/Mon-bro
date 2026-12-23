@@ -143,16 +143,27 @@ function finishForOperator(deps: Deps, request: FastifyRequest, operationId: str
 
 // ---- The queue.
 
-/** Holds first, then the cases not resolved, the oldest opened first, then id. */
+/** The queue's groups in its order, by their mark in a cursor: held, waiting, resolved. */
+const GROUPS = ["h", "w", "r"] as const;
+
+/** Holds first, then the cases waiting (an appeal too), then the resolved; the oldest opened first, then id. */
 const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
   (CASE WHEN c.kind = 'pickup_problem' AND c.resolved_at IS NULL
-             AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold) THEN 0 ELSE 1 END),
-  (CASE WHEN c.resolved_at IS NULL OR c.state = 'appealed' THEN 0 ELSE 1 END),
+             AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold) THEN 0
+        WHEN c.resolved_at IS NULL OR c.state = 'appealed' THEN 1 ELSE 2 END),
   (EXTRACT(EPOCH FROM c.opened_at) * 1000000)::int8, c.id COLLATE "C"`;
 
 /**
+ * A row's place in the queue as this page saw it: its group, and its id, which gives when it opened. Neither its
+ * id nor that time ever changes, so the next page starts there wherever the case has gone since: one resolved
+ * meanwhile would otherwise skip every case still waiting. The contract's cursor is opaque.
+ */
+const cursorOf = ({ id, on_hold: held, state, resolved_us: resolved }: CaseRow) =>
+  `${GROUPS[held ? 0 : resolved === null || state === "appealed" ? 1 : 2]}.${id}`;
+
+/**
  * S04's queue (listStudioSupportCases), for support and admin: holds first, then the cases waiting, the
- * oldest first, then id; one state's or kind's when asked; each account masked (T13). The cursor is a case.
+ * oldest first, then id; one state's or kind's when asked; each account masked (T13).
  */
 export async function listStudioSupportCases(
   deps: Deps,
@@ -168,10 +179,13 @@ export async function listStudioSupportCases(
     const order = QUEUE_ORDER(tx);
     let after: postgres.PendingQuery<postgres.Row[]> = tx`true`;
     if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await tx`SELECT 1 FROM app.support_case WHERE id = ${query.cursor}`;
+      const [mark = "", id = "", ...more] = query.cursor.split(".");
+      const group = GROUPS.findIndex((one) => one === mark);
+      if (group < 0 || !ID.test(id) || more.length > 0) return { invalid: "cursor" };
+      const [from] = await tx`SELECT 1 FROM app.support_case WHERE id = ${id}`;
       if (from === undefined) return { invalid: "cursor" };
-      after = tx`(${order}) > (SELECT ${order} FROM app.support_case c WHERE c.id = ${query.cursor})`;
+      after = tx`(${order}) > (SELECT ${group}::int, (EXTRACT(EPOCH FROM o.opened_at) * 1000000)::int8, o.id COLLATE "C"
+                               FROM app.support_case o WHERE o.id = ${id})`;
     }
     const rows = await caseRows(
       tx,
@@ -201,7 +215,7 @@ export async function listStudioSupportCases(
     return {
       page: {
         items,
-        ...(last === undefined ? {} : { next_cursor: last.id }),
+        ...(last === undefined ? {} : { next_cursor: cursorOf(last) }),
         server_time: contractInstant(now.epochMicroseconds),
       },
     };
