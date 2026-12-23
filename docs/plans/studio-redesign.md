@@ -117,7 +117,7 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 | 3, 21, 23 | every slice, then slice 8 as a whole |
 | 7 | not built: no import exists |
 | 17, 18, 19 | Stages 4 and 6, when payments and campaigns exist |
-| 24 | FQ105, open; not Studio's |
+| 24 | Not built: the founder keeps today's flow (FQ105, answered on 23 December 2026) |
 
 ## 8. What the specification asks that is done otherwise
 
@@ -132,7 +132,7 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 
 ## 9. Out of it
 
-- The buyer rule of studio §1 (FQ105), until the founder answers.
+- The buyer rule of studio §1: the founder keeps today's flow (FQ105, 01:53 UTC on 23 December 2026).
 - Anything the specification describes that doesn't exist: section 3's last column.
 - `apps/site`, Espace Pro and the app.
 - New reads, new roles, new dependencies.

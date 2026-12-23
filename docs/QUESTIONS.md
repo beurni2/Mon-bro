@@ -596,3 +596,4 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default, until answered:** today's flow, unchanged, and nothing about it in the redesign.
     - The other readings: Trouve-moi ça first shows the products whose current confirmed prices are within the budget, which would change T66 and FQ51; or it shows matching published products without any price, and the buyer then chooses to send a request.
     - Needed by: nobody yet. The app and api lanes, if the answer changes the flow.
+    - Answered by the founder on 23 December 2026, in the project's chat ("Keep today's flow", 01:53 UTC): the default. Trouve-moi ça stays as built, with no listed price, and the specification's scenario 24 is no change to make.
