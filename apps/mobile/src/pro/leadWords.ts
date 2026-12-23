@@ -249,6 +249,13 @@ export function requestOf(lead: LeadDetail): RequestView {
   };
 }
 
+/** The buyer's own words: none when they wrote none, which the server holds as the product's title
+ * (FQ106), already at the head of the page. */
+const wordsOf = ({ description, product }: LeadDetail): string | null => {
+  const words = description.trim();
+  return words === "" || words === product.title ? null : words;
+};
+
 /** The detail's whole view: the state it reads as, its title, and what each part shows. */
 export function leadPageOf(
   lead: LeadDetail | null,
@@ -262,7 +269,7 @@ export function leadPageOf(
     title: tp(`leads.titles.${kind}`),
     request: lead ? requestOf(lead) : null,
     reference: lead ? referenceOf(lead.reference) : null,
-    description: lead?.description.trim() ? lead.description.trim() : null,
+    description: lead ? wordsOf(lead) : null,
     photos: lead?.photos ?? [],
     matches: lead?.matches.map((match) => matchOf(match, registrations)) ?? [],
     offer: shown,

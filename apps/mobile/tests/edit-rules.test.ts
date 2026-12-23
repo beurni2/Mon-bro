@@ -133,6 +133,27 @@ test("nothing changed is nothing; only what changed goes", () => {
   expect(changeOf(family, schema, base, { ...base, photoId: "upl_9" }, 3)).toEqual({ photo_upload_ids: ["upl_9"] });
 });
 
+test("a request without a description of its own: its product's title opens as an empty field, and stands for none (FQ106)", () => {
+  const plain = termsOfIntent(intent({ description: intent().product.title }), family, open);
+  expect(plain.description).toBe("");
+  expect(changeOf(family, schema, plain, plain, 3)).toEqual({});
+  expect(changeOf(family, schema, plain, { ...plain, description: "Pour le salon." }, 3)).toEqual({
+    description: "Pour le salon.",
+  });
+  // Words taken off: the title again; and a new product's title goes with it.
+  const words = { ...plain, description: "Pour le salon." };
+  expect(changeOf(family, schema, words, { ...words, description: " " }, 3)).toEqual({ description: family.title });
+  expect(changeOf(model, schema, plain, plain, 3, true).description).toBe(model.title);
+  expect(changeOf(model, schema, words, words, 3, true)).not.toHaveProperty("description");
+  // A requirement changed on a product the catalog moved on since: its title of now goes with it.
+  const other = { answers: { ...plain.answers, resolution: { value: "full_hd", required: true } } };
+  expect(changeOf(family, schema, plain, { ...plain, ...other }, 2)).toMatchObject({
+    product: { version: 3 },
+    description: family.title,
+  });
+  expect(changeOf(family, schema, plain, { ...plain, ...other }, 3)).not.toHaveProperty("description");
+});
+
 test("the requirements go whole when one changed, with the product's version only when the catalog moved", () => {
   const base = termsOfIntent(intent(), family, open);
   const answers = { ...base.answers, resolution: { value: "full_hd", required: true } };

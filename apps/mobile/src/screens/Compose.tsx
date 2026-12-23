@@ -1,26 +1,23 @@
-// B06 · Trouve-moi ça, the request's terms (spec §4, §5; ai §5.2, §7.3; cat §2.1, §8.1; T8, T14;
-// docs/plans/stage-2-app-requests.md, part 4b), as handoff 3's part 1 draws it:
-// - F06 · Étape 1 (F60 at 200 %): the chosen product with its labelled photo or placeholder (T71)
-//   and "Changer de produit"; "Tes caractéristiques", what the product fixes; each other attribute
-//   of its category a preference, "Je ne sais pas" until the buyer picks, which a family lets them
-//   make "Obligatoire"; État, Quantité, Garantie minimale, the alternatives, the buyer's description,
-//   "Budget total pour cette quantité" with "Ton budget reste privé.", the private reference photo,
-//   and "Continuer vers les zones".
-// - F08 · Quantité modifiée: "Pour 2 articles au total. Le montant ne change pas automatiquement."
-// - F09 · Montant invalide: the budget refused, its rule kept under it.
-// - F10 · Photo à renvoyer: the photo not sent, the other fields kept, "Renvoyer cette photo".
-// - F07 · Brouillon enregistré: "Reprends ta recherche", the draft kept on this phone and unseen by
-//   any shop, "Continuer mon brouillon" or "Supprimer le brouillon".
-// Built from components: a model chosen, the photo kept, a guest (no photo: an upload needs an
-// account), the product being read, a read that stopped, and a product no longer in the catalog.
-// Since `app/st2a-frames-buyer` the form follows handoff 4's part 3 (F05 to F11, drawn for those
-// states) and part 4's F21 (B08 / Modifier), which redraw it for every state: each question in its
-// own card (a preference, État, Garantie minimale, the alternatives), what the product fixes with its
-// lock and « Fixée par le produit », a required number before the rest, the budget in the private
-// card « Visible uniquement par toi », and « Réessayer » an outlined button in a neutral notice.
+// B06 · Trouve-moi ça, the request's terms (spec §4, §5; ai §5.2, §7.3; cat §2.1, §8.1; T8, T14),
+// on the first of its two pages (docs/plans/simple-publish.md; ADR-067):
+// - Étape 1: the chosen product in two lines, with its labelled photo when the catalog has one
+//   (T71), « Changer de produit » and, for a family, « Choisir un modèle précis »; what the family
+//   requires and doesn't state; the quantity, the condition and « Budget total pour cette quantité »,
+//   « Ton budget reste privé. »; « Ajouter une précision », and « Continuer ».
+// - Précisions: the rest, for whoever wants it: the category's other questions, « Je ne sais pas »
+//   until the buyer picks, which a family lets them make « Obligatoire »; the warranty; a similar
+//   product; the buyer's description (FQ106) and private reference photo. Closed, one line says
+//   which there are. What stops « Continuer » in there opens them.
+// - Quantité modifiée: "Pour 2 articles au total. Le montant ne change pas automatiquement."
+// - Montant invalide: the budget refused, its rule kept under it.
+// - Photo à renvoyer: the photo not sent, the other fields kept, "Renvoyer cette photo".
+// - Brouillon enregistré: "Reprends ta recherche", the draft kept on this phone and unseen by any
+//   shop, "Continuer mon brouillon" or "Supprimer le brouillon".
+// Also a guest (no photo: an upload needs an account), the product being read, a read that stopped,
+// and a product no longer in the catalog. "Modifie ta recherche" (B08) is the same form.
 // The flow (src/requests/ComposeFlow.tsx) holds every piece of state; these screens only draw it.
 import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import { useRef } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
@@ -34,7 +31,6 @@ import {
   budgetWritten,
   conditionsOf,
   countText,
-  fixedOf,
   isBadNumber,
   MOST_BUDGET,
   MOST_DESCRIPTION,
@@ -49,25 +45,26 @@ import {
   type Terms,
   type Warranty,
 } from "../requests/terms.ts";
+import { precisionsLine, productLine } from "../requests/termWords.ts";
 import { useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
-import { CheckRow, RadioRow } from "../ui/Choice.tsx";
+import { CheckRow, Chip } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, hairline, radius } from "../ui/theme.ts";
+import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { MediaHead } from "./Find.tsx";
+import { MediaHead, ProductLines } from "./Find.tsx";
 
 /** The currency as the formatter writes it after an amount ("F CFA", T48). */
 const CURRENCY = formatAmount(0).replace(/^0\s/u, "");
 const WARRANTIES: readonly Warranty[] = ["not_needed", "preferred", "required"];
 
 /** The product as B05's photo and head draw it. */
-const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image">): BuyerEntry => ({
+export const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image">): BuyerEntry => ({
   kind: product.kind,
   id: product.id,
   title: product.title,
@@ -77,29 +74,20 @@ const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"
 });
 
 /** The product's head: its badge above, then its title and brand line beside its photo (part 3's
- * F05, part 4's F12 and F24). `badgeInHead`: the badge over the title, beside the photo, as B07's
- * preview draws it under the card's own badge (part 3's F22 to F24). */
+ * F05, part 4's F12 and F24). */
 export function ProductHead({
   product,
-  badgeInHead = false,
 }: {
   product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
-  badgeInHead?: boolean;
 }) {
   const line = product.kind === "family" ? tb("compose.allBrands") : product.brand;
-  const badge = <Badge label={product.kind === "family" ? tb("find.family") : tb("compose.model")} />;
-  const head = (
-    <MediaHead photo={entryOf(product)}>
-      {badgeInHead ? badge : null}
-      <Txt variant="section">{product.title}</Txt>
-      {line ? <Txt variant="sub">{line}</Txt> : null}
-    </MediaHead>
-  );
-  if (badgeInHead) return head;
   return (
     <View style={styles.stack}>
-      {badge}
-      {head}
+      <Badge label={product.kind === "family" ? tb("find.family") : tb("compose.model")} />
+      <MediaHead photo={entryOf(product)}>
+        <Txt variant="section">{product.title}</Txt>
+        {line ? <Txt variant="sub">{line}</Txt> : null}
+      </MediaHead>
     </View>
   );
 }
@@ -132,54 +120,50 @@ export function FixedValue({ label, value, testID }: { label: string; value: str
   );
 }
 
-/** "Tes caractéristiques": what the product fixes, which the buyer doesn't answer. Each value with
- * its lock and « Fixée par le produit »: a family's « Marque · Toutes marques » as a row first (in
- * the edit after the values, `brandLast`, as part 4's F21 draws it), then its numbers and choices,
- * then its features ticked "· obligatoire" and held (part 3's F06 to F09); a model's every stated
- * value, its brand first (F05). */
-function Features({ product, brandLast = false }: { product: ComposeProduct; brandLast?: boolean }) {
-  const fixed = fixedOf(product);
-  const family = product.kind === "family";
-  const ticked = family ? fixed.filter((one) => one.type === "boolean" && one.value === true) : [];
-  const values = fixed
-    .filter((one) => !ticked.includes(one))
-    .map((one) => ({ label: one.label, value: one.display, testID: `compose-fixed-${one.key}` }));
-  const brandValue = family
-    ? null
-    : product.brand
-      ? { label: tb("compose.brand"), value: product.brand, testID: "compose-brand" }
-      : null;
-  const shown = brandValue ? [brandValue, ...values] : values;
-  const allBrands = (
-    <Rows rows={[{ label: tb("compose.brand"), value: tb("compose.allBrands"), testID: "compose-brand" }]} bare />
-  );
+/** A question answered by one of a few values, side by side: its title, then a chip for each. */
+function Choices<Value extends string>({
+  title,
+  options,
+  value,
+  onPick,
+  id,
+  group,
+}: {
+  title: string;
+  /** `id`: the end of a chip's test id when it isn't its value. */
+  options: readonly { value: Value; label: string; id?: string }[];
+  value: Value | undefined;
+  onPick: (value: Value) => void;
+  /** Each chip's test id is this, a hyphen and its value. */
+  id: string;
+  /** The group, for a refused question to take the focus. */
+  group?: RefObject<Focusable | null> | undefined;
+}) {
   return (
-    <Card testID="compose-features">
-      <Txt variant="section" accessibilityRole="header">
-        {tb("compose.features")}
-      </Txt>
-      {family && !brandLast ? allBrands : null}
-      {shown.map((one) => (
-        <FixedValue key={one.testID} {...one} />
-      ))}
-      {family && brandLast ? allBrands : null}
-      {ticked.map((one) => (
-        <CheckRow
-          key={one.key}
-          label={tb("compose.required", { label: one.label })}
-          checked
-          disabled
-          onPress={() => undefined}
-          testID={`compose-fixed-${one.key}`}
-        />
-      ))}
-    </Card>
+    <View style={styles.stack}>
+      <Txt variant="strong">{title}</Txt>
+      <View ref={group} accessibilityRole="radiogroup" accessibilityLabel={title} style={styles.chips}>
+        {options.map((one) => (
+          <Chip
+            key={one.value}
+            role="radio"
+            label={one.label}
+            checked={value === one.value}
+            onPress={() => {
+              onPick(one.value);
+            }}
+            testID={`${id}-${one.id ?? one.value}`}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 
 /** One attribute the buyer answers: "Je ne sais pas" first, then its values (a number typed in
- * its unit), and once a value is picked, "Obligatoire" on a family (cat §8.1). One the family
- * requires without stating it (`needed`) has no "Je ne sais pas" and is always required. */
+ * its unit), and once a value is picked, "Obligatoire" on a family (cat §8.1), which says what it
+ * does once ticked. One the family requires without stating it (`needed`) has no "Je ne sais pas"
+ * and is always required. */
 function OpenAttribute({
   attribute,
   terms,
@@ -194,7 +178,7 @@ function OpenAttribute({
   terms: Terms;
   requirable: boolean;
   needed: boolean;
-  /** Left unanswered when "Continuer vers les zones" was pressed, though needed. */
+  /** Left unanswered when "Continuer" was pressed, though needed. */
   unanswered: boolean;
   onTerms: (next: Terms) => void;
   /** The first refused field, which takes the focus. */
@@ -204,23 +188,12 @@ function OpenAttribute({
   const group = useRef<Focusable>(null);
   useFocusOnAttempt(attempt, first && unanswered, group);
   const answer = terms.answers[attribute.key];
-  const required = needed || (Boolean(answer?.required) && requirable);
-  const title = tb(required ? "compose.required" : "compose.preference", { label: attribute.label });
-  const answerWith = (value: string | null) => {
+  const answerWith = (value: string) => {
     const others = Object.fromEntries(Object.entries(terms.answers).filter(([key]) => key !== attribute.key));
     const answers =
-      value === null || value === ""
-        ? others
-        : { ...others, [attribute.key]: { value, required: answer?.required ?? false } };
+      value === "" ? others : { ...others, [attribute.key]: { value, required: answer?.required ?? false } };
     onTerms({ ...terms, answers });
   };
-  const hint = needed
-    ? tb("compose.requiredHint")
-    : !answer
-      ? tb("compose.unknownHint")
-      : required
-        ? tb("compose.requiredHint")
-        : tb("compose.preferredHint");
   const values =
     attribute.type === "choice"
       ? attribute.choices.map((one) => ({ value: one.value, label: one.label }))
@@ -241,43 +214,21 @@ function OpenAttribute({
           : needed
             ? undefined
             : tb("compose.numberEqual");
-  // A question with values is a card of its own, its title the question (part 3's F05); a number
-  // keeps its field, with its unit (F06).
-  const Frame = values ? Card : View;
   return (
-    <Frame style={values ? undefined : styles.stack} testID={`compose-open-${attribute.key}`}>
+    <View style={styles.stack} testID={`compose-open-${attribute.key}`}>
       {values ? (
-        <>
-          <Txt variant="section" accessibilityRole="header">
-            {title}
-          </Txt>
-          <View ref={group} accessibilityRole="radiogroup" accessibilityLabel={title}>
-            {needed ? null : (
-              <RadioRow
-                label={tb("compose.dontKnow")}
-                checked={!answer}
-                onPress={() => {
-                  answerWith(null);
-                }}
-                testID={`compose-open-${attribute.key}-unknown`}
-              />
-            )}
-            {values.map((one) => (
-              <RadioRow
-                key={one.value}
-                label={one.label}
-                checked={answer?.value === one.value}
-                onPress={() => {
-                  answerWith(one.value);
-                }}
-                testID={`compose-open-${attribute.key}-${one.value}`}
-              />
-            ))}
-          </View>
-        </>
+        <Choices
+          title={attribute.label}
+          // "Je ne sais pas" is no answer at all (ai §5.2), never a value sent.
+          options={needed ? values : [{ value: "", id: "unknown", label: tb("compose.dontKnow") }, ...values]}
+          value={answer?.value ?? (needed ? undefined : "")}
+          onPick={answerWith}
+          id={`compose-open-${attribute.key}`}
+          group={group}
+        />
       ) : attribute.type === "number" ? (
         <TextField
-          label={title}
+          label={attribute.label}
           value={answer?.value ?? ""}
           onChange={(text) => {
             answerWith(text.slice(0, MOST_NUMBER));
@@ -317,10 +268,12 @@ function OpenAttribute({
           testID={`compose-open-${attribute.key}-required`}
         />
       ) : null}
-      <Txt variant="sub" testID={`compose-open-${attribute.key}-hint`}>
-        {hint}
-      </Txt>
-    </Frame>
+      {answer?.required && requirable && !needed && !badNumber ? (
+        <Txt variant="sub" testID={`compose-open-${attribute.key}-hint`}>
+          {tb("compose.requiredHint")}
+        </Txt>
+      ) : null}
+    </View>
   );
 }
 
@@ -354,35 +307,24 @@ function Photo({
     photo.kind === "sending" || photo.kind === "sent" || photo.kind === "failed" || photo.kind === "checking";
   return (
     <View style={styles.stack} testID="compose-photo">
-      <Txt variant="section">{tb("compose.photo")}</Txt>
+      <Txt variant="strong">{tb("compose.photo")}</Txt>
       {photo.kind === "guest" ? (
         <Txt variant="sub" testID="compose-photo-guest">
           {tb("compose.photoGuest")}
         </Txt>
       ) : held ? (
         <>
-          <View
-            style={[styles.photoBox, styles.dashed]}
-            accessible
-            accessibilityLabel={`${tb("compose.photoBox")}, ${tb("find.photoNone")}`}
-            testID="compose-photo-box"
-          >
-            <Icon name="image" color={color.ink} size={28} />
-            <Txt variant="fine" tone="ink">
-              {tb("compose.photoBox")}
-            </Txt>
-            {/* The buyer's photo is never drawn here: only its labelled place (part 3's F07, F08). */}
-            <Txt variant="fine">{tb("find.photoNone")}</Txt>
-          </View>
-          <Txt variant="sub">{tb("compose.photoHint")}</Txt>
           {photo.kind === "sending" ? (
             <Txt variant="sub" accessibilityLiveRegion="polite" testID="compose-photo-sending">
               {tb("compose.photoSending")}
             </Txt>
           ) : photo.kind === "sent" ? (
-            <Txt accessibilityLiveRegion="polite" testID="compose-photo-sent">
-              {tb("compose.photoSent")}
-            </Txt>
+            <View style={styles.private}>
+              <Icon name="check" color={color.forest} />
+              <Txt style={styles.grow} accessibilityLiveRegion="polite" testID="compose-photo-sent">
+                {tb("compose.photoSent")}
+              </Txt>
+            </View>
           ) : photo.kind === "checking" ? (
             <>
               <View accessibilityLiveRegion="polite">
@@ -467,17 +409,20 @@ export type ComposeFormProps = {
   onTerms: (next: Terms) => void;
   /** The family's required attributes it doesn't state: the buyer answers each. */
   needed: readonly string[];
-  /** What stopped "Continuer vers les zones", once tried; the first takes the focus (ux §03). */
+  /** What stopped "Continuer", once tried; the first takes the focus (ux §03). */
   problems: readonly Problem[];
-  /** How many times "Continuer vers les zones" was pressed: the first refused field takes the
-   * focus each time. */
+  /** How many times "Continuer" was pressed: the first refused field takes the focus each time. */
   attempt: number;
   photo: PhotoState;
   onPhoto: (source: "gallery" | "camera") => void;
   onRetryPhoto: () => void;
   onRemovePhoto: () => void;
   onChangeProduct: () => void;
+  /** « Choisir un modèle précis »: a family's page, with its models. */
+  onChooseModel: () => void;
   onNext: () => void;
+  /** The precisions opened for the buyer: what they came back to change is there. */
+  precise?: boolean | undefined;
   /** Part 4f: the form opened on a published request ("Modifier ma recherche"): no step, no
    * "Changer de produit" (part 4g's), and "Vérifier mes modifications", with what stopped it when
    * nothing changed. */
@@ -493,40 +438,75 @@ export type ComposeFormProps = {
     | undefined;
 };
 
-/** B06 · Étape 1, Quantité modifiée, Montant invalide and Photo à renvoyer; B08 · Modifier. */
+/** What a photo asks of the buyer now, which the precisions open to show: one on its way, refused,
+ * not sent or gone. One the server has is in the precisions' line. */
+const photoWaits = (photo: PhotoState) =>
+  photo.kind !== "guest" && photo.kind !== "sent" && !(photo.kind === "none" && photo.refusal === undefined);
+
+/** B06 · Étape 1, Précisions, Quantité modifiée, Montant invalide and Photo à renvoyer; B08 · Modifier. */
 export function ComposeForm(props: ComposeFormProps) {
-  const { product, terms, onTerms, problems } = props;
+  const { product, terms, onTerms, problems, attempt } = props;
   const requirable = mayRequire(product);
-  const conditions = conditionsOf(product);
   const quantity = quantityOf(terms.quantity);
   const budget = budgetOf(terms.budget);
   const tried = problems.includes("attribute");
-  // What the family requires and doesn't state is asked first (F06's size); the other questions
-  // follow what the product fixes, in the schema's order. The first refused takes the focus in that
-  // order, as the screen draws them.
-  const neededFirst = props.open.filter((one) => props.needed.includes(one.key));
-  const others = props.open.filter((one) => !neededFirst.includes(one));
-  const firstBad = badAttributes([...neededFirst, ...others], terms, props.needed)[0];
-  const first = problems[0];
+  // What the family requires and doesn't state is asked with the rest of the page; the category's
+  // other questions are precisions.
+  const needed = props.open.filter((one) => props.needed.includes(one.key));
+  const others = props.open.filter((one) => !needed.includes(one));
+  const badNeeded = tried ? badAttributes(needed, terms, props.needed)[0] : undefined;
+  const badOther = tried ? badAttributes(others, terms)[0] : undefined;
   const budgetProblem = problems.find(
     (one): one is "budget" | "budgetWhole" | "budgetTooBig" =>
       one === "budget" || one === "budgetWhole" || one === "budgetTooBig",
   );
-  // "Pour 2 articles au total." for a count it can be; none for a count that can't.
+  // The first refused in the screen's order takes the focus.
+  const first: "needed" | "quantity" | "budget" | "other" | null =
+    badNeeded !== undefined
+      ? "needed"
+      : problems.includes("quantity")
+        ? "quantity"
+        : budgetProblem
+          ? "budget"
+          : badOther !== undefined
+            ? "other"
+            : null;
+  // The precisions, closed until asked for; what stops « Continuer » in them, a photo that asks
+  // something, or a way back to change one opens them, and they stay open. `asked` counts the
+  // presses, for the reader's focus.
+  const [precise, setPrecise] = useState(false);
+  const [asked, setAsked] = useState(0);
+  if (!precise && (props.precise === true || badOther !== undefined || photoWaits(props.photo))) setPrecise(true);
+  const precisions = precisionsLine(product, props.open, terms);
+  // "Pour 2 articles au total." for several; none for one, which the label says, nor for a count
+  // that can't be one.
   const forLine =
-    quantity === 1
-      ? tb("compose.budgetForOne")
-      : quantity !== null && quantity >= 1 && quantity <= MOST_QUANTITY
-        ? tb("compose.budgetFor", { count: countText(quantity) })
-        : undefined;
+    quantity !== null && quantity > 1 && quantity <= MOST_QUANTITY
+      ? tb("compose.budgetFor", { count: countText(quantity) })
+      : undefined;
+  const unchanged =
+    quantity !== null && quantity >= 1 && budget !== null && terms.quantity !== terms.budgetFor
+      ? tb("compose.budgetUnchanged")
+      : undefined;
   const budgetHint =
     budgetProblem === "budget" || budgetProblem === "budgetTooBig"
       ? tb("compose.budgetWhole", { currency: CURRENCY })
-      : forLine && budget !== null && terms.quantity !== terms.budgetFor
-        ? `${forLine} ${tb("compose.budgetUnchanged")}`
-        : forLine;
+      : [forLine, unchanged].filter(Boolean).join(" ") || undefined;
   const shownBudget = budgetGrouped(terms.budget);
   const edit = props.edit;
+  const question = (attribute: SchemaAttribute, isNeeded: boolean) => (
+    <OpenAttribute
+      key={attribute.key}
+      attribute={attribute}
+      terms={terms}
+      requirable={requirable}
+      needed={isNeeded}
+      unanswered={isNeeded && tried && terms.answers[attribute.key] === undefined}
+      onTerms={onTerms}
+      first={isNeeded ? attribute.key === badNeeded : first === "other" && attribute.key === badOther}
+      attempt={attempt}
+    />
+  );
   return (
     <Screen
       title={edit ? tb("edit.header") : tb("find.title")}
@@ -581,57 +561,21 @@ export function ComposeForm(props: ComposeFormProps) {
         </Txt>
       ) : null}
       <Card testID="compose-product">
-        <ProductHead product={product} />
-        {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. Centred
-            in the card, as part 3's F05 and part 4's F21 draw it. */}
-        <Button kind="text" label={tb("compose.change")} onPress={props.onChangeProduct} testID="compose-change" />
-      </Card>
-      {/* A number the family requires and doesn't state comes first, before what it fixes (F06). */}
-      {neededFirst.map((attribute) => (
-        <OpenAttribute
-          key={attribute.key}
-          attribute={attribute}
-          terms={terms}
-          requirable={requirable}
-          needed
-          unanswered={tried && terms.answers[attribute.key] === undefined}
-          onTerms={onTerms}
-          first={first === "attribute" && attribute.key === firstBad}
-          attempt={props.attempt}
-        />
-      ))}
-      <Features product={product} brandLast={Boolean(edit)} />
-      {others.map((attribute) => (
-        <OpenAttribute
-          key={attribute.key}
-          attribute={attribute}
-          terms={terms}
-          requirable={requirable}
-          needed={props.needed.includes(attribute.key)}
-          unanswered={tried && props.needed.includes(attribute.key) && terms.answers[attribute.key] === undefined}
-          onTerms={onTerms}
-          first={first === "attribute" && attribute.key === firstBad}
-          attempt={props.attempt}
-        />
-      ))}
-      <Card testID="compose-condition">
-        <Txt variant="section" accessibilityRole="header">
-          {tb("compose.condition")}
-        </Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel={tb("compose.condition")}>
-          {conditions.map((one) => (
-            <RadioRow
-              key={one}
-              label={tb(`compose.conditions.${one}`)}
-              checked={terms.condition === one}
-              onPress={() => {
-                onTerms({ ...terms, condition: one });
-              }}
-              testID={`compose-condition-${one}`}
+        <ProductLines entry={entryOf(product)} line={productLine(product)} />
+        {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. */}
+        <View>
+          <Link label={tb("compose.change")} role="button" onPress={props.onChangeProduct} testID="compose-change" />
+          {product.kind === "family" ? (
+            <Link
+              label={tb("compose.chooseModel")}
+              role="button"
+              onPress={props.onChooseModel}
+              testID="compose-choose-model"
             />
-          ))}
+          ) : null}
         </View>
       </Card>
+      {needed.map((one) => question(one, true))}
       <TextField
         label={tb("compose.quantity")}
         value={terms.quantity}
@@ -642,77 +586,20 @@ export function ComposeForm(props: ComposeFormProps) {
         maxLength={4}
         error={problems.includes("quantity") ? tb("compose.quantityError") : undefined}
         focusOnError={first === "quantity"}
-        attempt={props.attempt}
+        attempt={attempt}
         testID="compose-quantity"
       />
-      <Card testID="compose-warranty">
-        <Txt variant="section" accessibilityRole="header">
-          {tb("compose.warranty")}
-        </Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel={tb("compose.warranty")}>
-          {WARRANTIES.map((value) => (
-            <RadioRow
-              key={value}
-              label={tb(`compose.warranties.${value}`)}
-              checked={terms.warranty === value}
-              onPress={() => {
-                onTerms({ ...terms, warranty: value });
-              }}
-              testID={`compose-warranty-${value}`}
-            />
-          ))}
-        </View>
-        <Txt variant="sub">
-          {terms.warranty === "required" ? tb("compose.warrantyRequired") : tb("compose.warrantyHint")}
-        </Txt>
-      </Card>
-      <Card testID="compose-alternatives">
-        <Txt variant="section" accessibilityRole="header">
-          {tb("compose.alternatives")}
-        </Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel={tb("compose.alternatives")}>
-          <RadioRow
-            label={tb("compose.alternativesYes")}
-            checked={terms.alternatives}
-            onPress={() => {
-              onTerms({ ...terms, alternatives: true });
-            }}
-            testID="compose-alternatives-yes"
-          />
-          <RadioRow
-            label={tb("compose.alternativesNo")}
-            checked={!terms.alternatives}
-            onPress={() => {
-              onTerms({ ...terms, alternatives: false });
-            }}
-            testID="compose-alternatives-no"
-          />
-        </View>
-      </Card>
-      <TextField
-        label={tb("compose.description")}
-        value={terms.description}
-        onChange={(text) => {
-          onTerms({ ...terms, description: text.slice(0, MOST_DESCRIPTION) });
+      <Choices
+        title={tb("compose.condition")}
+        options={conditionsOf(product).map((one) => ({ value: one, label: tb(`compose.conditions.${one}`) }))}
+        value={terms.condition}
+        onPick={(condition) => {
+          onTerms({ ...terms, condition });
         }}
-        multiline
-        maxLength={MOST_DESCRIPTION}
-        autoCapitalize="sentences"
-        hint={tb("compose.descriptionHint")}
-        error={problems.includes("description") ? tb("compose.descriptionError") : undefined}
-        focusOnError={first === "description"}
-        attempt={props.attempt}
-        testID="compose-description"
+        id="compose-condition"
       />
-      {/* The budget in its private card (T8), as B07 and B09 show it: « Visible uniquement par toi »,
-          the field, what it covers and « Ton budget reste privé. » (part 3's F05, part 4's F21). */}
-      <View style={styles.privateCard} testID="compose-budget-private">
-        <View style={styles.private}>
-          <Icon name="lock" color={color.ink} />
-          <Txt variant="strong" accessibilityRole="header" style={styles.grow}>
-            {tb("publish.onlyYou")}
-          </Txt>
-        </View>
+      {/* The budget with its lock (T8): the buyer's alone, on every page that shows it. */}
+      <View style={styles.stack} testID="compose-budget-private">
         <TextField
           label={tb("compose.budget")}
           value={shownBudget}
@@ -732,14 +619,108 @@ export function ComposeForm(props: ComposeFormProps) {
                   ? tb("compose.budgetTooBig", { amount: formatAmount(MOST_BUDGET) })
                   : undefined
           }
-          focusOnError={first === budgetProblem}
-          attempt={props.attempt}
+          focusOnError={first === "budget"}
+          attempt={attempt}
           testID="compose-budget"
         />
-        <Txt variant="sub">{tb("compose.budgetPrivate")}</Txt>
+        <View style={styles.private}>
+          <Icon name="lock" color={color.ink} size={18} />
+          <Txt variant="sub" style={styles.grow}>
+            {tb("compose.budgetPrivate")}
+          </Txt>
+        </View>
       </View>
-      <Photo photo={props.photo} onPick={props.onPhoto} onRetry={props.onRetryPhoto} onRemove={props.onRemovePhoto} />
+      {precise ? (
+        <Precisions
+          asked={asked}
+          terms={terms}
+          onTerms={onTerms}
+          attributes={others.map((one) => question(one, false))}
+          photo={
+            <Photo
+              photo={props.photo}
+              onPick={props.onPhoto}
+              onRetry={props.onRetryPhoto}
+              onRemove={props.onRemovePhoto}
+            />
+          }
+        />
+      ) : (
+        <View style={styles.stack} testID="compose-precisions-line">
+          {precisions === "" ? null : <Txt testID="compose-precisions-said">{precisions}</Txt>}
+          <Button
+            kind="secondary"
+            {...(precisions === "" ? { icon: "plus" as const } : {})}
+            label={tb(precisions === "" ? "compose.precisions.add" : "compose.precisions.change")}
+            expanded={false}
+            onPress={() => {
+              setPrecise(true);
+              setAsked((was) => was + 1);
+            }}
+            testID="compose-precise"
+          />
+          {precisions === "" ? <Txt variant="sub">{tb("compose.precisions.hint")}</Txt> : null}
+        </View>
+      )}
     </Screen>
+  );
+}
+
+/** The optional part, opened: the category's other questions, the warranty, a similar product, the
+ * description and the photo. The reader's focus goes to its title when the buyer opened it. */
+function Precisions({
+  asked,
+  terms,
+  onTerms,
+  attributes,
+  photo,
+}: {
+  /** How many times the buyer asked for it; none when a refused field or a photo opened it. */
+  asked: number;
+  terms: Terms;
+  onTerms: (next: Terms) => void;
+  attributes: ReactNode;
+  photo: ReactNode;
+}) {
+  const title = useRef<Focusable>(null);
+  useFocusOnAttempt(asked, true, title);
+  return (
+    <View style={styles.precisions} testID="compose-precisions">
+      <View ref={title} accessible accessibilityRole="header" accessibilityLabel={tb("compose.precisions.title")}>
+        <Txt variant="section">{tb("compose.precisions.title")}</Txt>
+      </View>
+      {attributes}
+      <Choices
+        title={tb("compose.warranty")}
+        options={WARRANTIES.map((one) => ({ value: one, label: tb(`compose.warranties.${one}`) }))}
+        value={terms.warranty}
+        onPick={(warranty) => {
+          onTerms({ ...terms, warranty });
+        }}
+        id="compose-warranty"
+      />
+      <CheckRow
+        label={tb("compose.similar")}
+        checked={terms.alternatives}
+        onPress={() => {
+          onTerms({ ...terms, alternatives: !terms.alternatives });
+        }}
+        testID="compose-alternatives"
+      />
+      <TextField
+        label={tb("compose.description")}
+        value={terms.description}
+        onChange={(text) => {
+          onTerms({ ...terms, description: text.slice(0, MOST_DESCRIPTION) });
+        }}
+        multiline
+        maxLength={MOST_DESCRIPTION}
+        autoCapitalize="sentences"
+        hint={tb("compose.descriptionHint")}
+        testID="compose-description"
+      />
+      {photo}
+    </View>
   );
 }
 
@@ -800,7 +781,6 @@ export function ComposeWaiting({
       tabbed={Boolean(edit)}
       testID="compose-waiting"
     >
-      {edit ? null : <Txt variant="sub">{tb("compose.step")}</Txt>}
       {/* An edit that can't happen asks nothing: no "Modifie ta recherche" above its card. */}
       {edit && stopped.kind === "gone" ? null : (
         <Txt variant="title" accessibilityRole="header">
@@ -859,7 +839,7 @@ export type ComposeResumeProps = {
   onDelete: () => void;
 };
 
-/** B06 · Brouillon enregistré (F07): the draft on this phone, which no shop sees. */
+/** B06 · Brouillon enregistré: the draft on this phone, which no shop sees. */
 export function ComposeResume({ onBack, chosen, terms, keptAt, now, onContinue, onDelete }: ComposeResumeProps) {
   const budget = budgetWritten(terms.budget);
   const line = [
@@ -880,32 +860,23 @@ export function ComposeResume({ onBack, chosen, terms, keptAt, now, onContinue, 
       }
       testID="compose-resume"
     >
-      <Txt variant="sub">{tb("compose.step")}</Txt>
       <Txt variant="title" accessibilityRole="header">
         {tb("compose.resume")}
       </Txt>
-      <StatusCard icon="check" edge="confirmed" title={tb("compose.keptTitle")} testID="compose-kept">
-        <Txt>{tb("compose.keptBody")}</Txt>
-        <Txt
-          variant="sub"
-          accessibilityLabel={tb("compose.keptAt", { date: formatFullDateTime(new Date(keptAt)) })}
-          testID="compose-kept-at"
-        >
-          {tb("compose.keptAt", { date: formatDateTime(new Date(keptAt), { now: new Date(now) }) })}
-        </Txt>
-      </StatusCard>
-      <Card>
-        <ProductHead product={chosen} />
-      </Card>
       <Card testID="compose-summary">
-        <Txt variant="sub">{line}</Txt>
+        <ProductLines entry={entryOf(chosen)} line={line} />
         {budget ? (
           <Rows bare rows={[{ label: tb("compose.privateBudget"), value: budget, testID: "compose-summary-budget" }]} />
         ) : null}
-        <Txt variant="sub" style={styles.ruled}>
-          {tb("compose.noShop")}
-        </Txt>
       </Card>
+      <Txt>{tb("compose.noShop")}</Txt>
+      <Txt
+        variant="sub"
+        accessibilityLabel={tb("compose.keptAt", { date: formatFullDateTime(new Date(keptAt)) })}
+        testID="compose-kept-at"
+      >
+        {tb("compose.keptAt", { date: formatDateTime(new Date(keptAt), { now: new Date(now) }) })}
+      </Txt>
     </Screen>
   );
 }
@@ -915,26 +886,10 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   centred: { textAlign: "center" },
   private: { flexDirection: "row", alignItems: "center", gap: 8 },
-  // « Visible uniquement par toi » around the budget (Publish.tsx's `PrivateBudget`).
-  privateCard: {
-    borderWidth: 1,
-    borderColor: color.forest,
-    borderRadius: radius.card,
-    backgroundColor: color.surface,
-    padding: 16,
-    gap: 8,
-  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  precisions: { gap: 20, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 16 },
   fixed: { gap: 4, paddingVertical: 8, borderTopWidth: 1, borderTopColor: hairline.row },
   fixedHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   fixedHeadStacked: { flexDirection: "column", alignItems: "flex-start", gap: 4 },
-  photoBox: { minHeight: 200, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
-  dashed: {
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderColor: hairline.card,
-    borderRadius: radius.control,
-    backgroundColor: color.cream,
-  },
-  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },
   dock: { gap: 8 },
 });

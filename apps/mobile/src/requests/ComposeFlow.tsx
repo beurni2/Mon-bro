@@ -9,9 +9,10 @@
 // unattached, lapses (FQ40). A draft's upload the server no longer has asks for the photo again; a
 // guest adds none (an upload needs an account). The draft is also kept at once when the app goes to
 // the background. Opened with `reprendre=1` (Home's search, part 4c), a composed draft shows "Reprends ta
-// recherche" first (F07). "Continuer vers les zones" checks the fields, keeps the draft and opens
-// B07's zones (part 4c, src/requests/PublishFlow.tsx); a guest signs in first, the draft marked to
-// go into the account (spec §4, "Guest to account"; src/requests/draft.ts). Nothing here reaches a
+// recherche" first (F07). « Choisir un modèle précis » opens the family's page over this one, the draft
+// kept first. "Continuer" checks the fields, keeps the draft and opens B07's « Vérifie ta recherche »
+// (src/requests/PublishFlow.tsx); a guest signs in first, the draft marked to go into the account
+// (spec §4, "Guest to account"; src/requests/draft.ts). Nothing here reaches a
 // shop: the draft, the budget with it (T8), stays on this phone.
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -33,7 +34,8 @@ import { neededOf, openOf, problemsOf, termsFor, type Problem, type Terms } from
 
 const HOME = "/accueil";
 const SEARCH = "/trouve-moi-ca";
-const ZONES = "/trouve-moi-ca/zones";
+const FAMILY = "/trouve-moi-ca/famille";
+const CHECK = "/trouve-moi-ca/apercu";
 /** How long after the last change the draft is kept: one write per pause, not per key. */
 export const SAVE_MS = 500;
 
@@ -47,12 +49,13 @@ export function ComposeScreen() {
   const send = useApi();
   const { session, cacheTag } = useSession();
   const { draft, keep, drop } = useFindDraft();
-  const { reprendre } = useLocalSearchParams<{ reprendre?: string }>();
+  // `precisions=1`: back from B07 to change one, the description say (T14).
+  const { reprendre, precisions } = useLocalSearchParams<{ reprendre?: string; precisions?: string }>();
   const [resumed, setResumed] = useState(reprendre !== "1");
   const [edited, setEdited] = useState<Terms | null>(null);
   const [problems, setProblems] = useState<readonly Problem[]>([]);
   const [tried, setTried] = useState(false);
-  // Each press of "Continuer vers les zones": the first refused field takes the focus each time.
+  // Each press of "Continuer": the first refused field takes the focus each time.
   const [attempt, setAttempt] = useState(0);
   // The photo: kept in the draft by its upload's id once the server has it (src/requests/photo.ts).
   const reference = useReferencePhoto();
@@ -122,7 +125,13 @@ export function ComposeScreen() {
     };
   }, []);
   const save = (next: Terms, now = false) => {
-    if (!chosen || !product) return;
+    if (!chosen) return;
+    if (!product) {
+      // A photo the server has while the model just chosen is still being read: kept with its draft.
+      if (draft?.terms)
+        void keep({ ...draft, terms: { ...draft.terms, photoId: next.photoId } }).catch(() => undefined);
+      return;
+    }
     const held = saving.current;
     held.draft = {
       words: draft?.words ?? "",
@@ -226,6 +235,7 @@ export function ComposeScreen() {
   return (
     <ComposeForm
       onBack={back}
+      precise={precisions === "1"}
       product={product}
       open={open}
       terms={terms}
@@ -245,6 +255,12 @@ export function ComposeScreen() {
         change({ ...terms, photoId: null }, true);
       }}
       onChangeProduct={changeProduct}
+      onChooseModel={() => {
+        // What was typed is kept first: a save still waiting would put this product back over the
+        // model chosen there.
+        flush();
+        router.push({ pathname: FAMILY, params: { id: product.id } });
+      }}
       onNext={() => {
         const found = problemsOf(terms, open, needed);
         setTried(true);
@@ -253,10 +269,10 @@ export function ComposeScreen() {
         if (found.length > 0) return;
         save(lapsed(terms), true);
         if (signedIn) {
-          router.push(ZONES);
+          router.push(CHECK);
           return;
         }
-        // A guest signs in first, and lands on the zones with the draft taken into the account.
+        // A guest signs in first, and lands on the check page with the draft taken into the account.
         void keep({
           words: draft?.words ?? "",
           chosen: { kind: product.kind, id: product.id, title: product.title, version: product.version },
@@ -266,7 +282,7 @@ export function ComposeScreen() {
         })
           .catch(() => undefined)
           .then(() => {
-            router.push({ pathname: "/connexion", params: { next: ZONES } });
+            router.push({ pathname: "/connexion", params: { next: CHECK } });
           });
       }}
     />

@@ -19,13 +19,14 @@ import {
   type SchemaAttribute,
   type Terms,
 } from "../requests/terms.ts";
+import { valueText } from "../requests/termWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { FixedValue, ProductHead } from "./Compose.tsx";
 import { tooManyTitle } from "./failures.ts";
-import { PhotoBox, PrivateBudget, termsRows, valueText } from "./Publish.tsx";
+import { PhotoBox, PrivateBudget, termsRows } from "./Publish.tsx";
 
 /** Why "Enregistrer les modifications" didn't save, when it didn't. */
 export type EditStop =
@@ -286,6 +287,7 @@ export function EditReview(props: EditReviewProps) {
   const saveHeld = stop !== null && stop.kind !== "rateLimited";
   const keepHeld = props.held || toForm;
   const offers = props.offers > 0;
+  // The buyer's words, before and now; the product's title stands for none (FQ106).
   const description = terms.description.trim();
   const descriptionBefore = base.description.trim();
   // « Ce qui change » only when the edit changes what shops read: a budget alone is the buyer's
@@ -401,22 +403,22 @@ export function EditReview(props: EditReviewProps) {
           {changes.answers.map((one) => (
             <Changed key={one.testID} change={one} />
           ))}
-          {change.description !== undefined ? (
+          {description !== descriptionBefore ? (
             <Changed
               stacked
               change={{
                 label: tb("publish.description"),
-                before: descriptionBefore,
-                after: description,
+                before: descriptionBefore || (props.before ?? product.title),
+                after: description || product.title,
                 testID: "edit-change-description",
               }}
             />
-          ) : (
+          ) : description !== "" ? (
             <View style={styles.column}>
               <Txt variant="strong">{tb("publish.description")}</Txt>
               <Txt testID="edit-description">{description}</Txt>
             </View>
-          )}
+          ) : null}
           {change.photo_upload_ids !== undefined ? (
             <Rows
               bare

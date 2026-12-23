@@ -15,17 +15,21 @@ import {
   budgetWritten,
   conditionsOf,
   countText,
+  descriptionOf,
   neededOf,
   newTerms,
   openOf,
   problemsOf,
   quantityText,
   requirementsOf,
+  statedWords,
   termsFor,
   type ComposeProduct,
   type SchemaAttribute,
   type Terms,
 } from "../src/requests/terms.ts";
+import { precisionsLine } from "../src/requests/termWords.ts";
+import { tb } from "../src/copy/index.ts";
 
 const screen43 = { type: "number" as const, key: "ecran_pouces", label: "Écran", display: "43 pouces", value: 43 };
 const smart = { type: "boolean" as const, key: "smart_tv", label: "Smart TV", display: "Oui", value: true };
@@ -185,7 +189,7 @@ test("the budget is whole F CFA as typed, grouped, at least 1 and at most a bill
   expect(problemsOf(filled({ budget: "1000000001" }))).toEqual(["budgetTooBig"]);
 });
 
-test("the quantity from 1 to 1 000, a description, and numbers that are numbers, in the screen's order", () => {
+test("the quantity from 1 to 1 000 and numbers that are numbers, in the screen's order; no description refuses nothing", () => {
   expect(quantityText("2 articles")).toBe("2");
   expect(quantityText("12345")).toBe("1234");
   expect(quantityText("1,5")).toBe("1,5");
@@ -195,11 +199,65 @@ test("the quantity from 1 to 1 000, a description, and numbers that are numbers,
   expect(problemsOf(filled({ quantity: "0" }))).toEqual(["quantity"]);
   expect(problemsOf(filled({ quantity: "1000" }))).toEqual([]);
   expect(problemsOf(filled({ quantity: "1001" }))).toEqual(["quantity"]);
-  expect(problemsOf(filled({ description: "   " }))).toEqual(["description"]);
+  expect(problemsOf(filled({ description: "   " }))).toEqual([]);
   expect(
     problemsOf(
       filled({ quantity: "0", description: "", budget: "", answers: { poids: { value: "?", required: false } } }),
       openOf(family, schema),
     ),
-  ).toEqual(["attribute", "quantity", "description", "budget"]);
+  ).toEqual(["attribute", "quantity", "budget"]);
+});
+
+test("no description written goes as the catalog's title of the product (FQ106)", () => {
+  expect(descriptionOf(family, { description: "  Pour le salon. " })).toBe("Pour le salon.");
+  expect(descriptionOf(family, { description: "  \n " })).toBe(family.title);
+  expect(descriptionOf(model, { description: "" })).toBe(model.title);
+});
+
+test("the precisions on one line: each answer in the catalog's words, then what the buyer added", () => {
+  const more: SchemaAttribute[] = [...schema, { type: "boolean", key: "bluetooth", label: "Bluetooth" }];
+  const none = { ...newTerms(family), description: "" };
+  expect(precisionsLine(family, more, none)).toBe("");
+  expect(
+    precisionsLine(family, more, {
+      ...none,
+      answers: {
+        resolution: { value: "uhd_4k", required: true },
+        poids: { value: "9", required: false },
+        bluetooth: { value: "false", required: false },
+      },
+      warranty: "required",
+      alternatives: false,
+      description: "Pour le salon.",
+      photoId: "upl_1",
+    }),
+  ).toBe(
+    [
+      "Résolution 4K",
+      `Poids ${tb("publish.atMost", { value: "9\u00a0kg" })}`,
+      "Bluetooth\u00a0: Non",
+      tb("compose.precisions.required"),
+      tb("compose.precisions.exactOnly"),
+      tb("compose.precisions.description"),
+      tb("compose.precisions.photo"),
+    ].join(" · "),
+  );
+  // What the catalog must know is asked on the page itself: no precision.
+  const open = { ...family, stated: [smart, wifi] };
+  expect(precisionsLine(open, more, { ...none, answers: { ecran_pouces: { value: "50", required: false } } })).toBe("");
+});
+
+test("what the catalog states is said once: a value as written, a feature by its name, none the title says", () => {
+  const stated = [
+    { label: "Écran", display: "43 pouces" },
+    { label: "Smart TV", display: "Oui", yes: true },
+    { label: "Wi-Fi", display: "Oui", yes: true },
+    { label: "Ports HDMI", display: "2" },
+    { label: "Bluetooth", display: "Non", yes: false },
+  ];
+  expect(statedWords("Smart TV 43 pouces", stated)).toEqual(["Wi-Fi", "Ports HDMI 2", "Bluetooth\u00a0: Non"]);
+  // "43″" says it too, and a part of a word says nothing.
+  expect(statedWords("Hisense 43″ Smart TV Wi-Fi", stated)).toEqual(["Ports HDMI 2", "Bluetooth\u00a0: Non"]);
+  expect(statedWords("Téléviseur 143 pouces", [{ label: "Écran", display: "43 pouces" }])).toEqual(["43 pouces"]);
+  expect(statedWords("Riz parfumé", [])).toEqual([]);
 });
