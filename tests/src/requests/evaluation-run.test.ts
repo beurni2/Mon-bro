@@ -28,6 +28,7 @@ import {
   fakeStorage,
   ModelFailure,
   FAILURES_STOP,
+  meaningDistance,
   meantProducts,
   mp4LengthMs,
   NO_ANSWER_STOPS,
@@ -563,9 +564,10 @@ describe("a run of the evaluation", () => {
         [vector[0], vector[1]] = [cosine, Math.sqrt(1 - cosine * cosine)];
         return vector;
       };
+      const limit = meaningDistance(model);
       const planted = [
-        [inside, 0.301],
-        [outside, 0.299],
+        [inside, 1 - limit + 0.001],
+        [outside, 1 - limit - 0.001],
       ] as const;
       for (const [entry, cosine] of planted) {
         await tx`

@@ -52,6 +52,7 @@ export {
   EmbeddingFailure,
   fakeEmbedding,
   fakeVector,
+  meaningDistance,
   validVector,
   type EmbeddingAdapter,
   type FakeEmbedding,

@@ -14,6 +14,8 @@ All three are on Workers AI, the provider the founder approved for synthetic tex
 
 `workers-ai.ts` `HOLDS` writes each one's way, and a model without one makes no adapter. Everything else is the same for the three: the instructions, the context, temperature 0, 256 tokens at most, eight seconds a call and one repair. A repair's problems now go at the end of the instructions, not in a second message of the user's: some models' templates refuse two in a row, and nothing said Gemma's and Mistral's here don't. JSON Mode's own page lists none of the three, so a refusal is possible (`docs/LIMITATIONS.md`, 23 December): it shows in the report as Cloudflare's status and number, and the server's validation depends on none of it (T67).
 
+**One thing the three share changes with them:** the search by meaning keeps entries within 0.33 of the words, no longer 0.70, which kept them all (`docs/plans/stage-2a-live.md` section 7). It's set before the comparison because it changes the products, and their categories' attributes, that each model reads beside the words.
+
 ## 2. A run for each (`services/api/src/ai-evaluation.ts` `runsOf`)
 
 - **One candidate alone** is what a run was: the 750 cases, then the recordings while `ai_voice` is on.
