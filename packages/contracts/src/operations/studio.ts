@@ -126,16 +126,6 @@ export const STUDIO_OPERATIONS: Operation[] = [
     errors: ["PREVIEW_STALE", "UNITS_COMMITTED"],
   },
   {
-    id: "listStudioVerifications",
-    method: "get",
-    path: "/v1/studio/verifications",
-    summary: "Review merchant verifications",
-    description: "The verification queue (S03), filtered by state.",
-    studioRoles: ["admin", "support"],
-    query: Type.Object({ status: opt(VerificationStatus), ...pageQuery }),
-    ok: { status: 200, json: st.StudioVerificationPage },
-  },
-  {
     id: "getStudioVerification",
     method: "get",
     path: "/v1/studio/verifications/{verification_id}",
@@ -216,26 +206,12 @@ export const STUDIO_OPERATIONS: Operation[] = [
     ok: { status: 200, json: st.FeatureSwitchChangePage },
   },
   {
-    id: "listStudioMerchants",
-    method: "get",
-    path: "/v1/studio/merchants",
-    summary: "Find a merchant",
-    description:
-      "Merchants by business name, each with its branches, for picking a switch's merchant or branch scope (S14). By name, then id.",
-    studioRoles: ["admin"],
-    query: Type.Object({
-      q: opt(Type.String({ minLength: 1, maxLength: 80, description: 'Words of the business name: "awa".' })),
-      ...pageQuery,
-    }),
-    ok: { status: 200, json: st.StudioMerchantPage },
-  },
-  {
     id: "listStudioShops",
     method: "get",
     path: "/v1/studio/shops",
     summary: "List the shops",
     description:
-      "The shops (Boutiques; studio §7.1): each merchant with its branches, their localities and where its verification stands. By business name, then id; with `status=submitted`, those waiting for Studio, oldest submission first, as `GET /v1/studio/verifications` lists them. A cursor continues the order it came from: one of the other order, or that names nothing, answers INVALID_REQUEST with `param` `cursor`.",
+      "The shops (Boutiques; studio §7.1): each merchant with its branches, their localities and where its verification stands. By business name, then id; with `status=submitted`, those waiting for Studio, oldest submission first. A cursor continues the order it came from: one of the other order, or that names nothing, answers INVALID_REQUEST with `param` `cursor`.",
     studioRoles: ["admin", "support"],
     query: Type.Object({
       q: opt(

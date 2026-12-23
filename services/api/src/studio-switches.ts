@@ -1,7 +1,6 @@
 // Studio's feature switches (the contract's listFeatureSwitches, previewFeatureSwitch,
 // applyFeatureSwitch and listFeatureSwitchChanges; spec §2, §19, §40; ux §19, §27; S14; T6, T44,
-// T54, T59), and the pickers S14 reads beside them: the merchants with their branches
-// (listStudioMerchants) and Studio's operators (listStudioStaff). Studio's admin alone.
+// T54, T59), and Studio's operators, which S14 reads beside them (listStudioStaff). Studio's admin alone.
 //
 // A feature is available at a branch only when its locality's switch is on and no switch on its
 // zone, merchant or branch is off (the contract's FeatureScope; db/migrations/0013
@@ -28,7 +27,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { fold } from "./catalog-text.ts";
 import { photosMoved } from "./branch-photo-jobs.ts";
 import { audit, idempotencyKey, lockSwitches, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -529,76 +527,6 @@ export async function listFeatureSwitchChanges(
   const items = answer.rows.slice(0, limit).map(changeOf);
   const last = answer.rows.length > limit ? answer.rows[limit - 1] : undefined;
   return send(reply, 200, "studio", "FeatureSwitchChangePage", {
-    items,
-    ...(last === undefined ? {} : { next_cursor: last.id }),
-  });
-}
-
-/**
- * Merchants for S14's picker (listStudioMerchants): each word of `q`, folded as the catalog folds
- * text, starts a word of the folded business name ("awa" finds "Maison Awa", "electro" "Wend
- * Électronique"), and a number matches a whole number, as the catalog's search does
- * (`app.starts_a_word`: "20" doesn't find "Boutique 2000"); a `q` of nothing but punctuation has no
- * word to find, so nothing matches it. By business name in French order, then id; each with its
- * branches by name and their zones. Nothing of its verification, owner or staff. The cursor is the
- * last merchant's id.
- */
-export async function listStudioMerchants(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const query = request.query as { q?: string; cursor?: string; limit?: number };
-  const limit = query.limit ?? 20;
-  const words = [...new Set(fold(query.q ?? "").split(" "))].filter((word) => word !== "");
-  const answer = await deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    const actor = studioActor(request, "listStudioMerchants", now);
-    if ("refusal" in actor) return actor;
-    if (query.q !== undefined && words.length === 0) return { merchants: [], shown: [], branches: [] };
-    let after: { name: string; id: string } | null = null;
-    if (query.cursor !== undefined) {
-      const [from] = await tx<{ name: string }[]>`
-        SELECT business_name AS name FROM app.merchant WHERE id = ${query.cursor}
-      `;
-      if (!from) return { invalid: "cursor" };
-      after = { name: from.name, id: query.cursor };
-    }
-    const merchants = await tx<{ id: string; business_name: string }[]>`
-      SELECT m.id, m.business_name FROM app.merchant m
-      WHERE NOT EXISTS (
-              SELECT 1 FROM pg_catalog.unnest(${words}::text[]) AS w (word)
-              WHERE NOT app.starts_a_word(app.fold(m.business_name), w.word))
-        AND (${after === null} OR (m.business_name COLLATE app.fr, m.id)
-                                  > (${after?.name ?? ""}::text COLLATE app.fr, ${after?.id ?? ""}::text))
-      ORDER BY m.business_name COLLATE app.fr, m.id
-      LIMIT ${limit + 1}
-    `;
-    const shown = merchants.slice(0, limit);
-    const branches = await tx<{ id: string; merchant_id: string; name: string; zone_id: string; zone_name: string }[]>`
-      SELECT b.id, b.merchant_id, b.name, z.id AS zone_id, z.name AS zone_name
-      FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
-      WHERE b.merchant_id = ANY(${shown.map((row) => row.id)}::text[])
-      ORDER BY b.name COLLATE app.fr, b.id
-    `;
-    return { merchants, shown, branches };
-  });
-  if ("refusal" in answer) return problem(reply, answer.refusal);
-  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  const items = answer.shown.map((merchant) => ({
-    id: merchant.id,
-    business_name: merchant.business_name,
-    branches: answer.branches
-      .filter((branch) => branch.merchant_id === merchant.id)
-      .map((branch) => ({
-        id: branch.id,
-        merchant_id: branch.merchant_id,
-        name: branch.name,
-        zone: { id: branch.zone_id, name: branch.zone_name },
-      })),
-  }));
-  const last = answer.merchants.length > limit ? answer.shown.at(-1) : undefined;
-  return send(reply, 200, "studio", "StudioMerchantPage", {
     items,
     ...(last === undefined ? {} : { next_cursor: last.id }),
   });

@@ -11,7 +11,7 @@ afterAll(() => kit.close());
 /** Each queue's own list, which answers only the roles that may read it. */
 const LISTS = {
   catalog_proposals: "catalog-submissions",
-  verifications: "verifications",
+  verifications: "shops",
   support_cases: "support-cases",
   intent_reports: "intent-reports",
   review_reports: "review-reports",

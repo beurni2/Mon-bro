@@ -11,7 +11,7 @@ The web lane's ask 2 for Founder Studio's redesign (`docs/plans/studio-redesign.
 | `listStudioBranchProducts`, `GET /v1/studio/branches/{branch_id}/products` | A branch's registered products, as its own staff list them | admin, support |
 
 - **The same two roles as a verification** (`getStudioVerification`), which already shows them a shop's branches and documents' facts. Finance is refused.
-- **`listStudioMerchants` stays as it is,** for S14's pick of a switch's scope, admin alone. Widening it would fail Studio's own checks on `main` (`apps/studio/src/roles.test.ts`, and the page that picks a shop) until the web lane's next pull request. It can go once S14 reads the new list.
+- **`listStudioMerchants` stays as it is,** for S14's pick of a switch's scope, admin alone. Widening it would fail Studio's own checks on `main` (`apps/studio/src/roles.test.ts`, and the page that picks a shop) until the web lane's next pull request. It can go once S14 reads the new list. **Update, 23 December 2026:** it does since the web lane's PR #315, so `listStudioMerchants` and the verification queue's `listStudioVerifications` are retired (`docs/plans/stage-2-retire-studio-reads.md`), and the queue's cursor below is now this list's own, `placeWaiting`.
 
 ## 2. The list
 

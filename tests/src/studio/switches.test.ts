@@ -1,12 +1,12 @@
-// Studio's feature switches and S14's pickers (the contract's listFeatureSwitches,
-// previewFeatureSwitch, applyFeatureSwitch, listFeatureSwitchChanges, listStudioMerchants and
-// listStudioStaff; spec §2, §19, §40; ux §27; S14; A14; T1, T6, T7, T13, T44, T54, T55, T59;
-// docs/plans/stage-1-switches.md): every switch previewed, then applied with a reason as a versioned
-// and audited command with its receipt and its outbox event; a no-op, a missing scope and paid joins
-// outside `dev` refused before anything's written; a stale preview refused; a suspended branch's
-// storefront closed; the merchants found by their words; the operators masked. Since Stage 2A, the AI
-// workflows' switches at the platform (ai §17; T69; migration 0036): one row per workflow for the
-// whole database, so their tests start from whatever state it holds and leave it as they found it.
+// Studio's feature switches and its operators (the contract's listFeatureSwitches,
+// previewFeatureSwitch, applyFeatureSwitch, listFeatureSwitchChanges and listStudioStaff; spec §2,
+// §19, §40; ux §27; S14; A14; T1, T6, T7, T13, T44, T54, T55, T59; docs/plans/stage-1-switches.md):
+// every switch previewed, then applied with a reason as a versioned and audited command with its
+// receipt and its outbox event; a no-op, a missing scope and paid joins outside `dev` refused before
+// anything's written; a stale preview refused; a suspended branch's storefront closed; the operators
+// masked. Since Stage 2A, the AI workflows' switches at the platform (ai §17; T69; migration 0036):
+// one row per workflow for the whole database, so their tests start from whatever state it holds and
+// leave it as they found it.
 import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import type { Sql, TransactionSql } from "postgres";
@@ -130,7 +130,6 @@ describe("who may (S14)", () => {
       () => ["POST", "/v1/studio/feature-switch-previews"] as const,
       () => ["POST", "/v1/studio/feature-switch-changes"] as const,
       () => ["GET", "/v1/studio/feature-switch-changes"] as const,
-      () => ["GET", "/v1/studio/merchants"] as const,
       () => ["GET", "/v1/studio/staff"] as const,
     ];
     const payloads: Record<string, Json> = {
@@ -698,81 +697,6 @@ describe("a suspended branch (Stage 1's suspension; A14)", () => {
     await switched(admin.access, "paid_joins", "merchant", place.at.merchantId, true);
     expect(await standing(place.at)).toEqual([true, "restricted"]);
     expect(await standing(place.at, second)).toEqual([true, "restricted"]);
-  });
-});
-
-describe("the merchants for S14's picker", () => {
-  it("finds merchants by the words of their names, accents aside, in French order, with their branches and zones", async () => {
-    const admin = await operator(kit);
-    const place = await town();
-    const tag = label();
-    const names = [`Wend Électronique ${tag}`, `Boutique Issa ${tag}`, `Maison Awa ${tag}`];
-    const made: Record<string, Shop> = {};
-    for (const name of names) made[name] = await shop(kit, place.zone, [category], { business_name: name });
-    const wend = made[names[0] ?? ""];
-    if (wend === undefined) throw new Error("switches: no shop");
-    const annexe = await addBranch(kit, wend, place.other, "Annexe");
-    const find = async (query: string) => {
-      const answer = await call(kit, "GET", `/v1/studio/merchants?${query}`, admin.access);
-      expect(answer.statusCode, answer.body).toBe(200);
-      return answer.json<{ items: Json[]; next_cursor?: string }>();
-    };
-    const all = await find(`q=${encodeURIComponent(tag)}`);
-    expect(all.items.map((item) => item["business_name"])).toEqual([names[1], names[2], names[0]]);
-    expect(all).not.toHaveProperty("next_cursor");
-    const electro = await find(`q=${encodeURIComponent(`ELECTRO ${tag}`)}`);
-    expect(electro.items).toEqual([
-      {
-        id: wend.merchantId,
-        business_name: names[0],
-        branches: [
-          {
-            id: annexe,
-            merchant_id: wend.merchantId,
-            name: "Annexe",
-            zone: { id: place.other, name: expect.any(String) as string },
-          },
-          {
-            id: wend.branchId,
-            merchant_id: wend.merchantId,
-            name: "Maison Awa",
-            zone: { id: place.zone, name: expect.any(String) as string },
-          },
-        ],
-      },
-    ]);
-    // A word must start a word of the name: "lectro" starts none.
-    expect((await find(`q=${encodeURIComponent(`lectro ${tag}`)}`)).items).toEqual([]);
-    const page = await find(`q=${encodeURIComponent(tag)}&limit=2`);
-    expect(page.items.map((item) => item["business_name"])).toEqual([names[1], names[2]]);
-    const rest = await find(`q=${encodeURIComponent(tag)}&limit=2&cursor=${String(page.next_cursor)}`);
-    expect(rest.items.map((item) => item["business_name"])).toEqual([names[0]]);
-    const unknown = await call(kit, "GET", `/v1/studio/merchants?cursor=${uid("mer")}`, admin.access);
-    expect([unknown.statusCode, paramOf(unknown)]).toEqual([422, "cursor"]);
-    // Nothing but punctuation has no word to find: nothing matches it, as in the catalog's search.
-    for (const q of ["!!!", "—", " - "]) expect((await find(`q=${encodeURIComponent(q)}`)).items, q).toEqual([]);
-  });
-
-  it("pages merchants of the same name by id, each once", async () => {
-    const admin = await operator(kit);
-    const place = await town();
-    const name = `Quincaillerie ${label()}`;
-    const ids: string[] = [];
-    for (let i = 0; i < 3; i += 1)
-      ids.push((await shop(kit, place.zone, [category], { business_name: name })).merchantId);
-    // In the database's order of ids, which breaks the tie.
-    const order = await kit.sql<{ id: string }[]>`SELECT id FROM app.merchant WHERE id = ANY(${ids}) ORDER BY id`;
-    const seen: string[] = [];
-    let cursor: string | undefined;
-    do {
-      const query = `q=${encodeURIComponent(name)}&limit=1${cursor === undefined ? "" : `&cursor=${cursor}`}`;
-      const answer = await call(kit, "GET", `/v1/studio/merchants?${query}`, admin.access);
-      expect(answer.statusCode, answer.body).toBe(200);
-      const page = answer.json<{ items: Json[]; next_cursor?: string }>();
-      seen.push(...page.items.map((item) => item["id"] as string));
-      cursor = page.next_cursor;
-    } while (cursor !== undefined && seen.length < 10);
-    expect(seen).toEqual(order.map((row) => row.id));
   });
 });
 

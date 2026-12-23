@@ -1026,11 +1026,9 @@ const AUDIENCES: Readonly<
     GeographyChange: ["id", "action", "target_id", "reason", "by", "geography_version", "effective_at"],
     Operator: ["user_id", "display_name"],
     GeographyChangePage: ["items", "next_cursor"],
-    // Verification (S03): the queue, with each merchant's name; a dossier with the merchant's record
+    // Verification (S03): a dossier with the merchant's record
     // (its business number by its last two digits), its branches with their photos, its documents'
     // facts, never their contents (those through a read URL, admin's alone, audited), and the history.
-    StudioVerificationPage: ["items", "next_cursor"],
-    StudioVerificationSummary: ["id", "merchant", "status", "branch_count", "document_count", "submitted_at"],
     MerchantRef: ["id", "business_name"],
     StudioVerification: [
       "id",
@@ -1131,8 +1129,7 @@ const AUDIENCES: Readonly<
     "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations"],
     VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names, a preview's counts, the
-    // history with its operators; merchants with their branches, never a verification, an owner or
-    // staff; the operators, masked (T13).
+    // history with its operators; the operators, masked (T13).
     FeatureSwitchList: ["items"],
     FeatureSwitch: ["key", "scope", "scope_id", "scope_name", "scope_zone", "enabled", "version", "changed_at"],
     FeatureSwitchPreview: [
@@ -1303,8 +1300,6 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     StudioReindex: ["state", "model", "done", "total", "started_at", "finished_at", "server_time"],
-    StudioMerchantPage: ["items", "next_cursor"],
-    StudioMerchant: ["id", "business_name", "branches"],
     // The shops (studio §7.1, §7.3): a team is roles and last digits, never a name (T13); no price, stock
     // quantity, offer, document or history.
     StudioShopPage: ["items", "next_cursor", "server_time"],

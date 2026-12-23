@@ -68,7 +68,7 @@ export async function getStudioOverview(
       queues: (
         [
           ["catalog_proposals", "listStudioCatalogSubmissions", counts?.proposals],
-          ["verifications", "listStudioVerifications", counts?.verifications],
+          ["verifications", "listStudioShops", counts?.verifications],
           ["support_cases", "listStudioSupportCases", counts?.cases],
           ["intent_reports", "listStudioIntentReports", counts?.intent_reports],
           ["review_reports", "listStudioReviewReports", counts?.review_reports],

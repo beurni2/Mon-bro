@@ -20,7 +20,7 @@ import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
 import { send } from "./respond.ts";
 import { teamOf } from "./staff.ts";
 import { branchLines, factsOf, standingOf } from "./storefront-facts.ts";
-import { positionOf, studioActor, type Position } from "./studio-verification.ts";
+import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros } from "./time/instants.ts";
 import { inItemOrder } from "./verification.ts";
@@ -78,6 +78,27 @@ function placeByName(cursor: string): { readonly name: string; readonly id: stri
   return place.name.includes("\u0000") ? null : place;
 }
 
+/** The cursor among those waiting for Studio: the last shop's submission, by its event's id. */
+const cursorWaiting = (row: Pick<ShopRow, "submission_id">) => `0.${row.submission_id ?? ""}`;
+
+/**
+ * Where a `cursorWaiting` stands, or null when it names no submission. An event is append-only, so a
+ * decision or a resubmission since moves the shop, never the place: the next page starts where the last
+ * one ended. It carries no time.
+ */
+async function placeWaiting(
+  tx: postgres.TransactionSql,
+  cursor: string,
+): Promise<{ readonly submittedAt: string; readonly id: string } | null> {
+  const match = /^0\.([\w-]+)$/u.exec(cursor);
+  if (match === null) return null;
+  const [event] = await tx<{ id: string; submitted_at: string }[]>`
+    SELECT verification_id AS id, occurred_at::text AS submitted_at
+    FROM app.verification_event WHERE id = ${match[1] ?? ""} AND by_party = 'merchant'
+  `;
+  return event === undefined ? null : { submittedAt: event.submitted_at, id: event.id };
+}
+
 /**
  * The shops (listStudioShops), for Boutiques. Each word of
  * `q`, folded as the catalog folds text, starts a word of the business name or of one of its branches'
@@ -86,10 +107,10 @@ function placeByName(cursor: string): { readonly name: string; readonly id: stri
  * nothing. A `q` that is a shop's or a branch's whole id finds that shop. `locality_id` and `zone_id`
  * keep the shops with one branch in both.
  *
- * By business name in French order, then id, under `cursorByName`. With `status=submitted`, in the
- * verification queue's own order instead (oldest submission first), under the queue's own cursor
- * (./studio-verification.ts `positionOf`). Neither moves with what changes between two pages: a shop
- * renamed, or a verification decided. A cursor of the other order names nothing here, so it's refused.
+ * By business name in French order, then id, under `cursorByName`. With `status=submitted`, those waiting
+ * for Studio, oldest submission first, then by the verification's id, under `cursorWaiting`. Neither
+ * moves with what changes between two pages: a shop renamed, or a verification decided. A cursor of the
+ * other order names nothing here, so it's refused.
  */
 export async function listStudioShops(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const query = request.query as ShopQuery;
@@ -103,11 +124,11 @@ export async function listStudioShops(deps: Deps, request: FastifyRequest, reply
     if ("refusal" in actor) return actor;
     if (query.q !== undefined && words.length === 0) return { now, rows: [], branches: [] };
 
-    let place: Position | null = null;
+    let place: Awaited<ReturnType<typeof placeWaiting>> = null;
     let after: { readonly name: string; readonly id: string } | null = null;
     if (query.cursor !== undefined && waiting) {
-      place = await positionOf(tx, query.cursor);
-      if (place?.waiting !== 0) return { invalid: "cursor" };
+      place = await placeWaiting(tx, query.cursor);
+      if (place === null) return { invalid: "cursor" };
     } else if (query.cursor !== undefined) {
       after = placeByName(query.cursor);
       const [from] = await tx`SELECT 1 FROM app.merchant WHERE id = ${after?.id ?? ""}`;
@@ -136,7 +157,7 @@ export async function listStudioShops(deps: Deps, request: FastifyRequest, reply
         AND (${after === null} OR (m.business_name COLLATE app.fr, m.id)
                                   > (${after?.name ?? ""}::text COLLATE app.fr, ${after?.id ?? ""}::text))
         AND (${place === null} OR (s.occurred_at, v.id)
-                                  > (${place?.sortAt ?? "infinity"}::timestamptz, ${place?.id ?? ""}::text))
+                                  > (${place?.submittedAt ?? "infinity"}::timestamptz, ${place?.id ?? ""}::text))
       ORDER BY ${waiting ? tx`s.occurred_at, v.id` : tx`m.business_name COLLATE app.fr, m.id`}
       LIMIT ${limit + 1}
     `;
@@ -188,7 +209,7 @@ export async function listStudioShops(deps: Deps, request: FastifyRequest, reply
   const last = answer.rows.length > limit ? answer.rows[limit - 1] : undefined;
   return send(reply, 200, "studio", "StudioShopPage", {
     items,
-    ...(last === undefined ? {} : { next_cursor: waiting ? `0.${last.submission_id ?? ""}` : cursorByName(last) }),
+    ...(last === undefined ? {} : { next_cursor: waiting ? cursorWaiting(last) : cursorByName(last) }),
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }

@@ -341,25 +341,6 @@ export const VariantMerge = named(
   }),
 );
 
-export const StudioVerificationSummary = named(
-  "StudioVerificationSummary",
-  "A verification in Studio's queue (S03).",
-  Type.Object({
-    id: id(),
-    merchant: MerchantRef,
-    status: VerificationStatus,
-    branch_count: count("The merchant's branches."),
-    document_count: count("Documents submitted."),
-    submitted_at: opt(instant("When it was last submitted.")),
-  }),
-);
-
-export const StudioVerificationPage = page(
-  "StudioVerificationPage",
-  "A page of verifications, oldest waiting first.",
-  StudioVerificationSummary,
-);
-
 export const VerificationDocument = named(
   "VerificationDocument",
   "A submitted document's facts. Its contents are read only through `POST /v1/studio/documents/{document_id}/read-urls`, with a reason (T13, T14).",
@@ -573,18 +554,6 @@ export const FeatureSwitchChangePage = page(
   "FeatureSwitchChangePage",
   "The switches' change history, newest first (S14: audit trail and rollback path).",
   FeatureSwitchChange,
-);
-
-export const StudioMerchant = named(
-  "StudioMerchant",
-  "A merchant and its branches, for picking a switch's scope (S14). Nothing of its verification, owner or staff.",
-  Type.Object({ id: id(), business_name: Type.String(), branches: Type.Array(BranchRef) }),
-);
-
-export const StudioMerchantPage = page(
-  "StudioMerchantPage",
-  "A page of merchants, by business name, then id.",
-  StudioMerchant,
 );
 
 export const StudioShopSummary = named(

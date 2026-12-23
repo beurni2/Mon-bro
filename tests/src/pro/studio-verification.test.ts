@@ -1,13 +1,13 @@
-// Studio's verification queue, S03 (the contract's listStudioVerifications, getStudioVerification,
-// createDocumentReadUrl and decideVerification; spec §18, §19, §32; ADR-010; FQ37; T9, T13, T14,
-// T24, T54, T55; docs/plans/stage-1-verification.md section 2): the queue's order, the dossier
-// masked, a document read only through an audited short-lived attachment URL, and each decision
-// with its history, audit and outbox events.
+// A shop's verification in Studio, S03 (the contract's getStudioVerification, createDocumentReadUrl and
+// decideVerification; spec §18, §19, §32; ADR-010; FQ37; T9, T13, T14, T24, T54, T55;
+// docs/plans/stage-1-verification.md section 2): the dossier masked, a document read only through an
+// audited short-lived attachment URL, and each decision with its history, audit and outbox events.
+// Those waiting are listed as shops: ../studio/shops.test.ts.
 import { randomUUID } from "node:crypto";
 import { fakeEmbedding, branchPhotoPath, plantedPhoto, workOnce, type WorkerDeps } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
-import { call, label, operator, Places, uid } from "../geography/places.ts";
+import { call, label, operator, Places } from "../geography/places.ts";
 import { plantUpload, shop, submit, withPhoto, type Shop } from "./shops.ts";
 
 const kit = makeKit();
@@ -69,161 +69,7 @@ function decideAs(
   });
 }
 
-/** One page of the queue, as admin. */
-async function queuePage(query: {
-  status?: string;
-  cursor?: string;
-  limit: number;
-}): Promise<{ items: Json[]; next_cursor?: string }> {
-  const search = new URLSearchParams({
-    limit: String(query.limit),
-    ...(query.status ? { status: query.status } : {}),
-    ...(query.cursor ? { cursor: query.cursor } : {}),
-  });
-  const answer = await kit.get(`/v1/studio/verifications?${search.toString()}`, admin.access);
-  expect(answer.statusCode).toBe(200);
-  return answer.json<{ items: Json[]; next_cursor?: string }>();
-}
-
-/** Every page of the queue from `cursor` (or the start), as admin, filtered by `status` if given. */
-async function queue(status?: string, from?: string, limit = 2): Promise<Json[]> {
-  const items: Json[] = [];
-  let cursor = from;
-  for (;;) {
-    const page = await queuePage({ limit, ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) });
-    items.push(...page.items);
-    if (page.next_cursor === undefined) return items;
-    cursor = page.next_cursor;
-  }
-}
-
-describe("the queue (listStudioVerifications)", () => {
-  it("lists those waiting first, oldest submission first, then the rest, never-submitted last, page by page", async () => {
-    const draft = await shop(kit, zoneId, [rizId]);
-    const older = await submitted();
-    kit.clock.advance(60_000);
-    const newer = await submitted();
-    kit.clock.advance(60_000);
-    const decided = await submitted();
-    expect(
-      (await decideAs(admin.access, decided.verificationId, { decision: "reject", reason: "Adresse introuvable." }))
-        .statusCode,
-    ).toBe(201);
-    const mine = new Set([draft.merchantId, older.merchantId, newer.merchantId, decided.merchantId]);
-    const order = (await queue())
-      .filter((item) => mine.has((item["merchant"] as Json)["id"] as string))
-      .map((item) => (item["merchant"] as Json)["id"]);
-    expect(order).toEqual([older.merchantId, newer.merchantId, decided.merchantId, draft.merchantId]);
-    const summary = (await queue("submitted")).find((item) => item["id"] === older.verificationId);
-    expect(summary).toEqual({
-      id: older.verificationId,
-      merchant: { id: older.merchantId, business_name: "Maison Awa" },
-      status: "submitted",
-      branch_count: 1,
-      document_count: 1,
-      submitted_at: expect.any(String) as string,
-    });
-    expect((await queue("rejected")).map((item) => item["id"])).toContain(decided.verificationId);
-    expect((await queue("submitted")).map((item) => item["id"])).not.toContain(decided.verificationId);
-  });
-
-  it("orders those not waiting by their last submission, whatever the order of Studio's decisions", async () => {
-    const first = await submitted();
-    kit.clock.advance(60_000);
-    const second = await submitted();
-    kit.clock.advance(60_000);
-    const asked = await submitted();
-    for (const at of [second, first]) {
-      const answer = await decideAs(admin.access, at.verificationId, {
-        decision: "reject",
-        reason: "Adresse introuvable.",
-      });
-      expect(answer.statusCode).toBe(201);
-    }
-    await decideAs(admin.access, asked.verificationId, {
-      decision: "request_information",
-      requested_items: ["branch_hours"],
-      reason: "Ajoutez vos horaires.",
-    });
-    const mine = new Set([first.verificationId, second.verificationId, asked.verificationId]);
-    const order = (await queue(undefined, undefined, 100))
-      .map((item) => item["id"])
-      .filter((id) => mine.has(id as string));
-    expect(order).toEqual([first.verificationId, second.verificationId, asked.verificationId]);
-  });
-
-  /** The cursor after `id` in the queue filtered by `status`: its page ends with it. */
-  async function cursorAfter(id: string, status: string): Promise<string> {
-    let cursor: string | undefined;
-    for (;;) {
-      const page = await queuePage({ status, limit: 100, ...(cursor ? { cursor } : {}) });
-      const index = page.items.findIndex((item) => item["id"] === id);
-      if (index >= 0) {
-        const exact = await queuePage({ status, limit: index + 1, ...(cursor ? { cursor } : {}) });
-        expect(exact.items.at(-1)?.["id"]).toBe(id);
-        if (exact.next_cursor === undefined) throw new Error("studio-verification: nothing after the item");
-        return exact.next_cursor;
-      }
-      if (page.next_cursor === undefined) throw new Error("studio-verification: the item isn't in the queue");
-      cursor = page.next_cursor;
-    }
-  }
-
-  it("keeps the next page where the last one ended when its last item is decided meanwhile", async () => {
-    const ended = await submitted();
-    kit.clock.advance(60_000);
-    const next = await submitted();
-    kit.clock.advance(60_000);
-    const after = await submitted();
-    const cursor = await cursorAfter(ended.verificationId, "submitted");
-    expect(cursor).not.toContain(ended.verificationId);
-    await decideAs(admin.access, ended.verificationId, { decision: "reject", reason: "Adresse introuvable." });
-    const rest = (await queue("submitted", cursor, 100)).map((item) => item["id"]);
-    expect(rest).not.toContain(ended.verificationId);
-    expect(rest.filter((id) => id === next.verificationId || id === after.verificationId)).toEqual([
-      next.verificationId,
-      after.verificationId,
-    ]);
-  });
-
-  it("keeps the next page where the last one ended when its last item is resubmitted meanwhile, and shows it once", async () => {
-    const ended = await submitted();
-    kit.clock.advance(60_000);
-    const next = await submitted();
-    const cursor = await cursorAfter(ended.verificationId, "submitted");
-    await decideAs(admin.access, ended.verificationId, {
-      decision: "request_information",
-      requested_items: ["branch_hours"],
-      reason: "Ajoutez vos horaires.",
-    });
-    kit.clock.advance(60_000);
-    expect((await submit(kit, ended.owner.access, ended.merchantId)).statusCode).toBe(201);
-    const rest = (await queue("submitted", cursor, 100)).map((item) => item["id"]);
-    expect(rest.filter((id) => id === next.verificationId || id === ended.verificationId)).toEqual([
-      next.verificationId,
-      ended.verificationId,
-    ]);
-  });
-
-  it("refuses a cursor that names no place in the queue, and the finance role", async () => {
-    const decided = await submitted();
-    await decideAs(admin.access, decided.verificationId, { decision: "reject", reason: "Adresse introuvable." });
-    const [decision] = await kit.sql<{ id: string }[]>`
-      SELECT id FROM app.verification_event WHERE verification_id = ${decided.verificationId} AND by_party = 'studio'`;
-    for (const cursor of [
-      "ver_nothing",
-      decided.verificationId,
-      `0.${uid("vev")}`,
-      `1.${decision?.id ?? ""}`,
-      `n.${uid("ver")}`,
-      `2.${uid("vev")}`,
-    ]) {
-      const answer = await kit.get(`/v1/studio/verifications?cursor=${encodeURIComponent(cursor)}`, admin.access);
-      expect([cursor, answer.statusCode, answer.json<Json>()["param"]]).toEqual([cursor, 422, "cursor"]);
-    }
-    expect((await kit.get("/v1/studio/verifications", finance.access)).statusCode).toBe(403);
-  });
-
+describe("the overview (getStudioOverview)", () => {
   it("counts those waiting in the overview's queue", async () => {
     const count = async () =>
       (await kit.get("/v1/studio/overview", admin.access))

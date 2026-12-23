@@ -959,24 +959,6 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       },
     },
   },
-  listStudioVerifications: {
-    waiting: {
-      summary: "Comptoir Issa waiting",
-      value: {
-        items: [
-          {
-            id: pendingVerification.id,
-            merchant: merchants.comptoirIssa,
-            status: "submitted",
-            branch_count: 1,
-            document_count: 1,
-            submitted_at: "2026-12-01T10:05:00Z",
-          },
-        ],
-      },
-    },
-    empty: { summary: "Aucun dossier à traiter", value: { items: [] } },
-  },
   getStudioVerification: { comptoir_issa: { summary: "Comptoir Issa's application", value: pendingVerification } },
   createDocumentReadUrl: {
     url: {
@@ -1075,21 +1057,6 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   listFeatureSwitchChanges: {
     history: { summary: "The switches' history", value: { items: [buyingPlansOff] } },
     empty: { summary: "No change yet", value: { items: [] } },
-  },
-  listStudioMerchants: {
-    awa: {
-      summary: "Searching for “awa”",
-      value: {
-        items: [
-          {
-            id: merchants.maisonAwa.id,
-            business_name: merchants.maisonAwa.business_name,
-            branches: [branches.maisonAwaGounghin, branches.boutiqueAwaPissy],
-          },
-        ],
-      },
-    },
-    empty: { summary: "No merchant by that name", value: { items: [] } },
   },
   listStudioShops: {
     awa: {

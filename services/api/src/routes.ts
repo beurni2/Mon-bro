@@ -60,12 +60,7 @@ import {
   listStudioLocalities,
   previewGeographyChange,
 } from "./studio-geography.ts";
-import {
-  createDocumentReadUrl,
-  decideVerification,
-  getStudioVerification,
-  listStudioVerifications,
-} from "./studio-verification.ts";
+import { createDocumentReadUrl, decideVerification, getStudioVerification } from "./studio-verification.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import {
   answerCatalogProposal,
@@ -95,7 +90,6 @@ import {
   applyFeatureSwitch,
   listFeatureSwitchChanges,
   listFeatureSwitches,
-  listStudioMerchants,
   listStudioStaff,
   previewFeatureSwitch,
 } from "./studio-switches.ts";
@@ -269,7 +263,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   previewGeographyChange,
   applyGeographyChange,
   listGeographyChanges,
-  listStudioVerifications,
   getStudioVerification,
   createDocumentReadUrl,
   decideVerification,
@@ -308,7 +301,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   previewFeatureSwitch,
   applyFeatureSwitch,
   listFeatureSwitchChanges,
-  listStudioMerchants,
   listStudioShops,
   getStudioShop,
   listStudioBranchProducts,

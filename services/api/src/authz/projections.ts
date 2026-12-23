@@ -1166,18 +1166,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     GeographyChange: ["id", "action", "target_id", "reason", "by:Operator", "geography_version", "effective_at"],
     Operator: ["user_id", "display_name"],
     GeographyChangePage: ["items:GeographyChange[]", "next_cursor"],
-    // S03 (spec §19; T13, T14): the queue, and a dossier with the merchant's number's last two digits,
+    // S03 (spec §19; T13, T14): a dossier with the merchant's number's last two digits,
     // its branches, its documents' facts (never their contents: those through DocumentReadUrl, admin
     // only) and the history. A photo's URL and a document's URL are short-lived signed read URLs.
-    StudioVerificationPage: ["items:StudioVerificationSummary[]", "next_cursor"],
-    StudioVerificationSummary: [
-      "id",
-      "merchant:MerchantRef",
-      "status",
-      "branch_count",
-      "document_count",
-      "submitted_at",
-    ],
     MerchantRef: ["id", "business_name"],
     StudioVerification: [
       "id",
@@ -1314,8 +1305,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations"],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names (a branch's with its zone), a
-    // preview's counts, the history with its operators; the merchants with their branches for the
-    // scope picker (nothing of a verification, an owner or staff); the operators, masked (T13).
+    // preview's counts, the history with its operators; the operators, masked (T13).
     FeatureSwitchList: ["items:FeatureSwitch[]"],
     FeatureSwitch: ["key", "scope", "scope_id", "scope_name", "scope_zone:ZoneRef", "enabled", "version", "changed_at"],
     FeatureSwitchPreview: [
@@ -1527,8 +1517,6 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     StudioReindex: ["state", "model", "done", "total", "started_at", "finished_at", "server_time"],
-    StudioMerchantPage: ["items:StudioMerchant[]", "next_cursor"],
-    StudioMerchant: ["id", "business_name", "branches:BranchRef[]"],
     // The shops (studio §7.1, §7.3): where each one's verification stands, and one shop's branches with
     // their public page, their products counted and their team, masked (T13): a role and the number's last
     // two digits, never a name. Never a document, a price, a stock quantity or an offer.
