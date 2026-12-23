@@ -10,6 +10,7 @@ import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
+import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
@@ -69,7 +70,15 @@ import {
   type CasePageProps,
   type EvidenceProps,
 } from "../screens/Support.tsx";
-import { caseLineOf, caseViewOf, openedOnOf, purchaseAbout, reservationAbout } from "../requests/supportWords.ts";
+import {
+  caseLineOf,
+  caseListOf,
+  caseViewOf,
+  intentAbout,
+  openedOnOf,
+  purchaseAbout,
+  reservationAbout,
+} from "../requests/supportWords.ts";
 import type { OwnCase } from "../api/support.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
@@ -1773,6 +1782,7 @@ const caseForm = (more: Partial<CaseFormProps> = {}) => (
   <CaseForm
     onBack={noop}
     about={reservationAbout(labPickup.reservation)}
+    contact={false}
     holds
     stopped={null}
     text={labSupport.text}
@@ -1804,6 +1814,20 @@ const casePhoto = (photo: EvidenceProps["photo"]) => {
     />
   );
 };
+/** Moi's « Assistance » (part 10b), built from B30's and B22 / Mes réservations' components. */
+const myCases = (more: Partial<MyCasesProps> = {}) => (
+  <WithTabs active="moi">
+    <MyCases
+      onBack={noop}
+      list={caseListOf(labSupport.list, Date.parse(labSupport.listAt))}
+      stopped={null}
+      stale={null}
+      onOpen={noop}
+      onContact={noop}
+      {...more}
+    />
+  </WithTabs>
+);
 const casePage = (one: OwnCase | null, more: Partial<CasePageProps> = {}) => (
   <CasePage
     onBack={noop}
@@ -2563,6 +2587,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-hors-connexion": () => casePage(null, { stopped: { kind: "offline", onRetry: noop } }),
   "B30-erreur": () => casePage(null, { stopped: { kind: "failed", onRetry: noop } }),
   "B30-introuvable": () => casePage(null, { stopped: { kind: "gone" } }),
+  "B30-mes-dossiers": () => myCases(),
+  "B30-mes-dossiers-bas": () => atEnd(myCases()),
+  "B30-mes-dossiers-aucun": () => myCases({ list: { open: [], decided: [] } }),
+  "B30-mes-dossiers-hors-connexion-lu": () =>
+    myCases({ stale: { reason: "offline", refreshedAt: refreshedOf(labSupport.listAt), onRetry: noop } }),
+  "B30-mes-dossiers-chargement": () => myCases({ list: null, stopped: { kind: "loading" } }),
+  "B30-mes-dossiers-erreur": () => myCases({ list: null, stopped: { kind: "failed", onRetry: noop } }),
+  "B30-contacter-l-assistance": () => caseForm({ about: null, contact: true, holds: false, text: "" }),
+  "B30-contacter-recherche": () =>
+    caseForm({ about: intentAbout(labSupport.request), contact: true, holds: false, text: labSupport.question }),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>
@@ -2642,6 +2676,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         phoneSuffix={fixtures.phoneSuffix}
         onPreferences={noop}
         onReservations={noop}
+        onSupport={noop}
         onPro={noop}
         onSignOut={noop}
       />

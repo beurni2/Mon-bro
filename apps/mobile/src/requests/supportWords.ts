@@ -63,6 +63,51 @@ export const purchaseAbout = (purchase: MyPurchase): AboutView | null =>
       }
     : null;
 
+/** B08's request, by its reference and product alone: never its budget or its words (T8). */
+export const intentAbout = (one: { reference: string; title: string }): AboutView => ({
+  reference: referenceOf("intent", one.reference),
+  line: one.title,
+  money: [],
+  note: null,
+});
+
+/** One case in Moi's list: where it stands, what it's about, when it was opened. */
+export type CaseCardView = {
+  id: string;
+  title: Said;
+  badge: string;
+  /** What it's about, and the branch; none for a case about nothing in particular. */
+  about: readonly Said[];
+  opened: Said;
+  /** The pickup it holds waits (spec §14). */
+  held: string | null;
+  /** The card's words, heard as one. */
+  spoken: string;
+};
+
+const caseCardOf = (one: CaseSummary, now: number): CaseCardView => {
+  const card = {
+    id: one.id,
+    title: {
+      text: tb("support.refs.case", { reference: shownReference(one.reference) }),
+      spoken: tb("support.refs.case", { reference: spokenReference(one.reference) }),
+    },
+    badge: tb(`support.badges.${one.state}`),
+    about: aboutLinesOf(one.subject),
+    opened: said("support.openedOn", one.openedAt, now),
+    held: one.onHold ? tb("pickup.badges.held") : null,
+  };
+  const heard = [card.title, ...card.about, card.opened].map((line) => line.spoken);
+  return { ...card, spoken: [card.badge, ...(card.held === null ? [] : [card.held]), ...heard].join(". ") };
+};
+
+/** Moi's cases, those still open apart from those decided, each in the server's order (the last changed
+ * first). */
+export const caseListOf = (cases: readonly CaseSummary[], now: number) => ({
+  open: cases.filter((one) => one.state !== "resolved").map((one) => caseCardOf(one, now)),
+  decided: cases.filter((one) => one.state === "resolved").map((one) => caseCardOf(one, now)),
+});
+
 /** F47's line, on B22 and B23 while the case holds the pickup: « Dossier D-3218 · ouvert le 3 décembre à
  * 11:10 ». */
 export const caseLineOf = (one: Pick<CaseSummary, "reference" | "openedAt">, now: number): Said => ({
@@ -191,32 +236,32 @@ function consequencesOf(one: OwnCase, now: number, toCollect: boolean): CaseView
   return rows.length > 0 || lines.length > 0 ? { rows, lines } : null;
 }
 
+/** « Réservation R-3218 · Hisense… », then the branch. */
+function aboutLinesOf(subject: CaseSubject | null): Said[] {
+  if (!subject) return [];
+  const reference = subject.reference === null ? null : referenceOf(subject.type, subject.reference);
+  const lines: Said[] = [
+    reference
+      ? { text: `${reference.text} · ${subject.title}`, spoken: `${reference.spoken} · ${subject.title}` }
+      : { text: subject.title, spoken: subject.title },
+  ];
+  if (subject.branch) {
+    const where = place({ branch: subject.branch });
+    lines.push({ text: where, spoken: where });
+  }
+  return lines;
+}
+
 /** `toCollect`: whether the reservation of a lifted hold can still be collected, as last read. */
 export function caseViewOf(one: OwnCase, now: number, toCollect = true): CaseView {
-  const { subject, resolution, appeal } = one;
-  const about: Said[] = [];
-  if (subject) {
-    const reference = subject.reference === null ? null : referenceOf(subject.type, subject.reference);
-    about.push(
-      reference
-        ? {
-            text: `${reference.text} · ${subject.title}`,
-            spoken: `${reference.spoken} · ${subject.title}`,
-          }
-        : { text: subject.title, spoken: subject.title },
-    );
-    if (subject.branch) {
-      const where = place({ branch: subject.branch });
-      about.push({ text: where, spoken: where });
-    }
-  }
+  const { resolution, appeal } = one;
   return {
     title: {
       text: tb("support.title", { reference: shownReference(one.reference) }),
       spoken: tb("support.title", { reference: spokenReference(one.reference) }),
     },
     badge: tb(`support.badges.${one.state}`),
-    about,
+    about: aboutLinesOf(one.subject),
     status: statusOf(one, now),
     consequences: consequencesOf(one, now, toCollect),
     appeal:

@@ -1474,6 +1474,63 @@ export const labSupport = {
       newDeadline: "2026-12-05T18:00:00.000Z",
     },
   },
+  /** Part 10b, Mes dossiers: Ben's case above, being examined; one about his removed request, its answer
+   * written; and, decided, an earlier purchase's and one about nothing in particular. The last changed
+   * first, as the server lists them. */
+  list: [
+    {
+      id: benCase.id,
+      reference: benCase.reference,
+      kind: benCase.kind,
+      state: "in_review" as const,
+      subject: benCase.subject,
+      onHold: true,
+      openedAt: benCase.openedAt,
+    },
+    {
+      id: "cas_retiree",
+      reference: "F6RW-3NKH",
+      kind: "other" as const,
+      state: "open" as const,
+      subject: {
+        type: "intent" as const,
+        id: labMine.intent.id,
+        reference: labMine.intent.reference,
+        title: labMine.intent.product.title,
+        branch: null,
+      },
+      onHold: false,
+      openedAt: "2026-12-02T16:20:00.000Z",
+    },
+    {
+      id: "cas_ventilo",
+      reference: "H8TD-5VQC",
+      kind: "purchase_problem" as const,
+      state: "resolved" as const,
+      subject: {
+        type: "purchase" as const,
+        id: "pur_ventilo",
+        reference: "N3VS-6GDL",
+        title: "Ventilateur sur pied",
+        branch: { name: wendPissy.name, zone: wendPissy.zone },
+      },
+      onHold: false,
+      openedAt: "2026-11-30T17:05:00.000Z",
+    },
+    {
+      id: "cas_question",
+      reference: "K2JP-6XRM",
+      kind: "other" as const,
+      state: "resolved" as const,
+      subject: null,
+      onHold: false,
+      openedAt: "2026-11-24T09:40:00.000Z",
+    },
+  ],
+  listAt: "2026-12-03T11:35:00.000Z",
+  /** « Contacter l’assistance » from B08 / Retirée: the request by its reference and product alone (T8). */
+  request: { reference: labMine.intent.reference, title: labMine.intent.product.title },
+  question: "Ma recherche a été retirée. Que dois-je changer pour la publier de nouveau ?",
 };
 
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw

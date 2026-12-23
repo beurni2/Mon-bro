@@ -213,7 +213,9 @@
     "proOpen": "Accéder à Espace Pro",
     "signOut": "Me déconnecter",
     "reservationsTitle": "Mes réservations",
-    "reservationsLine": "À retirer · historique"
+    "reservationsLine": "À retirer · historique",
+    "supportTitle": "Assistance",
+    "supportLine": "Tes dossiers et leurs réponses"
   },
   "settings": {
     "header": "Mes préférences",
@@ -1372,6 +1374,9 @@
   "support": {
     "pageTitle": "Assistance",
     "formTitle": "Signaler un problème",
+    "contactTitle": "Contacter l’assistance",
+    "contactNote": "Pose ta question ou explique ton problème. La réponse arrivera dans ton dossier, que tu retrouves dans Moi.",
+    "message": "Ton message",
     "report": "Signaler un problème",
     "openCase": "Ouvrir un dossier d’assistance",
     "follow": "Suivre mon dossier",
@@ -1379,7 +1384,8 @@
     "refs": {
       "reservation": "Réservation {reference}",
       "purchase": "Achat {reference}",
-      "intent": "Recherche {reference}"
+      "intent": "Recherche {reference}",
+      "case": "Dossier {reference}"
     },
     "noOnline": "Aucun paiement en ligne.",
     "what": "Que s’est-il passé ?",
@@ -1396,7 +1402,8 @@
     "notSent": "Rien n’a été envoyé. Réessaie.",
     "already": {
       "reservation": "Un dossier est déjà ouvert pour cette réservation",
-      "purchase": "Un dossier est déjà ouvert pour cet achat"
+      "purchase": "Un dossier est déjà ouvert pour cet achat",
+      "intent": "Un dossier est déjà ouvert pour cette recherche"
     },
     "alreadyBody": "Ajoute-y tes précisions : ton texte est conservé ici.",
     "ended": "Cette réservation n’est plus à retirer.",
@@ -1471,6 +1478,17 @@
     "loading": "Chargement de ton dossier…",
     "failed": "Impossible de charger ton dossier",
     "gone": "Ce dossier n’existe pas ou n’est plus disponible.",
-    "formGone": "Cette réservation ou cet achat n’est pas disponible."
+    "formGone": "Cette réservation ou cet achat n’est pas disponible.",
+    "requestGone": "Cette recherche n’est pas disponible.",
+    "list": {
+      "title": "Mes dossiers",
+      "open": "En cours",
+      "decided": "Résolus",
+      "see": "Voir mon dossier, {reference}",
+      "noneTitle": "Aucun dossier pour le moment",
+      "noneBody": "Un problème signalé ou une question à l’assistance apparaîtra ici, avec sa réponse.",
+      "loading": "Chargement de tes dossiers…",
+      "failed": "Impossible de charger tes dossiers"
+    }
   }
 }
