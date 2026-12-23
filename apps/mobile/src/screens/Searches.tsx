@@ -5,9 +5,12 @@
 // - The list, after handoff 3's F21: "En cours" (active and reserved) and "Historique" (closed,
 //   expired, fulfilled, removed) as chips; each request a card with its status in words, its title,
 //   its quantity, its offers ("2 offres", never a new match or a message, ux §04) and its date. An
-//   active request past its expiry by the answer's server time reads as expired (T1, T26). F21's
-//   new offer and new message, and "Comparer les 2 offres", are B09's (slice 5); "Mes alertes" is
-//   Stage 3's.
+//   active request past its expiry by the answer's server time reads as expired (T1, T26). "Mes
+//   alertes" is Stage 3's.
+// - B08 / Nouvelle offre (F21; docs/plans/stage-2-app-request-news.md): what's new on a request since
+//   the buyer last had its pages, on its card: a row for the offers, one for the messages, each with
+//   its branch when one sent them all. The card stays one touch (KD23), and "2 offres" shows only when
+//   it says more than the row. None offline.
 // - Offline with the list kept: "Hors connexion" and the time of its last refresh (T52).
 // - Part 4d, after handoff 3's F26: once the buyer has a suggestion (or a draft waits on one), the
 //   requests sit under "Recherches publiées" ("Aucune recherche publiée" when none), and "Brouillons
@@ -20,7 +23,9 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { stateNow, type OwnIntent } from "../api/intents.ts";
+import type { NewsKept, RequestNews } from "../api/news.ts";
 import { tb } from "../copy/index.ts";
+import { newsRows } from "../requests/newsWords.ts";
 import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
@@ -43,6 +48,8 @@ export type SearchesProps = {
   /** The buyer's requests as last read, with the server's time of that read; none for none read
    * (a guest, or before the first answer). */
   mine?: { items: readonly OwnIntent[]; serverTime: string } | null | undefined;
+  /** What's new on each, by its id; none offline. */
+  news?: NewsKept | undefined;
   tab?: SearchesTab | undefined;
   onTab?: ((tab: SearchesTab) => void) | undefined;
   loading?: boolean | undefined;
@@ -119,10 +126,12 @@ function dateOf(intent: OwnIntent, state: OwnIntent["state"], serverTime: string
 
 function RequestCard({
   intent,
+  news,
   serverTime,
   onOpen,
 }: {
   intent: OwnIntent;
+  news: RequestNews | undefined;
   serverTime: string;
   onOpen: (intentId: string) => void;
 }) {
@@ -130,6 +139,10 @@ function RequestCard({
   const words = tb(`mine.states.${state}`);
   const date = dateOf(intent, state, serverTime);
   const quantity = tb("mine.quantity", { count: countText(intent.quantity) });
+  const rows = news ? newsRows(news) : [];
+  // With every offer new or changed, the row below says how many: not twice. With more than the list
+  // counted (one came since, said by a mark's answer), the row alone is right.
+  const offers = news?.offers && news.offers.count >= intent.offersReceived ? null : offersText(intent.offersReceived);
   return (
     <Pressable
       onPress={() => {
@@ -139,7 +152,8 @@ function RequestCard({
       accessibilityLabel={[
         tb("mine.open", { title: intent.title, state: words }),
         quantity,
-        offersText(intent.offersReceived),
+        ...(offers === null ? [] : [offers]),
+        ...rows.map((row) => row.spoken),
         date.spoken,
       ].join(". ")}
       testID={`mine-${intent.id}`}
@@ -155,9 +169,26 @@ function RequestCard({
         <Icon name="forward" color={color.ink} />
       </View>
       <Txt variant="sub">{quantity}</Txt>
-      <Txt variant="strong" testID={`mine-${intent.id}-offers`}>
-        {offersText(intent.offersReceived)}
-      </Txt>
+      {offers === null ? null : (
+        <Txt variant="strong" testID={`mine-${intent.id}-offers`}>
+          {offers}
+        </Txt>
+      )}
+      {rows.map((row) => (
+        <View key={row.icon} style={[styles.ruled, styles.news]}>
+          <Icon name={row.icon} color={color.forest} />
+          <View style={styles.grow}>
+            <Txt variant="strong" testID={`mine-${intent.id}-news-${row.icon}`}>
+              {row.words}
+            </Txt>
+            {row.branch === null ? null : (
+              <Txt variant="sub" testID={`mine-${intent.id}-news-${row.icon}-branch`}>
+                {row.branch}
+              </Txt>
+            )}
+          </View>
+        </View>
+      ))}
       <Txt variant="sub" style={styles.ruled}>
         {date.text}
       </Txt>
@@ -168,6 +199,7 @@ function RequestCard({
 export function Searches({
   zones,
   mine,
+  news,
   tab = "current",
   onTab,
   loading,
@@ -280,7 +312,13 @@ export function Searches({
             </StatusCard>
           ) : (
             shown.map((intent) => (
-              <RequestCard key={intent.id} intent={intent} serverTime={mine.serverTime} onOpen={(id) => onOpen?.(id)} />
+              <RequestCard
+                key={intent.id}
+                intent={intent}
+                news={news?.[intent.id]}
+                serverTime={mine.serverTime}
+                onOpen={(id) => onOpen?.(id)}
+              />
             ))
           )}
           {/* Offline, no new request: part 4's F04 draws none (finding products needs the server). */}
@@ -305,5 +343,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   grow: { flex: 1 },
+  news: { flexDirection: "row", gap: 12 },
   ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12 },
 });

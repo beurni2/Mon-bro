@@ -36,6 +36,7 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { compareOf, isHistory, mayDecline, stateAt, type RequestFacts } from "./matchWords.ts";
 import { toShop } from "./open.ts";
+import { useSeen } from "./seen.ts";
 
 /** How often, at the longest, the server's time is moved on by the phone's clock between reads. */
 const TICK_MS = 30_000;
@@ -174,6 +175,12 @@ export function CompareScreen() {
   const gone = intentId === "" || found === null ? "request" : null;
   const ready = found && list;
   const view = ready ? compareOf(list.items, factsOf(found), now) : null;
+  // The cards on the page: told to the server, so they stop being new in « Recherches ».
+  useSeen(
+    intentId,
+    ready ? { offers: list.items.map(({ id, version }) => ({ id, version })) } : null,
+    matches.dataUpdatedAt,
+  );
   const state = found ? stateNow({ state: found.state, expiresAt: found.expires_at }, found.server_time) : null;
   return (
     <CompareOffers
@@ -371,6 +378,12 @@ export function TheirOfferScreen() {
 
   const checked = mine ? checkedVersions.data[mine.id] === mine.version : false;
   const ready = mine && found ? { offer: mine, request: factsOf(found) } : null;
+  // The offer on the page, at its version: no longer new in « Recherches ».
+  useSeen(
+    intentId,
+    ready ? { offers: [{ id: ready.offer.id, version: ready.offer.version }] } : null,
+    offer.dataUpdatedAt,
+  );
   // Réserver (7a): an active offer, its newer version checked (T27), of a request open now (T1).
   const offerNow = mine ? stateAt(mine, now) : null;
   const requestNow = found

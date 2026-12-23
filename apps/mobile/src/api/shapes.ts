@@ -41,6 +41,7 @@ import type {
   IntentGuidanceAnswer,
   IntentGuidanceCreate,
   IntentMatchPage,
+  IntentNews,
   IntentPage,
   IntentPreview,
   IntentPreviewRequest,
@@ -63,6 +64,8 @@ import type {
   SupportCasePage,
   Redemption,
   ReviewCreate,
+  SeenMark,
+  SeenMarked,
   ShopTypeList,
   StaffGrant,
   StaffGrantList,
@@ -157,6 +160,9 @@ export type IntentCreateBody = Static<typeof IntentCreate>;
 export type IntentBody = Static<typeof Intent>;
 export type IntentPageBody = Static<typeof IntentPage>;
 export type IntentSummaryBody = IntentPageBody["items"][number];
+export type IntentNewsBody = Static<typeof IntentNews>;
+export type SeenMarkBody = Static<typeof SeenMark>;
+export type SeenMarkedBody = Static<typeof SeenMarked>;
 export type IntentChangeBody = Static<typeof IntentChange>;
 export type IntentRevisionBody = Static<typeof IntentRevision>;
 /** Slice 5 (M05): a branch's leads, one lead, and its own offer. */
@@ -1160,6 +1166,27 @@ export const isIntentRevision = (value: unknown): value is IntentRevisionBody =>
   isListOf(value.withdrawn_offer_ids, isText) &&
   isInstant(value.server_time);
 
+/** What's new on a request since its pages were last in front of its buyer (B08 / Nouvelle offre): each
+ * part there only when it holds something, its branch only when one sent it all. */
+const isIntentNews = (value: unknown) =>
+  isObject(value) &&
+  isOptional(
+    value.offers,
+    (offers) =>
+      isObject(offers) &&
+      isWhole(offers.count, 1) &&
+      isWhole(offers.revised, 0) &&
+      isOptional(offers.branch, isBranchRef),
+  ) &&
+  isOptional(
+    value.messages,
+    (messages) => isObject(messages) && isWhole(messages.count, 1) && isOptional(messages.branch, isBranchRef),
+  );
+
+/** `POST /v1/intents/{id}/seen`: what's still new once the marks are kept. */
+export const isSeenMarked = (value: unknown): value is SeenMarkedBody =>
+  isObject(value) && isOptional(value.news, isIntentNews) && isInstant(value.server_time);
+
 /** A request in the buyer's list (B08), without its budget or photos. */
 const isIntentSummary = (value: unknown) =>
   isObject(value) &&
@@ -1170,6 +1197,7 @@ const isIntentSummary = (value: unknown) =>
   isOptional(value.image, isCatalogImage) &&
   isWhole(value.quantity, 1) &&
   isWhole(value.offers_received, 0) &&
+  isOptional(value.news, isIntentNews) &&
   isInstant(value.expires_at) &&
   isInstant(value.updated_at);
 

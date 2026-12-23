@@ -2256,6 +2256,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "B08-aucune-recherche": () => searches({ mine: null }),
   "B08-liste": () => searches({}),
+  "B08-nouvelle-offre": () => searches({ news: labMine.news }),
+  "B08-nouvelles-offres": () =>
+    searches({
+      mine: {
+        items: labMine.items.map((one) => (one.state === "active" ? { ...one, offersReceived: 3 } : one)),
+        serverTime: labMine.listTime,
+      },
+      news: labMine.newsMany,
+    }),
   "B08-historique": () => searches({ tab: "history" }),
   "B08-chargement": () => searches({ mine: null, loading: true }),
   "B08-hors-connexion": () =>
