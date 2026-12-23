@@ -1074,17 +1074,46 @@ const tclOffer = theirOffer("off_tv43_awa", awaBranch, theirTerms(tclModel, 135_
 const compareRequest = {
   reference: "RCH7-K4TX",
   title: "Téléviseur 43 pouces",
+  kind: "family" as "family" | "variant",
+  entryId: tvFamily.id,
   revision: 1,
   quantity: 1,
-  acceptsAlternatives: true,
 };
+/** The Hisense asked for by its exact model, no frame drawing it: two other shops have it too (the
+ * comparison can be put in order from three offers, and no card names the product), or one of them
+ * offers the TCL in its place while the other's offer has expired. */
+const exactRequest = {
+  ...compareRequest,
+  title: hisenseModel.title,
+  kind: "variant" as const,
+  entryId: hisenseModel.id,
+};
+const awaHisense = theirOffer(
+  "off_tv43_awa_hisense",
+  awaBranch,
+  theirTerms(hisenseModel, 135_000, 12),
+  "2026-12-02T09:40:00.000Z",
+);
+const boutiqueHisense = theirOffer(
+  "off_tv43_boutique",
+  boutiquePissy,
+  theirTerms(hisenseModel, 129_000, 0),
+  "2026-12-02T10:05:00.000Z",
+);
 export const labCompare = {
   now: "2026-12-02T10:20:00.000Z",
   budget: { amount: 150_000, quantity: 1 },
   request: compareRequest,
   offers: [hisenseOffer, tclOffer],
+  exactRequest,
+  three: [hisenseOffer, awaHisense, boutiqueHisense],
+  mixed: [
+    hisenseOffer,
+    { ...tclOffer, alternative: true },
+    { ...boutiqueHisense, validUntil: "2026-12-02T10:00:00.000Z" },
+  ],
   /** F30: the TCL, for a request that named the Hisense and welcomes alternatives. */
-  alternativeRequest: { ...compareRequest, title: hisenseModel.title },
+  alternativeRequest: exactRequest,
   alternative: { ...tclOffer, alternative: true },
   /** F31: the request edited to 2 articles; both offers wait for their shop. */
   edited: { ...compareRequest, revision: 2, quantity: 2 },

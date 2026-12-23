@@ -643,7 +643,11 @@
     "reference": "design/reference/screens/B09-comparer.png"
   },
   {
-    "id": "B09-comparer-bas",
+    "id": "B09-comparer-trois",
+    "reference": "design/reference/screens/B09-comparer.png"
+  },
+  {
+    "id": "B09-comparer-etats",
     "reference": "design/reference/screens/B09-comparer.png"
   },
   {

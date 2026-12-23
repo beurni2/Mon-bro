@@ -72,9 +72,10 @@ export function useServerNow(serverTime: string | undefined, receivedAt: number,
 
 const factsOf = (intent: IntentBody): RequestFacts => ({
   title: intent.product.title,
+  kind: intent.product.kind,
+  entryId: intent.product.entry_id,
   revision: intent.revision,
   quantity: intent.quantity,
-  acceptsAlternatives: intent.accepts_alternatives,
 });
 
 /** The request, read afresh when its offers open, as B08's detail reads it (memory only). */
@@ -385,7 +386,6 @@ export function TheirOfferScreen() {
         backLabel={missing ? tb("compare.back") : tb("compare.backOffers")}
         offer={ready?.offer ?? null}
         request={ready?.request ?? null}
-        search={found ? found.product.title : null}
         now={now}
         checked={checked}
         onCheck={() => {
