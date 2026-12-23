@@ -387,8 +387,11 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     answered: run.filter((score) => score.outcome !== "unavailable").length,
     embedded: run.filter((score) => score.embedded === true).length,
     callMs: timesOf(run.flatMap((score) => score.callsMs)),
+    // Without the calls refused at once, which would make a model that doesn't answer look fast.
     interpretationMs: timesOf(
-      run.flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
+      run
+        .filter((score) => score.outcome !== "unavailable" || score.failed === "timeout")
+        .flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
     ),
     embedMs: timesOf(run.flatMap((score) => (score.embedMs === undefined ? [] : [score.embedMs]))),
     contextMs: timesOf(run.map((score) => score.contextMs)),

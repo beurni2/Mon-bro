@@ -2,15 +2,16 @@
 // ai §2.2, §6.3, §11.1, §12, §15.3; FQ59, FQ93, FQ97; T8, T13, T57, T67, T68, T70;
 // docs/plans/stage-2a-live.md sections 3, 7 and 8), through its REST API. The worker makes them on `dev` for
 // the evaluation alone (../worker.ts; FQ103); the server the app talks to never does. The language model's call carries what `LanguageCall` holds and nothing else: the
-// instructions as the system's message, the context as the user's, so the words stay data, and a repair's
-// problems. The embedding's carries one text: a published version's (`app.catalog_text`) without what looks
+// instructions as the system's message, with a repair's problems, and the context as the user's, so the words
+// stay data. The embedding's carries one text: a published version's (`app.catalog_text`) without what looks
 // like a contact detail, or a case's words without contact details or amounts. The speech model's carries one
 // machine-made recording (./eval/recordings/), asked for its words in French. No other try is made and no
 // redirect followed. A failure is named by a code made here, never by what Cloudflare said, and no error or
 // line holds the account, the token, a context, a recording or an answer.
 
 import { DIMENSIONS, EmbeddingFailure, type EmbeddingAdapter, type EmbeddingUse } from "./embedding.ts";
-import type { EvaluatedModels } from "./eval/run.ts";
+import type { TObject } from "typebox";
+import type { EvaluatedAdapters } from "./eval/run.ts";
 import { ModelFailure, type LanguageAdapter, type LanguageCall } from "./language.ts";
 import { EVALUATED_MODELS, type ActiveModel } from "./models.ts";
 import { repairOf } from "./prompts.ts";
@@ -18,8 +19,8 @@ import { SpeechFailure, type SpeechAdapter } from "./speech.ts";
 
 /** The longest answer, in tokens: ai §2.2's first cap. */
 export const MAX_OUTPUT_TOKENS = 256;
-/** The most a call can be given: granite-4.0-h-micro's context window, and embeddinggemma-2's. */
-const MAX_INPUT_TOKENS = 131_000;
+/** The most a call can be given: the smallest context window of the language candidates, and embeddinggemma-2's. */
+const MAX_INPUT_TOKENS = 128_000;
 const MAX_EMBEDDED_TOKENS = 8_192;
 /** The largest error number taken as Cloudflare's: its own have four or five figures. */
 const MAX_CODE = 99_999;
@@ -50,11 +51,11 @@ export function workersAiKeys(env: Readonly<Record<string, string | undefined>>)
 }
 
 /** The evaluation's models (FQ93), which only the worker makes; undefined without the keys. */
-export function evaluatedModels(env: Readonly<Record<string, string | undefined>>): EvaluatedModels | undefined {
+export function evaluatedModels(env: Readonly<Record<string, string | undefined>>): EvaluatedAdapters | undefined {
   const keys = workersAiKeys(env);
   if (keys === undefined) return undefined;
   return {
-    language: workersAiLanguage(EVALUATED_MODELS.language, keys),
+    languages: EVALUATED_MODELS.languages.map((model) => workersAiLanguage(model, keys)),
     embedding: workersAiEmbedding(EVALUATED_MODELS.embedding, keys),
     speech: workersAiSpeech(EVALUATED_MODELS.speech, keys),
   };
@@ -73,11 +74,13 @@ function jsonOf(text: string): Json {
   }
 }
 
-/** What the model reads: the instructions, then the context as data, then what a last answer got wrong. */
+/**
+ * What the model reads: the instructions, with what a last answer got wrong, then the context as data. Never two
+ * messages of the user's in a row, which some models' templates refuse.
+ */
 const messagesOf = ({ instructions, context, problems }: LanguageCall) => [
-  { role: "system", content: instructions },
+  { role: "system", content: [instructions, ...(problems === undefined ? [] : [repairOf(problems)])].join("\n\n") },
   { role: "user", content: context },
-  ...(problems === undefined ? [] : [{ role: "user", content: repairOf(problems) }]),
 ];
 
 /**
@@ -160,25 +163,40 @@ function answerIn({ choices, response }: Json): string {
   throw new ModelFailure("error", ENDINGS.includes(ending) ? `no_answer_${String(ending)}` : "no_answer");
 }
 
-/** The language role on Workers AI: `model`, called with `keys`. */
+const LONGEST = { max_tokens: MAX_OUTPUT_TOKENS };
+/**
+ * How each language candidate is held to an answer's shape and to its longest, by the parameters its own page on
+ * Workers AI lists (read on 23 December 2026): each of the three takes them another way. Gemma thinks before it
+ * answers unless told not to, and its thoughts would count in the longest.
+ */
+const HOLDS: Readonly<Record<string, (shape: TObject) => Json>> = {
+  "@cf/ibm-granite/granite-4.0-h-micro": (shape) => ({
+    response_format: { type: "json_schema", json_schema: shape },
+    ...LONGEST,
+  }),
+  "@cf/google/gemma-4-26b-a4b-it": (shape) => ({
+    response_format: { type: "json_schema", json_schema: { name: "answer", schema: shape } },
+    max_completion_tokens: MAX_OUTPUT_TOKENS,
+    chat_template_kwargs: { enable_thinking: false },
+  }),
+  "@cf/mistralai/mistral-small-3.1-24b-instruct": (shape) => ({ guided_json: shape, ...LONGEST }),
+};
+
+/** The language role on Workers AI: `model`, one of `HOLDS`'s, called with `keys`. */
 export function workersAiLanguage(
   model: ActiveModel,
   keys: WorkersAiKeys,
   fetcher: typeof fetch = fetch,
 ): LanguageAdapter {
+  const holds = HOLDS[model.model];
+  if (holds === undefined) throw new Error(`ai: how ${model.model} is asked for a shape isn't written`);
   return {
     model,
     async interpret(call, signal) {
       const messages = messagesOf(call);
       const came = await called(
         { model, keys, fetcher },
-        {
-          messages,
-          response_format: { type: "json_schema", json_schema: call.shape },
-          temperature: 0,
-          max_tokens: MAX_OUTPUT_TOKENS,
-          stream: false,
-        },
+        { messages, ...holds(call.shape), temperature: 0, stream: false },
         signal,
       );
       if (came === null) {

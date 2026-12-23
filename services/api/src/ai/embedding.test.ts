@@ -110,7 +110,7 @@ describe("embedWithin", () => {
 describe("meaningDistance", () => {
   it("is set for every embedding model in use or evaluated, and refuses another", () => {
     const models = [modelFor("embedding"), EVALUATED_MODELS.embedding].map(({ model }) => model);
-    expect(models.map(meaningDistance)).toEqual([0.75, 0.7]);
+    expect(models.map(meaningDistance)).toEqual([0.75, 0.33]);
     expect(() => meaningDistance("other")).toThrow("ai: other has no MEANING_DISTANCE");
   });
 });

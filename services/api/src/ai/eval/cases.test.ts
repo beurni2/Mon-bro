@@ -7,7 +7,7 @@ import { withoutContactDetails } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
 import { numbersIn } from "../amounts.ts";
 import { categoriesOf, family, type EvalCase, type Labels } from "./case.ts";
-import { CASES, COUNTS } from "./cases.ts";
+import { CASES, COUNTS, SAMPLE } from "./cases.ts";
 import * as C from "./cases/catalog.ts";
 
 /** A word on its own, whatever letters it has. */
@@ -139,6 +139,17 @@ describe("the cases", () => {
         id,
       ).toBeGreaterThan(0);
     }
+  });
+
+  it("have a sample with a tenth of each family, and enough of what each figure counts", () => {
+    const tenth = Object.entries(COUNTS).map(([name, count]) => [name, count / 10]);
+    const sampled = Object.keys(COUNTS).map((name) => [name, SAMPLE.filter((each) => each.family === name).length]);
+    expect(sampled).toEqual(tenth);
+    const having = (part: keyof Labels) => SAMPLE.filter(({ labels }) => labels[part] !== undefined).length;
+    expect(having("max")).toBeGreaterThanOrEqual(20);
+    expect(having("requirements")).toBeGreaterThanOrEqual(30);
+    expect(having("asks") + having("unknown")).toBeGreaterThanOrEqual(15);
+    expect(having("finds")).toBeGreaterThanOrEqual(50);
   });
 
   it("are named by their place", () => {

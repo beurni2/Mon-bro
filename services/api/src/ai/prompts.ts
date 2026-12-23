@@ -382,7 +382,7 @@ export const PROBLEMS: Readonly<Record<string, string>> = {
   explain: '"explain" was not one of the lead\'s requirements',
 };
 
-/** What the one repair adds after the context (ai §12.2): what was wrong, never the answer that was. */
+/** What the one repair adds to the instructions (ai §12.2): what was wrong, never the answer that was. */
 export const repairOf = (problems: readonly string[]): string =>
   `Your last answer was refused: ${problems.map((code) => PROBLEMS[code] ?? code).join("; ")}. Answer again with the whole corrected JSON object.`;
 

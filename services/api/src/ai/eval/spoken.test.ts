@@ -6,13 +6,12 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { withoutContactDetails } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
-import { fingerprintOf } from "../../ai-evaluation.ts";
+import { fingerprintOf, runsOf } from "../../ai-evaluation.ts";
 import { mp4LengthMs } from "../../media/mp4.ts";
 import { MOST_RECORDING_BYTES, MOST_RECORDING_MS } from "../../voice.ts";
 import { numbersHeard, wholeNumbersIn } from "../amounts.ts";
 import { EVALUATED_MODELS } from "../models.ts";
 import { fakeSpeech, transcribed, type ScriptedSpeech } from "../speech.ts";
-import { CASES } from "./cases.ts";
 import { aloud, recordingOf, SPOKEN, spokenScoreOf } from "./spoken.ts";
 
 const FOLDER = new URL("./recordings/", import.meta.url);
@@ -38,14 +37,19 @@ describe("the recordings", () => {
   });
 
   it("are in a run's fingerprint by the case each says", () => {
-    const models = Object.values(EVALUATED_MODELS);
+    // A model alone hears them after its cases; beside others, none does.
+    const [granite, ...two] = EVALUATED_MODELS.languages;
+    const [run] = runsOf({ ...EVALUATED_MODELS, languages: [granite] });
+    expect(run?.spoken).toBe(SPOKEN);
+    expect(runsOf({ ...EVALUATED_MODELS, languages: two }).map((each) => each.spoken)).toEqual([[], []]);
+    if (run === undefined) throw new Error("no run");
     const [first, ...others] = SPOKEN;
-    expect(fingerprintOf(models)).toEqual(fingerprintOf(models, CASES, SPOKEN));
-    expect(fingerprintOf(models)).not.toEqual(fingerprintOf(models, CASES, others));
+    expect(fingerprintOf(run)).toEqual(fingerprintOf({ ...run }));
+    expect(fingerprintOf(run)).not.toEqual(fingerprintOf({ ...run, spoken: others }));
     const second = others[0]?.said;
     if (first === undefined || second === undefined) throw new Error("no spoken cases");
     const moved = [{ ...first, said: second }, ...others];
-    expect(fingerprintOf(models)).not.toEqual(fingerprintOf(models, CASES, moved));
+    expect(fingerprintOf(run)).not.toEqual(fingerprintOf({ ...run, spoken: moved }));
   });
 
   it("are what the app's own checks take: AAC in MPEG-4, within its size and its 30 seconds (FQ60)", async () => {
