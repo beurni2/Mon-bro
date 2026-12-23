@@ -46,14 +46,7 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches, type SearchesProps } from "../screens/Searches.tsx";
-import {
-  ContactWarning,
-  Preview,
-  Published,
-  ZonesForm,
-  type PreviewProps,
-  type ZonesFormProps,
-} from "../screens/Publish.tsx";
+import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type PreviewProps } from "../screens/Publish.tsx";
 import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
 import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
 import { changeOf } from "../requests/edit.ts";
@@ -1034,7 +1027,6 @@ const findResults = (props: Partial<FindResultsProps>) => (
     results={labFind.results}
     onRetry={noop}
     counts={labFind.counts}
-    onFamily={noop}
     onChoose={noop}
     onKeepDraft={noop}
     now={labFind.now}
@@ -1262,31 +1254,33 @@ const compose = (props: Partial<ComposeFormProps>) => (
     onRetryPhoto={noop}
     onRemovePhoto={noop}
     onChangeProduct={noop}
+    onChooseModel={noop}
     onNext={noop}
     {...props}
   />
 );
+/** Ben's request with no precision, and with a few. */
+const plainTerms: Terms = { ...labCompose.terms, description: "" };
+const preciseTerms: Terms = {
+  ...labCompose.terms,
+  answers: { resolution: { value: "uhd_4k", required: false } },
+  warranty: "preferred",
+};
 const composeWaiting = (stopped: ComposeStopped) => (
   <ComposeWaiting onBack={noop} stopped={stopped} onRetry={noop} onChangeProduct={noop} />
 );
 
-/** B07 for Ben, as handoff 3's part 1 F13 to F19 draw it; each state's change on top. */
-const zonesForm = (props: Partial<ZonesFormProps & { none: ComponentProps<typeof ZonesForm>["none"] }>) => (
+/** B07 for Ben (docs/plans/simple-publish.md); each state's change on top. */
+const zonesForm = (props: Partial<ComponentProps<typeof ZonesForm>>) => (
   <ZonesForm
     onBack={noop}
-    city={labPublish.city}
     defaults={labPublish.defaults}
     extra={[]}
-    others={null}
+    others={labPublish.others}
     othersStopped={false}
-    adding={false}
-    onAdding={noop}
     onToggle={noop}
     search=""
     onSearch={noop}
-    count={{ kind: "read", eligible: 3 }}
-    onRetry={noop}
-    onNext={noop}
     {...props}
   />
 );
@@ -2176,10 +2170,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
   "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
   "B05-voix-indisponible": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "held", why: "offline" }) }),
-  "B06-etape-1": () => compose({}),
-  "B06-etape-1-bas": () => atEnd(compose({})),
-  "B06-quantite-modifiee": () => atEnd(compose({ terms: { ...labCompose.terms, quantity: "2" } })),
-  "B06-montant-invalide": () => atEnd(compose({ terms: { ...labCompose.terms, budget: "0" }, problems: ["budget"] })),
+  "B06-etape-1": () => compose({ terms: plainTerms }),
+  "B06-etape-1-bas": () => atEnd(compose({ terms: plainTerms })),
+  "B06-precisions-ajoutees": () => atEnd(compose({ terms: preciseTerms })),
+  "B06-precisions": () => compose({ terms: preciseTerms, precise: true }),
+  "B06-precisions-bas": () => atEnd(compose({ terms: preciseTerms, precise: true })),
+  "B06-quantite-modifiee": () => compose({ terms: { ...plainTerms, quantity: "2" } }),
+  "B06-montant-invalide": () => compose({ terms: { ...plainTerms, budget: "0" }, problems: ["budget"] }),
   "B06-photo-a-renvoyer": () => atEnd(compose({ photo: { kind: "failed" } })),
   "B06-brouillon-enregistre": () => (
     <ComposeResume
@@ -2192,10 +2189,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onDelete={noop}
     />
   ),
-  "B06-modele": () =>
-    compose({ product: labCompose.model, terms: { ...labCompose.terms, entryId: labCompose.model.id } }),
-  "B06-photo-envoyee": () => atEnd(compose({ photo: { kind: "sent" } })),
-  "B06-invite": () => atEnd(compose({ photo: { kind: "guest" } })),
+  "B06-modele": () => compose({ product: labCompose.model, terms: { ...plainTerms, entryId: labCompose.model.id } }),
+  "B06-photo-envoyee": () => atEnd(compose({ precise: true, photo: { kind: "sent" } })),
+  "B06-invite": () => atEnd(compose({ precise: true, photo: { kind: "guest" } })),
   "B06-chargement": () => composeWaiting({ kind: "loading" }),
   "B06-erreur": () => composeWaiting({ kind: "failed" }),
   "B06-produit-retire": () => composeWaiting({ kind: "gone" }),
@@ -2204,30 +2200,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     compose({
       product: labCompose.sizeAsked,
       open: labCompose.sizeOpen,
-      terms: { ...labCompose.terms, entryId: labCompose.sizeAsked.id },
+      terms: { ...plainTerms, entryId: labCompose.sizeAsked.id },
       needed: ["taille_ecran"],
       problems: ["attribute"],
     }),
   "B07-zones-par-defaut": () => zonesForm({}),
-  "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added, count: { kind: "read", eligible: 4 } }),
-  "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
-  "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
-  "B07-comptage-trop-d-essais": () => zonesForm({ count: { kind: "rateLimited", wait: 42 } }),
-  // Handoff 4's part 3 (F21): the zone added that closed, still ticked so the buyer can take it off;
-  // the server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`), so none is
-  // marked « plus desservie ».
-  "B07-zone-fermee": () => zonesForm({ extra: labPublish.added, count: { kind: "zoneClosed" } }),
-  "B07-aucune-boutique": () =>
-    zonesForm({
-      count: { kind: "read", eligible: 0 },
-      none: {
-        product: labCompose.family,
-        schema: labCompose.open,
-        terms: labCompose.terms,
-        onEdit: noop,
-        onKeep: noop,
-      },
-    }),
+  "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added }),
+  "B07-ajouter-des-zones": () => zonesForm({ search: "Ouaga" }),
+  "B07-comptage": () => atEnd(publishPreview({ count: { kind: "loading" } })),
+  "B07-comptage-trop-d-essais": () => atEnd(publishPreview({ count: { kind: "rateLimited", wait: 42 } })),
+  // The server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`): the way is to the
+  // zones, where the buyer takes it off.
+  "B07-zone-fermee": () => atEnd(publishPreview({ count: { kind: "zoneClosed" } })),
+  "B07-aucune-boutique": () => <NoneEligible onBack={noop} onEdit={noop} onZones={noop} onKeep={noop} />,
   "B07-apercu-boutique": () => publishPreview({}),
   "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
   "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
@@ -2237,13 +2222,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     <ContactWarning
       onBack={noop}
       description={labPublish.contact}
-      budget={150_000}
-      quantity={1}
-      count={{ kind: "read", eligible: 3 }}
-      onRetryCount={noop}
-      serverTime={labPublish.serverTime}
       onEdit={noop}
       onPublish={noop}
+      held={false}
       busy={false}
     />
   ),

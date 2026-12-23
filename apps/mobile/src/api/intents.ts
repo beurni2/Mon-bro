@@ -13,7 +13,7 @@
 // list, which holds neither, is kept on the phone for reading offline (T52), its fields whitelisted
 // here (`ownIntent`; src/api/keys.ts `PERSISTED`).
 import type { ComposeProduct, SchemaAttribute, Terms } from "../requests/terms.ts";
-import { budgetOf, quantityOf, requirementsOf } from "../requests/terms.ts";
+import { budgetOf, descriptionOf, quantityOf, requirementsOf } from "../requests/terms.ts";
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -53,7 +53,7 @@ export function termsBody(
 }
 
 /** The request as "Publier ma recherche" sends it: the terms, the private budget for the quantity
- * (T8), the description as shops will read it, the warranty, the alternatives and the photo's
+ * (T8), the description as shops will read it (the product's title when the buyer wrote none, FQ106), the warranty, the alternatives and the photo's
  * upload once the server has it. Built only from a draft that passed B06's checks. */
 export function intentBody(
   product: ComposeProduct,
@@ -67,7 +67,7 @@ export function intentBody(
   return {
     ...termsBody(product, schema, terms, extraZones),
     max_total_xof: budgetOf(terms.budget) ?? 0,
-    description: terms.description.trim(),
+    description: descriptionOf(product, terms),
     accepts_alternatives: terms.alternatives,
     warranty: terms.warranty,
     ...(terms.photoId ? { photo_upload_ids: [terms.photoId] } : {}),

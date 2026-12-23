@@ -2,7 +2,15 @@
 // answered (slice 6's "Préparer une offre"), which offer shows, and the requirements' line.
 import type { LeadDetail, OwnRequirement } from "../src/api/leads.ts";
 import { tp } from "../src/copy/index.ts";
-import { answerable, badgeOf, conversable, currentOffer, kindOf, requiredLine } from "../src/pro/leadWords.ts";
+import {
+  answerable,
+  badgeOf,
+  conversable,
+  currentOffer,
+  kindOf,
+  leadPageOf,
+  requiredLine,
+} from "../src/pro/leadWords.ts";
 
 const lead = (more: Partial<LeadDetail> = {}): LeadDetail => ({
   id: "int_1",
@@ -62,6 +70,13 @@ test("M05 offers the conversation when the branch may write first or the thread 
     ["ended with its offer and thread", lead({ state: "ended", offers: sent, threadId: "thr_1" }), true],
   ];
   for (const [name, one, shown] of cases) expect([name, conversable(one)]).toEqual([name, shown]);
+});
+
+test("the buyer's words show as theirs; a request sent with its product's title alone has none (FQ106)", () => {
+  const words = (description: string) => leadPageOf(lead({ description }), null, null).description;
+  expect(words(" Pour le salon. ")).toBe("Pour le salon.");
+  expect(words("Téléviseur 43 pouces")).toBeNull();
+  expect(words("")).toBeNull();
 });
 
 test("the offer shown: one to reconfirm, then one sent or reserved, else the last", () => {

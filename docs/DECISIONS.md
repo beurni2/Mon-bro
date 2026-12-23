@@ -832,3 +832,17 @@ Consequences: this slice builds it, tested in `tests/src/requests/evaluation-run
 Links: ai §18.1; `docs/INVARIANTS.md` T1, T24, T55, T68, T69; ADR-047, ADR-057, ADR-061, ADR-062; FQ62, FQ93; `db/migrations/0045_ai_evaluation.sql`; `docs/plans/stage-2a-evaluation.md`.
 Update 2026-12-22 (api lane, `api/st2a-overview-name`): approved by the founder by decision card in the api thread (05:21 UTC, "Merge at 2971564"), with PR #266 (slice 7a part 2), whose card named it.
 Update 2026-12-22 (api lane, `api/st2a-live-embedding`): before its cases a run also embeds the published texts its model hasn't read. Each vector is written in a transaction that locks no run, its reference takes the catalog entry `FOR KEY SHARE`, and the call is charged to the month last, so the order stands.
+
+## ADR-067 · The app's pages show less than their frames, on the founder's word · 2026-12-23 · proposed
+Context: on 23 December 2026 the founder wrote: "Keep today's flow, and also make sure that the buyer's app and their espace pro is not overly design and are very simple and easily understandable". The app's screens follow handoffs 3 and 4 frame by frame, and T50 says the app lane doesn't design. Read as a first-time user, many of them repeat a role, a shop, a budget or a reference two to four times, ask for things most people don't know before going on, and spread one decision over up to five pages (the app lane's review, with screenshots, on the founder's card of the same day).
+Decision:
+- **How much a page of the buyer's app or Espace Pro shows follows the founder's word before its frame:** each thing said once, in a shopper's words, with few choices on a page; what most people skip waits behind one line; two pages that hold one decision become one.
+- **Pages get simpler by taking away and bringing together what exists:** the same components, tokens, icons, copy rules and photographs. Nothing is drawn or invented, and a new pattern still needs a handoff (T50, `docs/DESIGN-HANDOFF.md`).
+- **What a page must say stays:** who sees what and the budget's privacy (T8, T9, T14), Mes zones apart from a request's own (T17), the active branch in the header and by any action that changes stock or fulfils an order (T20), labelled amounts and their times (T2, T28), a photograph's label (T71), each status's own words (T47), the notices of a command not confirmed (T54), 48-point targets, 200 % text and offline (T51, T52). No route, command, permission or rule of money or stock changes with it.
+- Each simplified page is its own slice, with its plan, its screenshots before and after and the founder's approval. Its inventory rows keep their frame and say what the page leaves out. The first is `app/st2-simple-publish` (`docs/plans/simple-publish.md`).
+- The design handoffs not yet sent (5 and 6) are redrawn on the simpler pages before anyone pastes them.
+Alternatives:
+- **New frames first:** each part would wait for a design round; most of the work is removing. The founder can still choose it, on the card that lists the seven parts.
+- **Keep the frames and shorten the words only:** the number of pages and questions, which is what confuses, would stay.
+Consequences: handoffs 3 and 4's frames stay the reference for components, wording and states, not for how much a page holds. To undo: revert a slice's PR; its frames are still in `design/reference/screens/`.
+Links: the founder's message, 23 December 2026 (01:53 UTC); ux §02, §03, §06; T47, T50, T51; ADR-017, ADR-043; FQ106; `docs/plans/simple-publish.md`.
