@@ -186,9 +186,9 @@ test("the form starts from the proposal's words and attributes, its family's val
   );
   const toProposal = back.getByRole("link", { name: "Revenir à la proposition" });
   await expect(toProposal).toHaveAttribute("href", `${PROPOSAL}?approuver=${TELESAHEL}`);
-  // F14: outlined, the card's width.
+  // F14: outlined, at its words' width (studio §4.4).
   await expect(toProposal).toHaveClass(/secondary-button/u);
-  expect((await box(toProposal)).width).toBeGreaterThan((await box(back)).width * 0.8);
+  expect((await box(toProposal)).height).toBeGreaterThanOrEqual(48);
   await accessible(page);
   await shoot(page, "S02-variante-proposition", ["1280", "390"]);
 });

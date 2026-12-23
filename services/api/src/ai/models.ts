@@ -29,8 +29,8 @@ const FREE = { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 0 } as const;
 const MAX_COUNT = 2_147_483_647;
 // api/st2a-ai-budget: the test adapter for every role.
 const SINCE = "2026-12-19T00:00:00Z";
-// api/st2a-studio-vocabulary: Trouve-moi ça's and Mes produits' prompts read Studio's vocabulary (version 2).
-const VOCABULARY_SINCE = "2026-12-22T00:00:00Z";
+// api/st2a-guidance-shape: Trouve-moi ça's and Mes produits' answer is a list of what the words say (ADR-069).
+const FACTS_SINCE = "2026-12-23T00:00:00Z";
 
 export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
@@ -38,20 +38,45 @@ export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "speech", provider: "fake", model: "fake", since: SINCE, prices: FREE },
 ];
 
+/** What `dev`'s evaluation reads: each language candidate, one run each, and one model for the two other roles. */
+export interface EvaluatedModels {
+  readonly languages: readonly ActiveModel[];
+  readonly embedding: ActiveModel;
+  readonly speech: ActiveModel;
+}
+
 /**
- * The candidates `dev`'s evaluation reads, and nothing else (ai §2.2; FQ59, FQ93; docs/plans/stage-2a-live.md).
- * Prices from Workers AI's pricing page, read on 22 December 2026: US$0.017 a million tokens in and US$0.112
- * out for the language model; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand;
- * US$0.000513 a minute of audio for the speech model, rounded up to whole micro-dollars a second.
+ * The candidates `dev`'s evaluation reads, and nothing else (ai §2.2; FQ59, FQ93; docs/plans/stage-2a-live.md,
+ * docs/plans/stage-2a-models.md). Prices from Workers AI's pricing page, read on 22 December 2026, and on the
+ * 23rd for the second and third language models: US$0.017, 0.10 and 0.351 a million tokens in, and US$0.112,
+ * 0.30 and 0.555 out; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand; US$0.000513
+ * a minute of audio for the speech model, rounded up to whole micro-dollars a second.
  */
 export const EVALUATED_MODELS = {
-  language: {
-    role: "language",
-    provider: "cloudflare_workers_ai",
-    model: "@cf/ibm-granite/granite-4.0-h-micro",
-    since: "2026-12-22T00:00:00Z",
-    prices: { inputPer1k: 17, outputPer1k: 112, perAudioSecond: 0 },
-  },
+  // The first is ai §2.2's; the founder's choice of 23 December 2026 tests the two others beside it.
+  languages: [
+    {
+      role: "language",
+      provider: "cloudflare_workers_ai",
+      model: "@cf/ibm-granite/granite-4.0-h-micro",
+      since: "2026-12-22T00:00:00Z",
+      prices: { inputPer1k: 17, outputPer1k: 112, perAudioSecond: 0 },
+    },
+    {
+      role: "language",
+      provider: "cloudflare_workers_ai",
+      model: "@cf/google/gemma-4-26b-a4b-it",
+      since: "2026-12-23T00:00:00Z",
+      prices: { inputPer1k: 100, outputPer1k: 300, perAudioSecond: 0 },
+    },
+    {
+      role: "language",
+      provider: "cloudflare_workers_ai",
+      model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+      since: "2026-12-23T00:00:00Z",
+      prices: { inputPer1k: 351, outputPer1k: 555, perAudioSecond: 0 },
+    },
+  ],
   embedding: {
     role: "embedding",
     provider: "cloudflare_workers_ai",
@@ -66,11 +91,11 @@ export const EVALUATED_MODELS = {
     since: "2026-12-22T00:00:00Z",
     prices: { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 9 },
   },
-} as const satisfies Record<AiRole, ActiveModel>;
+} as const satisfies EvaluatedModels;
 
 export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
-  { mode: "individual_search", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },
-  { mode: "merchant_product_selection", promptVersion: 2, responseVersion: 1, since: VOCABULARY_SINCE },
+  { mode: "individual_search", promptVersion: 3, responseVersion: 2, since: FACTS_SINCE },
+  { mode: "merchant_product_selection", promptVersion: 3, responseVersion: 2, since: FACTS_SINCE },
   { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
 ];
 

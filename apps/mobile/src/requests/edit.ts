@@ -13,6 +13,7 @@
 import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import {
   budgetOf,
+  descriptionOf,
   mayRequire,
   quantityOf,
   requirementsOf,
@@ -51,7 +52,8 @@ export function termsOfIntent(intent: IntentBody, product: ComposeProduct, open:
       quantity,
       warranty: intent.warranty,
       alternatives: intent.accepts_alternatives,
-      description: intent.description,
+      // The product's title stands for no description (FQ106): the field opens empty.
+      description: intent.description === intent.product.title ? "" : intent.description,
       budget: String(intent.max_total_xof),
       budgetFor: quantity,
       photoId: intent.photos[0]?.id ?? null,
@@ -80,15 +82,17 @@ export function changeOf(
   const quantity = quantityOf(terms.quantity);
   const budget = budgetOf(terms.budget);
   const description = terms.description.trim();
+  const names = newProduct || (changedRequirements && product.version !== namedVersion);
+  // No description written goes as the product's title (FQ106), so it follows the product named: a
+  // new one's title, or the title of its newer version.
+  const described = description !== base.description.trim() || (names && description === "");
   return {
-    ...(newProduct || (changedRequirements && product.version !== namedVersion)
-      ? { product: { entry_id: product.id, version: product.version } }
-      : {}),
+    ...(names ? { product: { entry_id: product.id, version: product.version } } : {}),
     ...(changedRequirements ? { requirements } : {}),
     ...(terms.condition !== base.condition ? { condition: terms.condition } : {}),
     ...(quantity !== null && quantity !== quantityOf(base.quantity) ? { quantity } : {}),
     ...(budget !== null && budget !== budgetOf(base.budget) ? { max_total_xof: budget } : {}),
-    ...(description !== base.description.trim() ? { description } : {}),
+    ...(described ? { description: descriptionOf(product, terms) } : {}),
     ...(terms.alternatives !== base.alternatives ? { accepts_alternatives: terms.alternatives } : {}),
     ...(terms.warranty !== base.warranty ? { warranty: terms.warranty } : {}),
     ...(terms.photoId !== base.photoId ? { photo_upload_ids: terms.photoId ? [terms.photoId] : [] } : {}),

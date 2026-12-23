@@ -1,9 +1,10 @@
-// B07's flow (docs/plans/stage-2-app-requests.md, part 4c; src/screens/Publish.tsx draws it): the
-// draft B06 checked, read again with its product and schema (T64), for a signed-in buyer only (a
-// guest signs in first, from B06); Mes zones from the profile, ticked and fixed, and the zones
-// added to this request only (T17), kept in the draft as they're ticked; the count of branches the
-// terms reach in them, read again whenever the terms or zones change (`previewIntent`, ai §7.3;
-// T65, T73); then "Vérifie ta recherche", the contact-details warning (T14) and "Publier ma
+// B07's flow (docs/plans/stage-2-app-requests.md, part 4c; docs/plans/simple-publish.md;
+// src/screens/Publish.tsx draws it): the draft B06 checked, read again with its product and schema
+// (T64), for a signed-in buyer only (a guest signs in first, from B06); "Vérifie ta recherche", with
+// the count of branches the terms reach in Mes zones and the zones added, read again whenever the
+// terms or zones change (`previewIntent`, ai §7.3; T65, T73); « Ajouter une zone » opens the zones over
+// it, Mes zones from the profile ticked and fixed, and the city's others added to this request only
+// (T17), kept in the draft as they're ticked; then the contact-details warning (T14) and "Publier ma
 // recherche" under one key across its retries (T54), kept with the draft before it's sent, so a
 // try after leaving B07 or restarting the app sends it again while the request is unchanged. A
 // request published clears the draft and opens Recherche publiée over Recherches; a refusal on its
@@ -25,10 +26,10 @@ import type { IntentBody } from "../api/shapes.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
-import { tb } from "../copy/index.ts";
 import { ComposeWaiting, type ComposeStopped } from "../screens/Compose.tsx";
 import {
   ContactWarning,
+  mayHavePublished,
   NoneEligible,
   Preview,
   Published,
@@ -38,14 +39,15 @@ import {
 } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { secondsLeft } from "../signin/clock.ts";
-import { Button } from "../ui/Button.tsx";
 import { seemsToHoldContact } from "./contact.ts";
 import { bodyMark, MOST_EXTRA_ZONES, useFindDraft, type Pending } from "./draft.ts";
-import { budgetOf, neededOf, openOf, problemsOf, quantityOf, termsFor } from "./terms.ts";
+import { neededOf, openOf, problemsOf, termsFor } from "./terms.ts";
+import { precisionsLine } from "./termWords.ts";
 
 const HOME = "/accueil";
 const SEARCH = "/trouve-moi-ca";
 const COMPOSER = "/trouve-moi-ca/composer";
+const CHECK = "/trouve-moi-ca/apercu";
 const ZONES = "/trouve-moi-ca/zones";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
@@ -197,35 +199,28 @@ function useCount(composed: Composed): { count: Count; serverTime: string | null
 }
 
 /** The back that leaves a step: to the screen under it, or Accueil when there's none. */
-function useBack() {
-  const router = useRouter();
-  return () => {
-    if (router.canGoBack()) router.back();
-    else router.dismissTo(HOME);
-  };
-}
-
-/** B07 · Étape 2 sur 3: Zones par défaut, Zones ajoutées, and Aucune boutique. */
+/** B07 · Zones: Mes zones, fixed, and the city's others to add to this request, each kept in the
+ * draft as it's ticked; back to « Vérifie ta recherche », whose count reads them. */
 export function ZonesScreen() {
-  usePreferencesGate();
   const router = useRouter();
   const send = useApi();
-  const back = useBack();
   const composed = useComposed();
-  const { count, retry } = useCount(composed);
-  const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
   const city = composed.city;
   const zones = useQuery({
     queryKey: keys.zones(city?.id ?? ""),
     queryFn: zonesQuery(send, city?.id ?? ""),
-    enabled: adding && city !== null,
+    enabled: city !== null,
   });
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(CHECK);
+  };
 
   const away = elsewhere(composed);
   if (away) return <Redirect href={away} />;
-  const { draft, product, schema, terms } = composed;
-  if (composed.stopped || !draft || !product || !schema || !terms || !composed.me)
+  const { draft } = composed;
+  if (composed.stopped || !draft || !composed.terms || !composed.me)
     return (
       <ComposeWaiting
         onBack={back}
@@ -258,43 +253,16 @@ export function ZonesScreen() {
       })
       .catch(() => undefined);
   };
-  const none = count.kind === "read" && count.eligible === 0;
   return (
     <ZonesForm
       onBack={back}
-      city={city?.name ?? null}
       defaults={composed.defaults}
       extra={composed.extra}
       others={others}
       othersStopped={zones.error !== null && zones.fetchStatus !== "fetching"}
-      adding={adding}
-      onAdding={() => {
-        setAdding((was) => !was);
-        setSearch("");
-      }}
       onToggle={toggle}
       search={search}
       onSearch={setSearch}
-      count={count}
-      onRetry={retry}
-      onNext={() => {
-        router.push("/trouve-moi-ca/apercu");
-      }}
-      none={
-        none
-          ? {
-              product,
-              schema,
-              terms,
-              onEdit: () => {
-                router.dismissTo(COMPOSER);
-              },
-              onKeep: () => {
-                router.dismissTo(HOME);
-              },
-            }
-          : undefined
-      }
     />
   );
 }
@@ -303,14 +271,20 @@ export function ZonesScreen() {
  * stops), or `none`: no shop can answer it now. */
 type Stopped = PreviewStopped | { kind: "none" };
 
-/** B07 · Étape 3 sur 3: Aperçu boutique, Coordonnées détectées, and Aucune boutique when the server
- * found none at publishing. */
+/** B07 · Étape 2 sur 2: Aperçu boutique, Coordonnées détectées, and Aucune boutique when none is
+ * eligible, as counted or at publishing. */
 export function PreviewScreen() {
+  usePreferencesGate();
   const router = useRouter();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
-  const back = useBack();
+  // « Revenir à la première page »: B06, opened here when nothing is under this page (a guest who just
+  // signed in).
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(COMPOSER);
+  };
   const composed = useComposed();
   const { count, serverTime, retry } = useCount(composed);
   const { drop } = useFindDraft();
@@ -374,6 +348,11 @@ export function PreviewScreen() {
     setStopped(why);
     setContact(false);
   };
+  // The photo's upload lapsed: B06 reads it again, to ask for the photo as it stands.
+  const photoLapsed = () => {
+    stop({ kind: "photoLapsed" });
+    void client.invalidateQueries({ queryKey: keys.myUpload(terms.photoId ?? "") });
+  };
   // The pending publish of the draft as last kept, or held here when the phone couldn't keep it.
   const pendingNow = () => composed.now()?.pending ?? held.current;
   const hold = async (pending: Pending | null) => {
@@ -427,10 +406,10 @@ export function PreviewScreen() {
       const failure = error instanceof FailureError ? error.failure : null;
       if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") stop({ kind: "none" });
       else if (failure?.kind === "rule" && failure.code === "ZONE_NOT_ACTIVE") stop({ kind: "zoneClosed" });
-      else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") stop({ kind: "photoLapsed" });
+      else if (failure?.kind === "rule" && failure.code === "MEDIA_NOT_READY") photoLapsed();
       // A photo the buyer may no longer attach (its upload lapsed): NOT_FOUND naming it (the api
       // lane's PR #148), where any other NOT_FOUND is the product's.
-      else if (failure?.kind === "missing" && failure.param === "photo_upload_ids") stop({ kind: "photoLapsed" });
+      else if (failure?.kind === "missing" && failure.param === "photo_upload_ids") photoLapsed();
       // A session that isn't the buyer's (another account's, on this phone before): the draft goes on
       // without it, and the next try is a new body (the contract's IntentCreate.guidance_id).
       else if (failure?.kind === "missing" && failure.param === "guidance_id") {
@@ -453,9 +432,12 @@ export function PreviewScreen() {
     client.setQueryData(keys.intent(intent.id), { data: intent, at: answer.at });
     void client.invalidateQueries({ queryKey: keys.myIntents() });
     // Recherches under Recherche publiée: its back returns there (F19). The draft goes once B07's
-    // screens are gone, so none of them reads a draft that isn't there any more.
-    if (router.canDismiss()) router.dismissAll();
-    router.navigate("/recherches");
+    // screens are gone, this one too when it's the only one, so none of them reads a draft that isn't
+    // there any more.
+    if (router.canDismiss()) {
+      router.dismissAll();
+      router.navigate("/recherches");
+    } else router.replace("/recherches");
     router.push({
       pathname: "/trouve-moi-ca/publiee",
       params: { id: intent.id, ...(twice ? { envoi: "double" } : {}) },
@@ -465,34 +447,30 @@ export function PreviewScreen() {
     if (mounted.current) setBusy(false);
   };
 
-  if (stopped?.kind === "none")
+  const toZones = () => {
+    // This page stays under the zones: a stop of the request as it was ends here, but for the server's
+    // wait. After a try that may have published, « Ajouter une zone » is held.
+    if (stopped?.kind !== "rateLimited") setStopped(null);
+    router.push(ZONES);
+  };
+  const edit = () => {
+    router.dismissTo(COMPOSER);
+  };
+  // B06 with its precisions open, where what's to change is one of them.
+  const editPrecisions = () => {
+    router.dismissTo({ pathname: COMPOSER, params: { precisions: "1" } });
+  };
+  if (stopped?.kind === "none" || (count.kind === "read" && count.eligible === 0 && !mayHavePublished(stopped)))
     return (
       <NoneEligible
         onBack={back}
-        product={product}
-        schema={schema}
-        terms={terms}
-        zones={zones}
-        choice={
-          <Button
-            kind="secondary"
-            icon="plus"
-            label={tb("publish.add")}
-            onPress={() => {
-              router.dismissTo(ZONES);
-            }}
-            testID="publish-add"
-          />
-        }
-        onEdit={() => {
-          router.dismissTo(COMPOSER);
-        }}
+        onEdit={precisionsLine(product, schema, terms) === "" ? edit : editPrecisions}
+        onZones={toZones}
         onKeep={() => {
           router.dismissTo(HOME);
         }}
       />
     );
-  const quantity = quantityOf(terms.quantity) ?? 1;
   if (contact)
     return (
       <ContactWarning
@@ -500,18 +478,12 @@ export function PreviewScreen() {
           setContact(false);
         }}
         description={body.description}
-        budget={budgetOf(terms.budget) ?? 0}
-        quantity={quantity}
-        count={count}
-        onRetryCount={retry}
-        serverTime={serverTime}
-        onEdit={() => {
-          router.dismissTo(COMPOSER);
-        }}
+        onEdit={editPrecisions}
         onPublish={() => {
           accepted.current = body.description;
           void publish();
         }}
+        held={count.kind !== "read" || count.eligible === 0}
         busy={busy}
       />
     );
@@ -525,14 +497,11 @@ export function PreviewScreen() {
       count={count}
       onRetryCount={retry}
       serverTime={serverTime}
-      onEdit={() => {
-        router.dismissTo(COMPOSER);
-      }}
-      onZones={() => {
-        router.dismissTo(ZONES);
-      }}
+      onEdit={stopped?.kind === "photoLapsed" ? editPrecisions : edit}
+      onZones={toZones}
       onPublish={() => {
-        if (seemsToHoldContact(body.description) && accepted.current !== body.description) setContact(true);
+        // The buyer's own words: the product's title, sent when they wrote none (FQ106), warns of nothing.
+        if (seemsToHoldContact(terms.description) && accepted.current !== body.description) setContact(true);
         else void publish();
       }}
       busy={busy}

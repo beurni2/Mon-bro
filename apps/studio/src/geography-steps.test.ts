@@ -1,4 +1,4 @@
-// S01's geography steps on Studio's server (app/(studio)/geographie/steps.ts), with the API client
+// S01's geography steps on Studio's server (app/(studio)/reglages/localites/steps.ts), with the API client
 // and the viewer's roles replaced: what each answer the contract allows does to the page's state,
 // the change's Idempotency-Key across retries (T54), and the state the browser sends back, checked
 // before it's used.
@@ -11,7 +11,7 @@ import {
   stateOf,
   type GeographyState,
   type Outcome,
-} from "../app/(studio)/geographie/steps.ts";
+} from "../app/(studio)/reglages/localites/steps.ts";
 import { call, type ApiResult, type GeographyPreviewBody } from "./api.ts";
 import { clip } from "./command.ts";
 

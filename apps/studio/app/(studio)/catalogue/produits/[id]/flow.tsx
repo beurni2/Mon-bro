@@ -161,7 +161,6 @@ export type Variants = { readonly items: readonly CatalogEntryBody[]; readonly m
 interface Shared {
   readonly entry: CatalogEntryBody;
   readonly category: string;
-  readonly badge: string | null;
   /** The instant dates are written against. */
   readonly today: string;
   readonly act: Act;
@@ -176,7 +175,6 @@ interface Shared {
 }
 
 const START: EntryState = { view: "entry" };
-const SECTION = () => t("catalog.section");
 const BACK = "/catalogue/produits";
 const hrefOf = (id: string) => `${BACK}/${encodeURIComponent(id)}`;
 
@@ -184,7 +182,6 @@ export function EntryFlow({
   entry,
   category,
   variants,
-  badge,
   now,
   canPublish,
   canDiscard,
@@ -198,7 +195,6 @@ export function EntryFlow({
   readonly entry: CatalogEntryBody;
   readonly category: string;
   readonly variants: Variants;
-  readonly badge: string | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly canPublish: boolean;
@@ -241,7 +237,6 @@ export function EntryFlow({
   const shared: Shared = {
     entry,
     category,
-    badge,
     today: now ?? entry.updated_at,
     act,
     pending,
@@ -290,7 +285,7 @@ export function EntryFlow({
     case "refused":
       return (
         <>
-          <PageHead section={SECTION()} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="back" className="secondary-button">
@@ -448,7 +443,6 @@ function noticePanel(notice: Notice | undefined, uncertain: boolean, problem: Pr
 function EntryView({
   entry,
   category,
-  badge,
   today,
   act,
   pending,
@@ -479,7 +473,7 @@ function EntryView({
       : null;
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={titleOf(entry)} titleRef={titleRef}>
+      <PageHead title={titleOf(entry)} titleRef={titleRef}>
         <p className="secondary">{entryLine(entry)}</p>
         <p className="badges">
           {stateWords(entry).map((word) => (
@@ -1021,7 +1015,6 @@ const FRESH = { meanwhile: null, collided: new Set<string>(), dropped: false } a
 function EditorView({
   entry,
   category,
-  badge,
   today,
   act,
   pending,
@@ -1102,7 +1095,7 @@ function EditorView({
         : "catalog.entries.edit.titleExact";
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t(heading)} titleRef={titleRef}>
+      <PageHead title={t(heading)} titleRef={titleRef}>
         <p className="secondary">{entryLine(entry, titleOf(entry))}</p>
         <p className="badges">
           {stateWords(entry).map((word) => (
@@ -1424,7 +1417,7 @@ function DuplicateCard({
 
 /** F19: a check failed that naming probable duplicates doesn't resolve, so nothing can be published
  * yet. */
-function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
+function ChecksView({ entry, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
   const { preview } = state;
   const refusedNamed = state.duplicatesRefused === true;
   const blocking = blockingChecks(preview, refusedNamed);
@@ -1435,7 +1428,7 @@ function ChecksView({ entry, badge, act, pending, titleRef, state }: Shared & { 
   const [note, setNote] = useState(state.note);
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.preview.titleBlocked")} titleRef={titleRef}>
+      <PageHead title={t("catalog.entries.preview.titleBlocked")} titleRef={titleRef}>
         <p className="secondary">
           {t("catalog.entries.preview.subBlocked", {
             kind: kindWords(entry.kind, latest(entry)),
@@ -1613,7 +1606,7 @@ function missingText(missing: PublishMissing): string {
 
 /** F20: every check but the probable duplicates passed. Each probable duplicate is named a different
  * product before publishing, or the operator goes back to merge instead. */
-function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
+function ReadyView({ entry, act, pending, titleRef, state }: Shared & { readonly state: PreviewState }) {
   const { preview } = state;
   const [ticked, setTicked] = useState<readonly string[]>(state.ticked);
   const [note, setNote] = useState(state.note);
@@ -1627,7 +1620,7 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
         : t("catalog.entries.preview.subDuplicatesMany", { id: entry.id, number: preview.draft_number, count });
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.preview.titleReady")} titleRef={titleRef}>
+      <PageHead title={t("catalog.entries.preview.titleReady")} titleRef={titleRef}>
         <p className="secondary">{sub}</p>
       </PageHead>
       <Doubt step="publish" unanswered={state.unanswered} problem={state.problem} />
@@ -1703,7 +1696,6 @@ function ReadyView({ entry, badge, act, pending, titleRef, state }: Shared & { r
  * the action as recorded, and what every publication keeps (T64, T72). */
 function PublishedView({
   entry,
-  badge,
   today,
   act,
   pending,
@@ -1721,7 +1713,7 @@ function PublishedView({
   const at = published?.published_at ?? record.updated_at;
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.publishedView.title")} titleRef={titleRef}>
+      <PageHead title={t("catalog.entries.publishedView.title")} titleRef={titleRef}>
         <p className="secondary">{t("catalog.entries.publishedView.sub", { id: record.id, number })}</p>
       </PageHead>
       <div className="recordgrid">
@@ -1778,7 +1770,7 @@ function PublishedView({
           )}
         </div>
         <div className="stack">
-          <section className="card audit" aria-labelledby="audit">
+          <section className="card confirmed" aria-labelledby="audit">
             <h2 id="audit" className="card-lead">
               {t("catalog.entries.publishedView.auditTitle")}
             </h2>
@@ -1805,11 +1797,11 @@ function PublishedView({
 
 /** The discard's confirmation (no frame: built from components): what stays, and what becomes of
  * an entry never published. */
-function DiscardView({ entry, badge, act, pending, titleRef, state }: Shared & { readonly state: DiscardState }) {
+function DiscardView({ entry, act, pending, titleRef, state }: Shared & { readonly state: DiscardState }) {
   const draft = entry.draft;
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("catalog.entries.discardView.title")} titleRef={titleRef} />
+      <PageHead title={t("catalog.entries.discardView.title")} titleRef={titleRef} />
       <Doubt step="discard" unanswered={state.unanswered} problem={state.problem} />
       {state.problem === undefined ? null : (
         <ProblemPanel problem={state.problem} step="discard" doubt={state.unanswered !== undefined} />
@@ -1839,15 +1831,10 @@ function DiscardView({ entry, badge, act, pending, titleRef, state }: Shared & {
   );
 }
 
-function DiscardedView({ badge, act, pending, titleRef, record }: Shared & { readonly record: CatalogEntryBody }) {
+function DiscardedView({ act, pending, titleRef, record }: Shared & { readonly record: CatalogEntryBody }) {
   return (
     <>
-      <PageHead
-        section={SECTION()}
-        badge={badge}
-        title={t("catalog.entries.discardedView.title")}
-        titleRef={titleRef}
-      />
+      <PageHead title={t("catalog.entries.discardedView.title")} titleRef={titleRef} />
       <CircleCard id="discarded" icon="check" tone="confirmed" title={titleOf(record)}>
         <p>{codeLine(record)}</p>
         <p>

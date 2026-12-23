@@ -25,7 +25,7 @@ import {
 } from "../../../../../../src/photos.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -44,7 +44,7 @@ export default async function RevokePage({ params }: { readonly params: Promise<
   const imageId = photoIdOf(id);
   const token = session.access_token;
   const mock = await mockCookie();
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     imageId === null
       ? null
       : call<CatalogImageBody>("getStudioCatalogImage", {
@@ -54,9 +54,7 @@ export default async function RevokePage({ params }: { readonly params: Promise<
           mock,
         }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
   }
@@ -64,7 +62,7 @@ export default async function RevokePage({ params }: { readonly params: Promise<
   if (forbidden || (roles !== null && !allows(roles, "revokeCatalogImage"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="revokeCatalogImage"
           scope="page"
@@ -81,7 +79,7 @@ export default async function RevokePage({ params }: { readonly params: Promise<
   ) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("photos.image.notFoundTitle")} />
+        <PageHead title={t("photos.image.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("photos.image.notFoundTitle")}>
           <p>{t("photos.image.notFound")}</p>
           <Link className="link-button" href={BACK} prefetch={false}>
@@ -97,7 +95,7 @@ export default async function RevokePage({ params }: { readonly params: Promise<
   if (photo === null) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("photos.image.unavailableTitle")} />
+        <PageHead title={t("photos.image.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("photos.image.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -156,7 +154,6 @@ export default async function RevokePage({ params }: { readonly params: Promise<
       }
       replacements={replacements}
       more={(approved?.next ?? null) !== null}
-      badge={badge}
       initial={unsent(photo.id)}
     />
   );

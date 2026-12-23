@@ -78,9 +78,9 @@ export const keys = {
    * request (`keys.intent`) never cancels the list's. */
   intentThreads: (intentId: string) => ["intent-threads", intentId] as const,
   /** Part 6d: the messages of a thread this session reported, under the thread's own key (the
-   * buyer's, or the branch's under its branch, so it goes with the access): ids only, memory only,
-   * never a reason, a note or a receipt (T14). */
-  reported: (thread: readonly unknown[]) => [...thread, "reported"] as const,
+   * buyer's, or the branch's under its branch, so it goes with the access), and a request a shop
+   * reported, under its lead's: ids only, memory only, never a reason, a note or a receipt (T14). */
+  reported: (subject: readonly unknown[]) => [...subject, "reported"] as const,
   /** Slice 7a (B22): one of the buyer's reservations, its amounts, deadline and branch: memory only
    * (T14), never a code (T13). */
   reservation: (reservationId: string) => ["reservation", reservationId] as const,
@@ -108,9 +108,10 @@ export const keys = {
    * wrote, and what was decided. Memory only (T14). */
   supportCase: (caseId: string) => ["support-case", caseId] as const,
   supportCases: () => ["support-cases"] as const,
-  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation or a purchase and not
-   * sent, with its photo's upload, kept when the form closes: memory only, emptied with the cache at
-   * sign-out. */
+  /** Slice 10 (F51's « garder le brouillon »): what was written about a reservation, a purchase or a
+   * request, or about nothing in particular (""), and not sent, with its photo's upload, kept when the form
+   * closes; and, about nothing in particular, the try whose answer isn't known: memory only, emptied with
+   * the cache at sign-out. */
   caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,

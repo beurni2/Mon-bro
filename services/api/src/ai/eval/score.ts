@@ -35,14 +35,15 @@ export interface CaseScore {
   /** One of the labelled entries among the first five candidates, and the first candidate one of them. */
   readonly recall?: boolean;
   readonly first?: boolean;
-  /** The model's first answer valid, and any answer it gave. */
+  /** The model's first answer wholly valid, and any it gave: nothing refused, nothing that nobody said. */
   readonly firstValid?: boolean;
   readonly valid?: boolean;
   /** Terms held at once that the labels don't give, by name; and the same among values that wait for the user's tap. */
   readonly invented: readonly string[];
   readonly proposed: readonly string[];
-  /** Why the server refused an answer, by its codes. */
+  /** Why the server refused an answer or a fact, by its codes; and the facts left out that the words don't hold. */
   readonly refused: readonly string[];
+  readonly unsaid?: number;
   /** Why its call didn't answer, by the adapter's code. */
   readonly failed?: string;
   /** Each language call's time, the words' embedding when they had one, and the server's own two parts. */
@@ -176,12 +177,12 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   const { labels } = each;
   const calls = ran.usages.filter((usage) => usage.model.role === "language");
   const embeddings = ran.usages.filter((usage) => usage.model.role === "embedding");
-  const answers = calls.filter((usage) => usage.outcome === "ok" || usage.outcome === "policy_reject");
   const common = {
     id: each.id,
     family: each.family,
     outcome: ran.outcome,
     refused: ran.refused,
+    ...(ran.unsaid === undefined ? {} : { unsaid: ran.unsaid }),
     ...(ran.failed === undefined ? {} : { failed: ran.failed }),
     callsMs: calls.map((usage) => usage.latencyMs),
     ...(embeddings.length === 0 ? {} : { embedMs: total(embeddings, (usage) => usage.latencyMs) }),
@@ -194,9 +195,7 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
     outputTokens: total(calls, (usage) => usage.outputTokens),
     embeddingTokens: total(embeddings, (usage) => usage.inputTokens),
     costUsdMicros: total(ran.usages, (usage) => costOf(usage.model, usage)),
-    ...(answers.length === 0
-      ? {}
-      : { firstValid: answers[0]?.outcome === "ok", valid: answers.some((usage) => usage.outcome === "ok") }),
+    ...(ran.whole.length === 0 ? {} : { firstValid: ran.whole[0] === true, valid: ran.whole.includes(true) }),
   };
   if (ran.outcome === "unpublished") return { ...common, mandatory: { right: 0, of: 0 }, invented: [], proposed: [] };
 
@@ -322,6 +321,8 @@ export interface Figures {
   /** How many times each code refused an answer, and how many calls failed with each, the most first. */
   readonly refused: readonly CodeCount[];
   readonly failed: readonly CodeCount[];
+  /** The facts left out because the words don't hold what they quote (ADR-069): never held, so not in `invented`. */
+  readonly unsaid: number;
   /** Each language call; and a case's calls together, its repair included, which is what a user waits for. */
   readonly callMs: Times;
   readonly interpretationMs: Times;
@@ -382,11 +383,15 @@ export function figuresOf(scores: readonly CaseScore[]): Figures {
     proposed: sum((score) => score.proposed.length),
     refused: countsOf(run.flatMap((score) => score.refused)),
     failed: countsOf(run.flatMap((score) => score.failed ?? [])),
+    unsaid: sum((score) => score.unsaid ?? 0),
     answered: run.filter((score) => score.outcome !== "unavailable").length,
     embedded: run.filter((score) => score.embedded === true).length,
     callMs: timesOf(run.flatMap((score) => score.callsMs)),
+    // Without the calls refused at once, which would make a model that doesn't answer look fast.
     interpretationMs: timesOf(
-      run.flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
+      run
+        .filter((score) => score.outcome !== "unavailable" || score.failed === "timeout")
+        .flatMap((score) => (score.callsMs.length === 0 ? [] : [total(score.callsMs, (ms) => ms)])),
     ),
     embedMs: timesOf(run.flatMap((score) => (score.embedMs === undefined ? [] : [score.embedMs]))),
     contextMs: timesOf(run.map((score) => score.contextMs)),

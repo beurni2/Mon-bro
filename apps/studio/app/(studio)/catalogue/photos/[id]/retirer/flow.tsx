@@ -62,8 +62,6 @@ const TARGETS: Readonly<Record<RevokeField, string>> = {
   replacement: "field-replacement",
   confirm: "field-confirm",
 };
-
-const SECTION = () => t("catalog.section");
 const LIBRARY = "/catalogue/photos";
 const imageHref = (id: string) => `${LIBRARY}/${encodeURIComponent(id)}`;
 const entryHref = (id: string) => `/catalogue/produits/${encodeURIComponent(id)}`;
@@ -77,7 +75,6 @@ export function RevokeFlow({
   square,
   replacements,
   more,
-  badge,
   initial,
 }: {
   readonly image: RevokeImage;
@@ -87,7 +84,6 @@ export function RevokeFlow({
   readonly replacements: readonly PhotoChoice[] | null;
   /** More approved images than the page read. */
   readonly more: boolean;
-  readonly badge: string | null;
   readonly initial: RevokeState;
 }) {
   const [state, act, pending] = useActionState(revokeStep, initial);
@@ -110,12 +106,12 @@ export function RevokeFlow({
   }, [state, step]);
 
   if (state.view === "revoked") {
-    return <RevokedView state={state} image={image} replacements={replacements} badge={badge} titleRef={title} />;
+    return <RevokedView state={state} image={image} replacements={replacements} titleRef={title} />;
   }
   if (state.view === "refused") {
     return (
       <>
-        <PageHead section={SECTION()} badge={badge} title={t("refused.title")} titleRef={title} />
+        <PageHead title={t("refused.title")} titleRef={title} />
         <Refused operation="revokeCatalogImage" scope="action" roles={state.roles} reference={state.reference}>
           <Link className="secondary-button" href={imageHref(image.id)} prefetch={false}>
             {t("photos.revoke.toImage")}
@@ -127,7 +123,7 @@ export function RevokeFlow({
   // Not approved now (the page read it so, or the API answered STATE_CONFLICT): no form.
   if (state.view === "decided" || image.state !== "approved") {
     const uncertain = state.view === "decided" ? state.uncertain === true : state.unanswered !== undefined;
-    return <DecidedView image={image} uncertain={uncertain} badge={badge} titleRef={title} />;
+    return <DecidedView image={image} uncertain={uncertain} titleRef={title} />;
   }
   return (
     <FormView
@@ -137,7 +133,6 @@ export function RevokeFlow({
       square={square}
       replacements={replacements}
       more={more}
-      badge={badge}
       act={act}
       pending={pending}
       titleRef={title}
@@ -261,7 +256,6 @@ function FormView({
   square,
   replacements,
   more,
-  badge,
   act,
   pending,
   titleRef,
@@ -271,7 +265,6 @@ function FormView({
   readonly square: ReactNode;
   readonly replacements: readonly PhotoChoice[] | null;
   readonly more: boolean;
-  readonly badge: string | null;
   readonly act: (form: FormData) => void;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -322,7 +315,7 @@ function FormView({
   const reasonInvalid = missing("reason") || (touched && reason.trim() === "");
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("photos.revoke.title")} titleRef={titleRef}>
+      <PageHead title={t("photos.revoke.title")} titleRef={titleRef}>
         <p className="secondary">{t("photos.image.line", { id: image.id, number: image.version })}</p>
       </PageHead>
       <form action={act} onSubmit={sendWith(act)} onKeyDown={noImplicitSend} className="recordgrid" noValidate>
@@ -508,19 +501,17 @@ function FormView({
 function DecidedView({
   image,
   uncertain,
-  badge,
   titleRef,
 }: {
   readonly image: RevokeImage;
   readonly uncertain: boolean;
-  readonly badge: string | null;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const revoked = image.state === "revoked";
   const title = t(revoked ? "photos.revoke.decidedRevokedTitle" : "photos.revoke.decidedOtherTitle");
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={title} titleRef={titleRef}>
+      <PageHead title={title} titleRef={titleRef}>
         <p className="secondary code">{image.id}</p>
       </PageHead>
       <div className="recordgrid">
@@ -545,13 +536,11 @@ function RevokedView({
   state,
   image,
   replacements,
-  badge,
   titleRef,
 }: {
   readonly state: Extract<RevokeState, { view: "revoked" }>;
   readonly image: RevokeImage;
   readonly replacements: readonly PhotoChoice[] | null;
-  readonly badge: string | null;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const { revocation, named, at } = state;
@@ -585,7 +574,7 @@ function RevokedView({
   );
   return (
     <>
-      <PageHead section={SECTION()} badge={badge} title={t("photos.revoke.doneTitle")} titleRef={titleRef}>
+      <PageHead title={t("photos.revoke.doneTitle")} titleRef={titleRef}>
         <p className="secondary">{line}</p>
       </PageHead>
       {many ? withdrawn : null}

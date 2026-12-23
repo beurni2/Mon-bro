@@ -26,3 +26,9 @@ export const CASES: readonly EvalCase[] = [
   ...REGISTRATIONS,
   ...ADVERSARIAL,
 ];
+
+/**
+ * What each of several language models reads, the same for all: every tenth case, so each family keeps its
+ * weight (docs/plans/stage-2a-models.md section 3).
+ */
+export const SAMPLE: readonly EvalCase[] = CASES.filter((_, place) => place % 10 === 0);

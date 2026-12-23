@@ -1,4 +1,4 @@
-// S05 / Demande's decisions on Studio's server (app/(studio)/demandes/[id]/steps.ts and actions.ts),
+// S05 / Demande's decisions on Studio's server (app/(studio)/assistance/signalements/demandes/[id]/steps.ts and actions.ts),
 // with the API client, the viewer's roles, the cookies, the cache and the sign-out replaced: the
 // removal's preview changes nothing and starts the removal's key (T54); the removal and the dismissal
 // go out only with a reason, each key kept while the body is the same; the dismissal names the open
@@ -10,7 +10,7 @@
 // names.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { moderationStep } from "../app/(studio)/demandes/[id]/actions.ts";
+import { moderationStep } from "../app/(studio)/assistance/signalements/demandes/[id]/actions.ts";
 import {
   applyDismissal,
   applyRemoval,
@@ -23,7 +23,7 @@ import {
   type Outcome,
   type Previewed,
   type Recorded,
-} from "../app/(studio)/demandes/[id]/steps.ts";
+} from "../app/(studio)/assistance/signalements/demandes/[id]/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { contractExample as example } from "./contract-examples.ts";
 import { mockCookie, sessionState } from "./cookies.ts";

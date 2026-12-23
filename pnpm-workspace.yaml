@@ -1,6 +1,6 @@
 # The TypeScript workspace (docs/TECH-DESIGN.md section 3). Each lane adds its folders as they
 # arrive: services/api, tests, apps/mobile, apps/site, apps/studio, tools/ops. This file holds
-# only `packages` and `allowBuilds`, in the strict form tools/ci/ci_steps.py reads (T58).
+# only `packages`, `allowBuilds` and `overrides`, in the strict form tools/ci/ci_steps.py reads (T58).
 packages:
   - packages/*
   - services/api
@@ -18,3 +18,11 @@ allowBuilds:
   # A file watcher Expo's tooling pulls in, whose install script would build a native binary; the
   # app's checks never watch files (apps/mobile, slice 9).
   "@parcel/watcher": false
+# One dependency of one parent, pinned to an exact release that answers a security advisory its
+# parent's own range hasn't reached (docs/LIMITATIONS.md, 2026-12-21 and 2026-12-22). A pin goes once
+# its parent asks for a safe release itself.
+overrides:
+  # GHSA-rwwr-mcmf-whxp, fixed in 5.0.1. Expo's Xcode tooling loads it.
+  "simple-plist>plist": 5.2.2
+  # GHSA-42h4-gpjh-8xhf, in the `domutils` that css-select 5 takes.
+  "react-native-svg>css-select": 7.0.0

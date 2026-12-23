@@ -35,7 +35,6 @@ type Act = (form: FormData) => void;
 
 interface Shared {
   readonly entry: ArchiveEntry;
-  readonly badge: string | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -50,11 +49,9 @@ const stepOf = (state: ArchiveState): string =>
 
 export function ArchiveFlow({
   entry,
-  badge,
   initial,
 }: {
   readonly entry: ArchiveEntry;
-  readonly badge: string | null;
   /** The first preview, run by the page, or what stopped it. */
   readonly initial: ArchiveState;
 }) {
@@ -74,7 +71,7 @@ export function ArchiveFlow({
     else if (moved) title.current?.focus();
   }, [state]);
 
-  const shared: Shared = { entry, badge, act, pending, titleRef: title };
+  const shared: Shared = { entry, act, pending, titleRef: title };
   switch (state.view) {
     case "start":
       return <StartView {...shared} problem={state.problem} />;
@@ -89,7 +86,7 @@ export function ArchiveFlow({
     case "refused":
       return (
         <>
-          <PageHead section={t("catalog.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <Link className="secondary-button" href={hrefOf(entry.id)} prefetch={false}>
               {t("catalog.entries.archive.toEntry")}
@@ -166,9 +163,9 @@ function useSecondsLeft(preview: Previewed): number {
   return left;
 }
 
-function Head({ entry, badge, titleRef, titleKey }: Shared & { readonly titleKey: StringKey }) {
+function Head({ entry, titleRef, titleKey }: Shared & { readonly titleKey: StringKey }) {
   return (
-    <PageHead section={t("catalog.section")} badge={badge} title={t(titleKey)} titleRef={titleRef}>
+    <PageHead title={t(titleKey)} titleRef={titleRef}>
       <p className="secondary">{t("catalog.entries.archive.line", { id: entry.id, title: entry.title })}</p>
     </PageHead>
   );
@@ -259,12 +256,7 @@ function StartView({ problem, ...shared }: Shared & { readonly problem: Problem 
   if (problem?.kind === "gone") {
     return (
       <>
-        <PageHead
-          section={t("catalog.section")}
-          badge={shared.badge}
-          title={t("catalog.entries.entry.notFoundTitle")}
-          titleRef={shared.titleRef}
-        />
+        <PageHead title={t("catalog.entries.entry.notFoundTitle")} titleRef={shared.titleRef} />
         <StatusPanel tone="neutral" title={t("catalog.entries.entry.notFoundTitle")}>
           <p>{t("catalog.entries.entry.notFound")}</p>
           <Link className="link-button" href="/catalogue/produits" prefetch={false}>

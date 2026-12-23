@@ -15,7 +15,7 @@ import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { entryIdOf, titleOf } from "../../../../../../src/entries.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
@@ -30,11 +30,10 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   if (session === null) redirect("/connexion");
   const { id } = await params;
   const entryId = entryIdOf(id);
-  const section = t("catalog.section");
   const back = "/catalogue/produits";
   const mock = await mockCookie();
   const token = session.access_token;
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     entryId === null
       ? null
       : call<CatalogEntryBody>("getStudioCatalogEntry", {
@@ -44,7 +43,6 @@ export default async function ArchivePage({ params }: { readonly params: Promise
           mock,
         }),
     viewerRoles(),
-    environmentBadge(),
   ]);
 
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -54,7 +52,7 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   if (forbidden || (roles !== null && !allows(roles, "previewCatalogArchive"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="previewCatalogArchive"
           scope="page"
@@ -67,7 +65,7 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.notFoundTitle")} />
+        <PageHead title={t("catalog.entries.entry.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("catalog.entries.entry.notFoundTitle")}>
           <p>{t("catalog.entries.entry.notFound")}</p>
           <Link className="link-button" href={back} prefetch={false}>
@@ -81,7 +79,7 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.unavailableTitle")} />
+        <PageHead title={t("catalog.entries.entry.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.entries.entry.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -120,7 +118,7 @@ export default async function ArchivePage({ params }: { readonly params: Promise
     );
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.entries.archive.decidedTitle")}>
+        <PageHead title={t("catalog.entries.archive.decidedTitle")}>
           <p className="secondary">{t("catalog.entries.archive.line", { id: entry.id, title: titleOf(entry) })}</p>
         </PageHead>
         {archived ? (
@@ -147,7 +145,7 @@ export default async function ArchivePage({ params }: { readonly params: Promise
   if (outcome.state.view === "refused") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="previewCatalogArchive"
           scope="page"
@@ -157,5 +155,5 @@ export default async function ArchivePage({ params }: { readonly params: Promise
       </>
     );
   }
-  return <ArchiveFlow entry={card} badge={badge} initial={outcome.state} />;
+  return <ArchiveFlow entry={card} initial={outcome.state} />;
 }

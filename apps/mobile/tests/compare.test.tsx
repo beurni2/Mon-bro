@@ -19,12 +19,13 @@
 //   request from an offer not there (F29).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tb, type BuyerKey } from "../src/copy/index.ts";
+import { tooManyTitle } from "../src/screens/failures.ts";
 import { keepShortWords } from "../src/ui/Card.tsx";
 import {
   app,
@@ -34,6 +35,7 @@ import {
   installFakeApi,
   json,
   OFFER_SENTINEL,
+  pressBack,
   published,
   refusal,
   removeFakeApi,
@@ -82,6 +84,9 @@ async function press(testID: string) {
   await fireEvent.press(screen.getByTestId(testID));
   await settle();
 }
+
+const held = (testID: string) =>
+  (screen.getByTestId(testID).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled ?? false;
 
 const text = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
@@ -533,14 +538,140 @@ test("each decline after a refusal on its merits has a new key; after a wait, th
   // Refused on its merits, the question closed; asked again.
   await press("offer-decline");
   await press("offer-decline-confirm");
-  // Too many tries: the question stays, and its next try is the same command.
+  // Too many tries: the question stays, its next try held until the server's wait ends, counted down,
+  // and the same command then.
   expect(screen.getByText(tb("manage.rateLimitedBody"))).toBeTruthy();
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  expect(held("offer-decline-confirm")).toBe(true);
+  await press("offer-decline-confirm");
+  expect(sent("POST", `/v1/offers/${offer.id}/decline`)).toHaveLength(2);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(12_000);
+  });
+  expect(screen.getByText(tooManyTitle(30))).toBeTruthy();
+  // Closed and asked again meanwhile, the wait still holds it.
+  await press("offer-decline-cancel");
+  await press("offer-decline");
+  expect(screen.getByText(tooManyTitle(29))).toBeTruthy();
+  expect(held("offer-decline-confirm")).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(30_000);
+  });
+  expect(screen.queryByTestId("offer-decline-notice")).toBeNull();
   await press("offer-decline-confirm");
   const keysSent = sent("POST", `/v1/offers/${offer.id}/decline`).map((one) => one.key);
   expect(keysSent).toHaveLength(3);
   expect(keysSent[1]).not.toBe(keysSent[0]);
   expect(keysSent[2]).toBe(keysSent[1]);
   expect(screen.getByText(tb("compare.declinedBody"))).toBeTruthy();
+});
+
+test("a decline nobody knows the end of stays so through too many tries (T54)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  const offer = theirOffer(intent);
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  reply(
+    `POST /v1/offers/${offer.id}/decline`,
+    new TypeError("Network request failed"),
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 5 }),
+    refusal(429, "RATE_LIMITED"),
+  );
+  await press("offer-decline");
+  await press("offer-decline-confirm");
+  expect(screen.getByText(tb("manage.lostTitle"))).toBeTruthy();
+  // Closed and asked again, it's still said.
+  await press("offer-decline-cancel");
+  await press("offer-decline");
+  expect(screen.getByText(tb("manage.lostTitle"))).toBeTruthy();
+  await press("offer-decline-retry");
+  // The wait says nothing of « Rien n’a changé. »: the first try may have arrived.
+  expect(screen.getByText(tooManyTitle(5))).toBeTruthy();
+  expect(screen.getByText(tb("manage.lostBody"))).toBeTruthy();
+  expect(screen.queryByText(tb("manage.rateLimitedBody"))).toBeNull();
+  expect(held("offer-decline-retry")).toBe(true);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(screen.getByText(tb("manage.lostTitle"))).toBeTruthy();
+  // No wait given: « Réessayer » stays the way on at once.
+  await press("offer-decline-retry");
+  expect(screen.getByText(tooManyTitle(null))).toBeTruthy();
+  expect(screen.getByText(tb("manage.lostBody"))).toBeTruthy();
+  await press("offer-decline-retry");
+  const keysSent = sent("POST", `/v1/offers/${offer.id}/decline`).map((one) => one.key);
+  expect(keysSent).toHaveLength(4);
+  expect(new Set(keysSent).size).toBe(1);
+  expect(screen.getByText(tb("compare.declinedBody"))).toBeTruthy();
+});
+
+test("a decline in doubt never declines a newer version the buyer hasn't checked (T27, T54)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  const offer = theirOffer(intent);
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  reply(
+    `POST /v1/offers/${offer.id}/decline`,
+    new TypeError("Network request failed"),
+    refusal(429, "RATE_LIMITED", { retry_after_seconds: 5 }),
+  );
+  await press("offer-decline");
+  await press("offer-decline-confirm");
+  await press("offer-decline-retry");
+  await press("offer-decline-cancel");
+  expect(screen.getByTestId("offer-decline-retry")).toBeTruthy();
+  // The shop revises its offer, read again while the wait runs.
+  Object.assign(offer, {
+    version: 2,
+    unit_price_xof: 100_000,
+    total_xof: 100_000,
+    revised_at: "2026-12-09T07:59:00.000Z",
+    previous: {
+      version: 1,
+      product: offer.product,
+      unit_price_xof: 125_000,
+      fees: [],
+      total_xof: 125_000,
+      valid_until: offer.valid_until,
+      warranty_months: 6,
+    },
+  });
+  await act(async () => {
+    void queryClient.invalidateQueries({ queryKey: keys.theirOffer(offer.id) });
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("offer-revised")).toBeTruthy();
+  // The offer revised can't have been declined: nothing in doubt is left to try again.
+  expect(screen.queryByTestId("offer-decline-notice")).toBeNull();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  expect(screen.queryByTestId("offer-decline-retry")).toBeNull();
+  expect(sent("POST", `/v1/offers/${offer.id}/decline`)).toHaveLength(2);
+});
+
+test("from an offer not there, the top bar's back and Android's lead to the request, not to the offers (F29)", async () => {
+  signIn();
+  const intent = published({ offers_received: 1 });
+  // The top bar's back comes first on the screen, before the dock's own button.
+  const topBack = async () => {
+    const [first] = screen.getAllByLabelText(tb("compare.back"));
+    if (!first) throw new Error("no back");
+    await fireEvent.press(first);
+  };
+  for (const leave of [topBack, pressBack]) {
+    await open(`/recherches/${intent.id}/offres`);
+    await act(() => {
+      void testRouter.push(`/recherches/${intent.id}/offre?offre=off_nobody`);
+    });
+    await settle();
+    expect(screen.getByTestId("compare-gone")).toBeTruthy();
+    expect(screen.queryByLabelText(tb("compare.backOffers"))).toBeNull();
+    await leave();
+    await settle();
+    expect(screen).toHavePathname(`/recherches/${intent.id}`);
+    await screen.unmount();
+  }
 });
 
 test("the shop's photo of the item is said as such; with none, a screen reader hears that there is none (T71)", async () => {
@@ -688,7 +819,6 @@ test("the decline is asked in a sheet over the offer: « Garder cette offre » o
   expect(screen.getByTestId("offer-decline-ask")).toBeTruthy();
   expect(screen.getByTestId("offer-decline-notice")).toBeTruthy();
   expect(screen.getAllByText(tb("manage.lostTitle"))).toHaveLength(1);
-  const held = (id: string) => (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean }).disabled;
   expect(held("offer-decline-retry")).toBe(false);
   await act(() => {
     onlineManager.setOnline(false);

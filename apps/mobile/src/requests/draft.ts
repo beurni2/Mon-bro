@@ -16,7 +16,7 @@
 // "Publier ma recherche" whose answer never came (`pending`, T54), with a mark of what it sent, so
 // a try after leaving B07 or restarting the app sends the same key while the request is the same,
 // and the server answers with the request it made, never a second one; and carries a guest's
-// draft into the account at sign-in: B06's "Continuer vers les zones" marks it (`carryUntil`, a
+// draft into the account at sign-in: B06's "Continuer" marks it (`carryUntil`, a
 // code's life), and only the sign-in that B06 opened takes it (`settleGuestDraft`, from B02); any
 // other sign-in deletes it, as does a mark too old, so a shared phone never hands one person's
 // words to the next account. Part 4d adds the suggestion of a missing product the draft waits on
@@ -388,7 +388,7 @@ export async function readDraft(tag: string): Promise<FindDraft | null> {
 }
 
 /** Once signed in (B02), what becomes of a guest's draft: the account takes it, without its mark,
- * when the sign-in is the one B06's "Continuer vers les zones" opened (`take`) and the mark is still
+ * when the sign-in is the one B06's "Continuer" opened (`take`) and the mark is still
  * good; otherwise it's deleted. A note that isn't a guest's stays as it is. */
 export async function settleGuestDraft(client: QueryClient, tag: string, take: boolean): Promise<void> {
   const value = await readNote();
@@ -408,8 +408,8 @@ export async function settleGuestDraft(client: QueryClient, tag: string, take: b
   client.setQueryData(key, null);
 }
 
-/** Marks a guest's draft to go into the account signing in, for a code's life (B06's "Continuer
- * vers les zones" before sign-in). */
+/** Marks a guest's draft to go into the account signing in, for a code's life (B06's "Continuer"
+ * before sign-in). */
 export const carryUntil = () => new Date(Date.now() + PENDING_MAX_MS).toISOString();
 
 export async function saveDraft(tag: string, draft: FindDraft): Promise<void> {

@@ -45,7 +45,6 @@ import { FailureError, type Fetched } from "../api/query.ts";
 import {
   buyerSearchQuery,
   categorySchemaQuery,
-  composeEntryQuery,
   countsKept,
   countsQuery,
   familyQuery,
@@ -60,6 +59,7 @@ import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } fr
 import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { secondsLeft } from "../signin/clock.ts";
+import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useVoice, type FromVoice } from "./dictation.ts";
 import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
@@ -147,6 +147,10 @@ type Guide = {
 };
 
 /** A session's states that take no message or answer (the contract's GuidanceStatus). */
+/** A tap that wasn't taken, as the hook keeps it: the session it was made on, the server's wait, and
+ * whether the same tap went before with no answer. */
+type TapStopped = { kind: TapStop["kind"]; of: string; wait?: number | undefined; doubt?: boolean | undefined };
+
 const ENDED = ["completed", "discarded", "expired", "failed"];
 /** A session's states while one of its messages is processed (a try whose answer was lost, or
  * another phone's). */
@@ -170,13 +174,6 @@ const holds = (session: IntentGuidanceBody) => {
 /** Whether the draft keeps the session: once it holds a value or took the buyer's words or taps. A
  * session B05 opened and the buyer never used is let go, and no Reprise names it. */
 const worthKeeping = (session: IntentGuidanceBody) => holds(session) || session.version > 1;
-
-/** A model or family chosen on B05 / Modèle à préciser for the session named: B05 answers that
- * session with it when it's shown again, and lets it go when B05 opens or closes. */
-const pickedRef: { current: { entry: BuyerEntry; session: string } | null } = { current: null };
-const pickForGuide = (entry: BuyerEntry, session: string) => {
-  pickedRef.current = { entry, session };
-};
 
 const pause = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -215,7 +212,18 @@ function useGuide({
   });
   const [guide, setShown] = useState<Guide>({ view: "starting", session: null, note: null });
   const [busy, setBusy] = useState(false);
-  const [tapStop, setTapStop] = useState<TapStop | null>(null);
+  const [tapStopped, setTapStop] = useState<TapStopped | null>(null);
+  // Too many taps: the server's wait counted down, then « Réessayer » sends the same one.
+  const tapWait = useWaitDown(tapStopped, (ended) => {
+    setTapStop((now) => (now === ended ? { kind: "lost", of: ended.of } : now));
+  });
+  // Said only over the session it was made on: cleared, ended or replaced, the tap is let go with it.
+  const tapStop: TapStop | null =
+    tapStopped && guide.view === "ready" && guide.session?.id === tapStopped.of
+      ? tapStopped.kind === "limited"
+        ? { kind: "limited", wait: tapWait, doubt: tapStopped.doubt === true }
+        : { kind: tapStopped.kind }
+      : null;
   const opening = useCommand();
   const message = useCommand();
   const tapping = useCommand();
@@ -235,7 +243,9 @@ function useGuide({
   const lastWords = useRef<string | null>(null);
   // The recording the last words came from, so « Réessayer » sends a transcript with it (T70).
   const lastFrom = useRef<FromVoice | undefined>(undefined);
-  const lastTap = useRef<GuidanceAnswerBody | null>(null);
+  const lastTap = useRef<{ body: GuidanceAnswerBody; of: string } | null>(null);
+  // The tap nobody knows the end of, by what it sends: still so through too many tries (T54).
+  const doubted = useRef<string | null>(null);
   const inFlight = useRef(false);
   // What "Réessayer" does again: the read, the opening or the words that stopped.
   const again = useRef<(() => void) | null>(null);
@@ -619,16 +629,20 @@ function useGuide({
     const session = latest.current.session;
     // One tap at a time: a second press before the first's answer sends nothing (T54).
     if (!session || latest.current.view !== "ready" || inFlight.current) return;
-    lastTap.current = body;
+    const of = session.id;
+    lastTap.current = { body, of };
     setTapStop(null);
     if (!known.current.online) {
-      setTapStop({ offline: true });
+      setTapStop({ kind: "offline", of });
       return;
     }
     const at = next();
     inFlight.current = true;
     setBusy(true);
-    const key = tapping.key(`${session.id}\n${String(session.version)}\n${JSON.stringify(body)}`);
+    const what = `${session.id}\n${String(session.version)}\n${JSON.stringify(body)}`;
+    const doubt = doubted.current === what;
+    doubted.current = null;
+    const key = tapping.key(what);
     try {
       const answer = await answerGuidance(send, session.id, key, session.version, body);
       tapping.settle();
@@ -639,9 +653,14 @@ function useGuide({
       tapping.settle(error);
       if (stale(at)) return;
       const failure = failureOf(error);
-      if (failure.kind === "offline" || failure.kind === "unavailable")
-        setTapStop({ offline: failure.kind === "offline" });
-      else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
+      if (failure.kind === "offline" || failure.kind === "unavailable") {
+        doubted.current = what;
+        setTapStop({ kind: failure.kind === "offline" ? "offline" : "lost", of });
+      } else if (failure.kind === "rateLimited") {
+        // Too many tries judged nothing, and the tap keeps its key (T54): said, never dropped in silence.
+        if (doubt) doubted.current = what;
+        setTapStop({ kind: "limited", of, wait: failure.waitSeconds ?? undefined, doubt });
+      } else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       // A stale version, a session ended, an entry no longer published or a value the schema no longer
       // takes: the session as it now stands.
       else if (failure.kind !== "signedOut") void read(session.id, false, own(at));
@@ -702,7 +721,8 @@ function useGuide({
       else if (lastWords.current !== null) void say(lastWords.current, 0, lastFrom.current);
     },
     retryTap: () => {
-      if (lastTap.current) void tap(lastTap.current);
+      const last = lastTap.current;
+      if (last && last.of === latest.current.session?.id) void tap(last.body);
     },
     /** Words searched while the server's wait runs (Guidage · trop d'essais): nothing goes, and
      * « Réessayer » sends these once the wait ends. */
@@ -800,13 +820,6 @@ export function FindSearch() {
   useEffect(() => {
     leaving.current = { words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag };
   });
-  // A pick for the guidance is this B05's alone: one left from an earlier B05 is let go.
-  useEffect(() => {
-    pickedRef.current = null;
-    return () => {
-      pickedRef.current = null;
-    };
-  }, []);
   // Shown (again): Trouve-moi ça is open, and a choice may go to the composer.
   const focused = useIsFocused();
   useEffect(() => {
@@ -965,27 +978,6 @@ export function FindSearch() {
   useEffect(() => {
     if (manual) toManual();
   }, [manual, toManual]);
-  // A model or family chosen on B05 / Modèle à préciser for the guidance: the session's product, at
-  // the version read (a model listed in its family's read has none, so it's read first).
-  const tap = guidance.tap;
-  const sessionId = session?.id ?? null;
-  useEffect(() => {
-    if (!focused || !pickedRef.current || guide.view !== "ready") return;
-    const { entry: picked, session: pickedFor } = pickedRef.current;
-    pickedRef.current = null;
-    // Chosen for another session than the one shown (cleared, or a new one meanwhile): let go.
-    if (pickedFor !== sessionId) return;
-    if (picked.version !== undefined) {
-      void tap({ kind: "product", entry_id: picked.id, version: picked.version });
-      return;
-    }
-    void composeEntryQuery(send, picked.id)()
-      .then((read) => {
-        if (read.data) void tap({ kind: "product", entry_id: read.data.id, version: read.data.version });
-      })
-      .catch(() => undefined);
-  }, [focused, guide.view, tap, send, sessionId]);
-
   const onSearch = () => {
     const next = words.trim();
     if (!catalog) {
@@ -1076,7 +1068,6 @@ export function FindSearch() {
           stopped={{ kind: "offline", keptAt: draft?.words === held ? draft.keptAt : undefined }}
           onRetry={guidance.retry}
           counts={null}
-          onFamily={() => undefined}
           onChoose={() => undefined}
           onKeepDraft={() => {
             close({ words: held, chosen: draft?.chosen ?? null });
@@ -1099,9 +1090,6 @@ export function FindSearch() {
           results={step.kind === "product" ? step.entries : []}
           counts={step.kind === "product" ? step.counts : null}
           onRetry={guidance.retryTap}
-          onFamily={(family) => {
-            router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id, guide: session.id } });
-          }}
           onChoose={(entry) => {
             if (entry.version !== undefined)
               void guidance.tap({ kind: "product", entry_id: entry.id, version: entry.version });
@@ -1193,9 +1181,6 @@ export function FindSearch() {
       stopped={stopped}
       onRetry={() => void search.refetch()}
       counts={countsShown}
-      onFamily={(family) => {
-        router.push({ pathname: "/trouve-moi-ca/famille", params: { id: family.id } });
-      }}
       onChoose={(entry) => {
         choose({ words: current, chosen: chosenOf(entry) });
       }}
@@ -1216,25 +1201,33 @@ export function FindSearch() {
   );
 }
 
-/** B05 · Modèle à préciser. */
+/** B05 · Modèle à préciser, opened from B06 over it: the model chosen, or the family kept, goes to
+ * the draft with every other field as it was, the answers the model still asks for with them
+ * (`termsFor`), and B06 is shown again on it. */
 export function FindFamilyScreen() {
   const router = useRouter();
   const send = useApi();
-  const { draft } = useFindDraft();
-  const choose = useChoose();
-  const { id, guide } = useLocalSearchParams<{ id?: string; guide?: string }>();
+  const { draft, keep } = useFindDraft();
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const familyId = typeof id === "string" ? id : "";
-  // Opened from the guidance's candidates: the choice goes back to B05, which answers that session.
-  const guided = typeof guide === "string" && guide !== "" ? guide : null;
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else router.dismissTo(HOME);
-  };
+  // A choice on its way: a second tap changes nothing.
+  const picking = useRef(false);
   const pick = (entry: BuyerEntry) => {
-    if (guided !== null) {
-      pickForGuide(entry, guided);
-      back();
-    } else choose({ words, chosen: chosenOf(entry) });
+    if (picking.current) return;
+    picking.current = true;
+    closed.current = true;
+    // The answers given for the family are the model's now; another product's stay another's.
+    const terms = draft?.terms?.entryId === familyId ? { ...draft.terms, entryId: entry.id } : draft?.terms;
+    void keep({
+      words: draft?.words ?? "",
+      chosen: chosenOf(entry),
+      keptAt: new Date().toISOString(),
+      ...(terms ? { terms } : {}),
+    })
+      .catch(() => undefined)
+      .then(() => {
+        router.dismissTo(COMPOSER);
+      });
   };
   const family = useQuery({
     queryKey: keys.family(familyId),
@@ -1250,7 +1243,6 @@ export function FindFamilyScreen() {
         : family.error && family.fetchStatus !== "fetching"
           ? { kind: "failed" as const }
           : null;
-  const words = draft?.words ?? "";
   return (
     <FindFamily
       onBack={() => {

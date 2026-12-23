@@ -238,13 +238,13 @@ export function queueHref(filter: QueueFilter, cursor: string | null = null): st
   const query = fileQuery(filter);
   if (cursor !== null) query.set("curseur", cursor);
   const text = query.toString();
-  return text === "" ? "/demandes" : `/demandes?${text}`;
+  return text === "" ? "/assistance/signalements/demandes" : `/assistance/signalements/demandes?${text}`;
 }
 
 /** A request's address, carrying the queue's filter, which "Revenir à la file" keeps (ux §19). */
 export function intentHref(id: string, filter: QueueFilter): string {
   const text = fileQuery(filter).toString();
-  return `/demandes/${encodeURIComponent(id)}${text === "" ? "" : `?${text}`}`;
+  return `/assistance/signalements/demandes/${encodeURIComponent(id)}${text === "" ? "" : `?${text}`}`;
 }
 
 // ---- One request (S05 / Demande) ----

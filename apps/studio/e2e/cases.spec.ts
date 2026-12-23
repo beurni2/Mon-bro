@@ -18,6 +18,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 
@@ -42,7 +43,7 @@ const result = (page: Page) => page.locator("#result-title");
 /** Presses a button of the case's page and waits for Studio's server to answer the step. */
 async function pressAndWait(page: Page, name: string): Promise<void> {
   const answered = page.waitForResponse(
-    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/litiges/dossiers/"),
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/assistance/dossiers/"),
   );
   await page.getByRole("button", { name }).click();
   await answered;
@@ -70,15 +71,11 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
   context,
 }) => {
   await signedIn(context, { listStudioSupportCases: "example=web-cases-queue" });
-  await page.goto("/litiges/dossiers");
+  await page.goto("/assistance/dossiers");
   await expect(title(page)).toHaveText("Dossiers d’assistance");
   await expect(page.getByText("Les dossiers qui suspendent un retrait d’abord, puis les plus anciens.")).toBeVisible();
-  const sections = page.getByRole("navigation", { name: "Rubriques de Litiges" });
-  await expect(sections.getByRole("link", { name: "Dossiers" })).toHaveAttribute("aria-current", "page");
-  await expect(sections.getByRole("link", { name: "Comptes acheteurs" })).toHaveAttribute("href", "/litiges");
-  await expect(page.getByRole("link", { name: "Litiges" })).toHaveAttribute("aria-current", "true");
+  await standsIn(page, "Assistance", { tab: "Dossiers" });
   await expect(page.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
-  await expect(page.getByText("Accès Administration", { exact: true })).toBeVisible();
   // The first page, unfiltered: nothing in the query.
   const [listed] = await sent("/v1/studio/support-cases");
   expect(listed).toMatchObject({ path: "/v1/studio/support-cases", bearer: TOKEN });
@@ -89,14 +86,14 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
     /^D9PL-2KXM\s*Pris en charge\s*Demande de suppression\s*W2HN-6PLC.*Compte de l’acheteur\s*État\s*Pris en charge\s*Pris en charge par\s*Un membre de l’équipe\s*Ouvert\s*2\s+décembre à 15\sh\s*Mis à jour\s*2\s+décembre à 15:20/su,
     /^R5JB-7TQS\s*À prendre en charge\s*Numéro perdu ou réattribué\s*B3KD-5RWU.*Compte de l’acheteur\s*État\s*À prendre en charge\s*Pris en charge par\s*Personne\s*Ouvert\s*3\s+décembre à 9\sh/su,
   ]);
-  // Only the held case says so, in words and by its card's forest edge.
+  // Only the held case says so, in words and by its forest edge; the others have a rule between them and no box.
   await expect(queue(page).getByText("Retrait suspendu")).toHaveCount(1);
   await expect(caseCard(page, "C2XL-9PDF")).toHaveCSS("border-left-width", "3px");
-  await expect(caseCard(page, "R5JB-7TQS")).toHaveCSS("border-left-width", "1px");
+  await expect(caseCard(page, "R5JB-7TQS")).toHaveCSS("border-left-width", "0px");
   await expect(queue(page).getByText("Numéro masqué, se terminant par 02")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Ouvrir le dossier C2XL-9PDF" })).toHaveAttribute(
     "href",
-    "/litiges/dossiers/cas_debby_a",
+    "/assistance/dossiers/cas_debby_a",
   );
   await noWholeNumber(page);
   await accessible(page);
@@ -105,12 +102,12 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
   // The next page: the API's cursor, opaque to Studio.
   await mock(context, { listStudioSupportCases: "example=web-cases-last" });
   await page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/dossiers?curseur=page-2`);
+  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?curseur=page-2`);
   await expect(queue(page).getByRole("listitem")).toHaveText([/^Q3VB-5HJE.*Autre demande.*K7MW-3QAD/su]);
   const paged = (await sent("/v1/studio/support-cases")).at(-1);
   expect(queryOf(paged?.path ?? "")).toEqual({ cursor: "page-2" });
   await expect(page.getByRole("link", { name: "Page suivante" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/litiges/dossiers");
+  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/assistance/dossiers");
 
   // Filtered by state: the filter goes to the API, and a case's link carries it back.
   await mock(context, { listStudioSupportCases: "example=web-cases-appealed" });
@@ -118,7 +115,7 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
     .getByRole("navigation", { name: "Filtrer par état" })
     .getByRole("link", { name: "Recours en cours" })
     .click();
-  await expect(page).toHaveURL(`${BASE}/litiges/dossiers?etat=appealed`);
+  await expect(page).toHaveURL(`${BASE}/assistance/dossiers?etat=appealed`);
   await expect(
     page.getByRole("navigation", { name: "Filtrer par état" }).getByRole("link", { name: "Recours en cours" }),
   ).toHaveAttribute("aria-current", "page");
@@ -126,7 +123,7 @@ test("S04 / Dossiers: held cases first, each account masked, filtered by state a
   await expect(filtered.getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Ouvrir le dossier P7KC-4RNW" })).toHaveAttribute(
     "href",
-    "/litiges/dossiers/cas_m5qd_purchase?etat=appealed",
+    "/assistance/dossiers/cas_m5qd_purchase?etat=appealed",
   );
   expect(queryOf((await sent("/v1/studio/support-cases")).at(-1)?.path ?? "")).toEqual({ state: "appealed" });
 });
@@ -136,7 +133,7 @@ test("S04 / Dossiers / vide and aucun résultat: no case to handle, none for the
   context,
 }) => {
   await signedIn(context, { listStudioSupportCases: "example=empty" });
-  await page.goto("/litiges/dossiers");
+  await page.goto("/assistance/dossiers");
   const empty = page.getByRole("region", { name: "Aucun dossier à traiter" });
   await expect(empty).toContainText("Aucun dossier n’attend d’action pour le moment.");
   await expect(page.getByText(/^Dernière actualisation · 3\s+décembre à 11:30$/u)).toBeVisible();
@@ -146,10 +143,10 @@ test("S04 / Dossiers / vide and aucun résultat: no case to handle, none for the
   await accessible(page);
   await shoot(page, "S04-dossiers-vide");
 
-  await page.goto("/litiges/dossiers?etat=resolved&objet=deletion_request");
+  await page.goto("/assistance/dossiers?etat=resolved&objet=deletion_request");
   const none = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
   await expect(none).toContainText("Aucun dossier ne correspond à ces filtres.");
-  await expect(none.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/litiges/dossiers");
+  await expect(none.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/assistance/dossiers");
   expect(queryOf((await sent("/v1/studio/support-cases")).at(-1)?.path ?? "")).toEqual({
     state: "resolved",
     kind: "deletion_request",
@@ -161,15 +158,15 @@ test("S04 / Dossiers / vide and aucun résultat: no case to handle, none for the
   await shoot(page, "S04-dossiers-aucun-resultat");
 
   // A filter Studio doesn't know is no filter, and never reaches the API.
-  await page.goto("/litiges/dossiers?etat=archive&objet=%3Cscript%3E");
+  await page.goto("/assistance/dossiers?etat=archive&objet=%3Cscript%3E");
   await expect(page.getByRole("region", { name: "Aucun dossier à traiter" })).toBeVisible();
   expect(queryOf((await sent("/v1/studio/support-cases")).at(-1)?.path ?? "")).toEqual({});
 
   await mock(context, { listStudioSupportCases: "code=502" });
-  await page.goto("/litiges/dossiers?etat=open");
+  await page.goto("/assistance/dossiers?etat=open");
   const down = page.getByRole("alert").filter({ hasText: "Dossiers indisponibles" });
   await expect(down).toBeVisible();
-  await expect(down.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/dossiers?etat=open");
+  await expect(down.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/assistance/dossiers?etat=open");
 });
 
 test("S04 / Dossier: a held case, its account masked, its evidence signed for this operator, its internal notes marked", async ({
@@ -177,7 +174,7 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   context,
 }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-held" });
-  await page.goto("/litiges/dossiers/cas_debby_a?etat=in_review");
+  await page.goto("/assistance/dossiers/cas_debby_a?etat=in_review");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await expect(page.getByText("Problème au retrait · Pris en charge", { exact: true })).toBeVisible();
   await expect(page.locator(".page-head > .badge")).toHaveText("Retrait suspendu");
@@ -191,7 +188,7 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(account).toContainText(/A8HV-2NZE.*\+226\s••\s••\s••\s02/su);
   await expect(account.getByRole("button", { name: "Copier la référence A8HV-2NZE" })).toBeVisible();
   await expect(account.getByRole("region", { name: "Compte masqué" })).toContainText(
-    "Le compte reste masqué. Pour l’ouvrir, recherchez-le dans Comptes acheteurs",
+    "Le compte reste masqué. Pour l’ouvrir, recherchez-le dans Comptes",
   );
   const subject = page.getByRole("region", { name: "Objet du dossier" });
   await expect(subject).toContainText(/Produit\s*Écranor 43EX1 · 43 pouces/u);
@@ -249,7 +246,7 @@ test("S04 / Dossier: a held case, its account masked, its evidence signed for th
   await expect(page.getByText("Seul un administrateur peut décider de ce dossier.")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/dossiers?etat=in_review",
+    "/assistance/dossiers?etat=in_review",
   );
   await noWholeNumber(page);
   await confirmedBy(page, page.getByRole("button", { name: "Résoudre le dossier", exact: true }));
@@ -265,7 +262,7 @@ test("S04 / Dossier: a note goes with the case's version and its own key, and th
     getStudioSupportCase: "example=web-case-held",
     updateStudioSupportCase: "example=web-case-noted",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   const note = page.getByRole("textbox", { name: "Note", exact: true });
   await expect(note).toHaveAccessibleDescription(/Visible de l’équipe seulement, jamais de l’acheteur\./u);
@@ -300,7 +297,7 @@ test("S04 / Dossier / action peut-être faite and a changé: what was typed stay
     getStudioSupportCase: "example=web-case-held",
     updateStudioSupportCase: "code=502",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   const press = () => pressAndWait(page, "Envoyer le message");
@@ -365,7 +362,7 @@ test("S04 / Dossier / résolu: an admin resolves a held case with an outcome its
     getStudioSupportCase: "example=web-case-held-resolved",
     resolveStudioSupportCase: "example=web-case-decided",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   const submit = page.getByRole("button", { name: "Résoudre le dossier" });
   // Nothing chosen or typed: each said beside its field, focus on the first, nothing sent.
@@ -425,7 +422,7 @@ test("S04 / Dossier: an outcome the case no longer allows, and a decision the AP
     getStudioSupportCase: "example=web-case-held",
     resolveStudioSupportCase: "example=web-case-outcome-refused",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await page.getByRole("radio", { name: /^Lever le blocage/u }).check();
   await page.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill("La remise peut reprendre.");
@@ -456,11 +453,11 @@ test("S04 / Dossier: an outcome the case no longer allows, and a decision the AP
   await expect(page.getByRole("textbox")).toHaveCount(0);
   // The record stays; one way back, in the forms' place (F20).
   await expect(page.getByRole("region", { name: "Compte", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/dossiers");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/assistance/dossiers");
   await accessible(page);
   await shoot(page, "S04-dossier-action-refusee", ["390", "1280"]);
   // Read again, the forms come back.
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(page.getByRole("button", { name: "Ajouter la note" })).toBeVisible();
 });
 
@@ -472,7 +469,7 @@ test("S04 / Dossier: a case gone between the read and the press ends the steps, 
     getStudioSupportCase: "example=web-case-held",
     updateStudioSupportCase: "example=web-case-update-gone",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a?etat=in_review");
+  await page.goto("/assistance/dossiers/cas_debby_a?etat=in_review");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await page.getByRole("textbox", { name: "Note", exact: true }).fill(ADDED_NOTE);
   await page.getByRole("button", { name: "Ajouter la note" }).click();
@@ -490,7 +487,7 @@ test("S04 / Dossier: a case gone between the read and the press ends the steps, 
   // Back to the queue as it was opened from, its filter kept.
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/dossiers?etat=in_review",
+    "/assistance/dossiers?etat=in_review",
   );
   // No earlier step is in doubt, so none is said.
   await expect(page.getByText("Un envoi précédent est resté sans réponse", { exact: false })).toHaveCount(0);
@@ -505,7 +502,7 @@ test("S04 / Dossier: a case gone between the read and the press ends the steps, 
 
 test("S04 / Dossier: a step that ends the others says another step may have been made", async ({ page, context }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(MESSAGE);
   await pressAndWait(page, "Envoyer le message");
@@ -528,7 +525,7 @@ test("S04 / Dossier: a step that ends the others says another step may have been
 
   // The same with a case gone.
   await mock(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(MESSAGE);
   await pressAndWait(page, "Envoyer le message");
   await expect(result(page)).toHaveText("Action peut-être faite");
@@ -550,7 +547,7 @@ test("S04 / Dossier / support: support takes, notes and writes, and reads that t
   context,
 }) => {
   await signedIn(context, { getStudioOverview: "example=web-support", getStudioSupportCase: "example=web-case-held" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await expect(page.getByRole("region", { name: "Décision réservée à l’Administration" })).toContainText(
     "Seul un administrateur peut décider de ce dossier.",
@@ -572,7 +569,7 @@ test("S04 / Dossier: a case Studio opened, which its buyer never reads, taken, c
     getStudioSupportCase: "example=web-case-recovery",
     updateStudioSupportCase: "example=web-case-taken",
   });
-  await page.goto("/litiges/dossiers/cas_ben_recovery");
+  await page.goto("/assistance/dossiers/cas_ben_recovery");
   await expect(title(page)).toHaveText("Dossier R5JB-7TQS");
   await expect(page.getByText("Numéro perdu ou réattribué · À prendre en charge", { exact: true })).toBeVisible();
   await expect(page.getByText("Ce dossier concerne le compte, sans réservation ni achat.")).toBeVisible();
@@ -617,7 +614,7 @@ test("S04 / Dossier: a case Studio opened, which its buyer never reads, taken, c
     getStudioSupportCase: "example=web-case-recovery",
     updateStudioSupportCase: "example=web-case-state-conflict",
   });
-  await page.goto("/litiges/dossiers/cas_ben_recovery");
+  await page.goto("/assistance/dossiers/cas_ben_recovery");
   await expect(page.getByText("Numéro perdu ou réattribué · À prendre en charge", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Prendre en charge" }).click();
   await expect(result(page)).toHaveText("Action impossible");
@@ -630,7 +627,7 @@ test("S04 / Dossier / recours: an admin answers the appeal, and the resolution s
     getStudioSupportCase: "example=web-case-appealed",
     resolveStudioSupportCase: "example=web-case-appeal-answered",
   });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   await expect(page.getByText("Problème au retrait · Recours en cours", { exact: true })).toBeVisible();
   const appeal = page.getByRole("region", { name: "Recours", exact: true });
@@ -673,7 +670,7 @@ test("S04 / Dossier / recours: an admin answers the appeal, and the resolution s
 
 test("S04 / Dossier: a reservation that expired keeps when it did", async ({ page, context }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-expired" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   const subject = page.getByRole("region", { name: "Objet du dossier" });
   await expect(subject).toContainText(/État de la réservation\s*Expirée/u);
   await expect(subject).toContainText(/Échéance\s*3\s+décembre à 17\s+h$/u);
@@ -685,28 +682,28 @@ test("S04 / Dossier introuvable, a case address Studio refuses before asking, an
   context,
 }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-missing" });
-  await page.goto("/litiges/dossiers/cas_someone_else?objet=other");
+  await page.goto("/assistance/dossiers/cas_someone_else?objet=other");
   await expect(title(page)).toHaveText("Dossier d’assistance");
   const missing = page.getByRole("region", { name: "Dossier introuvable" });
   await expect(missing).toContainText("Ce dossier est introuvable. Revenez à la file des dossiers.");
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/dossiers?objet=other",
+    "/assistance/dossiers?objet=other",
   );
   await accessible(page);
 
   // An id the contract can't name never reaches the API.
   await resetSeen();
-  await page.goto(`/litiges/dossiers/${"x".repeat(65)}`);
+  await page.goto(`/assistance/dossiers/${"x".repeat(65)}`);
   await expect(missing).toBeVisible();
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/support-cases"))).toEqual([]);
 
   await mock(context, { getStudioSupportCase: "code=502" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier d’assistance");
   await expect(
     page.getByRole("alert", { name: "Dossier indisponible" }).getByRole("link", { name: "Réessayer" }),
-  ).toHaveAttribute("href", "/litiges/dossiers/cas_debby_a");
+  ).toHaveAttribute("href", "/assistance/dossiers/cas_debby_a");
 });
 
 test("S04 / Dossier: a refusal after an action that got no answer says it may have been made, never that nothing changed", async ({
@@ -714,7 +711,7 @@ test("S04 / Dossier: a refusal after an action that got no answer says it may ha
   context,
 }) => {
   await signedIn(context, { getStudioSupportCase: "example=web-case-held", updateStudioSupportCase: "code=502" });
-  await page.goto("/litiges/dossiers/cas_debby_a");
+  await page.goto("/assistance/dossiers/cas_debby_a");
   await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill(MESSAGE);

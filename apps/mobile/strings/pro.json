@@ -27,7 +27,7 @@
       "leads": "Demandes sans réponse",
       "offers": "Offres à reconfirmer"
     },
-    "todoLine": "{label} · {count}",
+    "todoLine": "{label} · {count}",
     "todoSpoken": "{label}, {count}",
     "counter": {
       "title": "Votre comptoir",
@@ -1173,7 +1173,16 @@
     "prepare": "Préparer une offre",
     "openOffer": "Ouvrir mon offre",
     "seeOffer": "Voir mon offre",
-    "prepareNote": "Préparez votre réponse depuis ce produit et cette boutique."
+    "prepareNote": "Préparez votre réponse depuis ce produit et cette boutique.",
+    "report": {
+      "action": "Signaler cette demande",
+      "question": "Pourquoi signalez-vous cette demande ?",
+      "notRelevant": "Ne concerne pas notre boutique",
+      "private": "L’acheteur ne saura pas que vous avez signalé cette demande.",
+      "done": "Demande signalée",
+      "thanks": "Merci. Mon Bro va examiner cette demande.",
+      "thanksNotRelevant": "Merci. Cette demande reste dans votre liste."
+    }
   },
   "offers": {
     "compose": {
@@ -1283,7 +1292,8 @@
         "withdrawn": "Offre retirée",
         "expired": "Offre expirée",
         "ended": "Demande indisponible",
-        "reserved": "Offre réservée"
+        "reserved": "Offre réservée",
+        "accepted": "Version acceptée"
       },
       "sentNow": "Votre offre a été envoyée.",
       "revisedNow": "La nouvelle version de votre offre a été envoyée.",
@@ -1296,6 +1306,10 @@
       "expiredLine": "Votre offre a expiré le {date}.",
       "expiredBody": "Révisez-la avec une nouvelle validité tant que la demande est ouverte.",
       "reservedLine": "L’acheteur a réservé cette offre.",
+      "acceptedLine": "La version {version} de votre offre est en vigueur",
+      "acceptedBody": "L’acheteur a accepté votre révision.",
+      "reservedOf": "Recherche {reference} · version {revision} · Offre version {version}",
+      "history": "Historique",
       "reconfirmTitle": "À reconfirmer",
       "reconfirmBody": "La version {revision} de la demande porte sur {count} articles. Votre brouillon est conservé.",
       "reconfirmBodyOne": "La version {revision} de la demande porte sur 1 article. Votre brouillon est conservé.",

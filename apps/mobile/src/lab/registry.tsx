@@ -10,6 +10,7 @@ import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
 import { Me } from "../screens/Me.tsx";
+import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
 import {
@@ -46,14 +47,7 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches, type SearchesProps } from "../screens/Searches.tsx";
-import {
-  ContactWarning,
-  Preview,
-  Published,
-  ZonesForm,
-  type PreviewProps,
-  type ZonesFormProps,
-} from "../screens/Publish.tsx";
+import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type PreviewProps } from "../screens/Publish.tsx";
 import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
 import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
 import { changeOf } from "../requests/edit.ts";
@@ -76,7 +70,15 @@ import {
   type CasePageProps,
   type EvidenceProps,
 } from "../screens/Support.tsx";
-import { caseLineOf, caseViewOf, openedOnOf, purchaseAbout, reservationAbout } from "../requests/supportWords.ts";
+import {
+  caseLineOf,
+  caseListOf,
+  caseViewOf,
+  intentAbout,
+  openedOnOf,
+  purchaseAbout,
+  reservationAbout,
+} from "../requests/supportWords.ts";
 import type { OwnCase } from "../api/support.ts";
 import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
 import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
@@ -105,7 +107,7 @@ import {
   requestCard,
   waitingOf,
 } from "../requests/threadWords.ts";
-import { reportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
+import { reportView, requestReportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
@@ -121,7 +123,8 @@ import {
   type ComposeStopped,
 } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
-import { FindGuided, GuideNote, type GuidedView } from "../screens/Guided.tsx";
+import { tooManyTitle } from "../screens/failures.ts";
+import { FindGuided, GuideNote, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
 import { ProGuidedSearch, proVoiceFrame } from "../screens/ProGuided.tsx";
 import {
@@ -225,8 +228,8 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { answerable, conversable, leadCardOf, leadPageOf } from "../pro/leadWords.ts";
-import type { LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
+import { answerable, conversable, leadCardOf, leadPageOf, leadReportWords, reportable } from "../pro/leadWords.ts";
+import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
@@ -464,6 +467,37 @@ const products = (offline: boolean, none = false) =>
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
+/** A report, as a screen holds it (src/requests/reportFlow.ts): the panel open under a message (part 6d)
+ * or a request (M05) with a reason chosen, or what was reported, thanked if just now. */
+type LabReport<R extends string = ReportReason> = {
+  open?: string;
+  reason?: R;
+  note?: string;
+  reported?: readonly string[];
+  thanked?: string;
+  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure (and, for the buyer,
+   * the only way to send it again: part 3's F38). */
+  doubt?: boolean;
+  failures?: Parameters<typeof reportView>[3];
+};
+const labReportFlow = <R extends ReportReason | IntentReportReason>(state: LabReport<R>): ReportFlow<R> => ({
+  reported: state.reported ?? [],
+  // Thanked for the reason it was given.
+  thanked:
+    state.thanked !== undefined && state.reason !== undefined ? { id: state.thanked, reason: state.reason } : null,
+  open: state.open ?? null,
+  reason: state.reason ?? null,
+  note: state.note ?? "",
+  busy: false,
+  locked: state.doubt === true,
+  openFor: noop,
+  choose: noop,
+  write: noop,
+  cancel: noop,
+  submit: () => Promise.resolve(null),
+});
+const labReport = (words: ReportWords, state: LabReport = {}) =>
+  reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
 /** M05 · Demandes for Maison Awa · Gounghin (slice 5), as handoff 3's part 2 F16 to F21 draw it,
  * seen by a sales clerk ("Rôle · Vente"). */
 const vente = rolesLine(["sales_clerk"]);
@@ -484,9 +518,22 @@ const leadsList = (items: readonly OwnLead[], offline = false) =>
       offline={offline}
     />,
   );
-const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
+const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null, report: LabReport<IntentReportReason> = {}) =>
   requests(
     <Lead
+      report={
+        lead && reportable(lead)
+          ? requestReportView(
+              labReportFlow(report),
+              lead.id,
+              leadReportWords(),
+              true,
+              report.failures ?? {},
+              noop,
+              noop,
+            )
+          : null
+      }
       header={awaHeader}
       role={vente}
       place={awaPlace}
@@ -1034,7 +1081,6 @@ const findResults = (props: Partial<FindResultsProps>) => (
     results={labFind.results}
     onRetry={noop}
     counts={labFind.counts}
-    onFamily={noop}
     onChoose={noop}
     onKeepDraft={noop}
     now={labFind.now}
@@ -1050,7 +1096,7 @@ const findFamily = () => (
 );
 
 /** B05 guided by the buyer's words (Stage 2A slice 3), as src/requests/FindFlow.tsx draws it. */
-const guided = (view: GuidedView, more: { voice?: VoiceSlot } = {}) => (
+const guided = (view: GuidedView, more: { voice?: VoiceSlot; tapStop?: TapStop } = {}) => (
   <FindGuided
     onBack={noop}
     words={labGuide.words}
@@ -1262,31 +1308,33 @@ const compose = (props: Partial<ComposeFormProps>) => (
     onRetryPhoto={noop}
     onRemovePhoto={noop}
     onChangeProduct={noop}
+    onChooseModel={noop}
     onNext={noop}
     {...props}
   />
 );
+/** Ben's request with no precision, and with a few. */
+const plainTerms: Terms = { ...labCompose.terms, description: "" };
+const preciseTerms: Terms = {
+  ...labCompose.terms,
+  answers: { resolution: { value: "uhd_4k", required: false } },
+  warranty: "preferred",
+};
 const composeWaiting = (stopped: ComposeStopped) => (
   <ComposeWaiting onBack={noop} stopped={stopped} onRetry={noop} onChangeProduct={noop} />
 );
 
-/** B07 for Ben, as handoff 3's part 1 F13 to F19 draw it; each state's change on top. */
-const zonesForm = (props: Partial<ZonesFormProps & { none: ComponentProps<typeof ZonesForm>["none"] }>) => (
+/** B07 for Ben (docs/plans/simple-publish.md); each state's change on top. */
+const zonesForm = (props: Partial<ComponentProps<typeof ZonesForm>>) => (
   <ZonesForm
     onBack={noop}
-    city={labPublish.city}
     defaults={labPublish.defaults}
     extra={[]}
-    others={null}
+    others={labPublish.others}
     othersStopped={false}
-    adding={false}
-    onAdding={noop}
     onToggle={noop}
     search=""
     onSearch={noop}
-    count={{ kind: "read", eligible: 3 }}
-    onRetry={noop}
-    onNext={noop}
     {...props}
   />
 );
@@ -1779,6 +1827,7 @@ const caseForm = (more: Partial<CaseFormProps> = {}) => (
   <CaseForm
     onBack={noop}
     about={reservationAbout(labPickup.reservation)}
+    contact={false}
     holds
     stopped={null}
     text={labSupport.text}
@@ -1810,6 +1859,20 @@ const casePhoto = (photo: EvidenceProps["photo"]) => {
     />
   );
 };
+/** Moi's « Assistance » (part 10b), built from B30's and B22 / Mes réservations' components. */
+const myCases = (more: Partial<MyCasesProps> = {}) => (
+  <WithTabs active="moi">
+    <MyCases
+      onBack={noop}
+      list={caseListOf(labSupport.list, Date.parse(labSupport.listAt))}
+      stopped={null}
+      stale={null}
+      onOpen={noop}
+      onContact={noop}
+      {...more}
+    />
+  </WithTabs>
+);
 const casePage = (one: OwnCase | null, more: Partial<CasePageProps> = {}) => (
   <CasePage
     onBack={noop}
@@ -1883,36 +1946,6 @@ const threadComposer = (
       : null,
     ...more,
   };
-};
-/** Part 6d's report, as a screen holds it: the panel open under one message with a reason chosen, or
- * the messages reported, the one just reported thanked (built from components). */
-type LabReport = {
-  open?: string;
-  reason?: ReportReason;
-  note?: string;
-  reported?: readonly string[];
-  thanked?: string;
-  /** Sent with no answer: the panel held as it was, « Réessayer » in its failure (and, for the buyer,
-   * the only way to send it again: part 3's F38). */
-  doubt?: boolean;
-  failures?: Parameters<typeof reportView>[3];
-};
-const labReport = (words: ReportWords, state: LabReport = {}) => {
-  const flow: ReportFlow = {
-    reported: state.reported ?? [],
-    thanked: state.thanked ?? null,
-    open: state.open ?? null,
-    reason: state.reason ?? null,
-    note: state.note ?? "",
-    busy: false,
-    locked: state.doubt === true,
-    openFor: noop,
-    choose: noop,
-    write: noop,
-    cancel: noop,
-    submit: () => Promise.resolve(null),
-  };
-  return reportView(flow, words, true, state.failures ?? {}, noop, noop);
 };
 const buyerThread = (
   lines: readonly ThreadLine[] | null,
@@ -2166,6 +2199,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // Reprise draws the question where Ben left it, as part 1's F08 draws it (the same as F02).
   "B05-reprise": () => guided({ kind: "question", question: labGuide.question, turn: 3 }),
   "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
+  // A tap past the limit (RATE_LIMITED): the server's wait, above the values.
+  "B05-choix-trop-d-essais": () => guided(guideReview, { tapStop: { kind: "limited", wait: labGuide.wait } }),
   "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
   "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),
   "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
@@ -2176,10 +2211,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
   "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
   "B05-voix-indisponible": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "held", why: "offline" }) }),
-  "B06-etape-1": () => compose({}),
-  "B06-etape-1-bas": () => atEnd(compose({})),
-  "B06-quantite-modifiee": () => atEnd(compose({ terms: { ...labCompose.terms, quantity: "2" } })),
-  "B06-montant-invalide": () => atEnd(compose({ terms: { ...labCompose.terms, budget: "0" }, problems: ["budget"] })),
+  "B06-etape-1": () => compose({ terms: plainTerms }),
+  "B06-etape-1-bas": () => atEnd(compose({ terms: plainTerms })),
+  "B06-precisions-ajoutees": () => atEnd(compose({ terms: preciseTerms })),
+  "B06-precisions": () => compose({ terms: preciseTerms, precise: true }),
+  "B06-precisions-bas": () => atEnd(compose({ terms: preciseTerms, precise: true })),
+  "B06-quantite-modifiee": () => compose({ terms: { ...plainTerms, quantity: "2" } }),
+  "B06-montant-invalide": () => compose({ terms: { ...plainTerms, budget: "0" }, problems: ["budget"] }),
   "B06-photo-a-renvoyer": () => atEnd(compose({ photo: { kind: "failed" } })),
   "B06-brouillon-enregistre": () => (
     <ComposeResume
@@ -2192,10 +2230,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onDelete={noop}
     />
   ),
-  "B06-modele": () =>
-    compose({ product: labCompose.model, terms: { ...labCompose.terms, entryId: labCompose.model.id } }),
-  "B06-photo-envoyee": () => atEnd(compose({ photo: { kind: "sent" } })),
-  "B06-invite": () => atEnd(compose({ photo: { kind: "guest" } })),
+  "B06-modele": () => compose({ product: labCompose.model, terms: { ...plainTerms, entryId: labCompose.model.id } }),
+  "B06-photo-envoyee": () => atEnd(compose({ precise: true, photo: { kind: "sent" } })),
+  "B06-invite": () => atEnd(compose({ precise: true, photo: { kind: "guest" } })),
   "B06-chargement": () => composeWaiting({ kind: "loading" }),
   "B06-erreur": () => composeWaiting({ kind: "failed" }),
   "B06-produit-retire": () => composeWaiting({ kind: "gone" }),
@@ -2204,30 +2241,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     compose({
       product: labCompose.sizeAsked,
       open: labCompose.sizeOpen,
-      terms: { ...labCompose.terms, entryId: labCompose.sizeAsked.id },
+      terms: { ...plainTerms, entryId: labCompose.sizeAsked.id },
       needed: ["taille_ecran"],
       problems: ["attribute"],
     }),
   "B07-zones-par-defaut": () => zonesForm({}),
-  "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added, count: { kind: "read", eligible: 4 } }),
-  "B07-ajouter-des-zones": () => zonesForm({ adding: true, others: labPublish.others }),
-  "B07-comptage": () => zonesForm({ count: { kind: "loading" } }),
-  "B07-comptage-trop-d-essais": () => zonesForm({ count: { kind: "rateLimited", wait: 42 } }),
-  // Handoff 4's part 3 (F21): the zone added that closed, still ticked so the buyer can take it off;
-  // the server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`), so none is
-  // marked « plus desservie ».
-  "B07-zone-fermee": () => zonesForm({ extra: labPublish.added, count: { kind: "zoneClosed" } }),
-  "B07-aucune-boutique": () =>
-    zonesForm({
-      count: { kind: "read", eligible: 0 },
-      none: {
-        product: labCompose.family,
-        schema: labCompose.open,
-        terms: labCompose.terms,
-        onEdit: noop,
-        onKeep: noop,
-      },
-    }),
+  "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added }),
+  "B07-ajouter-des-zones": () => zonesForm({ search: "Ouaga" }),
+  "B07-comptage": () => atEnd(publishPreview({ count: { kind: "loading" } })),
+  "B07-comptage-trop-d-essais": () => atEnd(publishPreview({ count: { kind: "rateLimited", wait: 42 } })),
+  // The server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`): the way is to the
+  // zones, where the buyer takes it off.
+  "B07-zone-fermee": () => atEnd(publishPreview({ count: { kind: "zoneClosed" } })),
+  "B07-aucune-boutique": () => <NoneEligible onBack={noop} onEdit={noop} onZones={noop} onKeep={noop} />,
   "B07-apercu-boutique": () => publishPreview({}),
   "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
   "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
@@ -2237,13 +2263,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     <ContactWarning
       onBack={noop}
       description={labPublish.contact}
-      budget={150_000}
-      quantity={1}
-      count={{ kind: "read", eligible: 3 }}
-      onRetryCount={noop}
-      serverTime={labPublish.serverTime}
       onEdit={noop}
       onPublish={noop}
+      held={false}
       busy={false}
     />
   ),
@@ -2440,6 +2462,18 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     theirOfferPage(hisenseOffer ?? null, {
       decline: { asking: true, busy: false, onAsk: noop, onConfirm: noop, onCancel: noop },
     }),
+  // A decline past the limit (RATE_LIMITED): the server's wait in the sheet, the next try held.
+  "B09-decliner-trop-d-essais": () =>
+    theirOfferPage(hisenseOffer ?? null, {
+      decline: {
+        asking: true,
+        busy: false,
+        onAsk: noop,
+        onConfirm: noop,
+        onCancel: noop,
+        notice: { title: tooManyTitle(42), body: tb("manage.rateLimitedBody"), wait: 42 },
+      },
+    }),
   "B09-offre-declinee": () => theirOfferPage(labCompare.declined),
   "B09-offre-introuvable": () => theirOfferPage(null, { request: null, reference: null, stopped: { kind: "gone" } }),
   // Slice 7a: another offer of the request reserved; this one, active, gives way to a note.
@@ -2582,6 +2616,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-hors-connexion": () => casePage(null, { stopped: { kind: "offline", onRetry: noop } }),
   "B30-erreur": () => casePage(null, { stopped: { kind: "failed", onRetry: noop } }),
   "B30-introuvable": () => casePage(null, { stopped: { kind: "gone" } }),
+  "B30-mes-dossiers": () => myCases(),
+  "B30-mes-dossiers-bas": () => atEnd(myCases()),
+  "B30-mes-dossiers-aucun": () => myCases({ list: { open: [], decided: [] } }),
+  "B30-mes-dossiers-hors-connexion-lu": () =>
+    myCases({ stale: { reason: "offline", refreshedAt: refreshedOf(labSupport.listAt), onRetry: noop } }),
+  "B30-mes-dossiers-chargement": () => myCases({ list: null, stopped: { kind: "loading" } }),
+  "B30-mes-dossiers-erreur": () => myCases({ list: null, stopped: { kind: "failed", onRetry: noop } }),
+  "B30-contacter-l-assistance": () => caseForm({ about: null, contact: true, holds: false, text: "" }),
+  "B30-contacter-recherche": () =>
+    caseForm({ about: intentAbout(labSupport.request), contact: true, holds: false, text: labSupport.question }),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>
@@ -2661,6 +2705,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         phoneSuffix={fixtures.phoneSuffix}
         onPreferences={noop}
         onReservations={noop}
+        onSupport={noop}
         onPro={noop}
         onSignOut={noop}
       />
@@ -2740,6 +2785,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-demande-close": () => leadPage(labLeads.closed, labLeads.offerEnded),
   "M05-en-pause": () => leadPage(labLeads.paused, null),
   "M05-demande-introuvable": () => leadPage(null, null),
+  "M05-signaler": () => atAnchor(leadPage(labLeads.open, null, labLeads.reporting)),
+  "M05-signaler-bas": () => atEnd(leadPage(labLeads.open, null, labLeads.reporting)),
+  "M05-signaler-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportingNotRelevant)),
+  "M05-signalement-envoye": () => atEnd(leadPage(labLeads.open, null, labLeads.reported)),
+  "M05-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportedNotRelevant)),
+  "M05-signalement-non-confirme": () =>
+    atEnd(
+      leadPage(labLeads.open, null, {
+        ...labLeads.reporting,
+        doubt: true,
+        failures: { proStopped: { kind: "unavailable", retry: noop } },
+      }),
+    ),
   "M06-aucune-offre": () => (
     <WithTabs active="offres" pro>
       <ProEmpty tab="offers" scope={fixtures.pro} onBack={noop} onRequests={noop} onCatalog={noop} />
@@ -2755,6 +2813,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     offerPage(labLeads.offer, labLeads.answered, { done: tp("offers.page.sentNow"), fromLead: true }),
   "M06-a-reconfirmer": () => offerPage(labLeads.offerToReconfirm, labLeads.reconfirm),
   "M06-a-reconfirmer-bas": () => atEnd(offerPage(labLeads.offerToReconfirm, labLeads.reconfirm)),
+  "M06-revision-acceptee": () => offerPage(labOffers.accepted, labLeads.answered),
+  "M06-revision-acceptee-bas": () => atEnd(offerPage(labOffers.accepted, labLeads.answered)),
+  "M06-offre-reservee": () => offerPage(labOffers.reserved, labLeads.answered),
   "M06-refusee": () => offerPage(labOffers.declined, labLeads.answered),
   "M06-retrait-a-confirmer": () => offerPage(labLeads.offer, labLeads.answered, { asking: true }),
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),

@@ -1,12 +1,7 @@
-/* Founder Studio's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
-   laid out as ux §19 asks: a rail, then the record, at 960 points and wider; the rail becomes
-   a bar with the wordmark and "Menu" above the content when narrower (ux §02, "Layout across
-   devices"). Built from handoff 1's frames F46 ("S01 / Connexion") and F47 ("S01 / Bureau"), and
-   handoff 0's "13b / Studio · 390" and "12 / Retours d'état" sheets for the narrow bar and the
-   states. Colours are the tokens; the only mixes are the deliveries' own hairlines, badge edge and
-   skeleton, forest at 22 %, 19 %, 20 % and 10 % (their style.css: #14533C38, #14533C30, #14533C33,
-   #14533C1A), and the rows' rule of handoff 1's F48 and F49, forest at 14 % (#14533C24), on
-   surfaces that aren't controls. */
+/* Founder Studio's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css).
+   The frame and the parts every page shares are in frame.css (studio §4); here, the base, the sign-in
+   and each page's own parts. Colours are the tokens; the only mixes are forest at 22 %, 19 %, 20 %,
+   14 % and 10 % for rules, a badge's edge and skeletons, on surfaces that aren't controls. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
    value is the token's pixels over 16 (packages/design-tokens/generated/tokens.css); the test in
@@ -43,7 +38,7 @@ html {
 body {
   margin: 0;
   overflow-wrap: break-word;
-  background: var(--mon_bro-cream);
+  background: var(--mon_bro-surface);
   color: var(--mon_bro-ink);
   font-family: var(--mon_bro-font-ui);
   font-size: var(--type-body-size);
@@ -122,12 +117,6 @@ h2 {
 :focus-visible {
   outline: 3px solid var(--mon_bro-forest);
   outline-offset: 2px;
-}
-
-/* On the forest rail, the ring is cream (8.48:1 against forest), so it shows on every rail item.
-   Sunshine stays for Plans d'offre (T49, FQ9). */
-.rail :focus-visible {
-  outline-color: var(--mon_bro-cream);
 }
 
 a {
@@ -252,11 +241,8 @@ a.secondary-button {
   flex: none;
 }
 
-/* A card, as F46 and F47 draw them. */
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mon_bro-space-2);
+/* The boxes of the sign-in and of a page Studio doesn't have, as F46 draws them. */
+:where(.signin, .lost) .card {
   padding: var(--mon_bro-space-4);
   background: var(--mon_bro-surface);
   border: 1px solid var(--hairline);
@@ -275,9 +261,11 @@ h3 {
   font-weight: 700;
 }
 
-/* Sign-in (S01 / Connexion), as F46: the forest panel, 380 points wide, then the step. */
+/* Sign-in (S01 / Connexion), as handoff 2's F21 to F25: the forest panel, 380 points wide, read from
+   its top, then the step in the middle of the page. */
 .signin {
   min-height: 100vh;
+  background: var(--mon_bro-cream);
   display: grid;
   grid-template-columns: 380px minmax(0, 1fr);
 }
@@ -285,11 +273,18 @@ h3 {
 .signin-brand {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: var(--mon_bro-space-6);
   padding: var(--mon_bro-space-8) var(--mon_bro-space-7);
   background: var(--mon_bro-forest);
   color: var(--mon_bro-cream);
+}
+
+.signin-mark {
+  display: flex;
+}
+
+.signin-mark-bar {
+  display: none;
 }
 
 .signin-brand .wordmark {
@@ -383,8 +378,6 @@ h3 {
   border: 1px solid var(--mon_bro-control);
   border-radius: 8px;
   background: var(--mon_bro-surface);
-  font-size: var(--type-section-size);
-  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -411,13 +404,6 @@ h3 {
 .digits[data-cells="true"].invalid:focus-within {
   outline: 3px solid var(--mon_bro-critical);
   outline-offset: 2px;
-}
-
-/* A locked account's field, as handoff 1's inactive cells: dashed, on cream. */
-.digits.inactive .digit {
-  border-style: dashed;
-  color: var(--mon_bro-secondary);
-  background: var(--mon_bro-cream);
 }
 
 .code-field {
@@ -490,10 +476,13 @@ h3 {
   line-height: var(--type-body-line-height);
 }
 
+/* The number after its prefix (F21), under it when the text is large. */
 .phone-field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 3.5rem;
+  min-height: var(--mon_bro-touch-target);
+  padding-left: var(--mon_bro-space-3);
   border: 1px solid var(--mon_bro-control);
   border-radius: var(--mon_bro-radius-control);
   background: var(--mon_bro-surface);
@@ -505,23 +494,26 @@ h3 {
 }
 
 .phone-field .prefix {
-  padding: 0 var(--mon_bro-space-2) 0 var(--mon_bro-space-4);
+  padding-right: var(--mon_bro-space-2);
   color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .phone-field input {
-  flex: 1;
+  flex: 1 1 6.5rem;
   width: 100%;
   min-width: 0;
-  min-height: 3.5rem;
+  min-height: calc(var(--mon_bro-touch-target) - 2px);
   border: 0;
   background: transparent;
   font: inherit;
   font-size: var(--type-section-size);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--mon_bro-ink);
-  padding-right: var(--mon_bro-space-4);
+  padding: 0 var(--mon_bro-space-4) 0 0;
 }
 
 .phone-field input:focus {
@@ -569,8 +561,13 @@ h3 {
   gap: var(--mon_bro-space-1);
 }
 
-.resend {
-  margin-top: var(--mon_bro-space-2);
+.resend .secondary-button {
+  width: 100%;
+}
+
+/* F21's question, in the middle under its card. */
+.signin-help .help summary {
+  justify-content: center;
 }
 
 .enrol {
@@ -583,14 +580,24 @@ h3 {
   background: var(--mon_bro-cream);
 }
 
+/* F23: the QR code, then the key and what to do with it, under it where the line is too short. */
 .enrol-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-3) var(--mon_bro-space-6);
+  margin-bottom: var(--mon_bro-space-2);
+}
+
+.enrol-text {
+  flex: 1 1 14rem;
+  min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--mon_bro-space-2);
 }
 
 .qr {
-  width: 12rem;
+  width: 10.25rem;
   max-width: 100%;
   aspect-ratio: 1;
   background: var(--mon_bro-surface);
@@ -603,10 +610,9 @@ h3 {
 
 .secret code {
   font-family: var(--mon_bro-font-ui);
-  font-size: var(--type-section-size);
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
+  word-spacing: 0.35em;
 }
 
 /* The key wraps between its groups of four, never inside one (T51: it's typed by hand). */
@@ -617,6 +623,7 @@ h3 {
 /* A page Studio doesn't have. */
 .lost {
   min-height: 100vh;
+  background: var(--mon_bro-cream);
   display: grid;
   place-items: start center;
   padding: var(--mon_bro-space-8) var(--mon_bro-space-4);
@@ -634,257 +641,7 @@ h3 {
   height: auto;
 }
 
-/* The signed-in frame: the rail and the content (ux §19). */
-.studio {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: 13.5rem minmax(0, 1fr);
-}
-
-.frame {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.frame .rail {
-  flex: 1;
-}
-
-.topbar {
-  display: none;
-}
-
-.rail {
-  background: var(--mon_bro-forest);
-  color: var(--mon_bro-cream);
-  padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--mon_bro-space-1);
-}
-
-.rail .wordmark {
-  width: 7.625rem;
-  height: auto;
-}
-
-.rail-product {
-  color: var(--mon_bro-cream);
-  margin: var(--mon_bro-space-1) var(--mon_bro-space-1) 22px;
-}
-
-.rail ul {
-  min-width: 0;
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--mon_bro-space-1);
-}
-
-.rail-later {
-  margin: var(--mon_bro-space-4) var(--mon_bro-space-3) var(--mon_bro-space-1);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  font-weight: 600;
-  color: var(--mon_bro-cream);
-}
-
-.rail-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--mon_bro-touch-target);
-  padding: 10px var(--mon_bro-space-3);
-  border-radius: var(--mon_bro-radius-control);
-  color: var(--mon_bro-cream);
-  text-decoration: none;
-  font-weight: 400;
-}
-
-/* The section you're in, as F47 and F48 mark Marchés: cream, forest, bold. */
-.rail a.rail-item[aria-current="page"],
-.rail a.rail-item[data-section="true"] {
-  background: var(--mon_bro-cream);
-  color: var(--mon_bro-forest);
-  font-weight: 700;
-}
-
-.rail-foot {
-  margin-top: auto;
-}
-
-/* Who is signed in: at the rail's foot from 960 points, at the page's foot below, where the rail is
-   a menu (handoff 4's part 8, F12 and F13). */
-.rail-viewer,
-.viewer-foot {
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.rail-viewer {
-  color: var(--mon_bro-cream);
-}
-
-.viewer-foot {
-  color: var(--mon_bro-secondary);
-}
-
-.rail-foot .text-button {
-  color: var(--mon_bro-cream);
-  padding: 0 var(--mon_bro-space-3);
-}
-
-@media (min-width: 960px) {
-  .viewer-foot {
-    display: none;
-  }
-
-  /* The way out under the name, on its line. */
-  .rail-foot .text-button {
-    padding: 0;
-  }
-}
-
-.content {
-  padding: var(--mon_bro-space-6) 28px var(--mon_bro-space-8);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--mon_bro-space-4);
-  max-width: 72rem;
-}
-
-.page-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-
-.crumb-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: var(--mon_bro-space-2);
-}
-
-.page-head .crumb {
-  color: var(--mon_bro-secondary);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-}
-
-/* A destination's pages above the title (handoff 4's part 2 notes, "Place des nouvelles pages"; the
-   "sectionnav" of parts 7 and 8, their style.css): from 960 points a row of 48-point tabs over a
-   hairline, forest words, the page shown with a forest edge of 2 points on the surface, so it reads
-   by shape and not only colour; below, "Rubriques de <destination>" and its select (part 8's F13,
-   F26, F30 and F35), with "Afficher" beside it. The page shown is outlined, and so is its page on a
-   page below it (a job, a case). */
-.page-tabs {
-  margin-bottom: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.page-tabs ul {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.page-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--mon_bro-touch-target);
-  min-width: var(--mon_bro-touch-target);
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--mon_bro-radius-control);
-  color: var(--mon_bro-forest);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.page-tab:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.page-tab[aria-current] {
-  padding: 5px 9px;
-  border: 2px solid var(--mon_bro-forest);
-  background: var(--mon_bro-surface);
-}
-
-.page-picker {
-  display: none;
-  margin-bottom: var(--mon_bro-space-2);
-}
-
-.page-picker-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-2);
-}
-
-/* The select and "Afficher" on one line, the button under the select once the line is too short
-   for both (320 points, 200 % text). */
-.page-picker-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-2);
-}
-
-.page-picker-row > .select-input {
-  flex: 1 1 12rem;
-  width: auto;
-  min-width: 0;
-}
-
-@media (max-width: 959px) {
-  .page-tabs {
-    display: none;
-  }
-
-  .page-picker {
-    display: block;
-  }
-}
-
-/* In a skeleton, the tabs' and the selector's place, each bone where its words or its field will be,
-   so the title stays put when the page comes. */
-.page-tabs .bone.tab {
-  width: 6rem;
-  margin-block: calc((var(--mon_bro-touch-target) - 0.75rem) / 2);
-}
-
-.page-picker .bone.short {
-  margin-block: calc((var(--type-body-line-height) - 0.75rem) / 2);
-}
-
-.bone.field {
-  width: 100%;
-  height: var(--mon_bro-touch-target);
-  border-radius: var(--mon_bro-radius-control);
-}
-
-/* The head's badges: the environment on `dev` (handoff 2's check, D2), then the viewer's access. */
-.head-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
+/* A state in words (studio §4.1: "Use badges only for operational state"). */
 .badge {
   display: inline-flex;
   justify-self: start;
@@ -899,22 +656,13 @@ h3 {
   font-weight: 600;
 }
 
-/* S01's tiles (handoff 4's part 8, F01): one per queue, its pictogram beside its name, with its count,
-   then one per figure of the market. auto-fill keeps the frame's three columns' width. */
+/* Figures side by side, as many as fit. */
 .tiles {
   list-style: none;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
   gap: var(--mon_bro-space-4);
-}
-
-.tile-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
-  color: var(--mon_bro-ink);
 }
 
 /* F23's reindex bar: forest on cream inside the card's hairline, the count beside it in words. */
@@ -946,28 +694,6 @@ h3 {
   font-weight: 700;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
-}
-
-.panel {
-  background: var(--mon_bro-surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-card);
-  padding: var(--mon_bro-space-5) var(--mon_bro-space-6);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-4);
-}
-
-/* States (ux §03; handoff 0's "12 / Retours d'état"): a left edge, control grey for a neutral state
-   and critical for a failure, with the state, its consequence, a reference and the next action. */
-.status {
-  border-left: 3px solid var(--mon_bro-control);
-  justify-items: start;
-  gap: var(--mon_bro-space-2);
-}
-
-.status.critical {
-  border-left-color: var(--mon_bro-critical);
 }
 
 /* The skeleton while the overview loads: shapes only, nothing to press (ux §22). */
@@ -1053,13 +779,10 @@ h3 {
   color: var(--mon_bro-secondary);
 }
 
-/* F26's and F31's tables: a surface head, rows on the page's cream, hairlines between. */
+/* A list's table (studio §4.1): its columns named in secondary text, a rule over each row, no box. */
 .datatable {
   width: 100%;
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-control);
   border-spacing: 0;
-  overflow: hidden;
   text-align: left;
 }
 
@@ -1072,10 +795,19 @@ h3 {
 }
 
 .datatable thead th {
-  height: var(--mon_bro-touch-target);
   border-top: 0;
-  background: var(--mon_bro-surface);
-  font-weight: 700;
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  font-weight: 600;
+}
+
+.datatable tr > :first-child {
+  padding-left: 0;
+}
+
+.datatable tr > :last-child {
+  padding-right: 0;
 }
 
 .datatable tbody th,
@@ -1090,13 +822,6 @@ h3 {
 }
 
 /* F48's rows: the label in secondary text, the value bold at the right, a rule between. */
-.recordgrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--mon_bro-space-3) var(--mon_bro-space-4);
-}
-
 .stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1171,20 +896,6 @@ h3 {
   max-width: 100%;
   font-weight: 400;
   text-align: left;
-}
-
-/* Left edges: critical for F28's and F29's warnings, forest for F30's change made, control grey for
-   F47's refusal; each with its pictogram in a cream circle. */
-.card.warn {
-  border-left: 3px solid var(--mon_bro-critical);
-}
-
-.card.confirmed {
-  border-left: 3px solid var(--mon_bro-forest);
-}
-
-.card.neutral {
-  border-left: 3px solid var(--mon_bro-control);
 }
 
 .with-circle {
@@ -1477,7 +1188,7 @@ h3 {
 }
 
 /* Below 1200 points, the side column goes under the switches, so their four columns keep room for
-   their words before the tables stack (below 960). */
+   their words before the tables stack (below 1024). */
 @media (max-width: 1199px) {
   .recordgrid.switches {
     grid-template-columns: minmax(0, 1fr);
@@ -1907,11 +1618,6 @@ h3 {
   accent-color: var(--mon_bro-forest);
 }
 
-/* F21's record of the action: a forest edge. */
-.card.audit {
-  border-left: 3px solid var(--mon_bro-forest);
-}
-
 .secondary-button.wide {
   width: 100%;
 }
@@ -1923,33 +1629,43 @@ h3 {
 }
 
 @media (max-width: 959px) {
-  /* The bar keeps its height; the page takes the rest. */
-  .studio {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-  }
-
-  /* F46's panel becomes a band: the wordmark, the name and its line; "Étape n sur 3" carries the
-     step. */
+  /* F51 and F52: the panel becomes a cream bar, the wordmark and the name; "Étape n sur 3" carries
+     the step. */
   .signin {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
 
   .signin-brand {
-    gap: var(--mon_bro-space-2);
-    padding: var(--mon_bro-space-5) var(--mon_bro-space-4);
+    flex-flow: row wrap;
+    align-items: center;
+    /* F51's 40 points between the two, and F52's 8 at 200 % text, on one line in both. */
+    gap: var(--mon_bro-space-2) max(8px, calc(72px - 2rem));
+    min-height: 56px;
+    padding: var(--mon_bro-space-2) var(--mon_bro-space-4);
+    border-bottom: 1px solid var(--hairline);
+    background: var(--mon_bro-surface);
+    color: var(--mon_bro-forest);
+  }
+
+  .signin-mark {
+    display: none;
+  }
+
+  .signin-mark-bar {
+    display: flex;
   }
 
   .signin-brand .wordmark {
-    width: 8rem;
+    width: 108px;
   }
 
   .signin-product {
-    font-size: var(--type-section-size);
-    line-height: var(--type-section-line-height);
+    font-size: var(--type-body-size);
+    line-height: var(--type-body-line-height);
   }
 
+  .signin-lead,
   .signin-steps,
   .signin-opens {
     display: none;
@@ -1960,17 +1676,11 @@ h3 {
     max-width: none;
     padding: var(--mon_bro-space-6) var(--mon_bro-space-4) var(--mon_bro-space-8);
   }
+}
 
+@media (max-width: 1023px) {
   .recordgrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Part 8's F13, F26 and F30: once the two columns stack, a rule parts the record from what can be
-     done with it. */
-  .recordgrid.divided > .stack + .stack {
-    margin-top: var(--mon_bro-space-3);
-    padding-top: var(--mon_bro-space-5);
-    border-top: 2px solid var(--mon_bro-control);
   }
 
   /* F17's and F18's fields one a line; F20's button the whole width. */
@@ -2009,7 +1719,7 @@ h3 {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--mon_bro-space-1);
-    padding: var(--mon_bro-space-3);
+    padding: var(--mon_bro-space-3) 0;
     border-top: 1px solid var(--hairline);
   }
 
@@ -2033,72 +1743,6 @@ h3 {
     content: attr(data-label) " · ";
     content: attr(data-label) " · " / "";
     color: var(--mon_bro-secondary);
-  }
-
-  /* The bar of handoff 0's "13b" sheet: the wordmark and "Menu"; the rail opens below it. */
-  .topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--mon_bro-space-2);
-    min-height: 3.5rem;
-    padding: var(--mon_bro-space-1) var(--mon_bro-space-4);
-    background: var(--mon_bro-surface);
-    border-bottom: 1px solid var(--hairline-light);
-  }
-
-  .topbar .wordmark {
-    height: 1.4rem;
-    width: auto;
-  }
-
-  .menu-button {
-    min-height: var(--mon_bro-touch-target);
-    min-width: var(--mon_bro-touch-target);
-    padding: 0 var(--mon_bro-space-3);
-    border: 0;
-    border-radius: var(--mon_bro-radius-control);
-    background: none;
-    color: var(--mon_bro-forest);
-    font-weight: 600;
-  }
-
-  .menu-button[aria-expanded="true"] {
-    background: var(--mon_bro-cream);
-  }
-
-  .rail {
-    gap: var(--mon_bro-space-3);
-    padding: var(--mon_bro-space-4);
-  }
-
-  .rail[data-open="false"] {
-    display: none;
-  }
-
-  .rail-brand .wordmark {
-    display: none;
-  }
-
-  .rail-product {
-    margin: 0 0 var(--mon_bro-space-2);
-    font-weight: 700;
-  }
-
-  .rail-foot {
-    margin-top: 0;
-  }
-
-  .rail-viewer {
-    display: none;
-  }
-
-  .content {
-    padding: var(--mon_bro-space-6) var(--mon_bro-space-4) var(--mon_bro-space-8);
-  }
-
-  .panel {
-    padding: var(--mon_bro-space-4);
   }
 }
 
@@ -2308,7 +1952,7 @@ h3 {
   color: var(--mon_bro-critical);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .catalog-filters > .search-button {
     width: 100%;
   }
@@ -2344,7 +1988,7 @@ td > .hold-tag {
 }
 
 /* In the wide table, the tag keeps to one line; stacked, it wraps like any text. */
-@media (min-width: 960px) {
+@media (min-width: 1024px) {
   td > .hold-tag {
     white-space: nowrap;
   }
@@ -2401,7 +2045,7 @@ td > .hold-tag {
   gap: var(--mon_bro-space-2);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .report-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2689,7 +2333,7 @@ td > .hold-tag {
   border-radius: var(--mon_bro-radius-control);
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .replacement-list.long-list {
     max-height: 420px;
   }
@@ -2772,13 +2416,11 @@ td > .hold-tag {
 }
 .datatable.verification-queue .secondary-button,
 .datatable.submission-queue .secondary-button {
-  display: flex;
-  width: 100%;
   margin-top: 6px;
 }
 
 /* S13's usage: a provider's model name breaks anywhere rather than push a card sideways; in F11's
-   tables after its slashes and hyphens (usage-ia/page.tsx `PathWords`), never inside a word, since a
+   tables after its slashes and hyphens (reglages/ia/usage/page.tsx `PathWords`), never inside a word, since a
    table gives a column at least its longest part. */
 .model-name {
   overflow-wrap: anywhere;
@@ -2793,7 +2435,7 @@ td > .hold-tag {
    in bold on one line), one under the other at every width: a table can't shrink below its figures,
    and the contract bounds neither the models (one per model used in the period) nor the modes, so two
    side by side, as F11 draws them, would overflow Studio's 72rem or wrap figures over two lines; the
-   test adapter's strip after them, its measures in columns under its line. Below 960 points, F12: a
+   test adapter's strip after them, its measures in columns under its line. Below 1024 points, F12: a
    card a mode or a model, the test adapter's measures in a list. */
 .usage-summary {
   display: grid;
@@ -2839,7 +2481,7 @@ td > .hold-tag {
   display: none;
 }
 
-@media (min-width: 960px) {
+@media (min-width: 1024px) {
   .usage-test {
     padding: 8px 12px;
   }
@@ -2866,7 +2508,7 @@ td > .hold-tag {
   }
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .usage-wide {
     display: none;
   }
@@ -2877,14 +2519,14 @@ td > .hold-tag {
 }
 
 /* F14 (S13 / Recherches sans résultat): each row's category in bold, its term under it in the body's
-   words; below 960 points, F15's cards (the category a heading's size, the term in bold, then the
+   words; below 1024 points, F15's cards (the category a heading's size, the term in bold, then the
    pairs and the button the whole width: ".datatable.cards", ".datatable.pairs"). */
 .datatable.unmet tbody th > .category {
   display: block;
   font-weight: 700;
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .datatable.unmet tbody th > .term {
     margin-top: var(--mon_bro-space-1);
     font-size: var(--type-body-size);
@@ -2894,18 +2536,13 @@ td > .hold-tag {
 }
 
 /* Handoff 4's part 2, S02's vocabulary and indexing (F18 to F27). F18's search: its field takes the
-   row's width beside the kind and the button, and the whole width below 960 points. */
+   row's width beside the kind and the button, and the whole width below 1024 points. */
 .catalog-filters > .field.grow {
   flex: 1 1 20rem;
   min-width: 0;
 }
 
-/* F18's and F23's rows: the button fills its column, at every width ("fill-change"); the columns
-   take F18's and F23's shares of the table from 960 points. */
-.datatable.fill-change td.change .cell-stack > .secondary-button {
-  justify-self: stretch;
-}
-
+/* F18's and F23's columns, from 1024 points. */
 .datatable.vocabulary thead th:nth-child(1),
 .datatable.vocabulary thead th:nth-child(2) {
   width: 22%;
@@ -3073,10 +2710,6 @@ td > .hold-tag {
   border-color: var(--mon_bro-forest);
 }
 
-.card.invalid {
-  border-color: var(--mon_bro-critical);
-}
-
 /* Part 7's F16, F17 and F20: a catalog entry, its kind as a badge over its title and stable id, in a
    box of its own or as a choice. */
 .entry-card {
@@ -3095,25 +2728,8 @@ td > .hold-tag {
   margin-bottom: var(--mon_bro-space-1);
 }
 
-/* Handoff 4's part 2 (S01 / Bureau / budget IA, S14's AI pages). F01's line under the overview's
-   title: the warning, its words and the way to the budget on one line, a control-grey rule under it;
-   never a queue's tile. */
-.threshold-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--mon_bro-control);
-}
-
-.threshold-line > p {
-  flex: 1 1 0;
-  min-width: min(100%, 14ch);
-}
-
-/* F02's stop above the AI workflows: the lock, its words, and the way to the budget, a critical left
-   edge on a surface; the button the whole width below 960 points (F03). */
+/* Handoff 4's part 2 (S14's AI pages). F02's stop above the AI workflows: the lock, its words, and the way to the budget, a critical left
+   edge on a surface; the button the whole width below 1024 points (F03). */
 .budget-stop {
   display: flex;
   flex-wrap: wrap;
@@ -3181,7 +2797,7 @@ td > .hold-tag {
 }
 
 /* F10's "Voir les traitements arrêtés" and S13's period (F11): under the title at its own width; from
-   960 points at the title's right, as drawn, where the head holds 42rem (its rem follows the text's
+   1024 points at the title's right, as drawn, where the head holds 42rem (its rem follows the text's
    size, so at 200 % the action stays under the title on a laptop's window rather than squeeze it).
    Dense placement puts it in the title's rows, which the rows above leave free in the second column;
    it stays after the title's lines for the keyboard and screen readers. */
@@ -3194,13 +2810,13 @@ td > .hold-tag {
   margin-top: var(--mon_bro-space-2);
 }
 
-/* S13's period (./marches/period.tsx): under the title's lines, the whole width, below 960 points, as
-   F12 draws its list; at the title's right from 960. */
+/* S13's period (./(studio)/period.tsx): under the title's lines, the whole width, below 1024 points, as
+   F12 draws its list; at the title's right from 1024. */
 .page-head > form.head-action {
   justify-self: stretch;
 }
 
-@media (min-width: 960px) {
+@media (min-width: 1024px) {
   /* F04: what the change does at the right, beside the change and its reason; first in the page's
      order, so it's read before the confirmation. */
   .recordgrid.ai-preview {
@@ -3243,7 +2859,7 @@ td > .hold-tag {
   }
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1023px) {
   .budget-stop > .secondary-button {
     width: 100%;
   }

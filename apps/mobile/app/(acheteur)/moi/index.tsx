@@ -1,7 +1,8 @@
 // B29 · Moi (src/screens/Me.tsx): the account, Mes préférences, the switch into Espace Pro (ux §01;
 // handoff 2's Q1) and signing out; a guest signs in from here and comes back here (T19), and sees
 // the zones kept on this phone, with the way to change them. Slice 7b: « Mes réservations » opens
-// B22 / Mes réservations (app/(acheteur)/moi/reservations.tsx).
+// B22 / Mes réservations (app/(acheteur)/moi/reservations.tsx); slice 10b: « Assistance » opens B30 /
+// Mes dossiers (app/(acheteur)/moi/dossiers.tsx).
 import { useRouter } from "expo-router";
 
 import { useBuyerScope } from "../../../src/prefs/scope.ts";
@@ -35,6 +36,9 @@ export default function Moi() {
       }}
       onReservations={() => {
         router.push("/moi/reservations");
+      }}
+      onSupport={() => {
+        router.push("/moi/dossiers");
       }}
       onPro={() => {
         router.push("/pro/accueil");

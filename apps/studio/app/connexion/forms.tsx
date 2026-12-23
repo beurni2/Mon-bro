@@ -1,12 +1,15 @@
 "use client";
-// The sign-in steps' cards and forms (handoff 1's F46). Each form posts to its server action
-// (./actions.ts) and shows what comes back: an inline message tied to its field
-// (aria-describedby), focus moved to the field at fault.
-import { Fragment, useActionState, useCallback, useEffect, useRef, useState } from "react";
+// The sign-in steps, each with its title, its line and its card: handoff 2's F21 (the number), F22
+// (the SMS code), F23 (the enrolment), F24 (the account locked) and F25 (no access), and handoff 1's
+// F46 (the authenticator's code). Each form posts to its server action (./actions.ts) and shows what
+// comes back: an inline message tied to its field (aria-describedby), focus moved to the field at fault.
+import { Fragment, useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { duration } from "../../src/format.ts";
+import { countdown } from "../../src/format.ts";
+import { PHONE_LENGTH } from "../../src/phone.ts";
 import { codeDigits, nextCode, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
+import { CircleCard } from "../(studio)/circle-card.tsx";
 import { Icon } from "../icons.tsx";
 import { useHydrated } from "../use-hydrated.ts";
 import {
@@ -22,6 +25,47 @@ import {
 export type Step = "phone" | "code" | "secondFactor";
 
 const NOTHING: StepResult = {};
+
+/** A step's title and the line under it; the title takes focus when it replaces the step (T51). */
+function Head({
+  title,
+  line,
+  lineId,
+  focused = false,
+}: {
+  readonly title: string;
+  readonly line?: string;
+  /** For the field the line describes. */
+  readonly lineId?: string;
+  readonly focused?: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focused) heading.current?.focus();
+  }, [focused]);
+  return (
+    <div className="signin-head">
+      <h1 ref={heading} tabIndex={-1}>
+        {title}
+      </h1>
+      {line === undefined ? null : (
+        <p id={lineId} className="secondary">
+          {line}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A question answered in place: no help page exists. */
+function Help({ question, children }: { readonly question: string; readonly children: ReactNode }) {
+  return (
+    <details className="help">
+      <summary>{question}</summary>
+      <p>{children}</p>
+    </details>
+  );
+}
 
 /** Focuses the field a message belongs to, once the message arrives, its caret after what it holds. */
 function useFocusOnError(result: StepResult, ref: React.RefObject<HTMLInputElement | null>) {
@@ -42,44 +86,70 @@ function Message({ id, result }: { readonly id: string; readonly result: StepRes
   );
 }
 
-export function PhoneStep() {
+/**
+ * The number (F21), or the number asked again after an account without Studio's access (F25): the
+ * refusal at the field until something is typed, and who can give the access under the card. The
+ * number refused isn't shown back: nothing of a refused sign-in is kept (T21).
+ */
+export function PhoneStep({ notice, refused = false }: { readonly notice?: string; readonly refused?: boolean }) {
   const [result, action, pending] = useActionState(requestCode, NOTHING);
+  const [typing, setTyping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useFocusOnError(result, input);
-  const invalid = result.field === "phone";
+  // A number typed before the page's JavaScript ran, or kept by the browser on a reload, isn't the one refused.
+  const attach = useCallback((element: HTMLInputElement | null) => {
+    input.current = element;
+    if (element !== null && element.value !== "") setTyping(true);
+  }, []);
+  const refusal = refused && !typing && result.message === undefined;
+  const invalid = refusal || result.field === "phone";
   return (
-    <form action={action} className="card step" noValidate>
-      <label htmlFor="phone" className="label">
-        {t("signin.phone.label")}
-      </label>
-      <p id="phone-hint" className="secondary">
-        {t("signin.phone.hint")}
-      </p>
-      <div className={invalid ? "phone-field invalid" : "phone-field"}>
-        <span id="phone-prefix" className="prefix">
-          <span aria-hidden="true">{t("signin.phone.prefix")}</span>
-          <span className="visually-hidden">{t("signin.phone.prefixLabel")}</span>
-        </span>
-        <input
-          ref={input}
-          id="phone"
-          name="phone"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel-national"
-          maxLength={14}
-          defaultValue={result.typed}
-          required
-          aria-invalid={invalid}
-          aria-describedby="phone-prefix phone-hint phone-error"
-          autoFocus
-        />
-      </div>
-      <Message id="phone-error" result={result} />
-      <button type="submit" className="primary" disabled={pending}>
-        {pending ? t("signin.sending") : t("signin.phone.submit")}
-      </button>
-    </form>
+    <>
+      <Head title={t("signin.title")} line={t("signin.stepOf.phone")} />
+      {notice === undefined ? null : (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      <form action={action} className="card step" noValidate>
+        <label htmlFor="phone" className="label">
+          {t("signin.phone.label")}
+        </label>
+        <div className={invalid ? "phone-field invalid" : "phone-field"}>
+          <span id="phone-prefix" className="prefix">
+            {t("signin.phone.prefix")}
+          </span>
+          <input
+            ref={attach}
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            maxLength={PHONE_LENGTH}
+            defaultValue={result.typed}
+            required
+            aria-invalid={invalid}
+            aria-describedby="phone-prefix phone-error"
+            onInput={() => {
+              setTyping(true);
+            }}
+            autoFocus
+          />
+        </div>
+        <Message id="phone-error" result={refusal ? { message: t("signin.notStaff") } : result} />
+        <button type="submit" className="primary" disabled={pending}>
+          {pending ? t("signin.sending") : t("signin.phone.submit")}
+        </button>
+      </form>
+      {refused ? (
+        <p className="secondary">{t("signin.phone.helpBody")}</p>
+      ) : (
+        <div className="signin-help">
+          <Help question={t("signin.phone.help")}>{t("signin.phone.helpBody")}</Help>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -107,20 +177,18 @@ function keepDigits(element: HTMLInputElement, previous: string): string {
  *   JavaScript ran stay when it does.
  * - The caret stays at the end, and digits typed or pasted into a full field start a new code
  *   (src/steps.ts, nextCode): after a wrong code, the next one goes straight in.
- * - A locked account's field is disabled, as its button is.
  */
 function CodeField({
   label,
-  hint,
   instruction = false,
-  disabled = false,
+  describedBy,
   result,
 }: {
   readonly label: string;
-  readonly hint?: string;
   /** The label is a sentence that says what to type (F46), set as body text rather than a field name. */
   readonly instruction?: boolean;
-  readonly disabled?: boolean;
+  /** The id of a line that says more about the code, read with the field. */
+  readonly describedBy?: string;
   readonly result: StepResult;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -133,21 +201,12 @@ function CodeField({
     if (element !== null) setValue(keepDigits(element, ""));
   }, []);
   const invalid = result.field === "code";
-  const described = hint === undefined ? "code-error" : "code-hint code-error";
-  let cells = "digits";
-  if (invalid) cells += " invalid";
-  if (disabled) cells += " inactive";
   return (
     <div className="code-field">
       <label htmlFor="code" className={instruction ? undefined : "label"}>
         {label}
       </label>
-      {hint === undefined ? null : (
-        <p id="code-hint" className="secondary">
-          {hint}
-        </p>
-      )}
-      <div className={cells} data-cells={hydrated}>
+      <div className={invalid ? "digits invalid" : "digits"} data-cells={hydrated}>
         <input
           ref={attach}
           id="code"
@@ -165,11 +224,10 @@ function CodeField({
           onSelect={(event) => {
             caretToEnd(event.currentTarget);
           }}
-          disabled={disabled}
           required
           aria-invalid={invalid}
-          aria-describedby={described}
-          autoFocus={!disabled}
+          aria-describedby={describedBy === undefined ? "code-error" : `${describedBy} code-error`}
+          autoFocus
         />
         {hydrated
           ? [0, 1, 2, 3, 4, 5].map((index) => (
@@ -192,20 +250,19 @@ function CodeField({
 export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string; readonly resendInSeconds: number }) {
   const [result, action, pending] = useActionState(verifyCode, NOTHING);
   return (
-    <section className="card step" aria-labelledby="code-title">
-      <h2 id="code-title">{t("signin.code.title")}</h2>
-      <p className="secondary" role="status">
-        {t("signin.code.sent", { suffix })}
-      </p>
-      <form action={action} className="step" noValidate>
-        <CodeField label={t("signin.code.label")} hint={t("signin.code.hint")} result={result} />
-        <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("signin.checking") : t("signin.code.submit")}
-        </button>
-      </form>
-      <Resend initialSeconds={resendInSeconds} />
-      <ChangeNumber />
-    </section>
+    <>
+      <Head title={t("signin.code.title")} line={t("signin.stepOf.code", { suffix })} lineId="code-sent" />
+      <div className="card step">
+        <form action={action} className="step" noValidate>
+          <CodeField label={t("signin.code.label")} describedBy="code-sent" result={result} />
+          <button type="submit" className="primary" disabled={pending}>
+            {pending ? t("signin.checking") : t("signin.code.submit")}
+          </button>
+        </form>
+        <Resend initialSeconds={resendInSeconds} />
+        <ChangeNumber />
+      </div>
+    </>
   );
 }
 
@@ -220,9 +277,11 @@ async function resendAgain(previous: Round): Promise<Round> {
   return { ...(await resendCode()), round: previous.round + 1 };
 }
 
-/** "Recevoir un nouveau code", unlocked when the server's resend time comes. */
+/** "Recevoir un nouveau code", unlocked when the server's resend time comes: the page's, or the one a
+ * refused resend gave. A resend that failed otherwise can be asked again at once. */
 function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
   const [result, action, pending] = useActionState(resendAgain, FIRST);
+  const seconds = result.message === undefined ? initialSeconds : (result.retryAfter ?? 0);
   return (
     <form action={action} className="resend">
       {result.notice !== undefined ? (
@@ -235,18 +294,14 @@ function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
           {result.message}
         </p>
       ) : null}
-      <ResendButton
-        key={`${String(initialSeconds)}:${String(result.round)}`}
-        seconds={initialSeconds}
-        pending={pending}
-      />
+      <ResendButton key={`${String(initialSeconds)}:${String(result.round)}`} seconds={seconds} pending={pending} />
     </form>
   );
 }
 
 /** The count starts from the wait the server gave (T1); the browser's clock only measures the
  * seconds since. A new wait or a new answer mounts a new count (Resend's key). While it runs the
- * button is disabled as F07 draws a waiting resend: dashed, with its clock. */
+ * button is disabled as F22 draws it: dashed, with its clock and the time left. */
 function ResendButton({ seconds, pending }: { readonly seconds: number; readonly pending: boolean }) {
   const [left, setLeft] = useState(seconds);
   useEffect(() => {
@@ -265,13 +320,9 @@ function ResendButton({ seconds, pending }: { readonly seconds: number; readonly
     <>
       <button type="submit" className="secondary-button" disabled={pending || left > 0}>
         {left > 0 ? <Icon name="clock" /> : null}
-        {t("signin.code.resend")}
+        {left > 0 ? t("signin.code.resendIn", { time: countdown(left) }) : t("signin.code.resend")}
       </button>
-      {left > 0 ? (
-        <p className="secondary" aria-live="off">
-          {t("signin.code.resendIn", { time: duration(left) })}
-        </p>
-      ) : null}
+      {left > 0 ? <p className="secondary">{t("signin.code.resendNote")}</p> : null}
     </>
   );
 }
@@ -287,11 +338,31 @@ function ChangeNumber() {
   );
 }
 
+/** The third step: the authenticator's code (F46), or the authenticator added first when the account
+ * has none (F23). Its last wrong code locks the account, which ends the step (F24). */
 export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; readonly enrol: boolean }) {
   const [result, action, pending] = useActionState(verifySecondFactor, NOTHING);
-  const locked = result.locked === true;
+  if (result.locked === true) return <Locked />;
+  if (enrol) {
+    return (
+      <>
+        <Head title={t("signin.enrol.title")} line={t("signin.stepOf.enrol")} />
+        <div className="card step">
+          <Enrolment />
+          <form action={action} className="step" noValidate>
+            <CodeField label={t("signin.enrol.code")} result={result} />
+            <button type="submit" className="primary" disabled={pending}>
+              {pending ? t("signin.checking") : t("signin.enrol.submit")}
+            </button>
+          </form>
+          <ChangeNumber />
+        </div>
+      </>
+    );
+  }
   return (
     <>
+      <Head title={t("signin.verifyTitle")} line={t("signin.stepOf.secondFactor")} />
       <section className="card verified" aria-labelledby="verified-title">
         <h2 id="verified-title" className="with-icon">
           <Icon name="check" />
@@ -302,39 +373,61 @@ export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; r
       </section>
       <section className="card step" aria-labelledby="second-factor-title">
         <h2 id="second-factor-title">{t("signin.secondFactor.card")}</h2>
-        {enrol ? <Enrolment /> : null}
         <form action={action} className="step" noValidate>
-          <CodeField label={t("signin.secondFactor.label")} instruction disabled={locked} result={result} />
-          <button type="submit" className="primary" disabled={pending || locked}>
+          <CodeField label={t("signin.secondFactor.label")} instruction result={result} />
+          <button type="submit" className="primary" disabled={pending}>
             {pending ? t("signin.checking") : t("signin.secondFactor.submit")}
           </button>
         </form>
-        <details className="help">
-          <summary>{t("signin.secondFactor.help")}</summary>
-          <p>{t("signin.secondFactor.helpBody")}</p>
-        </details>
+        <Help question={t("signin.secondFactor.help")}>{t("signin.secondFactor.helpBody")}</Help>
       </section>
       <p className="secondary">{t("signin.secondFactor.finish")}</p>
     </>
   );
 }
 
+/** Too many wrong codes: nothing more to type, who can unlock the account, and the way back (F24). */
+function Locked() {
+  return (
+    <>
+      <Head title={t("signin.secondFactor.lockedTitle")} focused />
+      <CircleCard id="locked-title" icon="lock" tone="warn" role="alert" title={t("signin.secondFactor.locked")}>
+        <p>{t("signin.secondFactor.lockedNext")}</p>
+      </CircleCard>
+      <form action={restart} className="stack">
+        <button type="submit" className="secondary-button wide">
+          {t("signin.secondFactor.lockedBack")}
+        </button>
+      </form>
+    </>
+  );
+}
+
 const NO_KEY: EnrolmentResult = {};
 
+/** The authenticator's key, shown once, on the operator's ask (F23): the QR code beside the key, its
+ * time limit and what to do with it. */
 function Enrolment() {
   const [result, action, pending] = useActionState(startEnrolment, NO_KEY);
-  return (
-    <div className="enrol">
-      <p>{t("signin.enrol.intro")}</p>
-      {result.qrSvg !== undefined && result.secret !== undefined ? (
-        <div className="enrol-key">
-          <div
-            className="qr"
-            role="img"
-            aria-label={t("signin.enrol.qr")}
-            dangerouslySetInnerHTML={{ __html: result.qrSvg }}
-          />
-          <p>{t("signin.enrol.manual")}</p>
+  // The key takes the place of the button that asked for it, and the focus with it (T51).
+  const key = useRef<HTMLParagraphElement>(null);
+  const shown = result.secret !== undefined;
+  useEffect(() => {
+    if (shown) key.current?.focus();
+  }, [shown]);
+  if (result.qrSvg !== undefined && result.secret !== undefined) {
+    return (
+      <div className="enrol-key">
+        <div
+          className="qr"
+          role="img"
+          aria-label={t("signin.enrol.qr")}
+          dangerouslySetInnerHTML={{ __html: result.qrSvg }}
+        />
+        <div className="enrol-text">
+          <p ref={key} tabIndex={-1} className="label">
+            {t("signin.enrol.key")}
+          </p>
           <p className="secret">
             <code>
               {result.secret.split(" ").map((group, index) => (
@@ -345,23 +438,25 @@ function Enrolment() {
               ))}
             </code>
           </p>
-          {result.until !== undefined ? (
-            <p className="secondary">{t("signin.enrol.until", { time: result.until })}</p>
-          ) : null}
-          <p className="secondary">{t("signin.enrol.once")}</p>
+          {result.until === undefined ? null : <p>{t("signin.enrol.until", { time: result.until })}</p>}
+          <p>{t("signin.enrol.once")}</p>
         </div>
-      ) : (
-        <form action={action}>
-          {result.message !== undefined ? (
-            <p className="field-error" role="alert">
-              {result.message}
-            </p>
-          ) : null}
-          <button type="submit" className="secondary-button" disabled={pending}>
-            {t("signin.enrol.start")}
-          </button>
-        </form>
-      )}
+      </div>
+    );
+  }
+  return (
+    <div className="enrol">
+      <p>{t("signin.enrol.intro")}</p>
+      <form action={action}>
+        {result.message !== undefined ? (
+          <p className="field-error" role="alert">
+            {result.message}
+          </p>
+        ) : null}
+        <button type="submit" className="secondary-button" disabled={pending}>
+          {t("signin.enrol.start")}
+        </button>
+      </form>
     </div>
   );
 }

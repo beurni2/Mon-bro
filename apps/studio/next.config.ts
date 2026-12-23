@@ -2,6 +2,8 @@ import { join } from "node:path";
 
 import type { NextConfig } from "next";
 
+import { OLD_ADDRESSES } from "./src/old-addresses.ts";
+
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
@@ -13,6 +15,7 @@ const config: NextConfig = {
   outputFileTracingRoot: join(import.meta.dirname, "../.."),
   // The workspace's packages are TypeScript sources (packages/design-tokens, packages/domain).
   transpilePackages: ["@monbro/design-tokens", "@monbro/domain"],
+  redirects: () => Promise.resolve(OLD_ADDRESSES.map((old) => ({ ...old, permanent: false }))),
 };
 
 export default config;

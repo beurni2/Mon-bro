@@ -24,6 +24,7 @@ Handoff 4 brought 120 web states `received 4`: part 2's 20 (Stage 2A: S01's budg
 | 6.4e | `web/st2a-frames-storefront` | Part 8's public storefront: 4 states | part 8's F44 to F49 |
 | 6.5 | `web/st2a-operator-name` | The operator's own name in the rail, at the page's foot and over each decision | parts 2 and 8's |
 | 6.6 | `web/st2a-studio-typed-text` | What an operator types reaches the API as typed | none |
+| 6.7 | `web/st2a-studio-signin` | Studio's sign-in: 5 states | handoff 2's F21 to F25, F51, F52 |
 
 ## Rules for every part
 
@@ -313,7 +314,7 @@ Written on 22 December 2026, on 6.4d's branch and the slices before it; its bran
 
 - **Words, new:** "Photo de la boutique" and "Visuel non disponible", in the missing photo's box (F44's; the caption had both already).
 - **Kept, as differences:** a photo taller than the screen is fitted into its height, still whole (the frames draw none; an upright photo ran several screens long, before the address and the hours); at 200 % text a rating and its value stay on one line where they fit, and "La boutique" goes under the wordmark (F47 stacks the one and squeezes the other); the caption is read once, from the photo's `alt`; the shots answer the photos with blanks of their sizes (no imagery, T50), and name the fixture's shop "Boutique A" on the pages without photos.
-- **An average the API rounded up to 5** reads "5 / 5" though one review gave less (24 fives and a four average 4,96): the API gives one decimal, so the site can't tell. Asked of the api lane: round down there, so that only a perfect average reads 5.
+- **An average the API rounded up to 5** reads "5 / 5" though one review gave less (24 fives and a four average 4,96): the API gives one decimal, so the site can't tell. Asked of the api lane, and answered in its PR #283 (`2bff73d`, on `dev`): an average below 5 never reads more than 4,9, so "5 / 5" means that every review gave 5. Nothing changes on the site.
 - **Tests:** `src/storefront.test.ts`: the averages' words. `e2e/storefront.spec.ts`: the photos one under the other, as wide as each other and whole at 390, 320 and 1280 points, none taller than the screen; their captions and the missing photo's box hidden from the accessibility tree, which reads the `alt` or the caption; the photos without JavaScript; the summary's headings and averages. The whole site's suite (the header, the footer and the CSS are shared).
 - **Inventory:** four rows `built`, with their differences.
 
@@ -348,3 +349,34 @@ Written on 22 December 2026, on 6.5's branch; its branch starts from `main` once
 - **Tests:** `src/form.test.ts`; `src/vocabulary-steps.test.ts`; `e2e/vocabulary.spec.ts`: a reason of 500 characters over two lines sent as typed, and the refused reason.
 - **Left as it is:** on S05's request, S04's reports, cases and accounts and an image's withdrawal, a reason the API refuses still reads as one left out. Studio checks what the contract does (1 to 500 characters, no blank at either end) before it sends a reason, so none it sends should be refused.
 - **Inventory:** S02 / Vocabulaire / Terme says so.
+
+## 6.7: Studio's sign-in, from handoff 2's frames
+
+Written on 22 December 2026, on 6.6's branch; its branch starts from `main` once 6.6 is merged. Handoff 2 drew S01 / Connexion's steps on 8 December (F21 to F25) and its narrow and 200 % layouts (F51, F52); Studio still had the ones built in Stage 0 from handoff 1's F46 alone. They were the inventory's last `received 2` rows.
+
+| State | Frame | What changes |
+|---|---|---|
+| Every step, from 960 points | F21 to F25 | The forest panel reads from its top, and its third step is "Application d’authentification". |
+| Every step, below 960 points | F51, F52 | The panel is a cream bar, the wordmark and "Founder Studio" in forest, in place of the forest band with its line. |
+| Numéro | F21 | "Étape 1 sur 3 · téléphone"; "Indicatif et numéro de téléphone", the field with "+226 · Burkina Faso" before the number; "Recevoir un code"; "Besoin d’aide ?" under the card, answered in place by F25's "Un administrateur peut attribuer les droits nécessaires.". |
+| Code | F22 | "Code reçu par SMS" the page's title, the masked number on the step's line; one card without a second title; the waiting resend as wide as the card with its countdown ("Recevoir un nouveau code · 00:42") and F22's line under it. |
+| Enrôlement | F23 | One card: the QR code beside "Clé de configuration", the key and its two lines; "Code de votre application"; "Vérifier et activer le second facteur". |
+| Compte bloqué | F24 | The step ends: "Compte bloqué", the lock's card with who can unlock it, and "Revenir", where the form stayed with its cells dashed. |
+| Accès refusé | F25 | The refusal at the number's field, marked, and who can give the access under the card, where a line over the card said it. |
+
+- **Kept, as differences:**
+    - No "Ben · Administration" in the panel: nobody is signed in (handoff 2's D1). The mockup's captions aren't copy (D2).
+    - F25 shows the refused number with the button held and "Modifier le numéro". Nothing of a refused sign-in is kept in the browser (T21), so the field is empty, ready for another number, and the refusal leaves once one is typed.
+    - The current step stays bold in the panel (Stage 0's plan): it says which step is current without colour alone.
+    - F23's card keeps "Modifier le numéro" at its foot, as F22's has it: without it, a wrong number has no way back. Before the key is asked for, the card says why and offers "Afficher la clé à ajouter", since the key shows only once.
+    - The step ends on the screen only: the second factor's token stays until "Revenir", as before, so a reload shows the form again, and the service refuses it the same way.
+    - Both questions keep the chevron that says the answer opens in place; a wrong authenticator code keeps the tries left (Stage 0's D5).
+    - The number's and the code's hints are gone, as the frames have none: a number that isn't eight digits is still said at the field, and a pasted code still fills the six cells.
+- **Beyond the frames:**
+    - The field's title now asks for the prefix, so the whole number, typed or pasted with +226 or 00226, is taken as the number (`src/phone.ts`); it was refused before.
+    - A refused resend counts down the wait the service gave (`src/steps.ts` `retryAfter`); it started again from the page's first wait. Refused without a wait, it can be asked again at once.
+    - Once the key is shown, its title "Clé de configuration" takes the focus of the button it replaced (T51); the focus fell back to the page before.
+    - Where the code was sent is read with its field, and who can unlock a locked account is announced with the step's title (T51).
+    - Both wordmarks are loaded and one is shown, as in Studio's rail. A `<picture>` swapped its file when a window was widened, and drew the forest wordmark on the forest panel until the cream one came: seen in one of the `web` run's shots on `79e1d46`.
+- **Tests:** `src/units.test.ts` (the countdown, the number with its prefix, the wait given back); `e2e/signin.spec.ts`: each state's words, the panel and the bar, the wordmark right at once when the window is widened, the number pasted whole, the resend waiting, usable and refused, the refusal at the field with nothing kept, the lock's title taking the focus (T51) and its way back, the QR code beside the key, an enrolment through to Studio, "Modifier le numéro" from each step; `e2e/overview.spec.ts`: a session refused for its role says so at the number's field.
+- **Inventory:** the five `received 2` rows `built`; S01 / Connexion notes the bar and the panel.

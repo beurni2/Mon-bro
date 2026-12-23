@@ -30,6 +30,7 @@ import { useProHeader } from "./header.tsx";
 import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
 import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { kindOf } from "./leadWords.ts";
+import { useReportSend } from "./reporting.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "./threadWords.ts";
 import { rolesLine } from "./words.ts";
 
@@ -77,14 +78,18 @@ export function ProThreadFlow() {
   const report = useReport(threadKey(threadId ?? ""), here && threadId !== null, reportable, (messageId, words, key) =>
     reportThreadMessage(send, key, threadId ?? "", messageId, words, branchId),
   );
-  const [reportStopped, setReportStopped] = useState<Stopped["kind"] | null>(null);
-  const [reportRefusal, setReportRefusal] = useState<string | undefined>(undefined);
+  // What the screen is about, read again: the lead by the lead, else the offer.
+  const readSubject = () => void (byLead ? lead : offer).refetch();
+  const reporting = useReportSend(report.submit, online, {
+    onLost: readSubject,
+    onRefused: () => {
+      if (threadId !== null) void client.invalidateQueries({ queryKey: threadKey(threadId), exact: true });
+    },
+  });
   const gate = useGate(context, "thread-waiting");
   if (gate || !active) return gate;
   if (!here) return <Redirect href={routes.home} />;
   const place = placeOf(context, active);
-  // What the screen is about, read again: the lead by the lead, else the offer.
-  const readSubject = () => void (byLead ? lead : offer).refetch();
 
   async function sendMessage() {
     const body = text.trim();
@@ -155,40 +160,6 @@ export function ProThreadFlow() {
       setBusy(false);
     }
   }
-
-  async function sendReport() {
-    // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
-    if (!online) return;
-    const doubt = reportStopped;
-    setReportStopped(null);
-    setReportRefusal(undefined);
-    const error = await report.submit();
-    if (error === null) return;
-    const failure = failureOf(error);
-    if (failure.kind === "offline" || failure.kind === "unavailable") {
-      // Nobody knows whether it arrived: « Réessayer » sends the same key (T54).
-      setReportStopped(failure.kind);
-      return;
-    }
-    if (failure.kind === "rateLimited") {
-      setReportRefusal(tooManyPro(failure.waitSeconds));
-      // Too many tries judged nothing: a report nobody knows the end of stays so, with its « Réessayer »,
-      // the panel's only way on (part 6's F21).
-      setReportStopped(doubt);
-      return;
-    }
-    if (failure.kind === "forbidden" || failure.kind === "missing") {
-      // The access, or the thread, changed: read again, and the screen follows (useLost).
-      void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      readSubject();
-    }
-    setReportRefusal(tp("thread.report.refused"));
-    if (threadId !== null) void client.invalidateQueries({ queryKey: threadKey(threadId), exact: true });
-  }
-  const clearReport = () => {
-    setReportStopped(null);
-    setReportRefusal(undefined);
-  };
 
   // A refetch reads even a query that waits (TanStack Query v5): nothing is read before it's named.
   const retryReads = () => {
@@ -283,17 +254,7 @@ export function ProThreadFlow() {
       offline={!online ? tp("stopped.offlineReason") : null}
       report={
         ready && messages && threadId !== null
-          ? reportView(
-              report,
-              proReportWords(ready.lead),
-              online,
-              {
-                proStopped: reportStopped ? { kind: reportStopped, retry: () => void sendReport() } : null,
-                refusal: reportRefusal,
-              },
-              () => void sendReport(),
-              clearReport,
-            )
+          ? reportView(report, proReportWords(ready.lead), online, reporting.failures, reporting.send, reporting.clear)
           : null
       }
     />

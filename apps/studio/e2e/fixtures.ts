@@ -1070,6 +1070,15 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Bureau with the six queues, read by an admin, then by support.
   "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sixQueues) },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sixQueues) },
+  // Two proposals waiting, and nothing in the other five.
+  "web-overview-queues-some": {
+    ...overview,
+    body: overviewBody(
+      ["admin"],
+      "dev",
+      sixQueues.map((row) => (row.queue === "catalog_proposals" ? row : { ...row, open: 0 })),
+    ),
+  },
   // Stage 2A, S01's budget line (FQ98): inference stopped at 100 %, read by admin and finance; and
   // the 80 % line read by finance alone, who may read the budget too.
   "web-overview-ai-stopped": {

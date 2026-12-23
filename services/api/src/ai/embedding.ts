@@ -10,7 +10,7 @@
 // releases it.
 
 import { createHash } from "node:crypto";
-import { folded } from "./language.ts";
+import { folded } from "./text.ts";
 import { modelFor, type ActiveModel } from "./models.ts";
 
 /** The vector's length: `app.catalog_embedding.embedding`'s (db/migrations/0040), embeddinggemma's. */
@@ -49,10 +49,11 @@ export interface EmbeddingAdapter {
 /**
  * The furthest a published entry's vector may be from the query's, by cosine distance and by model, to join
  * the language model's context (../guidance-messages.ts `meantProducts`): the test adapter's on words in
- * common; embeddinggemma's a first guess, which the evaluation's distances then set (ADR-048; ai §6.3;
+ * common; embeddinggemma's on the evaluation's own distances, the smallest that finds the product named in every
+ * case that names one, « 2 ventilos » and « tél neuf » the furthest (ADR-048; ai §6.3;
  * docs/plans/stage-2a-live.md section 7). No distance reaches the app.
  */
-const MEANING_DISTANCE: Readonly<Record<string, number>> = { fake: 0.75, "@cf/google/embeddinggemma-2": 0.7 };
+const MEANING_DISTANCE: Readonly<Record<string, number>> = { fake: 0.75, "@cf/google/embeddinggemma-2": 0.33 };
 
 /** `model`'s limit; a model without one is refused, rather than find everything or nothing. */
 export function meaningDistance(model: string): number {

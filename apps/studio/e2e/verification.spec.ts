@@ -8,7 +8,17 @@
 // pages are searched for a full phone number.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 /** The contract's example link (createDocumentReadUrl's `url`). */
@@ -53,7 +63,7 @@ test("the queue lists each dossier with its branches, status, documents, arrival
   await signIn(context);
   await page.goto("/boutiques");
   await expect(title(page)).toHaveText("Vérification des boutiques");
-  await expect(page.getByText("Founder Studio · Boutiques")).toBeVisible();
+  await standsIn(page, "Boutiques", null);
   await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
   await expect(page.getByText(REFRESHED)).toBeVisible();
   const filters = page.getByRole("navigation", { name: "Filtrer par statut" });
@@ -86,9 +96,6 @@ test("the queue lists each dossier with its branches, status, documents, arrival
       exact: true,
     }),
   ).toBeVisible();
-  // The rail's Boutiques is built now, and marks the page.
-  await expect(page.getByRole("link", { name: "Boutiques" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveCount(1);
   await accessible(page);
   await shoot(page, "S03-file");
 });
@@ -219,7 +226,7 @@ test("the dossier shows the shop, its branches, the documents' facts and the his
     "href",
     "/boutiques?statut=submitted",
   );
-  await expect(page.getByRole("link", { name: "Boutiques" })).toHaveAttribute("aria-current", "true");
+  await standsIn(page, "Boutiques", { back: "Boutiques" });
   await noFullPhone(page);
   await accessible(page);
   await shoot(page, "S03-dossier");

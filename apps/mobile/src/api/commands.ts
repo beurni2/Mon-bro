@@ -13,7 +13,8 @@
 // its receipt, so the same key is judged afresh, and a try that followed a lost answer still sends
 // the key that answer may have used. `key(body)` also starts a new command when what's sent changed
 // since the last try (another document chosen, say): that's another action, which a server that did
-// the first refuses on its merits, never IDEMPOTENCY_MISMATCH.
+// the first refuses on its merits, never IDEMPOTENCY_MISMATCH. A screen that kept a lost try in memory
+// when it closed gives its key and its body back (`useCommand(kept)`), for the same command.
 import { randomUUID } from "expo-crypto";
 import { useMemo, useRef } from "react";
 
@@ -35,8 +36,11 @@ export function keepsKey(error: unknown): boolean {
 
 export type HeldCommand = { key: (body?: string) => string; settle: (error?: unknown) => void };
 
-export function useCommand(): HeldCommand {
-  const held = useRef<{ command: Command; body: string } | null>(null);
+/** `kept`: the key and the body of a try whose answer never came, from an earlier visit. */
+export function useCommand(kept: { key: string; body: string } | null = null): HeldCommand {
+  const held = useRef<{ command: Command; body: string } | null>(
+    kept && { command: { key: kept.key }, body: kept.body },
+  );
   return useMemo(
     () => ({
       key: (body = "") => {

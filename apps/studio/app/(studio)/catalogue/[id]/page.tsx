@@ -27,7 +27,7 @@ import { pickProposal } from "../../../../src/proposal-pick.ts";
 import { allows } from "../../../../src/roles.ts";
 import { describedNow, filtersOf, queueHref, submissionHref } from "../../../../src/submissions.ts";
 import { t } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -50,10 +50,9 @@ export default async function ProposalPage({
   const filters = filtersOf(query, "file");
   const preparedId = idOf(query["approuver"]);
   const back = queueHref(filters);
-  const section = t("catalog.section");
   const proposalId = idOf(id);
   const mock = await mockCookie();
-  const [result, categories, roles, badge] = await Promise.all([
+  const [result, categories, roles] = await Promise.all([
     proposalId === null
       ? null
       : call<ProposalBody>("getStudioCatalogProposal", {
@@ -64,7 +63,6 @@ export default async function ProposalPage({
         }),
     call<CategoryListBody>("listCategories", { method: "get", path: "/v1/categories", mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
 
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -73,7 +71,7 @@ export default async function ProposalPage({
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="getStudioCatalogProposal" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -82,7 +80,7 @@ export default async function ProposalPage({
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.proposal.notFoundTitle")} />
+        <PageHead title={t("catalog.proposal.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("catalog.proposal.notFoundTitle")}>
           <p>{t("catalog.proposal.notFound")}</p>
           <Link className="link-button" href={back} prefetch={false}>
@@ -95,7 +93,7 @@ export default async function ProposalPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.proposal.unavailableTitle")} />
+        <PageHead title={t("catalog.proposal.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.proposal.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -141,7 +139,7 @@ export default async function ProposalPage({
     if ("refused" in prepared) {
       return (
         <>
-          <PageHead section={section} badge={badge} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="getStudioCatalogEntry" scope="page" roles={roles} reference={prepared.refused} />
         </>
       );
@@ -158,7 +156,6 @@ export default async function ProposalPage({
       proposal={proposal}
       category={category}
       categoriesAvailable={known !== null}
-      badge={badge}
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}

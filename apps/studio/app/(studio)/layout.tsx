@@ -1,96 +1,95 @@
-// The signed-in frame, as handoff 1's F47 draws it: the rail of ux §01's Studio destinations (FQ8's
-// default: Marchés, Catalogue, Boutiques, Demandes et offres, Finances, Litiges, Paramètres), each
-// with its pictogram, then the page. Stage 0 builds only the overview, under Marchés; the others
-// are listed under a visible "Pas encore disponibles", in words rather than a dimmer colour, and
-// never as dead links (T49). Who is signed in stands at the rail's foot, as every frame draws it,
-// over "Se déconnecter", which they leave out; below 960 points, at the page's foot (./viewer-access.tsx).
-// Stage 1 adds Catalogue, Boutiques and Paramètres (./rail.tsx), Stage 2 Demandes et offres (S05's
-// reported requests) and Litiges (S04), each for the roles that may read it. A destination's own
-// pages are tabs above each page's title (./destination-tabs.tsx; handoff 4's part 2 notes), not
-// links under the rail. The roles come from the overview (src/viewer.ts), asked once; the rail and
-// the tabs wait for them on their own, so the page and its skeleton never do.
+// The signed-in frame (studio §4.2, §4.3; docs/plans/studio-redesign.md, section 3): the menu's areas
+// at the left, over everything the operator's roles can open (./menu.tsx); a header with the
+// environment, who is signed in and the way out; then where the page stands in its area
+// (./wayfinding.tsx) and the page. From 768 points the menu always shows; below, "Menu" in the header
+// opens the same areas over the page. The roles and the name come from the overview (src/viewer.ts),
+// asked once; what depends on them waits on its own, so the page and its skeleton never do.
 import { Suspense, type ReactNode } from "react";
 
-import { settingsPage } from "../../src/destinations.ts";
-import { allows, knownRoles } from "../../src/roles.ts";
-import { t, type StringKey } from "../../src/strings.ts";
-import { viewerName, viewerRoles } from "../../src/viewer.ts";
-import { Icon, type IconName } from "../icons.tsx";
+import { knownRoles } from "../../src/roles.ts";
+import { t } from "../../src/strings.ts";
+import { environmentOf, viewerName, viewerRoles } from "../../src/viewer.ts";
 import { Wordmark } from "../wordmark.tsx";
 import { signOut } from "./actions.ts";
-import { NarrowMenu } from "./menu.tsx";
-import { RailLinks } from "./rail.tsx";
-import { ViewerName } from "./viewer-access.tsx";
+import { Drawer } from "./drawer.tsx";
+import { Menu, MenuStart } from "./menu.tsx";
+import { Environment, ViewerName } from "./viewer-access.tsx";
 import { ViewerProvider, type Viewer } from "./viewer-context.tsx";
+import { Wayfinding } from "./wayfinding.tsx";
 
-const LATER: readonly (readonly [StringKey, IconName])[] = [["nav.finance", "finance"]];
+/** Who is looking, as the overview names them: their own name, the roles Studio knows, and where. */
+async function viewerOf(): Promise<Viewer> {
+  const [name, roles, environment] = await Promise.all([viewerName(), viewerRoles(), environmentOf()]);
+  return { name, roles: roles === null ? null : knownRoles(roles), environment };
+}
 
-/** The built destinations, once the viewer's roles are known. */
-async function KnownRailLinks({ viewer }: { readonly viewer: Promise<Viewer> }) {
-  // Roles the overview couldn't give show every built destination: each page's own answer decides
-  // (docs/plans/stage-1-web.md, "The rail"). Paramètres opens the first of its pages the roles may
-  // read, and isn't shown to a role that reads none.
-  const { roles } = await viewer;
+function Brand() {
   return (
-    <RailLinks
-      catalog={roles === null || allows(roles, "listStudioCatalogSubmissions")}
-      shops={roles === null || allows(roles, "listStudioVerifications")}
-      requests={roles === null || allows(roles, "listStudioIntentReports")}
-      support={roles === null || allows(roles, "searchStudioAccounts")}
-      settings={settingsPage(roles)}
-    />
+    <div className="brand">
+      <Wordmark />
+      <p className="secondary">{t("app.name")}</p>
+    </div>
   );
 }
 
-/** Who is looking, as the overview names them: their own name, and the roles Studio knows. */
-async function viewerOf(): Promise<Viewer> {
-  const [name, roles] = await Promise.all([viewerName(), viewerRoles()]);
-  return { name, roles: roles === null ? null : knownRoles(roles) };
+function Areas() {
+  return (
+    <nav className="menu" aria-label={t("nav.label")}>
+      <Suspense fallback={<MenuStart />}>
+        <Menu />
+      </Suspense>
+    </nav>
+  );
+}
+
+function SignOut() {
+  return (
+    <form action={signOut}>
+      <button type="submit" className="text-button">
+        {t("nav.signOut")}
+      </button>
+    </form>
+  );
 }
 
 export default function StudioLayout({ children }: { readonly children: ReactNode }) {
-  const viewer = viewerOf();
   return (
-    <ViewerProvider viewer={viewer}>
+    <ViewerProvider viewer={viewerOf()}>
       <div className="studio">
-        <header className="frame">
-          <NarrowMenu brand={<Wordmark />} label={t("nav.menu")}>
-            <div className="rail-brand">
-              <Wordmark tone="cream" />
-              <p className="rail-product">{t("app.name")}</p>
+        <div className="side">
+          <div className="side-stays">
+            <Brand />
+            <Areas />
+          </div>
+        </div>
+        <div className="work">
+          <header className="bar">
+            <div className="bar-brand">
+              <Wordmark />
             </div>
-            <nav aria-label={t("nav.label")}>
-              <Suspense
-                fallback={<RailLinks catalog={false} shops={false} requests={false} support={false} settings={null} />}
-              >
-                <KnownRailLinks viewer={viewer} />
-              </Suspense>
-              <p id="rail-later" className="rail-later">
-                {t("nav.laterTitle")}
-              </p>
-              <ul aria-labelledby="rail-later">
-                {LATER.map(([key, icon]) => (
-                  <li key={key} className="rail-item later">
-                    <Icon name={icon} />
-                    {t(key)}
-                  </li>
-                ))}
-              </ul>
-            </nav>
-            <div className="rail-foot">
-              <ViewerName className="rail-viewer" />
-              <form action={signOut} className="rail-leave">
-                <button type="submit" className="text-button">
-                  {t("nav.signOut")}
-                </button>
-              </form>
+            <Environment />
+            <div className="bar-viewer">
+              <ViewerName />
+              <SignOut />
             </div>
-          </NarrowMenu>
-        </header>
-        <main id="contenu" className="content">
-          {children}
-          <ViewerName className="viewer-foot" />
-        </main>
+            <Drawer label={t("nav.menu")} close={t("nav.close")}>
+              <Brand />
+              <Areas />
+              <div className="drawer-viewer">
+                <ViewerName />
+                <SignOut />
+              </div>
+            </Drawer>
+          </header>
+          <div className="page">
+            <Suspense fallback={null}>
+              <Wayfinding />
+            </Suspense>
+            <main id="contenu" className="content">
+              {children}
+            </main>
+          </div>
+        </div>
       </div>
     </ViewerProvider>
   );

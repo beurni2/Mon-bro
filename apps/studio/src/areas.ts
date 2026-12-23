@@ -1,0 +1,315 @@
+// Founder Studio's areas and their pages (studio §3.1; docs/plans/studio-redesign.md, section 3): what
+// the menu lists, the pages above a list's title, and where a page below one leads back to. Every
+// page names the operations it reads, and shows only to a role that may call one of them
+// (src/roles.ts; studio §3.1); while the roles aren't known, every page shows and its own answer
+// decides (T6). An address belongs to one page, so a record keeps its place in the menu.
+// Three pages hold pages of their own. "Signalements" is three lists, one per type, and opens on the
+// first the roles can read. "Recherche et indexation" and "IA et opérations" open on a short list of
+// theirs, or on the only one the roles can read.
+import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
+import type { StringKey } from "./strings.ts";
+
+export type AreaKey = "work" | "catalog" | "shops" | "assistance" | "settings";
+
+interface Page {
+  readonly key: string;
+  readonly href: string;
+  readonly label: StringKey;
+}
+
+/** A page that reads one list of its own. */
+export interface Leaf extends Page {
+  /** The operation it reads: a role that may call it sees the page. */
+  readonly operation: StudioOperation;
+  /** What it holds, in a short list's words. */
+  readonly about?: StringKey;
+  /** The addresses under it, when they aren't all below its own. */
+  readonly under?: readonly string[];
+}
+
+/** A page that holds others: `list`, its own page lists them; `first`, it is the first of them. */
+export interface Group extends Page {
+  readonly opens: "list" | "first";
+  readonly pages: readonly Leaf[];
+}
+
+export type AreaPage = Leaf | Group;
+
+export interface Area {
+  readonly key: AreaKey;
+  readonly name: StringKey;
+  /** Its own address, which opens the first of its pages. */
+  readonly href: string;
+  readonly pages: readonly AreaPage[];
+}
+
+const isGroup = (page: AreaPage): page is Group => "pages" in page;
+
+const WORK: Leaf = {
+  key: "work",
+  href: "/a-traiter",
+  label: "nav.work",
+  operation: "getStudioOverview",
+};
+
+/** Catalogue → Recherche et indexation. */
+export const SEARCH_PAGES: Group = {
+  key: "search",
+  href: "/catalogue/recherche",
+  label: "nav.search",
+  opens: "list",
+  pages: [
+    {
+      key: "indexing",
+      href: "/catalogue/indexation",
+      label: "nav.indexing",
+      about: "nav.about.indexing",
+      operation: "listStudioIndexingJobs",
+    },
+    {
+      key: "vocabulary",
+      href: "/catalogue/vocabulaire",
+      label: "nav.vocabulary",
+      about: "nav.about.vocabulary",
+      operation: "listStudioVocabulary",
+    },
+    {
+      key: "unmet",
+      href: "/catalogue/recherches-sans-resultat",
+      label: "nav.unmet",
+      about: "nav.about.unmet",
+      operation: "listStudioUnmetSearches",
+    },
+    {
+      key: "measures",
+      href: "/catalogue/demande",
+      label: "nav.measures",
+      about: "nav.about.measures",
+      operation: "getStudioCatalogMeasures",
+    },
+  ],
+};
+
+/** Assistance → Signalements: one list per type of report. */
+export const REPORT_PAGES: Group = {
+  key: "reports",
+  href: "/assistance/signalements",
+  label: "nav.reports",
+  opens: "first",
+  pages: [
+    {
+      key: "requests",
+      href: "/assistance/signalements/demandes",
+      label: "nav.reported.requests",
+      operation: "listStudioIntentReports",
+    },
+    {
+      key: "reviews",
+      href: "/assistance/signalements/avis",
+      label: "nav.reported.reviews",
+      operation: "listStudioReviewReports",
+    },
+    {
+      key: "messages",
+      href: "/assistance/signalements/messages",
+      label: "nav.reported.messages",
+      operation: "listStudioMessageReports",
+    },
+  ],
+};
+
+/** Réglages → IA et opérations. */
+export const AI_PAGES: Group = {
+  key: "ai",
+  href: "/reglages/ia",
+  label: "nav.ai",
+  opens: "list",
+  pages: [
+    {
+      key: "aiModels",
+      href: "/reglages/ia/modeles",
+      label: "nav.aiModels",
+      about: "nav.about.aiModels",
+      operation: "getStudioAiModels",
+    },
+    {
+      key: "aiBudget",
+      href: "/reglages/ia/budget",
+      label: "nav.aiBudget",
+      about: "nav.about.aiBudget",
+      operation: "getStudioAiBudget",
+    },
+    {
+      key: "aiUsage",
+      href: "/reglages/ia/usage",
+      label: "nav.aiUsage",
+      about: "nav.about.aiUsage",
+      operation: "getStudioAiUsage",
+    },
+  ],
+};
+
+export const AREAS: readonly Area[] = [
+  { key: "work", name: "nav.work", href: "/a-traiter", pages: [WORK] },
+  {
+    key: "catalog",
+    name: "nav.catalog",
+    href: "/catalogue",
+    pages: [
+      {
+        key: "proposals",
+        href: "/catalogue",
+        label: "nav.proposals",
+        operation: "listStudioCatalogSubmissions",
+        // A shop's proposal is /catalogue/<id> (PROPOSAL, below).
+        under: ["/catalogue/suggestions"],
+      },
+      {
+        key: "products",
+        href: "/catalogue/produits",
+        label: "nav.products",
+        operation: "listStudioCatalog",
+        under: ["/catalogue/produits", "/catalogue/fusion"],
+      },
+      { key: "schemas", href: "/catalogue/schemas", label: "nav.schemas", operation: "listStudioCategories" },
+      { key: "types", href: "/catalogue/types", label: "nav.types", operation: "listStudioShopTypes" },
+      { key: "photos", href: "/catalogue/photos", label: "nav.photos", operation: "listStudioCatalogImages" },
+      SEARCH_PAGES,
+    ],
+  },
+  {
+    key: "shops",
+    name: "nav.shops",
+    href: "/boutiques",
+    pages: [{ key: "files", href: "/boutiques", label: "nav.shops", operation: "listStudioVerifications" }],
+  },
+  {
+    key: "assistance",
+    name: "nav.assistance",
+    href: "/assistance",
+    pages: [
+      { key: "cases", href: "/assistance/dossiers", label: "nav.cases", operation: "listStudioSupportCases" },
+      REPORT_PAGES,
+      { key: "accounts", href: "/assistance/comptes", label: "nav.accounts", operation: "searchStudioAccounts" },
+    ],
+  },
+  {
+    key: "settings",
+    name: "nav.settings",
+    href: "/reglages",
+    pages: [
+      { key: "geography", href: "/reglages/localites", label: "nav.geography", operation: "listStudioLocalities" },
+      { key: "team", href: "/reglages/equipe", label: "nav.team", operation: "listStudioStaff" },
+      { key: "switches", href: "/reglages/fonctions", label: "nav.switches", operation: "listFeatureSwitches" },
+      AI_PAGES,
+    ],
+  },
+];
+
+/** An area by its key. */
+export function areaOf(key: AreaKey): Area {
+  const found = AREAS.find((area) => area.key === key);
+  if (found === undefined) throw new Error(`Studio has no area ${key}`);
+  return found;
+}
+
+type Roles = readonly StudioRole[] | null;
+
+const reads = (roles: Roles, page: Leaf) => roles === null || allows(roles, page.operation);
+
+/** The pages a group holds that the roles can read: every one while they aren't known. */
+export function groupPages(group: Group, roles: Roles): readonly Leaf[] {
+  return group.pages.filter((page) => reads(roles, page));
+}
+
+/** Where a page opens for these roles; null when they can't read it. */
+function opensAt(page: AreaPage, roles: Roles): string | null {
+  if (!isGroup(page)) return reads(roles, page) ? page.href : null;
+  const [first, ...others] = groupPages(page, roles);
+  if (first === undefined) return null;
+  return page.opens === "list" && others.length > 0 ? page.href : first.href;
+}
+
+export interface OpenPage {
+  readonly key: string;
+  readonly label: StringKey;
+  readonly href: string;
+}
+
+/** An area's pages for these roles, each with where it opens. */
+export function areaPages(area: Area, roles: Roles): readonly OpenPage[] {
+  return area.pages.flatMap((page) => {
+    const href = opensAt(page, roles);
+    return href === null ? [] : [{ key: page.key, label: page.label, href }];
+  });
+}
+
+/** Where an area opens: the first of its pages these roles can read, or null when they read none. */
+export function areaHref(area: Area, roles: Roles): string | null {
+  return areaPages(area, roles)[0]?.href ?? null;
+}
+
+/** True when `path` is `prefix` or below it. */
+const within = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+
+/** True when an address belongs to a page: its own, or one below it. */
+const holds = (page: Leaf, path: string) =>
+  path === page.href || (page.under ?? [page.href]).some((prefix) => within(path, prefix));
+
+/** A shop's proposal, /catalogue/<id>: the one address of the catalog that isn't under a named page. */
+const PROPOSAL = /^\/catalogue\/[^/]+$/u;
+
+export interface Place {
+  readonly area: Area;
+  readonly page: AreaPage;
+  /** The page of a group the address belongs to; null on a group's own page and outside groups. */
+  readonly leaf: Leaf | null;
+}
+
+/** The area and the page an address belongs to; null for an area's own address and for none. */
+export function placeOf(path: string): Place | null {
+  for (const area of AREAS) {
+    for (const page of area.pages) {
+      if (!isGroup(page)) {
+        if (holds(page, path)) return { area, page, leaf: null };
+        continue;
+      }
+      if (path === page.href) return { area, page, leaf: null };
+      const leaf = page.pages.find((member) => holds(member, path));
+      if (leaf !== undefined) return { area, page, leaf };
+    }
+  }
+  if (!PROPOSAL.test(path)) return null;
+  const catalog = areaOf("catalog");
+  const proposals = catalog.pages.find((page) => page.key === "proposals");
+  return proposals === undefined ? null : { area: catalog, page: proposals, leaf: null };
+}
+
+/** The area an address belongs to, its own address included. */
+export function areaAt(path: string): Area | null {
+  return placeOf(path)?.area ?? AREAS.find((area) => area.href === path) ?? null;
+}
+
+/** How a page says where it is: the area's pages above a list's title, or the way back from a page
+ * below one (studio §3.3: "Direct links open the record with a visible parent/back link"). */
+export type Wayfinding =
+  | { readonly kind: "pages"; readonly area: Area; readonly pages: readonly OpenPage[]; readonly shown: string }
+  | { readonly kind: "back"; readonly href: string; readonly label: StringKey };
+
+/** What stands above a page's title; null when nothing does: an area with one page, a page these
+ * roles can't read (its refusal has its own way back), or an address outside the areas. */
+export function wayfinding(path: string, roles: Roles): Wayfinding | null {
+  const place = placeOf(path);
+  if (place === null) return null;
+  const { area, page, leaf } = place;
+  const own = leaf ?? page;
+  if (opensAt(own, roles) === null) return null;
+  if (path !== own.href) return { kind: "back", href: own.href, label: own.label };
+  // A short list's page leads back to it, unless it's the only one these roles read: then it stands
+  // in the list's place.
+  if (own !== page && isGroup(page) && page.opens === "list" && opensAt(page, roles) !== own.href) {
+    return { kind: "back", href: page.href, label: page.label };
+  }
+  const pages = areaPages(area, roles);
+  return pages.length < 2 ? null : { kind: "pages", area, pages, shown: page.key };
+}

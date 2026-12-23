@@ -8,7 +8,7 @@
 // decisions are e2e/decisions.spec.ts's, and 4d's on a suggestion e2e/suggestion-decisions.spec.ts's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, menu, mock, plant, resetSeen, seenByApi, shoot, standsIn, studioSession } from "./helpers.ts";
 import { PLANTED_BUYER } from "./submission-fixtures.ts";
 
 /** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
@@ -190,12 +190,11 @@ test("the two filters ask the API together, each keeps the other, the rows carry
 test("an empty queue and a filter with no result are told apart (F37, spec §22)", async ({ page, context }) => {
   await signIn(context, { listStudioCatalogSubmissions: "example=empty" });
   await page.goto("/catalogue");
-  await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
   const empty = page.getByRole("region", { name: "Aucun dossier à traiter" });
   await expect(empty).toContainText("Les nouveaux dossiers apparaîtront ici.");
   await expect(empty.getByText(REFRESHED)).toBeVisible();
   await expect(empty.getByRole("link", { name: "Actualiser" })).toHaveAttribute("href", "/catalogue");
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveAttribute("aria-current", "page");
+  await standsIn(page, "Catalogue", { tab: "Propositions" });
   await accessible(page);
   await shoot(page, "S02-file-vide");
   await page.goto("/catalogue?statut=withdrawn&source=buyer");
@@ -206,7 +205,7 @@ test("an empty queue and a filter with no result are told apart (F37, spec §22)
   await shoot(page, "S02-file-filtree", ["1280", "390"]);
 });
 
-test("finance and support see no Catalogue; a queue the API refuses or doesn't answer says so", async ({
+test("finance and support see no proposal; a queue the API refuses or doesn't answer says so", async ({
   page,
   context,
 }) => {
@@ -217,11 +216,15 @@ test("finance and support see no Catalogue; a queue the API refuses or doesn't a
   await page.goto("/catalogue");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByText("Cet écran est réservé aux administrateurs.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Propositions" })).toHaveCount(0);
   await mock(context, { getStudioOverview: "example=web-support" });
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: "Boutiques" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Catalogue", exact: true })).toHaveCount(0);
+  await page.goto("/a-traiter");
+  // Of the catalog, support reads the searches that found nothing, and no proposal.
+  await expect(menu(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
+    "href",
+    "/catalogue/recherches-sans-resultat",
+  );
+  await expect(page.getByRole("link", { name: "Propositions" })).toHaveCount(0);
   await mock(context, { listStudioCatalogSubmissions: "code=502" });
   await page.goto("/catalogue?statut=submitted&source=buyer");
   const panel = page.getByRole("alert").filter({ hasText: "Propositions et suggestions indisponibles" });

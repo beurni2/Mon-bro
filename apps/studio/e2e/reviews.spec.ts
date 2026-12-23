@@ -16,6 +16,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 
@@ -40,7 +41,7 @@ const byBranch = (page: Page) => page.getByRole("navigation", { name: "Filtrer p
 /** Presses "Enregistrer la décision" and waits for Studio's server to answer it. */
 async function decideAndWait(page: Page): Promise<void> {
   const answered = page.waitForResponse(
-    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/litiges/avis/"),
+    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/assistance/signalements/avis/"),
   );
   await page.getByRole("button", { name: "Enregistrer la décision" }).click();
   await answered;
@@ -71,11 +72,9 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
   context,
 }) => {
   await signedIn(context, { listStudioReviewReports: "example=one" });
-  await page.goto("/litiges/avis");
+  await page.goto("/assistance/signalements/avis");
   await expect(title(page)).toHaveText("Avis signalés");
-  const sections = page.getByRole("navigation", { name: "Rubriques de Litiges" });
-  await expect(sections.getByRole("link", { name: "Avis signalés" })).toHaveAttribute("aria-current", "page");
-  await expect(sections.getByRole("link", { name: "Dossiers" })).toHaveAttribute("href", "/litiges/dossiers");
+  await standsIn(page, "Assistance", { tab: "Signalements" });
   await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
   // F07 opens on "À examiner": the API is asked for open reports.
   await expect(byState(page).getByRole("link", { name: "À examiner" })).toHaveAttribute("aria-current", "page");
@@ -93,7 +92,7 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
   );
   await expect(page.getByRole("link", { name: "Examiner l’avis rev_awa_b" })).toHaveAttribute(
     "href",
-    "/litiges/avis/rpt_rev_awa_b",
+    "/assistance/signalements/avis/rpt_rev_awa_b",
   );
   await expect(queue(page).getByText("Avis masqué")).toHaveCount(0);
   await nothingUnshown(page);
@@ -109,15 +108,18 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
   );
   await mock(context, { listStudioReviewReports: "example=web-reviews-last" });
   await page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/avis?curseur=page-2`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?curseur=page-2`);
   await expect(queue(page).getByRole("row").nth(1)).toContainText(/rev_wend_d.*Publicité ou spam/su);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "open", cursor: "page-2" });
-  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute("href", "/litiges/avis");
+  await expect(page.getByRole("link", { name: "Première page" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/avis",
+  );
 
   // Decided: each with its decision, and a link that carries the filter back.
   await mock(context, { listStudioReviewReports: "example=web-reviews-decided" });
   await byState(page).getByRole("link", { name: "Décidés" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=decided`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=decided`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
   const decided = queue(page, "Avis signalés filtrés").getByRole("row");
   await expect(decided).toHaveCount(3);
@@ -128,12 +130,12 @@ test("S04 / Avis signalés: the reports to examine, the oldest first, as F07 dra
   await nothingUnshown(page);
   await expect(page.getByRole("link", { name: "Voir la décision sur l’avis rev_awa_b" })).toHaveAttribute(
     "href",
-    "/litiges/avis/rpt_rev_awa_b?etat=decided",
+    "/assistance/signalements/avis/rpt_rev_awa_b?etat=decided",
   );
 
   // Every report: no state in the API's query.
   await byState(page).getByRole("link", { name: "Tous" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=tous`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
 });
 
@@ -142,7 +144,7 @@ test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart
   context,
 }) => {
   await signedIn(context, { listStudioReviewReports: "example=empty" });
-  await page.goto("/litiges/avis");
+  await page.goto("/assistance/signalements/avis");
   await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
   await expect(page.getByText("Les nouveaux dossiers apparaîtront ici.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
@@ -150,10 +152,13 @@ test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart
   await accessible(page);
   await shoot(page, "S04-avis-signales-vide", ["390", "1280"]);
 
-  await page.goto("/litiges/avis?etat=decided");
+  await page.goto("/assistance/signalements/avis?etat=decided");
   await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
   await expect(page.getByText("Modifiez ou effacez les filtres.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/litiges/avis");
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/avis",
+  );
   await accessible(page);
   await shoot(page, "S04-avis-signales-aucun-resultat", ["390", "1280"]);
 
@@ -161,8 +166,8 @@ test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart
   // (this fixture refuses that too, so the page then says the queue is unavailable; no loop).
   await mock(context, { listStudioReviewReports: "example=web-reviews-bad-cursor" });
   await resetSeen();
-  await page.goto("/litiges/avis?etat=decided&curseur=old-page");
-  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=decided`);
+  await page.goto("/assistance/signalements/avis?etat=decided&curseur=old-page");
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=decided`);
   await expect(page.getByRole("heading", { name: "Avis signalés indisponibles" })).toBeVisible();
   expect((await sent(REPORTS)).map((r) => queryOf(r.path))).toEqual([
     { state: "decided", cursor: "old-page" },
@@ -173,7 +178,10 @@ test("S04 / Avis signalés / vide and aucun résultat: nothing to examine, apart
   await mock(context, { listStudioReviewReports: "code=502" });
   await page.reload();
   await expect(page.getByRole("heading", { name: "Avis signalés indisponibles" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/avis?etat=decided");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/avis?etat=decided",
+  );
 });
 
 test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it with a reason, once", async ({
@@ -184,7 +192,7 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
     getStudioReviewReport: "example=web-review-open-then-kept",
     decideStudioReviewReport: "example=kept",
   });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await expect(title(page)).toHaveText("Examiner un avis signalé");
   await expect(page).toHaveTitle(/Avis signalé/u);
   await expect(page.getByText("rev_awa_b · Maison Awa · Gounghin", { exact: true })).toBeVisible();
@@ -199,9 +207,12 @@ test("S04 / Avis signalé: the review as F08 draws it, and an admin keeps it wit
   );
   await expect(page.getByRole("link", { name: "Voir les avis signalés de cette boutique" })).toHaveAttribute(
     "href",
-    "/litiges/avis?etat=tous&boutique=br_maison_awa_gounghin",
+    "/assistance/signalements/avis?etat=tous&boutique=br_maison_awa_gounghin",
   );
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/avis");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/avis",
+  );
   const keep = page.getByRole("radio", { name: /Conserver l’avis/u });
   const hide = page.getByRole("radio", { name: /Masquer l’avis/u });
   await expect(keep).not.toBeChecked();
@@ -251,7 +262,7 @@ test("S04 / Avis signalé / décision peut-être enregistrée and déjà décid�
     getStudioReviewReport: "example=web-review-open-then-hidden",
     decideStudioReviewReport: "code=502",
   });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
   const reason = page.getByRole("textbox", { name: "Motif" });
   await reason.fill("L’avis contient un numéro de téléphone.");
@@ -319,7 +330,7 @@ test("S04 / Avis signalé: an admin hides a review, and the API refusing a role 
     getStudioReviewReport: "example=web-review-open-then-hidden",
     decideStudioReviewReport: "example=web-review-decision-forbidden",
   });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro de téléphone.");
   // The operator's roles changed since the page's read: the API refuses, and says so (T6).
@@ -354,7 +365,7 @@ test("S04 / Avis signalé / support: the review and the report, and that the dec
   context,
 }) => {
   await signedIn(context, { getStudioOverview: "example=web-support", getStudioReviewReport: "example=open" });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await expect(title(page)).toHaveText("Examiner un avis signalé");
   await expect(page.getByRole("region", { name: "Décision réservée à l’Administration" })).toContainText(
     "Seul un administrateur peut décider de ce signalement.",
@@ -373,13 +384,13 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
     getStudioReviewReport: "example=web-review-hidden",
     listStudioReviewReports: "example=web-reviews-branch",
   });
-  await page.goto("/litiges/avis/rpt_rev_awa_b?etat=decided");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b?etat=decided");
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/avis?etat=decided",
+    "/assistance/signalements/avis?etat=decided",
   );
   await page.getByRole("link", { name: "Voir les avis signalés de cette boutique" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/avis?etat=tous&boutique=br_maison_awa_gounghin`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/avis?etat=tous&boutique=br_maison_awa_gounghin`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ branch_id: "br_maison_awa_gounghin" });
   await expect(byState(page).getByRole("link", { name: "Tous" })).toHaveAttribute("aria-current", "page");
   await expect(byBranch(page).getByRole("link", { name: "Maison Awa · Gounghin" })).toHaveAttribute(
@@ -388,13 +399,13 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
   );
   await expect(byBranch(page).getByRole("link", { name: "Toutes les boutiques" })).toHaveAttribute(
     "href",
-    "/litiges/avis?etat=tous",
+    "/assistance/signalements/avis?etat=tous",
   );
   await expect(queue(page, "Avis signalés filtrés").getByRole("row")).toHaveCount(3);
 
   // A review with no response, and a report with no note.
   await mock(context, { getStudioReviewReport: "example=web-review-wend" });
-  await page.goto("/litiges/avis/rpt_rev_wend_c");
+  await page.goto("/assistance/signalements/avis/rpt_rev_wend_c");
   await expect(page.getByText("rev_wend_c · Wend Électronique · Pissy", { exact: true })).toBeVisible();
   const reported = page.getByRole("region", { name: "Signalement de la boutique" });
   await expect(reported).toContainText(/Coordonnées personnelles.*Reçu le 2\s+décembre à 09:30/su);
@@ -403,7 +414,7 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
 
   // A review with ratings alone: no text, no response.
   await mock(context, { getStudioReviewReport: "example=web-review-wend-spam" });
-  await page.goto("/litiges/avis/rpt_rev_wend_d");
+  await page.goto("/assistance/signalements/avis/rpt_rev_wend_d");
   const review = page.getByRole("region", { name: "L’avis" });
   await expect(review).toContainText(/Octobre 2026.*Respect du prix.*1 \/ 5/su);
   await expect(review.locator(".kept-text")).toHaveCount(0);
@@ -412,11 +423,14 @@ test("S04 / Avis signalé: one branch's reports from a report, reports with less
 
   // Missing, and an id Studio wouldn't send: both "introuvable" (T7), the second without asking.
   await mock(context, { getStudioReviewReport: "example=web-review-missing" });
-  await page.goto("/litiges/avis/rpt_rev_gone");
+  await page.goto("/assistance/signalements/avis/rpt_rev_gone");
   await expect(title(page)).toHaveText("Avis signalé introuvable");
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/avis");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/avis",
+  );
   await resetSeen();
-  await page.goto("/litiges/avis/rpt%20rev");
+  await page.goto("/assistance/signalements/avis/rpt%20rev");
   await expect(title(page)).toHaveText("Avis signalé introuvable");
   expect((await seenByApi()).filter((r) => r.path.startsWith(REPORTS))).toHaveLength(0);
 });
@@ -429,7 +443,7 @@ test("S04 / Avis signalé: a report gone when the decision is sent is said where
     getStudioReviewReport: "example=open",
     decideStudioReviewReport: "example=web-review-decision-missing",
   });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await page.getByRole("radio", { name: /Conserver l’avis/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill(KEPT_REASON);
   await decideAndWait(page);
@@ -454,7 +468,7 @@ test("S04 / Avis signalé: a refusal after a decision that got no answer says th
 }) => {
   const answers = { getStudioReviewReport: "example=web-review-open-then-hidden" } as const;
   await signedIn(context, { ...answers, decideStudioReviewReport: "code=502" });
-  await page.goto("/litiges/avis/rpt_rev_awa_b");
+  await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
   await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
   const reason = page.getByRole("textbox", { name: "Motif" });
   await reason.fill("L’avis contient un numéro de téléphone.");
@@ -479,7 +493,7 @@ test("S04 / Avis signalé: a refusal after a decision that got no answer says th
   ] as const) {
     await mock(context, { ...answers, decideStudioReviewReport: "code=502" });
     await resetSeen();
-    await page.goto("/litiges/avis/rpt_rev_awa_b");
+    await page.goto("/assistance/signalements/avis/rpt_rev_awa_b");
     await page.getByRole("radio", { name: /Masquer l’avis/u }).check();
     await reason.fill("L’avis contient un numéro de téléphone.");
     await decideAndWait(page);

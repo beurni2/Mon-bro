@@ -18,7 +18,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { statusOf } from "../../../../src/verification.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -39,10 +39,9 @@ export default async function VerificationPage({
   const { id } = await params;
   const filter = statusOf((await searchParams)["file"]);
   const back = filter === null ? "/boutiques" : `/boutiques?statut=${filter}`;
-  const section = t("verification.section");
   const verificationId = idOf(id);
   const mock = await mockCookie();
-  const [result, categories, roles, badge] = await Promise.all([
+  const [result, categories, roles] = await Promise.all([
     verificationId === null
       ? null
       : call<VerificationBody>("getStudioVerification", {
@@ -53,7 +52,6 @@ export default async function VerificationPage({
         }),
     call<CategoryListBody>("listCategories", { method: "get", path: "/v1/categories", mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
 
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -62,7 +60,7 @@ export default async function VerificationPage({
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="getStudioVerification" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -71,7 +69,7 @@ export default async function VerificationPage({
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("verification.dossier.notFoundTitle")} />
+        <PageHead title={t("verification.dossier.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("verification.dossier.notFoundTitle")}>
           <p>{t("verification.dossier.notFound")}</p>
           <Link className="link-button" href={back} prefetch={false}>
@@ -84,7 +82,7 @@ export default async function VerificationPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("verification.dossier.unavailableTitle")} />
+        <PageHead title={t("verification.dossier.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("verification.dossier.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -124,7 +122,6 @@ export default async function VerificationPage({
     <VerificationFlow
       verification={verification}
       categories={names}
-      badge={badge}
       roles={roles}
       now={result.answeredAt ?? null}
       back={back}

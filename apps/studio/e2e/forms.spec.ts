@@ -23,7 +23,7 @@ interface Shown {
   /** A page as one of Studio's operators may open it, with the mock's fixtures it needs. */
   readonly path: string;
   readonly heading: string;
-  /** The page's own forms (the rail's sign-out form and the page selector apart), so a page that lost
+  /** The page's own forms (the frame's sign-out forms apart), so a page that lost
    * its content fails. */
   readonly forms: number;
   readonly choices?: Readonly<Record<string, string>>;
@@ -34,10 +34,10 @@ const TELESAHEL = { getStudioCatalogEntry: "example=web-entry-telesahel" } as co
 
 const PAGES: readonly Shown[] = [
   { path: "/connexion", heading: "Connexion à Founder Studio", forms: 1, signedOut: true },
-  { path: "/", heading: "Vue d’ensemble", forms: 0 },
-  { path: "/geographie", heading: "Localités et zones", forms: 1 },
+  { path: "/a-traiter", heading: "À traiter", forms: 0 },
+  { path: "/reglages/localites", heading: "Localités et zones", forms: 1 },
   {
-    path: "/geographie?apercu=deactivate_locality:loc_ouagadougou",
+    path: "/reglages/localites?apercu=deactivate_locality:loc_ouagadougou",
     heading: "Désactiver Ouagadougou",
     forms: 1,
     choices: { previewGeographyChange: "example=web-close-ouagadougou" },
@@ -57,7 +57,7 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getVariant: "example=web-tv-pair" },
   },
-  { path: "/catalogue/produits", heading: "Catalogue Mon Bro", forms: 1 },
+  { path: "/catalogue/produits", heading: "Produits", forms: 1 },
   {
     path: "/catalogue/produits/var_telesahel_43ts",
     heading: "Éditer la variante exacte",
@@ -80,7 +80,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas",
-    heading: "Schémas de catégorie",
+    heading: "Catégories et attributs",
     forms: 0,
     choices: { listStudioCategories: "example=web-categories" },
   },
@@ -92,7 +92,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas/cat_televiseurs",
-    heading: "Schémas de catégorie",
+    heading: "Catégories et attributs",
     forms: 1,
     choices: {
       listStudioCategories: "example=web-categories",
@@ -142,82 +142,82 @@ const PAGES: readonly Shown[] = [
     choices: { getStudioVerification: "example=web-awa" },
   },
   {
-    path: "/parametres/interrupteurs?commerce=awa",
-    heading: "Interrupteurs de fonctionnalités",
+    path: "/reglages/fonctions?commerce=awa",
+    heading: "Fonctions",
     // The switches' changes, the merchant search, the new switch, and from Stage 2A the AI workflows'.
     forms: 4,
     choices: { listFeatureSwitches: "example=web-switches", listStudioMerchants: "example=awa" },
   },
-  { path: "/parametres/droits", heading: "Accès de l’équipe", forms: 0 },
-  { path: "/parametres/ia/modeles", heading: "Modèles et consignes", forms: 0 },
-  { path: "/parametres/ia/budget", heading: "Budget IA", forms: 0 },
-  { path: "/marches/usage-ia", heading: "Usage IA", forms: 1 },
-  { path: "/marches/recherches-sans-resultat", heading: "Recherches sans résultat", forms: 0 },
-  { path: "/marches/catalogue-et-demande", heading: "Catalogue et demande", forms: 1 },
-  { path: "/litiges", heading: "Assistance acheteurs", forms: 1 },
+  { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
+  { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },
+  { path: "/reglages/ia/budget", heading: "Budget IA", forms: 0 },
+  { path: "/reglages/ia/usage", heading: "Usage IA", forms: 1 },
+  { path: "/catalogue/recherches-sans-resultat", heading: "Recherches sans résultat", forms: 0 },
+  { path: "/catalogue/demande", heading: "Catalogue et demande", forms: 1 },
+  { path: "/assistance/comptes", heading: "Assistance acheteurs", forms: 1 },
   {
-    path: "/litiges/comptes/acs_ben_1/recuperation",
+    path: "/assistance/comptes/acs_ben_1/recuperation",
     heading: "Récupération ou suppression",
     forms: 1,
     choices: { getStudioAccount: "example=web-account-ben" },
   },
   {
-    path: "/litiges/comptes/acs_w2hn_1/suppression",
+    path: "/assistance/comptes/acs_w2hn_1/suppression",
     heading: "Demande de suppression",
     forms: 1,
     choices: { getStudioAccount: "example=web-account-deletion" },
   },
   {
-    path: "/litiges/dossiers",
+    path: "/assistance/dossiers",
     heading: "Dossiers d’assistance",
     forms: 0,
     choices: { listStudioSupportCases: "example=web-cases-queue" },
   },
   {
-    path: "/litiges/dossiers/cas_debby_a",
+    path: "/assistance/dossiers/cas_debby_a",
     heading: "Dossier C2XL-9PDF",
     forms: 3,
     choices: { getStudioSupportCase: "example=web-case-held" },
   },
   {
-    path: "/litiges/dossiers/cas_ben_recovery",
+    path: "/assistance/dossiers/cas_ben_recovery",
     heading: "Dossier R5JB-7TQS",
     forms: 3,
     choices: { getStudioSupportCase: "example=web-case-recovery" },
   },
   {
-    path: "/litiges/avis",
+    path: "/assistance/signalements/avis",
     heading: "Avis signalés",
     forms: 0,
     choices: { listStudioReviewReports: "example=web-reviews-queue" },
   },
   {
-    path: "/litiges/avis/rpt_rev_awa_b",
+    path: "/assistance/signalements/avis/rpt_rev_awa_b",
     heading: "Examiner un avis signalé",
     forms: 1,
     choices: { getStudioReviewReport: "example=open" },
   },
   {
-    path: "/litiges/messages",
+    path: "/assistance/signalements/messages",
     heading: "Messages signalés",
     forms: 0,
     choices: { listStudioMessageReports: "example=web-messages-queue" },
   },
   {
-    path: "/litiges/messages/rpt_msg_awa_r",
+    path: "/assistance/signalements/messages/rpt_msg_awa_r",
     heading: "Examiner un message signalé",
     forms: 1,
     choices: { getStudioMessageReport: "example=open" },
   },
   // S05: the queue's zone filter is a search in the address (a zone's id, nothing private).
   {
-    path: "/demandes",
+    path: "/assistance/signalements/demandes",
     heading: "Demandes signalées",
     forms: 1,
     choices: { listStudioIntentReports: "example=web-intents-queue" },
   },
   {
-    path: "/demandes/int_tv43_r",
+    path: "/assistance/signalements/demandes/int_tv43_r",
     heading: "Revoir la modération de la demande",
     forms: 2,
     choices: { getStudioIntent: "example=web-intent" },
@@ -267,13 +267,11 @@ const PAGES: readonly Shown[] = [
   },
 ];
 
-/** The rail's sign-out form, on every signed-in page (app/(studio)/layout.tsx), and the page selector,
- * on every page of a destination with several pages (app/(studio)/destination-tabs.tsx): a GET to
- * /rubrique, checked below with the page's other forms. */
-const SHELL = new Set(["rail-leave", "page-picker-form"]);
-
 interface Form {
   readonly name: string;
+  /** The frame's own: "Se déconnecter", in the header and in the drawer of every signed-in page
+   * (app/(studio)/layout.tsx), checked below with the page's forms. */
+  readonly frame: boolean;
   readonly method: string;
   readonly action: string | null;
   readonly declaredGet: boolean;
@@ -293,6 +291,7 @@ async function formsOf(page: Page): Promise<Form[]> {
       );
       return {
         name: form.className || form.getAttribute("aria-labelledby") || form.outerHTML.slice(0, 80),
+        frame: form.closest(".studio") !== null && form.closest("main") === null,
         method: form.method,
         action: form.getAttribute("action"),
         // A search declares GET, or is next/form's (`role="search"`), which may not declare a method.
@@ -332,7 +331,8 @@ test.describe("before the page's scripts run", () => {
       await expect(title(page)).toHaveText(shown.heading);
       expect(refused).toBeGreaterThan(0);
       const forms = await formsOf(page);
-      expect(forms.filter((form) => !SHELL.has(form.name)).map((form) => form.name)).toHaveLength(shown.forms);
+      expect(forms.filter((form) => !form.frame).map((form) => form.name)).toHaveLength(shown.forms);
+      expect(forms.filter((form) => form.frame)).toHaveLength(shown.signedOut === true ? 0 : 2);
       for (const form of forms) {
         if (!form.sendable) continue;
         if (form.declaredGet) {
@@ -390,7 +390,7 @@ test.describe("before the page's scripts run", () => {
       getStudioSupportCase: "example=web-case-held",
       updateStudioSupportCase: "example=web-case-noted",
     });
-    const here = "/litiges/dossiers/cas_debby_a";
+    const here = "/assistance/dossiers/cas_debby_a";
     await page.goto(here);
     await expect(title(page)).toHaveText("Dossier C2XL-9PDF");
     expect(refused).toBeGreaterThan(0);
@@ -420,7 +420,7 @@ test.describe("before the page's scripts run", () => {
       getStudioReviewReport: "example=web-review-open-then-kept",
       decideStudioReviewReport: "example=kept",
     });
-    const here = "/litiges/avis/rpt_rev_awa_b";
+    const here = "/assistance/signalements/avis/rpt_rev_awa_b";
     await page.goto(here);
     await expect(title(page)).toHaveText("Examiner un avis signalé");
     expect(refused).toBeGreaterThan(0);
@@ -451,7 +451,7 @@ test.describe("before the page's scripts run", () => {
       getStudioMessageReport: "example=web-message-open-then-hidden",
       decideStudioMessageReport: "example=hidden",
     });
-    const here = "/litiges/messages/rpt_msg_awa_r";
+    const here = "/assistance/signalements/messages/rpt_msg_awa_r";
     await page.goto(here);
     await expect(title(page)).toHaveText("Examiner un message signalé");
     expect(refused).toBeGreaterThan(0);

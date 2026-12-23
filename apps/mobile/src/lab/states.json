@@ -199,6 +199,9 @@
     "reference": "design/reference/screens/B05-guidage-trop-d-essais.png"
   },
   {
+    "id": "B05-choix-trop-d-essais"
+  },
+  {
     "id": "B05-micro",
     "reference": "design/reference/screens/B05-micro.png"
   },
@@ -245,6 +248,15 @@
   {
     "id": "B06-etape-1-bas",
     "reference": "design/reference/screens/B06-etape-1.png"
+  },
+  {
+    "id": "B06-precisions-ajoutees"
+  },
+  {
+    "id": "B06-precisions"
+  },
+  {
+    "id": "B06-precisions-bas"
   },
   {
     "id": "B06-quantite-modifiee",
@@ -675,6 +687,9 @@
     "reference": "design/reference/screens/B09-decliner.png"
   },
   {
+    "id": "B09-decliner-trop-d-essais"
+  },
+  {
     "id": "B09-offre-declinee",
     "reference": "design/reference/screens/B09-offre-declinee.png"
   },
@@ -1017,6 +1032,35 @@
     "id": "B30-introuvable"
   },
   {
+    "id": "B30-mes-dossiers",
+    "reference": "design/reference/screens/B22-mes-reservations.png"
+  },
+  {
+    "id": "B30-mes-dossiers-bas",
+    "reference": "design/reference/screens/B22-mes-reservations.png"
+  },
+  {
+    "id": "B30-mes-dossiers-aucun"
+  },
+  {
+    "id": "B30-mes-dossiers-hors-connexion-lu",
+    "reference": "design/reference/screens/B22-mes-reservations-hors-ligne.png"
+  },
+  {
+    "id": "B30-mes-dossiers-chargement"
+  },
+  {
+    "id": "B30-mes-dossiers-erreur"
+  },
+  {
+    "id": "B30-contacter-l-assistance",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
+    "id": "B30-contacter-recherche",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
     "id": "B31-fiche",
     "reference": "design/reference/screens/B31-fiche.png"
   },
@@ -1329,6 +1373,24 @@
     "reference": "design/reference/screens/M05-demande-introuvable.png"
   },
   {
+    "id": "M05-signaler"
+  },
+  {
+    "id": "M05-signaler-bas"
+  },
+  {
+    "id": "M05-signaler-sans-rapport"
+  },
+  {
+    "id": "M05-signalement-envoye"
+  },
+  {
+    "id": "M05-sans-rapport"
+  },
+  {
+    "id": "M05-signalement-non-confirme"
+  },
+  {
     "id": "M06-aucune-offre",
     "reference": "design/reference/screens/M06-aucune-offre.png"
   },
@@ -1364,6 +1426,17 @@
   },
   {
     "id": "M06-a-reconfirmer-bas"
+  },
+  {
+    "id": "M06-revision-acceptee",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-revision-acceptee-bas",
+    "reference": "design/reference/screens/M06-revision-acceptee.png"
+  },
+  {
+    "id": "M06-offre-reservee"
   },
   {
     "id": "M06-refusee",

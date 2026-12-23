@@ -897,6 +897,16 @@ const leadOffer = {
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
+  /** « Signaler cette demande » on F17's request (M05): a reason and its words, a request that isn't for
+   * the shop, which takes none (FQ102), then each reported and thanked. */
+  reporting: {
+    open: leadBase.id,
+    reason: "contact_details" as const,
+    note: "La description contient un numéro de téléphone.",
+  },
+  reportingNotRelevant: { open: leadBase.id, reason: "not_relevant" as const },
+  reported: { reported: [leadBase.id], thanked: leadBase.id, reason: "contact_details" as const },
+  reportedNotRelevant: { reported: [leadBase.id], thanked: leadBase.id, reason: "not_relevant" as const },
   /** F16's card: open, nothing sent yet. */
   list: [{ ...leadBase, title: "Téléviseur 43 pouces" }],
   /** Part 6's F09: what each lead is now on its badge. The frame names the registration that matched on
@@ -968,6 +978,16 @@ export const labOffers = {
   },
   declined: { ...leadOffer, state: "declined" as const },
   withdrawn: { ...leadOffer, state: "withdrawn" as const },
+  /** F24: its second version, sent at 13:05 (the frame names no sending time), reserved by the buyer. */
+  accepted: {
+    ...leadOffer,
+    state: "reserved" as const,
+    version: 2,
+    sentAt: "2026-12-02T13:05:00.000Z",
+    serverTime: "2026-12-02T13:45:00.000Z",
+  },
+  /** Its first version reserved. */
+  reserved: { ...leadOffer, state: "reserved" as const },
   /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
   expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
   expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
@@ -1474,6 +1494,63 @@ export const labSupport = {
       newDeadline: "2026-12-05T18:00:00.000Z",
     },
   },
+  /** Part 10b, Mes dossiers: Ben's case above, being examined; one about his removed request, its answer
+   * written; and, decided, an earlier purchase's and one about nothing in particular. The last changed
+   * first, as the server lists them. */
+  list: [
+    {
+      id: benCase.id,
+      reference: benCase.reference,
+      kind: benCase.kind,
+      state: "in_review" as const,
+      subject: benCase.subject,
+      onHold: true,
+      openedAt: benCase.openedAt,
+    },
+    {
+      id: "cas_retiree",
+      reference: "F6RW-3NKH",
+      kind: "other" as const,
+      state: "open" as const,
+      subject: {
+        type: "intent" as const,
+        id: labMine.intent.id,
+        reference: labMine.intent.reference,
+        title: labMine.intent.product.title,
+        branch: null,
+      },
+      onHold: false,
+      openedAt: "2026-12-02T16:20:00.000Z",
+    },
+    {
+      id: "cas_ventilo",
+      reference: "H8TD-5VQC",
+      kind: "purchase_problem" as const,
+      state: "resolved" as const,
+      subject: {
+        type: "purchase" as const,
+        id: "pur_ventilo",
+        reference: "N3VS-6GDL",
+        title: "Ventilateur sur pied",
+        branch: { name: wendPissy.name, zone: wendPissy.zone },
+      },
+      onHold: false,
+      openedAt: "2026-11-30T17:05:00.000Z",
+    },
+    {
+      id: "cas_question",
+      reference: "K2JP-6XRM",
+      kind: "other" as const,
+      state: "resolved" as const,
+      subject: null,
+      onHold: false,
+      openedAt: "2026-11-24T09:40:00.000Z",
+    },
+  ],
+  listAt: "2026-12-03T11:35:00.000Z",
+  /** « Contacter l’assistance » from B08 / Retirée: the request by its reference and product alone (T8). */
+  request: { reference: labMine.intent.reference, title: labMine.intent.product.title },
+  question: "Ma recherche a été retirée. Que dois-je changer pour la publier de nouveau ?",
 };
 
 /** B22 / Mes réservations and B04 / Retrait du jour (slice 7b), as handoff 3's part 1 F38 and F01 draw
@@ -1777,7 +1854,7 @@ export const labThread = {
     reason: "contact_details" as const,
     note: "Ce message contient des coordonnées personnelles.",
   },
-  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id },
+  reported: { reported: [threadAnswer.id], thanked: threadAnswer.id, reason: "contact_details" as const },
   proReporting: {
     open: threadQuestion.id,
     reason: "other" as const,

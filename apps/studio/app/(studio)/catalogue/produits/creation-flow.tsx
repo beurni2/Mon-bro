@@ -97,7 +97,6 @@ export function CreationFlow({
   schema,
   locked,
   line,
-  badge,
   category,
   here,
   initial,
@@ -115,7 +114,6 @@ export function CreationFlow({
   readonly locked: readonly Attribute[];
   /** The line under the title: the category, or the family. */
   readonly line: string;
-  readonly badge: string | null;
   /** A family's category, by name. */
   readonly category: string;
   /** This page's address, loaded afresh for a new form. */
@@ -148,12 +146,11 @@ export function CreationFlow({
       document.getElementById("problem-title")?.focus();
     }
   }, [state]);
-  const section = t("catalog.section");
   const title = t(kind === "family" ? "catalog.entries.create.titleFamily" : "catalog.entries.create.titleVariant");
   if (state.view === "refused") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
           <Link className="link-button" href={BACK} prefetch={false}>
             {t("catalog.entries.entry.back")}
@@ -167,7 +164,7 @@ export function CreationFlow({
   const elsewhere = Object.entries(state.invalid ?? {}).filter(([name]) => !placed(name));
   return (
     <>
-      <PageHead section={section} badge={badge} title={title}>
+      <PageHead title={title}>
         <p className="secondary">{line}</p>
       </PageHead>
       {state.problem === undefined ? null : (

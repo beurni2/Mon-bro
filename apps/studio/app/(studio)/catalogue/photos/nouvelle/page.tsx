@@ -11,7 +11,7 @@ import { storageOrigin } from "../../../../../src/config.ts";
 import { sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -22,19 +22,18 @@ export const metadata: Metadata = { title: t("photos.upload.title") };
 export default async function NewPhotoPage() {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [roles, badge] = await Promise.all([viewerRoles(), environmentBadge()]);
-  const section = t("catalog.section");
+  const roles = await viewerRoles();
   if (roles !== null && !allows(roles, "createStudioCatalogUpload")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="createStudioCatalogUpload" scope="page" roles={roles} />
       </>
     );
   }
   return (
     <>
-      <PageHead section={section} badge={badge} title={t("photos.upload.title")} />
+      <PageHead title={t("photos.upload.title")} />
       {storageOrigin() === null ? (
         <StatusPanel tone="critical" icon="warning" title={t("photos.upload.unconfiguredTitle")} role="alert">
           <p>{t("photos.upload.unconfigured")}</p>

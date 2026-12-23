@@ -34,7 +34,7 @@ import {
   type PickedShopType,
 } from "../../../../src/shop-types.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
@@ -214,13 +214,11 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
   const words = wordsOf(params["famille"]);
   const mock = await mockCookie();
   const token = session.access_token;
-  const [listed, categories, roles, badge] = await Promise.all([
+  const [listed, categories, roles] = await Promise.all([
     call<StudioShopTypeListBody>("listStudioShopTypes", { method: "get", path: "/v1/studio/shop-types", token, mock }),
     call<StudioCategoryListBody>("listStudioCategories", { method: "get", path: "/v1/studio/categories", token, mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   if (
     [listed, categories].some(
       (result) => !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED",
@@ -231,14 +229,14 @@ export default async function ShopTypesPage({ searchParams }: { readonly searchP
   if (!listed.ok && listed.kind === "error" && listed.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioShopTypes" scope="page" roles={roles} reference={listed.error.request_id} />
       </>
     );
   }
   // "Dernière actualisation" from the answer read (T52), once there's one to show.
   const head = (answeredAt?: string) => (
-    <PageHead section={section} badge={badge} title={t("catalog.shopTypes.title")}>
+    <PageHead title={t("catalog.shopTypes.title")}>
       <p className="secondary">{t("catalog.shopTypes.sub")}</p>
       {answeredAt === undefined ? null : (
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>

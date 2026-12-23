@@ -31,7 +31,7 @@ import {
 } from "../../../../src/photos.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
@@ -57,7 +57,7 @@ export default async function PhotoLibraryPage({
   const params = await searchParams;
   const filter = photoFilterOf({ etat: params["etat"] });
   const cursor = cursorOf(params["curseur"]);
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<CatalogImagePageBody>("listStudioCatalogImages", {
       method: "get",
       path: `/v1/studio/catalog-images${libraryQuery(filter, cursor)}`,
@@ -65,9 +65,7 @@ export default async function PhotoLibraryPage({
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("photos.library.title");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -76,7 +74,7 @@ export default async function PhotoLibraryPage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioCatalogImages" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -91,7 +89,7 @@ export default async function PhotoLibraryPage({
   if (page === null) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={title}>
+        <PageHead title={title}>
           <p className="secondary">{t("photos.library.sub")}</p>
         </PageHead>
         <StatusPanel tone="critical" title={t("photos.library.unavailableTitle")} role="alert">
@@ -129,7 +127,7 @@ export default async function PhotoLibraryPage({
   const states: readonly PhotoFilter[] = [{ state: null }, ...PHOTO_STATES.map((state) => ({ state }))];
   return (
     <>
-      <PageHead section={section} badge={badge} title={title}>
+      <PageHead title={title}>
         <p className="secondary">{t("photos.library.sub")}</p>
         {refreshed === null ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>

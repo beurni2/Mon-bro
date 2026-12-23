@@ -18,6 +18,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 import { PLANTED_VOCABULARY } from "./vocabulary-fixtures.ts";
@@ -71,7 +72,7 @@ test("S02 / Vocabulaire: each term with its kind, what it stands for and its sta
 }) => {
   await open(page, context, LIST);
   await expect(title(page)).toHaveText("Vocabulaire local");
-  await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
+  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   expect(await asked("/v1/studio/ai/vocabulary")).toEqual(["/v1/studio/ai/vocabulary"]);
   await expect(rows(page)).toHaveText([
     /^frigo\s*Synonyme\s*Réfrigérateurs\s*Approuvé\s*Ouvrir/u,
@@ -87,8 +88,6 @@ test("S02 / Vocabulaire: each term with its kind, what it stands for and its sta
   const note = page.locator(".panel.status").filter({ hasText: "ne créent ni version produit ni index" });
   await expect(note).toContainText("Un alias propre à un produit se modifie dans son entrée.");
   await expect(note.getByRole("heading")).toHaveCount(0);
-  const sections = page.getByRole("navigation", { name: "Rubriques de Catalogue" });
-  await expect(sections.getByRole("link", { name: "Vocabulaire" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Pages du vocabulaire" })).toHaveCount(0);
   await expect(page.getByRole("searchbox", { name: "Rechercher un terme" })).toHaveValue("");
   await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("");
@@ -96,13 +95,13 @@ test("S02 / Vocabulaire: each term with its kind, what it stands for and its sta
   await shoot(page, "S02-vocabulaire");
 });
 
-test("S02 / Vocabulaire's layout: F18's row from 960 points, F19's cards below", async ({ page, context }) => {
+test("S02 / Vocabulaire's layout: F18's row from 1024 points, F19's cards below", async ({ page, context }) => {
   await open(page, context, LIST);
   await expect(rows(page)).toHaveCount(4);
   const form = page.getByRole("search", { name: "Rechercher un terme" }).locator("form");
   const field = page.locator(".catalog-filters > .field");
   const kind = page.getByRole("combobox", { name: "Type" });
-  for (const width of [960, 1280]) {
+  for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     // F18's search takes the row's width beside the kind and the button, all on one line.
     const [row, search, select, button] = await Promise.all([
@@ -114,14 +113,15 @@ test("S02 / Vocabulaire's layout: F18's row from 960 points, F19's cards below",
     expect(search.width).toBeGreaterThan(row.width / 2);
     expect(select.x).toBeGreaterThan(search.x + search.width - 1);
     expect(button.x).toBeGreaterThan(select.x + select.width - 1);
-    // Each row's button fills its column, under its badge.
+    // Each row's button is under its badge, at its words' width, a finger's height.
     for (const cell of await rows(page).locator("td.change").all()) {
       const [inside, link, badge] = await Promise.all([
         box(cell),
         box(cell.getByRole("link")),
         box(cell.locator(".badge")),
       ]);
-      expect(link.width).toBeGreaterThan(inside.width - 2 * 12 - 1);
+      expect(link.x + link.width).toBeLessThanOrEqual(inside.x + inside.width);
+      expect(link.height).toBeGreaterThanOrEqual(48);
       expect(link.y).toBeGreaterThan(badge.y + badge.height - 1);
     }
   }
@@ -477,10 +477,9 @@ test("S02 / Vocabulaire: a term not found, the API not answering or refusing, an
   await shoot(page, "S02-vocabulaire-indisponible", ["390", "1280"]);
 
   // Support: no vocabulary among the catalog's pages, and the API's refusal if asked anyway.
-  await open(page, context, "/catalogue", { getStudioOverview: "example=web-support" });
-  await expect(
-    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Vocabulaire" }),
-  ).toHaveCount(0);
+  await open(page, context, "/catalogue/recherche", { getStudioOverview: "example=web-support" });
+  await expect(title(page)).toHaveText("Recherches sans résultat");
+  await expect(page.getByRole("link", { name: "Vocabulaire" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-support",
     listStudioVocabulary: "code=403, example=FORBIDDEN",
@@ -503,7 +502,7 @@ test("S02 / Vocabulaire's pages while they load", async ({ page, context }) => {
     [LIST, "listStudioVocabulary", "Chargement du vocabulaire…"],
     [VENTILO, "getStudioVocabularyTerm", "Chargement du terme…"],
   ] as const) {
-    await open(page, context, "/", { [operation]: "wait=5" });
+    await open(page, context, "/a-traiter", { [operation]: "wait=5" });
     const going = page.goto(path);
     await expect(page.getByRole("status").filter({ hasText: loading })).toBeAttached();
     await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
@@ -518,20 +517,6 @@ test("S02 / Vocabulaire from the keyboard alone: the search, a term and its reti
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");
-  for (const name of [
-    "Propositions",
-    "Familles et variantes",
-    "Schémas de catégorie",
-    "Types de boutique",
-    "Photothèque",
-    "Vocabulaire",
-    "Indexation",
-  ]) {
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name, exact: true }),
-    ).toBeFocused();
-  }
   await page.keyboard.press("Tab");
   await expect(page.getByRole("searchbox", { name: "Rechercher un terme" })).toBeFocused();
   await page.keyboard.type("frigo");

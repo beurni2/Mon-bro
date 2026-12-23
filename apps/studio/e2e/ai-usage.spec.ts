@@ -1,4 +1,4 @@
-// Stage 2A, S13's pages under Marchés against the contract's mock (ai §3, §17; cat §3.1, §13.3; T67,
+// Stage 2A, S13's pages, under Réglages and Catalogue, against the contract's mock (ai §3, §17; cat §3.1, §13.3; T67,
 // T68; FQ94, FQ95; the web lane's Stage 2A plan, slice 3), built from handoff 4's part 2 (F11 to F17)
 // where the contract allows (slice 6.2b): Usage IA over each of the API's periods, chosen at the
 // title's right, its summary and its tables by mode and by model as the API counts them, one under the
@@ -12,7 +12,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { PLANTED_USE } from "./ai-fixtures.ts";
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, standsIn, studioSession } from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const NNBSP = "\u202F";
@@ -92,9 +92,8 @@ test("Usage IA this month: F11's summary, its tables by mode and by model, the t
   page,
   context,
 }) => {
-  await open(page, context, "/marches/usage-ia");
+  await open(page, context, "/reglages/ia/usage");
   await expect(title(page)).toHaveText("Usage IA");
-  await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
   await expect(page.getByText(`Du 1er au 2${NBSP}décembre${NBSP}2026`)).toBeVisible();
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Période" })).toHaveValue("this_month");
@@ -180,21 +179,11 @@ test("Usage IA this month: F11's summary, its tables by mode and by model, the t
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
   await expect(page.locator("main ul.usage-narrow").first()).toBeHidden();
 
-  // Marchés' tabs mark the page, with S13's other pages beside it; the rail, Marchés.
-  await expect(page.getByRole("link", { name: "Usage IA" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("data-section", "true");
-  await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toHaveAttribute(
-    "href",
-    "/marches/recherches-sans-resultat",
-  );
-  await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveAttribute(
-    "href",
-    "/marches/catalogue-et-demande",
-  );
+  await standsIn(page, "Réglages", { back: "IA et opérations" });
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble");
 
-  // F12: below 960 points, a card a mode or a model, the tables gone, the test adapter's measures in its card.
+  // F12: below 1024 points, a card a mode or a model, the tables gone, the test adapter's measures in its card.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(usageTables(page).first()).toBeHidden();
   const modeCards = page.getByRole("region", { name: "Par mode" }).getByRole("listitem");
@@ -208,25 +197,22 @@ test("Usage IA this month: F11's summary, its tables by mode and by model, the t
   await accessible(page);
 });
 
-test("Usage IA's layout: F12's cards below 960 points, F11's tables from 960, one under the other", async ({
-  page,
-  context,
-}) => {
-  await open(page, context, "/marches/usage-ia?periode=last_month", {
+test("Usage IA's layout: cards below 1024 points, tables from 1024, one under the other", async ({ page, context }) => {
+  await open(page, context, "/reglages/ia/usage?periode=last_month", {
     getStudioAiUsage: "example=web-ai-usage-last-month",
   });
   const cards = page.locator("main ul.usage-narrow");
-  await page.setViewportSize({ width: 959, height: 900 });
+  await page.setViewportSize({ width: 1023, height: 900 });
   await expect(usageTables(page).first()).toBeHidden();
   await expect(cards.first()).toBeVisible();
-  await page.setViewportSize({ width: 960, height: 900 });
+  await page.setViewportSize({ width: 1024, height: 900 });
   await expect(usageTables(page)).toHaveCount(2);
   await expect(usageTables(page).first()).toBeVisible();
   await expect(cards.first()).toBeHidden();
   // Four modes and three models: the tables one under the other at every width, each within its
   // section, in F11's dense rows with every figure on one line; the summary on its forest edge with
   // no card around it; the period at the title's right, in the title's rows.
-  for (const width of [960, 1280, 1600]) {
+  for (const width of [1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 900 });
     const [mode, model] = await Promise.all([box(byMode(page)), box(byModel(page))]);
     expect(model.y).toBeGreaterThan(mode.y + mode.height);
@@ -272,7 +258,7 @@ test("Usage IA's layout: F12's cards below 960 points, F11's tables from 960, on
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "";
   });
-  // Below 960 points, under the title's lines, the whole width.
+  // Below 1024 points, under the title's lines, the whole width.
   await page.setViewportSize({ width: 390, height: 844 });
   const [refreshed, period, head] = await Promise.all([
     box(page.getByText("Dernière actualisation · 2 décembre à 08:40")),
@@ -287,10 +273,10 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
   page,
   context,
 }) => {
-  await open(page, context, "/marches/usage-ia", { getStudioAiUsage: "example=web-ai-usage-last-month" });
+  await open(page, context, "/reglages/ia/usage", { getStudioAiUsage: "example=web-ai-usage-last-month" });
   await page.getByRole("combobox", { name: "Période" }).selectOption({ label: "Le mois dernier" });
   await page.getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/marches/usage-ia?periode=last_month`);
+  await expect(page).toHaveURL(`${BASE}/reglages/ia/usage?periode=last_month`);
   // November whole: its end, December's first instant, excluded.
   await expect(page.getByText(`Du 1er au 30${NBSP}novembre${NBSP}2026`)).toBeVisible();
   expect((await asked("/v1/studio/ai/usage")).at(-1)).toBe("/v1/studio/ai/usage?period=last_month");
@@ -329,7 +315,7 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
     ["last_month", "last_month"],
     ["yesterday", "this_month"],
   ] as const) {
-    await open(page, context, `/marches/usage-ia?periode=${address}`);
+    await open(page, context, `/reglages/ia/usage?periode=${address}`);
     expect(await asked("/v1/studio/ai/usage")).toEqual([`/v1/studio/ai/usage?period=${period}`]);
     await expect(page.getByRole("combobox", { name: "Période" })).toHaveValue(period);
     if (period === "this_month") {
@@ -340,7 +326,7 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
       );
       await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
         "href",
-        `/marches/usage-ia?periode=${period}`,
+        `/reglages/ia/usage?periode=${period}`,
       );
       await expect(usageTables(page)).toHaveCount(0);
     }
@@ -348,7 +334,9 @@ test("Usage IA asks the API for the period chosen, and refuses an answer for ano
 });
 
 test("Usage IA today with no use: the empty state (F13)", async ({ page, context }) => {
-  await open(page, context, "/marches/usage-ia?periode=today", { getStudioAiUsage: "example=web-ai-usage-today-none" });
+  await open(page, context, "/reglages/ia/usage?periode=today", {
+    getStudioAiUsage: "example=web-ai-usage-today-none",
+  });
   await expect(page.getByRole("region", { name: "Aucune utilisation IA sur cette période" })).toContainText(
     "Aucun appel ni résultat mis en cache enregistré pour cette période.",
   );
@@ -364,7 +352,7 @@ test("Usage IA over 7 days with only the test adapter: no provider called, nothi
   page,
   context,
 }) => {
-  await open(page, context, "/marches/usage-ia?periode=last_7_days", {
+  await open(page, context, "/reglages/ia/usage?periode=last_7_days", {
     getStudioAiUsage: "example=web-ai-usage-7-days-test",
   });
   await expect(page.getByText(`Du 26${NBSP}novembre au 2${NBSP}décembre${NBSP}2026`)).toBeVisible();
@@ -389,7 +377,7 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
   page,
   context,
 }) => {
-  await open(page, context, "/marches/recherches-sans-resultat");
+  await open(page, context, "/catalogue/recherches-sans-resultat");
   await expect(title(page)).toHaveText("Recherches sans résultat");
   await expect(
     page.getByText(
@@ -418,10 +406,10 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
     "par l’administration",
   );
   await expect(page.getByRole("navigation", { name: "Pages des recherches sans résultat" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toHaveAttribute("aria-current", "page");
+  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   await accessible(page);
   await shoot(page, "S13-recherches-sans-resultat");
-  // F15: below 960 points, a card a row: its category a heading's size, its term in bold, each figure
+  // F15: below 1024 points, a card a row: its category a heading's size, its term in bold, each figure
   // after its word, the editor's button the whole width.
   await page.setViewportSize({ width: 390, height: 844 });
   const card = rows(page).first();
@@ -443,7 +431,7 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
 });
 
 test("Recherches sans résultat with none to show this month", async ({ page, context }) => {
-  await open(page, context, "/marches/recherches-sans-resultat", { listStudioUnmetSearches: "example=empty" });
+  await open(page, context, "/catalogue/recherches-sans-resultat", { listStudioUnmetSearches: "example=empty" });
   await expect(page.getByRole("region", { name: "Aucune recherche sans résultat à montrer ce mois-ci" })).toContainText(
     "au moins 3 comptes",
   );
@@ -454,13 +442,13 @@ test("Recherches sans résultat with none to show this month", async ({ page, co
   await shoot(page, "S13-recherches-sans-resultat-vide");
 
   // A later page with none left: said so, and the way back to the first.
-  await page.goto("/marches/recherches-sans-resultat?curseur=page-2");
+  await page.goto("/catalogue/recherches-sans-resultat?curseur=page-2");
   expect((await asked("/v1/studio/ai/unmet-searches")).at(-1)).toBe("/v1/studio/ai/unmet-searches?cursor=page-2");
   await expect(page.getByRole("region", { name: "Aucune autre recherche sans résultat ce mois-ci" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir au début" })).toHaveAttribute(
     "href",
-    "/marches/recherches-sans-resultat",
+    "/catalogue/recherches-sans-resultat",
   );
   await accessible(page);
 });
@@ -469,7 +457,7 @@ test("Recherches sans résultat refuses a term that carries digits, an address o
   page,
   context,
 }) => {
-  await open(page, context, "/marches/recherches-sans-resultat", {
+  await open(page, context, "/catalogue/recherches-sans-resultat", {
     listStudioUnmetSearches: "example=web-unmet-term-digits",
   });
   await expect(page.getByRole("alert", { name: "Recherches sans résultat indisponibles" })).toBeVisible();
@@ -482,7 +470,7 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
   page,
   context,
 }) => {
-  await open(page, context, "/marches/recherches-sans-resultat", {
+  await open(page, context, "/catalogue/recherches-sans-resultat", {
     listStudioUnmetSearches: "example=web-unmet-first-page",
   });
   await expect(rows(page)).toHaveText([
@@ -495,23 +483,23 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
   );
   await nothingPlanted(page);
   const next = page.getByRole("link", { name: "Recherches suivantes" });
-  await expect(next).toHaveAttribute("href", "/marches/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax");
+  await expect(next).toHaveAttribute("href", "/catalogue/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax");
   await resetSeen();
   await next.click();
-  await expect(page).toHaveURL(`${BASE}/marches/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax`);
+  await expect(page).toHaveURL(`${BASE}/catalogue/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax`);
   expect(await asked("/v1/studio/ai/unmet-searches")).toEqual([
     "/v1/studio/ai/unmet-searches?cursor=page-2%2Fafter%2Bwax",
   ]);
   await expect(page.getByRole("link", { name: "Revenir au début" })).toHaveAttribute(
     "href",
-    "/marches/recherches-sans-resultat",
+    "/catalogue/recherches-sans-resultat",
   );
 
   // A page's cursor the API no longer takes: the first page.
   await mock(context, { listStudioUnmetSearches: "example=web-unmet-bad-cursor" });
   await resetSeen();
-  await page.goto("/marches/recherches-sans-resultat?curseur=old-page");
-  await expect(page).toHaveURL(`${BASE}/marches/recherches-sans-resultat`);
+  await page.goto("/catalogue/recherches-sans-resultat?curseur=old-page");
+  await expect(page).toHaveURL(`${BASE}/catalogue/recherches-sans-resultat`);
   const paths = await asked("/v1/studio/ai/unmet-searches");
   expect(paths[0]).toBe("/v1/studio/ai/unmet-searches?cursor=old-page");
   expect(paths.at(-1)).toBe("/v1/studio/ai/unmet-searches");
@@ -521,23 +509,23 @@ test("Recherches sans résultat over pages, a term with no category, nothing pla
   );
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
     "href",
-    "/marches/recherches-sans-resultat",
+    "/catalogue/recherches-sans-resultat",
   );
 });
 
 test("support reads the searches without the editor; finance the usage alone (FQ94)", async ({ page, context }) => {
-  await open(page, context, "/marches/recherches-sans-resultat", { getStudioOverview: "example=web-support" });
+  await open(page, context, "/catalogue/recherches-sans-resultat", { getStudioOverview: "example=web-support" });
   await expect(rows(page)).toHaveCount(2);
   await expect(page.getByRole("columnheader", { name: "Catalogue" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Ouvrir l’éditeur/u })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Rien n’est créé depuis une recherche" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toBeVisible();
+  await standsIn(page, "Catalogue", null);
   await expect(page.getByRole("link", { name: "Usage IA" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S13-recherches-sans-resultat-support", ["390", "1280"]);
   await mock(context, { getStudioOverview: "example=web-support", getStudioAiUsage: "code=403, example=FORBIDDEN" });
-  await page.goto("/marches/usage-ia");
+  await page.goto("/reglages/ia/usage");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(
     page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Finances." }),
@@ -546,16 +534,16 @@ test("support reads the searches without the editor; finance the usage alone (FQ
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble-refusee", ["390", "1280"]);
 
-  await open(page, context, "/marches/usage-ia", { getStudioOverview: "example=web-finance" });
+  await open(page, context, "/reglages/ia/usage", { getStudioOverview: "example=web-finance" });
   await expect(title(page)).toHaveText("Usage IA");
-  await expect(page.getByRole("link", { name: "Usage IA" })).toBeVisible();
+  await standsIn(page, "Réglages", { back: "IA et opérations" });
   await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-finance",
     listStudioUnmetSearches: "code=403, example=FORBIDDEN",
   });
-  await page.goto("/marches/recherches-sans-resultat");
+  await page.goto("/catalogue/recherches-sans-resultat");
   await expect(
     page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." }),
   ).toContainText(/Votre\srôle\sFinances\sne\spermet\spas\sd’ouvrir\scet\sécran\./u);
@@ -563,7 +551,7 @@ test("support reads the searches without the editor; finance the usage alone (FQ
     getStudioOverview: "example=web-finance",
     getStudioCatalogMeasures: "code=403, example=FORBIDDEN",
   });
-  await page.goto("/marches/catalogue-et-demande");
+  await page.goto("/catalogue/demande");
   await expect(page.getByRole("region", { name: "Cet écran est réservé aux administrateurs." })).toBeVisible();
   await accessible(page);
 });
@@ -572,7 +560,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   page,
   context,
 }) => {
-  await open(page, context, "/marches/catalogue-et-demande");
+  await open(page, context, "/catalogue/demande");
   await expect(title(page)).toHaveText("Catalogue et demande");
   await expect(page.locator(".page-head > p").getByText("Ce mois-ci", { exact: true })).toBeVisible();
   expect(await asked("/v1/studio/catalog-measures")).toEqual(["/v1/studio/catalog-measures?period=this_month"]);
@@ -591,7 +579,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   ]);
   await expect(page.getByRole("link", { name: "Voir les termes de ce mois-ci" })).toHaveAttribute(
     "href",
-    "/marches/recherches-sans-resultat",
+    "/catalogue/recherches-sans-resultat",
   );
   await expect(page.getByRole("link", { name: "Ouvrir les propositions" })).toHaveAttribute("href", "/catalogue");
   // Counts side by side, never a share Studio would have worked out (T67).
@@ -607,14 +595,14 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   expect(said.y).toBeGreaterThan(last.y + last.height);
   expect(period.x).toBeGreaterThan(heading.x + heading.width);
   expect(period.y).toBeLessThan(heading.y + heading.height);
-  await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveAttribute("aria-current", "page");
+  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   await accessible(page);
   await shoot(page, "S13-catalogue-et-demande");
 
   await mock(context, { getStudioCatalogMeasures: "example=web-catalog-measures-last-month" });
   await page.getByRole("combobox", { name: "Période" }).selectOption({ label: "Le mois dernier" });
   await page.getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/marches/catalogue-et-demande?periode=last_month`);
+  await expect(page).toHaveURL(`${BASE}/catalogue/demande?periode=last_month`);
   await expect(page.locator(".page-head > p").getByText("Le mois dernier", { exact: true })).toBeVisible();
   await expect(figures(page).nth(0)).toContainText(`1${NNBSP}250`);
   await expect(figures(page).nth(2)).toContainText("0 sur 0");
@@ -625,7 +613,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   // Today, submissions waiting with no oldest one given: the count and the way to them, no date and
   // never "none waiting".
   await mock(context, { getStudioCatalogMeasures: "example=web-catalog-measures-today" });
-  await page.goto("/marches/catalogue-et-demande?periode=today");
+  await page.goto("/catalogue/demande?periode=today");
   await expect(figures(page).nth(4)).toHaveText(/^Propositions en attente\s*3\s*Ouvrir les propositions$/u);
   await expect(page.getByText("Aucune proposition en attente.")).toHaveCount(0);
   await expect(page.getByText(/La plus ancienne/u)).toHaveCount(0);
@@ -641,28 +629,28 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
 test("S13's pages while they load, and the API not answering or refusing the request", async ({ page, context }) => {
   for (const [path, operation, loading, unavailable, retry] of [
     [
-      "/marches/usage-ia",
+      "/reglages/ia/usage",
       "getStudioAiUsage",
       "Chargement de l’usage de l’IA…",
       "Usage IA indisponible",
-      "/marches/usage-ia?periode=this_month",
+      "/reglages/ia/usage?periode=this_month",
     ],
     [
-      "/marches/recherches-sans-resultat",
+      "/catalogue/recherches-sans-resultat",
       "listStudioUnmetSearches",
       "Chargement des recherches sans résultat…",
       "Recherches sans résultat indisponibles",
-      "/marches/recherches-sans-resultat",
+      "/catalogue/recherches-sans-resultat",
     ],
     [
-      "/marches/catalogue-et-demande",
+      "/catalogue/demande",
       "getStudioCatalogMeasures",
       "Chargement des mesures du catalogue…",
       "Mesures du catalogue indisponibles",
-      "/marches/catalogue-et-demande?periode=this_month",
+      "/catalogue/demande?periode=this_month",
     ],
   ] as const) {
-    await open(page, context, "/", { [operation]: "wait=5" });
+    await open(page, context, "/a-traiter", { [operation]: "wait=5" });
     const going = page.goto(path);
     await expect(page.getByRole("status").filter({ hasText: loading })).toBeAttached();
     await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
@@ -681,27 +669,15 @@ test("S13's pages while they load, and the API not answering or refusing the req
   await shoot(page, "S13-catalogue-et-demande-indisponible", ["390", "1280"]);
 });
 
-/** From the skip link, Marchés' tabs one after the other, in their order. */
-async function tabThroughMarkets(page: Page): Promise<void> {
-  for (const name of ["Vue d’ensemble", "Géographie", "Usage IA", "Recherches sans résultat", "Catalogue et demande"]) {
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("navigation", { name: "Rubriques de Marchés" }).getByRole("link", { name, exact: true }),
-    ).toBeFocused();
-  }
-}
-
 test("S13's pages from the keyboard alone: the period, the editor's links and the next page", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/marches/usage-ia");
+  await open(page, context, "/reglages/ia/usage");
   await expect(title(page)).toHaveText("Usage IA");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");
-  // Marchés' pages first, then the page's own controls.
-  await tabThroughMarkets(page);
   await page.keyboard.press("Tab");
   const period = page.getByRole("combobox", { name: "Période" });
   await expect(period).toBeFocused();
@@ -710,16 +686,15 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Afficher" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`${BASE}/marches/usage-ia?periode=last_month`);
+  await expect(page).toHaveURL(`${BASE}/reglages/ia/usage?periode=last_month`);
   expect((await asked("/v1/studio/ai/usage")).at(-1)).toBe("/v1/studio/ai/usage?period=last_month");
 
-  await open(page, context, "/marches/recherches-sans-resultat", {
+  await open(page, context, "/catalogue/recherches-sans-resultat", {
     listStudioUnmetSearches: "example=web-unmet-first-page",
   });
   await expect(rows(page)).toHaveCount(2);
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await tabThroughMarkets(page);
   for (const name of [
     `Ouvrir l’éditeur${NBSP}: ventilateur sur pied`,
     `Ouvrir l’éditeur${NBSP}: pagne wax hollandais`,
@@ -729,5 +704,5 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
     await expect(page.getByRole("link", { name })).toBeFocused();
   }
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`${BASE}/marches/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax`);
+  await expect(page).toHaveURL(`${BASE}/catalogue/recherches-sans-resultat?curseur=page-2%2Fafter%2Bwax`);
 });

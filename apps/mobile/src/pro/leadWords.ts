@@ -15,6 +15,7 @@ import type {
 } from "../api/leads.ts";
 import type { OwnProduct } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
+import type { RequestReportWords } from "../requests/reportFlow.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import type {
   LeadCardView,
@@ -175,6 +176,32 @@ export const answerable = (lead: LeadDetail | null) => kindOf(lead) === "open";
  * answered lead without one opens it from its offer's page. */
 export const conversable = (lead: LeadDetail | null) => lead !== null && (lead.threadId !== null || answerable(lead));
 
+/** Whether M05 offers « Signaler cette demande »: while the request is open to the branch, answered or
+ * not, as the server admits a report (one that ended, expired or paused answers NOT_FOUND). */
+export const reportable = (lead: LeadDetail | null) =>
+  lead !== null && lead.state === "open" && !expiredAt(lead, lead.serverTime);
+
+/** Reporting a request (M05; spec §19): the reasons in a message's words, and one of its own; a request
+ * that isn't for the shop is counted, never reviewed, so its thanks promise nothing (FQ102). */
+export const leadReportWords = (): RequestReportWords => ({
+  label: tp("leads.report.action"),
+  done: tp("leads.report.done"),
+  thanks: (reason) => ({
+    title: tp("leads.report.done"),
+    body: tp(reason === "not_relevant" ? "leads.report.thanksNotRelevant" : "leads.report.thanks"),
+  }),
+  title: tp("leads.report.action"),
+  question: tp("leads.report.question"),
+  reason: (reason) =>
+    reason === "not_relevant" ? tp("leads.report.notRelevant") : tp(`thread.report.reasons.${reason}`),
+  noteLabel: tp("thread.report.note"),
+  noteHint: tp("thread.report.noteHint"),
+  privacy: tp("leads.report.private"),
+  send: tp("thread.report.send"),
+  sending: tp("thread.report.sending"),
+  cancel: tp("thread.report.cancel"),
+});
+
 const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
   tp(count <= 1 ? one : many, { count });
 
@@ -249,6 +276,13 @@ export function requestOf(lead: LeadDetail): RequestView {
   };
 }
 
+/** The buyer's own words: none when they wrote none, which the server holds as the product's title
+ * (FQ106), already at the head of the page. */
+const wordsOf = ({ description, product }: LeadDetail): string | null => {
+  const words = description.trim();
+  return words === "" || words === product.title ? null : words;
+};
+
 /** The detail's whole view: the state it reads as, its title, and what each part shows. */
 export function leadPageOf(
   lead: LeadDetail | null,
@@ -262,7 +296,7 @@ export function leadPageOf(
     title: tp(`leads.titles.${kind}`),
     request: lead ? requestOf(lead) : null,
     reference: lead ? referenceOf(lead.reference) : null,
-    description: lead?.description.trim() ? lead.description.trim() : null,
+    description: lead ? wordsOf(lead) : null,
     photos: lead?.photos ?? [],
     matches: lead?.matches.map((match) => matchOf(match, registrations)) ?? [],
     offer: shown,

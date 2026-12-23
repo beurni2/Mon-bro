@@ -1,5 +1,5 @@
 // S04's decisions on a reported review or message, on Studio's server
-// (app/(studio)/litiges/report-steps.ts), with
+// (app/(studio)/assistance/comptes/report-steps.ts), with
 // the API client and the viewer's roles replaced: the path, the body and the Idempotency-Key (T54),
 // the doubt kept until its own key answers, what each answer the contract allows does to the page's
 // state, and the state the browser sends back, checked before it's used.
@@ -13,7 +13,7 @@ import {
   type DecisionOutcome,
   type DecisionState,
   type Result,
-} from "../app/(studio)/litiges/report-steps.ts";
+} from "../app/(studio)/assistance/signalements/report-steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { REASON_MAX } from "./command.ts";
 import { contractExample } from "./contract-examples.ts";

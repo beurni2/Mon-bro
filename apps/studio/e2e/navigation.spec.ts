@@ -1,12 +1,25 @@
-// Studio's navigation against the contract's mock (docs/plans/stage-2a-web-frames.md, part 6.1):
-// the rail's destinations alone, and a destination's own pages as tabs above each of its pages'
-// titles, the page shown outlined (handoff 4's part 2 notes, "Place des nouvelles pages"; the
-// "sectionnav" of parts 7 and 8); below 960 points, "Rubriques de <destination>" and a select of the
-// same pages, sent with "Afficher" to Studio's server, which answers only with a page of
-// src/destinations.ts (part 8's F13, F26, F30, F35). Each page for the roles that may read it.
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+// Studio's frame against the contract's mock (studio §3, §4; docs/plans/studio-redesign.md, section 3):
+// the menu's areas, the pages of an area above a list's title, the way back on a page below one, the
+// drawer and the pages' list on a phone, the short lists, and every address Studio had before its
+// redesign. Each page for the roles that may read it (src/areas.ts; its own test checks every role).
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { accessible, BASE, mock, plant, resetSeen, shoot, studioSession } from "./helpers.ts";
+import { OLD_ADDRESSES } from "../src/old-addresses.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  menu,
+  mock,
+  pagesOf,
+  plant,
+  resetSeen,
+  shoot,
+  standsIn,
+  studioSession,
+  tabThroughFrame,
+  wayBack,
+} from "./helpers.ts";
 
 async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
@@ -15,233 +28,371 @@ async function signedIn(context: BrowserContext, choices: Readonly<Record<string
 }
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
-/** The tabs, shown from 960 points; below, the selector's navigation of the same name. */
-const tabs = (page: Page, destination: string) =>
-  page.locator(`nav.page-tabs[aria-label="Rubriques de ${destination}"]`);
-const picker = (page: Page, destination: string) =>
-  page.getByRole("combobox", { name: `Rubriques de ${destination}`, exact: true });
-const rail = (page: Page) => page.getByRole("navigation", { name: "Navigation de Founder Studio" }).first();
+const drawer = (page: Page) => page.getByRole("dialog", { name: "Menu" });
+const openMenu = (page: Page) => page.getByRole("button", { name: "Menu", exact: true });
 
 const JOB = "/catalogue/indexation/idx_telesahel_43ts_2";
 const FAILED_JOB = { getStudioIndexingJob: "example=web-indexing-job-failed" } as const;
+const ADMIN_AREAS = ["À traiter", "Catalogue", "Boutiques", "Assistance", "Réglages"];
+const CATALOG_PAGES = [
+  "Propositions",
+  "Produits",
+  "Catégories et attributs",
+  "Types de boutique",
+  "Photothèque",
+  "Recherche et indexation",
+];
 
-test("a destination's pages are tabs above the title, and the rail lists the destinations alone", async ({
-  page,
-  context,
-}) => {
-  await signedIn(context, FAILED_JOB);
-  await page.goto(JOB);
-  await expect(title(page)).toHaveText("Job d’indexation en échec");
-  // A job's page keeps its place: Indexation, under Catalogue.
-  const catalog = tabs(page, "Catalogue");
-  await expect(catalog.getByRole("link")).toHaveText([
-    "Propositions",
-    "Familles et variantes",
-    "Schémas de catégorie",
-    "Types de boutique",
-    "Photothèque",
-    "Vocabulaire",
-    "Indexation",
-  ]);
-  // Its tab is outlined and says the page is under it; on the jobs' own page, it is the page.
-  await expect(catalog.getByRole("link", { name: "Indexation" })).toHaveAttribute("aria-current", "true");
-  await expect(catalog.locator("[aria-current]")).toHaveCount(1);
-  await expect(catalog.getByRole("link", { name: "Familles et variantes" })).toHaveAttribute(
-    "href",
-    "/catalogue/produits",
-  );
-  // Outlined, by shape and not only colour: a forest edge of 2 points.
-  const shown = catalog.getByRole("link", { name: "Indexation" });
-  expect(await shown.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("2px");
-  expect(await shown.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe("rgb(20, 83, 60)");
-  // The tabs come between where the page is and its title.
-  const top = async (locator: ReturnType<Page["locator"]>) => (await locator.boundingBox())?.y ?? Number.NaN;
-  expect(await top(page.getByText("Founder Studio · Catalogue"))).toBeLessThan(await top(catalog));
-  expect(await top(catalog)).toBeLessThan(await top(title(page)));
-  // From 960 points, the select waits for a narrow screen.
-  await expect(picker(page, "Catalogue")).toBeHidden();
-  // The rail: the destinations, no page under them; Catalogue marked.
-  await expect(rail(page).getByRole("link")).toHaveText([
-    "Marchés",
-    "Catalogue",
-    "Boutiques",
-    "Demandes et offres",
-    "Litiges",
-    "Paramètres",
-  ]);
-  await expect(rail(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute("aria-current", "true");
+test("the menu holds the areas, and an area's pages stand above its lists' titles", async ({ page, context }) => {
+  await signedIn(context);
+  await page.goto("/catalogue/produits");
+  await expect(title(page)).toHaveText("Produits");
+  await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);
+  await standsIn(page, "Catalogue", { tab: "Produits" });
+  const pages = pagesOf(page, "Catalogue");
+  await expect(pages.getByRole("link")).toHaveText(CATALOG_PAGES);
+  await expect(pages.getByRole("link", { name: "Produits" })).toHaveAttribute("aria-current", "page");
+  // The area's own link leads to its first page: this one is under it.
+  await expect(menu(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute("aria-current", "true");
+  // Marked by a bar and its weight, never by colour alone (T49); the same for the area in the menu.
+  const marked = (link: Locator, side: "Bottom" | "Left") =>
+    link.evaluate((e, s) => {
+      const style = getComputedStyle(e);
+      return {
+        bar: style.getPropertyValue(`border-${s.toLowerCase()}-width`),
+        colour: style.getPropertyValue(`border-${s.toLowerCase()}-color`),
+        weight: style.fontWeight,
+      };
+    }, side);
+  const [forest, clear] = ["rgb(20, 83, 60)", "rgba(0, 0, 0, 0)"];
+  const [tab, other] = [
+    pages.getByRole("link", { name: "Produits" }),
+    pages.getByRole("link", { name: "Photothèque" }),
+  ];
+  expect(await marked(tab, "Bottom")).toEqual({ bar: "3px", colour: forest, weight: "700" });
+  expect(await marked(other, "Bottom")).toEqual({ bar: "3px", colour: clear, weight: "400" });
+  const [here, elsewhere] = [
+    menu(page).getByRole("link", { name: "Catalogue" }),
+    menu(page).getByRole("link", { name: "Boutiques" }),
+  ];
+  expect(await marked(here, "Left")).toEqual({ bar: "3px", colour: forest, weight: "700" });
+  expect(await marked(elsewhere, "Left")).toEqual({ bar: "3px", colour: clear, weight: "400" });
+  for (const link of await pages.getByRole("link").all()) expect((await box(link)).height).toBeGreaterThanOrEqual(48);
+  // The pages come right above the title, the menu beside both, Réglages last and apart (§4.2).
+  const [tabs, heading, side] = [await box(pages), await box(title(page)), await box(menu(page))];
+  expect(tabs.y + tabs.height).toBeLessThanOrEqual(heading.y);
+  expect(side.x + side.width).toBeLessThan(heading.x);
+  const [assistance, settings] = [
+    await box(menu(page).getByRole("link", { name: "Assistance" })),
+    await box(menu(page).getByRole("link", { name: "Réglages" })),
+  ];
+  expect(settings.y - (assistance.y + assistance.height)).toBeGreaterThan(8);
   await accessible(page);
-  await shoot(page, "S02-rubriques-indexation", ["1280"]);
+  await shoot(page, "S02-pages-du-catalogue");
 
-  await mock(context, { listStudioIndexingJobs: "example=web-indexing-first-page" });
-  await page.goto("/catalogue/indexation");
-  await expect(title(page)).toHaveText(/^Indexation/u);
-  await expect(catalog.getByRole("link", { name: "Indexation" })).toHaveAttribute("aria-current", "page");
-  await expect(catalog.locator("[aria-current]")).toHaveCount(1);
-  // From 960 points the tabs, below it the selector.
-  await page.setViewportSize({ width: 959, height: 800 });
-  await expect(catalog).toBeHidden();
-  await expect(picker(page, "Catalogue")).toBeVisible();
-  await expect(picker(page, "Catalogue")).toHaveValue("/catalogue/indexation");
-  await page.setViewportSize({ width: 960, height: 800 });
-  await expect(catalog).toBeVisible();
-  await expect(picker(page, "Catalogue")).toBeHidden();
-  await page.setViewportSize({ width: 1280, height: 800 });
-
-  // Marchés: the overview first, then S01's and S13's pages.
-  await page.goto("/");
-  await expect(tabs(page, "Marchés").getByRole("link")).toHaveText([
-    "Vue d’ensemble",
-    "Géographie",
-    "Usage IA",
-    "Recherches sans résultat",
-    "Catalogue et demande",
-  ]);
-  await expect(tabs(page, "Marchés").getByRole("link", { name: "Vue d’ensemble" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  // Paramètres opens its first page; its pages in part 2's order.
-  await page.goto("/parametres");
-  await expect(page).toHaveURL(`${BASE}/parametres/interrupteurs`);
-  await expect(tabs(page, "Paramètres").getByRole("link")).toHaveText([
-    "Interrupteurs",
-    "Accès de l’équipe",
-    "Modèles et consignes",
-    "Budget IA",
-  ]);
-  // Boutiques has one page: no tabs.
+  // An area with one page has nothing above its title.
   await page.goto("/boutiques");
-  await expect(page.getByRole("navigation", { name: /^Rubriques de/u })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: /^Rubriques de/u })).toHaveCount(0);
+  await expect(title(page)).toHaveText("Vérification des boutiques");
+  await standsIn(page, "Boutiques", null);
+  await page.goto("/a-traiter");
+  await expect(title(page)).toHaveText("À traiter");
+  await standsIn(page, "À traiter", null);
+  await expect(menu(page).getByRole("link", { name: "À traiter" })).toHaveAttribute("aria-current", "page");
 });
 
-test("each role sees only the pages it may read, and none for a destination left with one", async ({
+test("an area's own address opens its first page", async ({ page, context }) => {
+  await signedIn(context, {
+    listStudioSupportCases: "example=web-cases-queue",
+    listStudioIntentReports: "example=queue",
+  });
+  for (const [asked, opened, area, tab] of [
+    ["/assistance", "/assistance/dossiers", "Assistance", "Dossiers"],
+    ["/assistance/signalements", "/assistance/signalements/demandes", "Assistance", "Signalements"],
+    ["/reglages", "/reglages/localites", "Réglages", "Localités et zones"],
+  ] as const) {
+    await page.goto(asked);
+    await expect(page).toHaveURL(`${BASE}${opened}`);
+    await standsIn(page, area, { tab });
+  }
+});
+
+test("a page below a list leads back to it, and a short list's pages lead back to the short list", async ({
   page,
   context,
 }) => {
+  await signedIn(context, { ...FAILED_JOB, listStudioIndexingJobs: "example=web-indexing-first-page" });
+  await page.goto(JOB);
+  await expect(title(page)).toHaveText("Job d’indexation en échec");
+  await standsIn(page, "Catalogue", { back: "Indexation" });
+  const [back, heading] = [await box(wayBack(page)), await box(title(page))];
+  expect(back.y + back.height).toBeLessThanOrEqual(heading.y);
+  expect(back.height).toBeGreaterThanOrEqual(48);
+  await wayBack(page).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
+  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await wayBack(page).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/recherche`);
+  await expect(title(page)).toHaveText("Recherche et indexation");
+  await standsIn(page, "Catalogue", { tab: "Recherche et indexation" });
+  await expect(page.locator("main").getByRole("listitem")).toHaveText([
+    /^Indexation\s*Les traitements/u,
+    /^Vocabulaire\s*Les mots/u,
+    /^Recherches sans résultat\s*Les termes/u,
+    /^Catalogue et demande\s*Les comptes/u,
+  ]);
+  await accessible(page);
+  await shoot(page, "S02-recherche-et-indexation");
+
+  await page.goto("/reglages/ia");
+  await standsIn(page, "Réglages", { tab: "IA et opérations" });
+  await expect(page.locator("main").getByRole("link")).toHaveText(["Modèles et consignes", "Budget IA", "Usage IA"]);
+  await accessible(page);
+  await shoot(page, "S14-ia-et-operations");
+});
+
+test("a role that reads none of a short list's pages is told every role that opens one", async ({ page, context }) => {
+  await signedIn(context, { getStudioOverview: "example=web-support" });
+  await page.goto("/reglages/ia");
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(
+    page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Finances." }),
+  ).toBeVisible();
+  await mock(context, { getStudioOverview: "example=web-finance" });
+  await page.goto("/catalogue/recherche");
+  await expect(
+    page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." }),
+  ).toBeVisible();
+});
+
+test("a frame whose operator isn't known yet asks again at the next link, whatever page opened first", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioOverview: "code=502" });
+  await page.goto("/boutiques");
+  await expect(title(page)).toHaveText("Vérification des boutiques");
+  await expect(page.getByText("Environnement dev", { exact: true })).toHaveCount(0);
+  await mock(context, { getStudioOverview: "example=web-support" });
+  await menu(page).getByRole("link", { name: "Réglages" }).click();
+  await expect(title(page)).toHaveText("Localités et zones");
+  await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
+  await expect(page.locator(".bar-viewer").getByText("Ben · Support", { exact: true })).toBeVisible();
+  await standsIn(page, "Réglages", null);
+});
+
+test("Signalements is one page, with a choice between the three types", async ({ page, context }) => {
+  await signedIn(context, {
+    listStudioIntentReports: "example=queue",
+    listStudioReviewReports: "example=one",
+    listStudioMessageReports: "example=one",
+  });
+  await page.goto("/assistance/signalements/avis");
+  await standsIn(page, "Assistance", { tab: "Signalements" });
+  const types = page.getByRole("navigation", { name: "Type de signalement" });
+  await expect(types.getByRole("link")).toHaveText(["Demandes", "Avis", "Messages"]);
+  await expect(types.locator("[aria-current]")).toHaveText(["Avis"]);
+  await types.getByRole("link", { name: "Messages" }).click();
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages`);
+  await expect(types.locator("[aria-current]")).toHaveText(["Messages"]);
+  await standsIn(page, "Assistance", { tab: "Signalements" });
+  await accessible(page);
+});
+
+test("each role sees only the areas and the pages it may read", async ({ page, context }) => {
+  // Finance reads the AI's budget and use, and nothing else of Réglages: no other page beside the two.
   await signedIn(context, { getStudioOverview: "example=web-finance" });
-  await page.goto("/");
-  await expect(title(page)).toHaveText("Vue d’ensemble");
-  await expect(tabs(page, "Marchés").getByRole("link")).toHaveText(["Vue d’ensemble", "Usage IA"]);
-  // Finance reads Budget IA alone among Paramètres' pages: the rail opens it, with no tabs; nor
-  // Catalogue's and Litiges' pages, whose refusals lead back.
-  await expect(rail(page).getByRole("link", { name: "Paramètres" })).toHaveAttribute("href", "/parametres/ia/budget");
-  await page.goto("/parametres/ia/budget");
-  await expect(title(page)).toHaveText("Budget IA");
-  await expect(page.locator(".page-tabs, .page-picker")).toHaveCount(0);
+  await page.goto("/a-traiter");
+  await expect(title(page)).toHaveText("À traiter");
+  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Réglages"]);
+  await menu(page).getByRole("link", { name: "Réglages" }).click();
+  await expect(page).toHaveURL(`${BASE}/reglages/ia`);
+  await standsIn(page, "Réglages", null);
+  await expect(page.locator("main").getByRole("link")).toHaveText(["Budget IA", "Usage IA"]);
+  // A page it can't read: refused, with a way back of its own and nothing above the title.
   await mock(context, {
     getStudioOverview: "example=web-finance",
     listStudioSupportCases: "code=403, example=FORBIDDEN",
   });
-  await page.goto("/litiges/dossiers");
+  await page.goto("/assistance/dossiers");
   await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.locator(".page-tabs, .page-picker")).toHaveCount(0);
-  await signedIn(context, { getStudioOverview: "example=web-support" });
-  await page.goto("/");
-  await expect(tabs(page, "Marchés").getByRole("link")).toHaveText([
-    "Vue d’ensemble",
-    "Géographie",
-    "Recherches sans résultat",
-  ]);
-  await expect(rail(page).getByRole("link", { name: "Paramètres" })).toHaveCount(0);
-  await expect(rail(page).getByRole("link", { name: "Catalogue" })).toHaveCount(0);
-  // Litiges' four pages are support's; Catalogue's are the administration's.
+  await expect(page.getByRole("navigation", { name: /^Pages · /u })).toHaveCount(0);
+  await expect(wayBack(page)).toHaveCount(0);
+
+  // Support: no product's page, but the searches that found nothing.
   await signedIn(context, {
     getStudioOverview: "example=web-support",
     listStudioSupportCases: "example=web-cases-queue",
   });
-  await page.goto("/litiges/dossiers");
-  await expect(tabs(page, "Litiges").getByRole("link")).toHaveText([
-    "Comptes acheteurs",
-    "Dossiers",
-    "Avis signalés",
-    "Messages signalés",
-  ]);
+  await page.goto("/assistance/dossiers");
+  await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);
+  await expect(menu(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
+    "href",
+    "/catalogue/recherches-sans-resultat",
+  );
+  await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText(["Dossiers", "Signalements", "Comptes"]);
+  await page.goto("/catalogue/recherches-sans-resultat");
+  await standsIn(page, "Catalogue", null);
+  await page.goto("/reglages");
+  await expect(page).toHaveURL(`${BASE}/reglages/localites`);
+  await standsIn(page, "Réglages", null);
   await mock(context, {
     getStudioOverview: "example=web-support",
     listStudioCatalogSubmissions: "code=403, example=FORBIDDEN",
   });
   await page.goto("/catalogue");
   await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.locator(".page-tabs, .page-picker")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: /^Pages · /u })).toHaveCount(0);
 });
 
-test.describe("below 960 points, before the page's scripts run", () => {
+test("the menu keeps its words from 768 points, and folds behind Menu below", async ({ page, context }) => {
+  await signedIn(context);
+  await page.goto("/catalogue/produits");
+  for (const width of [1440, 1024, 1023, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);
+    await expect(pagesOf(page, "Catalogue").getByRole("link")).toHaveText(CATALOG_PAGES);
+    await expect(openMenu(page)).toBeHidden();
+    const lead = await box(menu(page).getByRole("link", { name: "Assistance" }));
+    expect(lead.height, String(width)).toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 767, height: 800 });
+  await expect(menu(page)).toHaveCount(0);
+  await expect(openMenu(page)).toBeVisible();
+  await expect(page.locator(".tabs")).toBeHidden();
+  await expect(page.locator(".tabs-narrow summary")).toHaveText("Catalogue · Produits");
+});
+
+test("below 768 points, Menu opens the areas over the page, and every way out gives the page back", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioOverview: "example=pilot" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/a-traiter");
+  await expect(title(page)).toHaveText("À traiter");
+  await expect(page.getByText("Ben · Administration et Finances").filter({ visible: true })).toHaveCount(0);
+  await openMenu(page).click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);
+  await expect(drawer(page).getByText("Ben · Administration et Finances", { exact: true })).toBeVisible();
+  const leave = drawer(page).getByRole("button", { name: "Se déconnecter" });
+  for (const target of [openMenu(page), drawer(page).getByRole("button", { name: "Fermer" }), leave]) {
+    expect((await box(target)).height).toBeGreaterThanOrEqual(48);
+  }
+  await accessible(page);
+  await shoot(page, "S01-bureau-menu-ouvert", ["390", "320", "390-200"]);
+  // shoot leaves the window wide, where the drawer closes by itself.
+  await expect(drawer(page)).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // The focus goes in, stays in, and comes back to "Menu".
+  await openMenu(page).click();
+  const inside = () => page.evaluate(() => document.activeElement?.closest("dialog") !== null);
+  for (let press = 0; press < 9; press += 1) {
+    // Past the last control the focus may rest on the page itself, never on what's behind the drawer.
+    const behind = await page.evaluate(
+      () => document.activeElement !== document.body && document.activeElement?.closest("dialog") === null,
+    );
+    expect(behind, `after ${String(press)} presses of Tab`).toBe(false);
+    await page.keyboard.press("Tab");
+  }
+  await menu(page).getByRole("link", { name: "Boutiques" }).focus();
+  expect(await inside()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toBeHidden();
+  await expect(openMenu(page)).toBeFocused();
+  // Fermer, and a press beside the drawer.
+  await openMenu(page).click();
+  await drawer(page).getByRole("button", { name: "Fermer" }).click();
+  await expect(drawer(page)).toBeHidden();
+  await openMenu(page).click();
+  await page.mouse.click(385, 600);
+  await expect(drawer(page)).toBeHidden();
+  // An area opens and the drawer closes.
+  await openMenu(page).click();
+  await menu(page).getByRole("link", { name: "Boutiques" }).click();
+  await expect(page).toHaveURL(`${BASE}/boutiques`);
+  await expect(drawer(page)).toBeHidden();
+  await expect(title(page)).toHaveText("Vérification des boutiques");
+});
+
+test.describe("on a phone, before the page's scripts run", () => {
   test.beforeEach(async ({ page }) => {
     await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/u, (route) => route.abort());
   });
 
-  test("the page selector shows the page and opens another with Afficher", async ({ page, context }) => {
+  test("the page's name opens the list of the area's pages", async ({ page, context }) => {
     await signedIn(context, {
       listStudioSupportCases: "example=web-cases-queue",
-      listStudioReviewReports: "example=one",
+      searchStudioAccounts: "example=none",
     });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/litiges/dossiers");
+    await page.goto("/assistance/dossiers");
     await expect(title(page)).toHaveText("Dossiers d’assistance");
-    await expect(tabs(page, "Litiges")).toBeHidden();
-    const select = picker(page, "Litiges");
-    await expect(select).toBeVisible();
-    await expect(select).toHaveValue("/litiges/dossiers");
-    await expect(select.getByRole("option")).toHaveText([
-      "Comptes acheteurs",
-      "Dossiers",
-      "Avis signalés",
-      "Messages signalés",
-    ]);
+    await expect(pagesOf(page, "Assistance")).toHaveCount(0);
+    const shown = page.locator(".tabs-narrow summary");
+    await expect(shown).toHaveText("Assistance · Dossiers");
+    expect((await box(shown)).height).toBeGreaterThanOrEqual(48);
+    await shown.click();
+    await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText(["Dossiers", "Signalements", "Comptes"]);
+    await expect(pagesOf(page, "Assistance").locator("[aria-current]")).toHaveText(["Dossiers"]);
     await accessible(page);
-    await shoot(page, "S04-rubriques-de-litiges", ["390", "320", "390-200"]);
+    await shoot(page, "S04-pages-de-l-assistance", ["390", "320", "390-200"]);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Choosing moves nothing on its own (WCAG 3.2.2); Afficher opens the page.
-    await select.selectOption({ label: "Avis signalés" });
-    await expect(page).toHaveURL(`${BASE}/litiges/dossiers`);
-    await page.getByRole("button", { name: "Afficher" }).click();
-    await expect(page).toHaveURL(`${BASE}/litiges/avis`);
-    await expect(title(page)).toHaveText("Avis signalés");
-    await expect(picker(page, "Litiges")).toHaveValue("/litiges/avis");
+    await pagesOf(page, "Assistance").getByRole("link", { name: "Comptes" }).click();
+    await expect(page).toHaveURL(`${BASE}/assistance/comptes`);
+    await expect(page.locator(".tabs-narrow summary")).toHaveText("Assistance · Comptes");
+    await expect(pagesOf(page, "Assistance")).toHaveCount(0);
   });
 });
 
-test("the page selector works with the page's scripts too", async ({ page, context }) => {
-  await signedIn(context, { getStudioOverview: "example=web-finance" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await expect(title(page)).toHaveText("Vue d’ensemble");
-  await picker(page, "Marchés").selectOption({ label: "Usage IA" });
-  await page.getByRole("button", { name: "Afficher" }).click();
-  await expect(page).toHaveURL(`${BASE}/marches/usage-ia`);
-  await expect(picker(page, "Marchés")).toHaveValue("/marches/usage-ia");
-});
-
-test("the selector's answer is only ever one of Studio's pages", async ({ page, context }) => {
-  await signedIn(context);
-  for (const [asked, answered] of [
-    ["/catalogue/indexation", "/catalogue/indexation"],
-    ["/litiges/avis", "/litiges/avis"],
-    ["https://example.com/", "/"],
-    ["//example.com/catalogue", "/"],
-    ["/catalogue/indexation/idx_telesahel_43ts_2", "/"],
-    ["/connexion", "/"],
-    ["", "/"],
-  ] as const) {
-    const answer = await page.request.get(`/rubrique?page=${encodeURIComponent(asked)}`, { maxRedirects: 0 });
-    expect(answer.status(), asked).toBe(303);
-    // A path, never an address naming a host: behind Fly's proxy, the server's own isn't the browser's.
-    expect(answer.headers()["location"], asked).toBe(answered);
+test("the frame from the keyboard: the skip link, the areas, the way out, the pages, then the page", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { listStudioIndexingJobs: "example=web-indexing-first-page" });
+  await page.goto("/catalogue/recherche");
+  await expect(title(page)).toHaveText("Recherche et indexation");
+  await standsIn(page, "Catalogue", { tab: "Recherche et indexation" });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
+  await tabThroughFrame(page);
+  for (const name of CATALOG_PAGES) {
+    await page.keyboard.press("Tab");
+    await expect(pagesOf(page, "Catalogue").getByRole("link", { name, exact: true })).toBeFocused();
   }
-  const bare = await page.request.get("/rubrique", { maxRedirects: 0 });
-  expect(bare.headers()["location"]).toBe("/");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
+  // The skip link passes the menu, the header and the way back.
+  await page.goto("/catalogue/recherche");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeFocused();
 });
 
-test("while a page loads, its skeleton keeps the tabs' place, with nothing to press", async ({ page, context }) => {
-  await signedIn(context, { listStudioIndexingJobs: "wait=5" });
-  const going = page.goto("/catalogue/indexation");
-  const skeleton = page.locator(".loading");
-  await expect(skeleton.locator(".page-tabs .bone.tab")).toHaveCount(7);
-  await expect(skeleton.getByRole("link")).toHaveCount(0);
-  await expect(skeleton.getByRole("button")).toHaveCount(0);
-  await shoot(page, "S02-rubriques-chargement", ["390", "1280"]);
-  await going;
-  await expect(title(page)).toHaveText(/^Indexation/u);
+test("every address Studio had leads to its new one, with its id and its filters", async ({ page, context }) => {
+  await signedIn(context, FAILED_JOB);
+  const asked = OLD_ADDRESSES.map(({ source, destination }) => ({
+    source: source.replace("/:path*", "/un-id"),
+    destination: destination.replace("/:path*", "/un-id"),
+  }));
+  for (const { source, destination } of [
+    ...asked,
+    // A list's own address, where the pattern also covers what is below it.
+    { source: "/litiges/dossiers", destination: "/assistance/dossiers" },
+    { source: "/geographie", destination: "/reglages/localites" },
+  ]) {
+    const answer = await page.request.get(`${source}?etat=en-echec&curseur=page-2%2Fafter`, { maxRedirects: 0 });
+    // Never remembered by the browser, and never a host other than Studio's own.
+    expect(answer.status(), source).toBe(307);
+    expect(answer.headers()["location"], source).toBe(`${destination}?etat=en-echec&curseur=page-2%2Fafter`);
+  }
+  // Signed out, the old address asks for the sign-in like any page.
+  await context.clearCookies();
+  await page.goto("/litiges/dossiers/case_7hq2");
+  await expect(page).toHaveURL(`${BASE}/connexion`);
 });

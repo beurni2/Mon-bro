@@ -72,7 +72,6 @@ interface Shared {
   /** The category's name; its id when the catalog's list couldn't be read. */
   readonly category: string;
   readonly categoriesAvailable: boolean;
-  readonly badge: string | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
   /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
@@ -106,7 +105,6 @@ export function ProposalFlow({
   proposal,
   category,
   categoriesAvailable,
-  badge,
   now,
   back,
   filters,
@@ -117,7 +115,6 @@ export function ProposalFlow({
   readonly proposal: ProposalBody;
   readonly category: string;
   readonly categoriesAvailable: boolean;
-  readonly badge: string | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly back: string;
@@ -163,7 +160,6 @@ export function ProposalFlow({
     proposal,
     category,
     categoriesAvailable,
-    badge,
     today,
     now,
     back,
@@ -181,7 +177,7 @@ export function ProposalFlow({
     case "refused":
       return (
         <>
-          <PageHead section={t("catalog.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation="decideCatalogSubmission" scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="back" className="secondary-button">
@@ -685,7 +681,7 @@ function useDraft(state: FormState, visible?: ReadonlySet<string>) {
 function ProposalHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
   const { proposal } = shared;
   return (
-    <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
+    <PageHead title={title} titleRef={shared.titleRef}>
       <p className="secondary">
         {t("catalog.proposal.lead", {
           id: proposal.id,
@@ -1214,12 +1210,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Pro
   const chose = record.status === "accepted" || record.status === "matched";
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.recorded.title")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("catalog.recorded.title")} titleRef={shared.titleRef}>
         <p className="secondary">{t("catalog.proposal.lead", { id: record.id, shop })}</p>
       </PageHead>
       <div className="recordgrid">

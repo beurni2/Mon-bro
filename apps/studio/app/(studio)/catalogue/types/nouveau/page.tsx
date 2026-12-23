@@ -14,7 +14,7 @@ import { allows } from "../../../../../src/roles.ts";
 import { categoryChoices } from "../../../../../src/schemas.ts";
 import { byPath } from "../../../../../src/shop-types.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: t("catalog.shopTypes.newTitle") };
 export default async function NewShopTypePage() {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<StudioCategoryListBody>("listStudioCategories", {
       method: "get",
       path: "/v1/studio/categories",
@@ -34,9 +34,7 @@ export default async function NewShopTypePage() {
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
   }
@@ -44,7 +42,7 @@ export default async function NewShopTypePage() {
   if (forbidden || (roles !== null && !allows(roles, "createShopType"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="createShopType"
           scope="page"
@@ -55,7 +53,7 @@ export default async function NewShopTypePage() {
     );
   }
   const head = (
-    <PageHead section={section} badge={badge} title={t("catalog.shopTypes.newTitle")}>
+    <PageHead title={t("catalog.shopTypes.newTitle")}>
       <p className="secondary">{t("catalog.shopTypes.newSub")}</p>
     </PageHead>
   );

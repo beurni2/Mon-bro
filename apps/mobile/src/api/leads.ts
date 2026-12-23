@@ -11,6 +11,9 @@
 //   price: both stay in memory (`src/api/keys.ts`: neither is a persisted shape). A lead the branch
 //   may not read answers NOT_FOUND like one that doesn't exist (T7), read here as null, never as
 //   lost access to the branch.
+// - A lead reported (`reportIntent`; spec §19; cat §13.3): to Studio's moderation, or as not for this
+//   shop, which is counted and never moderated (FQ102). The buyer isn't told.
+import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { ownCard, ownImage, type OwnCard, type OwnImage } from "./products.ts";
 import type { Send } from "./session.ts";
@@ -18,11 +21,14 @@ import {
   isBranchOffer,
   isLead,
   isLeadPage,
+  isReportReceipt,
   type BranchOfferBody,
   type LeadBody,
   type LeadPageBody,
   type LeadSummaryBody,
+  type ReportReceiptBody,
 } from "./shapes.ts";
+import { REPORT_REASONS } from "./threads.ts";
 
 export type LeadState = LeadSummaryBody["state"];
 export type BranchOfferState = NonNullable<LeadSummaryBody["offer_state"]>;
@@ -290,3 +296,32 @@ export const branchOfferQuery =
         throw new FailureError({ kind: "unavailable" });
       return { data: ownOffer(answer.data), at: answer.at };
     });
+
+/** Why a shop reports a request, the contract's `IntentReportReason`: not for this shop first, since any
+ * shop may meet one; then a message's five. */
+export const INTENT_REPORT_REASONS = ["not_relevant", ...REPORT_REASONS] as const;
+export type IntentReportReason = (typeof INTENT_REPORT_REASONS)[number];
+
+/** `POST /v1/branches/{id}/leads/{intent_id}/reports`: the branch reports a request it may read, under
+ * `key` (T54: a retry after a lost answer reports once). Answers when it was received, nothing else kept. */
+export async function reportIntent(
+  send: Send,
+  key: string,
+  branchId: string,
+  intentId: string,
+  report: { reason: IntentReportReason; note: string },
+) {
+  const note = report.note.trim();
+  const answer: Fetched<ReportReceiptBody> = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/branches/{branch_id}/leads/{intent_id}/reports",
+      params: { branch_id: branchId, intent_id: intentId },
+      headers: commandHeaders(key),
+      body: { reason: report.reason, ...(note ? { note } : {}) },
+    },
+    isReportReceipt,
+  );
+  return { data: { receivedAt: answer.data.received_at }, at: answer.at };
+}

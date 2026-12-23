@@ -8,7 +8,18 @@
 // decision is an admin's.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  confirmedBy,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -30,7 +41,8 @@ const byState = (page: Page) => page.getByRole("navigation", { name: "Filtrer pa
 /** Presses "Enregistrer la décision" and waits for Studio's server to answer it. */
 async function decideAndWait(page: Page): Promise<void> {
   const answered = page.waitForResponse(
-    (r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/litiges/messages/"),
+    (r) =>
+      r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/assistance/signalements/messages/"),
   );
   await page.getByRole("button", { name: "Enregistrer la décision" }).click();
   await answered;
@@ -63,11 +75,9 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   context,
 }) => {
   await signedIn(context, { listStudioMessageReports: "example=web-messages-queue" });
-  await page.goto("/litiges/messages");
+  await page.goto("/assistance/signalements/messages");
   await expect(title(page)).toHaveText("Messages signalés");
-  const sections = page.getByRole("navigation", { name: "Rubriques de Litiges" });
-  await expect(sections.getByRole("link", { name: "Messages signalés" })).toHaveAttribute("aria-current", "page");
-  await expect(sections.getByRole("link", { name: "Avis signalés" })).toHaveAttribute("href", "/litiges/avis");
+  await standsIn(page, "Assistance", { tab: "Signalements" });
   await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
   await expect(byState(page).getByRole("link", { name: "À examiner" })).toHaveAttribute("aria-current", "page");
   const [listed] = await sent(REPORTS);
@@ -83,26 +93,26 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   );
   await expect(
     page.getByRole("link", { name: "Examiner le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
-  ).toHaveAttribute("href", "/litiges/messages/rpt_msg_awa_r");
+  ).toHaveAttribute("href", "/assistance/signalements/messages/rpt_msg_awa_r");
   await nothingUnshown(page);
   await accessible(page);
 
   // Pages follow the API's cursor, opaque to Studio.
   await expect(
     page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }),
-  ).toHaveAttribute("href", "/litiges/messages?curseur=page-2");
+  ).toHaveAttribute("href", "/assistance/signalements/messages?curseur=page-2");
 
   // Decided: each with its decision, and a link that carries the filter back.
   await mock(context, { listStudioMessageReports: "example=web-messages-decided" });
   await byState(page).getByRole("link", { name: "Décidés" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/messages?etat=decided`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages?etat=decided`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided" });
   const decided = queue(page, "Messages signalés filtrés").getByRole("listitem");
   await expect(decided).toHaveCount(1);
   await expect(decided).toContainText(/Vos prix sont du vol.*Message masqué.*Voir la décision/su);
   await expect(
     page.getByRole("link", { name: "Voir la décision sur le message msg_tv43_r_awa_2 signalé le 2 décembre à 09:20" }),
-  ).toHaveAttribute("href", "/litiges/messages/rpt_msg_awa_r?etat=decided");
+  ).toHaveAttribute("href", "/assistance/signalements/messages/rpt_msg_awa_r?etat=decided");
   // A full load, so the check reads the page's whole payload, not only the first page's.
   await page.reload();
   await nothingUnshown(page);
@@ -110,7 +120,7 @@ test("S04 / Messages signalés: the reports to examine, the oldest first, then d
   // Every report: no state in the API's query; each card says where its report stands.
   await mock(context, { listStudioMessageReports: "example=web-messages-all" });
   await byState(page).getByRole("link", { name: "Tous" }).click();
-  await expect(page).toHaveURL(`${BASE}/litiges/messages?etat=tous`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages?etat=tous`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
   const every = queue(page, "Messages signalés filtrés").getByRole("listitem");
   await expect(every).toHaveCount(3);
@@ -126,7 +136,7 @@ test("S04 / Messages signalés / vide, aucun résultat and an old page: nothing 
   context,
 }) => {
   await signedIn(context, { listStudioMessageReports: "example=empty" });
-  await page.goto("/litiges/messages");
+  await page.goto("/assistance/signalements/messages");
   await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
   await expect(page.getByText(/^Dernière actualisation · /u)).toBeVisible();
@@ -134,21 +144,27 @@ test("S04 / Messages signalés / vide, aucun résultat and an old page: nothing 
   await accessible(page);
   await shoot(page, "S04-messages-signales-vide", ["390", "1280"]);
 
-  await page.goto("/litiges/messages?etat=decided");
+  await page.goto("/assistance/signalements/messages?etat=decided");
   await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/litiges/messages");
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/messages",
+  );
 
   // A page's cursor the API no longer takes: the first page, with the same filter.
   await mock(context, { listStudioMessageReports: "example=web-messages-bad-cursor" });
   await resetSeen();
-  await page.goto("/litiges/messages?etat=decided&curseur=old-page");
-  await expect(page).toHaveURL(`${BASE}/litiges/messages?etat=decided`);
+  await page.goto("/assistance/signalements/messages?etat=decided&curseur=old-page");
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages?etat=decided`);
   const asked = (await sent(REPORTS)).map((r) => queryOf(r.path));
   expect(asked[0]).toEqual({ state: "decided", cursor: "old-page" });
   expect(asked.at(-1)).toEqual({ state: "decided" });
   // Refused without a cursor, the queue is unavailable, with a retry that keeps the filter.
   await expect(page.getByRole("heading", { name: "Messages signalés indisponibles" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/litiges/messages?etat=decided");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/messages?etat=decided",
+  );
 });
 
 test("S04 / Message signalé: the message as it was, never the thread, and an admin hides it with a reason, once", async ({
@@ -159,7 +175,7 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
     getStudioMessageReport: "example=web-message-open-then-hidden",
     decideStudioMessageReport: "example=hidden",
   });
-  await page.goto("/litiges/messages/rpt_msg_awa_r");
+  await page.goto("/assistance/signalements/messages/rpt_msg_awa_r");
   await expect(title(page)).toHaveText("Examiner un message signalé");
   await expect(page).toHaveTitle(/Message signalé/u);
   await expect(page.getByText("Message msg_tv43_r_awa_2 · Maison Awa · Gounghin", { exact: true })).toBeVisible();
@@ -173,7 +189,10 @@ test("S04 / Message signalé: the message as it was, never the thread, and an ad
   await expect(report).toContainText(
     /Propos abusifs.*Insultes envers la boutique\..*Signalé par la boutique · Reçu le 2\s+décembre à 09:20/su,
   );
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/litiges/messages");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/messages",
+  );
   const keep = page.getByRole("radio", { name: /Conserver le message/u });
   const hide = page.getByRole("radio", { name: /Masquer le message/u });
   await expect(keep).not.toBeChecked();
@@ -224,7 +243,7 @@ test("S04 / Message signalé / décision peut-être enregistrée: the same words
     getStudioMessageReport: "example=web-message-open-then-hidden",
     decideStudioMessageReport: "code=502",
   });
-  await page.goto("/litiges/messages/rpt_msg_awa_r");
+  await page.goto("/assistance/signalements/messages/rpt_msg_awa_r");
   await page.getByRole("radio", { name: /Masquer le message/u }).check();
   const reason = page.getByRole("textbox", { name: "Motif" });
   await reason.fill(HIDDEN_REASON);
@@ -276,7 +295,7 @@ test("S04 / Message signalé: the API refusing a role that changed ends the step
     getStudioMessageReport: "example=web-message-open-then-hidden",
     decideStudioMessageReport: "example=web-message-decision-forbidden",
   });
-  await page.goto("/litiges/messages/rpt_msg_awa_r?etat=tous");
+  await page.goto("/assistance/signalements/messages/rpt_msg_awa_r?etat=tous");
   await page.getByRole("radio", { name: /Masquer le message/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill(HIDDEN_REASON);
   await decideAndWait(page);
@@ -288,7 +307,7 @@ test("S04 / Message signalé: the API refusing a role that changed ends the step
   // The refusal's way back, the only one, is to the queue as filtered.
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/messages?etat=tous",
+    "/assistance/signalements/messages?etat=tous",
   );
   expect(await sent(`${AWA}/decision`, "POST")).toHaveLength(1);
 
@@ -315,7 +334,7 @@ test("S04 / Message signalé / déjà décidé: another report of the message de
     getStudioMessageReport: "example=web-message-open-then-hidden",
     decideStudioMessageReport: "example=web-message-already-decided",
   });
-  await page.goto("/litiges/messages/rpt_msg_awa_r");
+  await page.goto("/assistance/signalements/messages/rpt_msg_awa_r");
   await page.getByRole("radio", { name: /Conserver le message/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill("Propos vifs mais sans insulte.");
   await decideAndWait(page);
@@ -336,7 +355,7 @@ test("S04 / Message signalé / support: the message and the report, and that the
     getStudioOverview: "example=web-support",
     getStudioMessageReport: "example=web-message-wend",
   });
-  await page.goto("/litiges/messages/rpt_msg_wend_b?etat=tous");
+  await page.goto("/assistance/signalements/messages/rpt_msg_wend_b?etat=tous");
   await expect(title(page)).toHaveText("Examiner un message signalé");
   await expect(page.getByText("Message msg_tv51_w_wend_3 · Wend Électronique · Pissy", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Le message", exact: true })).toContainText(/Écrit par la boutique/u);
@@ -349,7 +368,7 @@ test("S04 / Message signalé / support: the message and the report, and that the
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/litiges/messages?etat=tous",
+    "/assistance/signalements/messages?etat=tous",
   );
   await nothingUnshown(page);
   await accessible(page);
@@ -361,11 +380,11 @@ test("S04 / Message signalé: a report that isn't there, or an id Studio wouldn'
   context,
 }) => {
   await signedIn(context, { getStudioMessageReport: "example=web-message-missing" });
-  await page.goto("/litiges/messages/rpt_msg_gone");
+  await page.goto("/assistance/signalements/messages/rpt_msg_gone");
   await expect(title(page)).toHaveText("Message signalé introuvable");
   await expect(page.getByText("Ce signalement n’existe pas ou n’est plus accessible.")).toBeVisible();
   await resetSeen();
-  await page.goto("/litiges/messages/..%2Fx");
+  await page.goto("/assistance/signalements/messages/..%2Fx");
   await expect(title(page)).toHaveText("Message signalé introuvable");
   expect(await sent("/v1/studio/message-reports/..%2Fx")).toHaveLength(0);
 });

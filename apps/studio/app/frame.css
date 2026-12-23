@@ -1,0 +1,529 @@
+/* Studio's frame and the parts every page shares (docs/mon-bro-studio-redesign-spec-v1.md, studio §4;
+   docs/plans/studio-redesign.md, section 3): the menu, the header, where a page stands, its head, its
+   sections and its messages. The page is on the surface tone and the menu on cream; forest marks the
+   area you're in and the one main action. Space and a thin rule tell sections apart: a border is for
+   a field, a button and a message that needs an answer. Read before globals.css, whose rules for one
+   page's parts come after these. */
+
+/* From 1024 points: the menu, 14rem (studio §4.2's 224 points), then the header over the page. From
+   768: the menu narrower, its words kept. Below: the header alone, whose "Menu" opens the drawer. */
+.studio {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+}
+
+.side {
+  background: var(--mon_bro-cream);
+  border-right: 1px solid var(--row-rule);
+}
+
+.side-stays {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-5);
+  padding: var(--mon_bro-space-5) var(--mon_bro-space-3);
+}
+
+.brand {
+  display: grid;
+  gap: 2px;
+  padding-inline: var(--mon_bro-space-3);
+}
+
+.brand .wordmark,
+.bar-brand .wordmark {
+  display: block;
+  width: 7.625rem;
+  height: auto;
+}
+
+.menu ul,
+.tabs ul,
+.tabs-narrow ul,
+.types ul,
+.work-group ul,
+.short-list {
+  list-style: none;
+  padding: 0;
+}
+
+.menu ul {
+  display: grid;
+  gap: 2px;
+}
+
+/* Réglages, below a rule. */
+.menu ul + ul {
+  margin-top: var(--mon_bro-space-3);
+  padding-top: var(--mon_bro-space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+.menu ul:empty {
+  display: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  min-height: var(--mon_bro-touch-target);
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  border-left: 3px solid transparent;
+  color: var(--mon_bro-ink);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.menu-item:hover,
+.tab:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Where you are: the weight and the bar, with the colour (T49). */
+.menu-item[aria-current] {
+  border-left-color: var(--mon_bro-forest);
+  color: var(--mon_bro-forest);
+  font-weight: 700;
+}
+
+.work {
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-5);
+  min-height: 4rem;
+  padding: 0 var(--mon_bro-space-7);
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.bar-brand {
+  display: none;
+}
+
+.environment,
+.viewer {
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+  overflow-wrap: anywhere;
+}
+
+.environment {
+  color: var(--mon_bro-secondary);
+}
+
+.viewer {
+  font-weight: 600;
+}
+
+.bar-viewer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-3);
+  margin-left: auto;
+}
+
+.bar .drawer-open {
+  display: none;
+}
+
+.drawer {
+  width: min(20rem, calc(100vw - 48px));
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-ink);
+}
+
+.drawer::backdrop {
+  background: color-mix(in srgb, var(--mon_bro-ink) 45%, transparent);
+}
+
+.drawer-body {
+  display: grid;
+  gap: var(--mon_bro-space-4);
+  padding: var(--mon_bro-space-3);
+}
+
+.drawer-close {
+  justify-self: end;
+}
+
+.drawer-viewer {
+  padding: var(--mon_bro-space-3) var(--mon_bro-space-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.drawer-viewer .text-button {
+  padding: 0;
+}
+
+html:has(.drawer[open]) {
+  overflow: hidden;
+}
+
+/* The page: 32 points around it, 1440 at most (studio §4.2). */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-4);
+  max-width: 90rem;
+  padding: var(--mon_bro-space-6) var(--mon_bro-space-7) var(--mon_bro-space-8);
+}
+
+.page:has(> .tabs, > .way-back) {
+  padding-top: var(--mon_bro-space-2);
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--mon_bro-space-5);
+}
+
+.page-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+/* An area's pages, a row of 48-point tabs over a rule, the one shown underlined in forest and bold. */
+.tabs {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.tabs ul,
+.types ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mon_bro-space-5);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--mon_bro-touch-target);
+  min-width: var(--mon_bro-touch-target);
+  border-bottom: 3px solid transparent;
+  color: var(--mon_bro-ink);
+  text-decoration: none;
+  font-weight: 400;
+}
+
+.tab[aria-current] {
+  border-bottom-color: var(--mon_bro-forest);
+  color: var(--mon_bro-forest);
+  font-weight: 700;
+}
+
+.tabs-narrow {
+  display: none;
+}
+
+.tabs-narrow > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-2);
+  min-height: var(--mon_bro-touch-target);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--mon_bro-forest);
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tabs-narrow > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tabs-narrow > summary .secondary {
+  font-weight: 400;
+}
+
+.tabs-narrow > summary > .icon {
+  transform: rotate(90deg);
+}
+
+.tabs-narrow[open] > summary > .icon {
+  transform: rotate(-90deg);
+}
+
+.tabs-narrow[open] {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.way-back .icon {
+  transform: rotate(180deg);
+}
+
+/* The type of report above its list (studio §8.4). */
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-5);
+}
+
+/* A section: a thin rule over it, then its words. Its box, where the sign-in and the pages that
+   aren't found keep one, is theirs (globals.css). */
+.card,
+.panel {
+  min-width: 0;
+  padding-top: var(--mon_bro-space-5);
+  border-top: 1px solid var(--hairline);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-2);
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-2);
+}
+
+/* A record and what can be done with it (studio §4.2): the record, then a column of 320 to 360
+   points, 24 between them; one under the other below 1024 (globals.css). */
+.recordgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 22.5rem);
+  align-items: start;
+  gap: var(--mon_bro-space-4) var(--mon_bro-space-6);
+}
+
+/* A message that needs an answer: a box, its left edge telling a failure or a warning (critical), a
+   change made (forest) and a refusal or an empty list (control grey), never by colour alone. */
+.message,
+.card.warn,
+.card.invalid,
+.card.confirmed,
+.card.neutral,
+.panel.status {
+  padding: var(--mon_bro-space-4);
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--mon_bro-control);
+  border-radius: var(--mon_bro-radius-control);
+}
+
+/* A box parts what follows it by itself: no rule right under its edge. */
+:is(.message, .card.warn, .card.invalid, .card.confirmed, .card.neutral, .panel.status)
+  + :is(.card, .panel):where(:not(.warn, .invalid, .confirmed, .neutral, .status)) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.message {
+  display: grid;
+  justify-items: start;
+  gap: var(--mon_bro-space-2);
+}
+
+.message.critical,
+.card.warn,
+.card.invalid,
+.panel.status.critical {
+  border-left-color: var(--mon_bro-critical);
+}
+
+.card.confirmed,
+.panel.status.confirmed {
+  border-left-color: var(--mon_bro-forest);
+}
+
+/* One line: its pictogram, its words, its link. */
+.message.one-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-3);
+  padding-block: var(--mon_bro-space-1);
+}
+
+.message.one-line > .icon {
+  color: var(--mon_bro-critical);
+}
+
+.message.one-line > p {
+  flex: 0 1 auto;
+  max-width: calc(100% - 1.5rem - var(--mon_bro-space-3));
+}
+
+/* À traiter: a queue a line, its count, its action. */
+.refreshed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-4);
+}
+
+.work-group {
+  display: grid;
+  gap: var(--mon_bro-space-2);
+  max-width: 48rem;
+}
+
+.work-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) 7rem;
+  align-items: center;
+  gap: var(--mon_bro-space-1) var(--mon_bro-space-4);
+  min-height: 4rem;
+  padding: var(--mon_bro-space-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.work-row > h3 {
+  font-weight: 400;
+}
+
+.work-row > .link-button {
+  justify-self: end;
+}
+
+.work-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Counts on one line, each label then its figure. */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-1) var(--mon_bro-space-6);
+}
+
+.figures > div {
+  display: flex;
+  gap: var(--mon_bro-space-2);
+}
+
+.figures dt {
+  color: var(--mon_bro-secondary);
+}
+
+.figures dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A short list of pages, each with what it holds. */
+.short-list {
+  display: grid;
+  max-width: 48rem;
+}
+
+.short-list > li {
+  padding: var(--mon_bro-space-2) 0 var(--mon_bro-space-3);
+  border-top: 1px solid var(--hairline);
+}
+
+/* A button is as wide as its words, at the left of its column; the whole width on a phone. */
+@media (min-width: 768px) {
+  .studio .work :is(.primary, .secondary-button) {
+    width: auto;
+    justify-self: start;
+  }
+
+  .studio .work :is(.card, .cell-stack) > :is(.primary, .secondary-button) {
+    align-self: flex-start;
+  }
+
+  .studio .work :is(.centred, .centred-link, .centred-form):not(.panel) {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 1023px) {
+  .studio {
+    grid-template-columns: 11.5rem minmax(0, 1fr);
+  }
+
+  .side-stays {
+    padding-inline: var(--mon_bro-space-2);
+  }
+
+  .bar,
+  .page {
+    padding-inline: var(--mon_bro-space-6);
+  }
+}
+
+@media (max-width: 767px) {
+  .studio {
+    display: block;
+  }
+
+  .side,
+  .bar-viewer,
+  .tabs {
+    display: none;
+  }
+
+  .bar-brand,
+  .tabs-narrow {
+    display: block;
+  }
+
+  /* The wordmark over the environment, "Menu" beside both. */
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--mon_bro-space-4);
+    padding: var(--mon_bro-space-2) var(--mon_bro-space-4);
+  }
+
+  .bar .drawer-open {
+    display: inline-flex;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  /* On production there's no environment under the wordmark: it takes both rows. */
+  .bar:not(:has(.environment)) .bar-brand {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .bar-brand .wordmark {
+    width: 6.25rem;
+  }
+
+  .page {
+    padding: var(--mon_bro-space-4) var(--mon_bro-space-4) var(--mon_bro-space-8);
+  }
+
+  /* The queue's name over its count, the action beside both, or under them once it doesn't fit. */
+  .work-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .work-row > h3 {
+    flex: 1 1 100%;
+    font-weight: 700;
+  }
+
+  .work-row > h3 + p {
+    flex: 1 1 8rem;
+  }
+}

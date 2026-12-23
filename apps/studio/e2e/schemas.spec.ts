@@ -1,4 +1,4 @@
-// S02 / Schémas de catégorie against the contract's mock (handoff 3's F23; cat §3.1; T1, T54, T64):
+// S02 / Catégories et attributs against the contract's mock (handoff 3's F23; cat §3.1; T1, T54, T64):
 // the category tree; one category's versions, its draft's attributes and what the draft changes; its
 // publication with the draft's number, the reason, a key and If-Match, and its answers (a reason
 // missing, no answer then the same key, a draft changed or published meanwhile); the draft's editor,
@@ -18,6 +18,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 
@@ -105,10 +106,10 @@ test("the tree, a category’s versions, its draft’s attributes and changes, a
     publishCategorySchema: "example=web-schema-published",
   });
   await page.goto(SCHEMAS);
-  await expect(title(page)).toHaveText("Schémas de catégorie");
+  await expect(title(page)).toHaveText("Catégories et attributs");
   await expect(page.getByText("Une modification crée une nouvelle version du schéma")).toBeVisible();
   await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Schémas de catégorie" })).toHaveAttribute("aria-current", "page");
+  await standsIn(page, "Catalogue", { tab: "Catégories et attributs" });
   const tree = page.getByRole("navigation", { name: "Arbre des catégories" });
   await expect(tree.getByRole("link")).toHaveText([
     /^Alimentation/u,
@@ -428,7 +429,7 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
     await box(mine.getByRole("button", { name: "Garder mes modifications" })),
   ];
   expect(keep.y).toBe(take.y);
-  expect(Math.abs(keep.width - take.width)).toBeLessThan(1);
+  expect(keep.x).toBeGreaterThan(take.x + take.width);
   await expect(page.getByRole("heading", { name: "Schéma modifié entre-temps" })).toBeFocused();
   await expect(save(page)).toBeDisabled();
   await expect(attribute(page, 6)).toHaveAccessibleName(/^Attribut 6 · Dolby Vision/u);
@@ -531,13 +532,14 @@ test("a new category under a parent at most two deep, a name already taken there
   await expect(page.getByText("Champ obligatoire.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
   expect(await sent(CREATIONS, "POST")).toEqual([]);
-  // F41: the actions beside the fields' card, "Annuler" outlined under the first.
+  // F41: the actions beside the fields' card, "Annuler" outlined under the first, each at its words' width.
   const fields = await box(page.getByRole("region", { name: "Créer une catégorie" }));
   const create = await box(page.getByRole("button", { name: "Créer la catégorie" }));
   const cancel = await box(page.getByRole("link", { name: "Annuler" }));
   expect(create.x).toBeGreaterThan(fields.x + fields.width);
   expect(create.y).toBe(fields.y);
-  expect([cancel.x, cancel.width]).toEqual([create.x, create.width]);
+  expect(cancel.x).toBe(create.x);
+  expect(cancel.y).toBeGreaterThan(create.y);
   await accessible(page);
 
   await page.getByRole("textbox", { name: "Nom" }).fill("Polos");

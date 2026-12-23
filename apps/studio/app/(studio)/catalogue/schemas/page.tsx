@@ -14,7 +14,7 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { treeOf } from "../../../../src/schemas.ts";
 import { t } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: t("catalog.schemas.pageTitle") };
 export default async function SchemasPage() {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<StudioCategoryListBody>("listStudioCategories", {
       method: "get",
       path: "/v1/studio/categories",
@@ -33,9 +33,7 @@ export default async function SchemasPage() {
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.schemas.title");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -44,14 +42,14 @@ export default async function SchemasPage() {
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioCategories" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
   }
   // "Dernière actualisation" from the answer read (T52), once there's one to show.
   const head = (answeredAt?: string) => (
-    <PageHead section={section} badge={badge} title={title}>
+    <PageHead title={title}>
       <p className="secondary">{t("catalog.schemas.sub")}</p>
       {answeredAt === undefined ? null : (
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>

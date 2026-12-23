@@ -16,7 +16,7 @@ import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { categoryIdOf, editedOf, pickedCategory, type StudioCategory } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -29,7 +29,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
   if (session === null) redirect("/connexion");
   const { id } = await params;
   const categoryId = categoryIdOf(id);
-  const [read, roles, badge] = await Promise.all([
+  const [read, roles] = await Promise.all([
     categoryId === null
       ? null
       : call<StudioCategory>("getStudioCategory", {
@@ -39,9 +39,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
           mock: await mockCookie(),
         }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
 
   if (read !== null && !read.ok && read.kind === "error" && read.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -50,7 +48,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
   if (forbidden || (roles !== null && !allows(roles, "saveCategorySchemaDraft"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="saveCategorySchemaDraft"
           scope="page"
@@ -72,7 +70,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
   ) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.schemas.notFoundTitle")} />
+        <PageHead title={t("catalog.schemas.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("catalog.schemas.notFoundTitle")}>
           <p>{t("catalog.schemas.notFound")}</p>
           {back}
@@ -84,7 +82,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
   if (!read.ok || category === null) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.schemas.unavailableTitle")} />
+        <PageHead title={t("catalog.schemas.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
           {!read.ok && read.kind === "error" ? (
             <>
@@ -118,7 +116,7 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
         : t("catalog.schemas.editSubFirst");
   return (
     <>
-      <PageHead section={section} badge={badge} title={t("catalog.schemas.editTitle", { name: category.name })}>
+      <PageHead title={t("catalog.schemas.editTitle", { name: category.name })}>
         <p className="secondary">{sub}</p>
       </PageHead>
       <SchemaEditor category={editedOf(category)} />

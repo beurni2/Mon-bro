@@ -60,6 +60,7 @@ const read = (terms: Terms, step: Step = CONFIRM, found: string[] = ["prd_a", "v
   reading: { mode: "individual_search", terms, step, found },
   usages: [used("ok")],
   refused: [],
+  whole: [true],
   contextMs: 8,
   mergeMs: 4,
 });
@@ -305,12 +306,17 @@ describe("scoreOf", () => {
   });
 
   it("counts the model's two answers apart, and a call without one as nothing right", () => {
-    const repaired = scoreOf(NEED, { ...read(TERMS), usages: [used("policy_reject"), used("ok")] });
+    const repaired = scoreOf(NEED, {
+      ...read(TERMS),
+      usages: [used("policy_reject"), used("ok")],
+      whole: [false, true],
+    });
     expect(repaired).toMatchObject({ firstValid: false, valid: true, inputTokens: 2000, outputTokens: 100 });
     const manual: Ran = {
       outcome: "manual",
       usages: [used("policy_reject"), used("policy_reject")],
-      refused: ["next"],
+      refused: ["budget"],
+      whole: [false, false],
       contextMs: 8,
       mergeMs: 0,
     };
@@ -319,6 +325,7 @@ describe("scoreOf", () => {
       outcome: "unavailable",
       usages: [used("timeout")],
       refused: [],
+      whole: [],
       failed: "http_429_3036",
       contextMs: 8,
       mergeMs: 0,
@@ -346,7 +353,13 @@ describe("scoreOf", () => {
       ...used("policy_reject", 900),
       model: { ...modelFor("language"), prices: { inputPer1k: 20, outputPer1k: 100, perAudioSecond: 0 } },
     };
-    const score = scoreOf(NEED, { ...read(TERMS), usages: [embedded, answered], refused: ["next"] });
+    const score = scoreOf(NEED, {
+      ...read(TERMS),
+      usages: [embedded, answered],
+      refused: ["budget"],
+      whole: [false],
+      unsaid: 2,
+    });
     expect(score).toMatchObject({
       firstValid: false,
       callsMs: [900],
@@ -355,7 +368,8 @@ describe("scoreOf", () => {
       outputTokens: 50,
       embeddingTokens: 1_000,
       costUsdMicros: 3 + 25,
-      refused: ["next"],
+      refused: ["budget"],
+      unsaid: 2,
     });
     // An embedding that failed is no answer of the model's.
     const failed = scoreOf(NEED, { ...read(TERMS), usages: [{ ...embedded, outcome: "error" }, used("ok")] });
@@ -367,7 +381,8 @@ describe("scoreOf", () => {
       foundAt: [],
       besideAt: [],
       strayAt: [],
-      refused: [["next", 1]],
+      refused: [["budget", 1]],
+      unsaid: 2,
       embeddingTokens: 2_000,
     });
   });
@@ -429,7 +444,14 @@ describe("figuresOf", () => {
       ...read({ ...TERMS, category: { id: "cat_riz", ...SAID } }),
       usages: [used("ok", 900)],
     });
-    const absent = scoreOf(NEED, { outcome: "unpublished", usages: [], refused: [], contextMs: 0, mergeMs: 0 });
+    const absent = scoreOf(NEED, {
+      outcome: "unpublished",
+      usages: [],
+      refused: [],
+      whole: [],
+      contextMs: 0,
+      mergeMs: 0,
+    });
     expect(figuresOf([right, wrong, absent])).toMatchObject({
       cases: 2,
       unpublished: 1,
@@ -442,6 +464,16 @@ describe("figuresOf", () => {
       inputTokens: 2000,
     });
     expect(figuresOf([]).callMs).toEqual({});
+  });
+
+  it("times a sentence that was answered or ran out of time, never one refused at once", () => {
+    const answered = scoreOf(NEED, read(TERMS));
+    const without = (failed: string, ms: number) =>
+      ({ ...answered, outcome: "unavailable", failed, callsMs: [ms] }) as const;
+    const refused = Array.from({ length: 9 }, () => without("http_429_3036", 1));
+    expect(figuresOf([answered, ...refused])).toMatchObject({ interpretationMs: { median: 100, p95: 100 } });
+    expect(figuresOf([answered, without("timeout", 8_000)])).toMatchObject({ interpretationMs: { p95: 8_000 } });
+    expect(figuresOf(refused).interpretationMs).toEqual({});
   });
 
   it("gathers the distances by what's near: a labelled entry, another beside it, or any where none is right", () => {

@@ -46,13 +46,11 @@ type Doc = VerificationBody["documents"][number];
 export function DocumentReader({
   verification,
   document: doc,
-  badge,
   today,
   onBack,
 }: {
   readonly verification: VerificationBody;
   readonly document: Doc;
-  readonly badge: string | null;
   readonly today: string;
   readonly onBack: () => void;
 }) {
@@ -138,7 +136,7 @@ export function DocumentReader({
       ? t("verification.document.subtitle", { name: verification.merchant.business_name })
       : `${t("verification.document.subtitle", { name: verification.merchant.business_name })}\u00A0· ${doc.branch.zone.name}`;
   const head = (key: Parameters<typeof t>[0]) => (
-    <PageHead section={t("verification.section")} badge={badge} title={t(key)} titleRef={title}>
+    <PageHead title={t(key)} titleRef={title}>
       <p className="secondary">{subtitle}</p>
     </PageHead>
   );
@@ -259,7 +257,7 @@ export function DocumentReader({
     case "refused":
       return (
         <>
-          <PageHead section={t("verification.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation="createDocumentReadUrl" scope="action" roles={phase.roles} reference={phase.reference}>
             <button type="button" className="secondary-button" onClick={onBack}>
               {t("verification.backToDossier")}

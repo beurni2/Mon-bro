@@ -1,0 +1,12 @@
+// Réglages → IA et opérations (studio §10.4): the pages behind the tab (../../short-list.tsx).
+import type { Metadata } from "next";
+
+import { AI_PAGES } from "../../../../src/areas.ts";
+import { t } from "../../../../src/strings.ts";
+import { ShortList } from "../../short-list.tsx";
+
+export const metadata: Metadata = { title: t(AI_PAGES.label) };
+
+export default function AiPagesPage() {
+  return <ShortList group={AI_PAGES} />;
+}

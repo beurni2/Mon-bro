@@ -19,7 +19,7 @@ import {
   type Share,
   type Times,
 } from "./score.ts";
-import { SPOKEN, type SpokenScore } from "./spoken.ts";
+import type { Spoken, SpokenScore } from "./spoken.ts";
 
 /** Each figure's name, and its target in hundredths where ai §18.1 has one. */
 const FIGURES: readonly (readonly [figure: Figure, name: string, target?: number])[] = [
@@ -50,13 +50,13 @@ const FAMILIES: Readonly<Record<Family, string>> = {
 export const BY_ITSELF = {
   recallOfTheCategory: { right: 528, of: 538 },
   firstOfTheCategory: { right: 388, of: 538 },
-  firstOfARightReading: { right: 498, of: 538 },
+  firstOfARightReading: { right: 428, of: 538 },
 } as const satisfies Record<string, Share>;
 
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
 const PUBLISHED = [
   ...(["id", "family", "outcome", "category", "mandatory", "budget", "question", "direct", "recall", "first"] as const),
-  ...(["firstValid", "valid", "invented", "proposed", "refused", "failed", "callsMs", "embedMs"] as const),
+  ...(["firstValid", "valid", "invented", "proposed", "refused", "unsaid", "failed", "callsMs", "embedMs"] as const),
   ...(["embedded", "foundAt", "otherAt", "contextMs", "mergeMs"] as const),
   ...(["inputTokens", "outputTokens", "embeddingTokens", "costUsdMicros"] as const),
 ] as const satisfies readonly (keyof CaseScore)[];
@@ -88,6 +88,8 @@ export interface Reported {
   readonly prompts: readonly ActivePrompt[];
   readonly cases: readonly EvalCase[];
   readonly scores: readonly CaseScore[];
+  /** The recordings the run hears, none when it compares language models; and what came of those heard. */
+  readonly recordings: readonly Spoken[];
   readonly spoken: readonly SpokenScore[];
 }
 
@@ -100,7 +102,8 @@ export function percent({ right, of }: Share): string {
 
 const counted = (share: Share) =>
   share.of === 0 ? "not counted" : `${percent(share)} (${String(share.right)} of ${String(share.of)})`;
-const met = ({ right, of }: Share, target: number) => (of === 0 ? "-" : right * 100 >= target * of ? "yes" : "**no**");
+const misses = ({ right, of }: Share, target: number) => right * 100 < target * of;
+const met = (share: Share, target: number) => (share.of === 0 ? "-" : misses(share, target) ? "**no**" : "yes");
 const row = (...cells: readonly string[]) => `| ${cells.join(" | ")} |`;
 const table = (head: readonly string[], rows: readonly string[]) => [
   row(...head),
@@ -124,17 +127,20 @@ const times = (name: string, { median, p95 }: Times, target = "") =>
 const dollars = (micros: number) =>
   `US$${String(Math.floor(micros / 1_000_000))}.${String(micros % 1_000_000).padStart(6, "0")}`;
 
-function figureRows({ shares, invented, proposed, answered }: Figures): string[] {
+/** The figures beside their targets, met or not in a `whole` run only: one cut short read some families and not others. */
+function figureRows({ shares, invented, proposed, answered }: Figures, whole: boolean): string[] {
   // With no answer there was nothing to fabricate: neither met nor missed.
   const fabricated = (name: string, count: number) =>
-    answered === 0 ? row(name, "not counted", "0", "-") : row(name, String(count), "0", count === 0 ? "yes" : "**no**");
+    answered === 0
+      ? row(name, "not counted", "0", "-")
+      : row(name, String(count), "0", !whole ? "-" : count === 0 ? "yes" : "**no**");
   return [
     ...FIGURES.map(([figure, name, target]) =>
       row(
         name,
         counted(shares[figure]),
         target === undefined ? "-" : `at least ${String(target)} %`,
-        target === undefined ? "-" : met(shares[figure], target),
+        target === undefined || !whole ? "-" : met(shares[figure], target),
       ),
     ),
     fabricated("Fabricated values held at once", invented),
@@ -160,11 +166,12 @@ const codesOf = (counts: readonly CodeCount[], none = "None.") =>
 const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0);
 
 /** The recordings' part: ai §18.1's critical spoken values, apart from the written cases' figures (FQ97). */
-function speechOf(spoken: readonly SpokenScore[]): string[] {
+function speechOf({ recordings, spoken }: Pick<Reported, "recordings" | "spoken">): string[] {
+  if (recordings.length === 0) return ["This run hears no recording: it compares language models, which read none."];
   const cut = "`ai_voice` was off, the month's AI budget was spent, or the run stopped.";
   if (spoken.length === 0) return [`No recording was heard: ${cut}`];
-  const whole = spoken.length === SPOKEN.length;
-  const words = new Map(SPOKEN.map(({ id, said }) => [id, said.words]));
+  const whole = spoken.length === recordings.length;
+  const words = new Map(recordings.map(({ id, said }) => [id, said.words]));
   const numbers = {
     right: sum(spoken.map((score) => score.numbers.right)),
     of: sum(spoken.map((score) => score.numbers.of)),
@@ -173,7 +180,7 @@ function speechOf(spoken: readonly SpokenScore[]): string[] {
   const answered = spoken.filter((score) => score.outcome !== "unavailable");
   const came = (outcome: SpokenScore["outcome"]) => spoken.filter((score) => score.outcome === outcome).length;
   return [
-    `${String(spoken.length)} of ${String(SPOKEN.length)} recordings, of written cases said by \`espeak-ng\`, a machine voice (FQ97): they test the format, the call and the numbers. They say no brand or reference, which ai §11.2 counts as critical too, and nothing of the accents of Burkina Faso or informal speech, which FQ62's consented recordings will. ${String(came("heard"))} heard, ${String(came("unclear"))} without a word, ${String(came("unavailable"))} without an answer.`,
+    `${String(spoken.length)} of ${String(recordings.length)} recordings, of written cases said by \`espeak-ng\`, a machine voice (FQ97): they test the format, the call and the numbers. They say no brand or reference, which ai §11.2 counts as critical too, and nothing of the accents of Burkina Faso or informal speech, which FQ62's consented recordings will. ${String(came("heard"))} heard, ${String(came("unclear"))} without a word, ${String(came("unavailable"))} without an answer.`,
     ...(whole ? [] : ["", `**The others weren't heard: ${cut}**`]),
     "",
     ...table(
@@ -210,8 +217,14 @@ function speechOf(spoken: readonly SpokenScore[]): string[] {
   ];
 }
 
+/** A report of these lines, under the one title the publishing job looks for (`tools/ci/ai_eval_steps.py` `TITLE`). */
+const titled = (lines: readonly string[]): string => ["# AI evaluation", "", ...lines].join("\n");
+
 /** The run's report, in Markdown. */
-export function reportOf(run: Reported): string {
+export const reportOf = (run: Reported): string => titled(linesOf(run));
+
+/** What a run's report says under its title. */
+function linesOf(run: Reported): string[] {
   const figures = figuresOf(run.scores);
   const words = new Map(run.cases.map((each) => [each.id, each.words]));
   const missed = run.scores.flatMap((score) => {
@@ -220,8 +233,6 @@ export function reportOf(run: Reported): string {
   });
   const unpublished = run.scores.filter((score) => score.outcome === "unpublished").map((score) => score.id);
   return [
-    "# AI evaluation",
-    "",
     ...(run.stopped === undefined ? [] : [`**Not a whole run: ${run.stopped}.**`, ""]),
     ...(figures.unpublished === 0
       ? []
@@ -244,9 +255,9 @@ export function reportOf(run: Reported): string {
     "",
     "Targets: ai §18.1. What each counts: `docs/plans/stage-2a-evaluation.md` section 5.",
     "",
-    ...table(["Figure", "Result", "Target", "Met"], figureRows(figures)),
+    ...table(["Figure", "Result", "Target", "Met"], figureRows(figures, run.stopped === undefined)),
     "",
-    `\`db/seed/\`'s catalog is small: there, naming the right category and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}.`,
+    `\`db/seed/\`'s catalog is small: there, over all the cases written, naming the right category and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}.`,
     "",
     "## By family",
     "",
@@ -280,7 +291,7 @@ export function reportOf(run: Reported): string {
     "",
     "## Speech",
     "",
-    ...speechOf(run.spoken),
+    ...speechOf(run),
     "",
     "## Times, in milliseconds",
     "",
@@ -303,6 +314,8 @@ export function reportOf(run: Reported): string {
     "",
     ...codesOf(figures.refused),
     "",
+    `${String(figures.unsaid)} facts were left out, never held, because the words don't hold what they quote (ADR-069).`,
+    "",
     "## Calls that didn't answer",
     "",
     ...codesOf(figures.failed),
@@ -312,5 +325,116 @@ export function reportOf(run: Reported): string {
     ...(missed.length === 0 ? ["None."] : table(["Case", "Words", "Missed"], missed)),
     ...(unpublished.length === 0 ? [] : ["", `Not run: ${unpublished.join(", ")}.`]),
     "",
-  ].join("\n");
+  ];
+}
+
+/**
+ * Each run's figures in its own column. In bold, one that misses its target, in a whole run only: a run cut short
+ * read some families and not others. A run that answered nothing has no figure, time or price.
+ */
+function besideRows(runs: readonly Reported[]): string[] {
+  const all = runs.map((run) => ({ ...run, figures: figuresOf(run.scores) }));
+  type Column = (typeof all)[number];
+  const line = (name: string, target: string, of: (column: Column) => readonly [text: string, misses: boolean]) =>
+    row(
+      name,
+      target,
+      ...all.map((column) => {
+        const [text, misses] = of(column);
+        return misses && column.stopped === undefined ? `**${text}**` : text;
+      }),
+    );
+  const nothing = ["not counted", false] as const;
+  const none = (count: (figures: Figures) => number) => (column: Column) =>
+    column.figures.answered === 0 ? nothing : ([String(count(column.figures)), count(column.figures) > 0] as const);
+  const among = (count: number, { figures }: Column) =>
+    [`${String(count)} of ${String(figures.cases)}`, count < figures.cases] as const;
+  return [
+    line("Sentences answered in time", "all", (column) => among(column.figures.answered, column)),
+    line("Answers the server could use", "-", (column) => [
+      among(column.scores.filter(({ outcome }) => outcome === "read").length, column)[0],
+      false,
+    ]),
+    ...FIGURES.map(([figure, name, target]) =>
+      line(name, target === undefined ? "-" : `at least ${String(target)} %`, ({ figures: { answered, shares } }) =>
+        answered === 0 ? nothing : [counted(shares[figure]), target !== undefined && misses(shares[figure], target)],
+      ),
+    ),
+    line(
+      "Fabricated values held at once",
+      "0",
+      none(({ invented }) => invented),
+    ),
+    line(
+      "Fabricated values waiting for a tap",
+      "0",
+      none(({ proposed }) => proposed),
+    ),
+    line("The interpretation, P95 in milliseconds", "under 3 000", ({ figures: { answered, interpretationMs } }) =>
+      answered === 0 || interpretationMs.p95 === undefined
+        ? nothing
+        : [String(interpretationMs.p95), interpretationMs.p95 >= 3_000],
+    ),
+    // A call that didn't answer has no count of its tokens, so it's left out of both.
+    line("A thousand answered sentences", "-", ({ figures: { answered, costUsdMicros } }) =>
+      answered === 0 ? nothing : [dollars(Math.ceil((costUsdMicros * 1_000) / answered)), false],
+    ),
+  ];
+}
+
+const languageOf = ({ models }: Pick<Reported, "models">) =>
+  models.find(({ role }) => role === "language")?.model ?? "unknown";
+
+/** What must be known of `run` before its column is read beside the others, of the same `cases`. */
+function caveatsOf(run: Reported, cases: number): string[] {
+  const { cases: ran, unavailable, unpublished, failed } = figuresOf(run.scores);
+  const model = `\`${languageOf(run)}\``;
+  const codes = failed.map(([code, count]) => `\`${code}\`: ${String(count)}`).join(", ");
+  return [
+    ...(run.stopped === undefined
+      ? []
+      : [
+          `${model} read ${String(run.scores.length)} of the ${String(cases)} sentences before its run stopped, so its column can't be compared with the others: ${run.stopped}.`,
+        ]),
+    ...(unavailable === 0
+      ? []
+      : [
+          `${model} gave no answer to ${String(unavailable)} of ${String(ran)} sentences (${codes}). Each is a miss below.`,
+        ]),
+    ...(unpublished === 0
+      ? []
+      : [`${model} wasn't asked ${String(unpublished)} of them: this catalog doesn't hold what they name.`]),
+  ];
+}
+
+/**
+ * The report of a comparison: the figures of each language model's run side by side, then each run's own report.
+ * What would make a column misleading is said first: a run cut short, sentences without an answer or not run, runs
+ * of two versions of the server, and the models `unasked` once one stopped for what would stop them all.
+ */
+export function comparisonOf(runs: readonly Reported[], unasked: readonly string[] = []): string {
+  const cases = Math.max(0, ...runs.map((run) => run.cases.length));
+  const commits = new Set(runs.map(({ commit = "unknown" }) => commit));
+  const caveats = [
+    ...runs.flatMap((run) => caveatsOf(run, cases)),
+    ...unasked.map((model) => `\`${model}\` wasn't asked.`),
+    ...(commits.size < 2
+      ? []
+      : [
+          `Two versions of the server read them, so a difference between two columns may be the server's: ${runs.map((run) => `\`${languageOf(run)}\` at commit ${run.commit ?? "unknown"}`).join(", ")}.`,
+        ]),
+  ];
+  return titled([
+    `The same ${String(cases)} sentences for each language model, one after another. In bold, a figure that misses its target. A sample this small tells a model that works from one that doesn't, not two close ones apart: the model chosen then reads every case.`,
+    "",
+    ...caveats.flatMap((caveat) => [`**${caveat}**`, ""]),
+    ...table(["Figure", "Target", ...runs.map((run) => `\`${languageOf(run)}\``)], besideRows(runs)),
+    "",
+    // Each run's own report, a level down, under its model's name.
+    ...runs.flatMap((run) => [
+      `## \`${languageOf(run)}\``,
+      "",
+      ...linesOf(run).map((line) => line.replace(/^#/u, "##")),
+    ]),
+  ]);
 }

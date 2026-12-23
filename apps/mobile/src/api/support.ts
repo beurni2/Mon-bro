@@ -8,8 +8,21 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import { isSupportCase, isSupportCasePage, type SupportCaseBody, type SupportCaseSummaryBody } from "./shapes.ts";
 
-/** What a case from B22, B23 or B24 is about: the reservation to collect, or the purchase handed over. */
-export type CaseAbout = { type: "reservation" | "purchase"; id: string };
+/** What a case is about: the reservation to collect (B22, B23), the purchase handed over (B24), a request
+ * of the buyer's (B08), or nothing of theirs in particular (Moi), with no id. */
+export type CaseAbout = { type: "reservation" | "purchase" | "intent"; id: string } | { type: "none"; id: "" };
+
+/** The contract's kinds for each (T54: the server refuses a kind and a subject that don't go together). */
+const KIND = {
+  reservation: "pickup_problem",
+  purchase: "purchase_problem",
+  intent: "other",
+  none: "other",
+} as const satisfies Record<CaseAbout["type"], SupportCaseBody["kind"]>;
+
+/** The buyer's list: the contract's most in one page, the last changed first. A hundred is far past what
+ * one buyer opens, so nothing pages further. */
+const MY_CASES_AT_MOST = 100;
 
 export type CaseSubject = {
   type: "reservation" | "purchase" | "intent";
@@ -141,14 +154,18 @@ export const caseQuery = (send: Send, caseId: string) => async (): Promise<Fetch
   }
 };
 
-/** `GET /v1/me/support-cases`: the buyer's cases, those not resolved first (the contract's order). Its
- * first page is enough to find the case that holds a reservation or stands about a purchase. */
+/** `GET /v1/me/support-cases`: the buyer's cases, those not resolved first (the contract's order), for
+ * Moi's list and to find the case that holds a reservation or stands about a purchase. */
 export const myCasesQuery = (send: Send) => async (): Promise<Fetched<readonly CaseSummary[]>> => {
-  const answer = await fetched(send, { method: "GET", path: "/v1/me/support-cases" }, isSupportCasePage);
+  const answer = await fetched(
+    send,
+    { method: "GET", path: "/v1/me/support-cases", query: { limit: MY_CASES_AT_MOST } },
+    isSupportCasePage,
+  );
   return { data: answer.data.items.map(summaryOf), at: answer.at };
 };
 
-/** The case still open about a reservation or a purchase: the one that holds it first (FQ90 lets a
+/** The case still open about a reservation, a purchase or a request: the one that holds it first (FQ90 lets a
  * pickup problem stand beside another case). */
 export const standingCase = (cases: readonly CaseSummary[], aboutId: string): CaseSummary | null => {
   const about = cases.filter((one) => one.subject?.id === aboutId && one.state !== "resolved");
@@ -163,7 +180,8 @@ export const caseAbout = (cases: readonly CaseSummary[], aboutId: string): CaseS
     .reduce<CaseSummary | null>((last, one) => (last && last.openedAt >= one.openedAt ? last : one), null);
 
 /** `POST /v1/support-cases`: a problem at the counter for a reservation, after the handover for a
- * purchase, with what happened and the photo when it's ready. */
+ * purchase, anything else about a request or about nothing in particular, with the buyer's words and the
+ * photo when it's ready. */
 export async function openCase(
   send: Send,
   key: string,
@@ -178,15 +196,15 @@ export async function openCase(
       path: "/v1/support-cases",
       headers: commandHeaders(key),
       body: {
-        kind: about.type === "reservation" ? "pickup_problem" : "purchase_problem",
-        subject: { type: about.type, id: about.id },
+        kind: KIND[about.type],
+        ...(about.type === "none" ? {} : { subject: { type: about.type, id: about.id } }),
         statement,
         ...(photoId === null ? {} : { photo_upload_ids: [photoId] }),
       },
     },
     isSupportCase,
   );
-  if (answer.data.subject?.id !== about.id) throw new FailureError({ kind: "unavailable" });
+  if ((answer.data.subject?.id ?? "") !== about.id) throw new FailureError({ kind: "unavailable" });
   return { data: ownCase(answer.data), at: answer.at };
 }
 

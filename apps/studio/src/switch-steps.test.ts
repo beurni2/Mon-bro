@@ -1,4 +1,4 @@
-// S14's switch steps on Studio's server (app/(studio)/parametres/interrupteurs/steps.ts), with the
+// S14's switch steps on Studio's server (app/(studio)/reglages/fonctions/steps.ts), with the
 // API client and the viewer's roles replaced: what each answer the contract allows does to the
 // page's state, the switch's state before a change read beside its preview (never inferred), paid
 // joins refused outside `dev` at the preview and at the change (T44), and an AI workflow likewise
@@ -13,7 +13,7 @@ import {
   stateOf,
   type Outcome,
   type SwitchState,
-} from "../app/(studio)/parametres/interrupteurs/steps.ts";
+} from "../app/(studio)/reglages/fonctions/steps.ts";
 import {
   call,
   type ApiResult,

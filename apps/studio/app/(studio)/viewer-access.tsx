@@ -1,46 +1,39 @@
 "use client";
-// Who the viewer is and what their roles say on a page, as handoff 4's parts 2, 7 and 8 draw it on
-// every Studio page: "Accès Administration" beside the environment's badge in the head (./head.tsx);
-// "Ben · Administration" at the rail's foot, and at the page's foot where the rail is a menu (./layout.tsx);
-// and, over the button that records a consequential action, who confirms it and when it takes effect
-// ("Ben · Administration · à la confirmation"). The name and the roles come from the layout as a promise
-// (./viewer-context.tsx), so neither the page nor its skeleton waits for them; roles the overview
-// couldn't give say nothing. An operator whose account has no name yet is their roles alone there, and
-// the foot, which would only repeat the head, says nothing.
+// Who the viewer is: "Ben · Administration" and the environment, once, in the frame's header and its
+// drawer (./layout.tsx; studio §3.1: "Present active role and environment in the header"); and, over
+// the button that records a consequential action, who confirms it and when it takes effect ("Ben ·
+// Administration · à la confirmation"). The name and the roles come from the layout as a promise
+// (./viewer-context.tsx), so neither the page nor its skeleton waits for them; what the overview
+// couldn't give says nothing. An operator whose account has no name yet is their roles alone.
 import { Suspense, use } from "react";
 
-import { OPERATION_ROLES, operatorWords, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
+import { OPERATION_ROLES, operatorWords, type StudioOperation, type StudioRole } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { ViewerContext } from "./viewer-context.tsx";
 
-function Badge() {
-  const { roles } = use(use(ViewerContext));
-  return roles === null || roles.length === 0 ? null : (
-    <p className="badge">{t("access.badge", { roles: roleNames(roles) })}</p>
-  );
+function Named() {
+  const { name, roles } = use(use(ViewerContext));
+  return roles === null || roles.length === 0 ? null : <p className="viewer">{operatorWords(name, roles)}</p>;
 }
 
-/** The viewer's access, in the page's head. */
-export function AccessBadge() {
+/** Who is signed in, with their roles. */
+export function ViewerName() {
   return (
     <Suspense fallback={null}>
-      <Badge />
+      <Named />
     </Suspense>
   );
 }
 
-function Named({ className }: { readonly className: string }) {
-  const { name, roles } = use(use(ViewerContext));
-  return name === null || roles === null || roles.length === 0 ? null : (
-    <p className={className}>{operatorWords(name, roles)}</p>
-  );
+function Where() {
+  return use(use(ViewerContext)).environment === "dev" ? <p className="environment">{t("environment.dev")}</p> : null;
 }
 
-/** Who is signed in, at the rail's foot or the page's. */
-export function ViewerName({ className }: { readonly className: string }) {
+/** "Environnement dev", on `dev` alone. */
+export function Environment() {
   return (
     <Suspense fallback={null}>
-      <Named className={className} />
+      <Where />
     </Suspense>
   );
 }

@@ -21,6 +21,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 import { PLANTED_INDEXING } from "./indexing-fixtures.ts";
@@ -100,11 +101,8 @@ test("S02 / Indexation: the jobs by state, the queue's oldest, the latency and e
 }) => {
   await open(page, context, LIST, FIRST);
   await expect(title(page)).toHaveText("Indexation du catalogue");
-  await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
+  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
   expect(await asked("/v1/studio/indexing-jobs")).toEqual(["/v1/studio/indexing-jobs"]);
-  await expect(
-    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Indexation" }),
-  ).toHaveAttribute("aria-current", "page");
   // Every state, the API's exact counts beside each it counts (F23).
   await expect(chips(page)).toHaveText([
     "Tous les jobs",
@@ -165,7 +163,7 @@ test("S02 / Indexation: the jobs by state, the queue's oldest, the latency and e
   await shoot(page, "S02-indexation");
 });
 
-test("S02 / Indexation's layout: F23's figures and rows from 960 points, F24's cards below", async ({
+test("S02 / Indexation's layout: F23's figures and rows from 1024 points, F24's cards below", async ({
   page,
   context,
 }) => {
@@ -173,7 +171,7 @@ test("S02 / Indexation's layout: F23's figures and rows from 960 points, F24's c
   await expect(rows(page)).toHaveCount(6);
   const figures = page.locator(".tiles.health > li");
   await expect(figures).toHaveCount(3);
-  for (const width of [960, 1280]) {
+  for (const width of [1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     // F23's figures: each card's lines from its top, whatever the card beside it holds; the first
     // line under the title as close as F23 draws it.
@@ -191,10 +189,11 @@ test("S02 / Indexation's layout: F23's figures and rows from 960 points, F24's c
       tops.push(first.y - card.y);
     }
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
-    // Each row's "Ouvrir" fills the detail's column.
+    // Each row's "Ouvrir" takes its words' width, within the detail's column, a finger's height.
     for (const cell of await rows(page).locator("td.change").all()) {
       const [inside, link] = await Promise.all([box(cell), box(cell.getByRole("link"))]);
-      expect(link.width).toBeGreaterThan(inside.width - 2 * 12 - 1);
+      expect(link.x + link.width).toBeLessThanOrEqual(inside.x + inside.width);
+      expect(link.height).toBeGreaterThanOrEqual(48);
     }
   }
 
@@ -368,10 +367,7 @@ test("S02 / Indexation suspendue: by the budget, by the switch, by both, and for
   const off = page.getByRole("region", { name: "Interrupteur désactivé" });
   await expect(off).toContainText("L’interrupteur « Indexation sémantique du catalogue » est désactivé.");
   await expect(off).toContainText(/Désactivée depuis le 1er\sdécembre à 18\sh/u);
-  await expect(off.getByRole("link", { name: "Voir les interrupteurs" })).toHaveAttribute(
-    "href",
-    "/parametres/interrupteurs",
-  );
+  await expect(off.getByRole("link", { name: "Voir les fonctions" })).toHaveAttribute("href", "/reglages/fonctions");
   await expect(page.getByRole("region", { name: "Arrêt par budget" })).toHaveCount(0);
   // No reindex under way: no row for it.
   await expect(page.locator(".rows .row")).toHaveText([/^Jobs à indexer conservés\s*12$/u, /^Jobs en cours\s*0$/u]);
@@ -767,10 +763,9 @@ test("S02 / Indexation: a job not found, an answer Studio can't read, the API no
   await shoot(page, "S02-indexation-indisponible", ["390", "1280"]);
 
   // Support: no indexing among the catalog's pages, and the API's refusal if asked anyway.
-  await open(page, context, "/catalogue", { getStudioOverview: "example=web-support" });
-  await expect(
-    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Indexation" }),
-  ).toHaveCount(0);
+  await open(page, context, "/catalogue/recherche", { getStudioOverview: "example=web-support" });
+  await expect(title(page)).toHaveText("Recherches sans résultat");
+  await expect(page.getByRole("link", { name: "Indexation" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-support",
     listStudioIndexingJobs: "code=403, example=FORBIDDEN",
@@ -793,7 +788,7 @@ test("S02 / Indexation's pages while they load", async ({ page, context }) => {
     [LIST, "listStudioIndexingJobs", "Chargement de l’indexation…"],
     [FAILED, "getStudioIndexingJob", "Chargement du job…"],
   ] as const) {
-    await open(page, context, "/", { [operation]: "wait=5" });
+    await open(page, context, "/a-traiter", { [operation]: "wait=5" });
     const going = page.goto(path);
     await expect(page.getByRole("status").filter({ hasText: loading })).toBeAttached();
     await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
@@ -808,20 +803,6 @@ test("S02 / Indexation from the keyboard alone: a state, a job and its retry", a
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");
-  for (const name of [
-    "Propositions",
-    "Familles et variantes",
-    "Schémas de catégorie",
-    "Types de boutique",
-    "Photothèque",
-    "Vocabulaire",
-    "Indexation",
-  ]) {
-    await page.keyboard.press("Tab");
-    await expect(
-      page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name, exact: true }),
-    ).toBeFocused();
-  }
   for (const name of ["Tous les jobs", "À indexer · 12", "En cours · 1", "Suspendus · 0", "En échec · 2"]) {
     await page.keyboard.press("Tab");
     await expect(chips(page).filter({ hasText: name })).toBeFocused();

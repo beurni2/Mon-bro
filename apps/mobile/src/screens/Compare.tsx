@@ -363,8 +363,10 @@ export type DeclineProps = {
   onAsk: () => void;
   onConfirm: () => void;
   onCancel: () => void;
-  /** The last try's outcome: a refusal's words, or a try nobody knows the end of. */
-  notice?: { title: string; body: string; retry?: (() => void) | undefined } | null | undefined;
+  /** The last try's outcome: a refusal's words, a try nobody knows the end of, or too many tries with
+   * the seconds left of the server's wait, which hold the next one. */
+  notice?:
+    { title: string; body: string; retry?: (() => void) | undefined; wait?: number | undefined } | null | undefined;
 };
 
 export type TheirOfferProps = {
@@ -504,17 +506,22 @@ export function TheirOfferPage(props: TheirOfferProps) {
 
 /** What became of the last decline: in the question's sheet while it's open, or on the page the offer
  * reads as now, F33's included (a decline refused for a newer version opens it). Its « Réessayer »
- * waits for the connection, as « Décliner définitivement » does. */
+ * waits for the connection and for the server's wait, as « Décliner définitivement » does. */
 function DeclineNotice({ notice, offline }: { notice: NonNullable<DeclineProps["notice"]>; offline: boolean }) {
   return (
     <FailurePanel
-      tone="stopped"
+      tone={notice.wait === undefined ? "stopped" : "wait"}
       look="notice"
-      icon="warning"
+      icon={notice.wait === undefined ? "warning" : "clock"}
       title={notice.title}
       retry={
         notice.retry
-          ? { label: tb("compare.retry"), onPress: notice.retry, disabled: offline, testID: "offer-decline-retry" }
+          ? {
+              label: tb("compare.retry"),
+              onPress: notice.retry,
+              disabled: offline || Boolean(notice.wait),
+              testID: "offer-decline-retry",
+            }
           : undefined
       }
       testID="offer-decline-notice"
@@ -683,7 +690,7 @@ function OfferBody(
           onPress={declining.onConfirm}
           busy={declining.busy}
           busyLabel={tb("compare.declining")}
-          disabled={offline}
+          disabled={offline || Boolean(declining.notice?.wait)}
           testID="offer-decline-confirm"
         />
         <Button

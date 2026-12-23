@@ -1,4 +1,4 @@
-// S13's pages under Marchés (ai §17; cat §3.1, §13.3; T68; FQ94, FQ95): Usage IA, Recherches sans
+// S13's pages (ai §17; cat §3.1, §13.3; T68; FQ94, FQ95): Usage IA, Recherches sans
 // résultat and Catalogue et demande. What Studio keeps of the API's answers, each field checked and
 // picked for the browser, so an answer the contract doesn't allow shows the page's unavailable state
 // rather than a guess, and a field the contract adds later never reaches a page unread (T9); and the
@@ -439,7 +439,7 @@ export const cursorOf = (value: string | string[] | undefined): string | null =>
 
 /** The page's address, with its cursor. */
 export function unmetHref(cursor: string | null = null): string {
-  const base = "/marches/recherches-sans-resultat";
+  const base = "/catalogue/recherches-sans-resultat";
   return cursor === null ? base : `${base}?${new URLSearchParams({ curseur: cursor }).toString()}`;
 }
 
