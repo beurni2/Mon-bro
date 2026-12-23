@@ -119,7 +119,7 @@ export async function aiEval({
     }
     return askEvaluation({ sql, clock }, fingerprint);
   };
-  let looks = 0;
+  let look = 0;
   const done: [EvaluationRun, Evaluation][] = [];
   for (const reads of runs) {
     const { language, cases, spoken } = reads;
@@ -129,8 +129,8 @@ export async function aiEval({
       `run ${id}, ${language.model}: ${String(cases.length)} cases${spoken.length === 0 ? "" : `, then ${String(spoken.length)} recordings while cloud voice is on`}`,
     );
     let run = await evaluationAt(sql, id);
-    for (; run?.state === "running" && looks < MOST_LOOKS; looks += 1) {
-      if (looks % SAY_EVERY === 0) {
+    for (; run?.state === "running" && look < MOST_LOOKS; look += 1) {
+      if (look % SAY_EVERY === 0) {
         say(
           `${String(run.scores.length)} of ${String(cases.length)} cases read, ${String(run.spoken.length)} recordings done`,
         );

@@ -217,8 +217,14 @@ function speechOf({ recordings, spoken }: Pick<Reported, "recordings" | "spoken"
   ];
 }
 
+/** A report of these lines, under the one title the publishing job looks for (`tools/ci/ai_eval_steps.py` `TITLE`). */
+const titled = (lines: readonly string[]): string => ["# AI evaluation", "", ...lines].join("\n");
+
 /** The run's report, in Markdown. */
-export function reportOf(run: Reported): string {
+export const reportOf = (run: Reported): string => titled(linesOf(run));
+
+/** What a run's report says under its title. */
+function linesOf(run: Reported): string[] {
   const figures = figuresOf(run.scores);
   const words = new Map(run.cases.map((each) => [each.id, each.words]));
   const missed = run.scores.flatMap((score) => {
@@ -227,8 +233,6 @@ export function reportOf(run: Reported): string {
   });
   const unpublished = run.scores.filter((score) => score.outcome === "unpublished").map((score) => score.id);
   return [
-    "# AI evaluation",
-    "",
     ...(run.stopped === undefined ? [] : [`**Not a whole run: ${run.stopped}.**`, ""]),
     ...(figures.unpublished === 0
       ? []
@@ -321,7 +325,7 @@ export function reportOf(run: Reported): string {
     ...(missed.length === 0 ? ["None."] : table(["Case", "Words", "Missed"], missed)),
     ...(unpublished.length === 0 ? [] : ["", `Not run: ${unpublished.join(", ")}.`]),
     "",
-  ].join("\n");
+  ];
 }
 
 /**
@@ -420,19 +424,17 @@ export function comparisonOf(runs: readonly Reported[], unasked: readonly string
           `Two versions of the server read them, so a difference between two columns may be the server's: ${runs.map((run) => `\`${languageOf(run)}\` at commit ${run.commit ?? "unknown"}`).join(", ")}.`,
         ]),
   ];
-  return [
-    "# AI evaluation",
-    "",
+  return titled([
     `The same ${String(cases)} sentences for each language model, one after another. In bold, a figure that misses its target. A sample this small tells a model that works from one that doesn't, not two close ones apart: the model chosen then reads every case.`,
     "",
     ...caveats.flatMap((caveat) => [`**${caveat}**`, ""]),
     ...table(["Figure", "Target", ...runs.map((run) => `\`${languageOf(run)}\``)], besideRows(runs)),
     "",
     // Each run's own report, a level down, under its model's name.
-    ...runs.map((run) =>
-      reportOf(run)
-        .replace("# AI evaluation", () => `# \`${languageOf(run)}\``)
-        .replaceAll(/^#/gmu, "##"),
-    ),
-  ].join("\n");
+    ...runs.flatMap((run) => [
+      `## \`${languageOf(run)}\``,
+      "",
+      ...linesOf(run).map((line) => line.replace(/^#/u, "##")),
+    ]),
+  ]);
 }
