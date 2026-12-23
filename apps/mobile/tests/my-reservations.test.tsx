@@ -3,8 +3,8 @@
 // - Moi's « Mes réservations » opens the list: À retirer apart from the history (ux §15), each card
 //   with its state, the product, the branch, the quantity; to collect, what the counter collects and
 //   « Avant le … »; and the reference; one reserved past its deadline by the server's time reads in
-//   the history as expired (T1); a card to collect opens B23 (« Voir mon retrait », slice 8a), and
-//   from it B22 / Ma réservation, where a cancellation reads the list again;
+//   the history as expired (T1); a card opens « Ma réservation »,
+//   where a cancellation reads the list again;
 // - the list is kept on the phone by its cards' fields alone (T9, T13) and read offline with the time
 //   of its last refresh (T52); nothing kept, or a read that failed, says so with « Réessayer »;
 // - Accueil puts a pickup due today first (B04 / Retrait du jour; ux §05): not one due another day,
@@ -153,17 +153,14 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   ]);
 });
 
-test("a card to collect opens B23, and B22 from it; cancelled there, the list reads it in the history", async () => {
+test("a card to collect opens « Ma réservation »; cancelled there, the list reads it in the history", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
   await press(`reservation-card-${due.id}-open`);
-  expect(screen).toHavePathname(`/retrait/${due.id}`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
-  await press("pickup-reservation");
   expect(screen).toHavePathname(`/reservations/${due.id}`);
-  expect(await screen.findByTestId("reservation")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   const reads = sent("GET", "/v1/me/reservations").length;
   await press("reservation-cancel");
   await press("reservation-cancel-confirm");
@@ -213,7 +210,7 @@ test("shown again once its copy is older than half a minute, the list is read ag
   await open("/moi/reservations");
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   const reads = sent("GET", "/v1/me/reservations").length;
   await act(async () => {
     await jest.advanceTimersByTimeAsync(31_000);
@@ -224,7 +221,7 @@ test("shown again once its copy is older than half a minute, the list is read ag
   expect(sent("GET", "/v1/me/reservations").length).toBe(reads + 1);
 });
 
-test("B23 reading a reservation otherwise than the list kept it has the list read again", async () => {
+test("« Ma réservation » reading a reservation otherwise than the list kept it has the list read again", async () => {
   signIn();
   const due = reserved({ deadline: TODAY_14H });
   await open("/accueil");
@@ -232,7 +229,7 @@ test("B23 reading a reservation otherwise than the list kept it has the list rea
   // Handed over at the counter since the list was read.
   due.state = "collected";
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-collected")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-collected")).toBeTruthy();
   await settle();
   expect(await pressBack()).toBe(true);
   await settle();
@@ -371,7 +368,7 @@ test("a guest reaching Mes réservations goes to Moi, and Moi offers none", asyn
   expect(sent("GET", "/v1/me/reservations")).toHaveLength(0);
 });
 
-test("Accueil puts a pickup due today first, as F01 draws it, and it opens B23", async () => {
+test("Accueil puts a pickup due today first, as F01 draws it, and it opens « Ma réservation »", async () => {
   signIn();
   const due = reserved({ deadline: TODAY_14H });
   await open("/accueil");
@@ -385,7 +382,7 @@ test("Accueil puts a pickup due today first, as F01 draws it, and it opens B23",
   expect(drawn().indexOf("home-pickups")).toBeGreaterThanOrEqual(0);
   expect(drawn().indexOf("home-pickups")).toBeLessThan(drawn().indexOf("home-search"));
   await press(`reservation-card-${due.id}-open`);
-  expect(screen).toHavePathname(`/retrait/${due.id}`);
+  expect(screen).toHavePathname(`/reservations/${due.id}`);
 });
 
 test("a reservation made today shows on Accueil once made, and offline from the copy kept (T52)", async () => {

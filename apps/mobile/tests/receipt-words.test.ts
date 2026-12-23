@@ -1,5 +1,6 @@
-// Slice 8c (docs/plans/stage-2-app-receipt.md): B24's words, as handoff 3's part 1 F49 and F50 draw
-// them, from the Lab's purchase (fixtures/lab.ts `labReceipt`); handoff 4's part 5 (8.5b): F11's
+// « Mon reçu » and « Mon avis »'s words (docs/plans/simple-reservation.md; src/requests/receiptWords.ts),
+// from the Lab's purchase (fixtures/lab.ts `labReceipt`): the receipt says each thing once, and only
+// what isn't zero besides « Reste à payer »; handoff 4's part 5: F11's
 // « Frais déjà inclus dans ce montant. » and its one fee, F15 and F16's month of the purchase.
 import openapi from "@monbro/contracts/openapi.json";
 import { spokenAmount } from "@monbro/domain/format";
@@ -8,50 +9,50 @@ import { labReceipt } from "../fixtures/lab.ts";
 import { ownPurchase } from "../src/api/receipt.ts";
 import { isPurchase } from "../src/api/shapes.ts";
 import { tb } from "../src/copy/index.ts";
-import { chosenLine, monthWord, receiptViewOf, scoreSpoken } from "../src/requests/receiptWords.ts";
+import { monthWord, receiptViewOf, scoreSpoken } from "../src/requests/receiptWords.ts";
 
 const READ_AT = Date.parse(labReceipt.readAt);
 
 const row = (view: NonNullable<ReturnType<typeof receiptViewOf>>, testID: string) =>
   view.rows.find((one) => one.testID === testID)?.value;
 
-test("F49: paid at the counter apart from online, the fees, what remains, and the receipt's rows with its warranty", () => {
+test("the receipt: the exact product once, what was paid at the counter and what remains, its warranty, shop, handover and number", () => {
   const view = receiptViewOf(labReceipt.purchase, READ_AT);
   if (!view) throw new Error("no receipt");
-  expect(view.heading).toBe(tb("receipt.counterTitle"));
   expect(view.product.title).toBe("Hisense 43″ Smart TV Wi-Fi");
-  expect(view.product.lines).toEqual(["Wend Électronique · Pissy", "Neuf · quantité 1"]);
+  // The variant in full, less what its title already says (T64); the shop is a row of its own.
+  expect(view.product.lines).toEqual(["Full HD", "Neuf · quantité 1"]);
+  expect(view.shop).toBe("Wend Électronique · Pissy");
   expect(view.paid.label).toBe(tb("receipt.paidAtCounter"));
   expect(view.paid.amount).toBe("125\u202F000\u00A0F\u00A0CFA");
   expect(view.paid.rows).toEqual([
-    { label: tb("receipt.paidOnline"), value: "0\u00A0F\u00A0CFA", testID: "receipt-paid-online" },
-    { label: tb("receipt.fees"), value: "0\u00A0F\u00A0CFA", testID: "receipt-fees" },
     { label: tb("receipt.outstanding"), value: "0\u00A0F\u00A0CFA", testID: "receipt-outstanding" },
   ]);
-  // No fee: nothing to say is already in the amount.
+  // Nothing online and no fee: neither is listed, and nothing to say is already in the amount.
   expect(view.paid.included).toBeNull();
   // Heard as one, each amount in words.
   expect(view.paid.spoken).toContain(tb("receipt.paidAtCounter"));
   expect(view.paid.spoken).toContain(tb("receipt.outstanding"));
   expect(view.paid.spoken).not.toContain("\u202F");
-  expect(row(view, "receipt-product")).toBe("Hisense 43″ Smart TV Wi-Fi");
-  expect(row(view, "receipt-variant")).toBe("43 pouces · Smart TV · Wi-Fi · Full HD · neuf");
-  expect(row(view, "receipt-quantity")).toBe("1");
   expect(row(view, "receipt-warranty")).toBe("6 mois");
   expect(row(view, "receipt-branch")).toBe("Wend Électronique · Pissy");
   expect(row(view, "receipt-handed-over")).toBe("3\u00A0décembre à 12\u00A0h");
   expect(row(view, "receipt-number")).toBe("A-3218");
-  // F49's order: Produit, Variante, Quantité, Garantie, Boutique, Remise, Reçu.
   expect(view.rows.map((one) => one.testID)).toEqual([
-    "receipt-product",
-    "receipt-variant",
-    "receipt-quantity",
     "receipt-warranty",
     "receipt-branch",
     "receipt-handed-over",
     "receipt-number",
   ]);
   expect(view.review).toEqual({ kind: "form" });
+});
+
+test("under a title that doesn't name it, the brand comes first, and every attribute the title leaves out (T64)", () => {
+  const one = labReceipt.purchase;
+  const receipt = one.receipt;
+  const variant = { ...receipt.product.variant, title: "Téléviseur 43″", brand: "Hisense" };
+  const view = receiptViewOf({ ...one, receipt: { ...receipt, product: { ...receipt.product, variant } } }, READ_AT);
+  expect(view?.product.lines).toEqual(["Hisense · Smart TV · Wi-Fi · Full HD", "Neuf · quantité 1"]);
 });
 
 test("each fee by the offer's own label, in what was paid at the counter, and the receipt's warranty; none reads Sans garantie", () => {
@@ -62,7 +63,6 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
   expect(view.paid.amount).toBe("130\u202F000\u00A0F\u00A0CFA");
   expect(view.paid.included).toBe("Frais déjà inclus dans ce montant.");
   expect(view.paid.rows).toEqual([
-    { label: tb("receipt.paidOnline"), value: "0\u00A0F\u00A0CFA", testID: "receipt-paid-online" },
     { label: "Frais · Installation", value: "5\u202F000\u00A0F\u00A0CFA", testID: "receipt-fee-0" },
     { label: tb("receipt.outstanding"), value: "0\u00A0F\u00A0CFA", testID: "receipt-outstanding" },
   ]);
@@ -71,13 +71,10 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
     [
       tb("receipt.spokenRow", { label: tb("receipt.paidAtCounter"), amount: spokenAmount(130_000) }),
       "Frais déjà inclus dans ce montant",
-      tb("receipt.spokenRow", { label: tb("receipt.paidOnline"), amount: spokenAmount(0) }),
       tb("receipt.spokenRow", { label: "Frais · Installation", amount: spokenAmount(5_000) }),
       tb("receipt.spokenRow", { label: tb("receipt.outstanding"), amount: spokenAmount(0) }),
     ].join(". "),
   );
-  // No « Frais » at 0 beside a fee that was paid.
-  expect(view.paid.rows.map((one) => one.testID)).not.toContain("receipt-fees");
   expect(view.paid.spoken).toContain(
     tb("receipt.spokenRow", { label: "Frais · Installation", amount: spokenAmount(5_000) }),
   );
@@ -99,7 +96,6 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
   // A label that already says « Frais » is the shop's alone, never « Frais · Frais de livraison »; a
   // long one whole, as part 5's V02 draws it on two lines.
   expect(two.paid.rows.map((one) => one.label)).toEqual([
-    tb("receipt.paidOnline"),
     "Frais de livraison",
     "Frais · Installation et réglage du téléviseur",
     tb("receipt.outstanding"),
@@ -113,6 +109,11 @@ test("each fee by the offer's own label, in what was paid at the counter, and th
     },
     READ_AT,
   );
+  expect(online?.paid.rows[0]).toEqual({
+    label: tb("receipt.paidOnline"),
+    value: "30\u202F000\u00A0F\u00A0CFA",
+    testID: "receipt-paid-online",
+  });
   expect(online?.paid.included).toBeNull();
   expect(online?.paid.spoken).not.toContain("Frais déjà inclus");
   expect(row(two, "receipt-warranty")).toBe(tb("compare.noWarranty"));
@@ -127,7 +128,8 @@ test("a yes-or-no attribute that says no is named with its value; without the sh
       product: {
         variant: {
           ...receipt.product.variant,
-          attributes: [{ key: "wifi", label: "Wi-Fi", display: "Non", onCard: true, yes: false }],
+          title: "Hisense 43″",
+          attributes: [{ key: "wifi", label: "Wi-Fi", display: "Non", onCard: false, yes: false }],
         },
         condition: "used" as const,
       },
@@ -136,9 +138,7 @@ test("a yes-or-no attribute that says no is named with its value; without the sh
   };
   const view = receiptViewOf(purchase, READ_AT);
   if (!view) throw new Error("no receipt");
-  expect(row(view, "receipt-variant")).toBe(
-    `${tb("receipt.attributeOf", { label: "Wi-Fi", value: "Non" })} · d’occasion`,
-  );
+  expect(view.product.lines).toEqual(["Wi-Fi\u00a0: Non", "D’occasion · quantité 1"]);
   expect(view.rows.find((one) => one.testID === "receipt-number")).toEqual({
     label: tb("receipt.reference"),
     value: "R3K8-4TXD",
@@ -146,9 +146,7 @@ test("a yes-or-no attribute that says no is named with its value; without the sh
   });
 });
 
-test("paid through the partner, the heading isn't « Payé en boutique »; no receipt, no view", () => {
-  const online = { ...labReceipt.purchase, receipt: { ...labReceipt.purchase.receipt, paidOnline: 20_000 } };
-  expect(receiptViewOf(online, READ_AT)?.heading).toBe(tb("receipt.otherTitle"));
+test("no receipt, no view", () => {
   expect(receiptViewOf({ ...labReceipt.purchase, state: "ready", receipt: null }, READ_AT)).toBeNull();
 });
 
@@ -184,8 +182,6 @@ test("a purchase that can't be reviewed says so in place of the form (FQ87); the
     kind: "none",
     line: tb("receipt.review.none"),
   });
-  expect(chosenLine(undefined)).toBe(tb("receipt.review.choose"));
-  expect(chosenLine(4)).toBe(tb("receipt.review.chosen", { score: "4" }));
   expect(scoreSpoken(3)).toBe("3 sur 5");
 });
 
@@ -215,7 +211,7 @@ test("the receipt names the product, the quantity and the branch as they were at
   if (!view) throw new Error("no receipt");
   const atHandover = `${receipt.branch.name} · ${receipt.branch.zone.name}`;
   expect(row(view, "receipt-branch")).toBe(atHandover);
-  expect(view.product.lines[0]).toBe(atHandover);
+  expect(view.shop).toBe(atHandover);
   expect(JSON.stringify(view)).not.toContain("Un autre nom");
   expect(JSON.stringify(view)).not.toContain("Ailleurs");
 });

@@ -1,7 +1,6 @@
 // Slice 10 (docs/plans/stage-2-app-support.md): B30 · Assistance, over Expo Router's testing library
 // and the fake API in tests/fake-api.ts:
-// - the ways in: B23 « Signaler un problème » and « Suivre mon dossier » (F44, F47), B22 « Ouvrir un
-//   dossier d’assistance » (F43), B24 « Obtenir de l’aide pour cet achat » (F49), each with its
+// - the ways in: « Ma réservation »'s « Signaler un problème » and « Suivre mon dossier » (F43, F44, F47), B24 « Obtenir de l’aide pour cet achat » (F49), each with its
 //   reference carried;
 // - F51: one key per case (T54); the photo sent on its own and given by its id; what's written kept in
 //   memory until it's sent; a try with no answer held and sent again as it was; a case that stands, a
@@ -134,10 +133,10 @@ async function onThePhone() {
 }
 
 describe("the ways in", () => {
-  test("B23 « Signaler un problème » opens the form about that reservation, and the case it sends holds the pickup (F44, F51, F47)", async () => {
+  test("« Ma réservation »'s « Signaler un problème » opens the form about that reservation, and the case it sends holds the pickup (F44, F51, F47)", async () => {
     const mine = toCollect();
-    await open(`/retrait/${mine.id}`);
-    await press("pickup-report");
+    await open(`/reservations/${mine.id}`);
+    await press("reservation-report");
     expect(testRouter.canGoBack()).toBe(true);
     expect(await screen.findByTestId("support-form")).toBeTruthy();
     expect(screen.getByTestId("support-about")).toHaveTextContent(/Hisense.*Wend Électronique · Pissy/u);
@@ -152,43 +151,42 @@ describe("the ways in", () => {
       statement: STATEMENT,
     });
     expect(call?.key).toMatch(/^00000000-/u);
-    // The case's own page, over B23, which now says the pickup is suspended.
+    // The case's own page, over the reservation, which now says the pickup is suspended.
     expect(await screen.findByTestId("case")).toBeTruthy();
     expect(screen.getByTestId("case-state")).toHaveTextContent(tb("support.badges.open"));
     expect(screen.getByTestId("case-status")).toHaveTextContent(new RegExp(tb("support.holdBody"), "u"));
     await goBack();
-    expect(await screen.findByTestId("pickup-held")).toBeTruthy();
-    expect(screen.queryByTestId("pickup-report")).toBeNull();
-    expect(screen.getByTestId("pickup-case")).toHaveTextContent(/Dossier .* · ouvert le 9 décembre à 8 h/u);
-    await press("pickup-follow");
+    expect(await screen.findByTestId("reservation-held")).toBeTruthy();
+    expect(screen.queryByTestId("reservation-report")).toBeNull();
+    expect(screen.getByTestId("reservation-case")).toHaveTextContent(/Dossier .* · ouvert le 9 décembre à 8 h/u);
+    await press("reservation-follow");
     expect(await screen.findByTestId("case")).toBeTruthy();
     expect(sent("POST", CASES)).toHaveLength(1);
   });
 
-  test("B22 of a suspended shop offers « Ouvrir un dossier d’assistance » (F43), then « Suivre mon dossier » while a case holds it", async () => {
+  test("a suspended shop's reservation keeps « Signaler un problème » (F43), then « Suivre mon dossier » while a case holds it", async () => {
     const mine = toCollect({ branch_standing: "suspended" });
     await open(`/reservations/${mine.id}`);
     expect(await screen.findByTestId("reservation-suspended")).toHaveTextContent(
-      new RegExp(tb("reserve.suspendedHelp"), "u"),
+      new RegExp(tb("reserve.suspendedBody").replace(/\s/gu, " "), "u"),
     );
     expect(sent("GET", "/v1/me/support-cases")).toHaveLength(0);
-    await press("reservation-open-case");
+    await press("reservation-report");
     expect(await screen.findByTestId("support-form")).toBeTruthy();
     await write("support-text", STATEMENT);
     await press("support-send");
     expect(await screen.findByTestId("case")).toBeTruthy();
     await press("case-reservation");
-    expect(await screen.findByTestId("reservation")).toBeTruthy();
-    expect(screen.queryByTestId("reservation-open-case")).toBeNull();
+    expect(await screen.findByTestId("reservation-held")).toBeTruthy();
+    expect(screen.queryByTestId("reservation-report")).toBeNull();
     await press("reservation-follow");
     expect(await screen.findByTestId("case")).toBeTruthy();
   });
 
-  test("a reservation to collect at an open shop offers no case on B22, and one ended by a case leads to its decision", async () => {
+  test("a reservation to collect with no case asks for none, and one ended by a case leads to its decision", async () => {
     const mine = toCollect();
     await open(`/reservations/${mine.id}`);
-    expect(await screen.findByTestId("reservation")).toBeTruthy();
-    expect(screen.queryByTestId("reservation-open-case")).toBeNull();
+    expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
     expect(screen.queryByTestId("reservation-follow")).toBeNull();
     expect(sent("GET", "/v1/me/support-cases")).toHaveLength(0);
     await screen.unmount();
@@ -219,7 +217,7 @@ describe("the ways in", () => {
     expect(await screen.findByTestId("case")).toBeTruthy();
     expect(screen.getByTestId("case-status")).not.toHaveTextContent(new RegExp(tb("support.holdBody"), "u"));
     await press("case-receipt");
-    expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+    expect(await screen.findByTestId("receipt")).toBeTruthy();
   });
 });
 
@@ -253,8 +251,8 @@ describe("F51 · Joindre une preuve", () => {
 
   test("Back keeps what was written and the photo already sent, in memory alone (F51's note)", async () => {
     const mine = toCollect();
-    await open(`/retrait/${mine.id}`);
-    await press("pickup-report");
+    await open(`/reservations/${mine.id}`);
+    await press("reservation-report");
     nextPhoto({ name: "preuve.jpg" });
     await press("support-photo-add");
     await write("support-text", STATEMENT);
@@ -262,7 +260,7 @@ describe("F51 · Joindre une preuve", () => {
     await settle(2_000);
     expect(await onThePhone()).not.toContain("ne correspond pas");
     expect(persisted()).not.toContain("ne correspond pas");
-    await press("pickup-report");
+    await press("reservation-report");
     expect(screen.getByTestId("support-text").props.value).toBe(STATEMENT);
     expect(screen.getByTestId("support-photo-sent")).toBeTruthy();
     await press("support-send");
@@ -380,8 +378,8 @@ describe("F51 · Joindre une preuve", () => {
 
   test("a lost answer, then left and opened again: the case is offered, without asking for words it already has", async () => {
     const mine = toCollect();
-    await open(`/retrait/${mine.id}`);
-    await press("pickup-report");
+    await open(`/reservations/${mine.id}`);
+    await press("reservation-report");
     await write("support-text", STATEMENT);
     reply(`POST ${CASES}`, LOST_ON_THE_WAY);
     await press("support-send");
@@ -433,8 +431,8 @@ describe("F51 · Joindre une preuve", () => {
 describe("F52 · Envoi à reprendre", () => {
   test("the photo failed: the case opens without it, and « Renvoyer cette photo » sends the photo alone", async () => {
     const mine = toCollect();
-    await open(`/retrait/${mine.id}`);
-    await press("pickup-report");
+    await open(`/reservations/${mine.id}`);
+    await press("reservation-report");
     nextPhoto({ name: "preuve.jpg" });
     reply(`PUT ${STORAGE}`, new Error("network"));
     await press("support-photo-add");
@@ -453,9 +451,9 @@ describe("F52 · Envoi à reprendre", () => {
     expect(sent("POST", CASES)).toHaveLength(1);
     expect(await screen.findByTestId("case")).toBeTruthy();
     expect(screen.getByTestId("case-step-1")).toHaveTextContent(/Preuve reçue.*Photo jointe au dossier\./u);
-    // Back from the case is B23, never the form again.
+    // Back from the case is the reservation, never the form again.
     await goBack();
-    expect(await screen.findByTestId("pickup-held")).toBeTruthy();
+    expect(await screen.findByTestId("reservation-held")).toBeTruthy();
   });
 
   test("a photo still on its way doesn't delay the case: it joins it when it arrives", async () => {
@@ -781,11 +779,11 @@ describe("F53 to F55 · the case", () => {
     expect(screen.getByTestId("case")).not.toHaveTextContent(new RegExp(tb("support.holdBody"), "u"));
   });
 
-  test("the hold lifted while B23 waits under the case: going back, the pickup is there again", async () => {
+  test("the hold lifted while the reservation waits under the case: going back, the pickup is there again", async () => {
     const mine = toCollect();
     const one = supportCase(mine, { state: "in_review" });
-    await open(`/retrait/${mine.id}`);
-    expect(await screen.findByTestId("pickup-held")).toBeTruthy();
+    await open(`/reservations/${mine.id}`);
+    expect(await screen.findByTestId("reservation-held")).toBeTruthy();
     Object.assign(one, {
       ...decided(),
       resolution: {
@@ -797,12 +795,12 @@ describe("F53 to F55 · the case", () => {
       },
     });
     mine.on_hold = false;
-    await press("pickup-follow");
+    await press("reservation-follow");
     expect(await screen.findByTestId("case-consequences")).toHaveTextContent(/11 décembre à 18 h/u);
     await settle();
     await goBack();
-    expect(screen.queryByTestId("pickup-held")).toBeNull();
-    expect(screen.getByTestId("pickup-ready")).toBeTruthy();
+    expect(screen.queryByTestId("reservation-held")).toBeNull();
+    expect(screen.getByTestId("reservation-ready")).toBeTruthy();
   });
 
   test("an answer that comes back once the session ended writes nothing of the case into memory (T14)", async () => {

@@ -108,7 +108,7 @@ export const caseListOf = (cases: readonly CaseSummary[], now: number) => ({
   decided: cases.filter((one) => one.state === "resolved").map((one) => caseCardOf(one, now)),
 });
 
-/** F47's line, on B22 and B23 while the case holds the pickup: « Dossier D-3218 · ouvert le 3 décembre à
+/** F47's line, on « Ma réservation » while the case holds the pickup: « Dossier D-3218 · ouvert le 3 décembre à
  * 11:10 ». */
 export const caseLineOf = (one: Pick<CaseSummary, "reference" | "openedAt">, now: number): Said => ({
   text: tb("support.caseLine", {

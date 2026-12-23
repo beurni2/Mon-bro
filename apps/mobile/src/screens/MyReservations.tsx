@@ -2,22 +2,19 @@
 // §14; docs/plans/stage-2-app-reservations.md, part 7b), as handoff 3's part 1 F38 draws it, and the
 // card Accueil puts first for a pickup due today (B04 / Retrait du jour, F01).
 // - Each reservation is one card (`ReservationCard`): its state's badge, the product's title, « Wend
-//   Électronique · Pissy », « Neuf · quantité 1 » beside the catalog photo, labelled, or its labelled
-//   placeholder (FQ56), as F38 and F01 draw them (the list carries the product since the api lane's PR
-//   #184); to collect, « À payer au retrait » with the amount and « Avant le 3 décembre à 14 h »; then
-//   « Réservation R-3218 » (« · terminée le … » once it lapsed), and « Voir mon retrait », which opens
-//   B23 / Mon retrait (slice 8a), or, once it ended, « Voir ma réservation », which opens B22 / Ma
-//   réservation.
+//   Électronique · Pissy », « Neuf · quantité 1 » beside the catalog photo when there is one, as F38 and
+//   F01 draw them (the list carries the product since the api lane's PR #184); to collect, « À payer au
+//   retrait » with the amount and « Avant le 3 décembre à 14 h »; then « Voir ma réservation », its one
+//   page, whatever its state (docs/plans/simple-reservation.md).
 // - « À retirer », then « Historique »; each part's empty state in the frame's words (« Aucune
 //   ancienne réservation », « Tes réservations terminées apparaîtront ici. »), À retirer's built from
 //   components.
 // - Offline with the list kept: « Hors connexion » and the time of its last refresh (T52), the copy
 //   under it; with nothing kept, offline or after a read that failed, the panel and « Réessayer ».
 //   Both built from components.
-// Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a; F05, F06): « Voir mon retrait » an
-// outlined button and « Voir ma réservation » a text button, centred, where both were links; the
-// deadline beside its clock; offline, part 3's notice look with « Réessayer » across it and the
-// words F06 draws (« Ces informations sont celles de ta dernière actualisation. », B23's own).
+// Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a; F05, F06): the way to one to collect an
+// outlined button, to one that ended a text button; the deadline beside its clock; offline, part 3's
+// notice look with « Réessayer » across it and the words F06 draws.
 // Every word comes from src/requests/reservationWords.ts; this file only draws it.
 import { StyleSheet, View } from "react-native";
 
@@ -50,15 +47,8 @@ function PayRow({ amount, testID }: { amount: string; testID: string }) {
 }
 
 /** One reservation (F38's card, F01's on Accueil). The card's words are read as one, its photo
- * silent, since the title names the product; « Voir mon retrait » (to collect: B23) or « Voir ma
- * réservation » (ended: B22) names the product it opens. */
-export function ReservationCard({
-  card,
-  onOpen,
-}: {
-  card: ReservationCardView;
-  onOpen: (id: string, pickup: boolean) => void;
-}) {
+ * silent, since the title names the product; « Voir ma réservation » names the product it opens. */
+export function ReservationCard({ card, onOpen }: { card: ReservationCardView; onOpen: (id: string) => void }) {
   return (
     <Card testID={`reservation-card-${card.id}`}>
       <View
@@ -106,13 +96,11 @@ export function ReservationCard({
         ) : null}
       </View>
       <Button
-        kind={card.pickup ? "secondary" : "text"}
-        label={card.pickup ? tb("pickup.open") : tb("reserve.open")}
-        spoken={
-          card.pickup ? tb("pickup.openLabel", { title: card.title }) : tb("reserve.openLabel", { title: card.title })
-        }
+        kind={card.live ? "secondary" : "text"}
+        label={tb("reserve.open")}
+        spoken={tb("reserve.openLabel", { title: card.title })}
         onPress={() => {
-          onOpen(card.id, card.pickup);
+          onOpen(card.id);
         }}
         testID={`reservation-card-${card.id}-open`}
       />
@@ -128,8 +116,8 @@ export type MyReservationsProps = {
   /** The list couldn't be read: offline with a copy kept (the copy is shown under the panel), or
    * nothing to show, offline or failed. */
   stopped: { kind: "offline"; stale: Stale } | { kind: "failed"; offline: boolean; onRetry: () => void } | null;
-  /** `pickup`: to collect, B23 opens; otherwise B22. */
-  onOpen: (reservationId: string, pickup: boolean) => void;
+  /** « Ma réservation ». */
+  onOpen: (reservationId: string) => void;
 };
 
 /** B22 / Mes réservations (F38). */

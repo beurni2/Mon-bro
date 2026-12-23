@@ -457,10 +457,9 @@ test("B08's suggestion states are rebuilt from handoff 4's part 4, each beside i
   }
 });
 
-test("B22's reservation, history and list kept offline and B23's new code, cancelled and missing states are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-pickup)", () => {
+test("B22's reservation, history and list kept offline and B23's new code are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-pickup)", () => {
   for (const id of [
     "B22-ma-reservation",
-    "B22-ma-reservation-bas",
     "B22-annuler",
     "B22-non-confirmee",
     "B22-introuvable",
@@ -468,8 +467,6 @@ test("B22's reservation, history and list kept offline and B23's new code, cance
     "B22-mes-reservations-hors-ligne",
     "B23-nouveau-code",
     "B23-nouveau-code-non-confirme",
-    "B23-annulee",
-    "B23-introuvable",
   ]) {
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
@@ -507,7 +504,7 @@ test("lab:states prints the list", () => {
 });
 
 test("B23 sits beside its frames; before the check it's F44's HTML as it opens, a state of its own (app/st2-pickup-code)", () => {
-  for (const id of ["B23-pret-a-retirer", "B23-expire", "B23-deja-remis", "B23-conteste", "B23-hors-connexion"])
+  for (const id of ["B23-pret-a-retirer", "B23-deja-remis", "B23-conteste", "B23-hors-connexion"])
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
   expect(STATES.find((s) => s.id === "B23-pret-a-retirer-bas")?.reference).toBe(
     "design/reference/screens/B23-pret-a-retirer.png",

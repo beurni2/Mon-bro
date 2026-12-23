@@ -1,12 +1,12 @@
 // Slice 8c (B24; docs/plans/stage-2-app-receipt.md): the buyer's purchase, its receipt and its review.
-// `getPurchase` is read for its buyer alone (anyone else NOT_FOUND, T7) and whitelisted to what B23 and
-// B24 show (`ownPurchase`): the reference, the state, whether a case holds it, the receipt once handed
+// `getPurchase` is read for its buyer alone (anyone else NOT_FOUND, T7) and whitelisted to what a
+// collected reservation and B24 show (`ownPurchase`): the reference, the state, whether a case holds it, the receipt once handed
 // over (spec §14, immutable: the product as reserved, the quantity, the branch as it was at the
 // handover, the warranty and each fee's label and amount of the offer's version reserved, paid at the
 // counter apart from paid through the partner, what remains, the shop's receipt number, the
 // handover's time), the buyer's own review (the five ratings, the text, when, whether Studio hid it,
-// the branch's response) and whether it may still be reviewed. Memory only (src/api/keys.ts `purchase`, T14): B23 / Déjà
-// remis reads the same query for « Remis le … », so one key keeps one shape.
+// the branch's response) and whether it may still be reviewed. Memory only (src/api/keys.ts `purchase`, T14): a
+// collected reservation reads the same query for « Remis le … », so one key keeps one shape.
 // `createReview` (spec §20): one review per purchase, five ratings kept apart and an optional text,
 // under one key for every retry of the same review (T54); its answer is the review as its author reads
 // it, never the buyer's name (FQ44).
@@ -83,7 +83,7 @@ export const ownReview = (body: MyReviewBody): OwnReview => ({
   response: body.response ? { text: body.response.text, respondedAt: body.response.responded_at } : null,
 });
 
-/** The purchase as B23 and B24 show it, and nothing else of the answer: B24 names the product, the
+/** The purchase as a collected reservation and B24 show it, and nothing else of the answer: B24 names the product, the
  * quantity and the branch from the receipt alone. */
 export const ownPurchase = (body: PurchaseBody): MyPurchase => ({
   id: body.id,

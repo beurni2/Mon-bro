@@ -1,4 +1,4 @@
-// The buyer's case about a reservation, for the ways to it from B22 and B23 (F43, F47;
+// The buyer's case about a reservation, for the way to it from « Ma réservation » (F43, F47;
 // docs/plans/stage-2-app-support.md): the one that holds it or stands about it, else the one that
 // decided it. Read from the buyer's cases only when the reservation says a case is behind it (held, or
 // resolved by one), memory only (T14).

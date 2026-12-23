@@ -19,6 +19,7 @@ import {
   labCatalog,
   labCounter,
   labProducts,
+  labPickup,
   labReceipt,
   labShopReservations,
   labSuggest,
@@ -1800,17 +1801,26 @@ describe("B22's status cards (F39, F41, F43)", () => {
     expect(edgeOf(screen.getByTestId(testID))).toBe(color.control);
   });
 
-  // F43 docks « Voir mon retrait » while the reservation is to collect, as the app does (slice 8a);
-  // the Lab of `4344d76` left it out, so the shots never showed it.
+  // Handed over, on the forest edge (F46).
+  test("B23-deja-remis: its status on the forest edge", async () => {
+    await show("B23-deja-remis");
+    expect(edgeOf(screen.getByTestId("reservation-status"))).toBe(color.forest);
+  });
+
+  // One page: the code's card is on it while the reservation can be collected, and nowhere else.
   test.each([
     ["B22-ma-reservation", true],
     ["B22-boutique-suspendue", true],
-    ["B22-annuler", false],
+    ["B23-conteste", false],
     ["B22-reservation-expiree", false],
     ["B22-annulee", false],
-  ])("%s: « Voir mon retrait » docked: %s", async (id, docked) => {
+    ["B23-deja-remis", false],
+  ])("%s: the code's card on the page: %s", async (id, there) => {
     await show(id);
-    expect(screen.queryByTestId("reservation-pickup") !== null).toBe(docked);
+    expect(screen.queryByTestId("pickup-code-card") !== null).toBe(there);
+    // « À retirer » says it can be collected; otherwise the status says what happened, once.
+    expect(screen.queryByTestId("reservation-state") !== null).toBe(there);
+    expect(screen.queryByTestId("reservation-status") !== null).toBe(!there);
   });
 });
 
@@ -2248,10 +2258,7 @@ describe("the catalog product's head as handoff 4 draws it", () => {
   test.each([
     ["B08-fermer", tb("find.family")],
     ["B08-verifier-modifications", tb("find.family")],
-    ["B22-ma-reservation", null],
     ["B22-mes-reservations", null],
-    ["B23-conteste", null],
-    ["B24-paye-avec-frais", null],
   ] as const)("%s: the words, then the photo's place in a small column, tops aligned", async (id, above) => {
     await show(id);
     expect(headPhotos().length).toBeGreaterThan(0);
@@ -2276,8 +2283,8 @@ describe("the catalog product's head as handoff 4 draws it", () => {
     }
   });
 
-  // Publishing a request says each thing once (docs/plans/simple-publish.md; T71): no photo in the
-  // catalog, no empty frame; a photo keeps its label, whatever the page.
+  // Publishing a request, a reservation and its receipt say each thing once (docs/plans/simple-publish.md,
+  // simple-reservation.md; T71): no photo in the catalog, no empty frame; a photo keeps its label.
   test.each([
     "B05-resultats",
     "B05-modele-a-preciser",
@@ -2286,6 +2293,10 @@ describe("the catalog product's head as handoff 4 draws it", () => {
     "B07-apercu-boutique",
     "B07-recherche-publiee",
     "B08-modifier",
+    "B22-a-retirer",
+    "B22-ma-reservation",
+    "B23-conteste",
+    "B24-paye-avec-frais",
   ])("%s draws no photo frame where the catalog has none", async (id) => {
     await show(id);
     expect(screen.queryAllByTestId(/^find-photo-/, { includeHiddenElements: true })).toHaveLength(0);
@@ -2496,7 +2507,7 @@ describe("B08's suggestion as handoff 4's part 4 draws it (F38 to F45)", () => {
   });
 });
 
-describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
+describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on one page", () => {
   const window = Dimensions.get("window");
   afterEach(async () => {
     await act(() => {
@@ -2529,11 +2540,10 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
   const outlined = { borderColor: color.forest, backgroundColor: color.surface };
   const bare = { borderColor: "transparent", backgroundColor: "transparent" };
 
-  test("F01: the condition in semibold, the week's second line in the small type, the conversation outlined and the cancellation a text button", async () => {
+  test("F01: the week's second line in the small type, the conversation and the report plain links, the cancellation a text button", async () => {
     await show("B22-ma-reservation");
-    const [, first, second] = textNodes(screen.getByTestId("reservation-head"));
-    expect(first && flat(first).fontFamily).not.toBe(font.semibold);
-    expect(second && flat(second).fontFamily).toBe(font.semibold);
+    // The shop is in its card: beside the product, its condition and quantity alone.
+    expect(texts(screen.getByTestId("reservation-head")).join(" ")).not.toContain("Wend");
 
     // The week's two lines, then « Voir la boutique » (B31, slice 9), which closes the branch's card.
     const pickup = textNodes(screen.getByTestId("reserve-pickup"));
@@ -2546,7 +2556,8 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(closed && rowOf(closed)).toBeNull();
     expect(closed && flat(closed).fontSize).toBe(type.secondary.fontSize);
 
-    expect(style("reservation-conversation")).toMatchObject(outlined);
+    for (const id of ["reservation-conversation", "reservation-report"])
+      expect(screen.getByTestId(id).props.accessibilityRole).toBe("link");
     expect(style("reservation-cancel")).toMatchObject(bare);
   });
 
@@ -2571,12 +2582,9 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(texts(screen.getByTestId("reserve-deadline"))).toEqual(said.slice(0, -1));
   });
 
-  test.each([
-    ["B22-introuvable", "reservation-gone"],
-    ["B23-introuvable", "pickup-gone"],
-  ])("F04, F10: %s says it in plain words beside the sign, on the neutral edge", async (id, testID) => {
-    await show(id);
-    const gone = screen.getByTestId(testID);
+  test("F04, F10: a reservation that can't be found says it in plain words beside the sign, on the neutral edge", async () => {
+    await show("B22-introuvable");
+    const gone = screen.getByTestId("reservation-gone");
     expect(flat(gone).borderLeftColor).toBe(color.control);
     expect(holdsIcon(gone)).toBe(true);
     const [words] = textNodes(gone);
@@ -2595,7 +2603,7 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     }
   });
 
-  test("F06: the notice with the last visit's words, the deadline beside its clock, « Voir mon retrait » outlined", async () => {
+  test("F06: the notice with the last visit's words, the deadline beside its clock, « Voir ma réservation » outlined", async () => {
     await show("B22-mes-reservations-hors-ligne");
     const stale = screen.getByTestId("my-reservations-stale");
     expect(flat(stale).borderLeftColor).toBe(color.control);
@@ -2605,22 +2613,20 @@ describe("B22 and B23 as handoff 4's part 5 draws them (F01 to F10)", () => {
     expect(deadline && holdsIcon(rowOf(deadline) ?? deadline)).toBe(true);
     const [open] = screen.getAllByTestId(/^reservation-card-[^-]+-open$/u);
     expect(open && flat(open)).toMatchObject(outlined);
-    expect(open && texts(open).map((one) => one.trim())).toEqual([tb("pickup.open")]);
+    expect(open && texts(open).map((one) => one.trim())).toEqual([tb("reserve.open")]);
   });
 
-  test("F07: no time line, nothing said of « maintenant », the check said done, the code in its own area, the question a plain card", async () => {
+  test("F07: nothing said of « maintenant », the check behind, the code in its own area with the deadline above it, the question a plain card", async () => {
     await show("B23-nouveau-code");
-    expect(screen.queryByTestId("pickup-now")).toBeNull();
     expect(texts(screen.getByTestId("reserve-pay"))).not.toContain(tb("reserve.payNothing"));
     expect(String(screen.getByTestId("reserve-pay").props.accessibilityLabel)).not.toContain(tb("reserve.payNothing"));
     expect(screen.queryByTestId("pickup-check")).toBeNull();
-    const done = screen.getByTestId("pickup-checked");
-    expect(holdsIcon(done)).toBe(true);
-    expect(texts(done)).toEqual([tb("pickup.checked")]);
+    expect(screen.queryByTestId("pickup-show")).toBeNull();
     const area = screen.getByTestId("pickup-code");
     expect(flat(area)).toMatchObject({ backgroundColor: color.cream, borderWidth: 1 });
     expect(within(area).getByTestId("pickup-digits")).toBeTruthy();
-    expect(within(area).getByTestId("pickup-valid")).toBeTruthy();
+    expect(texts(area)).toEqual([labPickup.code]);
+    expect(screen.getAllByTestId("reserve-deadline")).toHaveLength(1);
     const ask = screen.getByTestId("pickup-reissue-ask");
     expect(flat(ask).borderLeftWidth).toBeUndefined();
     expect(style("pickup-reissue-keep")).toMatchObject(outlined);
@@ -2695,7 +2701,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(line && flat(line).fontFamily).toBe(font.regular);
   }
 
-  test("F11: « Payé au comptoir » small, « Frais déjà inclus dans ce montant. » under the amount, the rows' labels small, the fee beside its amount", async () => {
+  test("F11: « Payé au comptoir » small, « Frais déjà inclus dans ce montant. » under the amount, the rows' labels small, the fee beside its amount, nothing at zero but what remains", async () => {
     await show("B24-paye-avec-frais");
     const paid = screen.getByTestId("receipt-paid");
     const [label, amount, included] = textNodes(paid);
@@ -2704,6 +2710,8 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(amount && texts(amount)).toEqual(["130\u202F000\u00A0F\u00A0CFA"]);
     expect(included && texts(included)).toEqual(["Frais déjà inclus dans ce montant."]);
     expect(included && flat(included)).toMatchObject({ color: color.cream, fontSize: type.secondary.fontSize });
+    expect(ids(paid)).not.toContain("receipt-paid-online");
+    expect(ids(paid)).toContain("receipt-outstanding");
     const [feeLabel, feeAmount] = textNodes(screen.getByTestId("receipt-fee-0"));
     expect(feeLabel && texts(feeLabel)).toEqual(["Frais · Installation", ROOM]);
     expect(feeLabel && flat(feeLabel)).toMatchObject({ fontSize: type.secondary.fontSize, flex: 1 });
@@ -2711,20 +2719,18 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(feeAmount && flat(feeAmount)).toMatchObject({ fontFamily: font.bold, flexShrink: 0 });
     expect(style("receipt-fee-0").alignItems).toBe("baseline");
     // The receipt's rows: the label as wide as its word, the value the rest of the row.
-    const [variantLabel, variantValue] = textNodes(screen.getByTestId("receipt-variant"));
-    expect(variantLabel && flat(variantLabel).flexShrink).toBe(0);
-    expect(variantValue && flat(variantValue)).toMatchObject({ flex: 1, textAlign: "right" });
-    // Each value with its room (`Room`), given back at the right edge: within a pixel of its box the
-    // variant lost « neuf » on Android. The row's gap keeps both on one line at 390.
+    const [warrantyLabel, warranty] = textNodes(screen.getByTestId("receipt-warranty"));
+    expect(warrantyLabel && flat(warrantyLabel).flexShrink).toBe(0);
+    expect(warranty && flat(warranty)).toMatchObject({ flex: 1, textAlign: "right" });
+    // Each value with its room (`Room`), given back at the right edge: within a pixel of its box a
+    // value lost its last word on Android. The row's gap keeps both on one line at 390.
     expect(texts(screen.getByTestId("receipt-warranty"))).toEqual([`${tb("receipt.warranty")}\u200A`, "12 mois", ROOM]);
-    const [words, room] = variantValue ? texts(variantValue) : [];
-    expect([words?.endsWith("neuf"), room]).toEqual([true, ROOM]);
-    expect(style("receipt-variant").gap).toBe(8);
+    expect(style("receipt-warranty").gap).toBe(8);
     // The narrow no-break space is 0.12 em in Source Sans 3: at its 6 points, wider than the 0.48 a
     // bold « f » leans past its own at the body's 16, and no wider than the row gives back.
-    const small = variantValue?.children.find((child) => typeof child !== "string");
+    const small = warranty?.children.find((child) => typeof child !== "string");
     expect(small && typeof small !== "string" && flat(small).fontSize).toBe(6);
-    expect(variantValue && flat(variantValue).marginRight).toBe(ROOM_MARGIN);
+    expect(warranty && flat(warranty).marginRight).toBe(ROOM_MARGIN);
     expect(ROOM_MARGIN).toBeCloseTo(-0.12 * 6);
     expect(ROOM).toBe("\u202F");
   });
@@ -2738,7 +2744,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(amount && flat(amount).flexShrink).toBe(0);
   });
 
-  test("F12: each score chosen in forest with an ink edge, said under it in the fine type, « Ton avis sera public » before « Publier mon avis »", async () => {
+  test("F12: each score chosen in forest with an ink edge, said beside its name, « Ton avis sera public » in the form, « Publier mon avis » docked", async () => {
     await show("B24-avis-a-publier");
     expect(style("receipt-rate-priceCompliance-5")).toMatchObject({
       backgroundColor: color.forest,
@@ -2747,19 +2753,19 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
       minHeight: touch,
     });
     expect(style("receipt-rate-priceCompliance-4")).toMatchObject({ backgroundColor: color.surface, minHeight: touch });
-    expect(style("receipt-chosen-priceCompliance").fontFamily).toBe(font.semibold);
+    expect(texts(screen.getByTestId("receipt-chosen-priceCompliance"))).toEqual([
+      tb("receipt.review.score", { score: "5" }) + HANG,
+    ]);
     const digit = (score: number) => textNodes(screen.getByTestId(`receipt-rate-priceCompliance-${String(score)}`))[0];
     expect([digit(5), digit(4)].map((one) => one && flat(one).fontFamily)).toEqual([font.bold, font.semibold]);
     expect(style("receipt-review-text").minHeight).toBe(112);
     const form = ids(screen.getByTestId("receipt-review-form"));
     expect(form.indexOf("receipt-review-text")).toBeLessThan(form.indexOf("receipt-review-public"));
-    expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-publish"));
+    expect(form).not.toContain("receipt-review-publish");
     expect(texts(screen.getByTestId("receipt-review-public"))).toEqual([
       tb("receipt.review.publicTitle"),
       tb("receipt.review.publicBody"),
     ]);
-    // A card inside the form's: the smaller corners and padding of the frames' `.card .card`.
-    expect(style("receipt-review-public")).toMatchObject({ backgroundColor: color.cream, ...nested });
     expect(held("receipt-review-publish")).toBe(false);
   });
 
@@ -2774,7 +2780,6 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     await show("B24-avis-non-confirme");
     plainNotice("receipt-review-notice", tb("receipt.review.unconfirmed"));
     expect(draws(screen.getByTestId("receipt-review-notice"), ICONS.clock)).toBe(true);
-    expect(style("receipt-review-notice")).toMatchObject(nested);
     const words = screen.getByTestId("receipt-review-text");
     expect(words.props.editable).toBe(false);
     expect(flat(words)).toMatchObject({ borderStyle: "dashed", backgroundColor: color.cream });
@@ -2784,35 +2789,42 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-notice"));
   });
 
-  test("F15: the author's date outside what is public; the badge's month in it; hidden, said under it in plain words", async () => {
+  test("F15: the author's date outside what is public; the month in it; hidden, said under it in plain words", async () => {
     await show("B24-avis-masque");
     expect(inside("receipt-review-stored", "receipt-review-meta")).toBe(false);
-    expect(inside("receipt-review-given", "receipt-review-meta")).toBe(true);
+    expect(inside("review-given", "receipt-review-meta")).toBe(true);
     expect(texts(screen.getByTestId("receipt-review-month"))).toEqual(["Décembre 2026"]);
     expect(inside("receipt-review-stored", "receipt-review-month")).toBe(true);
-    expect(style("receipt-review-stored")).toMatchObject({ backgroundColor: color.cream, ...nested });
     // A rule under the last score, before the words.
     expect(style("receipt-review-collection").borderBottomWidth).toBe(1);
     expect(style("receipt-review-service").borderBottomWidth).toBeUndefined();
     expect(inside("receipt-review-stored", "receipt-review-hidden")).toBe(false);
-    expect(style("receipt-review-hidden")).toMatchObject(nested);
     plainNotice("receipt-review-hidden", tb("receipt.review.hidden"));
   });
 
   test("F16: the branch's response in a card of its own inside what is public, its title in bold", async () => {
     await show("B24-avis-reponse");
     expect(inside("receipt-review-stored", "receipt-review-response")).toBe(true);
-    expect(style("receipt-review-response")).toMatchObject({ backgroundColor: color.surface, ...nested });
+    // A card inside the review's: the smaller corners and padding of the frames' `.card .card`.
+    expect(style("receipt-review-response")).toMatchObject(nested);
     const [title] = textNodes(screen.getByTestId("receipt-review-response"));
     expect(title && flat(title).fontFamily).toBe(font.bold);
   });
 
-  test.each([
-    ["B24-sans-avis", "receipt-review-none", "receipt.review.none"],
-    ["B24-introuvable", "receipt-gone", "receipt.gone"],
-  ] as const)("F17, F22: %s says it in plain words beside the sign, on the neutral edge", async (id, testID, key) => {
-    await show(id);
-    plainNotice(testID, tb(key));
+  test("F17: a purchase that can't be reviewed has the receipt alone, with no way to a review", async () => {
+    await show("B24-sans-avis");
+    expect(screen.getByTestId("receipt")).toBeTruthy();
+    expect(screen.queryByTestId("receipt-review-open")).toBeNull();
+    // One not reviewed yet docks « Donner mon avis »; one reviewed has the quiet way to it.
+    await show("B24-paye-en-boutique");
+    expect(screen.getByTestId("receipt-review-open").props.accessibilityRole).toBe("button");
+    await show("B24-recu-avec-avis");
+    expect(screen.getByTestId("receipt-review-open").props.accessibilityRole).toBe("link");
+  });
+
+  test("F22: a receipt that can't be found says it in plain words beside the sign, on the neutral edge", async () => {
+    await show("B24-introuvable");
+    plainNotice("receipt-gone", tb("receipt.gone"));
   });
 
   test("F18: the read under way is said to a screen reader", async () => {
@@ -2830,35 +2842,20 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(style("receipt-offline-retry")).toMatchObject(outlined);
   });
 
-  test("F20: read, then offline: « Hors connexion » with « Réessayer », the form kept with what is public, publishing held", async () => {
+  test("F20: read, then offline: « Hors connexion » with « Réessayer », the receipt kept", async () => {
     await show("B24-hors-connexion-lu");
     expect(style("receipt-stale").borderLeftColor).toBe(color.control);
     expect(texts(screen.getByTestId("receipt-stale")).map((one) => one.trim())).toEqual(
-      expect.arrayContaining([tb("home.offlineTitle"), tb("receipt.staleBody"), tb("receipt.retry")]),
+      expect.arrayContaining([tb("home.offlineTitle"), tb("receipt.retry")]),
     );
     expect(style("receipt-stale-retry")).toMatchObject(outlined);
-    const form = ids(screen.getByTestId("receipt-review-form"));
-    expect(form.indexOf("receipt-review-public")).toBeLessThan(form.indexOf("receipt-review-offline"));
-    expect(held("receipt-review-publish")).toBe(true);
+    expect(screen.getByTestId("receipt-paid")).toBeTruthy();
   });
 
   test("F19 to F21: « Réessayer » asks for the read again at once, once a press, on each stop", async () => {
     const onRetry = jest.fn();
-    const form = {
-      ratings: {},
-      onRate: noop,
-      text: "",
-      onText: noop,
-      textError: null,
-      attempt: 0,
-      notice: null,
-      held: false,
-      busy: false,
-      offline: true,
-      onPublish: noop,
-    };
     const page = (props: Pick<ReceiptPageProps, "view" | "stopped" | "stale">) => (
-      <ReceiptPage onBack={noop} form={form} {...props} />
+      <ReceiptPage onBack={noop} onReview={noop} onHelp={noop} {...props} />
     );
     const read = await render(page({ view: null, stopped: { kind: "offline", onRetry }, stale: null }));
     await fireEvent.press(screen.getByTestId("receipt-offline-retry"));

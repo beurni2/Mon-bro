@@ -1173,7 +1173,6 @@ const benReservation = {
   amountDue: 125_000,
   deadline: "2026-12-03T14:00:00.000Z",
   onHold: false,
-  createdAt: "2026-12-02T14:00:00.000Z",
   version: 1,
   intentId: "int_tv43_a",
   offerId: hisenseOffer.id,
@@ -1223,7 +1222,7 @@ const listPhoto = (variant: { id: string; title: string }) => ({
   required: [],
 });
 
-/** B23 / Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: Ben's Hisense at Wend
+/** « Ma réservation » with its code (slice 8a), as handoff 3's part 1 F44 to F48 draw it: Ben's Hisense at Wend
  * Électronique · Pissy, to collect before 3 December at 14 h. Read at 11 h (F44, the code shown after
  * the check, and before it: D5), a minute after its deadline (F45), handed over at 12 h (F46), held
  * by a case (F47), and opened offline at 11 h after a refresh at 10:55 (F48). The code is visibly

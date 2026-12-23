@@ -1,73 +1,50 @@
-// B22's flow (slice 7a; docs/plans/stage-2-app-reservations.md; src/screens/Reservation.tsx draws it).
-// The review: the offer is read afresh (`getOffer`), then `previewReservation` with its terms as now,
-// which reserves nothing; if its version isn't the one the buyer saw on B09 (`?version=`, with the
-// total they saw, `?total=`), F40 shows the old total beside the new and nothing is sent until the
-// new one is ticked (T27). "Réserver" sends `createReservation` with those terms under one key for
-// every retry (T54): a lost answer is retried with the same key, and the server answers the
-// reservation it made, never a second one. A refusal says why in the contract's order: not there
-// (T7), no longer reservable, to reconfirm, the request expired, or the units gone with what's
-// available (F42; T24). The answer opens the reservation in place of the review.
-// The reservation: read by its id (`getReservation`) when it opens, in memory only (T14), never its
-// code (T13); its deadline from the server's time, moved on by the phone's clock between reads (T1);
-// "Annuler ma réservation" asked first, then sent under one key with the version read. Slice 7b: a
-// reservation made or cancelled reads the buyer's list again (src/requests/MyReservationsFlow.tsx).
+// Reserving an offer (B22; docs/plans/stage-2-app-reservations.md, docs/plans/simple-reservation.md;
+// src/screens/Reservation.tsx draws it). The offer is read afresh (`getOffer`), then `previewReservation`
+// with its terms as now, which reserves nothing; if its version isn't the one the buyer saw on B09
+// (`?version=`, with the total they saw, `?total=`), F40 shows the old total beside the new and nothing
+// is sent until the new one is ticked (T27). "Réserver" sends `createReservation` with those terms under
+// one key for every retry (T54): a lost answer is retried with the same key, and the server answers the
+// reservation it made, never a second one. A refusal says why in the contract's order: not there (T7),
+// no longer reservable, to reconfirm, the request expired, or the units gone with what's available
+// (F42; T24). The answer opens the reservation (src/requests/ReservationFlow.tsx) in place of the
+// review, and the buyer's list is read again (src/requests/MyReservationsFlow.tsx).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { BackHandler, type Pressable } from "react-native";
-import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+import { useEffect, useRef, useState } from "react";
+import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { keepsKey, newCommand, useCommand } from "../api/commands.ts";
-import { intentQuery, stateNow } from "../api/intents.ts";
+import { keepsKey, newCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { theirOfferQuery, type TheirOffer } from "../api/matches.ts";
 import { useOnline } from "../api/online.ts";
 import type { Fetched } from "../api/query.ts";
-import type { IntentBody } from "../api/shapes.ts";
 import {
-  cancelReservation,
   createReservation,
   previewReservation,
-  reservationQuery,
-  type MyReservations,
   type ReservationPreviewed,
   type ReserveTerms,
   type TheirReservation,
 } from "../api/reservations.ts";
 import { tb } from "../copy/index.ts";
-import { failureOf } from "../prefs/save.ts";
-import {
-  ReservationPage,
-  ReservationReview,
-  type ChangedView,
-  type ReservationView,
-  type ReviewView,
-  type StockView,
-} from "../screens/Reservation.tsx";
+import { ReservationReview, type ChangedView, type ReviewView, type StockView } from "../screens/Reservation.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
-import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
-import { feeRowsOf, place, priceRowsOf, productLine, stateAt as offerStateAt, warrantyWord } from "./matchWords.ts";
+import { feeRowsOf, place, priceRowsOf, stateAt as offerStateAt, warrantyWord } from "./matchWords.ts";
 import { toShop } from "./open.ts";
 import {
-  badgeOf,
-  createdOf,
   deadlineOf,
-  endedOf,
   holdLine,
   newTotalLabel,
   payOf,
   pickupLines,
-  referenceLine,
+  productOf,
   refusalBody,
   refusalOf,
-  resumeValidOf,
-  stateAt,
   tickLabel,
   type Refusal,
 } from "./reservationWords.ts";
-import { useCaseAbout } from "./theirCase.ts";
 
 const whole = (value: unknown, min: number): number | null => {
   const number = typeof value === "string" && /^\d{1,10}$/.test(value) ? Number(value) : Number.NaN;
@@ -86,23 +63,13 @@ const termsOf = (offer: TheirOffer): ReserveTerms => ({
   total: offer.total,
 });
 
-export const productOf = (offer: Pick<TheirOffer, "variant" | "branch" | "condition" | "quantity">) => ({
-  title: offer.variant.title,
-  photo: offer.variant,
-  lines: [place(offer), productLine(offer)],
-});
-
 /** F37's review, from the offer as read now and the preview's answer (the Lab draws it too). */
 export function reviewOf(offer: TheirOffer, preview: ReservationPreviewed, now: number): ReviewView {
   const pickup = pickupLines(preview.pickup);
   return {
     product: productOf({ ...preview, variant: preview.product.variant, condition: preview.product.condition }),
     pay: payOf(preview.amountDue),
-    rows: [
-      { label: tb("reserve.quantity"), value: String(preview.quantity) },
-      ...priceRowsOf(offer),
-      { label: tb("reserve.warranty"), value: warrantyWord(offer.warrantyMonths) },
-    ],
+    rows: [...priceRowsOf(offer), { label: tb("reserve.warranty"), value: warrantyWord(offer.warrantyMonths) }],
     pickup: { title: place(preview), ...pickup },
     deadline: deadlineOf(preview.deadline, now),
     hold: holdLine(preview.deadline, preview.serverTime),
@@ -132,21 +99,14 @@ export function changedOf(
   };
 }
 
-/** F42: the offer's card once its units went to someone else, with what's available now. */
-export const stockOf = (offer: TheirOffer, available: number | null): StockView => ({
-  // F42: none left, or fewer than asked (« Il n’en reste que 2. »).
+/** F42: its units went to someone else: none left, or fewer than asked (« Il n’en reste que 2. »). */
+export const stockOf = (available: number | null): StockView => ({
   title:
     available === null || available === 0
       ? tb("reserve.stockTitle")
       : available === 1
         ? tb("reserve.stockOne")
         : tb("reserve.stockFew", { count: String(available) }),
-  rows: [
-    { label: tb("reserve.quantity"), value: String(offer.quantity) },
-    { label: tb("reserve.total"), value: formatAmount(offer.total) },
-    ...(available !== null ? [{ label: tb("reserve.available"), value: String(available) }] : []),
-  ],
-  badge: tb("reserve.unavailable"),
 });
 
 /** What an offer read as now ends the review with, before anything is sent: an offer that reads
@@ -256,7 +216,7 @@ export function ReserveScreen() {
   // An unanswered try shows what it sent (the total ticked, if it changed), with "Réessayer".
   const review = held ? held.review : fresh;
   const changed = held ? null : freshChanged;
-  const stock: StockView | null = mine && refusal?.kind === "stock" ? stockOf(mine, refusal.available) : null;
+  const stock: StockView | null = mine && refusal?.kind === "stock" ? stockOf(refusal.available) : null;
   const waiting =
     lastSent?.kind === "rateLimited" ? lastSent : previewRefusal?.kind === "rateLimited" ? previewRefusal : null;
   // Too many tries say the wait alone: a limit isn't the connection, so nothing says to check it.
@@ -361,7 +321,7 @@ export function ReserveScreen() {
       review={review}
       changed={changed}
       stock={stock}
-      product={mine ? productOf(mine) : held ? held.review.product : null}
+      product={mine ? productOf(mine, true) : null}
       refused={ended ? refusalBody(ended) : null}
       notice={notice}
       busy={busy}
@@ -374,282 +334,4 @@ export function ReserveScreen() {
       onShop={toShop(router, mine?.storefrontId)}
     />
   );
-}
-
-/** B22 / Ma réservation (F39, F41, F43; to collect, collected, resolved, held: built from components). */
-export function ReservationScreen() {
-  const router = useRouter();
-  const send = useApi();
-  const client = useQueryClient();
-  const online = useOnline();
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const reservationId = typeof id === "string" ? id : "";
-  const reservation = useQuery({
-    queryKey: keys.reservation(reservationId),
-    queryFn: reservationQuery(send, reservationId),
-    enabled: reservationId !== "",
-    refetchOnMount: "always",
-  });
-  const mine = reservation.data?.data ?? null;
-  const now = useServerNow(mine?.serverTime, reservation.dataUpdatedAt, mine ? [mine.deadline] : []);
-  const state = mine ? stateAt(mine, now) : null;
-  const ended = state === "expired" || state === "cancelled";
-  // Slice 7b: a reservation read here otherwise than the buyer's list kept it (handed over, cancelled
-  // on another phone, held by a case) has the list read again, so Accueil and Mes réservations never
-  // keep it to collect. The query shares an answer read again unchanged, so this runs once per change.
-  useEffect(() => {
-    if (!mine) return;
-    const kept = client.getQueryData<Fetched<MyReservations>>(keys.myReservations());
-    const listed = kept?.data.items.find((one) => one.id === mine.id);
-    if (listed && (listed.state !== mine.state || listed.onHold !== mine.onHold || listed.deadline !== mine.deadline))
-      void client.invalidateQueries({ queryKey: keys.myReservations() });
-  }, [mine, client]);
-  // The request, read for « Ta recherche peut reprendre » once the reservation released it.
-  const intent = useQuery({
-    queryKey: keys.intent(mine?.intentId ?? ""),
-    queryFn: intentQuery(send, mine?.intentId ?? ""),
-    enabled: mine !== null && ended,
-    refetchOnMount: "always",
-  });
-  const found = intent.data?.data ?? null;
-  const request: Released | null = found
-    ? { state: found.state, expiresAt: found.expires_at, title: found.product.title }
-    : null;
-  const command = useCommand();
-  const flying = useRef(false);
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // A try's outcome. One whose answer was lost, or too many tries, is about the version it was sent
-  // with (`at`), and goes once the reservation reads otherwise (cancelled meanwhile, say).
-  // A try's outcome. One whose answer was lost, or too many tries, is about the version it was sent
-  // with (`at`), and goes once the reservation reads otherwise (cancelled meanwhile, say). A
-  // cancellation sent for a version since changed says so while it's still reserved, and that it
-  // can't be cancelled once it isn't.
-  const [told, setTold] = useState<{ text: string; at: number | null } | "changed" | null>(null);
-  const notice =
-    told === "changed"
-      ? state === "reserved"
-        ? tb("reserve.cancelChanged")
-        : tb("reserve.cancelConflict")
-      : told && (told.at === null || told.at === mine?.version)
-        ? told.text
-        : null;
-  const setNotice = (text: string | null, at: number | null = null) => {
-    setTold(text === null ? null : { text, at });
-  };
-  const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
-  useFocusOnClose(asking, opener);
-  useAnnounce(asking ? "ask" : null, `${tb("reserve.cancelTitle")} ${tb("reserve.cancelBody")}`);
-  useAnnounce(notice ? `notice:${notice}` : null, notice ?? "");
-  useEffect(() => {
-    if (!asking) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setAsking(false);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [asking]);
-
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace("/moi");
-  };
-
-  async function cancel() {
-    if (flying.current || !mine || !online) return;
-    flying.current = true;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const answer = await cancelReservation(
-        send,
-        command.key(`cancel ${mine.id} ${String(mine.version)}`),
-        mine.id,
-        mine.version,
-      );
-      command.settle();
-      client.setQueryData<Fetched<TheirReservation | null>>(keys.reservation(mine.id), answer);
-      setAsking(false);
-      void client.invalidateQueries({ queryKey: keys.matchesOf(mine.intentId) });
-      void client.invalidateQueries({ queryKey: keys.intent(mine.intentId), exact: true });
-      void client.invalidateQueries({ queryKey: keys.theirOffer(mine.offerId) });
-      void client.invalidateQueries({ queryKey: keys.myIntents() });
-      void client.invalidateQueries({ queryKey: keys.myReservations() });
-    } catch (error) {
-      command.settle(error);
-      // Whatever became of it (cancelled with its answer lost, changed, or ended since), the buyer's
-      // list reads it again (slice 7b).
-      void client.invalidateQueries({ queryKey: keys.myReservations() });
-      const failure = failureOf(error);
-      if (failure.kind === "offline" || failure.kind === "unavailable")
-        setNotice(tb("reserve.cancelUnconfirmed"), mine.version);
-      else if (failure.kind === "rateLimited") setNotice(tooManyTitle(failure.waitSeconds), mine.version);
-      else {
-        // Read again: no longer reserved says it can't be cancelled; changed since it was read (a case
-        // holding it, say) shows the newer version to cancel again, if the buyer still wants to.
-        setAsking(false);
-        if (failure.kind === "stateConflict") setNotice(tb("reserve.cancelConflict"));
-        else if (failure.kind === "versionConflict") setTold("changed");
-        void reservation.refetch();
-      }
-    } finally {
-      flying.current = false;
-      setBusy(false);
-    }
-  }
-
-  // F43 and F47: the case that holds it, or that resolved it, for « Suivre mon dossier ».
-  const behind = mine !== null && ((state === "reserved" && mine.onHold) || state === "resolved");
-  const follow = useCaseAbout(reservationId, behind, now);
-
-  const gone = reservationId === "" || (reservation.data !== undefined && mine === null);
-  const view: ReservationView | null =
-    mine && state
-      ? viewOf(mine, state, now, request, () => {
-          router.navigate({ pathname: "/recherches/[id]", params: { id: mine.intentId } });
-        })
-      : null;
-  const offline = reservation.fetchStatus === "paused" || (!online && reservation.data === undefined);
-  return (
-    <ReservationPage
-      onBack={back}
-      backLabel={tb("reserve.pageTitle")}
-      view={view}
-      stopped={
-        view
-          ? null
-          : gone
-            ? { kind: "gone" }
-            : offline
-              ? { kind: "offline" }
-              : reservation.error && reservation.fetchStatus !== "fetching"
-                ? {
-                    kind: "failed",
-                    onRetry: () => {
-                      void reservation.refetch();
-                    },
-                  }
-                : { kind: "loading" }
-      }
-      stale={null}
-      cancel={{
-        offered: state === "reserved",
-        asking,
-        busy,
-        notice,
-        onAsk: () => {
-          setNotice(null);
-          setAsking(true);
-        },
-        onConfirm: () => {
-          if (!online) return;
-          void cancel();
-        },
-        onKeep: () => {
-          setAsking(false);
-        },
-      }}
-      openerRef={opener}
-      onConversation={
-        mine?.threadId
-          ? () => {
-              router.navigate({
-                pathname: "/recherches/[id]/conversation",
-                params: { id: mine.intentId, fil: mine.threadId ?? "" },
-              });
-            }
-          : undefined
-      }
-      onPickup={
-        state === "reserved"
-          ? () => {
-              router.push({ pathname: "/retrait/[id]", params: { id: reservationId } });
-            }
-          : undefined
-      }
-      onShop={toShop(router, mine?.storefrontId)}
-      support={{
-        onOpen:
-          view?.suspended && mine && !mine.onHold
-            ? () => {
-                router.push({ pathname: "/assistance/nouveau", params: { reservation: reservationId } });
-              }
-            : null,
-        follow,
-      }}
-      offline={!online}
-    />
-  );
-}
-
-/** The request a reservation released, as « Ta recherche peut reprendre » names it. */
-export type Released = { state: IntentBody["state"]; expiresAt: string; title: string };
-
-/** B22 / Ma réservation's view, by the state as of now (the Lab draws it too). */
-export function viewOf(
-  reservation: TheirReservation,
-  state: NonNullable<ReturnType<typeof stateAt>>,
-  now: number,
-  request: Released | null,
-  onResume: () => void,
-): ReservationView {
-  const pickup = pickupLines(reservation.pickup);
-  const live =
-    state === "reserved"
-      ? {
-          pay: payOf(reservation.amountDue),
-          pickup: { title: place(reservation), ...pickup },
-          // Held by a case, the deadline waits for the case's decision (spec §14, §17).
-          deadline: reservation.onHold ? null : deadlineOf(reservation.deadline, now),
-          created: createdOf(reservation, now),
-        }
-      : null;
-  const status =
-    state === "expired"
-      ? {
-          icon: "clock" as const,
-          title: tb("reserve.expiredTitle"),
-          body: tb("reserve.expiredReleased"),
-          line: endedOf(reservation, now),
-        }
-      : state === "cancelled"
-        ? {
-            icon: "check" as const,
-            title: tb("reserve.cancelledTitle"),
-            body: tb("reserve.cancelledReleased"),
-            line: referenceLine(reservation.reference),
-          }
-        : state === "collected"
-          ? { icon: "check" as const, title: tb("reserve.collectedBody"), line: referenceLine(reservation.reference) }
-          : state === "resolved"
-            ? { icon: "info" as const, title: tb("reserve.resolvedBody"), line: referenceLine(reservation.reference) }
-            : reservation.onHold
-              ? { icon: "warning" as const, title: tb("reserve.onHoldBody") }
-              : null;
-  // A request still valid and active again once the reservation released it (spec §4, §14).
-  const resumable =
-    (state === "expired" || state === "cancelled") &&
-    request !== null &&
-    stateNow(request, new Date(now).toISOString()) === "active";
-  return {
-    badge: badgeOf(state),
-    product: productOf({
-      ...reservation,
-      variant: reservation.product.variant,
-      condition: reservation.product.condition,
-    }),
-    live,
-    suspended: state === "reserved" && reservation.standing === "suspended",
-    status,
-    resume: resumable ? { title: request.title, valid: resumeValidOf(request.expiresAt, now), onResume } : null,
-    seenAt:
-      state === "expired"
-        ? {
-            text: formatDateTime(new Date(now).toISOString(), { now: new Date(now).toISOString() }),
-            spoken: formatFullDateTime(new Date(now).toISOString()),
-          }
-        : null,
-  };
 }

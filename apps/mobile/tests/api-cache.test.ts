@@ -177,6 +177,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.supportCase("cas-1"),
     keys.supportCases(),
     keys.caseDraft("res-1"),
+    keys.reviewDraft("pur-1"),
     ["purchase"],
     ["thread"],
     ["my-intents", "int-1"],

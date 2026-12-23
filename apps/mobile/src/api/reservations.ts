@@ -4,8 +4,7 @@
 // body to `createReservation` under one idempotency key for every retry (T54), and the server checks
 // it all again in one transaction (T23, T24, T27). A reservation is read by its id (`getReservation`)
 // and cancelled once (`cancelReservation`, its key and `If-Match` the version read). Every answer is
-// whitelisted to what B22 shows (`theirReservation`): never a pickup code (T13: B23 reads it, slice
-// 8). Nothing here reaches the phone's storage (src/api/keys.ts `reservation`: memory only, T14).
+// whitelisted to what B22 shows (`theirReservation`): never a pickup code (T13: its own read, slice 8). Nothing here reaches the phone's storage (src/api/keys.ts `reservation`: memory only, T14).
 // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations
 // (`listMyReservations`), each kept by its card's own fields (`ownReservation`) so Mes réservations
 // and Accueil's pickup due today read offline with the time of their last refresh (T52): the
@@ -23,11 +22,11 @@
 // Never a code, a buyer's name or phone (T13; FQ48): the answer carries none; never the total or a
 // photo: nothing else is kept.
 // Slice 8a (B23; docs/plans/stage-2-app-pickup.md): the buyer's pickup code (`getPickupCode`), read
-// only on B23 once the buyer checked the product and the amount, whitelisted to the code and when it
-// stops working (`theirCode`), and kept by its query in memory alone while B23 is open (src/api/keys.ts
-// `pickupCode`; T13, FQ50); a new code on request (`reissuePickupCode`, one key for every retry, its
-// answer carrying no code). A reservation now names its purchase, in memory only: B23 / Déjà remis
-// reads when it was handed over, and B24 the receipt, from src/api/receipt.ts (slice 8c).
+// only on « Ma réservation » once the buyer checked the product and the amount, whitelisted to the
+// code alone (`TheirCode`), and kept by its query in memory alone while the page is open
+// (src/api/keys.ts `pickupCode`; T13, FQ50); a new code on request (`reissuePickupCode`, one key for
+// every retry, its answer carrying no code). A reservation now names its purchase, in memory only: a
+// collected one reads when it was handed over, and B24 the receipt, from src/api/receipt.ts (slice 8c).
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { ownCard, type OwnAttribute } from "./products.ts";
@@ -94,7 +93,6 @@ export type TheirReservation = {
   deadline: string;
   /** A support case holds it (spec §14, §17). */
   onHold: boolean;
-  createdAt: string;
   version: number;
   intentId: string;
   offerId: string;
@@ -108,7 +106,7 @@ export type TheirReservation = {
   threadId: string | null;
   /** The branch's public storefront (B31, slice 9), « Voir la boutique »; null when it has none. */
   storefrontId: string | null;
-  /** The purchase it makes (B23 / Déjà remis reads when it was handed over): an id, never a secret. */
+  /** The purchase it makes (a collected one reads when it was handed over): an id, never a secret. */
   purchaseId: string;
   serverTime: string;
 };
@@ -154,7 +152,6 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   amountDue: body.amount_due_xof,
   deadline: body.deadline,
   onHold: body.on_hold,
-  createdAt: body.created_at,
   version: body.version,
   intentId: body.intent_id,
   offerId: body.offer_id,
@@ -417,11 +414,11 @@ export const branchReservationsQuery =
     return { data: { items, serverTime }, at };
   };
 
-// Slice 8a (B23): the pickup code, a new one, and when a purchase was handed over.
+// Slice 8a: the pickup code, a new one, and when a purchase was handed over.
 
-/** The buyer's pickup code as B23 holds it, in memory only (T13): the six digits, when they stop
- * working (the reservation's deadline) and the server's time of the read (T1). Nothing else. */
-export type TheirCode = { code: string; expiresAt: string; serverTime: string };
+/** The buyer's pickup code as « Ma réservation » holds it, in memory only (T13): the six digits and
+ * nothing else. They stop working at the reservation's deadline, which the reservation gives (spec §14). */
+export type TheirCode = { code: string };
 
 /** `GET /v1/reservations/{id}/pickup-code`: the code, for the reservation's buyer alone. A reservation
  * no longer reserved answers STATE_CONFLICT, which the caller reads as « read the reservation again »;
@@ -438,13 +435,13 @@ export const pickupCodeQuery = (send: Send, reservationId: string) => async (): 
   );
   if (answer.data.reservation_id !== reservationId) throw new FailureError({ kind: "unavailable" });
   return {
-    data: { code: answer.data.code, expiresAt: answer.data.expires_at, serverTime: answer.data.server_time },
+    data: { code: answer.data.code },
     at: answer.at,
   };
 };
 
 /** `POST /v1/reservations/{id}/pickup-code-reissues`: a new code, the old one void at once (spec §14),
- * under one key for every retry (T54). Its answer carries no code: B23 reads the new one. */
+ * under one key for every retry (T54). Its answer carries no code: the page reads the new one. */
 export async function reissuePickupCode(send: Send, key: string, reservationId: string): Promise<void> {
   const answer = await fetched(
     send,

@@ -55,9 +55,9 @@ import type { Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import { CompareOffers, TheirOfferPage, type CompareProps, type TheirOfferProps } from "../screens/Compare.tsx";
 import { ReservationPage, ReservationReview } from "../screens/Reservation.tsx";
-import { PickupPage, type CodeProps } from "../screens/Pickup.tsx";
-import { codeSpoken, pickupViewOf, refreshedOf, validOf } from "../requests/pickupWords.ts";
-import { ReceiptPage, type ReceiptPageProps, type ReviewFormProps } from "../screens/Receipt.tsx";
+import type { CodeProps } from "../screens/Pickup.tsx";
+import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
+import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
@@ -80,8 +80,8 @@ import {
   reservationAbout,
 } from "../requests/supportWords.ts";
 import type { OwnCase } from "../api/support.ts";
-import { changedOf, productOf, reviewOf, stockOf, viewOf } from "../requests/ReserveFlow.tsx";
-import { dueToday, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
+import { changedOf, reviewOf, stockOf } from "../requests/ReserveFlow.tsx";
+import { dueToday, productOf, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { countsReadAt, todosOf } from "../pro/homeWords.ts";
@@ -1617,21 +1617,58 @@ const handoverReceipt = (done: boolean) => {
   );
 };
 const counterFound = boardCardOf(labCounter.found, counterNow);
+/** « Ma réservation » (docs/plans/simple-reservation.md): by its state as of `at`, its code before the
+ * check, shown, or masked offline. */
 const reservationPage = (
   reservation: Reserved | null,
-  state: Reserved["state"],
   at: string,
-  more: Partial<ComponentProps<typeof ReservationPage>> = {},
+  options: {
+    /** Ticked, and the code read (F44's PNG); otherwise before the check (F44's HTML, D5). */
+    shown?: boolean;
+    /** Ticked with no code at hand (part 5's F08: nothing of the old code, even hidden). */
+    checked?: boolean;
+    offline?: boolean;
+    handedOverAt?: string;
+    reissue?: Partial<CodeProps["reissue"]>;
+    cancelling?: boolean;
+  } = {},
 ) => (
   <ReservationPage
     onBack={noop}
-    backLabel={tb("reserve.pageTitle")}
-    view={reservation ? viewOf(reservation, state, Date.parse(at), labReserve.request, noop) : null}
+    view={
+      reservation
+        ? reservationViewOf(reservation, Date.parse(at), {
+            masked: options.offline ?? false,
+            handedOverAt: options.handedOverAt ?? null,
+            request: labReserve.request,
+          })
+        : null
+    }
     stopped={reservation ? null : { kind: "gone" }}
-    stale={null}
+    stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
+    code={{
+      checked: options.checked ?? options.shown ?? false,
+      onCheck: noop,
+      onShow: noop,
+      shown: options.shown ? { digits: labPickup.code, spoken: codeSpoken(labPickup.code) } : null,
+      loading: false,
+      failed: null,
+      offline: options.offline ?? false,
+      reissue: {
+        asking: false,
+        busy: false,
+        unconfirmed: false,
+        notice: null,
+        onAsk: noop,
+        onConfirm: noop,
+        onKeep: noop,
+        onRetry: noop,
+        ...options.reissue,
+      },
+    }}
     cancel={{
-      offered: state === "reserved",
-      asking: false,
+      offered: reservation !== null && ["ready", "held"].includes(kindOf(reservation, Date.parse(at))),
+      asking: options.cancelling ?? false,
       busy: false,
       notice: null,
       onAsk: noop,
@@ -1639,112 +1676,48 @@ const reservationPage = (
       onKeep: noop,
     }}
     onConversation={noop}
-    // As ReserveFlow gives it: « Voir mon retrait » (B23) while the reservation is to collect (F43).
-    onPickup={state === "reserved" ? noop : undefined}
     onShop={reservation?.storefrontId ? noop : undefined}
-    support={{ onOpen: reservation?.standing === "suspended" ? noop : null, follow: null }}
-    offline={false}
-    {...more}
-  />
-);
-/** B23 · Mon retrait (slice 8a), as handoff 3's part 1 F44 to F48 draw it: the code shown after the
- * check (F44's PNG) or before it (F44's HTML, D5). */
-const pickupCode = (
-  at: string,
-  shown: boolean,
-  reissue: Partial<CodeProps["reissue"]> = {},
-  checked = shown,
-): CodeProps => ({
-  checked,
-  onCheck: noop,
-  onShow: noop,
-  shown: shown
-    ? {
-        digits: labPickup.code,
-        spoken: codeSpoken(labPickup.code),
-        valid: validOf(labPickup.reservation.deadline, Date.parse(at)),
-      }
-    : null,
-  loading: false,
-  failed: null,
-  offline: false,
-  reissue: {
-    asking: false,
-    busy: false,
-    unconfirmed: false,
-    notice: null,
-    onAsk: noop,
-    onConfirm: noop,
-    onKeep: noop,
-    onRetry: noop,
-    ...reissue,
-  },
-});
-const pickupPage = (
-  reservation: Reserved | null,
-  at: string,
-  options: {
-    shown?: boolean;
-    /** Ticked with no code at hand (part 5's F08: nothing of the old code, even hidden). */
-    checked?: boolean;
-    offline?: boolean;
-    handedOverAt?: string;
-    reissue?: Partial<CodeProps["reissue"]>;
-  } = {},
-) => (
-  <PickupPage
-    onBack={noop}
-    view={
-      reservation
-        ? pickupViewOf(reservation, Date.parse(at), {
-            offline: options.offline ?? false,
-            handedOverAt: options.handedOverAt ?? null,
-          })
-        : null
-    }
-    stopped={reservation ? null : { kind: "gone" }}
-    stale={options.offline ? { reason: "offline", refreshedAt: refreshedOf(labPickup.refreshedAt) } : null}
-    code={pickupCode(at, options.shown ?? false, options.reissue, options.checked ?? options.shown ?? false)}
-    support={{
-      onReport: reservation?.state === "reserved" && !reservation.onHold && !options.offline ? noop : null,
-      follow: reservation?.onHold ? { line: caseLineOf(labSupport.review, Date.parse(at)), onPress: noop } : null,
-    }}
-    onReservation={noop}
+    onReport={reservation && kindOf(reservation, Date.parse(at)) === "ready" ? noop : undefined}
+    follow={reservation?.onHold ? { line: caseLineOf(labSupport.review, Date.parse(at)), onPress: noop } : null}
+    onResume={noop}
     onReceipt={noop}
-    onShop={reservation?.storefrontId ? noop : undefined}
     onRetry={noop}
+    offline={options.offline ?? false}
   />
 );
-/** B24 · Mon reçu (slice 8c), as handoff 3's part 1 F49 and F50 draw it: the form empty, or as Ben
- * filled it in; the review given. */
-const receiptForm = (more: Partial<ReviewFormProps> = {}): ReviewFormProps => ({
-  ratings: {},
-  onRate: noop,
-  text: "",
-  onText: noop,
-  textError: null,
-  attempt: 0,
-  notice: null,
-  held: false,
-  busy: false,
-  offline: false,
-  onPublish: noop,
-  ...more,
-});
-const receiptPage = (
-  purchase: typeof labReceipt.purchase | null,
-  at: string,
-  form: Partial<ReviewFormProps> = {},
-  stopped: ReceiptPageProps["stopped"] = null,
-  stale: ReceiptPageProps["stale"] = null,
-) => (
+/** B24 (docs/plans/simple-reservation.md): « Mon reçu », and « Mon avis » on its own page, the form
+ * empty or as Ben filled it in, or the review given. */
+const receiptPage = (purchase: typeof labReceipt.purchase | null, at: string, read: Partial<PurchaseRead> = {}) => (
   <ReceiptPage
     onBack={noop}
     view={purchase ? receiptViewOf(purchase, Date.parse(at)) : null}
-    stopped={purchase ? stopped : (stopped ?? { kind: "gone" })}
-    stale={stale}
-    form={receiptForm(form)}
+    stopped={purchase ? null : { kind: "gone" }}
+    stale={null}
+    onReview={noop}
     onHelp={noop}
+    {...read}
+  />
+);
+const reviewPage = (purchase: typeof labReceipt.purchase, at: string, form: Partial<ReviewFormProps> = {}) => (
+  <ReviewPage
+    onBack={noop}
+    view={receiptViewOf(purchase, Date.parse(at))}
+    stopped={null}
+    stale={null}
+    form={{
+      ratings: {},
+      onRate: noop,
+      text: "",
+      onText: noop,
+      textError: null,
+      attempt: 0,
+      notice: null,
+      held: false,
+      busy: false,
+      offline: false,
+      onPublish: noop,
+      ...form,
+    }}
   />
 );
 /** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it, with one review, and its
@@ -2440,7 +2413,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-prix-modifie": () => priceChanged(),
   "B22-prix-modifie-bas": () => atEnd(priceChanged()),
   "B22-rupture-de-stock": () =>
-    reserveReview({ review: null, stock: stockOf(labReserve.offer, 0), product: productOf(labReserve.offer) }),
+    reserveReview({ review: null, stock: stockOf(0), product: productOf(labReserve.offer, true) }),
   "B22-non-confirmee": () =>
     atEnd(
       reserveReview({
@@ -2448,38 +2421,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         unconfirmed: true,
       }),
     ),
-  "B22-ma-reservation": () => reservationPage(labReserve.reservation, "reserved", labReserve.readAt),
-  "B22-ma-reservation-bas": () => atEnd(reservationPage(labReserve.reservation, "reserved", labReserve.readAt)),
-  "B22-annuler": () =>
-    atEnd(
-      reservationPage(labReserve.reservation, "reserved", labReserve.readAt, {
-        cancel: { offered: true, asking: true, busy: false, notice: null, onAsk: noop, onConfirm: noop, onKeep: noop },
-      }),
-    ),
-  "B22-reservation-expiree": () => reservationPage(labReserve.reservation, "expired", labReserve.expiredAt),
-  "B22-annulee": () => reservationPage(labReserve.cancelled, "cancelled", labReserve.cancelledAt),
-  "B22-boutique-suspendue": () => reservationPage(labReserve.suspended, "reserved", labReserve.readAt),
-  "B22-boutique-suspendue-bas": () => atEnd(reservationPage(labReserve.suspended, "reserved", labReserve.readAt)),
-  "B22-introuvable": () => reservationPage(null, "reserved", labReserve.readAt, { stopped: { kind: "gone" } }),
-  "B23-pret-a-retirer": () => pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true }),
-  "B23-pret-a-retirer-bas": () => atEnd(pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true })),
-  "B23-avant-verification": () => atEnd(pickupPage(labPickup.reservation, labPickup.readyAt)),
-  "B23-expire": () => pickupPage(labPickup.reservation, labPickup.expiredAt),
+  "B22-ma-reservation": () => reservationPage(labReserve.reservation, labReserve.readAt),
+  "B22-annuler": () => atEnd(reservationPage(labReserve.reservation, labReserve.readAt, { cancelling: true })),
+  "B22-reservation-expiree": () => reservationPage(labReserve.reservation, labReserve.expiredAt),
+  "B22-annulee": () => reservationPage(labReserve.cancelled, labReserve.cancelledAt),
+  "B22-boutique-suspendue": () => reservationPage(labReserve.suspended, labReserve.readAt),
+  "B22-boutique-suspendue-bas": () => atEnd(reservationPage(labReserve.suspended, labReserve.readAt)),
+  "B22-introuvable": () => reservationPage(null, labReserve.readAt),
+  "B23-pret-a-retirer": () => reservationPage(labPickup.reservation, labPickup.readyAt, { shown: true }),
+  "B23-pret-a-retirer-bas": () => atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { shown: true })),
+  "B23-avant-verification": () => atEnd(reservationPage(labPickup.reservation, labPickup.readyAt)),
   "B23-deja-remis": () =>
-    pickupPage(labPickup.collected, labPickup.collectedAt, { handedOverAt: labPickup.handedOverAt }),
-  "B23-conteste": () => pickupPage(labPickup.held, labPickup.heldAt),
-  "B23-hors-connexion": () => pickupPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
+    reservationPage(labPickup.collected, labPickup.collectedAt, { handedOverAt: labPickup.handedOverAt }),
+  "B23-conteste": () => reservationPage(labPickup.held, labPickup.heldAt),
+  "B23-hors-connexion": () => reservationPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
   "B23-nouveau-code": () =>
-    atEnd(pickupPage(labPickup.reservation, labPickup.readyAt, { shown: true, reissue: { asking: true } })),
+    atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { shown: true, reissue: { asking: true } })),
   "B23-nouveau-code-non-confirme": () =>
-    atEnd(
-      pickupPage(labPickup.reservation, labPickup.readyAt, {
-        checked: true,
-        reissue: { unconfirmed: true },
-      }),
-    ),
-  "B23-annulee": () => pickupPage(labPickup.cancelled, labPickup.readyAt),
-  "B23-introuvable": () => pickupPage(null, labPickup.readyAt),
+    atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { checked: true, reissue: { unconfirmed: true } })),
   "B31-fiche": () => shopPage(labShop.shop),
   "B31-fiche-bas": () => atEnd(shopPage(labShop.shop)),
   "B31-autre-succursale": () => shopPage(labShop.other, { changed: true }, []),
@@ -2499,12 +2458,25 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B31-erreur": () => shopPage(null, { stopped: { kind: "failed", onRetry: noop } }),
   "B31-introuvable": () => shopPage(null, { stopped: { kind: "gone" } }),
   "B24-paye-en-boutique": () => receiptPage(labReceipt.purchase, labReceipt.readAt),
-  "B24-paye-en-boutique-bas": () => atEnd(receiptPage(labReceipt.purchase, labReceipt.readAt)),
+  "B24-recu-avec-avis": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
+  "B24-sans-avis": () => receiptPage(labReceipt.notReviewable, labReceipt.readAt),
+  "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
+  "B24-frais-libelle-long": () => receiptPage(labReceipt.withLongFee, labReceipt.readAt),
+  "B24-chargement": () => receiptPage(null, labReceipt.readAt, { stopped: { kind: "loading" } }),
+  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, { stopped: { kind: "offline", onRetry: noop } }),
+  "B24-hors-connexion-lu": () =>
+    receiptPage(labReceipt.purchase, labReceipt.readAt, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labReceipt.readAt), onRetry: noop },
+    }),
+  "B24-erreur": () => receiptPage(null, labReceipt.readAt, { stopped: { kind: "failed", onRetry: noop } }),
+  "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
+  "B24-mon-avis": () => reviewPage(labReceipt.purchase, labReceipt.readAt),
+  "B24-mon-avis-bas": () => atEnd(reviewPage(labReceipt.purchase, labReceipt.readAt)),
   "B24-avis-a-publier": () =>
-    atEnd(receiptPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, text: labReceipt.text })),
+    atEnd(reviewPage(labReceipt.purchase, labReceipt.readAt, { ratings: labReceipt.ratings, text: labReceipt.text })),
   "B24-avis-refuse": () =>
     atEnd(
-      receiptPage(labReceipt.purchase, labReceipt.readAt, {
+      reviewPage(labReceipt.purchase, labReceipt.readAt, {
         ratings: labReceipt.ratings,
         text: labReceipt.refusedText,
         textError: tb("receipt.review.phoneRefused"),
@@ -2512,32 +2484,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "B24-avis-non-confirme": () =>
     atEnd(
-      receiptPage(labReceipt.purchase, labReceipt.readAt, {
+      reviewPage(labReceipt.purchase, labReceipt.readAt, {
         ratings: labReceipt.ratings,
         text: labReceipt.text,
         notice: { text: tb("receipt.review.unconfirmed"), wait: true },
         held: true,
       }),
     ),
-  "B24-avis-deja-donne": () => receiptPage(labReceipt.reviewed, labReceipt.reviewedAt),
-  "B24-avis-deja-donne-bas": () => atEnd(receiptPage(labReceipt.reviewed, labReceipt.reviewedAt)),
-  "B24-avis-masque": () => atEnd(receiptPage(labReceipt.hidden, labReceipt.hiddenAt)),
-  "B24-avis-reponse": () => atEnd(receiptPage(labReceipt.answered, labReceipt.answeredAt)),
-  "B24-sans-avis": () => atEnd(receiptPage(labReceipt.notReviewable, labReceipt.readAt)),
-  "B24-paye-avec-frais": () => receiptPage(labReceipt.withFees, labReceipt.readAt),
-  "B24-frais-libelle-long": () => receiptPage(labReceipt.withLongFee, labReceipt.readAt),
-  "B24-chargement": () => receiptPage(null, labReceipt.readAt, {}, { kind: "loading" }),
-  "B24-hors-connexion": () => receiptPage(null, labReceipt.readAt, {}, { kind: "offline", onRetry: noop }),
-  "B24-hors-connexion-lu": () =>
-    receiptPage(
-      labReceipt.purchase,
-      labReceipt.readAt,
-      { ratings: labReceipt.ratings, text: labReceipt.text, offline: true },
-      null,
-      { reason: "offline", refreshedAt: refreshedOf(labReceipt.readAt), onRetry: noop },
-    ),
-  "B24-erreur": () => receiptPage(null, labReceipt.readAt, {}, { kind: "failed", onRetry: noop }),
-  "B24-introuvable": () => receiptPage(null, labReceipt.readAt),
+  "B24-avis-deja-donne": () => reviewPage(labReceipt.reviewed, labReceipt.reviewedAt),
+  "B24-avis-masque": () => reviewPage(labReceipt.hidden, labReceipt.hiddenAt),
+  "B24-avis-reponse": () => atEnd(reviewPage(labReceipt.answered, labReceipt.answeredAt)),
   "B30-joindre-une-preuve": () => caseForm(),
   "B30-joindre-une-preuve-bas": () => atEnd(caseForm()),
   "B30-photo-prete": () => atEnd(caseForm({ evidence: caseEvidence({ kind: "sent" }) })),
