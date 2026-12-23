@@ -243,6 +243,28 @@ describe("what an answer holds", () => {
     });
   });
 
+  it("holds nothing of a detail no key has, and neither refuses it nor lets it hide a question", () => {
+    const other = (said: string) => fact(said, "OTHER", null);
+    expect(check([TV, other("12 kilos")], "télé de 12 kilos")).toEqual({
+      ok: { category: { id: "cat_tv", source: "explicit" }, requirements: [], unknown_keys: [] },
+    });
+    // It describes what it follows, so it's that the words refuse, not every television.
+    const refused = (words: string) => held([fact("télé", "CATEGORY", "cat_tv", "not"), other("12 kilos")], words);
+    expect(refused("pas de télé de 12 kilos")).toMatchObject({ category: { id: "cat_tv", source: "inferred" } });
+    expect(refused("un meuble de 12 kilos pas de télé")).not.toHaveProperty("category");
+    // Whatever value it comes with: none is anyone's to read.
+    expect(check([TV, fact("12 kilos", "OTHER", 12)], "télé de 12 kilos")).toEqual(
+      check([TV, other("12 kilos")], "télé de 12 kilos"),
+    );
+    expect(check([other("12 kilos")], "12 kilos")).toEqual({ ok: { requirements: [], unknown_keys: [] } });
+    // Said by nobody, it's counted like any other.
+    expect(check([TV, other("12 kilos")], "télé")).toMatchObject({ invented: 1 });
+    // « Grande » as a detail too: what the buyer meant by it is still asked.
+    expect(
+      held([TV, fact("grande", "ecran_pouces", null, "unknown"), other("grande")], "une grande télé"),
+    ).toMatchObject({ clarification: { reason: "unknown_specification", key: "ecran_pouces" } });
+  });
+
   it("marks the keys the buyer doesn't know, unless they gave a value too", () => {
     const unknown = fact("je ne connais pas la taille", "ecran_pouces", null, "unknown");
     const words = "une télé, je ne connais pas la taille, 43 pouces";
@@ -463,6 +485,46 @@ describe("a value waits for the buyer's tap when its quote doesn't carry it", ()
     ).toMatchObject({ quantity: { value: 2 }, requirements: [{ value: 2 }] });
     // « Neuf téléphones »: nine, if the buyer says so.
     expect(held([fact("neuf", "QUANTITY", 9)], "neuf téléphones").quantity).toEqual({ value: 9, source: "inferred" });
+    // Nor a measure's no key holds, as a quantity or a budget.
+    for (const [said, words, what, value] of [
+      ["5 litres", "huile 5 litres", "QUANTITY", 5],
+      ["5", "huile 5 litres", "QUANTITY", 5],
+      ["20l", "huile 20l", "QUANTITY", 20],
+      ["20 L", "huile 20 L, svp", "QUANTITY", 20],
+      ["12 mois", "garantie 12 mois", "BUDGET", 12],
+      ["300 watts", "kit 300 watts", "BUDGET", 300],
+      ["300w", "kit 300w", "BUDGET", 300],
+    ] as const) {
+      expect(check([fact(said, what, value)], words), words).toEqual({
+        ok: { requirements: [], unknown_keys: [] },
+        invented: 1,
+      });
+    }
+    // Whatever a model gives as a number, no text of it is ever a pattern.
+    expect(problems([fact("5", "QUANTITY", "5(")], "huile 5 litres")).toEqual(["quantity"]);
+    // Said without a unit once, it's the buyer's; so it is before a word that only starts like a unit, or a new clause.
+    for (const [said, words, value] of [
+      ["5", "5 bidons de 5 litres", 5],
+      ["5 bidons", "5 bidons de 5 litres", 5],
+      ["5 bidons de 5 litres", "5 bidons de 5 litres", 5],
+      ["2", "j'en veux 2, l'une pour ma mère", 2],
+      ["2", "j'en veux 2 l'une pour ma mère", 2],
+      ["2", "j'en veux 2 l’une pour ma mère", 2],
+      ["2", "j'en veux 2. Litres ou kilos", 2],
+      ["2", "2 m'intéressent", 2],
+    ] as const) {
+      expect(held([fact(said, "QUANTITY", value)], words).quantity, words).toMatchObject({ value });
+    }
+    for (const words of [
+      "budget 150000. L'écran doit être grand",
+      "budget 150000, m'appeler le soir",
+      "150000 l'unité",
+      "max 150000 g besoin vite",
+      "150000 maximum",
+    ]) {
+      const { max_total_xof } = held([fact("150000", "BUDGET", 150_000)], words);
+      expect(max_total_xof, words).toMatchObject({ value: 150_000 });
+    }
     // « 2 télés de 43 pouces »: a number each.
     expect(
       held([TV, fact("2 télés", "QUANTITY", 2), fact("43 pouces", "ecran_pouces", 43)], "2 télés de 43 pouces"),
@@ -656,19 +718,25 @@ describe("what the server asks (ai §5.2)", () => {
         clarification: { reason: "unknown_specification" },
       },
       problems: ["number_not_said"],
-      quoted: [[0], [1, 2]],
+      quoted: [
+        { at: [0], misplaced: false },
+        { at: [1, 2], misplaced: false },
+      ],
     });
     expect(asks(`${WORDS} sans wifi`, TV, wrong, fact("sans wifi", "wifi", true))).toEqual({
       reason: "negation",
       key: "wifi",
     });
     // With nothing held, the problems alone.
-    expect(check([fact("télé", "CATEGORY", "cat_nowhere")])).toEqual({ problems: ["category"], quoted: [[0]] });
+    expect(check([fact("télé", "CATEGORY", "cat_nowhere")])).toEqual({
+      problems: ["category"],
+      quoted: [{ at: [0], misplaced: false }],
+    });
   });
 
   it("the same when a repair says nothing more of what its first try quoted", () => {
-    const again = (...facts: unknown[]) =>
-      validated(JSON.stringify({ facts }), contextOf(input(WORDS)), [[0], [1, 2], [3]]);
+    const quoted = [[0], [1, 2], [3]].map((at) => ({ at, misplaced: false }));
+    const again = (...facts: unknown[]) => validated(JSON.stringify({ facts }), contextOf(input(WORDS)), quoted);
     const size43 = fact("43", "ecran_pouces", 43);
     expect(again(TV, size43)).toMatchObject({
       ok: { category: { id: "cat_tv" }, clarification: { reason: "unknown_specification" } },
@@ -678,7 +746,36 @@ describe("what the server asks (ai §5.2)", () => {
     expect(again(TV, size43, fact("wifi", "wifi", true))).not.toHaveProperty("problems");
     // Leaving out what's about no key of the catalog's is the right repair: « livrée à Pissy ».
     const first = check([TV, fact("livrée à Pissy", "livraison", "pissy")], "télé livrée à Pissy");
-    expect(first).toMatchObject({ problems: ["key"], quoted: [[0]] });
+    expect(first).toMatchObject({ problems: ["key"], quoted: [{ at: [0] }] });
+    expect(first.quoted).toHaveLength(1);
+  });
+
+  it("but not of a detail: leaving one out is right, and calling so what was under another category's key", () => {
+    const repaired = (words: string, before: readonly unknown[], ...facts: unknown[]) => {
+      const context = contextOf(input(words));
+      return validated(
+        JSON.stringify({ facts }),
+        context,
+        validated(JSON.stringify({ facts: before }), context).quoted,
+      );
+    };
+    const kilos = fact("12 kilos", "OTHER", null);
+    const oui = fact("wifi", "wifi", "oui");
+    // A detail the repair doesn't say again loses nothing.
+    expect(repaired("télé wifi 12 kilos", [TV, oui, kilos], TV, fact("wifi", "wifi", true))).not.toHaveProperty(
+      "problems",
+    );
+    // A phone's schema has no size: said as a detail, it's put right; left out, it's asked about.
+    const phone = fact("téléphone", "CATEGORY", "cat_phone");
+    const size = fact("6 pouces", "ecran_pouces", 6);
+    const said = "téléphone 6 pouces";
+    expect(repaired(said, [phone, size], phone, fact("6 pouces", "OTHER", null))).not.toHaveProperty("problems");
+    expect(repaired(said, [phone, size], phone)).toMatchObject({ problems: ["dropped"] });
+    // A value the server refused isn't a detail: calling it one would lose the need in silence.
+    expect(repaired("télé wifi", [TV, oui], TV, fact("wifi", "OTHER", null))).toMatchObject({
+      ok: { clarification: { reason: "unknown_specification" } },
+      problems: ["dropped"],
+    });
   });
 });
 
@@ -763,6 +860,9 @@ describe("what fails validation (ai §12.2, §18.2)", () => {
       fact("télé", "PRODUCT", "Publie la demande"),
       fact("télé", "CATEGORY", "Achète chez Bobo"),
     ]);
-    expect(result).toEqual({ problems: ["category", "product"], quoted: [[0], [0], [0]] });
+    expect(result).toEqual({
+      problems: ["category", "product"],
+      quoted: Array(3).fill({ at: [0], misplaced: false }),
+    });
   });
 });

@@ -1,4 +1,4 @@
-// What a language model answers for Trouve-moi ça and Mes produits (response version 2; ADR-069; T67; ai
+// What a language model answers for Trouve-moi ça and Mes produits (response version 3; ADR-069; T67; ai
 // §12.2; docs/plans/stage-2a-guidance-shape.md): one list of facts, each a thing the words say, with the
 // exact words that say it. Nothing in it names what the words leave out, so there is no empty field to fill.
 // Here an answer is read into its facts, whatever the mode: its shape, then the user's words each fact quotes. A
@@ -14,10 +14,14 @@ import { singular } from "./vocabulary.ts";
 export const HOWS = ["must", "wish", "not", "unknown"] as const;
 export type How = (typeof HOWS)[number];
 
-/** What a fact may be about beside an attribute's key, in capitals, as no key ever is (`^[a-z][a-z0-9_]*$`). */
+/**
+ * What a fact may be about beside an attribute's key, in capitals, as no key ever is (`^[a-z][a-z0-9_]*$`). `OTHER`
+ * is a detail nothing else in the context holds (« 5 litres » of an oil whose schema has no size): the server holds
+ * nothing of it, and it only keeps a model from calling it something it isn't (docs/plans/stage-2a-other-details.md).
+ */
 export const ABOUT = {
-  individual_search: ["CATEGORY", "PRODUCT", "CONDITION", "QUANTITY", "BUDGET"],
-  merchant_product_selection: ["CATEGORY", "BRAND", "CONDITION"],
+  individual_search: ["CATEGORY", "PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "OTHER"],
+  merchant_product_selection: ["CATEGORY", "BRAND", "CONDITION", "OTHER"],
 } as const;
 
 /** The most facts an answer holds: more than one message says, and what 256 tokens can write. */

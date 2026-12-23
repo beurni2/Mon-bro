@@ -29,8 +29,9 @@ const FREE = { inputPer1k: 0, outputPer1k: 0, perAudioSecond: 0 } as const;
 const MAX_COUNT = 2_147_483_647;
 // api/st2a-ai-budget: the test adapter for every role.
 const SINCE = "2026-12-19T00:00:00Z";
-// api/st2a-guidance-shape: Trouve-moi ça's and Mes produits' answer is a list of what the words say (ADR-069).
-const FACTS_SINCE = "2026-12-23T00:00:00Z";
+// Trouve-moi ça's and Mes produits' answer is a list of what the words say (api/st2a-guidance-shape; ADR-069), where
+// a detail no key holds has a fact of its own (api/st2a-instructions; docs/plans/stage-2a-other-details.md).
+const FACTS_SINCE = "2026-12-23T18:00:00Z";
 
 export const ACTIVE_MODELS: readonly ActiveModel[] = [
   { role: "language", provider: "fake", model: "fake", since: SINCE, prices: FREE },
@@ -94,8 +95,8 @@ export const EVALUATED_MODELS = {
 } as const satisfies EvaluatedModels;
 
 export const ACTIVE_PROMPTS: readonly ActivePrompt[] = [
-  { mode: "individual_search", promptVersion: 3, responseVersion: 2, since: FACTS_SINCE },
-  { mode: "merchant_product_selection", promptVersion: 3, responseVersion: 2, since: FACTS_SINCE },
+  { mode: "individual_search", promptVersion: 4, responseVersion: 3, since: FACTS_SINCE },
+  { mode: "merchant_product_selection", promptVersion: 4, responseVersion: 3, since: FACTS_SINCE },
   { mode: "merchant_private_offer", promptVersion: 1, responseVersion: 1, since: SINCE },
 ];
 

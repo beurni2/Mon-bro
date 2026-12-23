@@ -51,3 +51,27 @@ Every tenth case: 75, a tenth of each family, with 20 budgets, 18 ambiguities, a
 2. The coordinator pauses every lane's merges: a deploy would stop the run.
 3. `ai-eval` from `main`, with the four switches on (S14), and never on 23 December: the whole run of that UTC day used some 5 500 of its 10 000 neurons. Two hours of pause hold the hour, and `--run` if it ends too soon. If Mistral's run ends for want of the day's allowance, `--run` the next day reads it alone.
 4. The report on `evidence`, and the founder's card with the three columns, what each would cost at 10 000 buyers, and a recommendation.
+
+## 7. The run of 23 December 2026
+
+`ai-eval` 51382869824 from `main` at `fc6606543`, 16:32 to 16:46 UTC; `aev_XfncxNS18lZ-yOGrdY2dMQ` and the two beside it, at `gates/gate-b/ai/2026-12-23-aev_XfncxNS18lZ-yOGrdY2dMQ/` on `evidence`. The founder had written in the api thread at 16:01 UTC: « You do not have to wait at 7pm for the test », so it didn't wait for the next day. The three runs were read whole.
+
+| Figure | Target | Granite 4.0 h-micro | Gemma 4 26B | Mistral Small 3.1 24B |
+| --- | --- | --- | --- | --- |
+| Sentences answered in time | all | 74 of 75 | 72 of 75 | 75 of 75 |
+| Budget | 99 % | 15 of 20 | 16 of 20 | 19 of 20 |
+| Mandatory requirements | 99 % | 41 of 57 | 52 of 57 | 56 of 57 |
+| Category | 97 % | 53 of 62 | 58 of 62 | 60 of 62 |
+| Ambiguities | 95 % | 9 of 18 | 15 of 18 | 13 of 18 |
+| Recall at 5 | 95 % | 46 of 54 | 50 of 54 | 53 of 54 |
+| Valid answers | 99 % | 58 of 74 | 64 of 72 | 68 of 75 |
+| Made up and held at once; waiting for a tap | 0; 0 | 1; 25 | 0; 3 | 0; 9 |
+| The interpretation, P95 | 3 s | 6.7 s | 7.2 s | 2.2 s |
+| A thousand sentences | - | US$0.039 | US$0.190 | US$0.647 |
+| A month, 10 000 buyers who send 30 messages each | - | US$12 | US$57 | US$194 |
+
+- **No model meets every target.** Mistral meets the recall and the time, and Gemma and Mistral hold nothing made up without a tap.
+- **Of the sentences it answered, Gemma read about as many right as Mistral:** 16 of 18 budgets, 52 of 53 requirements, 58 of 60 categories. Its three timeouts are misses, and the reason its slowest answers pass 7 seconds; whether they were that hour's, one run can't tell.
+- **Granite is out:** five budgets of 20 and 16 requirements of 57 missed, and 25 values nobody said.
+- **By our own count the day's two runs used about 11 400 neurons,** past the 10 000 a UTC day gives for nothing, and Cloudflare refused no call (`docs/LIMITATIONS.md`). At its price, what is past them is some US$0.02, if the account is on a paid plan.
+- The founder's card went out at 17:06 UTC with the three, recommending Mistral Small 3.1. What the sentences missed showed is corrected in `docs/plans/stage-2a-other-details.md`.
