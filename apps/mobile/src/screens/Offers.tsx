@@ -310,9 +310,13 @@ function Options({
         {tp("offers.compose.photos")}
       </GroupTitle>
       {view.photos.map((photo) => (
-        <View key={photo.key} style={styles.photoRow} testID={`offer-photo-${photo.key}`}>
-          <Icon name="image" color={color.forest} />
-          <Txt style={styles.grow}>{photo.label}</Txt>
+        <View key={photo.key} style={styles.photo} testID={`offer-photo-${photo.key}`}>
+          {/* The button under the line, not in it: in the row, Android gave it the whole width and the
+              line none, and neither showed. */}
+          <View style={styles.photoRow}>
+            <Icon name="image" color={color.forest} />
+            <Txt style={styles.grow}>{photo.label}</Txt>
+          </View>
           <Button
             kind="text"
             label={tp("offers.compose.photoRemove")}
@@ -964,6 +968,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
     backgroundColor: color.cream,
   },
+  photo: { gap: 4 },
   photoRow: { flexDirection: "row", gap: 12, alignItems: "center" },
   product: { gap: 4 },
   options: { gap: 16, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 16 },

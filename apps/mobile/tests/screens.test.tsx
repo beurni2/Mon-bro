@@ -100,6 +100,27 @@ function controls(node: TestInstance | null): TestInstance[] {
   return [...own, ...node.children.flatMap((c) => (typeof c === "string" ? [] : controls(c)))];
 }
 
+/** The buttons that stand straight in a row with something else. A button's words grow to its width, so
+ * React Native's layout gives it the row's whole width there and its neighbour none (M06's photo line,
+ * undrawn on Android): each goes under its line, or in a view with its own share of the row. */
+function squeezing(node: TestInstance | null): string[] {
+  if (!node) return [];
+  const row = StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {};
+  const inside = node.children.filter((c) => typeof c !== "string");
+  const own = inside.flatMap((c) => {
+    const { flex, flexBasis, width } = StyleSheet.flatten(c.props.style as StyleProp<ViewStyle>) ?? {};
+    const shared = flex !== undefined || flexBasis !== undefined || width !== undefined;
+    const grows = c.children.some(
+      (w) => typeof w !== "string" && (StyleSheet.flatten(w.props.style as StyleProp<ViewStyle>)?.flexGrow ?? 0) > 0,
+    );
+    const button = c.props.accessibilityRole === "button";
+    return row.flexDirection === "row" && inside.length > 1 && button && grows && !shared
+      ? [String(c.props.testID ?? c.props.accessibilityLabel)]
+      : [];
+  });
+  return [...own, ...inside.flatMap(squeezing)];
+}
+
 async function show(id: string): Promise<RenderResult> {
   const draw = REGISTRY[id];
   if (!draw) throw new Error(`no state ${id}`);
@@ -116,6 +137,8 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
 
   test("names every control for a screen reader: buttons, links, tabs, boxes, choices and fields", async () => {
     const { root } = await show(id);
+    // And none takes its neighbour's place: a line beside a button that fills the row isn't drawn.
+    expect(squeezing(root)).toEqual([]);
     for (const control of controls(root)) {
       const label = control.props.accessibilityLabel as string | undefined;
       const name = label ?? texts(control).join(" ").trim();

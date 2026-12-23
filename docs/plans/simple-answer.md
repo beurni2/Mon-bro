@@ -60,4 +60,8 @@ A fresh subagent read the work before its first commit (behaviour, privacy, stoc
 - « Préremplir mon offre » did nothing while an earlier message was still on its way ("Décrire left while the words are on their way…");
 - the opened photos and fees take the reader's focus; « Une photo est obligatoire en cas de défaut visible. » stands under their button; the check page says « Neuf · en stock », as the buyer reads it; two leftover words.
 
+### Found by the screenshots
+
+`M06-photo-ou-frais`, the first Lab state with a photo picked, showed an empty space where « Photo 1 · prête à envoyer » and « Retirer » belong, twice, on both runs at `8e00161` and `7f2bbe7`. The two stood in one row, on `main` too: a button's words grow to its width, so React Native's layout gave the button the row's whole width and the line none, a column of single letters 600 points tall with nothing of it on the page (`docs/LIMITATIONS.md`, 2026-12-23). « Retirer » now stands under the photo's line (`src/screens/Offers.tsx` `Options`). It was the one such row in the app; `tests/screens.test.tsx` "names every control…" now refuses one in any Lab state, and fails on this state with the old row.
+
 Not changed: the buyer's photo is read again each time the form comes back from the check page. Its address lasts an hour, and the request is read again whenever the app comes back to the front.
