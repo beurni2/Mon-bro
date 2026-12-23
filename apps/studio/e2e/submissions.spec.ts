@@ -14,7 +14,6 @@ import {
   BASE,
   menu,
   mock,
-  pagesOf,
   plant,
   resetSeen,
   seenByApi,
@@ -246,19 +245,6 @@ test("finance and support see no proposal; a list the API refuses or doesn't ans
   await expect(down.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
     "href",
     "/catalogue?statut=withdrawn&source=buyer",
-  );
-});
-
-test("the merge of two references opens from Produits, for those who may merge", async ({ page, context }) => {
-  await signIn(context);
-  await page.goto("/catalogue/produits");
-  await expect(page.getByRole("link", { name: "Fusionner deux références" })).toHaveAttribute(
-    "href",
-    "/catalogue/fusion",
-  );
-  await expect(pagesOf(page, "Catalogue").getByRole("link", { name: "Produits" })).toHaveAttribute(
-    "aria-current",
-    "page",
   );
 });
 

@@ -1029,24 +1029,6 @@ h3 {
   text-align: center;
 }
 
-/* The dossier's history, oldest first, a rule between its steps. */
-.history-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-}
-
-.history-list li {
-  display: grid;
-  gap: 2px;
-  padding: var(--mon_bro-space-2) 0;
-  border-bottom: 1px solid var(--row-rule);
-}
-
-.history-list li:last-child {
-  border-bottom: 0;
-}
-
 /* F44's reason typed, as typed, its lines kept. */
 .kept-text {
   white-space: pre-wrap;
@@ -1234,39 +1216,10 @@ h3 {
   opacity: 1;
 }
 
-/* F16's rows: the entry's title over its photograph's 48-point box and label; each cell a stack. */
-.datatable.entries tbody th,
-.datatable.entries tbody td {
-  height: auto;
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.datatable.entries thead th:nth-child(1) {
-  width: 38%;
-}
-
-.datatable.entries thead th:nth-child(2) {
-  width: 28%;
-}
-
-.entry-title {
-  display: block;
-  font-weight: 700;
-}
-
 .cell-stack {
   display: grid;
   justify-items: start;
   gap: 2px;
-}
-
-.tinyphoto {
-  display: flex;
-  align-items: center;
-  gap: var(--mon_bro-space-2);
-  margin-top: var(--mon_bro-space-1);
-  font-weight: 400;
 }
 
 .thumb {
@@ -1359,10 +1312,6 @@ h3 {
   max-width: 28.75rem;
   min-height: 0;
   aspect-ratio: 1;
-}
-
-.image-field > .photosquare {
-  max-width: 28.75rem;
 }
 
 .imagekind {
@@ -1472,25 +1421,6 @@ h3 {
   }
 }
 
-/* F19's checks, one a line with its pictogram and its result. */
-.checklist {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: var(--mon_bro-space-2);
-}
-
-.checklist li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--mon_bro-space-2);
-}
-
-.checklist li.failed .icon {
-  color: var(--mon_bro-critical);
-}
-
 /* F20's two phones, side by side, each 330 points at most. */
 .equalgrid {
   display: grid;
@@ -1537,22 +1467,17 @@ h3 {
   font-weight: 600;
 }
 
-/* F20's note, its help under it, then "Publier la version N". */
-.publish-line {
-  display: grid;
-  gap: var(--mon_bro-space-2);
-}
-
-.publish-line > .primary {
-  width: auto;
-  justify-self: start;
-}
-
 .plain-fieldset {
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* A legend takes neither its fieldset's grid nor its gap. */
+.plain-fieldset > legend {
+  padding: 0;
+  margin-bottom: var(--mon_bro-space-2);
 }
 
 .checkline {
@@ -1634,13 +1559,9 @@ h3 {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* F17's and F18's fields one a line; F20's button the whole width. */
+  /* Fields one a line. */
   .fieldgrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .publish-line > .primary {
-    width: 100%;
   }
 
   .catalog-filters > .select-input,
@@ -1902,11 +1823,6 @@ h3 {
   gap: var(--mon_bro-space-2);
 }
 
-/* F05's retention line: why the deletion can't be finalised, in the critical colour. */
-.critical-line {
-  color: var(--mon_bro-critical);
-}
-
 @media (max-width: 1023px) {
   .catalog-filters > .search-button {
     width: 100%;
@@ -1985,8 +1901,8 @@ td > .hold-tag {
   gap: var(--mon_bro-space-1);
 }
 
-/* F07's rows: the review's reference and branch, bold, on its own line. */
-.datatable .strong.block {
+/* What stands on a line of its own in a cell. */
+.datatable .block {
   display: block;
 }
 
@@ -2056,11 +1972,6 @@ td > .hold-tag {
 
 .photochoice {
   padding-block: var(--mon_bro-space-1);
-}
-
-/* The editor's image field (part 7's F59). */
-.image-field {
-  gap: var(--mon_bro-space-2);
 }
 
 /* F26's "Aperçus carrés · fond neutre", at part 7's R04 and R05's sizes: the original whole in a

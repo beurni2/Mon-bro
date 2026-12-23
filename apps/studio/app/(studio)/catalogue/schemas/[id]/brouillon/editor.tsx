@@ -43,7 +43,7 @@ import { Icon, type IconName } from "../../../../../icons.tsx";
 import { useHydrated } from "../../../../../use-hydrated.ts";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
-import { sendWith } from "../../../produits/[id]/flow.tsx";
+import { sendWith } from "../../../../send-with.ts";
 import { saveStep } from "./actions.ts";
 import type { SaveProblem, SaveState } from "./save.ts";
 

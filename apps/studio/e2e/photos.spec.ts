@@ -930,7 +930,7 @@ test("S02 / Photo retirée: an approved image withdrawn, its entry showing the l
   );
   await expect(page.getByRole("link", { name: "Choisir une image approuvée" })).toHaveAttribute(
     "href",
-    "/catalogue/produits/var_telesahel_43ts#image",
+    "/catalogue/produits/var_telesahel_43ts/modifier#image",
   );
   await nothingUnshown(page);
   await accessible(page);
@@ -1165,8 +1165,8 @@ test("S02 / Photo retirée / plusieurs entrées: each entry in a box of its own,
   ]);
   const choose = concerned.getByRole("link", { name: /Choisir une image approuvée/u });
   await expect(choose).toHaveCount(2);
-  await expect(choose.nth(0)).toHaveAttribute("href", "/catalogue/produits/var_telesahel_43ts#image");
-  await expect(choose.nth(1)).toHaveAttribute("href", "/catalogue/produits/var_ecranor_43ex1#image");
+  await expect(choose.nth(0)).toHaveAttribute("href", "/catalogue/produits/var_telesahel_43ts/modifier#image");
+  await expect(choose.nth(1)).toHaveAttribute("href", "/catalogue/produits/var_ecranor_43ex1/modifier#image");
   await expect(page.getByRole("link", { name: "Choisir une image approuvée Écranor 43EX1 · 43 pouces" })).toBeVisible();
   await nothingUnshown(page);
   await accessible(page);

@@ -33,7 +33,7 @@ import {
 } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon, type IconName } from "../../../../icons.tsx";
-import { sendWith } from "../../produits/[id]/flow.tsx";
+import { sendWith } from "../../../send-with.ts";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";

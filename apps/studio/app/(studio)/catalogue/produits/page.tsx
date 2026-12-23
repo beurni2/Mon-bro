@@ -1,18 +1,16 @@
-// S02 / Catalogue (handoff 3's F16; cat §2, §3.1; ux §19, §27; T64): the catalog's families and
+// S02 / Catalogue: "Produits" (studio §6.3, §14.3; cat §2, §3.1; T64): the catalog's families and
 // variants as Studio manages them, drafts and archived ones included, searched by words (titles,
 // brands, models, barcodes and aliases) and filtered by category and state, as the contract's
-// listStudioCatalog takes them. Each row names its latest version (the draft when there is one) with
-// its photograph's label, its kind and version, its states (a published entry's pending draft
-// included) and when it last changed, and opens the entry (./[id]/). The two empty states are told
-// apart (spec §22; handoff 3's check, D1, draws them side by side): an empty catalog, and no result
-// for the filters with "Effacer les filtres". The filters and the API's cursor are in the address
-// (ux §19); the time shown is the answer's Date header (T52). Categories are named from Studio's own
-// list (listStudioCategories); when it can't be read, the filter offers none. The photograph itself
-// waits for the storage host in Studio's content security policy (slice 3): its box says
-// "Visuel non disponible", as F16 draws it. The catalog is an administrator's (cat §13.1): another
-// role gets the refused state. A session the API no longer takes (401) is signed out at /deconnexion.
-// An administrator creates a family from here ("Créer une famille", ./nouvelle-famille; built from
-// components, no frame draws it); a variant is created from its family's page.
+// listStudioCatalog takes them. A product a line: its name with what tells it from the next one, its
+// type, its category, its state (a published one's next version in draft included), when it last
+// changed, and one link, to its page (./[id]/). An empty catalog and filters nothing answers are two
+// different states (studio §14.2). The search, the filters and the API's cursor are in the address,
+// and each product's address carries them for the way back; a cursor the API no longer takes, or a
+// page that has emptied, opens the first one. The time shown is the answer's Date header (T52).
+// Categories are named from Studio's own list (listStudioCategories); when it can't be read, the
+// filter offers only the one the address names, and a product's is its reference. The catalog is an administrator's (cat §13.1):
+// another role gets the refused state. A session the API no longer takes (401) is signed out at
+// /deconnexion. "Ajouter un produit" (./nouveau) is for whoever may create one.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -23,15 +21,13 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import {
   catalogHref,
   catalogQuery,
-  codeLine,
-  cursorOf,
+  entryHref,
+  entryPlaceOf,
   filtered,
-  filtersOf,
   kindWords,
   latest,
+  listLine,
   NO_FILTERS,
-  photoKind,
-  photoLine,
   STATES,
   stateWords,
   titleOf,
@@ -39,10 +35,11 @@ import {
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
-import { Icon } from "../../../icons.tsx";
+import { Empty } from "../../empty.tsx";
+import { Filters } from "../../filters.tsx";
 import { PageHead } from "../../head.tsx";
+import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
-import { CircleCard } from "../../circle-card.tsx";
 import { StatusPanel } from "../../status.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.listTitle") };
@@ -54,9 +51,8 @@ export default async function CatalogListPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const params = await searchParams;
-  const filters = filtersOf(params);
-  const cursor = cursorOf(params["curseur"]);
+  const place = { ...entryPlaceOf(await searchParams), proposal: null };
+  const { filters, cursor } = place;
   const mock = await mockCookie();
   const [result, categories, roles] = await Promise.all([
     call<CatalogPageBody>("listStudioCatalog", {
@@ -77,6 +73,16 @@ export default async function CatalogListPage({
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
+  }
+  // A page's cursor the API no longer takes (an old link): the first page, with the same filters.
+  if (
+    cursor !== null &&
+    !result.ok &&
+    result.kind === "error" &&
+    result.error.code === "INVALID_REQUEST" &&
+    result.error.param === "cursor"
+  ) {
+    redirect(catalogHref(filters));
   }
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
@@ -108,188 +114,128 @@ export default async function CatalogListPage({
     );
   }
 
-  const answeredAt = result.answeredAt;
-  const when = (at: string) => formatDateTime(at, { now: answeredAt ?? at });
-  const sub =
-    answeredAt === undefined
-      ? t("catalog.entries.listSubPlain")
-      : t("catalog.entries.listSub", { time: when(answeredAt) });
   const { items, next_cursor: next } = result.data;
-  const known = categories.ok ? categories.data.items : null;
+  if (cursor !== null && items.length === 0) redirect(catalogHref(filters));
+  const { answeredAt } = result;
+  const when = (at: string) => formatDateTime(at, { now: answeredAt ?? at });
+  const known = categories.ok ? categories.data.items : [];
+  const names = new Map(known.map((category) => [category.id, category.name]));
   const any = filtered(filters);
+  const list = catalogHref(NO_FILTERS);
   return (
     <>
       <PageHead title={title}>
-        <p className="secondary">{sub}</p>
+        {answeredAt === undefined ? null : (
+          <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
+        )}
+        {roles === null || allows(roles, "createCatalogFamily") ? (
+          <Link className="secondary-button head-action" href="/catalogue/produits/nouveau" prefetch={false}>
+            {t("catalog.entries.add.open")}
+          </Link>
+        ) : null}
       </PageHead>
-      {roles === null || allows(roles, "createCatalogFamily") ? (
-        <Link className="secondary-button" href="/catalogue/produits/nouvelle-famille" prefetch={false}>
-          {t("catalog.entries.create.newFamily")}
-        </Link>
-      ) : null}
-      {roles === null || allows(roles, "mergeVariants") ? (
-        <Link className="link-button" href="/catalogue/fusion" prefetch={false}>
-          {t("catalog.entries.merge")}
-        </Link>
-      ) : null}
-      <div role="search" aria-label={t("catalog.entries.search")}>
-        <form method="get" action="/catalogue/produits" className="catalog-filters">
-          <div className="search-field">
-            <Icon name="search" />
-            <label htmlFor="filter-q" className="visually-hidden">
-              {t("catalog.entries.search")}
-            </label>
-            <input
-              id="filter-q"
-              name="q"
-              type="search"
-              maxLength={100}
-              placeholder={t("catalog.entries.q")}
-              defaultValue={filters.q ?? ""}
-            />
-          </div>
-          {known === null || known.length === 0 ? null : (
-            <select
-              name="categorie"
-              className="select-input"
-              aria-label={t("catalog.entries.category")}
-              defaultValue={filters.category ?? ""}
-            >
-              <option value="">{t("catalog.entries.categoryAll")}</option>
-              {known.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {"\u2003".repeat(category.depth - 1)}
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <select
-            name="statut"
-            className="select-input"
-            aria-label={t("catalog.entries.state")}
-            defaultValue={filters.state ?? ""}
-          >
-            <option value="">{t("catalog.entries.stateAll")}</option>
-            {STATES.map((state) => (
-              <option key={state} value={state}>
-                {t(`catalog.entries.stateWord.${state}`)}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="secondary-button">
-            {t("catalog.entries.submit")}
-          </button>
-          {any ? (
-            <Link className="link-button" href={catalogHref(NO_FILTERS)} prefetch={false}>
-              {t("catalog.entries.clear")}
-            </Link>
-          ) : null}
-        </form>
-      </div>
-      {items.length === 0 ? (
-        any ? (
-          <CircleCard id="empty" icon="filter" tone="neutral" title={t("catalog.entries.filteredTitle")}>
-            <p>{t("catalog.entries.filtered")}</p>
-            <Link className="link-button" href={catalogHref(NO_FILTERS)} prefetch={false}>
-              {t("catalog.entries.clear")}
-              <Icon name="chevron" />
-            </Link>
-          </CircleCard>
-        ) : (
-          <CircleCard id="empty" icon="catalog" tone="neutral" title={t("catalog.entries.emptyTitle")}>
-            <p>{t("catalog.entries.empty")}</p>
-            <Link className="link-button" href={catalogHref(NO_FILTERS)} prefetch={false}>
-              {t("catalog.entries.refresh")}
-              <Icon name="chevron" />
-            </Link>
-          </CircleCard>
-        )
-      ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 1024
-        // points (globals.css).
-        <table className="datatable entries" role="table">
-          <caption className="visually-hidden">
-            {any ? t("catalog.entries.captionFiltered") : t("catalog.entries.caption")}
-          </caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                {t("catalog.entries.colEntry")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("catalog.entries.colType")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("catalog.entries.colState")}
+      <Filters
+        list={list}
+        none={items.length === 0}
+        search={{ name: "q", label: t("catalog.entries.q"), value: filters.q ?? "", maxLength: 100 }}
+        filters={[
+          ...(known.length === 0 && filters.category === null
+            ? []
+            : [
+                {
+                  name: "categorie",
+                  label: t("catalog.entries.category"),
+                  value: filters.category ?? "",
+                  choices: [
+                    { value: "", label: t("catalog.entries.categoryAll") },
+                    ...known.map((category) => ({
+                      value: category.id,
+                      label: `${"\u2003".repeat(category.depth - 1)}${category.name}`,
+                    })),
+                    // The one the list is filtered by, still shown and cleared when it can't be named.
+                    ...(filters.category === null || names.has(filters.category)
+                      ? []
+                      : [{ value: filters.category, label: filters.category }]),
+                  ],
+                },
+              ]),
+          {
+            name: "statut",
+            label: t("catalog.entries.state"),
+            value: filters.state ?? "",
+            choices: [
+              { value: "", label: t("catalog.entries.stateAll") },
+              ...STATES.map((state) => ({ value: state, label: t(`catalog.entries.stateWord.${state}`) })),
+            ],
+          },
+        ]}
+      />
+      {items.length > 0 ? (
+        <table
+          className="datatable worklist"
+          aria-label={t(any ? "catalog.entries.captionFiltered" : "catalog.entries.caption")}
+        >
+          <thead>
+            <tr>
+              <th scope="col">{t("catalog.entries.colEntry")}</th>
+              <th scope="col">{t("catalog.entries.colType")}</th>
+              <th scope="col">{t("catalog.entries.category")}</th>
+              <th scope="col">{t("catalog.entries.state")}</th>
+              <th scope="col">{t("catalog.entries.colChanged")}</th>
+              <th scope="col">
+                <span className="visually-hidden">{t("catalog.entries.colAction")}</span>
               </th>
             </tr>
           </thead>
-          <tbody role="rowgroup">
+          <tbody>
             {items.map((entry) => {
-              const version = latest(entry);
-              const href = `/catalogue/produits/${encodeURIComponent(entry.id)}`;
+              const line = listLine(entry);
               return (
-                <tr key={entry.id} role="row">
-                  <th scope="row" role="rowheader">
-                    <span className="entry-title">{titleOf(entry)}</span>
-                    {version === undefined ? null : (
-                      <span className="tinyphoto">
-                        <span className="thumb">
-                          <Icon name="photo" />
-                        </span>
-                        <span className="cell-stack">
-                          <span className="secondary">{photoLine(version)}</span>
-                          {photoKind(version) === null ? null : (
-                            <span className="secondary">{t("catalog.entries.photo.missing")}</span>
-                          )}
-                        </span>
-                      </span>
-                    )}
+                <tr key={entry.id}>
+                  <th scope="row">
+                    <span className="strong block">{titleOf(entry)}</span>
+                    {line === "" ? null : <span className="cell-line secondary">{line}</span>}
                   </th>
-                  <td role="cell" data-label={t("catalog.entries.colType")}>
-                    <span className="cell-stack">
-                      <span>{kindWords(entry.kind, version)}</span>
-                      <span className="secondary">{codeLine(entry)}</span>
-                    </span>
+                  <td data-label={t("catalog.entries.colType")}>{kindWords(entry.kind, latest(entry))}</td>
+                  <td data-label={t("catalog.entries.category")}>
+                    {names.get(entry.category_id) ?? entry.category_id}
                   </td>
-                  <td role="cell" data-label={t("catalog.entries.colState")}>
-                    <span className="cell-stack">
-                      <span className="badges">
-                        {stateWords(entry).map((word) => (
-                          <span key={word} className="badge">
-                            {word}
-                          </span>
-                        ))}
+                  <td data-label={t("catalog.entries.state")}>
+                    {stateWords(entry).map((word) => (
+                      <span key={word} className="block">
+                        {word}
                       </span>
-                      <span className="secondary">{when(entry.updated_at)}</span>
-                      <Link className="link-button" href={href} prefetch={false}>
-                        {t(`catalog.entries.open.${entry.kind}`)}
-                        <span className="visually-hidden"> · {titleOf(entry)}</span>
-                        <Icon name="chevron" />
-                      </Link>
-                    </span>
+                    ))}
+                  </td>
+                  <td className="when" data-label={t("catalog.entries.colChanged")}>
+                    {when(entry.updated_at)}
+                  </td>
+                  <td className="open">
+                    <Link className="link-button" href={entryHref(entry.id, place)} prefetch={false}>
+                      {/* Two products may bear one name: the hidden words tell the links apart. */}
+                      <span>
+                        {t("catalog.entries.open")}
+                        <span className="visually-hidden">
+                          {" "}
+                          {t("catalog.entries.which", { title: titleOf(entry), id: entry.id })}
+                        </span>
+                      </span>
+                    </Link>
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      ) : any ? (
+        <Empty title={t("catalog.entries.filteredTitle")} words={t("catalog.entries.filtered")} clear={list} />
+      ) : (
+        <Empty title={t("catalog.entries.emptyTitle")} words={t("catalog.entries.empty")} />
       )}
-      {next === undefined && cursor === null ? null : (
-        <nav className="actions-row" aria-label={t("catalog.entries.pages")}>
-          {next === undefined ? null : (
-            <Link className="link-button" href={catalogHref(filters, next)} prefetch={false}>
-              {t("catalog.entries.next")}
-            </Link>
-          )}
-          {cursor === null ? null : (
-            <Link className="link-button" href={catalogHref(filters)} prefetch={false}>
-              {t("catalog.entries.first")}
-            </Link>
-          )}
-        </nav>
-      )}
+      <PagesOfList
+        next={next === undefined ? null : catalogHref(filters, next)}
+        first={cursor === null ? null : catalogHref(filters)}
+      />
     </>
   );
 }

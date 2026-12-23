@@ -1,22 +1,20 @@
-// S02 / Archivage (handoff 3's F22; cat §2.3, §11.1; T1, T54, T59, T72): archiving a published
-// catalog entry, from its page's "Archiver l'entrée". The entry is read with getStudioCatalogEntry
-// for the card F22 draws; the first preview of what archiving touches is run here, since it changes
-// nothing (the contract's previewCatalogArchive), and the steps after it in ./flow.tsx. An entry
-// already archived, or never published (its draft is discarded instead, from its page), says so
-// and leads back ("Archivage impossible", part 7's F35 and R13). An id Studio wouldn't send, or an entry the API doesn't show, is missing either
-// way (T7); another role than an administrator's gets the refused state; a session the API no
-// longer takes (401) is signed out at /deconnexion.
+// Archiving a published product of the catalog (studio §6.3; cat §2.3, §11.1; T1, T54, T59, T72),
+// from its page. The product is read (getStudioCatalogEntry), and the first preview of what archiving
+// touches is run here, since it changes nothing (the contract's previewCatalogArchive); the steps
+// after it are in ./flow.tsx. One already archived, or never published (its draft is given up
+// instead, from its page), says so and leads back. An id Studio wouldn't send, or a product the API
+// doesn't show, is missing either way (T7); another role than an administrator's gets the refused
+// state; a session the API no longer takes (401) is signed out at /deconnexion.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type CatalogEntryBody } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
-import { entryIdOf, titleOf } from "../../../../../../src/entries.ts";
+import { entryHref, entryIdOf, entryPlaceOf, titleOf } from "../../../../../../src/entries.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
-import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -25,12 +23,18 @@ import { archiveEntryOf, previewArchive } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("catalog.entries.archive.pageTitle") };
 
-export default async function ArchivePage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
+export default async function ArchivePage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
   const entryId = entryIdOf(id);
-  const back = "/catalogue/produits";
+  const place = entryPlaceOf(await searchParams);
   const mock = await mockCookie();
   const token = session.access_token;
   const [result, roles] = await Promise.all([
@@ -66,16 +70,13 @@ export default async function ArchivePage({ params }: { readonly params: Promise
     return (
       <>
         <PageHead title={t("catalog.entries.entry.notFoundTitle")} />
-        <StatusPanel tone="neutral" title={t("catalog.entries.entry.notFoundTitle")}>
-          <p>{t("catalog.entries.entry.notFound")}</p>
-          <Link className="link-button" href={back} prefetch={false}>
-            {t("catalog.entries.entry.back")}
-          </Link>
-        </StatusPanel>
+        <p>{t("catalog.entries.entry.notFound")}</p>
+        <Link className="secondary-button" href="/catalogue/produits" prefetch={false}>
+          {t("catalog.entries.entry.back")}
+        </Link>
       </>
     );
   }
-  const here = `${back}/${encodeURIComponent(id)}`;
   if (!result.ok) {
     return (
       <>
@@ -90,52 +91,30 @@ export default async function ArchivePage({ params }: { readonly params: Promise
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <div className="actions-row">
-            <Link className="link-button" href={`${here}/archiver`} prefetch={false}>
-              {t("common.retry")}
-            </Link>
-            <Link className="link-button" href={here} prefetch={false}>
-              {t("catalog.entries.archive.toEntry")}
-            </Link>
-          </div>
+          <Link className="link-button" href={entryHref(entryId ?? "", place, "archiver")} prefetch={false}>
+            {t("common.retry")}
+          </Link>
         </StatusPanel>
       </>
     );
   }
 
   const entry = result.data;
-  // Only what F22's card shows goes to the browser (T9); none for an entry never published.
+  // Only what the page shows goes to the browser (T9); none for a product never published.
   const card = archiveEntryOf(entry);
   // Archived already, or never published: nothing to archive from here.
-  // Part 7's F35 and R13: "Archivage impossible", and why in a card; the way back beside an entry
-  // archived already, in the card of one never published.
   if (entry.state === "archived" || card === null) {
-    const archived = entry.state === "archived";
-    const toEntry = (
-      <Link className="secondary-button" href={here} prefetch={false}>
-        {t("catalog.entries.archive.toEntry")}
-      </Link>
-    );
     return (
       <>
         <PageHead title={t("catalog.entries.archive.decidedTitle")}>
-          <p className="secondary">{t("catalog.entries.archive.line", { id: entry.id, title: titleOf(entry) })}</p>
+          <p>{titleOf(entry)}</p>
         </PageHead>
-        {archived ? (
-          <div className="recordgrid">
-            <div className="stack">
-              <CircleCard id="decided" icon="lock" tone="neutral" title={t("catalog.entries.archive.alreadyTitle")}>
-                <p>{t("catalog.entries.archive.already")}</p>
-              </CircleCard>
-            </div>
-            <div className="stack">{toEntry}</div>
-          </div>
-        ) : (
-          <CircleCard id="decided" icon="info" tone="neutral" title={t("catalog.entries.archive.unpublishedTitle")}>
-            <p>{t("catalog.entries.archive.unpublished")}</p>
-            {toEntry}
-          </CircleCard>
-        )}
+        <p>
+          {t(entry.state === "archived" ? "catalog.entries.archive.already" : "catalog.entries.archive.unpublished")}
+        </p>
+        <Link className="secondary-button" href={entryHref(entry.id, place)} prefetch={false}>
+          {t("catalog.entries.archive.toEntry")}
+        </Link>
       </>
     );
   }
@@ -155,5 +134,5 @@ export default async function ArchivePage({ params }: { readonly params: Promise
       </>
     );
   }
-  return <ArchiveFlow entry={card} initial={outcome.state} />;
+  return <ArchiveFlow entry={card} place={place} initial={outcome.state} />;
 }

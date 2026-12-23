@@ -138,6 +138,7 @@ function previewedOf(value: unknown): Previewed | null {
   const branches = count(affected["branches"]);
   const lines = count(affected["stock_lines"]);
   const units = count(affected["units"]);
+  const registrations = count(affected["registrations"]);
   const expiresAt = body["expires_at"];
   const serverTime = body["server_time"];
   if (previewId === null || source === null || target === null || branches === null || lines === null) return null;
@@ -147,7 +148,7 @@ function previewedOf(value: unknown): Previewed | null {
       preview_id: previewId,
       source,
       target,
-      affected: { branches, stock_lines: lines, units },
+      affected: { branches, stock_lines: lines, units, ...(registrations === null ? {} : { registrations }) },
       expires_at: expiresAt,
       server_time: serverTime,
     },

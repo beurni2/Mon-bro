@@ -1,16 +1,15 @@
-// S02's new variant (cat §2.2; FQ53; T64), built from handoff 3's F18 (no frame draws a new entry):
-// in the family the address names (`?famille=`), from F17's "Ajouter une variante" or F18's "Créer
-// une autre entrée". The family is read (getStudioCatalogEntry) for its category and the values every
-// variant states, shown read; the fields come from the category's published schema
-// (../creation-flow.tsx). No family, an id Studio wouldn't send, an entry that isn't a family or one
-// the API doesn't show, each says so with the way back; an archived family takes no new variant.
-// For a shop's proposal (`?proposition=`, slice 4c: S02 / Approbation's "Préparer la variante dans
-// l’éditeur"), the proposal is read too (getStudioCatalogProposal): without a family, the page
-// offers its category's families (listStudioCatalog; ./proposal.tsx FamilyChoice); with one, the
-// form starts from the proposal as it stands now (src/entry-form.ts proposalValues), its
-// description beside it, and the creation opens the draft with the proposal kept, for the way back
-// to its approval. A proposal Studio can't read, or one the API doesn't show, is missing (T7); one
-// decided or withdrawn has nothing to prepare.
+// S02's new variant (studio §6.3; cat §2.2; FQ53; T64), in the family its address names (`?famille=`),
+// read (getStudioCatalogEntry) for its category and the values every variant states; the fields come
+// from the category's published schema (../creation-flow.tsx). Without a family, one is chosen first
+// (../nouveau/page.tsx); an id Studio wouldn't send, an entry that isn't a family or one the API
+// doesn't show says so, and an archived family takes no new variant.
+// For a shop's proposal (`?proposition=`, slice 4c), the proposal is read too
+// (getStudioCatalogProposal): without a family, the page offers its category's families
+// (listStudioCatalog; ../family-choice.tsx); with one, the form starts from the proposal as it stands
+// now (src/entry-form.ts proposalValues), its description beside it (./proposal.tsx), and the
+// creation opens the draft with the proposal kept, for the way back to its approval. A proposal
+// Studio can't read, or one the API doesn't show, is missing (T7); one decided or withdrawn has
+// nothing to prepare.
 // Creating is an administrator's (cat §13.1): another role gets the refused state; a session the API
 // no longer takes (401) is signed out.
 import type { Metadata } from "next";
@@ -29,8 +28,8 @@ import {
 } from "../../../../../src/api.ts";
 import { idOf, withinCategory } from "../../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { entryIdOf, titleOf } from "../../../../../src/entries.ts";
-import { proposalValues, schemaOf } from "../../../../../src/entry-form.ts";
+import { entryHref, entryIdOf, titleOf } from "../../../../../src/entries.ts";
+import { proposalValues, schemaOf, statedOtherwise } from "../../../../../src/entry-form.ts";
 import { pickProposal } from "../../../../../src/proposal-pick.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
@@ -41,19 +40,12 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { createStateOf } from "../creation.ts";
 import { CreationFlow } from "../creation-flow.tsx";
-import {
-  FamilyChoice,
-  familyQueryOf,
-  forProposalHref,
-  preparable,
-  proposalHref,
-  proposalLine,
-  ShopDescription,
-} from "./proposal.tsx";
+import { FamilyChoice, familyQueryOf } from "../family-choice.tsx";
+import { NEW_VARIANT, newFamilyHref, newProductHref, newVariantHref } from "../links.ts";
+import { forProposalHref, preparable, proposalHref, proposalLine, ShopDescription, wordsLine } from "./proposal.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.create.pageVariant") };
 
-const HERE = "/catalogue/produits/nouvelle-variante";
 const BACK = "/catalogue/produits";
 
 /** The API's refusal in an answer, or null for an answer, no answer or no request. */
@@ -127,19 +119,14 @@ export default async function NewVariantPage({
   const gone = (heading: string, body: string, ways: readonly Way[] = []) => (
     <>
       <PageHead title={heading} />
-      <StatusPanel tone="neutral" title={heading}>
-        <p>{body}</p>
-        <div className="actions-row">
-          {ways.map((way) => (
-            <Link key={way.href} className="link-button" href={way.href} prefetch={false}>
-              {way.label}
-            </Link>
-          ))}
-          <Link className="link-button" href={BACK} prefetch={false}>
-            {t("catalog.entries.entry.back")}
+      <p>{body}</p>
+      <div className="actions-row">
+        {(ways.length > 0 ? ways : [{ href: BACK, label: t("catalog.entries.entry.back") }]).map((way) => (
+          <Link key={way.href} className="link-button" href={way.href} prefetch={false}>
+            {way.label}
           </Link>
-        </div>
-      </StatusPanel>
+        ))}
+      </div>
     </>
   );
   const unavailable = (error: ApiErrorBody | null, retry: string) => (
@@ -155,25 +142,20 @@ export default async function NewVariantPage({
           </>
         )}
         <p className="secondary">{t("common.help")}</p>
-        <div className="actions-row">
-          <Link className="link-button" href={retry} prefetch={false}>
-            {t("common.retry")}
-          </Link>
-          <Link className="link-button" href={BACK} prefetch={false}>
-            {t("catalog.entries.entry.back")}
-          </Link>
-        </div>
+        <Link className="link-button" href={retry} prefetch={false}>
+          {t("common.retry")}
+        </Link>
       </StatusPanel>
     </>
   );
-  const plainHere = (id: string) => `${HERE}?famille=${encodeURIComponent(id)}`;
-
   // The proposal first, when the address names one: missing, unreadable, or nothing to prepare.
   let proposal: ProposalBody | null = null;
   if (proposalId !== undefined) {
     if (read === null || errorOf(read)?.code === "NOT_FOUND") {
       const plain =
-        familyId === null ? [] : [{ href: plainHere(familyId), label: t("catalog.entries.create.withoutProposal") }];
+        familyId === null
+          ? []
+          : [{ href: newVariantHref(familyId), label: t("catalog.entries.create.withoutProposal") }];
       return gone(t("catalog.proposal.notFoundTitle"), t("catalog.proposal.notFound"), plain);
     }
     if (!read.ok) return unavailable(errorOf(read), forProposalHref(proposalId ?? "", familyId ?? undefined));
@@ -191,7 +173,7 @@ export default async function NewVariantPage({
     proposal === null ? [] : [{ href: forProposalHref(proposal.id), label: t("catalog.entries.create.chooseAnother") }];
 
   if (famille === undefined) {
-    if (proposal === null) return gone(t("catalog.entries.create.noFamilyTitle"), t("catalog.entries.create.noFamily"));
+    if (proposal === null) redirect(newProductHref());
     const words = familyQueryOf(q);
     return familyChoice(proposal, words, session.access_token, mock, categories, unavailable, (reference) => (
       <>
@@ -204,7 +186,8 @@ export default async function NewVariantPage({
     return gone(t("catalog.entries.create.familyMissingTitle"), t("catalog.entries.create.familyMissing"), another);
   }
   if (!family.ok || !categories.ok) {
-    const retry = proposal === null ? plainHere(familyId ?? "") : forProposalHref(proposal.id, familyId ?? undefined);
+    const retry =
+      proposal === null ? newVariantHref(familyId ?? "") : forProposalHref(proposal.id, familyId ?? undefined);
     return unavailable(errorOf(family) ?? errorOf(categories), retry);
   }
   const entry = family.data;
@@ -214,7 +197,7 @@ export default async function NewVariantPage({
   const stated = entry.published ?? entry.draft;
   const locked = stated?.attributes ?? [];
   const schema = schemaOf(categories.data.items, entry.category_id);
-  const line = t("catalog.entries.create.inFamily", { title: titleOf(entry), id: entry.id });
+  const line = t("catalog.entries.create.inFamily", { title: titleOf(entry) });
   if (proposal === null) {
     return (
       <CreationFlow
@@ -223,9 +206,9 @@ export default async function NewVariantPage({
         schema={schema}
         locked={locked}
         line={line}
-        category=""
-        here={plainHere(entry.id)}
+        here={newVariantHref(entry.id)}
         initial={createStateOf(null)}
+        cancel={entryHref(entry.id)}
       />
     );
   }
@@ -243,7 +226,6 @@ export default async function NewVariantPage({
       schema={schema}
       locked={locked}
       line={line}
-      category=""
       here={forProposalHref(proposal.id, entry.id)}
       initial={createStateOf(null)}
       start={start.values}
@@ -269,7 +251,7 @@ export default async function NewVariantPage({
   );
 }
 
-/** "Choisir la famille de la variante": the families of the proposal's category (and its
+/** Which family the proposal's variant goes in: the families of the proposal's category (and its
  * subcategories, as listStudioCatalog reads `category_id`), the API's first page, or those its
  * words find (`?q=`). */
 async function familyChoice(
@@ -299,25 +281,33 @@ async function familyChoice(
   const category = categories.ok
     ? (categories.data.items.find((c) => c.id === categoryId)?.name ?? t("catalog.entries.entry.categoryUnknown"))
     : categoryId;
+  const described = describedNow(proposal);
   return (
     <>
       <PageHead title={t("catalog.entries.create.forProposalTitle")}>
-        <p className="secondary">{proposalLine(proposal)}</p>
+        <p>{proposalLine(proposal)}</p>
       </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <FamilyChoice
-            proposal={proposal}
-            families={listed.data.items}
-            more={listed.data.next_cursor !== undefined}
-            category={category}
-            categoriesRead={categories.ok}
-            q={words}
-          />
+      <div className="record">
+        <div className="record-main">
+          <section className="stack" aria-labelledby="families">
+            <h2 id="families">{t("catalog.entries.create.familiesTitle", { category })}</h2>
+            {categories.ok ? null : <p className="notice">{t("catalog.proposal.categoriesUnavailable")}</p>}
+            <FamilyChoice
+              families={listed.data.items}
+              more={listed.data.next_cursor !== undefined}
+              q={words}
+              here={{ path: NEW_VARIANT, kept: { proposition: proposal.id } }}
+              add={t("catalog.entries.create.chooseFamily")}
+              addHref={(family) => forProposalHref(proposal.id, family)}
+              newFamily={newFamilyHref(categoryId, proposal.id)}
+              differs={(values) => {
+                const other = statedOtherwise(described, values);
+                return other.length === 0 ? null : t("catalog.entries.create.differs", { values: wordsLine(other) });
+              }}
+            />
+          </section>
         </div>
-        <div className="stack">
-          <ShopDescription proposal={proposal} category={category} />
-        </div>
+        <ShopDescription proposal={proposal} category={category} />
       </div>
     </>
   );

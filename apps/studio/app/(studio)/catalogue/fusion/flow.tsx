@@ -1,35 +1,35 @@
 "use client";
-// S02's merge of two references and its steps (spec §19, §24, §26; ux §27; T1, T54, T59), built from
-// handoff 2's F32, F35 and F36 and handoff 1's F51:
-// - the choice (F32): the duplicate, then the variant kept, each found with the catalog's search and
-//   named by its label, its pack and its specs; both in the page's address (./page.tsx);
-// - the preview (F51): both references, the branches, stock lines and units the merge moves, the
-//   history kept, F51's three checks, the reason, and a plain line that a merge can't be undone
-//   (spec §24); it counts down from the time the API gave it (T1), and at zero shows "Aperçu
-//   périmé" itself, with the reason kept, as the API would;
-// - "Fusion bloquée" (F35) while units are reserved or pooled, "Fusion faite" (F36), and the
-//   refused state (F47).
+// Merging a duplicate variant into the one kept, and its steps (studio §6.3, §14.1; spec §19, §24,
+// §26; ux §27; T1, T54, T59), from a variant's page:
+// - the choice: the duplicate, then the product kept, each found with the catalog's search and named
+//   by its label, its pack and its specs; both in the page's address (./page.tsx);
+// - the check: the branches, stock lines and units the merge moves and the history kept; beside
+//   them the three checks, the reason, and a plain line that a merge can't be undone (spec §24). It
+//   counts down from the time the API gave it (T1), and at zero shows "Aperçu périmé" itself, with
+//   the reason kept, as the API would;
+// - a merge that waits while units are reserved or pooled, the merge made, and the refused state.
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to the
 // title when the step changes, to what went wrong when a step fails and stays, and to the first
-// field a merge lacks.
+// field a merge lacks (T51).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { VariantBody } from "../../../../src/api.ts";
 import { MERGE_CHECKS, mergeBody, variantLine, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
 import { secondsLeft } from "../../../../src/command.ts";
+import { entryHref } from "../../../../src/entries.ts";
 import { duration } from "../../../../src/format.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
-import { Icon } from "../../../icons.tsx";
 import { useHydrated } from "../../../use-hydrated.ts";
-import { CircleCard } from "../../circle-card.tsx";
+import { Facts, type Fact } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
+import { useSecondsLeft } from "../../seconds-left.ts";
 import { StatusPanel } from "../../status.tsx";
+import { OperatorLine } from "../../viewer-access.tsx";
 import { mergeStep } from "./actions.ts";
 import type { MergeState, Previewed, Problem } from "./steps.ts";
-import { OperatorLine } from "../../viewer-access.tsx";
 
 /** A variant named in the address, as getVariant answered it. */
 export type Loaded =
@@ -92,10 +92,52 @@ export function MergeFlow({
       return <PreviewView key={state.preview.body.preview_id} {...shared} state={state} />;
     case "stale":
       return <StaleView {...shared} state={state} />;
+    // Units of the duplicate are reserved or pooled, so the merge waits for them (UNITS_COMMITTED);
+    // the refusal carries no counts.
     case "blocked":
-      return <BlockedView {...shared} source={source} uncertain={state.uncertain === true} />;
+      return (
+        <>
+          <PageHead title={t("catalog.merge.blockedTitle")} titleRef={title}>
+            {source?.kind === "ok" ? <p>{source.variant.label}</p> : null}
+          </PageHead>
+          <p>{t("catalog.merge.lock")}</p>
+          <p className={state.uncertain === true ? "strong" : undefined}>
+            {t(state.uncertain === true ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
+          </p>
+          <Link className="secondary-button" href={entryHref(state.source)} prefetch={false}>
+            {t("catalog.merge.openSource")}
+          </Link>
+        </>
+      );
     case "merged":
-      return <MergedView {...shared} state={state} />;
+      return (
+        <>
+          <PageHead title={t("catalog.merge.mergedTitle")} titleRef={title}>
+            <p>{t("catalog.merge.done")}</p>
+          </PageHead>
+          <Facts
+            facts={[
+              { label: t("catalog.merge.source"), value: state.merge.source.label },
+              { label: t("catalog.merge.target"), value: state.merge.target.label },
+              { label: t("catalog.merge.movements"), value: state.merge.movements, figure: true },
+              { label: t("catalog.merge.merged"), value: state.at },
+              state.merge.by.display_name === undefined
+                ? null
+                : { label: t("catalog.merge.mergedBy"), value: state.merge.by.display_name },
+              { label: t("catalog.merge.reason"), value: state.merge.reason, long: true },
+            ]}
+          />
+          <p>{t("catalog.merge.history")}</p>
+          <div className="actions-row">
+            <Link className="secondary-button" href={entryHref(state.merge.target.id)} prefetch={false}>
+              {t("catalog.merge.openTarget")}
+            </Link>
+            <Link className="secondary-button" href="/catalogue/produits" prefetch={false}>
+              {t("catalog.entries.entry.back")}
+            </Link>
+          </div>
+        </>
+      );
     case "refused":
       return (
         <>
@@ -103,7 +145,7 @@ export function MergeFlow({
           <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="cancel" className="secondary-button">
-                {t("catalog.merge.cancel")}
+                {t("catalog.merge.toChoice")}
               </button>
             </form>
           </Refused>
@@ -132,7 +174,13 @@ function ProblemPanel({
       ? "catalog.merge.mergeFailedTitle"
       : "catalog.merge.previewFailedTitle";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" level={3} title={t(titleKey)}>
+    <StatusPanel
+      tone={problem.kind === "unreachable" ? "neutral" : "critical"}
+      role="alert"
+      titleId="problem-title"
+      title={t(titleKey)}
+      level={3}
+    >
       {problem.kind === "unreachable" ? (
         <p>{t(unknown ? "catalog.merge.unknown" : doubt ? "common.noAnswer" : "common.unchanged")}</p>
       ) : null}
@@ -166,120 +214,94 @@ function unusable(loaded: Loaded | null): string | null {
   return loaded.variant.status === "active" ? null : t("catalog.merge.notActive");
 }
 
-/** A variant as F32 names it: its label, then its pack and specs. */
-function VariantCard({
-  id,
-  title,
-  variant,
-  kept,
-  change,
-}: {
-  readonly id: string;
-  readonly title: string;
-  readonly variant: { readonly label: string; readonly line?: string };
-  /** True for the variant kept: F32's check beside "Conserver cette référence principale". */
-  readonly kept?: boolean;
-  /** The link back to choose it again. */
-  readonly change?: string;
-}) {
-  return (
-    <section className="card" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      <p className="strong">{variant.label}</p>
-      {variant.line === undefined || variant.line === "" ? null : <p className="secondary">{variant.line}</p>}
-      {kept === true ? (
-        <p className="with-icon">
-          <Icon name="check" />
-          {t("catalog.merge.keep")}
-        </p>
-      ) : null}
-      {change === undefined ? null : (
+/** A product chosen, named by its label, its pack and its specs, and the way to choose another. */
+function chosen(label: string, variant: VariantBody, change: string): Fact {
+  return {
+    label,
+    value: (
+      <>
+        <span className="strong">{variant.label}</span>
+        <span className="block">{variantLine(variant)}</span>
         <Link className="link-button" href={change} prefetch={false}>
-          {t("catalog.merge.change")}
-          <span className="visually-hidden"> {title}</span>
+          <span>
+            {t("catalog.merge.change")}
+            <span className="visually-hidden"> {label}</span>
+          </span>
         </Link>
-      )}
-    </section>
-  );
+      </>
+    ),
+  };
 }
 
-/** The search form and its results, each with the link that chooses it. */
-function SearchCard({
-  heading,
+/** The search among the catalog's active variants, and what it found, each with the link that
+ * chooses it. */
+function Search({
   hidden,
   found,
   exclude,
-  chooseLabel,
+  choose,
   chooseHref,
 }: {
-  readonly heading: string;
   /** The choice already made, carried by the search's address. */
-  readonly hidden: Readonly<Record<string, string>>;
+  readonly hidden: string | null;
   readonly found: Found | null;
   readonly exclude: string | null;
-  readonly chooseLabel: string;
+  readonly choose: string;
   readonly chooseHref: (id: string) => string;
 }) {
   const results = (found?.results ?? []).filter((variant) => variant.id !== exclude);
   return (
-    <section className="card" aria-labelledby="search">
-      <h2 id="search">{heading}</h2>
-      <form action="/catalogue/fusion" method="get" className="search-row" role="search">
-        {Object.entries(hidden).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        <label htmlFor="q" className="card-lead">
-          {t("catalog.merge.searchLabel")}
+    <>
+      <form action="/catalogue/fusion" method="get" className="filters" role="search">
+        {hidden === null ? null : <input type="hidden" name="doublon" value={hidden} />}
+        <label className="filter filter-search">
+          <span className="secondary">{t("catalog.merge.searchLabel")}</span>
+          <input name="q" type="search" className="text-input" maxLength={100} defaultValue={found?.q ?? ""} />
         </label>
-        <input
-          id="q"
-          name="q"
-          type="search"
-          className="search-input"
-          maxLength={100}
-          defaultValue={found?.q ?? ""}
-          placeholder={t("catalog.merge.searchPlaceholder")}
-          aria-describedby="q-help"
-        />
-        <p id="q-help" className="secondary">
-          {t("catalog.merge.searchHelp")}
-        </p>
-        <button type="submit" className="secondary-button">
-          {t("catalog.merge.searchButton")}
+        <button type="submit" className="primary">
+          {t("filters.search")}
         </button>
       </form>
       {found === null ? null : found.results === null ? (
-        <p className="notice">{t("catalog.merge.searchUnavailable")}</p>
+        <p className="notice" role="status">
+          {t("catalog.merge.searchUnavailable")}
+        </p>
       ) : results.length === 0 ? (
-        <p className="secondary">{t("catalog.merge.noResult", { q: found.q })}</p>
+        <p role="status">{t("catalog.merge.noResult", { q: found.q })}</p>
       ) : (
-        <>
-          <h3>{t("catalog.merge.results", { q: found.q })}</h3>
-          <ul className="history-list">
+        <section className="stack" aria-labelledby="results">
+          <h2 id="results">{t("catalog.merge.results", { q: found.q })}</h2>
+          <ul className="choice-list">
             {results.map((variant) => (
               <li key={variant.id}>
-                <p className="strong">{variant.label}</p>
-                <p className="secondary">{variantLine(variant)}</p>
+                <div>
+                  <h3>{variant.label}</h3>
+                  <p>{variantLine(variant)}</p>
+                </div>
                 <Link className="link-button" href={chooseHref(variant.id)} prefetch={false}>
-                  {chooseLabel}
-                  <span className="visually-hidden"> {variant.label}</span>
+                  <span>
+                    {choose}
+                    <span className="visually-hidden"> {variant.label}</span>
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
-    </section>
+    </>
   );
 }
 
-/** F32: choose the duplicate, then the variant kept; once both are chosen, preview the merge. */
+/** The duplicate, then the product kept; once both are chosen, the merge is checked. */
 function ChooseView({
   source,
   target,
   found,
   problem,
-  ...shared
+  act,
+  pending,
+  titleRef,
 }: Shared & {
   readonly source: Loaded | null;
   readonly target: Loaded | null;
@@ -287,143 +309,137 @@ function ChooseView({
   readonly problem: Problem | undefined;
 }) {
   const duplicate = usable(source);
-  const keptVariant = duplicate === null ? null : usable(target);
-  const same = duplicate !== null && keptVariant !== null && duplicate.id === keptVariant.id;
-  const ready = duplicate !== null && keptVariant !== null && !same;
-  const sourceIssue = unusable(source);
-  const targetIssue = duplicate === null ? null : same ? t("catalog.merge.same") : unusable(target);
+  const kept = duplicate === null ? null : usable(target);
+  const same = duplicate !== null && kept?.id === duplicate.id;
+  const issue = duplicate === null ? unusable(source) : same ? t("catalog.merge.same") : unusable(target);
+  const ready = duplicate !== null && kept !== null && !same;
   return (
     <>
       <PageHead
-        title={t(duplicate === null ? "catalog.merge.sourceTitle" : "catalog.merge.targetTitle")}
-        titleRef={shared.titleRef}
+        title={t(
+          duplicate === null
+            ? "catalog.merge.sourceTitle"
+            : ready
+              ? "catalog.merge.title"
+              : "catalog.merge.targetTitle",
+        )}
+        titleRef={titleRef}
       >
-        <p className="secondary">{t("catalog.merge.subtitle")}</p>
+        <p>{t("catalog.merge.subtitle")}</p>
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" />}
-      <div className="recordgrid">
-        <div className="stack">
-          {duplicate === null ? (
-            <>
-              {sourceIssue === null ? null : <p className="notice">{sourceIssue}</p>}
-              <SearchCard
-                heading={t("catalog.merge.sourceTitle")}
-                hidden={{}}
-                found={found}
-                exclude={null}
-                chooseLabel={t("catalog.merge.chooseSource")}
-                chooseHref={(id) => mergeHref(id)}
-              />
-            </>
-          ) : (
-            <>
-              <VariantCard
-                id="source"
-                title={t("catalog.merge.sourceCard")}
-                variant={{ label: duplicate.label, line: variantLine(duplicate) }}
-                change={mergeHref(null)}
-              />
-              {targetIssue === null ? null : <p className="notice">{targetIssue}</p>}
-              {ready ? (
-                <VariantCard
-                  id="target"
-                  title={t("catalog.merge.targetCard")}
-                  variant={{ label: keptVariant.label, line: variantLine(keptVariant) }}
-                  kept
-                  change={mergeHref(duplicate.id)}
-                />
-              ) : (
-                <SearchCard
-                  heading={t("catalog.merge.targetTitle")}
-                  hidden={{ doublon: duplicate.id }}
-                  found={found}
-                  exclude={duplicate.id}
-                  chooseLabel={t("catalog.merge.chooseTarget")}
-                  chooseHref={(id) => mergeHref(duplicate.id, id)}
-                />
-              )}
-            </>
-          )}
-        </div>
-        <div className="stack">
-          <section className="card" aria-labelledby="next">
-            <h2 id="next">{t("catalog.merge.nextTitle")}</h2>
-            <p>{t(ready ? "catalog.merge.next" : "catalog.merge.chooseFirst")}</p>
-            <form action={shared.act} className="decision">
-              {ready ? (
-                <>
-                  <input type="hidden" name="source" value={duplicate.id} />
-                  <input type="hidden" name="target" value={keptVariant.id} />
-                  <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
-                    {t("catalog.merge.previewButton")}
-                  </button>
-                </>
-              ) : null}
-              <Link className="link-button centred-link" href="/catalogue" prefetch={false}>
-                {t("catalog.merge.cancel")}
-              </Link>
-            </form>
-          </section>
-        </div>
-      </div>
+      {duplicate === null ? null : (
+        <Facts
+          facts={[
+            chosen(t("catalog.merge.source"), duplicate, mergeHref(null)),
+            ready ? chosen(t("catalog.merge.target"), kept, mergeHref(duplicate.id)) : null,
+          ]}
+        />
+      )}
+      {issue === null ? null : <p className="notice">{issue}</p>}
+      {ready ? (
+        <form action={act} className="actions-row">
+          <input type="hidden" name="source" value={duplicate.id} />
+          <input type="hidden" name="target" value={kept.id} />
+          <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
+            {t("catalog.merge.previewButton")}
+          </button>
+          <Cancel source={duplicate.id} />
+        </form>
+      ) : (
+        <>
+          <Search
+            hidden={duplicate?.id ?? null}
+            found={found}
+            exclude={duplicate?.id ?? null}
+            choose={t(duplicate === null ? "catalog.merge.chooseSource" : "catalog.merge.chooseTarget")}
+            chooseHref={(id) => (duplicate === null ? mergeHref(id) : mergeHref(duplicate.id, id))}
+          />
+          <Cancel source={duplicate?.id ?? null} />
+        </>
+      )}
     </>
   );
 }
 
-/** The seconds the preview has left: from the API's answer, measured since with the browser's
- * monotonic clock (T1). The page keys this view by the preview's id, so a failed attempt at the
- * same preview keeps the count. */
-function useSecondsLeft(preview: Previewed): number {
-  const total = secondsLeft(preview.body);
-  const [left, setLeft] = useState(total);
-  useEffect(() => {
-    if (total <= 0) return;
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const remaining = Math.max(0, total - (performance.now() - start) / 1000);
-      setLeft(remaining);
-      if (remaining === 0) clearInterval(timer);
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [total]);
-  return left;
-}
+/** Back to the duplicate's page, where a merge starts, or to the products. */
+const Cancel = ({ source }: { readonly source: string | null }) => (
+  <Link
+    className="secondary-button"
+    href={source === null ? "/catalogue/produits" : entryHref(source)}
+    prefetch={false}
+  >
+    {t("catalog.merge.cancel")}
+  </Link>
+);
 
-/** The branches, stock lines and units the merge moves into the variant kept, through the ledger:
- * a `merge_out` and a `merge_in` movement at each branch (the contract's VariantMerge; T22). */
-function TouchedCard({ preview }: { readonly preview: Previewed }) {
-  const { affected } = preview.body;
-  return (
-    <section className="card" aria-labelledby="touched">
-      <h2 id="touched">{t("catalog.merge.touchedTitle")}</h2>
-      <dl className="rows">
-        <div className="row">
-          <dt>{t("catalog.merge.branches")}</dt>
-          <dd className="figure">{affected.branches}</dd>
-        </div>
-        <div className="row">
-          <dt>{t("catalog.merge.lines")}</dt>
-          <dd className="figure">{affected.stock_lines}</dd>
-        </div>
-        <div className="row">
-          <dt>{t("catalog.merge.units")}</dt>
-          <dd className="figure">{affected.units}</dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
+/** A product to merge by its name and its id: two duplicates may bear one name. */
+const Named = ({ variant }: { readonly variant: Previewed["body"]["source"] }) => (
+  <>
+    <span className="block">{variant.label}</span>
+    <span className="reference secondary">{variant.id}</span>
+  </>
+);
 
-/** F51's "Historique conservé": the duplicate's ids and labels stay with what already names it
- * (spec §26; T59). */
-function HistoryCard() {
+/** What the merge does, as the API's preview counted it: the branches, stock lines, units and shops'
+ * registrations moved into the product kept, through the ledger (the contract's VariantMerge; T22), and the history that
+ * stays (spec §26; T59); beside it, what can be done. */
+function StepView({
+  titleRef,
+  title,
+  preview,
+  children,
+}: {
+  readonly titleRef: Shared["titleRef"];
+  readonly title: string;
+  readonly preview: Previewed | null;
+  readonly children: ReactNode;
+}) {
   return (
-    <section className="card" aria-labelledby="history">
-      <h2 id="history">{t("catalog.merge.historyTitle")}</h2>
-      <p>{t("catalog.merge.history")}</p>
-    </section>
+    <>
+      <PageHead title={title} titleRef={titleRef}>
+        <p>{t("catalog.merge.subtitle")}</p>
+      </PageHead>
+      <div className="record">
+        <div className="record-main">
+          {preview === null ? null : (
+            <>
+              <Facts
+                facts={[
+                  { label: t("catalog.merge.source"), value: <Named variant={preview.body.source} /> },
+                  { label: t("catalog.merge.target"), value: <Named variant={preview.body.target} /> },
+                ]}
+              />
+              <section className="stack" aria-labelledby="touched">
+                <h2 id="touched">{t("catalog.merge.touchedTitle")}</h2>
+                <Facts
+                  facts={[
+                    { label: t("catalog.merge.branches"), value: preview.body.affected.branches, figure: true },
+                    { label: t("catalog.merge.lines"), value: preview.body.affected.stock_lines, figure: true },
+                    { label: t("catalog.merge.units"), value: preview.body.affected.units, figure: true },
+                    preview.body.affected.registrations === undefined
+                      ? null
+                      : {
+                          label: t("catalog.merge.registrations"),
+                          value: preview.body.affected.registrations,
+                          figure: true,
+                        },
+                  ]}
+                />
+              </section>
+            </>
+          )}
+          <section className="stack" aria-labelledby="history">
+            <h2 id="history">{t("catalog.merge.historyTitle")}</h2>
+            <p>{t("catalog.merge.history")}</p>
+          </section>
+        </div>
+        <section className="record-actions" aria-labelledby="actions-title">
+          <h2 id="actions-title">{t("review.actions")}</h2>
+          {children}
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -432,11 +448,10 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
   const { act, pending, titleRef } = shared;
   const [reason, setReason] = useState(state.reason);
   const [checks, setChecks] = useState<readonly MergeCheck[]>(state.checks);
-  // F49 marks the empty field; it's announced as invalid once it was left empty or sent empty. The
-  // merge's button stays disabled while something lacks, so once the reason was left the checks
-  // that lack say so too.
+  // The empty field is announced as invalid once it was left empty or sent empty. The merge's button
+  // stays disabled while something lacks, so once the reason was left the checks that lack say so too.
   const [touched, setTouched] = useState(false);
-  const left = useSecondsLeft(preview);
+  const left = useSecondsLeft(secondsLeft(preview.body));
   // Which button sent the step that's running: only a merge on its way keeps the preview past its
   // time; a new preview asked from "Aperçu périmé" keeps that view while it runs.
   const [sending, setSending] = useState<"merge" | "preview" | null>(null);
@@ -477,251 +492,114 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
     );
   }
   return (
-    <>
-      <PageHead title={t("catalog.merge.title")} titleRef={titleRef}>
-        <p className="secondary">{t("catalog.merge.previewSubtitle")}</p>
-      </PageHead>
+    <StepView titleRef={titleRef} title={t("catalog.merge.checkTitle")} preview={preview}>
+      {state.problem === undefined ? null : (
+        <ProblemPanel problem={state.problem} step="merge" doubt={state.unanswered !== undefined} />
+      )}
       <form
         action={act}
         onSubmit={() => {
           setSending("merge");
         }}
-        className="recordgrid"
+        className="stack"
         noValidate
       >
-        <div className="stack">
-          <VariantCard id="source" title={t("catalog.merge.sourceSelected")} variant={preview.body.source} />
-          <VariantCard id="target" title={t("catalog.merge.main")} variant={preview.body.target} kept />
-          <TouchedCard preview={preview} />
-          <HistoryCard />
-        </div>
-        <div className="stack">
-          <section className="card" aria-labelledby="checks-title">
-            <h2 id="checks-title">{t("catalog.merge.checksTitle")}</h2>
-            <fieldset className="choices" aria-describedby="checks-error">
-              <legend className="visually-hidden">{t("catalog.merge.checksTitle")}</legend>
-              {MERGE_CHECKS.map((check, index) => (
-                <label key={check} className="choice">
-                  <input
-                    type="checkbox"
-                    id={index === 0 ? "field-checks" : undefined}
-                    name="check"
-                    value={check}
-                    aria-invalid={shows("checks")}
-                    checked={checks.includes(check)}
-                    onChange={(event) => {
-                      const on = event.target.checked;
-                      setChecks((current) => MERGE_CHECKS.filter((c) => (c === check ? on : current.includes(c))));
-                    }}
-                  />
-                  <span>{t(`catalog.merge.check.${check}`)}</span>
-                </label>
-              ))}
-              <p id="checks-error" className="field-error" role="alert">
-                {shows("checks") ? t("catalog.merge.checksMissing") : null}
-              </p>
-            </fieldset>
-            <div className="decision">
-              <ReasonField
-                label={t("catalog.merge.reason")}
-                help={t("catalog.merge.reasonHelp")}
-                missing={t("catalog.merge.reasonMissing")}
-                placeholder={t("catalog.form.placeholder")}
-                value={reason}
-                required
-                invalid={shows("reason")}
-                onChange={setReason}
-                onBlur={() => {
-                  setTouched(true);
+        <fieldset className="choices" aria-describedby="checks-error">
+          <legend className="card-lead">{t("catalog.merge.checksTitle")}</legend>
+          {MERGE_CHECKS.map((check, index) => (
+            <label key={check} className="choice">
+              <input
+                type="checkbox"
+                id={index === 0 ? "field-checks" : undefined}
+                name="check"
+                value={check}
+                aria-invalid={shows("checks")}
+                checked={checks.includes(check)}
+                onChange={(event) => {
+                  const on = event.target.checked;
+                  setChecks((current) => MERGE_CHECKS.filter((c) => (c === check ? on : current.includes(c))));
                 }}
               />
-              <p className="strong with-icon">
-                <Icon name="warning" />
-                {t("catalog.merge.final")}
-              </p>
-              {state.problem === undefined ? null : (
-                <ProblemPanel problem={state.problem} step="merge" doubt={state.unanswered !== undefined} />
-              )}
-              <p className="secondary with-icon">
-                <Icon name="clock" />
-                {expired ? t("catalog.merge.expired") : t("catalog.merge.validFor", { time: duration(left) })}
-              </p>
-              <OperatorLine operation="mergeVariants" />
-              <button
-                type="submit"
-                name="intent"
-                value="merge"
-                className="primary"
-                disabled={pending || (hydrated && lacking.length > 0)}
-              >
-                {pending ? t("catalog.merge.saving") : t("catalog.merge.confirm")}
-              </button>
-              <button type="submit" name="intent" value="cancel" className="text-button centred" disabled={pending}>
-                {t("catalog.merge.cancel")}
-              </button>
-            </div>
-          </section>
+              <span>{t(`catalog.merge.check.${check}`)}</span>
+            </label>
+          ))}
+          <p id="checks-error" className="field-error" role="alert">
+            {shows("checks") ? t("catalog.merge.checksMissing") : null}
+          </p>
+        </fieldset>
+        <div className="stack">
+          <ReasonField
+            label={t("catalog.merge.reason")}
+            help={t("catalog.merge.reasonHelp")}
+            missing={t("catalog.merge.reasonMissing")}
+            value={reason}
+            required
+            invalid={shows("reason")}
+            onChange={setReason}
+            onBlur={() => {
+              setTouched(true);
+            }}
+          />
+        </div>
+        <p className="strong">{t("catalog.merge.final")}</p>
+        <p className="secondary">
+          {expired ? t("catalog.merge.expired") : t("catalog.merge.validFor", { time: duration(left) })}
+        </p>
+        <OperatorLine operation="mergeVariants" effect="access.takesEffect" />
+        <div className="actions-row">
+          <button
+            type="submit"
+            name="intent"
+            value="merge"
+            className="primary"
+            disabled={pending || (hydrated && lacking.length > 0)}
+          >
+            {pending ? t("catalog.merge.saving") : t("catalog.merge.confirm")}
+          </button>
+          <button type="submit" name="intent" value="cancel" className="secondary-button" disabled={pending}>
+            {t("catalog.merge.toChoice")}
+          </button>
         </div>
       </form>
-    </>
+    </StepView>
   );
 }
 
-/** "Aperçu périmé": nothing was merged; preview again, with the reason kept, before merging. */
+/** "Aperçu périmé": nothing was merged, or an earlier attempt may have been; a new preview, with the
+ * reason kept, comes before merging. */
 function StaleView({
   state,
   onSend,
-  ...shared
+  act,
+  pending,
+  titleRef,
 }: Shared & { readonly state: Extract<MergeState, { view: "stale" }>; readonly onSend?: () => void }) {
-  const { preview } = state;
+  const { preview, reason } = state;
+  const doubt = state.uncertain === true;
   return (
-    <>
-      <PageHead title={t("catalog.merge.staleTitle")} titleRef={shared.titleRef}>
-        <p className="secondary">
-          {preview === null
-            ? t("catalog.merge.subtitle")
-            : t("catalog.merge.staleLine", { source: preview.body.source.label, target: preview.body.target.label })}
+    <StepView titleRef={titleRef} title={t("catalog.merge.staleTitle")} preview={preview}>
+      {state.problem === undefined ? null : <ProblemPanel problem={state.problem} step="preview" doubt={doubt} />}
+      <div className="stack">
+        <p>{t("catalog.merge.stale")}</p>
+        <p className={doubt ? "strong" : undefined}>
+          {t(doubt ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
         </p>
-      </PageHead>
-      {state.problem === undefined ? null : (
-        <ProblemPanel problem={state.problem} step="preview" doubt={state.uncertain === true} />
+        {preview === null ? null : <p className="secondary">{t("catalog.merge.previewedAt", { time: preview.at })}</p>}
+      </div>
+      {reason === "" ? null : (
+        <Facts stacked facts={[{ label: t("catalog.merge.reasonKept"), value: reason, long: true }]} />
       )}
-      <div className="recordgrid">
-        <div className="stack">
-          <CircleCard id="stale" icon="clock" tone="warn" title={t("catalog.merge.staleCard")}>
-            <p>{t("catalog.merge.stale")}</p>
-            <p className={state.uncertain === true ? "strong" : undefined}>
-              {t(state.uncertain === true ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
-            </p>
-          </CircleCard>
-          {preview === null ? null : (
-            <section className="card" aria-labelledby="stale-merge">
-              <h2 id="stale-merge">{t("catalog.merge.staleMerge")}</h2>
-              <dl className="rows">
-                <div className="row">
-                  <dt>{t("catalog.merge.staleInitial")}</dt>
-                  <dd>{preview.at}</dd>
-                </div>
-                <div className="row">
-                  <dt>{t("catalog.merge.staleSource")}</dt>
-                  <dd>{preview.body.source.label}</dd>
-                </div>
-                <div className="row">
-                  <dt>{t("catalog.merge.staleTarget")}</dt>
-                  <dd>{preview.body.target.label}</dd>
-                </div>
-              </dl>
-              <p>{t("catalog.merge.staleKept")}</p>
-            </section>
-          )}
-        </div>
-        <div className="stack">
-          <section className="card" aria-labelledby="stale-actions">
-            <h2 id="stale-actions">{t(state.reason === "" ? "catalog.merge.actions" : "catalog.merge.reasonKept")}</h2>
-            {state.reason === "" ? null : <p>{state.reason}</p>}
-            <form action={shared.act} onSubmit={onSend} className="decision">
-              <input type="hidden" name="source" value={state.source} />
-              <input type="hidden" name="target" value={state.target} />
-              <input type="hidden" name="reason" value={state.reason} />
-              <button type="submit" name="intent" value="preview" className="primary" disabled={shared.pending}>
-                {t("catalog.merge.again")}
-              </button>
-              <button type="button" className="primary" disabled>
-                {t("catalog.merge.confirm")}
-              </button>
-              <button
-                type="submit"
-                name="intent"
-                value="cancel"
-                className="text-button centred"
-                disabled={shared.pending}
-              >
-                {t("catalog.merge.cancel")}
-              </button>
-            </form>
-          </section>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** "Fusion bloquée" (handoff 2's F35): units of the duplicate are reserved or pooled, so the merge
- * waits for them (UNITS_COMMITTED). The contract's refusal carries no counts, so F35's "Stock
- * concerné" and its "Consulter les allocations" are left out. */
-function BlockedView({
-  source,
-  uncertain,
-  ...shared
-}: Shared & { readonly source: Loaded | null; readonly uncertain: boolean }) {
-  const duplicate = source?.kind === "ok" ? source.variant : null;
-  return (
-    <>
-      <PageHead title={t("catalog.merge.blockedTitle")} titleRef={shared.titleRef}>
-        {duplicate === null ? null : <p className="secondary">{duplicate.label}</p>}
-      </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <CircleCard id="blocked" icon="lock" tone="warn" title={t("catalog.merge.lockTitle")}>
-            <p>{t("catalog.merge.lock")}</p>
-            <p className={uncertain ? "strong" : "secondary"}>
-              {t(uncertain ? "catalog.merge.maybeMerged" : "catalog.merge.nothingMerged")}
-            </p>
-          </CircleCard>
-        </div>
-        <div className="stack">
-          <section className="card" aria-labelledby="blocked-actions">
-            <h2 id="blocked-actions">{t("catalog.merge.actions")}</h2>
-            <div className="decision">
-              <button type="button" className="primary" disabled>
-                {t("catalog.merge.confirm")}
-              </button>
-              <Link className="secondary-button" href="/catalogue" prefetch={false}>
-                {t("catalog.merge.back")}
-              </Link>
-            </div>
-          </section>
-        </div>
-      </div>
-    </>
-  );
-}
-
-/** "Fusion faite" (handoff 2's F36): the merge as the API recorded it, the variant kept, the
- * movements through the ledger, and the history kept (T59). */
-function MergedView({ state, ...shared }: Shared & { readonly state: Extract<MergeState, { view: "merged" }> }) {
-  const { merge, at } = state;
-  const name = merge.by.display_name;
-  return (
-    <>
-      <PageHead title={t("catalog.merge.mergedTitle")} titleRef={shared.titleRef}>
-        <p className="secondary">{name === undefined ? at : t("catalog.merge.by", { time: at, name })}</p>
-      </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <CircleCard id="merged" icon="check" tone="confirmed" title={t("catalog.merge.doneTitle")}>
-            <p>{t("catalog.merge.done")}</p>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("catalog.merge.sourceSelected")}</dt>
-                <dd>{merge.source.label}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("catalog.merge.movements")}</dt>
-                <dd className="figure">{merge.movements}</dd>
-              </div>
-            </dl>
-            <p className="secondary kept-text">{t("catalog.merge.reasonRecorded", { reason: merge.reason })}</p>
-          </CircleCard>
-          <VariantCard id="kept" title={t("catalog.merge.keptTitle")} variant={merge.target} />
-        </div>
-        <div className="stack">
-          <HistoryCard />
-          <Link className="secondary-button" href="/catalogue" prefetch={false}>
-            {t("catalog.merge.back")}
-          </Link>
-        </div>
-      </div>
-    </>
+      <form action={act} onSubmit={onSend} className="actions-row">
+        <input type="hidden" name="source" value={state.source} />
+        <input type="hidden" name="target" value={state.target} />
+        <input type="hidden" name="reason" value={reason} />
+        <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
+          {t("catalog.merge.again")}
+        </button>
+        <button type="submit" name="intent" value="cancel" className="secondary-button" disabled={pending}>
+          {t("catalog.merge.toChoice")}
+        </button>
+      </form>
+    </StepView>
   );
 }

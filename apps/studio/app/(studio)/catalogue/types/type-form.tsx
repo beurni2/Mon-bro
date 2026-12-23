@@ -21,7 +21,7 @@ import { t } from "../../../../src/strings.ts";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { sendWith } from "../produits/[id]/flow.tsx";
+import { sendWith } from "../../send-with.ts";
 import { createTypeStep, saveTypeStep } from "./actions.ts";
 import type { CreateState, SaveState, TypeProblem } from "./steps.ts";
 import { TypeNote } from "./type-note.tsx";

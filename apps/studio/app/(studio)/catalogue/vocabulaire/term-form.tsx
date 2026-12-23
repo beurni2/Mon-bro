@@ -41,7 +41,7 @@ import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { sendWith } from "../produits/[id]/flow.tsx";
+import { sendWith } from "../../send-with.ts";
 import { createTermStep, saveTermStep } from "./term-actions.ts";
 import type { CreateState, SaveState, TermProblem } from "./term-steps.ts";
 import { OperatorLine } from "../../viewer-access.tsx";

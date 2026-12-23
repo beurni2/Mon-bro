@@ -1,17 +1,21 @@
 // A shop's proposal as it stands, in words: its identity and its description in one line, for its
-// record (./submission-record.tsx), and as a card beside the family choice and the prefilled form of
-// the variant prepared for it (./produits/nouvelle-variante/proposal.tsx; part 7 of handoff 4's F12
-// and F13). Only the proposal's description and its condition reach it (T9).
-import type { ReactNode } from "react";
-
+// record (./submission-record.tsx), and as facts beside the family's choice and the prefilled form of
+// the variant prepared for it (./produits/nouvelle-variante/proposal.tsx). Only the proposal's
+// description and its condition reach it (T9).
 import type { ProposalBody } from "../../../src/api.ts";
 import { capitalised, packText } from "../../../src/catalog.ts";
 import { t } from "../../../src/strings.ts";
-import { conditionWord, describedNow, type Described } from "../../../src/submissions.ts";
+import {
+  attributeFacts,
+  conditionWord,
+  describedNow,
+  type Described as Description,
+} from "../../../src/submissions.ts";
+import { Facts } from "../facts.tsx";
 
 /** The product's identity ("Télésahel 43TS · Smart TV 43 pouces": its brand or grade and its model,
  * then its name), then each attribute and spec by its label ("Écran 43 pouces", "Wi-Fi Oui"). */
-export function productWords(described: Described): { readonly title: string; readonly features: readonly string[] } {
+export function productWords(described: Description): { readonly title: string; readonly features: readonly string[] } {
   const identity = [described.brand ?? described.grade, described.model].filter((part) => part !== undefined).join(" ");
   return {
     title: identity === "" ? described.product_name : `${identity}\u00A0· ${described.product_name}`,
@@ -24,77 +28,47 @@ export function productWords(described: Described): { readonly title: string; re
 
 /** The same description in one line, as "Telle qu’envoyée" and an answer's correction read it, with
  * its pack last (a correction may change it, and the card says it as a row). */
-export function productLine(described: Described): string {
+export function productLine(described: Description): string {
   const { title, features } = productWords(described);
   return [title, ...features, packText(described.pack)].join("\u00A0· ");
 }
 
-/** The product as it stands: as the shop's latest answer corrected it, else as sent. Its identity
- * first, then its attributes and specs in one line (productWords); then its category by name, brand
- * or grade, model ("Non renseignée" without one), barcode, pack and the condition sold as rows; then,
- * when the shop corrected it, the original as sent in one line (productLine); then what the page adds. */
-export function DescribedCard({
+/** The product as it stands: as the shop's latest answer corrected it, else as sent; then, when the
+ * shop corrected it, the original as sent, in one line. */
+export function Described({
   proposal,
   category,
   barcode = true,
-  children,
 }: {
   readonly proposal: ProposalBody;
   /** The category, by name. */
   readonly category: string;
-  /** The barcode's row; none where the page lists it as left out of the form (F13). */
+  /** Whether its barcode is said here; not where the page lists it as left out of the form. */
   readonly barcode?: boolean;
-  readonly children?: ReactNode;
 }) {
   const now = describedNow(proposal);
-  const { title, features } = productWords(now);
+  const said = (label: string, value: string | undefined) => (value === undefined ? null : { label, value });
   return (
-    <section className="card" aria-labelledby="product">
-      <h2 id="product">{t("catalog.proposal.describedTitle")}</h2>
-      <p className="strong">{title}</p>
-      {features.length === 0 ? null : <p>{features.join("\u00A0· ")}</p>}
-      <dl className="rows">
-        <div className="row">
-          <dt>{t("catalog.proposal.category")}</dt>
-          <dd>{category}</dd>
-        </div>
-        {now.brand === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.brand")}</dt>
-            <dd>{now.brand}</dd>
-          </div>
-        )}
-        {now.grade === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.grade")}</dt>
-            <dd>{now.grade}</dd>
-          </div>
-        )}
-        <div className="row">
-          <dt>{t("catalog.proposal.model")}</dt>
-          <dd>{now.model ?? t("catalog.proposal.modelMissing")}</dd>
-        </div>
-        {now.gtin === undefined || !barcode ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.gtin")}</dt>
-            <dd className="reference">{now.gtin}</dd>
-          </div>
-        )}
-        <div className="row">
-          <dt>{t("catalog.proposal.pack")}</dt>
-          <dd>{capitalised(packText(now.pack))}</dd>
-        </div>
-        {proposal.condition === undefined ? null : (
-          <div className="row">
-            <dt>{t("catalog.proposal.condition")}</dt>
-            <dd>{conditionWord(proposal.condition)}</dd>
-          </div>
-        )}
-      </dl>
-      {proposal.current === undefined ? null : (
-        <p className="secondary">{`${t("catalog.proposal.asSentTitle")}\u00A0· ${productLine(proposal.proposed)}`}</p>
-      )}
-      {children}
-    </section>
+    <>
+      <p className="strong">{productWords(now).title}</p>
+      <Facts
+        facts={[
+          { label: t("catalog.proposal.category"), value: category },
+          said(t("catalog.proposal.brand"), now.brand),
+          said(t("catalog.proposal.grade"), now.grade),
+          said(t("catalog.proposal.model"), now.model),
+          ...attributeFacts(now.attributes),
+          ...now.specs,
+          { label: t("catalog.proposal.pack"), value: capitalised(packText(now.pack)) },
+          barcode ? said(t("catalog.proposal.gtin"), now.gtin) : null,
+          proposal.condition === undefined
+            ? null
+            : { label: t("catalog.proposal.condition"), value: conditionWord(proposal.condition) },
+          proposal.current === undefined
+            ? null
+            : { label: t("catalog.proposal.asSentTitle"), value: productLine(proposal.proposed), long: true },
+        ]}
+      />
+    </>
   );
 }

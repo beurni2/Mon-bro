@@ -442,9 +442,8 @@ export function suspensionOf(
   return { budget, switchOff, kept: page.suspended };
 }
 
-/** The status line's explanation on an entry's page (F27), by its status. */
-export const STATUS_BODY: Readonly<Record<IndexStatus, StringKey>> = {
-  current: "indexing.entry.current",
+/** What a product's page says of its indexing while search can't find it by its meaning, by its status. */
+export const STATUS_BODY: Readonly<Record<Exclude<IndexStatus, "current">, StringKey>> = {
   pending: "indexing.entry.pending",
   failed: "indexing.entry.failed",
   suspended: "indexing.entry.suspended",

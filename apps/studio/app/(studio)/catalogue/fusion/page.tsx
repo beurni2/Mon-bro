@@ -1,11 +1,11 @@
-// S02 / Choisir la cible, then S02 / Fusion and its outcomes (handoff 2's F32, F35, F36; handoff 1's
-// F51; spec §19, §24, §26; ux §27): merging a duplicate variant into the one kept. The choice lives
-// in the page's address, so each step can be opened again and every way back is a link: `?q=` the
-// words searched with the catalog's public search (the contract's searchVariants), `?doublon=` the
-// duplicate chosen, then `?cible=` the variant kept, each read with getVariant. The preview and the
-// merge are steps on the page (./flow.tsx, ./actions.ts). Merging is an administrator's (spec §32):
-// a viewer whose roles are known and don't include it is refused before choosing anything; the API
-// still decides at the preview (T6).
+// Merging a duplicate variant into the one kept, and its outcomes (studio §6.3; spec §19, §24, §26;
+// ux §27). The choice lives in the page's address, so each step can be opened again and every way
+// back is a link: `?doublon=` the duplicate, named by the page it was started from or chosen here,
+// `?q=` the words searched with the catalog's public search (the contract's searchVariants), then
+// `?cible=` the variant kept, each read with getVariant. The preview and the merge are steps on the
+// page (./flow.tsx, ./actions.ts). Merging is an administrator's (spec §32): a viewer whose roles are
+// known and don't include it is refused before choosing anything; the API still decides at the
+// preview (T6).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 

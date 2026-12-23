@@ -20,6 +20,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
+import { entryHref } from "../../../../../../src/entries.ts";
 import {
   LONG_LIST,
   matchingChoices,
@@ -35,7 +36,7 @@ import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
-import { sendWith } from "../../../produits/[id]/flow.tsx";
+import { sendWith } from "../../../../send-with.ts";
 import { CatalogPhoto } from "../../../produits/catalog-photo.tsx";
 import { ChoiceImage, choiceLine } from "../../photo-choice.tsx";
 import { revokeStep } from "./actions.ts";
@@ -64,7 +65,8 @@ const TARGETS: Readonly<Record<RevokeField, string>> = {
 };
 const LIBRARY = "/catalogue/photos";
 const imageHref = (id: string) => `${LIBRARY}/${encodeURIComponent(id)}`;
-const entryHref = (id: string) => `/catalogue/produits/${encodeURIComponent(id)}`;
+/** Where another image is chosen for a product: its editor (../../../produits/[id]/modifier/page.tsx). */
+const chooseHref = (id: string) => `${entryHref(id, undefined, "modifier")}#image`;
 
 /** What tells one step from the next. */
 const stepOf = (state: RevokeState, image: RevokeImage): string =>
@@ -565,7 +567,7 @@ function RevokedView({
     <Link
       id={`choose-${entry}`}
       className="secondary-button"
-      href={`${entryHref(entry)}#image`}
+      href={chooseHref(entry)}
       prefetch={false}
       aria-labelledby={`choose-${entry} entry-${entry}`}
     >
@@ -659,7 +661,7 @@ function RevokedView({
             <p>{t("photos.revoke.agreed")}</p>
           </CircleCard>
           {one === undefined ? null : (
-            <Link className="secondary-button" href={`${entryHref(one.entry.id)}#image`} prefetch={false}>
+            <Link className="secondary-button" href={chooseHref(one.entry.id)} prefetch={false}>
               {t("photos.revoke.choose")}
             </Link>
           )}

@@ -19,7 +19,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { accountStateWords, type AccountState, type ActionKind, type DoneAction } from "../../../../../src/support.ts";
-import { sendWith } from "../../../catalogue/produits/[id]/flow.tsx";
+import { sendWith } from "../../../send-with.ts";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";

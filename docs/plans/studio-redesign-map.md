@@ -16,8 +16,10 @@ The old addresses lead to the new ones from slice 1, with their ids and their fi
 | `/catalogue/<id>` | `/catalogue/<id>` | FS-03 | 3 | `getStudioCatalogProposal` (administration) | `decideCatalogSubmission` (administration) |
 | `/catalogue/suggestions/<id>` | `/catalogue/suggestions/<id>` | FS-03 | 3 | `getStudioCatalogSuggestion` (administration) | `decideCatalogSuggestion` (administration) |
 | `/catalogue/produits` | `/catalogue/produits` | FS-04 | 4 | `listStudioCatalog` (administration) | none |
-| `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | `getStudioCatalogEntry` (administration) | `saveCatalogVersion` (administration); `discardCatalogDraft` (administration); `previewCatalogPublish` (administration); `publishCatalogEntry` (administration) |
+| `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | `getStudioCatalogEntry` (administration) | `discardCatalogDraft` (administration); `previewCatalogPublish` (administration); `publishCatalogEntry` (administration) |
+| none | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | `getStudioCatalogEntry` (administration) | `saveCatalogVersion` (administration) |
 | `/catalogue/produits/<id>/archiver` | `/catalogue/produits/<id>/archiver` | FS-04 | 4 | `previewCatalogArchive` (administration) | `archiveCatalogEntry` (administration) |
+| none | `/catalogue/produits/nouveau` | FS-04 | 4 | `listStudioCategories`, `listStudioCatalog` (administration) | none: a choice, which leads to one of the two pages below |
 | `/catalogue/produits/nouvelle-famille` | `/catalogue/produits/nouvelle-famille` | FS-04 | 4 | `listStudioCategories` (administration) | `createCatalogFamily` (administration) |
 | `/catalogue/produits/nouvelle-variante` | `/catalogue/produits/nouvelle-variante` | FS-04 | 4 | `listStudioCatalog` (administration) | `createCatalogVariant` (administration) |
 | `/catalogue/fusion` | `/catalogue/fusion` | FS-04 | 4 | `previewVariantMerge` (administration) | `mergeVariants` (administration) |
@@ -111,14 +113,16 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Catalogue | `S02-catalogue` | `/catalogue/produits` | `/catalogue/produits` | FS-04 | 4 | built | `entries.spec.ts` |
 | S02 / Famille | `S02-famille` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `entries.spec.ts` |
 | S02 / Variante | `S02-variante` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `entries.spec.ts` |
+| S02 / Variante / modifier | `S02-variante-modifier` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | built | `editor.spec.ts` |
+| S02 / Nouveau produit | `S02-nouveau-produit` | `/catalogue/produits/nouvelle-famille` | `/catalogue/produits/nouveau` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Nouvelle famille | `S02-nouvelle-famille` | `/catalogue/produits/nouvelle-famille` | `/catalogue/produits/nouvelle-famille` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Nouvelle variante | `S02-nouvelle-variante` | `/catalogue/produits/nouvelle-variante` | `/catalogue/produits/nouvelle-variante` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Nouvelle variante / Famille | `S02-nouvelle-variante-famille` | `/catalogue/produits/nouvelle-variante` | `/catalogue/produits/nouvelle-variante` | FS-04 | 4 | built | `proposal-editor.spec.ts` |
 | S02 / Nouvelle variante / Proposition | `S02-nouvelle-variante-proposition` | `/catalogue/produits/nouvelle-variante` | `/catalogue/produits/nouvelle-variante` | FS-04 | 4 | built | `proposal-editor.spec.ts` |
 | S02 / Variante / Proposition | `S02-variante-proposition` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `proposal-editor.spec.ts` |
 | S02 / Brouillon enregistré | `S02-brouillon-enregistre` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `editor.spec.ts` |
-| S02 / Champ refusé | `S02-champ-refuse` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `editor.spec.ts` |
-| S02 / Modifiée entre-temps | `S02-modifiee-entre-temps` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `editor.spec.ts` |
+| S02 / Champ refusé | `S02-champ-refuse` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | built | `editor.spec.ts` |
+| S02 / Modifiée entre-temps | `S02-modifiee-entre-temps` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Vérifications | `S02-verifications` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `entries.spec.ts` |
 | S02 / Aperçu mobile | `S02-apercu-mobile` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `entries.spec.ts` |
 | S02 / Publication enregistrée | `S02-publication-enregistree` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `entries.spec.ts` |
@@ -159,7 +163,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Retirer une image / sans réponse | `S02-retrait-sans-reponse` | `/catalogue/photos`, `/catalogue/photos/<id>`, `/catalogue/photos/<id>/retirer`, `/catalogue/photos/nouvelle` | the same | FS-05 | 5 | built | `photos.spec.ts` |
 | S02 / Retirer une image / remplacement refusé | `S02-retrait-remplacement-refuse` | `/catalogue/photos`, `/catalogue/photos/<id>`, `/catalogue/photos/<id>/retirer`, `/catalogue/photos/nouvelle` | the same | FS-05 | 5 | built | `photos.spec.ts` |
 | S02 / Image déjà retirée | `S02-image-deja-retiree` | `/catalogue/photos`, `/catalogue/photos/<id>`, `/catalogue/photos/<id>/retirer`, `/catalogue/photos/nouvelle` | the same | FS-05 | 5 | built | `photos.spec.ts` |
-| S02 / Variante / image | `S02-variante-image` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `editor.spec.ts` |
+| S02 / Variante / image | `S02-variante-image` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Informations demandées | `S02-informations-demandees` | `/catalogue/<id>` | `/catalogue/<id>` | FS-03 | 3 | built | `decisions.spec.ts` |
 | S02 / Vocabulaire | `S02-vocabulaire` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5 | built | `vocabulary.spec.ts` |
 | S02 / Vocabulaire / Vide | `S02-vocabulaire-vide` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5 | new | `vocabulary.spec.ts` |
@@ -291,7 +295,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 233 rows: S01 17, S02 104, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 226, 203 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 235 rows: S01 17, S02 106, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 228, 205 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

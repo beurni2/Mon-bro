@@ -222,3 +222,17 @@ export async function shoot(page: Page, state: string, only?: readonly string[])
   });
   await page.setViewportSize({ width: 1280, height: 800 });
 }
+
+/** What a page says under a label, in one of its facts (app/(studio)/facts.tsx). */
+export function fact(within: Page | Locator, label: string): Locator {
+  const page = "page" in within ? within.page() : within;
+  return within.locator(".facts > div", { has: page.locator("dt").getByText(label, { exact: true }) }).locator("dd");
+}
+
+/** The page's scripts run: a field typed in before them would be read again as the server sent it. */
+export async function scripted(page: Page, form: string): Promise<void> {
+  await page.waitForFunction(
+    (selector) => Object.keys(document.querySelector(selector) ?? {}).some((key) => key.startsWith("__react")),
+    form,
+  );
+}

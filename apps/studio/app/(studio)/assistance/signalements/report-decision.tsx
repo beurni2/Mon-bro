@@ -17,7 +17,7 @@ import { decisionStepOf } from "../../../../src/decision.ts";
 import { excerpt, OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import type { StudioOperation } from "../../../../src/roles.ts";
-import { sendWith } from "../../catalogue/produits/[id]/flow.tsx";
+import { sendWith } from "../../send-with.ts";
 import { DecisionReview } from "../../decision-review.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
