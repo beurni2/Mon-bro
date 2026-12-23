@@ -105,7 +105,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas/cat_televiseurs",
-    heading: "Catégories et attributs",
+    heading: "Téléviseurs",
     forms: 1,
     choices: {
       listStudioCategories: "example=web-categories",
@@ -114,18 +114,23 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas/cat_televiseurs/brouillon",
-    heading: "Brouillon du schéma Téléviseurs",
+    heading: "Attributs de Téléviseurs",
     forms: 1,
     choices: { getStudioCategory: "example=web-category-televiseurs-draft" },
   },
   {
-    path: "/catalogue/types?type=sht_electronique_tv&famille=smart",
+    path: "/catalogue/types",
     heading: "Types de boutique",
+    forms: 0,
+    choices: { listStudioShopTypes: "example=web-shop-types", listStudioCategories: "example=web-categories" },
+  },
+  {
+    path: "/catalogue/types/sht_electronique_tv/modifier?famille=smart",
+    heading: "Modifier Électronique et télévision",
     forms: 2,
     choices: {
       listStudioShopTypes: "example=web-shop-types",
       listStudioCategories: "example=web-categories",
-      previewShopType: "example=web-shop-type-preview",
       listStudioCatalog: "example=web-family-search",
     },
   },
@@ -250,15 +255,15 @@ const PAGES: readonly Shown[] = [
   {
     path: "/catalogue/photos",
     heading: "Photothèque",
-    forms: 0,
+    forms: 2,
     choices: { listStudioCatalogImages: "example=web-photos" },
   },
   // The upload needs the page's scripts: its button waits for them.
   { path: "/catalogue/photos/nouvelle", heading: "Ajouter une photo", forms: 1 },
   {
     path: "/catalogue/photos/img_telesahel_43ts?variante=t%C3%A9l%C3%A9sahel",
-    heading: "Vérifier une image",
-    forms: 2,
+    heading: "Photo sans produit",
+    forms: 3,
     choices: {
       getStudioCatalogImage: "example=web-photo-to-review",
       createCatalogImageReadUrl: "example=web-photo-original",
@@ -267,7 +272,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/photos/img_telesahel_43ts/retirer",
-    heading: "Retirer l’image",
+    heading: "Retirer la photo",
     forms: 1,
     choices: {
       getStudioCatalogImage: "example=web-photo-approved",
@@ -591,19 +596,18 @@ test.describe("before the page's scripts run", () => {
     await signIn(context, {
       listStudioShopTypes: "example=web-shop-types",
       listStudioCategories: "example=web-categories",
-      previewShopType: "example=web-shop-type-preview",
       updateShopType: "example=web-shop-type-name-taken",
     });
-    const here = "/catalogue/types";
-    await page.goto(`${here}?type=sht_electronique_tv`);
-    await expect(title(page)).toHaveText("Types de boutique");
+    const here = "/catalogue/types/sht_electronique_tv/modifier";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Modifier Électronique et télévision");
     expect(refused).toBeGreaterThan(0);
     const name = page.getByRole("textbox", { name: "Nom du type" });
     await name.fill("Alimentation générale");
     await page.getByRole("checkbox", { name: "Smart TV 43 pouces", exact: true }).uncheck();
     await page.getByRole("textbox", { name: "Motif" }).fill("Renommer le type.");
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Enregistrer ces associations" }).click();
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await pressed;
     await expect(page.getByText("Un autre type porte déjà ce nom.")).toBeVisible();
     await expect(name).toHaveValue("Alimentation générale");
@@ -626,22 +630,22 @@ test.describe("before the page's scripts run", () => {
     const choices = {
       listStudioShopTypes: "example=web-shop-types",
       listStudioCategories: "example=web-categories",
-      previewShopType: "example=web-shop-type-preview",
       listStudioCatalog: "example=web-family-search",
     };
     await signIn(context, choices);
-    const here = "/catalogue/types";
-    await page.goto(`${here}?type=sht_electronique_tv&famille=smart+tv`);
-    await expect(title(page)).toHaveText("Types de boutique");
+    const here = "/catalogue/types/sht_electronique_tv/modifier";
+    await page.goto(`${here}?famille=smart+tv`);
+    await expect(title(page)).toHaveText("Modifier Électronique et télévision");
     expect(refused).toBeGreaterThan(0);
     await page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true }).check();
     await page.getByRole("textbox", { name: "Motif" }).fill("Ajouter les 32 pouces.");
     // Another operator renames the type meanwhile: the page answering the press reads it at version 3.
     await mock(context, { ...choices, listStudioShopTypes: "example=web-shop-types-renamed" });
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Enregistrer ces associations" }).click();
+    await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await pressed;
     await expect(page.getByRole("heading", { name: "Type modifié entre-temps" })).toBeVisible();
+    await expect(title(page)).toHaveText("Modifier Télévision");
     await expect(page.getByRole("textbox", { name: "Nom du type" })).toHaveValue("Télévision");
     await expect(page.getByRole("checkbox", { name: "Smart TV 32 pouces", exact: true })).toBeChecked();
     await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Ajouter les 32 pouces.");

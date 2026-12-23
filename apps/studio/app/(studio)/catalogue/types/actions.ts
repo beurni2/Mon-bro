@@ -1,13 +1,13 @@
 "use server";
 // S02 / Types de boutique's server actions (./steps.ts): a type changed, a type created. Each form's
-// fields are checked there, never trusted. A type saved or created opens its place in the list, which
-// says so. A session the API no longer takes is forgotten, and the sign-in says so.
+// fields are checked there, never trusted. A type saved or created opens its page, which says so. A session the API no longer takes is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { field as formField } from "../../../../src/form.ts";
 import { endSession } from "../../../../src/sign-out.ts";
 import { baseOf, type TypeForm } from "../../../../src/shop-types.ts";
+import { typeHref } from "./links.ts";
 import {
   createStateOf,
   createType,
@@ -37,9 +37,6 @@ const typedOf = (form: FormData): TypeForm => ({
   reason: field(form, "reason"),
 });
 
-const typePage = (typeId: string, done: "enregistre" | "cree") =>
-  `/catalogue/types?type=${encodeURIComponent(typeId)}&${done}=1`;
-
 export async function saveTypeStep(previous: unknown, form: FormData): Promise<SaveState> {
   const target = saveTargetOf(field(form, "type"), field(form, "version"));
   // A form that names nothing Studio would send does nothing.
@@ -60,7 +57,7 @@ export async function saveTypeStep(previous: unknown, form: FormData): Promise<S
     await endSession();
     redirect("/connexion?motif=session");
   }
-  if ("saved" in outcome) redirect(typePage(outcome.saved, "enregistre"));
+  if ("saved" in outcome) redirect(`${typeHref(outcome.saved)}?enregistre=1`);
   return outcome.state;
 }
 
@@ -75,6 +72,6 @@ export async function createTypeStep(previous: unknown, form: FormData): Promise
     await endSession();
     redirect("/connexion?motif=session");
   }
-  if ("created" in outcome) redirect(typePage(outcome.created, "cree"));
+  if ("created" in outcome) redirect(`${typeHref(outcome.created)}?cree=1`);
   return outcome.state;
 }

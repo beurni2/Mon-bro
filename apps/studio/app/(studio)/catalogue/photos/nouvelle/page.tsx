@@ -1,5 +1,5 @@
-// S02 / Photothèque's upload (handoff 4's part 7, F46 and F47; cat §4.1, §4.2; ADR-046; T15): F25's
-// "Ajouter une photo" leads here. The page itself reads nothing from the API:
+// S02 / Photothèque's upload (studio §6.4; cat §4.1, §4.2; ADR-046; T15): the library's "Ajouter une
+// photo" leads here. The page itself reads nothing from the API:
 // ./upload.tsx asks where to put the file and puts it there. Without the project's storage origin
 // (SUPABASE_URL, src/config.ts storageOrigin) no upload is offered; a role other than an
 // administrator's gets the refused state.
@@ -35,10 +35,10 @@ export default async function NewPhotoPage() {
     <>
       <PageHead title={t("photos.upload.title")} />
       {storageOrigin() === null ? (
-        <StatusPanel tone="critical" icon="warning" title={t("photos.upload.unconfiguredTitle")} role="alert">
+        <StatusPanel tone="critical" title={t("photos.upload.unconfiguredTitle")} role="alert">
           <p>{t("photos.upload.unconfigured")}</p>
           <p className="secondary">{t("common.help")}</p>
-          <Link className="secondary-button wide" href="/catalogue/photos" prefetch={false}>
+          <Link className="secondary-button" href="/catalogue/photos" prefetch={false}>
             {t("photos.upload.back")}
           </Link>
         </StatusPanel>

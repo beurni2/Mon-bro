@@ -18,6 +18,7 @@ import {
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { allows } from "../../../../../src/roles.ts";
+import { categoryOptions } from "../../../../../src/schemas.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
@@ -114,10 +115,9 @@ export default async function NewProductPage({
             <label className="filter">
               <span className="secondary">{t("catalog.entries.add.category")}</span>
               <select name="categorie" className="select-input">
-                {items.map((one) => (
+                {categoryOptions(items).map((one) => (
                   <option key={one.id} value={one.id}>
-                    {"\u2003".repeat(one.depth - 1)}
-                    {one.name}
+                    {one.label}
                   </option>
                 ))}
               </select>

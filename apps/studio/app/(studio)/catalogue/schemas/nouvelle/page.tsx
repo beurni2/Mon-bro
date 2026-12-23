@@ -52,7 +52,7 @@ export default async function NewCategoryPage() {
   }
   const head = (
     <PageHead title={t("catalog.schemas.createTitle")}>
-      <p className="secondary">{t("catalog.schemas.createSub")}</p>
+      <p>{t("catalog.schemas.createSub")}</p>
     </PageHead>
   );
   if (!result.ok) {

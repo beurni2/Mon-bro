@@ -1,9 +1,8 @@
-// S02 / Schémas de catégorie, the tree (handoff 3's F23; cat §3.1): every category, parents before
-// their children (listStudioCategories), each opening its schema (./[id]/). No category is chosen
-// here, so the page says to choose one; an empty tree says so, apart, with "Créer une catégorie"
-// (./nouvelle, an administrator's; built from components, F23 draws no creation). The schemas are an
-// administrator's (cat §13.1): another role gets the refused state. A session the API no longer takes
-// (401) is signed out at /deconnexion.
+// S02 / Catégories et attributs, the list (studio §6.4; cat §3.1; T66): every category after its
+// parent, how many products it holds, and whether its attributes are published or a draft waits
+// (listStudioCategories). "Créer une catégorie" is an administrator's (./nouvelle), as the pages are
+// (cat §13.1): another role gets the refused state. A session the API no longer takes (401) is signed
+// out at /deconnexion.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -12,15 +11,15 @@ import { redirect } from "next/navigation";
 import { call, type StudioCategoryListBody } from "../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
-import { treeOf } from "../../../../src/schemas.ts";
+import { categoryRows, stateWords, type CategoryRow } from "../../../../src/schemas.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
+import { Empty } from "../../empty.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { CategoryTree } from "./tree.tsx";
 
-export const metadata: Metadata = { title: t("catalog.schemas.pageTitle") };
+export const metadata: Metadata = { title: t("catalog.schemas.title") };
 
 export default async function SchemasPage() {
   const session = await sessionState();
@@ -47,19 +46,10 @@ export default async function SchemasPage() {
       </>
     );
   }
-  // "Dernière actualisation" from the answer read (T52), once there's one to show.
-  const head = (answeredAt?: string) => (
-    <PageHead title={title}>
-      <p className="secondary">{t("catalog.schemas.sub")}</p>
-      {answeredAt === undefined ? null : (
-        <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>
-      )}
-    </PageHead>
-  );
   if (!result.ok) {
     return (
       <>
-        {head()}
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -77,35 +67,76 @@ export default async function SchemasPage() {
       </>
     );
   }
-  const canCreate = roles === null || allows(roles, "createStudioCategory");
-  const create = canCreate ? (
-    <Link className="secondary-button wide-button" href="/catalogue/schemas/nouvelle" prefetch={false}>
-      {t("catalog.schemas.create")}
-    </Link>
-  ) : null;
-  if (result.data.items.length === 0) {
-    return (
-      <>
-        {head(result.answeredAt)}
-        <StatusPanel tone="neutral" icon="list" title={t("catalog.schemas.emptyTitle")}>
-          <p>{t("catalog.schemas.empty")}</p>
-          {create}
-        </StatusPanel>
-      </>
-    );
-  }
+  const { answeredAt } = result;
+  const rows = categoryRows(result.data.items);
   return (
     <>
-      {head(result.answeredAt)}
-      {create}
-      <div className="recordgrid">
-        <div className="stack">
-          <CategoryTree nodes={treeOf(result.data.items)} current={null} />
-        </div>
-        <div className="stack">
-          <p className="notice">{t("catalog.schemas.choose")}</p>
-        </div>
-      </div>
+      <PageHead title={title}>
+        {/* "Dernière actualisation" from the answer read (T52). */}
+        {answeredAt === undefined ? null : (
+          <p className="secondary">
+            {t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}
+          </p>
+        )}
+        {roles === null || allows(roles, "createStudioCategory") ? (
+          <Link className="secondary-button head-action" href="/catalogue/schemas/nouvelle" prefetch={false}>
+            {t("catalog.schemas.create")}
+          </Link>
+        ) : null}
+      </PageHead>
+      {rows.length === 0 ? (
+        <Empty title={t("catalog.schemas.emptyTitle")} words={t("catalog.schemas.empty")} />
+      ) : (
+        <Categories rows={rows} />
+      )}
     </>
+  );
+}
+
+function Categories({ rows }: { readonly rows: readonly CategoryRow[] }) {
+  return (
+    <table className="datatable worklist" aria-label={t("catalog.schemas.list")}>
+      <thead>
+        <tr>
+          <th scope="col">{t("catalog.schemas.colCategory")}</th>
+          <th scope="col">{t("catalog.schemas.colProducts")}</th>
+          <th scope="col">{t("catalog.schemas.colState")}</th>
+          <th scope="col">
+            <span className="visually-hidden">{t("catalog.schemas.colAction")}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id}>
+            {/* Set in under its parent, which its line names too: the place never reads by the indent alone. */}
+            <th scope="row" className={`level-${String(row.depth)}`}>
+              <span className="strong block">{row.name}</span>
+              {row.parent === null ? null : (
+                <span className="cell-line secondary">{t("catalog.schemas.within", { name: row.parent })}</span>
+              )}
+            </th>
+            <td className="figure" data-label={t("catalog.schemas.colProducts")}>
+              {row.products}
+            </td>
+            <td data-label={t("catalog.schemas.colState")}>
+              {stateWords(row).map((word) => (
+                <span key={word} className="block">
+                  {word}
+                </span>
+              ))}
+            </td>
+            <td className="open">
+              <Link className="link-button" href={`/catalogue/schemas/${encodeURIComponent(row.id)}`} prefetch={false}>
+                <span>
+                  {t("catalog.schemas.open")}
+                  <span className="visually-hidden"> {row.name}</span>
+                </span>
+              </Link>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

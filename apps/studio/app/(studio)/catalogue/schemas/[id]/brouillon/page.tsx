@@ -22,7 +22,7 @@ import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { SchemaEditor } from "./editor.tsx";
 
-export const metadata: Metadata = { title: t("catalog.schemas.pageTitle") };
+export const metadata: Metadata = { title: t("catalog.schemas.attributes") };
 
 export default async function DraftPage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
   const session = await sessionState();
@@ -71,10 +71,8 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
     return (
       <>
         <PageHead title={t("catalog.schemas.notFoundTitle")} />
-        <StatusPanel tone="neutral" title={t("catalog.schemas.notFoundTitle")}>
-          <p>{t("catalog.schemas.notFound")}</p>
-          {back}
-        </StatusPanel>
+        <p>{t("catalog.schemas.notFound")}</p>
+        {back}
       </>
     );
   }
@@ -82,8 +80,8 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
   if (!read.ok || category === null) {
     return (
       <>
-        <PageHead title={t("catalog.schemas.unavailableTitle")} />
-        <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
+        <PageHead title={t("catalog.schemas.oneUnavailableTitle")} />
+        <StatusPanel tone="critical" title={t("catalog.schemas.oneUnavailableTitle")} role="alert">
           {!read.ok && read.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
@@ -112,12 +110,12 @@ export default async function DraftPage({ params }: { readonly params: Promise<{
           at: formatDateTime(draft.at, { now: read.answeredAt ?? draft.at }),
         })
       : published !== null
-        ? t("catalog.schemas.editSubNew", { number: published.number + 1, from: published.number })
+        ? t("catalog.schemas.editSubNew", { number: published.number + 1 })
         : t("catalog.schemas.editSubFirst");
   return (
     <>
       <PageHead title={t("catalog.schemas.editTitle", { name: category.name })}>
-        <p className="secondary">{sub}</p>
+        <p>{sub}</p>
       </PageHead>
       <SchemaEditor category={editedOf(category)} />
     </>

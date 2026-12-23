@@ -431,7 +431,7 @@ describe("the actions", () => {
       reason: REASON,
     });
     await expect(saveTypeStep(null, data)).rejects.toThrow(
-      "redirect /catalogue/types?type=sht_electronique_tv&enregistre=1",
+      "redirect /catalogue/types/sht_electronique_tv?enregistre=1",
     );
     expect(called.mock.calls[1]?.[1]).toMatchObject({ ifMatch: 2, body: { family_ids: both.map((f) => f.id) } });
   });
@@ -489,7 +489,7 @@ describe("the actions", () => {
       family: ["prd_smart_tv_43"],
       reason: REASON,
     });
-    await expect(createTypeStep(NEW, data)).rejects.toThrow("redirect /catalogue/types?type=sht_electromenager&cree=1");
+    await expect(createTypeStep(NEW, data)).rejects.toThrow("redirect /catalogue/types/sht_electromenager?cree=1");
     expect(called.mock.calls[0]?.[1]).toMatchObject({ idempotencyKey: KEY, body: { family_ids: [] } });
   });
 

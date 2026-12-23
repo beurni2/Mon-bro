@@ -84,7 +84,8 @@ Each is one pull request from `main`, with a fresh review, its tests, its screen
 | | | **The founder looks at the menu and the five screens on `dev`.** What they change goes into the parts before anything else moves | the founder's word: "its all good", 16:22 UTC on 23 December 2026 |
 | 4 | `web/st2a-redesign-products` | Produits: the list, a family, a variant, their editors, publication, archiving, merging (32 states) | studio §18, 5 |
 | | `web/st2a-redesign-shops` | Boutiques lists every shop, and one shop has a page of its own (studio §7.1, §7.3), on the reads section 6, 2 asked for (2 new states) | a shop is found by its name, its state and its zone; the switches read the new list |
-| 5 | `web/st2a-redesign-catalog` | Categories, shop types, photos, and Recherche et indexation (46 states) | |
+| 5a | `web/st2a-redesign-catalog` | Categories, shop types, photos (28 states) | |
+| 5b | `web/st2a-redesign-search` | Recherche et indexation: vocabulary, indexing, searches without results, catalogue and demand (18 states) | |
 | 6 | `web/st2a-redesign-assistance` | Accounts, reported reviews, reported requests (29 states) | studio §18, 11 and 13 |
 | 7 | `web/st2a-redesign-settings` | Localities, team, functions, AI (28 states) | studio §18, 20 |
 | 8 | `web/st2a-redesign-close` | The specification's scenarios run in order, the keyboard and screen-reader pass, the old styles removed, the sign-in's panel, the map and the inventory reconciled | no state without a page, no style without a use |

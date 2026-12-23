@@ -1,15 +1,15 @@
-// S02 / Schémas de catégorie, one category (handoff 3's F23; cat §3.1; T64): the tree with the
-// category marked (listStudioCategories), "Versions du schéma" (the version published, "active", and
-// the draft, "brouillon", with their times), the attributes of the draft (the version a publication
-// makes) or else of the version published, what the draft changes from it, and its publication
-// (./publish-flow.tsx). "Modifier le brouillon", or "Préparer la version N" when there's no draft,
-// opens the editor (./brouillon). The category is read with getStudioCategory, picked field by field
-// before it reaches the page (src/schemas.ts pickedCategory, T9); the times are the API's, written
-// against its answer's Date header (T52). The page says what was just done (`?publiee=`,
-// `?enregistre=`, `?cree=`) only when the category reads so, and once (./forget-done.tsx). A category
-// holding an attribute of a type Studio doesn't know isn't shown, rather than shown as another. An id Studio wouldn't send, or a category
-// the API doesn't show, is missing either way (T7); another role than an administrator's gets the
-// refused state; a session the API no longer takes (401) is signed out at /deconnexion.
+// S02 / Catégories et attributs, one category (studio §4.4, §6.4; cat §3.1; T64): what its draft
+// changes from the version published, the attributes of the draft (the version a publication makes)
+// or else of the version published, then its versions; beside them, what can be done with it
+// (./actions-flow.tsx): publish the draft, or open the attributes' editor (./brouillon). The category
+// is read with getStudioCategory, picked field by field before it reaches the page (src/schemas.ts
+// pickedCategory, T9); the category it's in is named from the list, and left out when that couldn't
+// be read. The times are the API's, written against its answer's Date header (T52). The page says
+// what was just done (`?publiee=`, `?enregistre=`, `?cree=`) only when the category reads so, and
+// once. A category holding an attribute of a type Studio doesn't know isn't shown, rather than shown
+// as another. An id Studio wouldn't send, or a category the API doesn't show, is missing either way
+// (T7); another role than an administrator's gets the refused state; a session the API no longer
+// takes (401) is signed out at /deconnexion.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -22,23 +22,21 @@ import {
   categoryIdOf,
   pickedCategory,
   schemaChanges,
-  treeOf,
+  stateWords,
   type PickedCategory,
   type StudioCategory,
 } from "../../../../../src/schemas.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { CircleCard } from "../../../circle-card.tsx";
+import { Facts, Lines } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { CategoryTree } from "../tree.tsx";
-import { ForgetDone } from "./forget-done.tsx";
+import { CategoryActions, type Done } from "./actions-flow.tsx";
+import { AttributeTable } from "./attribute-table.tsx";
 import { startPublish } from "./publish.ts";
-import { PublishFlow } from "./publish-flow.tsx";
-import { SchemaTable } from "./schema-table.tsx";
 
-export const metadata: Metadata = { title: t("catalog.schemas.pageTitle") };
+export const metadata: Metadata = { title: t("catalog.schemas.title") };
 
 const NUMBER = /^[1-9][0-9]{0,8}$/u;
 const numberOf = (value: string | string[] | undefined): number | null =>
@@ -69,7 +67,6 @@ export default async function CategoryPage({
     call<StudioCategoryListBody>("listStudioCategories", { method: "get", path: "/v1/studio/categories", token, mock }),
     viewerRoles(),
   ]);
-  const title = t("catalog.schemas.title");
 
   if (read !== null && !read.ok && read.kind === "error" && read.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -82,15 +79,6 @@ export default async function CategoryPage({
       </>
     );
   }
-  // "Dernière actualisation" from the answer read (T52), once there's one to show.
-  const head = (answeredAt?: string) => (
-    <PageHead title={title}>
-      <p className="secondary">{t("catalog.schemas.sub")}</p>
-      {answeredAt === undefined ? null : (
-        <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>
-      )}
-    </PageHead>
-  );
   const back = (
     <Link className="link-button" href="/catalogue/schemas" prefetch={false}>
       {t("catalog.schemas.back")}
@@ -103,11 +91,9 @@ export default async function CategoryPage({
   ) {
     return (
       <>
-        {head()}
-        <StatusPanel tone="neutral" title={t("catalog.schemas.notFoundTitle")}>
-          <p>{t("catalog.schemas.notFound")}</p>
-          {back}
-        </StatusPanel>
+        <PageHead title={t("catalog.schemas.notFoundTitle")} />
+        <p>{t("catalog.schemas.notFound")}</p>
+        {back}
       </>
     );
   }
@@ -115,8 +101,8 @@ export default async function CategoryPage({
   if (!read.ok || category === null) {
     return (
       <>
-        {head()}
-        <StatusPanel tone="critical" title={t("catalog.schemas.unavailableTitle")} role="alert">
+        <PageHead title={t("catalog.schemas.oneUnavailableTitle")} />
+        <StatusPanel tone="critical" title={t("catalog.schemas.oneUnavailableTitle")} role="alert">
           {!read.ok && read.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
@@ -138,150 +124,121 @@ export default async function CategoryPage({
   const when = (at: string) => formatDateTime(at, { now: now ?? at });
   const { published, draft } = category;
   const shown = draft ?? published;
-  const canEdit = roles === null || allows(roles, "saveCategorySchemaDraft");
-  const canPublish = roles === null || allows(roles, "publishCategorySchema");
+  const parent = list.ok ? list.data.items.find((one) => one.id === category.parentId)?.name : undefined;
+  const products =
+    category.entries === 0
+      ? t("catalog.schemas.productsNone")
+      : category.entries === 1
+        ? t("catalog.schemas.productsOne")
+        : t("catalog.schemas.productsMany", { count: category.entries });
   return (
     <>
-      {head(now)}
-      <Done category={category} query={query} when={when} />
-      <div className="recordgrid">
-        <div className="stack">
-          <CategoryTree nodes={list.ok ? treeOf(list.data.items) : null} current={category.id} />
-          <section className="card" aria-labelledby="versions-title">
-            <h2 id="versions-title" className="card-lead">
-              {t("catalog.schemas.versionsTitle", { name: category.name })}
-            </h2>
-            <dl className="rows">
-              {published === null ? (
-                <div className="row">
-                  <dt>{t("catalog.schemas.noVersion")}</dt>
-                  <dd />
-                </div>
-              ) : (
-                <div className="row">
-                  <dt>{t("catalog.schemas.versionActive", { number: published.number })}</dt>
-                  <dd>{when(published.at)}</dd>
-                </div>
-              )}
-              {draft === null ? null : (
-                <div className="row">
-                  <dt>{t("catalog.schemas.versionDraft", { number: draft.number })}</dt>
-                  <dd>{when(draft.at)}</dd>
-                </div>
-              )}
-            </dl>
-            <p className="secondary">{t("catalog.schemas.versionsNote")}</p>
-            <p className="secondary">{t("catalog.schemas.entriesNote")}</p>
-          </section>
+      <PageHead title={category.name}>
+        <div className="head-line">
+          {parent === undefined ? null : <p>{t("catalog.schemas.within", { name: parent })}</p>}
+          <p>{products}</p>
+          {stateWords(category).map((word) => (
+            <p key={word} className="badge">
+              {word}
+            </p>
+          ))}
         </div>
-        <div className="stack">
-          {shown === null ? (
-            <p className="notice">{t("catalog.schemas.noAttributes")}</p>
-          ) : (
-            <SchemaTable version={shown} draft={draft !== null} />
-          )}
-          {canEdit ? (
-            <Link
-              className="secondary-button"
-              href={`/catalogue/schemas/${encodeURIComponent(category.id)}/brouillon`}
-              prefetch={false}
-            >
-              {draft === null
-                ? t("catalog.schemas.prepare", { number: (published?.number ?? 0) + 1 })
-                : t("catalog.schemas.edit")}
-            </Link>
-          ) : null}
-          {draft === null ? null : (
-            <section className="card" aria-labelledby="changes-title">
-              <h2 id="changes-title" className="card-lead">
-                {t("catalog.schemas.changesTitle", { number: draft.number })}
-              </h2>
-              <Changes category={category} />
+      </PageHead>
+      <div className="record">
+        <div className="record-main">
+          {draft === null || published === null ? null : (
+            <section className="stack" aria-labelledby="changes-title">
+              <h2 id="changes-title">{t("catalog.schemas.changesTitle", { number: draft.number })}</h2>
+              <Changes published={published} draft={draft} />
             </section>
           )}
-          {canPublish ? (
-            <PublishFlow
-              key={draft?.number ?? published?.number ?? 0}
-              categoryId={category.id}
-              version={category.version}
-              draft={draft?.number ?? null}
-              initial={{ state: startPublish() }}
-            />
-          ) : null}
+          <section className="stack" aria-labelledby="attributes-title">
+            <h2 id="attributes-title">
+              {draft === null
+                ? t("catalog.schemas.attributes")
+                : t("catalog.schemas.attributesDraft", { number: draft.number })}
+            </h2>
+            {shown === null || shown.attributes.length === 0 ? (
+              <p>{t("catalog.schemas.noAttributes")}</p>
+            ) : (
+              <AttributeTable attributes={shown.attributes} labelledBy="attributes-title" />
+            )}
+          </section>
         </div>
+        <CategoryActions
+          key={draft?.number ?? published?.number ?? 0}
+          categoryId={category.id}
+          version={category.version}
+          published={published?.number ?? null}
+          draft={draft?.number ?? null}
+          canEdit={roles === null || allows(roles, "saveCategorySchemaDraft")}
+          canPublish={roles === null || allows(roles, "publishCategorySchema")}
+          done={doneOf(category, query, when)}
+          initial={{ state: startPublish() }}
+        />
+        <section className="record-history stack" aria-labelledby="versions-title">
+          <h2 id="versions-title">{t("catalog.schemas.versionsTitle")}</h2>
+          <Facts
+            facts={[
+              published === null
+                ? null
+                : {
+                    label: t("catalog.entries.entry.versionPublished"),
+                    value: t("catalog.entries.entry.versionAt", {
+                      number: published.number,
+                      time: when(published.at),
+                    }),
+                  },
+              draft === null
+                ? null
+                : {
+                    label: t("catalog.entries.entry.versionDraft"),
+                    value: t("catalog.entries.entry.versionAt", { number: draft.number, time: when(draft.at) }),
+                  },
+              { label: t("catalog.schemas.id"), value: <span className="reference">{category.id}</span> },
+            ]}
+          />
+        </section>
       </div>
     </>
   );
 }
 
-/** What the draft changes from the version published, one line each. */
-function Changes({ category }: { readonly category: PickedCategory }) {
-  const { published, draft } = category;
-  if (draft === null) return null;
-  const lines = schemaChanges(published?.attributes ?? null, draft.attributes);
-  if (lines.length === 0 && published !== null) {
-    return <p>{t("catalog.schemas.change.none", { number: published.number })}</p>;
-  }
-  return (
-    <ul className="plain-list">
-      {lines.map((line) => (
-        <li key={line}>{line}</li>
-      ))}
-    </ul>
+/** What the draft changes from the version published, an attribute a line. */
+function Changes({
+  published,
+  draft,
+}: {
+  readonly published: NonNullable<PickedCategory["published"]>;
+  readonly draft: NonNullable<PickedCategory["draft"]>;
+}) {
+  const changes = schemaChanges(published.attributes, draft.attributes);
+  return changes.length === 0 ? (
+    <p>{t("catalog.schemas.change.none", { number: published.number })}</p>
+  ) : (
+    <Facts facts={changes.map(({ label, lines }) => ({ label, value: <Lines lines={lines} /> }))} />
   );
 }
 
 /** What was just done, when the category reads so: a version published, a draft saved, a category
- * created. */
-function Done({
-  category,
-  query,
-  when,
-}: {
-  readonly category: PickedCategory;
-  readonly query: Readonly<Record<string, string | string[] | undefined>>;
-  readonly when: (at: string) => string;
-}) {
-  const publishedNumber = numberOf(query["publiee"]);
-  const savedNumber = numberOf(query["enregistre"]);
+ * created (nothing published, and the empty draft numbered 1 the API starts it with). */
+function doneOf(
+  category: PickedCategory,
+  query: Readonly<Record<string, string | string[] | undefined>>,
+  when: (at: string) => string,
+): Done | null {
   const { published, draft } = category;
-  const forget = <ForgetDone href={`/catalogue/schemas/${encodeURIComponent(category.id)}`} />;
-  if (publishedNumber !== null && published !== null && published.number === publishedNumber) {
-    return (
-      <div role="status">
-        {forget}
-        <CircleCard
-          id="done-title"
-          icon="check"
-          tone="confirmed"
-          title={t("catalog.schemas.publishedTitle", { number: publishedNumber })}
-        >
-          <p>{t("catalog.schemas.publishedAt", { at: when(published.at) })}</p>
-          <p className="secondary">{t("catalog.schemas.publishedKept")}</p>
-        </CircleCard>
-      </div>
-    );
+  if (published !== null && published.number === numberOf(query["publiee"])) {
+    return {
+      title: t("catalog.schemas.publishedTitle", { number: published.number }),
+      words: t("catalog.schemas.publishedAt", { at: when(published.at) }),
+    };
   }
-  if (savedNumber !== null && draft !== null && draft.number === savedNumber) {
-    return (
-      <div role="status">
-        {forget}
-        <CircleCard id="done-title" icon="check" tone="confirmed" title={t("catalog.schemas.savedTitle")}>
-          <p>{t("catalog.schemas.saved", { number: savedNumber })}</p>
-        </CircleCard>
-      </div>
-    );
+  if (draft !== null && draft.number === numberOf(query["enregistre"])) {
+    return { title: t("catalog.schemas.savedTitle"), words: t("catalog.schemas.saved") };
   }
-  // Just created: nothing published, and the empty draft numbered 1 the API starts it with.
   if (query["cree"] === "1" && published === null && draft?.number === 1 && draft.attributes.length === 0) {
-    return (
-      <div role="status">
-        {forget}
-        <CircleCard id="done-title" icon="check" tone="confirmed" title={t("catalog.schemas.createdTitle")}>
-          <p>{t("catalog.schemas.created")}</p>
-        </CircleCard>
-      </div>
-    );
+    return { title: t("catalog.schemas.createdTitle"), words: t("catalog.schemas.created") };
   }
   return null;
 }

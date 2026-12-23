@@ -1,9 +1,8 @@
-// S02 / Types de boutique's new type (cat §2.1, §3.1): its name and the categories it shows first; its
-// families are added on its page once it exists, and F24's note says what a type does and doesn't do
-// (T65). Laid out as handoff 4's F43 draws it.
-// The categories come from listStudioCategories; the creation is ../steps.ts, under one key made with
-// the page (T54). Another role than an administrator's gets the refused state; a session the API no
-// longer takes (401) is signed out at /deconnexion.
+// S02 / Types de boutique, a new type (studio §6.4; cat §2.1, §3.1): its name and the categories it
+// presents; its families are added once it exists (../[id]/modifier). The categories come from
+// listStudioCategories; the creation is ../steps.ts, under one key made with the page (T54). Another
+// role than an administrator's gets the refused state; a session the API no longer takes (401) is
+// signed out at /deconnexion.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,7 +11,6 @@ import { call, type StudioCategoryListBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { categoryChoices } from "../../../../../src/schemas.ts";
-import { byPath } from "../../../../../src/shop-types.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
@@ -54,7 +52,7 @@ export default async function NewShopTypePage() {
   }
   const head = (
     <PageHead title={t("catalog.shopTypes.newTitle")}>
-      <p className="secondary">{t("catalog.shopTypes.newSub")}</p>
+      <p>{t("catalog.shopTypes.newSub")}</p>
     </PageHead>
   );
   if (!result.ok) {
@@ -81,7 +79,7 @@ export default async function NewShopTypePage() {
   return (
     <>
       {head}
-      <NewTypeForm categories={byPath(categoryChoices(result.data.items))} initial={createStateOf(null)} />
+      <NewTypeForm categories={categoryChoices(result.data.items)} initial={createStateOf(null)} />
     </>
   );
 }

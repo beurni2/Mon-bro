@@ -35,9 +35,9 @@ import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { ForgetDone } from "../../schemas/[id]/forget-done.tsx";
 import { RetireFlow } from "./flow.tsx";
 import { unsent } from "./steps.ts";
+import { ForgetDone } from "./forget-done.tsx";
 
 export const metadata: Metadata = { title: t("vocabulary.term.pageTitle") };
 

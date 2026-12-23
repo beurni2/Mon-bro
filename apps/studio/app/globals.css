@@ -979,15 +979,6 @@ h3 {
   padding: 0;
 }
 
-/* A legend that is its card's title (F53's "Pièces à compléter", F54's "Décision concernant la
-   boutique"): set as the cards' h2. */
-.choices .legend-title {
-  margin-bottom: var(--mon_bro-space-2);
-  font-size: var(--type-section-size);
-  line-height: var(--type-section-line-height);
-  font-weight: 700;
-}
-
 .choices + .choices,
 .choices + .decision {
   margin-top: var(--mon_bro-space-3);
@@ -1263,25 +1254,6 @@ h3 {
   font-weight: 700;
 }
 
-.readout {
-  margin: 0;
-  min-height: var(--mon_bro-touch-target);
-  display: flex;
-  align-items: center;
-  padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-control);
-  background: var(--mon_bro-cream);
-  overflow-wrap: anywhere;
-}
-
-/* A value the form can't change (a family's, or one the published version fixes): its box dashed,
-   as part 7's F24 and F25 draw it. The entry's read-only page keeps its hairline. */
-.readout.locked {
-  border-style: dashed;
-  border-color: var(--mon_bro-control);
-}
-
 /* The catalog photograph's box: dashed, its label, its kind in a pill, "Visuel non disponible". */
 .catalogphoto {
   display: flex;
@@ -1340,68 +1312,6 @@ h3 {
   grid-template-columns: minmax(0, 1fr) 7rem;
   align-items: center;
   gap: var(--mon_bro-space-3);
-}
-
-/* F23's category tree: each category a link of 48 points, its subcategories indented under it; the
-   one shown has a forest circle with a check, so it reads by shape and not only by colour. */
-.tree ul {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tree ul ul {
-  padding-left: var(--mon_bro-space-5);
-}
-
-.tree a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--mon_bro-touch-target);
-  padding: var(--mon_bro-space-1) 0;
-  color: inherit;
-  text-decoration: none;
-}
-
-.tree a:hover .tree-name {
-  text-decoration: underline;
-}
-
-.tree a[aria-current="page"] .tree-name {
-  font-weight: 700;
-}
-
-.tree .tick {
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--mon_bro-forest);
-  color: var(--mon_bro-cream);
-}
-
-.tree .tick.none {
-  background: none;
-}
-
-.tree-text {
-  display: grid;
-  min-width: 0;
-}
-
-.tree-name {
-  overflow-wrap: break-word;
-}
-
-.tree-meta {
-  color: var(--mon_bro-secondary);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
 }
 
 /* F22's card: its photograph's box goes under the title once the card is narrow, at 320 points or
@@ -1689,19 +1599,6 @@ h3 {
   container-type: inline-size;
 }
 
-.attribute-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--mon_bro-space-4);
-}
-
-@container (min-width: 56rem) {
-  .attribute-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 /* An attribute: a card around its fieldset, so the legend reads as the card's title. */
 .attribute > .fieldset {
   display: flex;
@@ -1719,27 +1616,6 @@ h3 {
   font-weight: 400;
 }
 
-/* "Monter", "Descendre" and "Retirer l’attribut": a third of the card each while they fit. */
-.attribute-moves {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mon_bro-space-2);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-}
-
-.attribute-moves > button {
-  flex: 1 1 min(8rem, 100%);
-  padding: 0 var(--mon_bro-space-2);
-}
-
-/* Two actions, half the width each while they fit (part 7's F36 and F38). */
-.halves {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-  gap: var(--mon_bro-space-2);
-}
-
 /* F17's "Ajouter une variante" and F18's "Créer une autre entrée": the card's width. */
 .wide-button {
   width: 100%;
@@ -1748,19 +1624,6 @@ h3 {
 /* A choice made before a form: one field, its button under it. */
 .narrow-card {
   max-width: 40rem;
-}
-
-/* Part 7's F25: "Fixé par la version publiée" under a field, beside a small lock. */
-.fixed-line {
-  margin: 0;
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  font-weight: 600;
-}
-
-.fixed-line .icon {
-  width: 0.875rem;
-  height: 0.875rem;
 }
 
 /* What was saved meanwhile in a field the operator changed too (src/entry-form.ts rebase). */
@@ -1919,40 +1782,9 @@ td > .hold-tag {
 
 /* S02 / Photothèque, as handoff 3's F25 and F26 draw it. */
 
-/* F25's cards, three a row at 1280 points, one at 390; each its square, then its lines. */
-.photogrid {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
-  gap: var(--mon_bro-space-4);
-}
-
-.photocard > .link-button {
-  align-self: flex-start;
-}
-
 /* An id breaks anywhere rather than push the card sideways. */
 .code {
   overflow-wrap: anywhere;
-}
-
-/* An approved image's derivative: square, whole, on the neutral ground, its kind under it (T71). */
-.photosquare {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  margin: 0;
-}
-
-.photosquare img {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  border: 1px solid var(--mon_bro-control);
-  border-radius: 12px;
-  background: var(--mon_bro-cream);
 }
 
 /* An approved image offered as a choice (a withdrawal's replacement, the editor's image field): its
@@ -2027,19 +1859,6 @@ td > .hold-tag {
   width: 100%;
 }
 
-/* An image's square on its own page (part 7's F50 to F53, F55): 320 points, as its derivative, in the
-   middle of its column; the labelled box as square. */
-.record-photo {
-  width: 320px;
-  max-width: 100%;
-  margin-inline: auto;
-}
-
-.record-photo > .catalogphoto {
-  aspect-ratio: 1;
-  min-height: 0;
-}
-
 /* The upload's file (part 7's F46): the browser's own field lies unseen over a button in French and
    the file's name, so its picker, its focus and a file dropped on it stay the browser's. */
 .file-control {
@@ -2088,26 +1907,7 @@ td > .hold-tag {
   padding-block: var(--mon_bro-space-2);
 }
 
-/* A revocation's replacements (part 7's F55, R06): each a box with its image under its words, 120
-   points; past a few, in a list of their own that scrolls under the search. */
-.replacement > .stack {
-  gap: var(--mon_bro-space-2);
-}
-
-.replacement .choicethumb,
-.replacement .thumb {
-  width: 120px;
-  height: 120px;
-}
-
-.replacement-list {
-  margin-block: var(--mon_bro-space-2);
-}
-
-.replacement-list > [role="status"]:not(:empty) {
-  padding: var(--mon_bro-space-2);
-}
-
+/* A withdrawal's replacements past a few: a list of their own that scrolls under the search. */
 .replacement-list.long-list {
   max-height: 360px;
   overflow-y: auto;
@@ -2348,47 +2148,12 @@ td > .hold-tag {
   gap: var(--mon_bro-space-2);
 }
 
-/* F05's decision: its result as the card's badge (.card > .badge), the variant in a box of its own,
-   the registration beside its pictogram and the action recorded, each on its edge (forest once
-   registered); F05's, F10's and R10's panels inside a column, tighter than a page's. */
-.inset-card {
-  display: grid;
-  gap: 2px;
-  padding: var(--mon_bro-space-3);
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-control);
-}
-
 .panel.compact {
   padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
 }
 
 .status.confirmed {
   border-left-color: var(--mon_bro-forest);
-}
-
-/* F07's and F11's choices: each variant a box of its own, forest once chosen; F11's card on a
-   critical edge while the variant chosen is refused. */
-.choice-card {
-  align-items: flex-start;
-  padding: var(--mon_bro-space-3);
-  border: 1px solid var(--hairline);
-  border-radius: var(--mon_bro-radius-control);
-  background: var(--mon_bro-surface);
-}
-
-.choice-card + .choice-card {
-  margin-top: var(--mon_bro-space-2);
-}
-
-.choice-card:has(input:checked) {
-  border-color: var(--mon_bro-forest);
-}
-
-.choice .block-badge {
-  display: flex;
-  width: fit-content;
-  margin-bottom: var(--mon_bro-space-1);
 }
 
 /* Handoff 4's part 2 (S14's AI pages). F02's stop above the AI workflows: the lock, its words, and the way to the budget, a critical left

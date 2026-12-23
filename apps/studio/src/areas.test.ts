@@ -91,6 +91,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/suggestions/x": "catalog/proposals",
   "/catalogue/types": "catalog/types",
   "/catalogue/types/nouveau": "catalog/types",
+  "/catalogue/types/x": "catalog/types",
+  "/catalogue/types/x/modifier": "catalog/types",
   "/catalogue/vocabulaire": "catalog/search/vocabulary",
   "/catalogue/vocabulaire/nouveau": "catalog/search/vocabulary",
   "/catalogue/vocabulaire/x": "catalog/search/vocabulary",

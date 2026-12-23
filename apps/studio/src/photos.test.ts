@@ -22,7 +22,9 @@ import {
   libraryQuery,
   MAX_BYTES,
   photoFilterOf,
+  photoHref,
   photoIdOf,
+  photoPlaceOf,
   pickPhoto,
   pickPhotoPage,
   pickReadUrl,
@@ -318,6 +320,28 @@ describe("the library's address", () => {
     expect(libraryQuery({ state: "to_review" }, "a/b")).toBe("?state=to_review&cursor=a%2Fb");
   });
 
+  it("a photo's address keeps the place it was opened from, and nothing that isn't one", () => {
+    const place = photoPlaceOf({ etat: "to_review", curseur: "c2", variante: "télésahel" });
+    expect(place).toEqual({ filter: { state: "to_review" }, cursor: "c2" });
+    expect(photoHref("img_a", place)).toBe("/catalogue/photos/img_a?etat=to_review&curseur=c2");
+    expect(photoHref("img_a", place, { below: "retirer" })).toBe(
+      "/catalogue/photos/img_a/retirer?etat=to_review&curseur=c2",
+    );
+    expect(photoHref("img_a", place, { words: "télésahel 43" })).toBe(
+      "/catalogue/photos/img_a?etat=to_review&curseur=c2&variante=t%C3%A9l%C3%A9sahel+43",
+    );
+    for (const params of [
+      {},
+      { etat: "tous", curseur: "" },
+      { curseur: ["c2", "c3"] },
+      { curseur: "c".repeat(5000) },
+    ]) {
+      const none = photoPlaceOf(params);
+      expect(none).toEqual({ filter: { state: null }, cursor: null });
+      expect(photoHref("img_a", none)).toBe("/catalogue/photos/img_a");
+    }
+  });
+
   it("takes an image's id only as the contract writes one", () => {
     expect(photoIdOf("img_telesahel_43ts")).toBe("img_telesahel_43ts");
     for (const value of ["", "img x", "../img", "a".repeat(65), 7, null]) expect(photoIdOf(value)).toBeNull();
@@ -346,9 +370,9 @@ describe("the variant an exact image shows", () => {
         ],
       }),
     ).toEqual([
-      { id: "cat_a", title: "Télésahel 43TS", draft: false, generic: false, version: 2 },
-      { id: "cat_b", title: "Écranor 43EX2", draft: true, generic: false, version: null },
-      { id: "cat_f", title: "Ventilateur sur pied", draft: false, generic: true, version: 1 },
+      { id: "cat_a", title: "Télésahel 43TS", draft: false },
+      { id: "cat_b", title: "Écranor 43EX2", draft: true },
+      { id: "cat_f", title: "Ventilateur sur pied", draft: false },
     ]);
   });
 

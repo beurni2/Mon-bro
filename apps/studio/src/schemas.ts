@@ -1,6 +1,6 @@
-// S02 / Schémas de catégorie (handoff 3's F23; cat §3.1; T9, T64): a category's attribute schema, in
+// S02 / Catégories et attributs (studio §6.4; cat §3.1; T9, T64): a category's attributes, in
 // versions. What Studio reads (the contract's StudioCategory) is picked field by field before it
-// reaches a page; the tree is built from the API's order (parents before children, then by name);
+// reaches a page; the API gives parents before children, so each is put back under its parent here;
 // the editor's form is checked and turned into the contract's CategorySchemaDraft here, on Studio's
 // server, so what the browser sends is only what the operator typed.
 // What a published version fixes for a key is the api lane's rule (services/api/src/category-schema.ts):
@@ -196,19 +196,26 @@ export function editedOf(category: PickedCategory): EditedCategory {
   };
 }
 
-// The tree.
+// The categories in their tree.
 
-export interface TreeNode {
+/** A category's line in the list: where it is in the tree, what it holds and what waits. */
+export interface CategoryRow {
   readonly id: string;
   readonly name: string;
+  /** Its level, from 1. */
+  readonly depth: number;
+  /** The category it's in, by name; null at the top. */
+  readonly parent: string | null;
+  readonly products: number;
+  readonly published: boolean;
   readonly draft: boolean;
-  readonly entries: number;
-  readonly children: readonly TreeNode[];
 }
 
-/** The categories as a tree, in the API's order (parents before children, then by name). A category
- * whose parent isn't listed stands at the top, so none is lost. */
-export function treeOf(categories: readonly StudioCategory[]): readonly TreeNode[] {
+/** The categories each under its parent, in the API's order at every level (it gives parents before
+ * children, then by name). One whose parent isn't listed stands at the top, so none is lost. */
+export function inTree(
+  categories: readonly StudioCategory[],
+): readonly { readonly category: StudioCategory; readonly above: readonly StudioCategory[] }[] {
   const known = new Set(categories.map((category) => category.id));
   const children = new Map<string, StudioCategory[]>();
   const roots: StudioCategory[] = [];
@@ -217,31 +224,56 @@ export function treeOf(categories: readonly StudioCategory[]): readonly TreeNode
     if (parent === undefined || !known.has(parent) || parent === category.id) roots.push(category);
     else children.set(parent, [...(children.get(parent) ?? []), category]);
   }
-  const seen = new Set<string>();
-  const node = (category: StudioCategory): TreeNode => {
-    seen.add(category.id);
-    return {
-      id: category.id,
-      name: category.name,
-      draft: category.draft_schema !== undefined,
-      entries: category.entries,
-      children: (children.get(category.id) ?? []).filter((child) => !seen.has(child.id)).map(node),
-    };
-  };
-  return roots.map(node);
+  const under = (
+    category: StudioCategory,
+    above: readonly StudioCategory[],
+  ): readonly { readonly category: StudioCategory; readonly above: readonly StudioCategory[] }[] => [
+    { category, above },
+    ...(children.get(category.id) ?? []).flatMap((child) => under(child, [...above, category])),
+  ];
+  return roots.flatMap((category) => under(category, []));
 }
 
-/** Each category with its path ("Électronique · Téléviseurs"), in the API's order. */
+export function categoryRows(categories: readonly StudioCategory[]): readonly CategoryRow[] {
+  return inTree(categories).map(({ category, above }) => ({
+    id: category.id,
+    name: category.name,
+    depth: above.length + 1,
+    parent: above.at(-1)?.name ?? null,
+    products: category.entries,
+    published: category.schema !== undefined,
+    draft: category.draft_schema !== undefined,
+  }));
+}
+
+/** Whether its attributes are published, and whether a draft of them waits. */
+export function stateWords(category: { readonly published: unknown; readonly draft: unknown }): readonly string[] {
+  if (!category.published && !category.draft) return [t("catalog.schemas.stateWord.none")];
+  return [
+    ...(category.published ? [t("catalog.schemas.stateWord.published")] : []),
+    ...(category.draft ? [t("catalog.schemas.stateWord.draft")] : []),
+  ];
+}
+
+/** Each category with its path ("Électronique · Téléviseurs"), each after its parent. */
 export function categoryChoices(
   categories: readonly StudioCategory[],
 ): readonly { readonly id: string; readonly path: string; readonly depth: number }[] {
-  const byId = new Map(categories.map((category) => [category.id, category]));
-  // At most three levels: a parent loop in the data stops there rather than going round.
-  const pathOf = (category: StudioCategory, levels = 1): string => {
-    const parent = category.parent_id === undefined ? undefined : byId.get(category.parent_id);
-    return parent === undefined || levels >= 3 ? category.name : `${pathOf(parent, levels + 1)} · ${category.name}`;
-  };
-  return categories.map((category) => ({ id: category.id, path: pathOf(category), depth: category.depth }));
+  return inTree(categories).map(({ category, above }) => ({
+    id: category.id,
+    path: [...above, category].map((one) => one.name).join(" · "),
+    depth: above.length + 1,
+  }));
+}
+
+/** A select's options, each category's name set in under its parent's. */
+export function categoryOptions(
+  categories: readonly StudioCategory[],
+): readonly { readonly id: string; readonly label: string }[] {
+  return inTree(categories).map(({ category, above }) => ({
+    id: category.id,
+    label: `${"\u2003".repeat(above.length)}${category.name}`,
+  }));
 }
 
 /** The categories a new one may go under: at most two deep, by their path. */
@@ -253,59 +285,24 @@ export function parentChoices(
     .map(({ id, path }) => ({ id, path }));
 }
 
-// The words F23's table shows.
+// The words an attribute is read by.
 
-/** "Liste de choix", "Nombre · pouces", "Nombre" or "Oui / non". */
-export function typeWords(attribute: PickedAttribute): string {
-  if (attribute.type === "number") {
-    return attribute.unit === undefined
-      ? t("catalog.schemas.type.number")
-      : t("catalog.schemas.type.numberUnit", { unit: attribute.unit });
+/** What an attribute is answered with: "Nombre, en pouces", "Oui ou non", "Liste de choix". */
+export function answerWords(attribute: PickedAttribute): string {
+  if (attribute.type === "number" && attribute.unit !== undefined) {
+    return t("catalog.schemas.type.numberUnit", { unit: attribute.unit });
   }
   return t(`catalog.schemas.type.${attribute.type}`);
 }
 
-/** "Oui · égalité", "Non · au moins". */
-export function ruleWords(attribute: PickedAttribute): string {
-  return t("catalog.schemas.rule", {
-    required: t(attribute.required ? "catalog.schemas.required.yes" : "catalog.schemas.required.no"),
-    comparison: t(`catalog.schemas.comparison.${attribute.comparison}`),
-  });
-}
-
-/** A choice attribute's choices, "HD · Full HD · 4K"; null for another type. */
+/** A choice attribute's choices, "HD, Full HD, 4K"; null for another type. */
 export function choicesLine(attribute: PickedAttribute): string | null {
-  return attribute.type === "choice" ? attribute.choices.map((choice) => choice.label).join(" · ") : null;
+  return attribute.type === "choice" ? attribute.choices.map((choice) => choice.label).join(", ") : null;
 }
 
-// What a draft changes from the published version.
-
-/** The draft's changes from the published version, one line each, in the draft's order, then what
- * it left out; null `before` for a schema never published. */
-export function schemaChanges(
-  before: readonly PickedAttribute[] | null,
-  after: readonly PickedAttribute[],
-): readonly string[] {
-  if (before === null) return [t("catalog.schemas.change.first")];
-  const old = new Map(before.map((attribute) => [attribute.key, attribute]));
-  const kept = new Set(after.map((attribute) => attribute.key));
-  const lines: string[] = [];
-  for (const attribute of after) {
-    const was = old.get(attribute.key);
-    if (was === undefined) {
-      lines.push(t("catalog.schemas.change.added", { label: attribute.label }));
-      continue;
-    }
-    const what = differences(was, attribute);
-    if (what.length > 0) {
-      lines.push(t("catalog.schemas.change.changed", { label: attribute.label, what: what.join(", ") }));
-    }
-  }
-  for (const attribute of before) {
-    if (!kept.has(attribute.key)) lines.push(t("catalog.schemas.change.removed", { label: attribute.label }));
-  }
-  if (reordered(before, after)) lines.push(t("catalog.schemas.change.order"));
-  return lines;
+/** What answers a buyer who asks for a number, when it isn't that number alone; null otherwise. */
+export function fitsLine(attribute: PickedAttribute): string | null {
+  return attribute.comparison === "equal" ? null : t(`catalog.schemas.fitsLine.${attribute.comparison}`);
 }
 
 /** Whether the attributes both versions hold come in another order. */
@@ -320,92 +317,84 @@ function reordered(before: readonly PickedAttribute[], after: readonly PickedAtt
 const choicesOf = (attribute: PickedAttribute) =>
   attribute.type === "choice" ? JSON.stringify(attribute.choices.map((c) => [c.value, c.label])) : "";
 
-function differences(before: PickedAttribute, after: PickedAttribute): readonly string[] {
-  const what: string[] = [];
-  if (before.label !== after.label) what.push(t("catalog.schemas.what.label"));
-  if (before.type !== after.type) what.push(t("catalog.schemas.what.type"));
-  const unit = (attribute: PickedAttribute) => (attribute.type === "number" ? (attribute.unit ?? "") : "");
-  if (unit(before) !== unit(after)) what.push(t("catalog.schemas.what.unit"));
-  if (before.required !== after.required) what.push(t("catalog.schemas.what.required"));
-  if (before.comparison !== after.comparison) what.push(t("catalog.schemas.what.comparison"));
-  if (before.on_card !== after.on_card) what.push(t("catalog.schemas.what.onCard"));
-  if (choicesOf(before) !== choicesOf(after)) what.push(t("catalog.schemas.what.choices"));
-  return what;
+// What a version changes in another.
+
+/** One attribute's changes, a line each. */
+export interface AttributeChange {
+  readonly label: string;
+  readonly lines: readonly string[];
 }
 
-/** One difference as a pair: what differs and on which attribute, then from what to what. */
-export interface ChangePair {
-  readonly term: string;
-  readonly value: string;
-}
-
-/** What `after` changes in `before`, field by field, as F38 lists it ("Libellé · Wi-Fi", "Wi-Fi
- * intégré → Wi-Fi"): `after`'s attributes in their order, then what it left out, then the order. One
- * added under the label of another one says its key too, so the two don't read the same. */
-export function schemaPairs(
+/** What `after` changes in `before`: `after`'s attributes in their order, then what it left out, then
+ * the order. One added under the name of another says its identifier too, so the two don't read the
+ * same. */
+export function schemaChanges(
   before: readonly PickedAttribute[],
   after: readonly PickedAttribute[],
-): readonly ChangePair[] {
+): readonly AttributeChange[] {
   const old = new Map(before.map((attribute) => [attribute.key, attribute]));
   const kept = new Set(after.map((attribute) => attribute.key));
   const all = [...before, ...after];
   const named = ({ key, label }: PickedAttribute) =>
     all.some((other) => other.label === label && other.key !== key)
-      ? t("catalog.schemas.pair.term", { what: label, label: key })
+      ? t("catalog.schemas.change.sameName", { label, key })
       : label;
-  const pairs: ChangePair[] = [];
+  const changes: AttributeChange[] = [];
   for (const attribute of after) {
     const was = old.get(attribute.key);
-    if (was === undefined) pairs.push({ term: named(attribute), value: t("catalog.schemas.pair.added") });
-    else pairs.push(...fieldPairs(was, attribute));
+    const lines =
+      was === undefined ? [t("catalog.schemas.change.added", { what: whole(attribute) })] : fieldLines(was, attribute);
+    if (lines.length > 0) changes.push({ label: named(attribute), lines });
   }
   for (const attribute of before) {
-    if (!kept.has(attribute.key)) pairs.push({ term: named(attribute), value: t("catalog.schemas.pair.removed") });
+    if (!kept.has(attribute.key))
+      changes.push({ label: named(attribute), lines: [t("catalog.schemas.change.removed")] });
   }
   if (reordered(before, after)) {
-    pairs.push({ term: t("catalog.schemas.pair.order"), value: t("catalog.schemas.pair.changed") });
+    changes.push({ label: t("catalog.schemas.change.order"), lines: [t("catalog.schemas.change.changed")] });
   }
-  return pairs;
+  return changes;
 }
 
-/** "Liste de choix · HD · 4K": a type with everything it holds. */
-function wholeType(attribute: PickedAttribute): string {
-  return [typeWords(attribute), choicesLine(attribute)].filter((words) => words !== null).join(" · ");
+/** "Liste de choix (HD, 4K)": what an attribute is answered with, and everything it holds. */
+function whole(attribute: PickedAttribute): string {
+  const choices = choicesLine(attribute);
+  return choices === null ? answerWords(attribute) : t("catalog.schemas.change.listOf", { choices });
 }
 
-function fieldPairs(before: PickedAttribute, after: PickedAttribute): readonly ChangePair[] {
-  const pairs: ChangePair[] = [];
-  const pair = (what: string, was: string, now: string) => {
-    pairs.push({
-      term: t("catalog.schemas.pair.term", { what, label: after.label }),
-      // Two lists that read the same (a value or an order changed) are said changed, not shown twice.
-      value:
-        was === now ? t("catalog.schemas.pair.changed") : t("catalog.schemas.pair.fromTo", { before: was, after: now }),
-    });
+function fieldLines(before: PickedAttribute, after: PickedAttribute): readonly string[] {
+  const lines: string[] = [];
+  const line = (what: string, was: string, now: string) => {
+    lines.push(
+      // Two lists that read the same (an identifier or an order changed) are said changed, not shown twice.
+      was === now
+        ? t("catalog.schemas.change.fieldChanged", { what })
+        : t("catalog.schemas.change.fromTo", { what, before: was, after: now }),
+    );
   };
-  const yesNo = (on: boolean) => t(on ? "catalog.schemas.required.yes" : "catalog.schemas.required.no");
-  if (before.label !== after.label) pair(t("catalog.schemas.label"), before.label, after.label);
-  // The type with its unit, "Nombre · pouces", so a unit taken away needs no word for "none"; and,
+  if (before.label !== after.label) line(t("catalog.schemas.name"), before.label, after.label);
+  // The type with its unit, "Nombre, en pouces", so a unit taken away needs no word for "none"; and,
   // when it became a list or no longer is one, with its choices.
-  if (before.type !== after.type) pair(t("catalog.schemas.typeField"), wholeType(before), wholeType(after));
-  else if (typeWords(before) !== typeWords(after)) {
-    pair(t("catalog.schemas.typeField"), typeWords(before), typeWords(after));
+  if (before.type !== after.type) line(t("catalog.schemas.typeField"), whole(before), whole(after));
+  else if (answerWords(before) !== answerWords(after)) {
+    line(t("catalog.schemas.typeField"), answerWords(before), answerWords(after));
   }
-  if (before.required !== after.required) {
-    pair(t("catalog.schemas.requiredField"), yesNo(before.required), yesNo(after.required));
+  if (before.type === "choice" && after.type === "choice" && choicesOf(before) !== choicesOf(after)) {
+    line(t("catalog.schemas.choices"), choicesLine(before) ?? "", choicesLine(after) ?? "");
   }
   if (before.comparison !== after.comparison) {
-    pair(
-      t("catalog.schemas.comparisonField"),
-      t(`catalog.schemas.comparisonOption.${before.comparison}`),
-      t(`catalog.schemas.comparisonOption.${after.comparison}`),
+    line(
+      t("catalog.schemas.fitsField"),
+      t(`catalog.schemas.fits.${before.comparison}`),
+      t(`catalog.schemas.fits.${after.comparison}`),
     );
   }
-  if (before.on_card !== after.on_card) pair(t("catalog.schemas.onCard"), yesNo(before.on_card), yesNo(after.on_card));
-  if (before.type === "choice" && after.type === "choice" && choicesOf(before) !== choicesOf(after)) {
-    pair(t("catalog.schemas.choices"), choicesLine(before) ?? "", choicesLine(after) ?? "");
+  const yesNo = (on: boolean) => t(on ? "catalog.schemas.yes" : "catalog.schemas.no");
+  if (before.required !== after.required) {
+    line(t("catalog.schemas.required"), yesNo(before.required), yesNo(after.required));
   }
-  return pairs;
+  if (before.on_card !== after.on_card) line(t("catalog.schemas.onCard"), yesNo(before.on_card), yesNo(after.on_card));
+  return lines;
 }
 
 /** True when two versions' attributes say the same, in the same order. */
