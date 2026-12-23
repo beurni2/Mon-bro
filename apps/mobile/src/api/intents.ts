@@ -12,9 +12,13 @@
 // the detail are kept in memory only (the detail also holds the photos' signed URLs, T14); the
 // list, which holds neither, is kept on the phone for reading offline (T52), its fields whitelisted
 // here (`ownIntent`; src/api/keys.ts `PERSISTED`).
+import type { QueryClient } from "@tanstack/react-query";
+
 import type { ComposeProduct, SchemaAttribute, Terms } from "../requests/terms.ts";
 import { budgetOf, descriptionOf, quantityOf, requirementsOf } from "../requests/terms.ts";
 import { commandHeaders } from "./commands.ts";
+import { keys } from "./keys.ts";
+import { keepNews, type NewsKept } from "./news.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
@@ -201,15 +205,23 @@ export const ownIntent = (summary: IntentSummaryBody): OwnIntent => ({
 /** The most requests the list reads at once: the contract's largest page. */
 export const MINE_AT_MOST = 100;
 
-/** `GET /v1/me/intents`: the buyer's requests, active and reserved first. */
-export const myIntentsQuery = (send: Send) => async (): Promise<Fetched<MyIntents>> => {
-  const answer = await fetched(
-    send,
-    { method: "GET", path: "/v1/me/intents", query: { limit: MINE_AT_MOST } },
-    isIntentPage,
-  );
-  return { data: { items: answer.data.items.map(ownIntent), serverTime: answer.data.server_time }, at: answer.at };
-};
+/** `GET /v1/me/intents`: the buyer's requests, active and reserved first. What's new on each is kept
+ * beside the list, in memory only (src/api/news.ts). */
+export const myIntentsQuery =
+  (send: Send) =>
+  async ({ client }: { client: QueryClient }): Promise<Fetched<MyIntents>> => {
+    const answer = await fetched(
+      send,
+      { method: "GET", path: "/v1/me/intents", query: { limit: MINE_AT_MOST } },
+      isIntentPage,
+    );
+    // Signed out meanwhile, the cache was emptied and this read is no longer its own: nothing put back.
+    if (client.getQueryState(keys.myIntents())?.fetchStatus === "fetching")
+      client.setQueryData<NewsKept>(keys.requestNews(), (kept) =>
+        keepNews(kept, answer.data.items, answer.data.server_time),
+      );
+    return { data: { items: answer.data.items.map(ownIntent), serverTime: answer.data.server_time }, at: answer.at };
+  };
 
 /** A request's state as the buyer reads it now: an active one past its expiry by the server's time
  * reads as expired, whatever a job has done yet (T1, T26). */

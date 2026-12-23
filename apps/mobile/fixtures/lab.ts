@@ -812,6 +812,22 @@ export const labMine = {
     },
   ],
   listTime: "2026-12-02T10:20:00.000Z",
+  /** B08 / Nouvelle offre, as F21 draws it: one of its 2 offers new, and a message from another shop. */
+  news: {
+    int_tv43_a: {
+      offers: { count: 1, revised: 0, branch: { name: "Wend Électronique", zone: "Pissy" } },
+      messages: { count: 1, branch: { name: "Maison Awa", zone: "Gounghin" } },
+      at: "2026-12-02T10:20:00.000Z",
+    },
+  },
+  /** Several of each, from several shops: 2 new, 1 changed since, 3 messages. */
+  newsMany: {
+    int_tv43_a: {
+      offers: { count: 3, revised: 1, branch: null },
+      messages: { count: 3, branch: null },
+      at: "2026-12-02T10:20:00.000Z",
+    },
+  },
 };
 
 /** Demandes' data (slice 5), as handoff 3's part 2 F16 to F21 draw it at Maison Awa · Gounghin: Ben's

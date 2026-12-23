@@ -47,6 +47,7 @@ import { useWaitDown } from "../ui/useWaitDown.ts";
 import { seemsToHoldContact } from "./contact.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
+import { useSeen } from "./seen.ts";
 import {
   buyerCard,
   buyerLine,
@@ -408,6 +409,14 @@ export function BuyerThreadScreen() {
   const lines = ready ? (page?.items ?? []) : null;
   const messages = ready && lines && (threadId === null || page) ? buyerMessages(lines, ready, now) : null;
   const waiting = ready && lines && !closed ? waitingOf(lines, now) : null;
+  // The shop's newest message on the page, but for one Studio hid (never counted): no longer new in
+  // « Recherches », nor any before it.
+  const lastOfShop = messages && lines?.filter((each) => each.author === "branch" && !each.hidden).at(-1);
+  useSeen(
+    intentId,
+    threadId !== null && lastOfShop ? { message: { threadId, id: lastOfShop.id } } : null,
+    thread.dataUpdatedAt,
+  );
   const stale =
     page && (!online || isOffline(thread))
       ? { refreshedAt: thread.data?.pages[0]?.at ?? null, onRetry: retryReads }

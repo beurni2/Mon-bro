@@ -107,6 +107,9 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   // Slice 6a: Offres's list of the branch's private offers stays in memory too.
   expect(isPersistedKey(keys.branch("b-1", "offers"))).toBe(false);
   expect(isPersistedKey(keys.myIntents())).toBe(true);
+  // What's new on each request, and what was on the buyer's page: memory only (src/api/news.ts).
+  expect(isPersistedKey(keys.requestNews())).toBe(false);
+  expect(isPersistedKey(keys.seen("int-1"))).toBe(false);
   // Part 4d: the buyer's suggestions, by their cards' fields (src/api/suggestions.ts `ownSuggestion`);
   // one suggestion, with Studio's messages, stays in memory.
   expect(isPersistedKey(keys.mySuggestions())).toBe(true);

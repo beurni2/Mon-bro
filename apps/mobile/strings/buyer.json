@@ -594,6 +594,15 @@
     "offers": "{count} offres",
     "offersOne": "1 offre",
     "offersNone": "Aucune offre pour le moment",
+    "news": {
+      "offers": "{count} nouvelles offres",
+      "offersOne": "1 nouvelle offre",
+      "revised": "{count} offres modifiées",
+      "revisedOne": "1 offre modifiée",
+      "messages": "{count} nouveaux messages",
+      "messagesOne": "1 nouveau message",
+      "spoken": "{news}, {branch}, {zone}"
+    },
     "expires": "Expire le {date}",
     "expired": "Expirée le {date}",
     "closedOn": "Fermée le {date}",

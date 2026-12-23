@@ -403,6 +403,13 @@
     "reference": "design/reference/screens/B08-liste.png"
   },
   {
+    "id": "B08-nouvelle-offre",
+    "reference": "design/reference/screens/B08-nouvelle-offre.png"
+  },
+  {
+    "id": "B08-nouvelles-offres"
+  },
+  {
     "id": "B08-historique",
     "reference": "design/reference/screens/B08-historique.png"
   },

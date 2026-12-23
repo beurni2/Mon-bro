@@ -50,6 +50,12 @@ export const keys = {
   /** The buyer's requests (B08), their fields whitelisted (src/api/intents.ts `ownIntent`): kept
    * on the phone for reading offline; no budget, no photo. */
   myIntents: () => ["my-intents"] as const,
+  /** What's new on each of them (B08 / Nouvelle offre; src/api/news.ts `NewsKept`), as the list or a mark
+   * last answered it: of the moment, memory only (T14). */
+  requestNews: () => ["request-news"] as const,
+  /** What was on the buyer's pages of one request, as the server was told (src/requests/seen.ts): ids and
+   * versions, memory only, emptied with the cache at sign-out. */
+  seen: (intentId: string) => ["seen", intentId] as const,
   /** One request of the buyer's (B08): its budget and signed photo URLs, memory only (T8, T14). */
   intent: (intentId: string) => ["intent", intentId] as const,
   /** Part 4d (B08): the buyer's suggestions of missing products, their fields whitelisted

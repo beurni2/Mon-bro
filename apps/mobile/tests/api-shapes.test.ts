@@ -29,6 +29,7 @@ import {
   isIntent,
   isIntentPage,
   isIntentPreview,
+  isSeenMarked,
   isLocalityList,
   isMe,
   isMerchant,
@@ -497,6 +498,38 @@ test("a request's count, publish, detail and list are read as the contract gives
   expect(isIntentPage({ ...page, items: [{ ...summary, offers_received: -1 }] })).toBe(false);
   expect(isIntentPage({ ...page, items: [{ ...summary, state: "open" }] })).toBe(false);
   expect(isIntentPage({ ...page, items: [{ ...summary, quantity: 0 }] })).toBe(false);
+});
+
+test("what's new on a request, and what's left once its pages were seen, as the contract gives them (B08 / Nouvelle offre)", () => {
+  type News = { offers?: Record<string, unknown>; messages?: Record<string, unknown> };
+  const pages = examples("listMyIntents") as { items: { news?: News }[] }[];
+  const page = pages.find((one) => one.items.some((item) => item.news));
+  const [summary] = page?.items ?? [];
+  const { offers, messages } = summary?.news ?? {};
+  expect(offers && messages).toBeDefined();
+  const reads = (news: unknown) => isIntentPage({ ...page, items: [{ ...summary, news }] });
+  const marks = examples("markIntentSeen") as { news?: News; server_time: string }[];
+  expect(marks.length).toBeGreaterThan(1);
+  for (const value of marks) expect(isSeenMarked(value)).toBe(true);
+  const marked = (news: unknown) => isSeenMarked({ server_time: marks[0]?.server_time, news });
+  for (const guard of [reads, marked]) {
+    expect(guard(undefined)).toBe(true);
+    // Each part is there only when it holds something; its branch and thread, when one sent it all.
+    expect(guard({ offers: { count: 2, revised: 0 } })).toBe(true);
+    expect(guard({ messages: { count: 3 } })).toBe(true);
+    for (const bad of [
+      "2 offres",
+      { offers: { ...offers, count: 0 } },
+      { offers: { ...offers, revised: undefined } },
+      { offers: { ...offers, revised: -1 } },
+      { offers: { ...offers, branch: { id: "br_1", name: "Boutique A" } } },
+      { messages: { ...messages, count: 0 } },
+      { messages: { ...messages, count: 1.5 } },
+      { messages: { ...messages, branch: "Boutique A" } },
+    ])
+      expect(guard(bad)).toBe(false);
+  }
+  expect(isSeenMarked({})).toBe(false);
 });
 
 test("a buyer's suggestion is read in each status, with its exchanges and its entry, as the contract gives it (B06, B08; app/st2-requests-suggestions)", () => {

@@ -255,6 +255,9 @@ export const world: {
   theirOffers: FakeTheirOffer[];
   /** Slice 6c (B09, M06): the private threads, one per request and branch, with their messages. */
   threads: FakeThread[];
+  /** What was on the buyer's page (markIntentSeen): each offer's version, and each thread's newest
+   * message of the shop's. */
+  seen: { offers: Record<string, number>; threads: Record<string, string> };
   /** Part 6d: the reports of a thread's messages, as Studio would receive them. */
   reports: FakeReport[];
   /** M05: the reports of requests by the branches that received them (reportIntent). */
@@ -349,6 +352,7 @@ export const world: {
   offers: new Map(),
   offerRegistrations: new Map(),
   theirOffers: [],
+  seen: { offers: {}, threads: {} },
   threads: [],
   reports: [],
   intentReports: [],
@@ -729,6 +733,85 @@ function written(categoryId: string | undefined, requirements: IntentTerms["requ
 const intentStateNow = (intent: FakeIntent) =>
   intent.state === "active" && Date.parse(intent.expires_at) <= Date.parse(world.intentTime) ? "expired" : intent.state;
 
+/** What's new on a request, as the api lane's `newsOf` says it (services/api/src/news.ts): the offers
+ * within the budget the buyer could reserve now, at a version they haven't had, and the shops' messages
+ * they haven't, without those Studio hid; its branch when one sent them all. Planted, what a card must
+ * never show (T9). */
+function newsOf(intent: FakeIntent): Record<string, unknown> {
+  type From = { id: string };
+  const one = (from: From[]) => {
+    const [first] = from;
+    return first && from.every((each) => each.id === first.id)
+      ? { branch: { ...first, phone: THREAD_SENTINELS.phone } }
+      : {};
+  };
+  const offers = world.theirOffers.filter(
+    (offer) =>
+      offer.intent_id === intent.id &&
+      intentStateNow(intent) === "active" &&
+      offer.state === "active" &&
+      offer.total_xof <= intent.max_total_xof &&
+      (world.seen.offers[offer.id] ?? 0) < offer.version,
+  );
+  const messages = world.threads
+    .filter((each) => each.intent_id === intent.id)
+    .flatMap((each) =>
+      each.messages
+        .slice(each.messages.findIndex((message) => message.id === world.seen.threads[each.id]) + 1)
+        .filter((message) => message.author === "branch" && !message.hidden)
+        .map(() => each),
+    );
+  const thread = messages[0];
+  const news = {
+    ...(offers.length === 0
+      ? {}
+      : {
+          offers: {
+            count: offers.length,
+            revised: offers.filter((offer) => world.seen.offers[offer.id] !== undefined).length,
+            ...one(offers.map((offer) => offer.branch as From)),
+          },
+        }),
+    ...(messages.length === 0
+      ? {}
+      : {
+          messages: {
+            count: messages.length,
+            ...one(messages.map((each) => each.branch)),
+            ...(messages.every((each) => each === thread) ? { thread_id: thread?.id } : {}),
+          },
+        }),
+  };
+  return Object.keys(news).length === 0 ? {} : { news };
+}
+
+/** `markIntentSeen`: the offers named, at the versions shown, and a thread up to the shop's message
+ * named; a mark only moves forward, and nothing says what was left out (T7, T8). */
+function seenAnswer(method: string, path: string, body: unknown): Response | null {
+  const match = /^\/v1\/intents\/([^/]+)\/seen$/.exec(path);
+  if (method !== "POST" || !match) return null;
+  const intent = world.intents.find((each) => each.id === match[1]);
+  if (!intent) return refusal(404, "NOT_FOUND");
+  const sent = body as { offers?: { offer_id: string; version: number }[]; message_id?: string };
+  if (Object.keys(sent).some((key) => key !== "offers" && key !== "message_id"))
+    return refusal(422, "INVALID_REQUEST", { param: "body" });
+  if (sent.offers === undefined && sent.message_id === undefined)
+    return refusal(422, "INVALID_REQUEST", { param: "body" });
+  if (sent.offers && (sent.offers.length < 1 || sent.offers.length > 100))
+    return refusal(422, "INVALID_REQUEST", { param: "offers" });
+  for (const { offer_id, version } of sent.offers ?? []) {
+    const offer = world.theirOffers.find((each) => each.id === offer_id && each.intent_id === intent.id);
+    if (offer && offer.total_xof <= intent.max_total_xof && version <= offer.version)
+      world.seen.offers[offer_id] = Math.max(world.seen.offers[offer_id] ?? 0, version);
+  }
+  for (const each of world.threads.filter((one) => one.intent_id === intent.id)) {
+    const at = (id: string | undefined) => each.messages.findIndex((message) => message.id === id);
+    if (sent.message_id !== undefined && at(sent.message_id) > at(world.seen.threads[each.id]))
+      if (each.messages[at(sent.message_id)]?.author === "branch") world.seen.threads[each.id] = sent.message_id;
+  }
+  return json(201, { ...newsOf(intent), server_time: world.intentTime });
+}
+
 /** Part 4e's commands on one request, as the contract describes them (`renewIntent`, `closeIntent`,
  * `updateIntent` with zones added): `If-Match` first, then the state, then eligibility. */
 function intentCommand(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
@@ -970,7 +1053,7 @@ function intentsAnswer(
     const order = (intent: FakeIntent) => (intent.state === "active" || intent.state === "reserved" ? 0 : 1);
     const items = [...world.intents]
       .sort((a, b) => order(a) - order(b) || b.updated_at.localeCompare(a.updated_at))
-      .map(summaryOf);
+      .map((intent) => ({ ...summaryOf(intent), ...newsOf(intent) }));
     return json(200, { ...paged(items, query), server_time: world.intentTime });
   }
   return null;
@@ -4093,6 +4176,7 @@ export function answer(
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
     intentsAnswer(method, path, query, ifMatch, body) ??
+    seenAnswer(method, path, body) ??
     suggestionsAnswer(method, path, query, ifMatch, body) ??
     offersAnswer(method, path, ifMatch, body) ??
     theirOffersAnswer(method, path, query, ifMatch) ??
@@ -4202,6 +4286,7 @@ export async function installFakeApi(): Promise<void> {
   world.offers = new Map();
   world.offerRegistrations = new Map();
   world.theirOffers = [];
+  world.seen = { offers: {}, threads: {} };
   world.threads = [];
   world.reports = [];
   world.intentReports = [];

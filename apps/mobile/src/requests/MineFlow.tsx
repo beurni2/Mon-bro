@@ -15,13 +15,14 @@
 // threads themselves (T14): read with the request, again when it shows anew and after a message is
 // sent from one; each opens B09 / Conversation by its thread. Nothing of them shows while they're
 // read or if they can't be: the request stands on its own.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
+import type { NewsKept } from "../api/news.ts";
 import { buyerImage } from "../api/requests.ts";
 import { mySuggestionsQuery } from "../api/suggestions.ts";
 import { intentThreads } from "../api/threads.ts";
@@ -61,6 +62,8 @@ export function MineScreen() {
   const openFind = useOpenFind();
   const [tab, setTab] = useState<SearchesTab>("current");
   const mine = useQuery({ queryKey: keys.myIntents(), queryFn: myIntentsQuery(send), enabled: scope.signedIn });
+  // What's new on each, beside the list: from its answer, or a mark's since (src/requests/seen.ts).
+  const news = useQuery<NewsKept>({ queryKey: keys.requestNews(), queryFn: skipToken }).data;
   const suggestions = useQuery({
     queryKey: keys.mySuggestions(),
     queryFn: mySuggestionsQuery(send),
@@ -114,6 +117,8 @@ export function MineScreen() {
       zones={scope.zones}
       // A guest has none; signed in, none until the first answer.
       mine={scope.signedIn ? (kept?.data ?? null) : { items: [], serverTime: new Date().toISOString() }}
+      // Of the moment: never beside a kept list, offline.
+      news={stopped ? undefined : news}
       tab={tab}
       onTab={setTab}
       loading={loading}
