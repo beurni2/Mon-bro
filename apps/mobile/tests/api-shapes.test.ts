@@ -564,6 +564,12 @@ test("a branch's leads, one lead and its own offer are read as the contract give
   expect(isBranchOffer({ ...offer, state: "active" })).toBe(false);
   expect(isBranchOffer({ ...offer, product: { ...(offer?.product as object), condition: "either" } })).toBe(false);
   expect(isBranchOffer({ ...offer, fees: [{ label: "Installation", amount_xof: -1 }] })).toBe(false);
+  // When its buyer accepted it, and the version before (F24): each there or left out, never half there.
+  const reserved = offers.find((one) => (one as { state: string }).state === "reserved") as Record<string, unknown>;
+  expect(reserved.accepted_at).toBeDefined();
+  expect(isBranchOffer({ ...reserved, accepted_at: undefined, previous: undefined })).toBe(true);
+  expect(isBranchOffer({ ...reserved, accepted_at: "hier" })).toBe(false);
+  expect(isBranchOffer({ ...reserved, previous: { version: 1 } })).toBe(false);
   expect(isBranchOffer({ ...offer, photo_ids: undefined })).toBe(false);
   expect(isBranchOffer({ ...offer, photo_ids: [7] })).toBe(false);
 });

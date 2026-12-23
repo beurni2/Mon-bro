@@ -792,12 +792,23 @@ test("F25: a declined offer says so neutrally, with the way back to Demandes", a
 test("F24: a revision the buyer reserved says which version is in force, and leads to the branch's reservations", async () => {
   awa();
   const lead = addLead(BRANCH);
-  const offer = addOffer(lead, { state: "reserved", version: 2 });
+  const first = addOffer(lead);
+  const offer = addOffer(lead, {
+    state: "reserved",
+    version: 2,
+    accepted_at: "2026-12-08T09:20:00Z",
+    previous: { ...first, quantity: 1, unit_price_xof: 140_000, total_xof: 140_000 },
+  });
   await open(`/pro/offres/offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(onPage().getByRole("header", { name: tp("offers.page.titles.accepted") })).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.acceptedLine", { version: 2 }))).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.acceptedBody"))).toBeTruthy();
+  expect(onPage().getByText("Acceptée le 8 décembre à 09:20")).toBeTruthy();
+  expect(screen.getByTestId("offer-replaced")).toHaveTextContent(
+    tp("offers.page.replacedOne", { version: 1, amount: formatAmount(140_000) }),
+  );
+  expect(screen.getByTestId("offer-replaced")).toHaveAccessibleName(/francs CFA/u);
   expect(within(screen.getByTestId("offer-history")).getByTestId("offer-line")).toBeTruthy();
   // Nothing left to revise or withdraw; nothing says what the buyer could pay (T8).
   expect(screen.queryByTestId("offer-revise")).toBeNull();

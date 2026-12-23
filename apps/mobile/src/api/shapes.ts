@@ -1261,6 +1261,8 @@ export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
   isListOf(value.photo_ids, isText) &&
   oneOf(...BRANCH_OFFER_STATES)(value.state) &&
   isInstant(value.sent_at) &&
+  isOptional(value.accepted_at, isInstant) &&
+  isOptional(value.previous, isOfferVersion) &&
   isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
@@ -1305,6 +1307,13 @@ const isOfferTerms = (value: Fields) =>
   isWhole(value.warranty_months, 0) &&
   isOptionalText(value.note);
 
+/** An offer's version before its current one (T27), for its buyer (B09) and its branch (M06). */
+const isOfferVersion = (value: unknown) =>
+  isObject(value) &&
+  isWhole(value.version, 1) &&
+  isOptional(value.quantity, (quantity) => isWhole(quantity, 1)) &&
+  isOfferTerms(value);
+
 /** `GET /v1/offers/{id}` and `POST /v1/offers/{id}/decline` (B09): an offer for its request's
  * buyer, its photos of the actual item through short-lived URLs (T14, T71). */
 export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
@@ -1320,14 +1329,7 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
   oneOf(...BUYER_OFFER_STATES)(value.state) &&
   isInstant(value.received_at) &&
   isOptional(value.revised_at, isInstant) &&
-  isOptional(
-    value.previous,
-    (previous) =>
-      isObject(previous) &&
-      isWhole(previous.version, 1) &&
-      isOptional(previous.quantity, (quantity) => isWhole(quantity, 1)) &&
-      isOfferTerms(previous),
-  ) &&
+  isOptional(value.previous, isOfferVersion) &&
   isOptional(value.thread_id, isText) &&
   isOptional(value.storefront_id, isText) &&
   isInstant(value.server_time);

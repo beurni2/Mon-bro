@@ -883,6 +883,8 @@ const leadOffer = {
   note: null,
   photoIds: [] as string[],
   sentAt: "2026-12-02T09:20:00.000Z",
+  acceptedAt: null as string | null,
+  previous: null as { version: number; total: number; quantity: number | null } | null,
   threadId: null as string | null,
   serverTime: "2026-12-02T09:30:00.000Z",
 };
@@ -976,10 +978,12 @@ export const labOffers = {
     state: "reserved" as const,
     version: 2,
     sentAt: "2026-12-02T13:05:00.000Z",
+    acceptedAt: "2026-12-02T13:40:00.000Z",
+    previous: { version: 1, total: 140_000, quantity: 1 },
     serverTime: "2026-12-02T13:45:00.000Z",
   },
   /** Its first version reserved. */
-  reserved: { ...leadOffer, state: "reserved" as const },
+  reserved: { ...leadOffer, state: "reserved" as const, acceptedAt: "2026-12-02T09:40:00.000Z" },
   /** Part 6's F17: a few minutes after 4 December at 18 h, its request still open. */
   expired: { ...leadOffer, state: "expired" as const, serverTime: "2026-12-04T18:05:00.000Z" },
   expiredLead: { ...labLeads.answered, serverTime: "2026-12-04T18:05:00.000Z" },
