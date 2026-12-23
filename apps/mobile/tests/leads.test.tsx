@@ -12,7 +12,7 @@
 // - F17 to F21 by state, and a role without `answer_requests` reads nothing.
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { formatAmount, formatDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { StyleSheet } from "react-native";
 
@@ -95,25 +95,28 @@ const expectNonePlanted = (text: string) => {
   for (const one of planted) expect(text).not.toContain(one);
 };
 
-test("the list shows each lead with the product it matched, its terms and expiry; nothing planted reaches the screen, the cache or the phone", async () => {
+test("the list shows each lead on one card: the product, what is required beyond its name, how many and until when; nothing planted reaches the screen, the cache or the phone", async () => {
   awa();
   const lead = addLead(BRANCH);
   await open();
   expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
-  expect(screen.getByText(tp("leads.only"))).toBeTruthy();
+  expect(screen.getByText(tp("leads.line"))).toBeTruthy();
   expect(screen.getByText("Téléviseur 43 pouces")).toBeTruthy();
-  expect(screen.getByTestId(`leads-quantity-${lead.id}`).props.accessibilityLabel).toBe("Quantité, 1");
-  expect(screen.getByTestId(`leads-condition-${lead.id}`).props.accessibilityLabel).toBe("État, Neuf");
-  // The required attributes alone; "Résolution", a preference, isn't one.
-  expect(screen.getByTestId(`leads-required-${lead.id}`).props.accessibilityLabel).toBe(
-    "Exigences, 43 pouces · Smart TV · Wi-Fi",
-  );
+  // What's required, without what the title says already; "Résolution", a preference, isn't there.
+  expect(screen.getByTestId(`leads-needs-${lead.id}`)).toHaveTextContent("Smart TV · Wi-Fi");
+  expect(screen.getByTestId(`leads-terms-${lead.id}`)).toHaveTextContent("1 article · Neuf");
   expect(screen.getByText(tp("leads.expires", { date: "12 décembre à 10 h" }))).toBeTruthy();
-  expect(screen.getByText(tp("leads.yours"))).toBeTruthy();
-  expect(screen.getByText("TCL 43″ Smart TV Wi-Fi")).toBeTruthy();
-  // The match says the product and its condition; the registration's state is on the lead's own screen.
-  expect(screen.getByTestId(`leads-match-${lead.matches[0]?.registration_id ?? ""}`)).toBeTruthy();
-  expect(screen.queryByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`)).toBeNull();
+  // The whole card opens it, and is heard as one, its date in full (T4).
+  const card = screen.getByTestId(`leads-item-${lead.id}`);
+  expect(card.props.accessibilityRole).toBe("button");
+  expect(card.props.accessibilityLabel).toBe(
+    [
+      "Téléviseur 43 pouces",
+      "Smart TV · Wi-Fi",
+      "1 article · Neuf",
+      tp("leads.expires", { date: formatFullDateTime(lead.expires_at) }),
+    ].join(". "),
+  );
   expect(screen.queryByTestId(`leads-badge-${lead.id}`)).toBeNull();
   expectNonePlanted(shown());
   expectNonePlanted(
@@ -133,38 +136,30 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   awa();
   const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
   await open();
-  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
-  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.open"))).toBeTruthy();
-  expect(screen.getByText(tp("leads.allBrands"))).toBeTruthy();
+  expect(screen.getByText("Toutes marques · Smart TV · Wi-Fi")).toBeTruthy();
   // The request's short reference, whole on one line (a word joiner on each side of its hyphen),
   // and letter by letter to a screen reader (FQ48).
-  const version = screen.getByTestId("lead-version");
-  expect(version.props.children).toBe(tp("leads.referenceVersion", { reference: `P3VN${WJ}-${WJ}8JRC`, revision: 1 }));
-  expect(version.props.accessibilityLabel).toBe(
-    tp("leads.referenceVersion", { reference: "P 3 V N, 8 J R C", revision: 1 }),
-  );
-  expect(screen.getByTestId("lead-preference-resolution").props.accessibilityLabel).toBe(
-    `${tp("leads.preference", { label: "Résolution" })}, 4K`,
-  );
-  expect(screen.getByTestId("lead-warranty").props.accessibilityLabel).toBe(
-    `${tp("leads.warranty")}, ${tp("leads.warranties.not_needed")}`,
-  );
-  expect(screen.getByTestId("lead-alternatives").props.accessibilityLabel).toBe(
-    `${tp("leads.alternatives")}, ${tp("leads.alternativesYes")}`,
-  );
-  expect(screen.getByTestId("lead-description").props.children).toBe("Pour le salon, avec la télécommande.");
+  const reference = screen.getByTestId("lead-reference");
+  expect(reference.props.children).toBe(tp("leads.reference", { reference: `P3VN${WJ}-${WJ}8JRC` }));
+  expect(reference.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "P 3 V N, 8 J R C" }));
+  expect(screen.getByTestId("lead-terms")).toHaveTextContent("1 article · Neuf");
+  expect(screen.getByTestId("lead-wishes").props.children).toBe(tp("leads.wishes", { values: "4K" }));
+  // The buyer's own words, quoted, and said as theirs; no warranty asked, so no line about one.
+  const words = "Pour le salon, avec la télécommande.";
+  expect(screen.getByTestId("lead-description").props.children).toBe(tp("leads.words", { words }));
+  expect(screen.getByTestId("lead-description").props.accessibilityLabel).toBe(tp("leads.wordsSpoken", { words }));
+  expect(screen.queryByText(/Garantie (?:obligatoire|souhaitée)/u)).toBeNull();
   const photo = lead.photos[0];
   const image = screen.getByTestId(`lead-photo-${photo?.id ?? ""}`);
   expect(image.props.source).toEqual([{ uri: photo?.url }]);
   // Never cached, in memory or on disk (the contract's PrivatePhoto).
   expect(image.props.cachePolicy).toBe("none");
   expect(screen.getByLabelText(tp("leads.photoSpoken"))).toBeTruthy();
-  // The matched registration, with what Mes produits says of it.
-  expect(await screen.findByText(tp("products.availability.unknown"))).toBeTruthy();
-  expect(
-    screen.getByTestId(`leads-registration-${lead.matches[0]?.registration_id ?? ""}`).props.accessibilityLabel,
-  ).toBe("Inscription, Active");
+  // The branch's own product it matched, under « Votre offre ».
+  expect(within(screen.getByTestId("offer-matches")).getByText("TCL 43″ Smart TV Wi-Fi")).toBeTruthy();
   expectNonePlanted(shown());
   // In memory for the screen, never on the phone (T14).
   expect(JSON.stringify(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id)))).toContain(
@@ -235,15 +230,18 @@ test("a lead the branch may no longer read reads Demande indisponible, keeps the
   const lead = addLead(BRANCH);
   await open();
   expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  // Read before, on Mes produits.
+  const products = keys.branch(BRANCH, "products");
+  await act(() => queryClient.setQueryData(products, { items: [] }));
   world.leads.set(BRANCH, []);
   const before = sent("GET", LEADS).length;
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-gone")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.gone"))).toBeTruthy();
   expect(screen.getByTestId("lead-closed-line").props.children).toBe(tp("leads.closedBody"));
   expect(screen.queryByTestId("lead-offer")).toBeNull();
   // NOT_FOUND here is no lost access: Mes produits' list stays.
-  expect(queryClient.getQueryData(keys.branch(BRANCH, "products"))).toBeDefined();
+  expect(queryClient.getQueryData(products)).toBeDefined();
   expect(sent("GET", LEADS).length).toBeGreaterThan(before);
   expect(savedCache()).not.toContain(lead.id);
 });
@@ -255,18 +253,18 @@ test("F18: an offer to reconfirm after the buyer's revision says so, with its ol
   await open();
   expect(await screen.findByTestId(`leads-badge-${lead.id}`)).toBeTruthy();
   expect(screen.getByText(tp("leads.badges.to_reconfirm"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-reconfirm")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.reconfirm"))).toBeTruthy();
   // F18's refresh icon on « Votre offre est suspendue », not a warning.
   const draws = (node: ReturnType<typeof screen.getByTestId>, path: string): boolean =>
     node.props.d === path || node.children.some((child) => typeof child !== "string" && draws(child, path));
   expect(draws(screen.getByTestId("lead-suspended-panel"), ICONS.refresh)).toBe(true);
-  expect(screen.getByTestId("lead-version").props.children).toBe(
-    tp("leads.referenceVersion", { reference: `H6PX${WJ}-${WJ}2CRV`, revision: 2 }),
+  expect(screen.getByTestId("lead-reference").props.children).toBe(
+    tp("leads.reference", { reference: `H6PX${WJ}-${WJ}2CRV` }),
   );
-  expect(await screen.findByText(tp("leads.suspendedBodyOne", { revision: 1 }))).toBeTruthy();
-  expect(screen.getByTestId("lead-offer-total").props.accessibilityLabel).toBe(
+  expect(screen.getByText(tp("leads.suspendedBody"))).toBeTruthy();
+  expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
     `${tp("leads.oldTotalOne")}, ${formatAmount(135_000)}`,
   );
   // On Android the badge read « À », then « À reconfirme » (the shots of ad54963 and fdfc7c2): « À »
@@ -284,7 +282,7 @@ test("F20: a lead already answered shows the offer's state, total, warranty and 
   addOffer(lead);
   await open();
   expect(await screen.findByText(tp("leads.badges.sent"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-answered")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.answered"))).toBeTruthy();
   expect((await screen.findByTestId("lead-offer-total")).props.accessibilityLabel).toBe(
@@ -301,11 +299,12 @@ test("F19: a lead past its expiry by the server's time reads as expired, and Rev
   awa();
   const lead = addLead(BRANCH, { expires_at: "2026-12-09T08:00:00.000Z" });
   await open();
-  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-expired")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.expired"))).toBeTruthy();
   expect(screen.getByText(tp("leads.expiredBody"))).toBeTruthy();
-  expect(screen.getByText("9 décembre à 8 h")).toBeTruthy();
+  expect(screen.getByText(tp("leads.expired", { date: "9 décembre à 8 h" }))).toBeTruthy();
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
   const before = sent("GET", LEADS).length;
   await fireEvent.press(screen.getByTestId("lead-back-list"));
   expect(await screen.findByTestId("leads")).toBeTruthy();
@@ -318,7 +317,7 @@ test("F21: a lead that ended reads the same neutral words whatever ended it, its
   addOffer(lead, { state: "ended", fees: [{ label: "Installation", amount_xof: 5_000 }], total_xof: 140_000 });
   await open();
   expect(await screen.findByText(tp("leads.badges.leadEnded"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-closed")).toBeTruthy();
   expect(screen.getByText(tp("leads.titles.closed"))).toBeTruthy();
   expect(await screen.findByText(tp("leads.badges.ended"))).toBeTruthy();
@@ -329,18 +328,24 @@ test("F21: a lead that ended reads the same neutral words whatever ended it, its
   );
   expect(screen.getByText(tp("leads.historyNote"))).toBeTruthy();
   // The request itself isn't shown again, nor anything the buyer shared.
-  expect(screen.queryByTestId("lead-request")).toBeNull();
-  expect(screen.queryByTestId("lead-shared")).toBeNull();
+  expect(screen.queryByTestId("lead-ask")).toBeNull();
 });
 
 test("a paused lead says no offer is taken for now", async () => {
   awa();
   const lead = addLead(BRANCH, { state: "paused" });
   await open();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
+  // Nothing on the list to answer: it doesn't ask for a price.
+  expect(screen.queryByText(tp("leads.line"))).toBeNull();
   expect(await screen.findByText(tp("leads.badges.paused"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-paused")).toBeTruthy();
   expect(screen.getByText(tp("leads.pausedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  // What the buyer wrote and their photo are for whoever may answer (T14).
+  expect(screen.getByTestId("lead-ask")).toBeTruthy();
+  expect(screen.queryByTestId("lead-description")).toBeNull();
 });
 
 test("the branch's offer not read says so with Réessayer, which reads it again", async () => {
@@ -406,13 +411,13 @@ test("offline, a lead not read yet says so and reads it once back online", async
   await act(() => {
     onlineManager.setOnline(false);
   });
-  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
   expect(await screen.findByTestId("lead-stopped")).toBeTruthy();
   expect(sent("GET", `${LEADS}/${lead.id}`)).toHaveLength(0);
   await act(() => {
     onlineManager.setOnline(true);
   });
-  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
 });
 
 /** A first page of one lead, with the cursor to the rest (the fake API's own, an index). */
@@ -544,8 +549,8 @@ test("a lead opened at one branch reads nothing for another once it's chosen (T2
   awa([gounghin, pissy]);
   const lead = addLead(BRANCH);
   await open();
-  await fireEvent.press(await screen.findByTestId(`leads-open-${lead.id}`));
-  expect(await screen.findByTestId("lead-open")).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
   await act(() => {
     navigation.navigate("/pro/boutique/changer");
   });
@@ -560,23 +565,18 @@ test("a lead opened at one branch reads nothing for another once it's chosen (T2
 
 // The request's short reference (FQ48; the api lane's PR #148): the label the shop and the buyer
 // both say, never a way in (T7) and nothing about the buyer (T8).
-test("each lead says its request's reference, as F16, F17 and F21 draw it, kept on the phone with the list", async () => {
+test("a lead's page says its request's reference once, whatever became of it; the list keeps it on the phone", async () => {
   awa();
   const lead = addLead(BRANCH, { reference: "M4QA-7WZE" });
   const ended = addLead(BRANCH, { id: "int_ended", state: "ended", reference: "B9DK-3TSN" });
   addOffer(ended, { state: "ended" });
   await open();
-  const badge = await screen.findByTestId(`leads-reference-${lead.id}`);
-  expect(badge.props.accessibilityLabel).toBe(tp("leads.reference", { reference: "M 4 Q A, 7 W Z E" }));
-  expect(
-    within(badge).getByText(`${tp("leads.reference", { reference: `M4QA${WJ}-${WJ}7WZE` })}${BADGE_ROOM}`),
-  ).toBeTruthy();
-  expect(screen.getByTestId(`leads-reference-${ended.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`leads-item-${lead.id}`)).toBeTruthy();
   // The list is kept on the phone as the server sent it: the reference as drawn, without the joiners.
   expect(savedCache()).toContain("M4QA-7WZE");
 
   // F21: the neutral line, then the request's reference, its offer below.
-  await fireEvent.press(screen.getByTestId(`leads-open-${ended.id}`));
+  await fireEvent.press(screen.getByTestId(`leads-item-${ended.id}`));
   expect(await screen.findByTestId("lead-closed")).toBeTruthy();
   const line = screen.getByTestId("lead-reference");
   expect(line.props.children).toBe(tp("leads.reference", { reference: `B9DK${WJ}-${WJ}3TSN` }));

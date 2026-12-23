@@ -1,6 +1,7 @@
 // M06's guided offer (Stage 2A slice 6; ai §3, §4.2, §7.2, §13.1; T8, T20, T54, T67 to T69;
 // docs/plans/stage-2a-app-offer-guidance.md section 2): a session for the branch and the lead, opened
-// with the composer of a new offer; the shop's words sent as one message on « Préremplir mon offre »,
+// when the shop asks to describe its offer (`begin`, « Décrire mon offre avec mes mots »; ADR-067); the
+// shop's words sent as one message on « Préremplir mon offre »,
 // under one key across its retries (T54); each answer drawn only if it answers the last thing the
 // shop did (T67); the form as built whenever the guidance can't serve (T69). The session lives in this
 // hook's memory alone (T13, T14, T68), and is discarded once when the composer closes, a branch switch
@@ -33,7 +34,7 @@ export type DescribeLine = { kind: "lost"; offline: boolean } | { kind: "limited
 export type FormNote = "unavailable" | "manual" | null;
 
 export type OfferGuideView =
-  /** M06 / Décrire l'offre, from the composer's opening while the session opens; `busy` while the
+  /** M06 / Décrire l'offre, at once while the session opens; `busy` while the
    * words are on their way (or wait for the opening). */
   | { kind: "describe"; busy: boolean; line: DescribeLine | null }
   /** M06 / Explication of the lead's requirement `key`. */
@@ -65,7 +66,6 @@ const failureOf = (error: unknown) => (error instanceof FailureError ? error.fai
 export function useOfferGuide({
   send,
   at,
-  enabled,
   online,
   lead,
   now,
@@ -74,8 +74,6 @@ export function useOfferGuide({
 }: {
   send: Send;
   at: OfferGuideFor;
-  /** A new offer's composer, with no draft kept for the lead: the guidance may open. */
-  enabled: boolean;
   online: boolean;
   /** The lead as the composer read it: its requirements and matches decide what's drawn. */
   lead: LeadDetail;
@@ -86,10 +84,7 @@ export function useOfferGuide({
   /** Espace Pro's access read again: FORBIDDEN. */
   onAccess: () => void;
 }) {
-  const [guide, setShown] = useState<OfferGuide>(() => ({
-    view: enabled && online ? { kind: "describe", busy: false, line: null } : { kind: "form", note: null },
-    session: null,
-  }));
+  const [guide, setShown] = useState<OfferGuide>({ view: { kind: "form", note: null }, session: null });
   const latest = useRef(guide);
   const setGuide = (next: OfferGuide) => {
     latest.current = next;
@@ -110,7 +105,8 @@ export function useOfferGuide({
   // the composer's closing end it, so a session opened for it afterwards is discarded, never adopted.
   const opening = useRef<Promise<Opened> | null>(null);
   const epoch = useRef(0);
-  const flying = useRef(false);
+  // The words on their way, of one opening of Décrire: leaving it frees the next one to send its own.
+  const flying = useRef<symbol | null>(null);
   // The form's values told to the session, once each body.
   const told = useRef<string | null>(null);
 
@@ -327,7 +323,8 @@ export function useOfferGuide({
       return;
     }
     setGuide({ view: { kind: "describe", busy: true, line: null }, session: latest.current.session });
-    flying.current = true;
+    const going = Symbol("words");
+    flying.current = going;
     try {
       // The session opened with the composer, the opening still under way, or a new one when the
       // last was lost or gone (SESSION_EXPIRED, then offline).
@@ -336,7 +333,7 @@ export function useOfferGuide({
       if ("note" in opened) unopened(opened.note);
       else await deliver(opened.session, words, mine, 0);
     } finally {
-      flying.current = false;
+      if (flying.current === going) flying.current = null;
     }
   };
 
@@ -359,18 +356,28 @@ export function useOfferGuide({
     }
   };
 
-  // The session opens with the composer, Décrire drawn at once (the form a tap away, T69); it's
-  // discarded as the composer closes (T20).
+  /** « Décrire mon offre avec mes mots »: Décrire drawn at once (the form a tap away, T69), its session
+   * opening meanwhile; one held from before is discarded. */
+  const begin = () => {
+    if (latest.current.view.kind !== "form") return;
+    next();
+    flying.current = null;
+    const held = fresh.current;
+    fresh.current = null;
+    told.current = null;
+    discard(held);
+    setGuide({ view: { kind: "describe", busy: false, line: null }, session: null });
+    void start().then((opened) => {
+      // An opening that can't serve: the form with Guidage indisponible's line, unless the shop's
+      // words wait on it (they say so themselves) or the shop left Décrire. Offline: Décrire stays.
+      if (!opened || !("note" in opened) || opened.note === null || flying.current) return;
+      if (latest.current.view.kind === "describe") toForm(opened.note, null);
+    });
+  };
+
+  // The session is discarded as the composer closes (T20).
   useEffect(() => {
     mounted.current = true;
-    if (latest.current.view.kind === "describe") {
-      void start().then((opened) => {
-        // An opening that can't serve: the form with Guidage indisponible's line, unless the shop's
-        // words wait on it (they say so themselves) or the shop left Décrire. Offline: Décrire stays.
-        if (!opened || !("note" in opened) || opened.note === null || flying.current) return;
-        if (latest.current.view.kind === "describe") toForm(opened.note, null);
-      });
-    }
     return () => {
       mounted.current = false;
       epoch.current += 1;
@@ -380,12 +387,13 @@ export function useOfferGuide({
       fresh.current = null;
       discard(held);
     };
-    // Opened once per composer: everything it reads goes through refs.
+    // Once per composer: everything it reads goes through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {
     guide,
+    begin,
     describe: (words: string) => {
       const trimmed = words.trim();
       if (trimmed !== "") void describe(trimmed);
@@ -394,6 +402,7 @@ export function useOfferGuide({
      * dropped. */
     manual: () => {
       next();
+      flying.current = null;
       epoch.current += 1;
       opening.current = null;
       const held = fresh.current;

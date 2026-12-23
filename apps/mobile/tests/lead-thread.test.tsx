@@ -113,7 +113,7 @@ const expectNonePlanted = () => {
 test("an open lead offers the conversation; the first message opens its thread naming the branch, then goes with it (T20)", async () => {
   const lead = awaWithLead();
   await open(`/pro/demandes/demande?id=${lead.id}`);
-  expect(screen.getByTestId("lead-prepare")).toBeTruthy();
+  expect(screen.getByTestId("offer-preview")).toBeTruthy();
   const before = leadReads(lead.id);
   await press("lead-thread");
   expect(screen).toHavePathname("/pro/demandes/conversation");

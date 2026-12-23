@@ -1,11 +1,14 @@
 // M06 in words (src/pro/offerWords.ts): the prices a shop may type, the validity from the server's
 // time and never past the request's expiry (T1), the warranties a request allows, F22's checks and
 // the terms they send, and which actions each state of the branch's offer allows.
-import { labLeads } from "../fixtures/lab.ts";
+import { formatAmount } from "@monbro/domain/format";
+
+import { labLeads, labOffers } from "../fixtures/lab.ts";
 import type { LeadDetail, OwnOffer } from "../src/api/leads.ts";
 import { tp } from "../src/copy/index.ts";
 import {
   checkOffer,
+  composeOf,
   fieldsFromOffer,
   francsOf,
   isOffersMatch,
@@ -15,7 +18,6 @@ import {
   reconfirmTermsOf,
   serverNowOf,
   totalOf,
-  stockRows,
   validityChoices,
   validityUntil,
   warrantyChoices,
@@ -265,24 +267,40 @@ test("an offer to reconfirm whose lead can't be read says only that the request 
   expect(view.revise).toBe(false);
 });
 
-test("F22's stock rows say the reserved units missing, only while there are any (the api lane's slice 5 part 2)", () => {
-  const line = {
-    variant: { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" },
-    condition: "new" as const,
-    counts: { on_hand: 3, free: 0, reserved: 5, pooled: 0, uncovered: 2 },
-    version: 3,
-    updated_at: "2026-12-02T12:00:00.000Z",
+test("the chosen product says the units free here, never those held; what it needs first is said apart (T22)", () => {
+  const lead = labLeads.open;
+  const [match] = lead.matches;
+  if (!match) throw new Error("the Lab's lead matches one product");
+  const line = (free: number) => ({ ...labOffers.stock, counts: { on_hand: 5 + free, free, reserved: 5, pooled: 0 } });
+  const fields = newFields(lead.matches);
+  const view = (stock: Parameters<typeof composeOf>[2], registrations = labLeads.registrations) =>
+    composeOf(lead, registrations, stock, fields, [], NOW);
+  const says = (stock: Parameters<typeof composeOf>[2]) => view(stock).matches[0]?.says;
+  expect(says(undefined)).toBe("Neuf");
+  expect(says(line(0))).toBe("Neuf · aucun disponible");
+  expect(says(line(1))).toBe("Neuf · 1 disponible");
+  expect(says(line(15))).toBe("Neuf · 15 disponibles");
+  expect(view(line(15)).stockNote).toBeNull();
+  expect(view(undefined).stockNote).toBeNull();
+  expect(view(line(0)).stockNote).toBe(tp("offers.compose.stockShort"));
+  expect(view(null).stockNote).toBe(tp("offers.compose.stockNone"));
+  expect(view("unread").stockNote).toBe(tp("offers.compose.stockUnread"));
+  // Not marked available: the server takes no offer, whatever its stock.
+  const unknown = labLeads.registrations.map((one) =>
+    one.id === match.registration ? { ...one, availability: "unknown" as const } : one,
+  );
+  expect(view(line(15), unknown).stockNote).toBe(tp("offers.compose.notAvailable"));
+});
+
+test("the total shows when it isn't the price said twice: several articles, or fees", () => {
+  const total = (quantity: number, fees: string) => {
+    const lead = { ...labLeads.open, quantity };
+    return composeOf(lead, null, undefined, { ...newFields(lead.matches), unitPrice: "1000", fees }, [], NOW).total;
   };
-  expect(stockRows(line).map((row) => row.testID)).toEqual([
-    "offer-stock-on-hand",
-    "offer-stock-reserved",
-    "offer-stock-pooled",
-    "offer-stock-uncovered",
-    "offer-stock-free",
-  ]);
-  expect(stockRows(line)[3]).toMatchObject({ label: tp("stock.uncovered"), value: "2" });
-  const covered = { ...line, counts: { on_hand: 5, free: 0, reserved: 5, pooled: 0 } };
-  expect(stockRows(covered).map((row) => row.testID)).not.toContain("offer-stock-uncovered");
+  expect(total(1, "0")).toBeNull();
+  expect(total(1, "")).toBeNull();
+  expect(total(1, "500")).toMatchObject({ label: "Total pour 1 article", value: formatAmount(1500) });
+  expect(total(3, "0")).toMatchObject({ label: "Total pour 3 articles", value: formatAmount(3000) });
 });
 
 test("slice 6: the exact validity the shop said is taken after the server's time and at most the request's expiry, and offered first", () => {

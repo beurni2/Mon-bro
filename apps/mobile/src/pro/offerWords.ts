@@ -10,7 +10,7 @@ import type { OfferSummary, OfferTerms } from "../api/offers.ts";
 import type { OwnProduct } from "../api/products.ts";
 import type { OwnLine } from "../api/catalog.ts";
 import { tp } from "../copy/index.ts";
-import type { Row, Said, When } from "../screens/Leads.tsx";
+import type { When } from "../screens/Leads.tsx";
 import type {
   ComposeView,
   OfferCardView,
@@ -22,7 +22,7 @@ import type {
   OfferStatus,
 } from "../screens/Offers.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
-import { leadConditionWord, matchOf, requiredLine, whenOf } from "./leadWords.ts";
+import { askOf, leadConditionWord, matchOf, priceRows, requiredLine, shortCardOf, whenOf } from "./leadWords.ts";
 import { cardOf } from "./ProductsFlow.tsx";
 import { conditionWord } from "./productWords.ts";
 
@@ -41,10 +41,19 @@ export type Validity = (typeof VALIDITIES)[number];
 const HOUR = 3_600_000;
 const HOURS: Record<Exclude<Validity, "end">, number> = { day: 24, twoDays: 48, threeDays: 72 };
 
+/** The registration the form offers: the one chosen while it still matches the lead, else the only one, else
+ * one to choose. */
+export const registrationOf = (matches: readonly OwnMatch[], chosen: string | null): string | null =>
+  matches.some((one) => one.registration === chosen)
+    ? chosen
+    : matches.length === 1
+      ? (matches[0]?.registration ?? null)
+      : null;
+
 /** A fresh form for a lead: its one match chosen (several: none), the stock unconfirmed, no
  * fees, 24 hours' validity, the warranty to choose. */
 export const newFields = (matches: readonly OwnMatch[]): OfferFields => ({
-  registration: matches.length === 1 ? (matches[0]?.registration ?? null) : null,
+  registration: registrationOf(matches, null),
   confirmed: false,
   unitPrice: "",
   fees: "0",
@@ -230,26 +239,27 @@ export const reconfirmTermsOf = (offer: OwnOffer, lead: Pick<LeadDetail, "revisi
 const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
   tp(count <= 1 ? one : many, { count });
 
-/** « Recherche RCH7-K4TX · version 2 · quantité demandée 1 », letter by letter to a screen reader. */
-export function composeReference(lead: Pick<LeadDetail, "reference" | "revision" | "quantity">): Said {
-  const said = (reference: string) =>
-    tp("offers.compose.line", { reference, revision: lead.revision, count: lead.quantity });
-  return { text: said(shownReference(lead.reference)), spoken: said(spokenReference(lead.reference)) };
+/** « Neuf · 15 disponibles »: the chosen product's condition, and the units free here once they're counted
+ * and read. */
+const saysOf = (condition: string, free: number | null): string =>
+  free === null
+    ? condition
+    : `${condition} · ${free === 0 ? tp("offers.compose.freeNone") : countWord("offers.compose.freeOne", "offers.compose.free", free)}`;
+
+/** What the chosen product asks of the shop before its offer can go (T22). */
+function stockNoteOf(
+  product: OwnProduct | undefined,
+  stock: OwnLine | null | "unread" | undefined,
+  quantity: number,
+): string | null {
+  if (product && product.availability !== "available") return tp("offers.compose.notAvailable");
+  if (stock === "unread") return tp("offers.compose.stockUnread");
+  if (stock === null) return tp("offers.compose.stockNone");
+  return stock && stock.counts.free < quantity ? tp("offers.compose.stockShort") : null;
 }
 
-/** The branch's stock of the chosen registration's variant, in its condition, as F22's card lists it. */
-export const stockRows = (line: OwnLine): Row[] => [
-  { label: tp("stock.onHand"), value: String(line.counts.on_hand), testID: "offer-stock-on-hand" },
-  { label: tp("stock.reserved"), value: String(line.counts.reserved), testID: "offer-stock-reserved" },
-  { label: tp("stock.pooled"), value: String(line.counts.pooled), testID: "offer-stock-pooled" },
-  ...(line.counts.uncovered
-    ? [{ label: tp("stock.uncovered"), value: String(line.counts.uncovered), testID: "offer-stock-uncovered" }]
-    : []),
-  { label: tp("stock.free"), value: String(line.counts.free), testID: "offer-stock-free" },
-];
-
-/** F22's view: the lead's matches with Mes produits' words, the stock read for the chosen one, the
- * choices from the server's time. */
+/** The answer page's view: what the buyer wants, the branch's matched products with the stock read for
+ * the chosen one, the choices from the server's time. */
 export function composeOf(
   lead: LeadDetail,
   registrations: readonly OwnProduct[] | null,
@@ -258,19 +268,41 @@ export function composeOf(
   photos: OfferPhotoItem[],
   /** The server's time now, in milliseconds (`serverNowOf`), for the validities (T1). */
   now: number,
+  /** A revision of the offer already sent. */
+  revising = false,
 ): ComposeView {
   const match = lead.matches.find((one) => one.registration === fields.registration) ?? null;
   const total = totalOf(fields, lead.quantity);
+  const several = lead.quantity > 1;
+  const fees = francsOf(fields.fees) ?? 0;
+  const free = match && stock && stock !== "unread" ? stock.counts.free : null;
   return {
-    reference: composeReference(lead),
-    matches: lead.matches.map((one) => matchOf(one, registrations)),
-    stock: !match || stock === undefined ? null : stock === "unread" ? "unread" : stock ? stockRows(stock) : "none",
-    quantity: String(lead.quantity),
-    condition: match ? conditionWord(match.condition) : "",
-    total: total === null ? null : formatAmount(total),
+    title: tp(revising ? "offers.compose.reviseTitle" : "leads.titles.open"),
+    ask: askOf(lead),
+    matches: lead.matches.map((one) => {
+      const view = matchOf(one);
+      return { ...view, says: saysOf(view.condition, one === match ? free : null) };
+    }),
+    stockNote: match
+      ? stockNoteOf(
+          registrations?.find((one) => one.id === match.registration),
+          stock,
+          lead.quantity,
+        )
+      : null,
+    priceLabel: tp(several ? "offers.compose.unitPriceEach" : "offers.compose.unitPrice"),
+    total:
+      total !== null && (several || fees > 0)
+        ? {
+            label: countWord("leads.totalOne", "leads.total", lead.quantity),
+            value: formatAmount(total),
+            testID: "offer-total",
+          }
+        : null,
+    confirm: several ? tp("offers.compose.confirmMany", { count: lead.quantity }) : tp("offers.compose.confirm"),
     warranties: warrantyChoices(lead.warranty === "required", fields.warranty),
-    warrantyRequired: lead.warranty === "required",
     validities: validityChoices(now, lead.expiresAt, lead.serverTime, fields.validity),
+    used: match?.condition === "used",
     photos,
     photosFull: photos.length >= MOST_PHOTOS,
   };
@@ -294,27 +326,31 @@ type CardTerms = {
   validUntil: string;
   /** The server's time: a date's year is written against it (FQ29). */
   now: string;
+  /** « Neuf · en stock », as the buyer reads an offer they can reserve; only on the check page. */
+  inStock?: boolean;
 };
 
 function cardViewOf(terms: CardTerms, place: string): OfferCardView {
   const totalLabel = countWord("leads.totalOne", "leads.total", terms.quantity);
   return {
-    card: cardOf(terms.match.variant),
+    card: shortCardOf(terms.match.variant),
     alternative: terms.match.alternative,
     place,
-    rows: [
-      { label: tp("leads.offeredQuantity"), value: String(terms.quantity), testID: "offer-card-quantity" },
-      { label: tp("leads.condition"), value: conditionWord(terms.match.condition) },
-      { label: tp("leads.unitPrice"), value: formatAmount(terms.unitPrice), testID: "offer-card-unit-price" },
-      { label: tp("leads.fees"), value: formatAmount(terms.fees), testID: "offer-card-fees" },
-    ],
     total: {
       label: totalLabel,
       value: formatAmount(terms.total),
       spoken: `${totalLabel}, ${spokenAmount(terms.total)}`,
       testID: "offer-card-total",
     },
-    after: [
+    rows: [
+      ...priceRows(terms),
+      {
+        label: tp("leads.condition"),
+        value: terms.inStock
+          ? tp("offers.preview.inStock", { condition: conditionWord(terms.match.condition) })
+          : conditionWord(terms.match.condition),
+        testID: "offer-card-condition",
+      },
       { label: tp("leads.offerWarranty"), value: monthsWord(terms.warrantyMonths), testID: "offer-card-warranty" },
       {
         label: tp("leads.validity"),
@@ -338,6 +374,7 @@ export function previewCardOf(match: OwnMatch, terms: OfferTerms, place: string,
       warrantyMonths: terms.warranty_months,
       validUntil: terms.valid_until,
       now,
+      inStock: true,
     },
     place,
   );

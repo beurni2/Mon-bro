@@ -41,9 +41,11 @@ import {
   reply,
   sent,
   session,
+  stockAt,
   TCL,
   world,
   type FakeLead,
+  type Variant,
 } from "./fake-api.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -101,7 +103,7 @@ const expectNonePlanted = () => {
 };
 
 /** Ben owns Maison Awa in Gounghin (and Pissy when asked), the TCL registered; the guidance serves
- * unless told; the lead's composer opened from « Préparer une offre ». */
+ * unless told; the lead's page, then « Décrire mon offre avec mes mots ». */
 async function compose({
   on = true,
   zones = [gounghin],
@@ -113,7 +115,7 @@ async function compose({
   signIn();
   world.offerGuide.on = on;
   await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${lead.id}` });
-  await fireEvent.press(await screen.findByTestId("lead-prepare"));
+  await fireEvent.press(await screen.findByTestId("offer-guide-open"));
   await settle();
   return lead;
 }
@@ -137,7 +139,7 @@ function pressAndroidBack() {
 /** The lead read again (its detail's GETs). */
 const leadReads = (lead: { id: string }) => sent("GET", `/v1/branches/${BRANCH}/leads/${lead.id}`).length;
 
-test("a new offer's composer opens one session for the branch and the lead, and draws M06 / Décrire l'offre with nothing of the buyer (T8, T20)", async () => {
+test("« Décrire mon offre avec mes mots » opens one session for the branch and the lead, and draws M06 / Décrire l'offre with nothing of the buyer (T8, T20)", async () => {
   const lead = await compose();
   expect(sent("POST", createPath(lead))).toHaveLength(1);
   expect(sent("POST", createPath(lead))[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
@@ -180,7 +182,8 @@ test("« Préremplir mon offre » sends the words as one message at the version;
   expect(screen.queryByTestId("offer-unit-price")).toBeNull();
   expect(screen.queryByTestId("offer-warranty")).toBeNull();
   expect(screen.queryByTestId("offer-validity")).toBeNull();
-  expect(screen.getByTestId("offer-fees").props.value ?? "0").toBe("0");
+  // The fees and the photos stay the shop's own, closed until asked for.
+  expect(screen.queryByTestId("offer-options")).toBeNull();
   expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
   expect(screen.getByTestId("offer-guide-waiting")).toHaveTextContent("4 valeurs à confirmer");
   expect(screen.getByTestId("offer-preview").props.accessibilityState).toMatchObject({ disabled: true });
@@ -244,7 +247,7 @@ test("each value confirmed goes into the form; the preview then tells the sessio
   expect(sent("POST", DISCARD)).toHaveLength(1);
 });
 
-test("« Modifier » gives the field's own control with the value; « Retirer » gives it as a new form has it", async () => {
+test("« Modifier » gives the field's own control with the value; « Retirer » gives it as the shop left it", async () => {
   await compose();
   await prefill();
   await press("offer-proposal-modify-unitPrice");
@@ -264,6 +267,39 @@ test("« Modifier » gives the field's own control with the value; « Retirer »
   await press("offer-preview");
   // No warranty yet: the form says so where it applies.
   expect(screen.getByTestId("offer-warranty-error")).toBeTruthy();
+});
+
+test("« Retirer » gives back what the shop had typed before asking for the guidance; the product keeps its free units once confirmed (T67, T22)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "available" });
+  stockAt(BRANCH, { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" } as Variant, { on_hand: 4, free: 4 });
+  const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
+  signIn();
+  world.offerGuide.on = true;
+  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${lead.id}` });
+  await fireEvent.changeText(await screen.findByTestId("offer-unit-price"), "130000");
+  await press("offer-guide-open");
+  await prefill();
+  expect(screen.getByTestId("offer-proposal-unitPrice")).toHaveTextContent(/145/u);
+  await press("offer-proposal-remove-unitPrice");
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("130000");
+  await press("offer-proposal-confirm-registration");
+  expect(screen.getByTestId("offer-product-says")).toHaveTextContent("Neuf · 4 disponibles");
+});
+
+test("Décrire left while the words are on their way, then opened again, sends its own words", async () => {
+  await compose();
+  const slow = held();
+  reply(`POST ${MESSAGES}`, slow.reply);
+  await prefill("TCL neuf à 145 000");
+  expect(sent("POST", MESSAGES)).toHaveLength(1);
+  await press("offer-guide-manual");
+  await press("offer-guide-open");
+  await prefill("TCL neuf à 140 000, garantie 6 mois");
+  expect(sent("POST", `${sessionPath(2)}/messages`)).toHaveLength(1);
+  await slow.release();
+  await settle();
+  expect(screen.queryByTestId("offer-describe")).toBeNull();
 });
 
 test("a value taken from the shop's words that the server refuses says so under its card, which takes the focus", async () => {
@@ -630,13 +666,13 @@ test("the session's answer to the preview's values is refused: nothing changes, 
   expect(sent("POST", `/v1/intents/${lead.id}/offers`)).toHaveLength(1);
 });
 
-test("a revision, a kept draft and an opening offline open the form as built, with no session", async () => {
+test("no session opens until « Décrire mon offre avec mes mots » asks for one: a new lead, a kept draft, a revision, offline (ADR-067)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   registered(BRANCH, TCL, { condition: "new", availability: "available" });
   const answered = addLead(BRANCH, { id: "int_answered", reference: "P3VN-8JRC" });
   const offer = addOffer(answered);
   const kept = addLead(BRANCH, { id: "int_kept", reference: "P3VN-8JRC" });
-  const offline = addLead(BRANCH, { id: "int_offline", reference: "P3VN-8JRC" });
+  const plain = addLead(BRANCH, { id: "int_plain", reference: "P3VN-8JRC" });
   signIn();
   world.offerGuide.on = true;
   // The draft the shop typed on this lead before, on the phone.
@@ -659,20 +695,38 @@ test("a revision, a kept draft and an opening offline open the form as built, wi
   await renderRouter(app, { initialUrl: `/pro/demandes/offre?demande=${answered.id}&offre=${offer.id}` });
   await settle();
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
-  await renderRouter(app, { initialUrl: `/pro/demandes/offre?demande=${kept.id}` });
+  // A revision has no way to it: its terms are the offer's.
+  expect(screen.queryByTestId("offer-guide-open")).toBeNull();
+  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${kept.id}` });
   await settle();
   expect(screen.getByTestId("offer-unit-price").props.value).toBe("130000");
-  // The lead read, then the phone offline (rendering sets it online), then the composer opened.
+  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${plain.id}` });
+  await settle();
+  expect(screen.getByTestId("offer-unit-price")).toBeTruthy();
+  expect(screen.queryByTestId("offer-guide-note")).toBeNull();
+  expect(guidanceCalls()).toHaveLength(0);
+  // Offline, the way to it is held; back online, it opens one session.
   await act(() => {
-    navigation.push({ pathname: "/pro/demandes/demande", params: { id: offline.id } });
+    onlineManager.setOnline(false);
+  });
+  await press("offer-guide-open");
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(guidanceCalls()).toHaveLength(0);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await press("offer-guide-open");
+  expect(screen.getByTestId("offer-describe")).toBeTruthy();
+  expect(guidanceCalls()).toHaveLength(1);
+  // Android's Back is the form again; the session goes, and asking again opens another.
+  await act(() => {
+    pressAndroidBack();
   });
   await settle();
-  onlineManager.setOnline(false);
-  await press("lead-prepare");
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
-  expect(screen.queryByTestId("offer-guide-note")).toBeNull();
-  onlineManager.setOnline(true);
-  expect(guidanceCalls()).toHaveLength(0);
+  expect(world.calls.filter((call) => call.path.endsWith("/discard"))).toHaveLength(1);
+  await press("offer-guide-open");
+  expect(screen.getByTestId("offer-describe")).toBeTruthy();
 });
 
 test("the composer closed: the session is discarded once", async () => {

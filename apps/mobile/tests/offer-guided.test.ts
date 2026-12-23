@@ -94,7 +94,13 @@ test("each answer's route: only the private offer's keys, an explanation of the 
 });
 
 test("each proposal in words: its field, its value, where it came from", () => {
-  const context = { matches: [], conditions: { [registration]: "new" as const }, serverTime: labLeads.open.serverTime };
+  const context = {
+    matches: [],
+    conditions: { [registration]: "new" as const },
+    // The form's own label: for several articles, the price of one (T27).
+    priceLabel: tp("offers.compose.unitPriceEach"),
+    serverTime: labLeads.open.serverTime,
+  };
   const [product, price, warranty, validity] = proposalsOf(draft, lead(), NOW).map((one) =>
     proposedViewOf(one, false, context),
   );
@@ -104,7 +110,7 @@ test("each proposal in words: its field, its value, where it came from", () => {
     origin: tp("offers.guide.fromMatches"),
     confirmed: false,
   });
-  expect(price).toMatchObject({ title: tp("offers.compose.unitPrice"), value: formatAmount(135_000) });
+  expect(price).toMatchObject({ title: tp("offers.compose.unitPriceEach"), value: formatAmount(135_000) });
   expect(price?.origin).toBe(tp("offers.guide.fromWords"));
   expect(warranty).toMatchObject({ title: tp("offers.compose.warranty"), value: "12 mois" });
   expect(validity).toMatchObject({

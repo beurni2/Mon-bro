@@ -1402,6 +1402,12 @@
     "id": "M06-redaction-bas"
   },
   {
+    "id": "M06-photo-ou-frais"
+  },
+  {
+    "id": "M06-reviser"
+  },
+  {
     "id": "M06-redaction-erreurs",
     "reference": "design/reference/screens/M06-redaction-erreurs.png"
   },

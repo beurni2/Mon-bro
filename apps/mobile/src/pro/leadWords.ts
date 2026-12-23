@@ -13,23 +13,25 @@ import type {
   OwnOffer,
   OwnRequirement,
 } from "../api/leads.ts";
-import type { OwnProduct } from "../api/products.ts";
+import type { OwnCard } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
 import type { RequestReportWords } from "../requests/reportFlow.ts";
+import { unsaid } from "../requests/terms.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import type {
+  AskView,
   LeadCardView,
   LeadKind,
   LeadPageView,
   MatchView,
   OfferView,
-  RequestView,
   Row,
   Said,
   When,
 } from "../screens/Leads.tsx";
+import type { CardView } from "../screens/Products.tsx";
 import { cardOf } from "./ProductsFlow.tsx";
-import { availabilityWord, conditionWord } from "./productWords.ts";
+import { cardWords, conditionWord } from "./productWords.ts";
 
 /** A date in branch time, and in full for a screen reader (T4). */
 export const whenOf = (words: (date: string) => string, at: string, now: string): When => ({
@@ -40,13 +42,15 @@ export const whenOf = (words: (date: string) => string, at: string, now: string)
 export const leadConditionWord = (condition: LeadCondition) => tp(`leads.conditions.${condition}`);
 
 /** A requirement's value as the lead says it: the catalog's words, at least or at most when it
- * compares so; a yes-or-no one by its label ("Wi-Fi"), or "Wi-Fi : Non". */
+ * compares so, after its label when they're a bare number ("Ports HDMI au moins 2"); a yes-or-no one by
+ * its label ("Wi-Fi"), or "Wi-Fi : Non". */
 function requiredWord(requirement: OwnRequirement): string {
   if (requirement.yes !== undefined)
     return requirement.yes
       ? requirement.label
       : tp("products.attributeOf", { label: requirement.label, value: requirement.display });
-  return valueWord(requirement);
+  const value = valueWord(requirement);
+  return /\p{L}/u.test(requirement.display) ? value : `${requirement.label} ${value}`;
 }
 
 /** A requirement's value alone ("Oui", "au moins 43 pouces"), as M06 / Explication shows it. */
@@ -56,58 +60,31 @@ export function valueWord(requirement: OwnRequirement): string {
   return requirement.display;
 }
 
+const wordsWith = (requirements: readonly OwnRequirement[], importance: OwnRequirement["importance"]) =>
+  requirements.filter((one) => one.importance === importance).map(requiredWord);
+
 /** "43 pouces · Smart TV · Wi-Fi": what the buyer requires; null when nothing is. */
 export function requiredLine(requirements: readonly OwnRequirement[]): string | null {
-  const required = requirements.filter((one) => one.importance === "required").map(requiredWord);
-  return required.length > 0 ? required.join(" · ") : null;
+  return wordsWith(requirements, "required").join(" · ") || null;
 }
 
-/** What the buyer requires, one a line, as part 6 draws the request (F11, R01): « Smart TV · obligatoire »;
- * null when nothing is. */
-const requiredLines = (requirements: readonly OwnRequirement[]): string | null => {
-  const required = requirements.filter((one) => one.importance === "required");
-  return required.length > 0
-    ? required.map((one) => tp("offers.guide.explainRequired", { label: requiredWord(one) })).join("\n")
-    : null;
-};
+/** « 1 article · Neuf », « 2 articles · Neuf ou d’occasion ». */
+const quantityLine = (lead: { quantity: number; condition: LeadCondition }) =>
+  [countWord("leads.article", "leads.articles", lead.quantity), leadConditionWord(lead.condition)].join(" · ");
 
-/** Quantité, État and Exigences, as the list's cards and the request list them. */
-function termRows(
-  lead: { id: string; quantity: number; condition: LeadCondition; requirements: OwnRequirement[] },
-  required: string | null,
-) {
-  const rows: Row[] = [
-    { label: tp("leads.quantity"), value: String(lead.quantity), testID: `leads-quantity-${lead.id}` },
-    { label: tp("leads.condition"), value: leadConditionWord(lead.condition), testID: `leads-condition-${lead.id}` },
-  ];
-  if (required) rows.push({ label: tp("leads.requirements"), value: required, testID: `leads-required-${lead.id}` });
-  return rows;
-}
-
-/** The branch's matched registration alone, as the list's cards name it (part 6's F09). */
-const matchCardOf = (match: OwnMatch): MatchView => ({
-  ...cardOf(match.variant),
-  registration: match.registration,
-  alternative: match.alternative,
-  rows: [],
+/** One of the branch's products on a request's pages: its name, and what its card states beyond it. */
+export const shortCardOf = (variant: OwnCard): CardView => ({
+  ...cardOf(variant),
+  line: unsaid(variant.title, cardWords(variant)).join(" · "),
 });
 
-/** A match on the request's own screen: its condition, then what Mes produits says of its registration
- * when the branch's list has it ("Inscription · Active", "Disponibilité"). */
-export function matchOf(match: OwnMatch, registrations: readonly OwnProduct[] | null): MatchView {
-  const registration = registrations?.find((one) => one.id === match.registration);
-  const rows: Row[] = [{ label: tp("leads.condition"), value: conditionWord(match.condition) }];
-  if (registration)
-    rows.push(
-      {
-        label: tp("leads.registration"),
-        value: tp(`leads.registrationStates.${registration.state}`),
-        testID: `leads-registration-${match.registration}`,
-      },
-      { label: tp("products.availabilityLabel"), value: availabilityWord(registration.availability) },
-    );
-  return { ...matchCardOf(match), rows };
-}
+/** One of the branch's products the lead matched. */
+export const matchOf = (match: OwnMatch): MatchView => ({
+  ...shortCardOf(match.variant),
+  registration: match.registration,
+  condition: conditionWord(match.condition),
+  alternative: match.alternative,
+});
 
 /** The badge on F16's card: a lead that ended (FQ69: the same words whatever ended it), one past its
  * expiry by the list's server time (T1), the branch's offer, or a pause; none for a plain open lead. */
@@ -119,25 +96,26 @@ export function badgeOf(lead: Pick<OwnLead, "state" | "offerState" | "expiresAt"
   return null;
 }
 
-/** « Recherche RCH7-K4TX », or with its version (F17 to F20): letter by letter to a screen reader. */
-function referenceOf(reference: string, revision?: number): Said {
-  const said = (shown: string) =>
-    revision === undefined
-      ? tp("leads.reference", { reference: shown })
-      : tp("leads.referenceVersion", { reference: shown, revision });
+/** « Recherche RCH7-K4TX »: letter by letter to a screen reader. */
+function referenceOf(reference: string): Said {
+  const said = (shown: string) => tp("leads.reference", { reference: shown });
   return { text: said(shownReference(reference)), spoken: said(spokenReference(reference)) };
 }
 
-/** One of the list's cards (F16; part 6's F09). */
+/** « Expire le 9 décembre à 10 h », or « Expirée le … » once it has, by the server's time (T1). */
+const expiryOf = (lead: Pick<OwnLead, "state" | "expiresAt">, now: string): When =>
+  whenOf((date) => tp(expiredAt(lead, now) ? "leads.expired" : "leads.expires", { date }), lead.expiresAt, now);
+
+/** One of the list's cards: the product, what the buyer requires beyond its name, how many and in
+ * what condition, until when (docs/plans/simple-answer.md). */
 export function leadCardOf(lead: OwnLead, now: string): LeadCardView {
   return {
     id: lead.id,
-    reference: referenceOf(lead.reference),
     title: lead.title,
     badge: badgeOf(lead, now),
-    rows: termRows(lead, requiredLine(lead.requirements)),
-    expires: whenOf((date) => tp("leads.expires", { date }), lead.expiresAt, now),
-    matches: lead.matches.map(matchCardOf),
+    needs: unsaid(lead.title, wordsWith(lead.requirements, "required")).join(" · ") || null,
+    terms: quantityLine(lead),
+    expires: expiryOf(lead, now),
   };
 }
 
@@ -205,6 +183,21 @@ export const leadReportWords = (): RequestReportWords => ({
 const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
   tp(count <= 1 ? one : many, { count });
 
+/** An offer's price for one and its fees, each only when it isn't its total said twice: for several
+ * articles, or with fees. */
+export function priceRows(offer: { quantity: number; unitPrice: number; fees: number }): Row[] {
+  const rows: Row[] = [];
+  if (offer.quantity > 1 || offer.fees > 0)
+    rows.push({
+      label: tp("leads.unitPrice"),
+      value: formatAmount(offer.unitPrice),
+      testID: "offer-card-unit-price",
+    });
+  if (offer.fees > 0)
+    rows.push({ label: tp("leads.fees"), value: formatAmount(offer.fees), testID: "offer-card-fees" });
+  return rows;
+}
+
 /** The branch's offer as F18, F20 and F21 show it. */
 export function offerOf(offer: OwnOffer): OfferView {
   const now = offer.serverTime;
@@ -213,7 +206,7 @@ export function offerOf(offer: OwnOffer): OfferView {
     offer.warrantyMonths > 0 ? tp("leads.months", { count: offer.warrantyMonths }) : tp("leads.noWarranty");
   return {
     badge: tp(`leads.badges.${offer.state}`),
-    card: cardOf(offer.variant),
+    card: shortCardOf(offer.variant),
     rows: [
       {
         label: countWord("leads.yourTotalOne", "leads.yourTotal", offer.quantity),
@@ -223,10 +216,8 @@ export function offerOf(offer: OwnOffer): OfferView {
       { label: tp("leads.offerWarranty"), value: warranty, testID: "lead-offer-warranty" },
     ],
     history: [
-      { label: tp("leads.offeredQuantity"), value: String(offer.quantity) },
       { label: tp("leads.condition"), value: conditionWord(offer.condition) },
-      { label: tp("leads.unitPrice"), value: formatAmount(offer.unitPrice) },
-      { label: tp("leads.fees"), value: formatAmount(offer.fees) },
+      ...priceRows(offer),
       { label: countWord("leads.totalOne", "leads.total", offer.quantity), value: total, testID: "lead-offer-total" },
       { label: tp("leads.offerWarranty"), value: warranty },
       { label: tp("leads.validity"), value: formatDateTime(offer.validUntil, { now }) },
@@ -240,18 +231,22 @@ export function offerOf(offer: OwnOffer): OfferView {
   };
 }
 
-/** The request as F17's first card shows it: the product as the request names it ("Toutes
- * marques" for a family without a brand), its revision, its terms and the buyer's preferences. */
-export function requestOf(lead: LeadDetail): RequestView {
+/** What the buyer wants, each thing once (docs/plans/simple-answer.md): the product as the request
+ * names it, with its brand or « Toutes marques » and what's required beyond its name; how many, in what
+ * condition, and the warranty when one is asked; what they'd rather have; their words and their photo;
+ * until when. Whatever they left open asks nothing of the shop, and has no line. */
+export function askOf(lead: LeadDetail): AskView {
   const { product } = lead;
-  const line = product.brand ?? (product.kind === "family" ? tp("leads.allBrands") : "");
-  const preferences: Row[] = lead.requirements
-    .filter((one) => one.importance === "preferred")
-    .map((one) => ({
-      label: tp("leads.preference", { label: one.label }),
-      value: valueWord(one),
-      testID: `lead-preference-${one.key}`,
-    }));
+  const line = [
+    ...unsaid(product.title, [product.brand ?? (product.kind === "family" ? tp("leads.allBrands") : "")]),
+    ...unsaid(product.title, wordsWith(lead.requirements, "required")),
+  ]
+    .filter((one) => one !== "")
+    .join(" · ");
+  const wishes = [
+    ...wordsWith(lead.requirements, "preferred"),
+    ...(lead.warranty === "preferred" ? [tp("leads.warrantyWished")] : []),
+  ];
   return {
     card: {
       id: lead.id,
@@ -261,18 +256,16 @@ export function requestOf(lead: LeadDetail): RequestView {
       photo: product.image ?? null,
       photoKind: product.kind === "family" ? "representative" : "exact",
     },
-    version: referenceOf(lead.reference, lead.revision),
-    rows: [
-      ...termRows(lead, requiredLines(lead.requirements)),
-      ...preferences,
-      { label: tp("leads.warranty"), value: tp(`leads.warranties.${lead.warranty}`), testID: "lead-warranty" },
-      {
-        label: tp("leads.alternatives"),
-        value: tp(lead.acceptsAlternatives ? "leads.alternativesYes" : "leads.alternativesNo"),
-        testID: "lead-alternatives",
-      },
-    ],
-    expires: whenOf((date) => tp("leads.expires", { date }), lead.expiresAt, lead.serverTime),
+    terms: [
+      quantityLine(lead),
+      ...(lead.warranty === "required" ? [tp("leads.warrantyRequired")] : []),
+      ...(lead.acceptsAlternatives ? [] : [tp("leads.exactOnly")]),
+    ].join(" · "),
+    wishes: wishes.length > 0 ? tp("leads.wishes", { values: wishes.join(" · ") }) : null,
+    words: wordsOf(lead),
+    photos: lead.photos,
+    expires: expiryOf(lead, lead.serverTime),
+    reference: referenceOf(lead.reference),
   };
 }
 
@@ -284,36 +277,14 @@ const wordsOf = ({ description, product }: LeadDetail): string | null => {
 };
 
 /** The detail's whole view: the state it reads as, its title, and what each part shows. */
-export function leadPageOf(
-  lead: LeadDetail | null,
-  offer: OwnOffer | null,
-  registrations: readonly OwnProduct[] | null,
-): LeadPageView {
+export function leadPageOf(lead: LeadDetail | null, offer: OwnOffer | null): LeadPageView {
   const kind = kindOf(lead);
   const shown = offer ? offerOf(offer) : null;
   return {
     kind,
     title: tp(`leads.titles.${kind}`),
-    request: lead ? requestOf(lead) : null,
-    reference: lead ? referenceOf(lead.reference) : null,
-    description: lead ? wordsOf(lead) : null,
-    photos: lead?.photos ?? [],
-    matches: lead?.matches.map((match) => matchOf(match, registrations)) ?? [],
+    ask: lead ? askOf(lead) : null,
     offer: shown,
     awaitsOffer: lead !== null && currentOffer(lead.offers) !== null && offer === null,
-    suspended:
-      kind === "reconfirm" && offer
-        ? tp(offer.quantity <= 1 ? "leads.suspendedBodyOne" : "leads.suspendedBody", {
-            count: offer.quantity,
-            revision: offer.intentRevision,
-          })
-        : null,
-    seenAt:
-      kind === "expired" && lead
-        ? {
-            text: formatDateTime(lead.serverTime, { now: lead.serverTime }),
-            spoken: formatFullDateTime(lead.serverTime),
-          }
-        : null,
   };
 }

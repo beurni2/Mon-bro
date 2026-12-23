@@ -131,12 +131,9 @@ export function statedWords(
   title: string,
   stated: readonly { label: string; display: string; yes?: boolean | undefined }[],
 ): string[] {
-  // "43″" says "43 pouces" too.
-  const plain = (text: string) =>
-    ` ${text.replaceAll("″", " pouces ").replace(/\s+/gu, " ").trim().toLocaleLowerCase("fr")} `;
-  const said = plain(title);
-  return stated
-    .map((one) =>
+  return unsaid(
+    title,
+    stated.map((one) =>
       one.yes === true
         ? one.label
         : one.yes === false
@@ -144,8 +141,17 @@ export function statedWords(
           : /\p{L}/u.test(one.display)
             ? one.display
             : `${one.label} ${one.display}`,
-    )
-    .filter((words) => !said.includes(plain(words)));
+    ),
+  );
+}
+
+/** The words a product's title doesn't already say. */
+export function unsaid(title: string, words: readonly string[]): string[] {
+  // "43″" says "43 pouces" too.
+  const plain = (text: string) =>
+    ` ${text.replaceAll("″", " pouces ").replace(/\s+/gu, " ").trim().toLocaleLowerCase("fr")} `;
+  const said = plain(title);
+  return words.filter((one) => !said.includes(plain(one)));
 }
 
 /** The description as it goes to the server and as shops read it: the buyer's words or, when they

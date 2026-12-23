@@ -102,7 +102,7 @@ test("a request is reported with a reason and a comment, once, naming the branch
   expect(screen.getByText(tp("leads.report.question"))).toBeTruthy();
   expect(screen.getByText(tp("leads.report.private"))).toBeTruthy();
   // The panel takes the dock's place: one main action at a time (part 6's F20).
-  expect(screen.queryByTestId("lead-prepare")).toBeNull();
+  expect(screen.queryByTestId("offer-preview")).toBeNull();
   expect(screen.queryByTestId("lead-thread")).toBeNull();
   expect(held("lead-report-send")).toBe(true);
   // « Autre motif » needs its words.
@@ -123,7 +123,7 @@ test("a request is reported with a reason and a comment, once, naming the branch
   expect(screen.getByTestId("lead-reported").props.children).toBe(tp("leads.report.done"));
   expect(screen.queryByTestId("lead-report")).toBeNull();
   // The request can still be answered.
-  expect(screen.getByTestId("lead-prepare")).toBeTruthy();
+  expect(screen.getByTestId("offer-preview")).toBeTruthy();
   for (const one of [String(LEAD_SENTINELS.budget), LEAD_SENTINELS.name, LEAD_SENTINELS.phone])
     expect(shown()).not.toContain(one);
   expect(persisted()).not.toContain(NOTE);
@@ -158,7 +158,7 @@ test("« Ne concerne pas notre boutique » takes no comment, drops one typed bef
   expect(screen.getByText(tp("leads.report.thanksNotRelevant"))).toBeTruthy();
   expect(screen.queryByText(tp("leads.report.thanks"))).toBeNull();
   // It stays in the list and can still be answered.
-  expect(screen.getByTestId("lead-prepare")).toBeTruthy();
+  expect(screen.getByTestId("offer-preview")).toBeTruthy();
 });
 
 test("a report whose answer was lost holds its panel and goes again under the same key, once (T54); nothing goes offline (T52)", async () => {
@@ -265,7 +265,7 @@ test("Android's Back closes the panel and keeps what was filled; « Annuler » l
   expect(await pressBack()).toBe(true);
   await settle();
   expect(screen).toHavePathname("/pro/demandes/demande");
-  expect(screen.getByTestId("lead-prepare")).toBeTruthy();
+  expect(screen.getByTestId("offer-preview")).toBeTruthy();
   await press("lead-report");
   expect(screen.getByTestId("lead-report-note").props.value).toBe(NOTE);
   await press("lead-report-cancel");
