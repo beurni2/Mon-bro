@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { REMOVED } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
+import { ABOUT } from "./facts.ts";
 import { ACTIVE_PROMPTS, modelFor } from "./models.ts";
 import {
   cacheKey,
@@ -211,6 +212,21 @@ describe("the call and the cache's key", () => {
   });
 });
 
+describe("what a search's instructions say", () => {
+  it("say what each kind of fact is, and nothing of a kind the mode doesn't have", () => {
+    const every = new Set([...ABOUT.individual_search, ...ABOUT.merchant_product_selection]);
+    for (const [mode, instructions] of [
+      ["individual_search", INDIVIDUAL_SEARCH_INSTRUCTIONS],
+      ["merchant_product_selection", PRODUCT_SELECTION_INSTRUCTIONS],
+    ] as const) {
+      const [rules = ""] = instructions.split("\nExamples, ");
+      const told = [...rules.matchAll(/"([A-Z]+)":/gu)].map((match) => match[1]);
+      expect(told.sort(), mode).toEqual([...ABOUT[mode]].sort());
+      expect(told.every((what) => every.has(what as never))).toBe(true);
+    }
+  });
+});
+
 describe("the examples a model is given (ADR-069)", () => {
   const about = { required: false, on_card: true, comparison: "equal" } as const;
   const umbrellas: readonly Attribute[] = [
@@ -219,7 +235,11 @@ describe("the examples a model is given (ADR-069)", () => {
     { ...about, type: "number", key: "longueur_cm", label: "Longueur", unit: "cm" },
   ];
   const catalog = {
-    categories: [{ id: "cat_parapluies", name: "Parapluies" }],
+    categories: [
+      { id: "cat_parapluies", name: "Parapluies" },
+      { id: "cat_parasols", name: "Parasols" },
+      { id: "cat_tentes", name: "Tentes" },
+    ],
     products: [],
     schemas: [{ categoryId: "cat_parapluies", attributes: umbrellas }],
     vocabulary: [],
@@ -249,11 +269,39 @@ describe("the examples a model is given (ADR-069)", () => {
     }
   });
 
-  it("are of a product no case of the evaluation names, so none is given its answer", () => {
+  it("each leave the question the words do: a refusal, two values, two categories, or none that holds it", () => {
+    const asked = (list: typeof SEARCH_EXAMPLES, check: (words: string, answer: string) => unknown) =>
+      list.flatMap(([words, facts]) => {
+        const { ok } = check(words, JSON.stringify({ facts })) as { ok: { clarification?: unknown } };
+        return ok.clarification === undefined ? [] : [[words, ok.clarification]];
+      });
+    expect(asked(SEARCH_EXAMPLES, read.search)).toEqual([
+      [
+        "3 parapluies d'occasion de 90 cm, pas pliants, je ne connais pas la couleur",
+        { reason: "negation", key: "pliant" },
+      ],
+      ["un parapluie de 400 grammes, entre 80 et 100 cm", { reason: "conflicting_values", key: "longueur_cm" }],
+      ["une toile contre le soleil", { reason: "ambiguous_term", category_ids: ["cat_parasols", "cat_tentes"] }],
+      ["un accordéon pour mon neveu", { reason: "unknown_specification" }],
+    ]);
+    expect(asked(SELECTION_EXAMPLES, read.selection)).toEqual([
+      ["des accordéons", { reason: "unknown_specification" }],
+    ]);
+  });
+
+  it("show every kind of fact a mode has, but the product, which is the context's own", () => {
+    const shown = (list: typeof SEARCH_EXAMPLES) =>
+      new Set(list.flatMap(([, facts]) => facts.map((fact) => (fact as { what: string }).what)));
+    expect([...ABOUT.individual_search].filter((what) => !shown(SEARCH_EXAMPLES).has(what))).toEqual(["PRODUCT"]);
+    expect([...ABOUT.merchant_product_selection].filter((what) => !shown(SELECTION_EXAMPLES).has(what))).toEqual([]);
+  });
+
+  it("are of products no case of the evaluation names, so none is given its answer", () => {
+    const invented = /parapluie|pliant|parasol|(?<!é)toile|(?<!at)tente|rouleo|accordéon/iu;
     for (const [words, facts] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
-      expect(facts.length > 0, words).toBe(/parapluie/u.test(words));
+      expect(facts.length > 0, words).toBe(invented.test(words));
     }
-    for (const { words } of CASES) expect(words).not.toMatch(/parapluie|pliant/iu);
+    for (const { words } of CASES) expect(words).not.toMatch(invented);
     for (const [words] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
       expect(CASES.map((each) => each.words)).not.toContain(words);
     }

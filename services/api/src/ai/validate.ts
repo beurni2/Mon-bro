@@ -44,7 +44,7 @@ export interface Clarification {
   readonly field?: Field;
 }
 
-/** A validated answer (response version 2): what the words said, by ids, keys and values. */
+/** A validated answer (response version 3): what the words said, by ids, keys and values. */
 export interface Interpretation {
   readonly category?: { readonly id: string; readonly source: SaidSource };
   readonly product?: { readonly entry_id: string; readonly version: number; readonly source: SaidSource };
@@ -108,9 +108,10 @@ const termGives = (
 /**
  * What validation says of an answer: what it holds, with the problems of what was said but can't be held, or
  * the problems alone when nothing can. `invented` counts the facts nobody said, left out; `quoted`, beside
- * problems, is where the words hold each of the others, so a repair that leaves one out is seen.
+ * problems, is where the words hold each of the others, so a repair that leaves one out is seen; and whether it was
+ * `misplaced`, under a key its category doesn't have, so that calling it an `OTHER` puts it right.
  */
-export type Quoted = readonly (readonly number[])[];
+export type Quoted = readonly { readonly at: readonly number[]; readonly misplaced: boolean }[];
 export type Checked<I> = (
   { readonly ok: I; readonly problems?: readonly string[] } | { readonly problems: readonly string[] }
 ) & { readonly invented?: number; readonly quoted?: Quoted };
@@ -177,8 +178,11 @@ function categoriesSaid(
     const core = carriedAt(words, at, nameOf(value)) ?? contentOf(words, at);
     const negation = negationOf(words, core, names);
     const clause = clauseOf(words, core);
+    // A detail describes what it follows: « pas de riz de 50 kg », not « un téléphone de 300 grammes pas de télé ».
+    const end = core.at(-1) ?? 0;
     const described = [...named, ...keyed].some(
-      ({ what, at: quoted }) => what !== "CATEGORY" && quoted.some((place) => clause.includes(place)),
+      ({ what, at: quoted }) =>
+        what !== "CATEGORY" && quoted.some((place) => clause.includes(place) && (what !== "OTHER" || place > end)),
     );
     if ((how === "not" || refuses(negation)) && !described) continue;
     if (negation !== undefined || orAnother(words, core)) doubted.add(value);
@@ -282,6 +286,8 @@ interface Attributes {
   readonly unknown: readonly string[];
   /** The first key the words give two values, refuse without another one, or say something unread of. */
   readonly asks?: Clarification;
+  /** The facts about a key the category doesn't have. */
+  readonly misplaced: readonly Fact[];
 }
 
 /** The places of `at` whose words hold a figure. */
@@ -293,8 +299,30 @@ const UNITS = [
   ...[["pouce", "po"], ["mm"], ["cm"], ["m", "metre"], ["g", "gr", "gramme"], ["kg", "kilo", "kilogramme"]],
   ...[["ml"], ["cl"], ["l", "litre"], ["mo"], ["go", "gb", "giga"], ["to"], ["w", "watt"], ["an"], ["mois"]],
 ] as const;
-const unitOf = (word: string | undefined) =>
-  UNITS.find((unit) => (unit as readonly string[]).includes((word ?? "").toLowerCase().replace(/(?<=.{2})s$/u, "")));
+const unitOf = (word = "") => {
+  const said = word.toLowerCase();
+  const either = [said, said.replace(/(?<=.{2})s$/u, "")];
+  return UNITS.find((unit) => unit.some((name) => either.includes(name)));
+};
+
+/**
+ * Whether every figure `value` the words hold is a measure's, by the unit after it: « 20l », « 5 litres ». One letter
+ * is a unit only for litres and watts, never where it's the start of a word: « j'en veux 2, l'une pour ma mère ».
+ */
+function onlyMeasured(words: readonly Word[], text: string, value: Fact["value"]): boolean {
+  const figures = String(value);
+  if (!/^\d+$/u.test(figures)) return false;
+  const letter = new RegExp(`(?<![\\d.,])${figures} ?[lw](?![\\p{L}\\p{N}'’])`, "iu");
+  const places = [...words.keys()].filter((place) => words[place]?.text === figures);
+  return (
+    places.length > 0 &&
+    places.every((place) => {
+      const [figure, next] = [words[place], words[place + 1]];
+      if (next === undefined || next.clause !== figure?.clause || unitOf(next.text) === undefined) return false;
+      return next.text.length > 1 || letter.test(text);
+    })
+  );
+}
 
 /**
  * Whether « ou » joins the words at `core` to others, their unit aside: « 32 ou 43 pouces », « noir ou blanc »,
@@ -378,9 +406,12 @@ function attributesSaid(
   const values: Valued[] = [];
   const unknown: string[] = [];
   const unread: string[] = [];
-  const readAt = new Set([...named, ...keyed].filter(({ how }) => how !== "unknown").flatMap(({ at }) => at));
+  const readAt = new Set(
+    [...named, ...keyed].filter(({ how, what }) => how !== "unknown" && what !== "OTHER").flatMap(({ at }) => at),
+  );
   const refused: { readonly key: string; readonly value: Fact["value"]; readonly corrects: boolean }[] = [];
   const twice: string[] = [];
+  const misplaced: Fact[] = [];
   for (const fact of keyed) {
     if (schema === undefined) {
       problems.push("no_category");
@@ -389,6 +420,7 @@ function attributesSaid(
     const attribute = schema.find((each) => each.key === fact.what);
     if (attribute === undefined) {
       problems.push("key");
+      misplaced.push(fact);
       continue;
     }
     const { key, type } = attribute;
@@ -462,6 +494,7 @@ function attributesSaid(
     values: values.filter((each) => !twice.includes(each.key) && each.key !== corrected?.key),
     unknown: [...new Set(unknown)].filter((key) => other(key) === undefined),
     ...(asks === undefined ? {} : { asks }),
+    misplaced,
   };
 }
 
@@ -478,7 +511,8 @@ interface Read {
  * The answer read, with its problems, or its one problem when it's no list of facts. `before` is where its first
  * try quoted each fact: a repair that says nothing more of one of those places left out something the words say
  * (`dropped`, a code no model is sent: there's no second repair). One about no key of the context's isn't kept
- * for that: leaving it out is the right repair.
+ * for that, nor an `OTHER`: leaving it out is the right repair. Calling it an `OTHER` says it only when its key was
+ * another category's: said of a value the server refused, it would lose the need in silence.
  */
 function read(
   text: string,
@@ -489,13 +523,18 @@ function read(
   const answer = factsIn(text, words);
   if ("broken" in answer) return answer;
   const { facts, problems } = answer;
-  const dropped = before.some((places) => !places.some((place) => facts.some(({ at }) => at.includes(place))));
+  const dropped = before.some(
+    ({ at: places, misplaced }) =>
+      !facts.some(({ at, what }) => (misplaced || what !== "OTHER") && places.some((place) => at.includes(place))),
+  );
   const attributes = schemas.flatMap((schema) => schema.attributes);
-  const known = facts.filter(({ what }) => about.includes(what) || attributes.some(({ key }) => key === what));
+  const known = facts.filter(
+    ({ what }) => what !== "OTHER" && (about.includes(what) || attributes.some(({ key }) => key === what)),
+  );
   return {
     ...answer,
     problems: [...problems, ...(dropped ? ["dropped"] : [])],
-    quoted: known.map(({ at }) => at),
+    known,
     named: facts.filter((fact) => about.includes(fact.what)),
     keyed: facts.filter((fact) => !about.includes(fact.what)),
     names: [
@@ -510,6 +549,10 @@ function read(
     ],
   };
 }
+
+/** Where the words hold each fact a repair is to say again. */
+const quotesOf = (known: readonly Fact[], misplaced: readonly Fact[]): Quoted =>
+  known.map((fact) => ({ at: fact.at, misplaced: misplaced.includes(fact) }));
 
 /**
  * `said` with its problems and what nobody said. When something was said that can't be held, and nothing else is
@@ -588,9 +631,11 @@ export function validated(text: string, context: string, before?: Quoted): Check
   const attributes = attributesSaid({ ...answer, keyed: between ? [] : keyed }, categoryId, given, problems);
   const condition = conditionSaid(answer, ["new", "used", "either"], problems);
 
-  // Never an attribute's own number: « 43 pouces » isn't 43 televisions, nor 43 F CFA.
+  // Never a measure's own number, whether a key holds it or not: « 43 pouces » isn't 43 televisions, nor 43 F CFA,
+  // and « 5 litres » of oil isn't 5 cans. In « 5 bidons de 5 litres », the first 5 has no unit, so it may be one.
   const measured = ({ at, value }: Fact) =>
-    keyed.some((fact) => fact.value === value && figuresAt(words, fact.at).some((place) => at.includes(place)));
+    keyed.some((fact) => fact.value === value && figuresAt(words, fact.at).some((place) => at.includes(place))) ||
+    onlyMeasured(words, given.words, value);
 
   const counts = new Map<number, SaidSource>();
   for (const fact of about("QUANTITY")) {
@@ -642,11 +687,11 @@ export function validated(text: string, context: string, before?: Quoted): Check
     },
     problems,
     invented,
-    answer.quoted,
+    quotesOf(answer.known, attributes.misplaced),
   );
 }
 
-// ---- Mes produits' search (merchant_product_selection, response version 2; docs/plans/stage-2a-merchant.md
+// ---- Mes produits' search (merchant_product_selection, response version 3; docs/plans/stage-2a-merchant.md
 // section 3): filters on the published catalog alone, so no product, quantity, budget or price passes.
 
 /** A validated answer in Mes produits' mode: the filters the words said, by ids, keys and values. */
@@ -718,7 +763,7 @@ export function validatedSelection(text: string, context: string, before?: Quote
     },
     problems,
     invented,
-    answer.quoted,
+    quotesOf(answer.known, attributes.misplaced),
   );
 }
 
