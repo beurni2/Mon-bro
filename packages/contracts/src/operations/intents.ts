@@ -144,7 +144,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/offers/{offer_id}/revisions",
     summary: "Revise or reconfirm an offer",
     description:
-      "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
+      "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an offer handed over is revised once its buyer opens the request again for another unit (spec §4), and can be reserved again; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
     idempotent: true,
     versioned: true,
     body: i.OfferRevise,
@@ -157,7 +157,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/offers/{offer_id}/withdrawal",
     summary: "Withdraw an offer",
     description:
-      "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides).",
+      "For staff of its branch holding `answer_requests`, the branch named (T20): the buyer can no longer reserve it, and sees it withdrawn (spec §5). A retry with the same key answers the withdrawal it made; a reserved offer answers STATE_CONFLICT (its reservation decides, held or handed over, until the request is open again to the branch for another unit).",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.BranchOffer },
@@ -169,7 +169,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/offers/{offer_id}",
     summary: "Read the branch's offer",
     description:
-      "For the branch's staff holding `answer_requests`: its own offer and its state, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
+      "For the branch's staff holding `answer_requests`: its own offer and its state, when its buyer accepted it and the version before, never whether the buyer sees it (T8), nor a read URL of its photos (T71). Another branch's offer answers NOT_FOUND (T7, T10); other staff of the branch, FORBIDDEN.",
     ok: { status: 200, json: i.BranchOffer },
     errors: ["FORBIDDEN"],
   },
@@ -199,7 +199,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/offers/{offer_id}/decline",
     summary: "Decline an offer",
     description:
-      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT.",
+      "For the request's buyer: the offer leaves the comparison and stays readable, its action disabled; its branch reads it as declined (spec §5; T27). With `If-Match`, the decline is of the version the buyer read; a retry with the same key answers the decline it made; a reserved offer answers STATE_CONFLICT, and so does one sold before its request was opened again, unless the request is open to its branch now.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.BuyerOffer },

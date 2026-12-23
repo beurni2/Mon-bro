@@ -25,7 +25,7 @@ import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, t
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { currentPhotos, intentRows, productOf, requirementsOf, withPhotoUrls } from "./intents.ts";
-import { branchState, offerRows, stillAnswering, type BranchState, type OfferRow } from "./offer-states.ts";
+import { branchState, offerRows, standings, type BranchState, type OfferRow } from "./offer-states.ts";
 import { standing } from "./offers.ts";
 import { stateAt } from "./request-state.ts";
 import { branchOf } from "./reservations.ts";
@@ -69,9 +69,9 @@ async function placedOffers(
   now: ServerNow,
 ): Promise<Placed[]> {
   const rows = await offerRows(tx, rest, now);
-  const answering = await stillAnswering(tx, rows);
+  const standing = await standings(tx, rows);
   return rows
-    .map((row) => ({ row, state: branchState(row, now, answering.has(row.id)) }))
+    .map((row) => ({ row, state: branchState(row, now, standing.get(row.id)) }))
     .sort((a, b) => byCodePoint(a.row.branch_name, b.row.branch_name) || byCodePoint(a.row.id, b.row.id));
 }
 
@@ -167,7 +167,7 @@ function decisionRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
 
 /**
  * The contract's StudioIntentDecision: for a removal, what it applied and the offers it suspended, each as its
- * branch reads it at `now` (ended, FQ69).
+ * branch reads it at `now` (ended, FQ69; reserved, one sold before its request was opened again).
  */
 async function decisionOf(
   tx: postgres.TransactionSql,

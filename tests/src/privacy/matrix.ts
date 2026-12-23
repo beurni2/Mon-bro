@@ -10109,6 +10109,23 @@ export const MATRIX: readonly Row[] = [
         cells: offerCells("seller.offer_holder_lost_eligibility", ofLead(200)),
       },
       {
+        // When its buyer accepted it; the reservation's own id stays with those who confirm pickups, as its
+        // sentinel says (T20).
+        name: "the first branch's offer, reserved by the owning buyer",
+        database: "answers",
+        params: (world) => ({ ...leadAt("first")(world), offer_id: planted(world).requests.reservedOffers.held }),
+        cells: leadCells("first", ofLead(200)),
+      },
+      {
+        name: "the place's offer, handed over",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).requests.offerShops.place.branch,
+          offer_id: planted(world).requests.soldOffer,
+        }),
+        cells: offerCells("place", ofLead(200)),
+      },
+      {
         name: "the place's offer, at the rival's branch",
         database: "answers",
         params: branchOfferAt("within", "rival"),

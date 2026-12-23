@@ -9,7 +9,7 @@ import type { Capability } from "./authz/capabilities.ts";
 import { decide } from "./authz/decide.ts";
 import { admittedIntents } from "./authz/eligibility.ts";
 import type { Deps } from "./deps.ts";
-import { branchState, offerRows, requestOpen, stillAnswering } from "./offer-states.ts";
+import { branchState, offerRows, requestOpen, standings } from "./offer-states.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { countBranchPickups } from "./purchases.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
@@ -80,12 +80,12 @@ export async function getBranchDashboard(
         tx`o.branch_id = ${branchId} AND o.state = 'sent' AND ov.intent_revision < i.revision`,
         who.now,
       );
-      const answering = await stillAnswering(
+      const standing = await standings(
         tx,
         offers.filter((row) => requestOpen(row, who.now)),
       );
       counts["offers_to_reconfirm"] = offers.filter(
-        (row) => branchState(row, who.now, answering.has(row.id)) === "to_reconfirm",
+        (row) => branchState(row, who.now, standing.get(row.id)) === "to_reconfirm",
       ).length;
     }
     return {

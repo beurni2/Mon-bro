@@ -912,6 +912,8 @@ export interface Requests {
    */
   readonly reservations: Readonly<Record<ReservationOf, string>>;
   readonly reservedOffers: Readonly<Record<ReservationOf, string>>;
+  /** The place's offer handed over: the one the published storefront's visible review is about (slice 7). */
+  readonly soldOffer: string;
   /** Each reservation's purchase (`Requests["reservations"]`): its id, its reference and its amount to collect. */
   readonly purchases: Readonly<
     Record<ReservationOf, { readonly id: string; readonly reference: string; readonly amount: number }>
@@ -2300,6 +2302,7 @@ export async function plantWorld(
       reviews: { open: random("rrp"), decided: random("rrp") },
       messages: { open: random("rpt"), decided: random("rpt") },
     };
+    const soldOffer = random("off");
     const reservedOffers = {
       held: random("off"),
       lapsed: random("off"),
@@ -3210,7 +3213,7 @@ export async function plantWorld(
             const label = `the published storefront's ${which} review's purchase`;
             const [intentId, offerId, reservationId, purchaseId, reviewId] = [
               random("int"),
-              random("off"),
+              which === "visible" ? soldOffer : random("off"),
               random("rsv"),
               random("pur"),
               storefrontReviews[which],
@@ -3427,6 +3430,7 @@ export async function plantWorld(
       messages,
       reservations,
       reservedOffers,
+      soldOffer,
       purchases,
       pickupCodes,
       storefront: { publicId: own.publicId, closedPublicId: ownClosed.publicId, reviews: storefrontReviews },

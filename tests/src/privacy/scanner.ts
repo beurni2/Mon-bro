@@ -874,7 +874,8 @@ const AUDIENCES: Readonly<
     LeadMatch: ["registration_id", "variant", "condition", "alternative"],
     LeadOfferSummary: ["id", "version", "state"],
     // The branch's own offers (M06, M10; T8, T10, T71): the terms it sent, its photos by id alone, its
-    // state; never whether the buyer sees it, the budget, the buyer or another branch's offer.
+    // state, when its buyer accepted it (while reserved), and its own version before; never the reservation
+    // (T20), whether the buyer sees it, the budget, the buyer or another branch's offer.
     BranchOffer: [
       "id",
       "version",
@@ -894,6 +895,19 @@ const AUDIENCES: Readonly<
       "photo_ids",
       "state",
       "sent_at",
+      "accepted_at",
+      "previous",
+    ],
+    OfferVersion: [
+      "version",
+      "product",
+      "quantity",
+      "unit_price_xof",
+      "fees",
+      "total_xof",
+      "valid_until",
+      "warranty_months",
+      "note",
     ],
     BranchOfferPage: ["items", "next_cursor", "server_time"],
     BranchOfferSummary: [
@@ -1698,6 +1712,11 @@ const offerUrls = (...at: string[]): SignedPlace[] => [
   squares("self", ...at, "product", "variant", "image"),
   squares("self", ...at, "previous", "product", "variant", "image"),
 ];
+// A branch's own offer's product's squares, and its version before's: never a photo of the actual item (T71).
+const branchOfferUrls: SignedPlace[] = [
+  squares("lead", "product", "variant", "image"),
+  squares("lead", "previous", "product", "variant", "image"),
+];
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
@@ -1779,9 +1798,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   // Slice 4: an offer's product's squares, to its branch and its buyer; its photos of the actual item (each
   // its own checked copy) and the version before's squares, to the buyer alone (T14, T71).
   createOffer: [squares("lead", "product", "variant", "image")],
-  reviseOffer: [squares("lead", "product", "variant", "image")],
-  withdrawOffer: [squares("lead", "product", "variant", "image")],
-  getBranchOffer: [squares("lead", "product", "variant", "image")],
+  reviseOffer: branchOfferUrls,
+  withdrawOffer: branchOfferUrls,
+  getBranchOffer: branchOfferUrls,
   listBranchOffers: [squares("lead", "items", "[]", "product", "variant", "image")],
   getOffer: offerUrls(),
   declineOffer: offerUrls(),

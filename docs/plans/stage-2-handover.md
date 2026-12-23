@@ -62,7 +62,7 @@ Slice 5 took two PRs; slice 6 takes two as well, each a PR's worth and each comp
 
 - **A handover the ledger doesn't hold** (a line with fewer units on hand than the reservation, after a count or a discrepancy): refused (STATE_CONFLICT), nothing handed over that the ledger doesn't have; the branch records the units first (a receipt or a count, with `adjust_stock`). Spec §9 says the promises stay until fulfilled or resolved, and a handover is a physical unit leaving the shelf (T22).
 - **Throttle numbers:** 5 attempts per purchase in 15 minutes, 30 per staff account. Spec §14 says only "throttle attempts"; with a 24-hour hold, 5 in 15 minutes leaves a guessed six-digit code about 1 chance in 2 000 a day.
-- **A bought offer stays `reserved`** after the handover: `offerRows` counts a collected reservation as it counts a held one, and `withdrawOffer` refuses either (STATE_CONFLICT), so a shop can't withdraw what it sold.
+- **A bought offer stays `reserved`** after the handover: `offerRows` counts a collected reservation as it counts a held one, and `withdrawOffer` refuses either (STATE_CONFLICT), so a shop can't withdraw what it sold. Since `api/st2-offer-sale`, until its buyer opens the request again for another unit (`docs/plans/stage-2-offer-sold.md`).
 - **The receipt is a snapshot:** the branch's name and zone at the handover, never read again.
 - **A shelf refusal counts its attempt:** the shelf's STATE_CONFLICT is checked under the line's lock, in the command, after the turn; rare, and it says nothing about the code.
 - No new FQ unless the reviews raise one; the coordinator gives the number.
