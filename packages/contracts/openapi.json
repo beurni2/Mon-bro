@@ -31054,6 +31054,313 @@
         }
       }
     },
+    "/v1/studio/branches/{branch_id}/products": {
+      "get": {
+        "operationId": "listStudioBranchProducts",
+        "summary": "List a branch's products",
+        "description": "The products a branch registers, as its own staff list them (`GET /v1/branches/{branch_id}/products`): each variant, its condition, its state, whether the shop says it has it, and when it last confirmed. Never a stock quantity, a price or an offer. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RegistrationState"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List a branch's products",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchProductPage"
+                },
+                "examples": {
+                  "all": {
+                    "summary": "Boutique A · Gounghin's products, as Studio reads them",
+                    "value": {
+                      "items": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "new",
+                          "state": "active",
+                          "availability": "available",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_ecranor_new",
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "used",
+                          "state": "active",
+                          "availability": "unknown",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_telesahel_used",
+                          "variant": {
+                            "id": "var_telesahel_43ts",
+                            "title": "Télésahel 43TS · 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "Nothing registered yet",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/studio/catalog-archive-previews": {
       "post": {
         "operationId": "previewCatalogArchive",
@@ -44035,6 +44342,696 @@
                       ],
                       "families": 1,
                       "variants": 2,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/shops": {
+      "get": {
+        "operationId": "listStudioShops",
+        "summary": "List the shops",
+        "description": "The shops (Boutiques; studio §7.1): each merchant with its branches, their localities and where its verification stands. By business name, then id; with `status=submitted`, those waiting for Studio, oldest submission first, as `GET /v1/studio/verifications` lists them. A cursor continues the order it came from: one of the other order, or that names nothing, answers INVALID_REQUEST with `param` `cursor`. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Words of the business name or of a branch's name: \"awa\". Or a merchant's or a branch's id, whole: a part of one finds nothing.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VerificationStatus"
+            }
+          },
+          {
+            "name": "locality_id",
+            "in": "query",
+            "required": false,
+            "description": "With a branch in this locality.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": false,
+            "description": "With a branch in this zone.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the shops",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioShopPage"
+                },
+                "examples": {
+                  "awa": {
+                    "summary": "Searching for “awa”",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "mer_maison_awa",
+                          "business_name": "Maison Awa",
+                          "branches": [
+                            {
+                              "id": "br_maison_awa_gounghin",
+                              "merchant_id": "mer_maison_awa",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            {
+                              "id": "br_boutique_awa_pissy",
+                              "merchant_id": "mer_maison_awa",
+                              "name": "Boutique Awa",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            }
+                          ],
+                          "localities": [
+                            {
+                              "id": "loc_ouagadougou",
+                              "name": "Ouagadougou"
+                            }
+                          ],
+                          "verification": {
+                            "id": "ver_maison_awa",
+                            "status": "approved",
+                            "submitted_at": "2026-11-18T09:12:00Z"
+                          },
+                          "updated_at": "2026-12-01T17:20:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "submitted": {
+                    "summary": "Waiting for Studio (`status=submitted`), oldest first, with a next page",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "mer_comptoir_issa",
+                          "business_name": "Comptoir Issa",
+                          "branches": [
+                            {
+                              "id": "br_comptoir_issa_patte_doie",
+                              "merchant_id": "mer_comptoir_issa",
+                              "name": "Comptoir Issa",
+                              "zone": {
+                                "id": "zone_patte_doie",
+                                "name": "Patte d’Oie"
+                              }
+                            }
+                          ],
+                          "localities": [
+                            {
+                              "id": "loc_ouagadougou",
+                              "name": "Ouagadougou"
+                            }
+                          ],
+                          "verification": {
+                            "id": "ver_comptoir_issa",
+                            "status": "submitted",
+                            "submitted_at": "2026-12-01T10:05:00Z"
+                          },
+                          "updated_at": "2026-12-01T10:05:00Z"
+                        }
+                      ],
+                      "next_cursor": "0.ver_comptoir_issa_submitted",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "empty": {
+                    "summary": "No merchant by that name",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/shops/{merchant_id}": {
+      "get": {
+        "operationId": "getStudioShop",
+        "summary": "Open a shop",
+        "description": "A shop's page in Studio (Boutique): its details, its verification, and each branch with its public page, how many products it registers and its team. Its documents, its history and any decision stay in the verification (S03). Never a private offer, a price, a stock quantity, a buyer, a staff member's name or a whole number (T9, T13). Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "merchant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open a shop",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioShop"
+                },
+                "examples": {
+                  "maison_awa": {
+                    "summary": "Maison Awa: two branches, one of them closed to buyers",
+                    "value": {
+                      "id": "mer_maison_awa",
+                      "business_name": "Maison Awa",
+                      "business_phone_suffix": "03",
+                      "category_ids": [
+                        "cat_vetements",
+                        "cat_alimentation"
+                      ],
+                      "created_at": "2026-11-17T08:00:00Z",
+                      "updated_at": "2026-12-01T17:20:00Z",
+                      "owner": {
+                        "phone_suffix": "03"
+                      },
+                      "verification": {
+                        "id": "ver_maison_awa",
+                        "status": "approved",
+                        "submitted_at": "2026-11-18T09:12:00Z",
+                        "permitted_activities": [
+                          "answer_requests",
+                          "confirm_daily_prices",
+                          "offer_plans"
+                        ],
+                        "requested_items": [],
+                        "campaign_eligibility": {
+                          "status": "pending",
+                          "missing": [
+                            "settlement_identity",
+                            "paid_feature"
+                          ]
+                        }
+                      },
+                      "branches": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_awa_pissy",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Boutique Awa",
+                            "locality": {
+                              "id": "loc_ouagadougou",
+                              "name": "Ouagadougou"
+                            },
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            },
+                            "address": "Adresse fictive, Pissy",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "12:30"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "15:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              }
+                            ],
+                            "photos": [],
+                            "version": 2
+                          },
+                          "published": true,
+                          "public_id": "bq_5Tn4Vd2Ye8",
+                          "standing": "closed",
+                          "products": {
+                            "active": 0,
+                            "paused": 3
+                          },
+                          "team": [
+                            {
+                              "grant_id": "grt_boutique_awa_cashier",
+                              "role": "cashier",
+                              "capabilities": [
+                                "confirm_pickups"
+                              ],
+                              "status": "active",
+                              "phone_suffix": "04"
+                            }
+                          ]
+                        },
+                        {
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "locality": {
+                              "id": "loc_ouagadougou",
+                              "name": "Ouagadougou"
+                            },
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            },
+                            "address": "Adresse fictive, Gounghin",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "12:30"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "15:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              }
+                            ],
+                            "photos": [],
+                            "version": 2,
+                            "landmark": "Repère fictif"
+                          },
+                          "published": true,
+                          "public_id": "bq_7Rk2Lm9Xa4",
+                          "standing": "verified",
+                          "products": {
+                            "active": 14,
+                            "paused": 2
+                          },
+                          "team": [
+                            {
+                              "grant_id": "grt_maison_awa_sales_clerk",
+                              "role": "sales_clerk",
+                              "capabilities": [
+                                "answer_requests",
+                                "confirm_prices"
+                              ],
+                              "status": "invited",
+                              "phone_suffix": "05",
+                              "expires_at": "2027-01-31T18:00:00Z"
+                            }
+                          ]
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "comptoir_issa": {
+                    "summary": "Comptoir Issa, waiting for Studio: no public page yet, no staff, no product",
+                    "value": {
+                      "id": "mer_comptoir_issa",
+                      "business_name": "Comptoir Issa",
+                      "business_phone_suffix": "07",
+                      "category_ids": [
+                        "cat_alimentation"
+                      ],
+                      "created_at": "2026-11-30T09:00:00Z",
+                      "updated_at": "2026-12-01T10:05:00Z",
+                      "owner": {
+                        "phone_suffix": "07"
+                      },
+                      "verification": {
+                        "id": "ver_comptoir_issa",
+                        "status": "submitted",
+                        "submitted_at": "2026-12-01T10:05:00Z",
+                        "permitted_activities": [],
+                        "requested_items": [],
+                        "campaign_eligibility": {
+                          "status": "not_started",
+                          "missing": [
+                            "settlement_identity",
+                            "operational_readiness",
+                            "paid_feature"
+                          ]
+                        }
+                      },
+                      "branches": [
+                        {
+                          "branch": {
+                            "id": "br_comptoir_issa_patte_doie",
+                            "merchant_id": "mer_comptoir_issa",
+                            "name": "Comptoir Issa",
+                            "locality": {
+                              "id": "loc_ouagadougou",
+                              "name": "Ouagadougou"
+                            },
+                            "zone": {
+                              "id": "zone_patte_doie",
+                              "name": "Patte d’Oie"
+                            },
+                            "address": "Adresse fictive, Patte d’Oie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "12:30"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "15:00",
+                                "closes": "19:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "19:00"
+                              }
+                            ],
+                            "photos": [],
+                            "version": 1
+                          },
+                          "published": false,
+                          "products": {
+                            "active": 0,
+                            "paused": 0
+                          },
+                          "team": []
+                        }
+                      ],
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -63182,6 +64179,211 @@
         },
         "additionalProperties": false
       },
+      "StudioShop": {
+        "description": "A shop's page in Studio (Boutique): its details, its verification, and each branch with its public page, products and team. Its documents and history stay in the verification; its owner is their number's last two digits (T13).",
+        "type": "object",
+        "required": [
+          "id",
+          "business_name",
+          "business_phone_suffix",
+          "category_ids",
+          "created_at",
+          "updated_at",
+          "owner",
+          "verification",
+          "branches",
+          "server_time"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "business_name": {
+            "type": "string"
+          },
+          "business_phone_suffix": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "description": "The number's last two digits, the only part of it an answer carries (T13)."
+          },
+          "category_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it registered."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop, one of its branches or its verification last changed."
+          },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "phone_suffix": {
+                "type": "string",
+                "pattern": "^[0-9]{2}$",
+                "description": "The number's last two digits, the only part of it an answer carries (T13)."
+              }
+            },
+            "description": "The owner, who has every branch. No digits for an account without a number (`dev`'s sample shops)."
+          },
+          "verification": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "permitted_activities",
+              "requested_items",
+              "campaign_eligibility"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "The verification `GET /v1/studio/verifications/{verification_id}` opens."
+              },
+              "status": {
+                "$ref": "#/components/schemas/VerificationStatus"
+              },
+              "submitted_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                "description": "When it was last submitted; absent until it is."
+              },
+              "permitted_activities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              },
+              "requested_items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VerificationItem"
+                },
+                "description": "What Studio asked for and still waits for."
+              },
+              "campaign_eligibility": {
+                "$ref": "#/components/schemas/CampaignEligibility"
+              }
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioShopBranch"
+            },
+            "description": "By name."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "StudioShopBranch": {
+        "description": "A branch on a shop's page in Studio: its details, what guests see of it, how many products it registers, and its team.",
+        "type": "object",
+        "required": [
+          "branch",
+          "published",
+          "products",
+          "team"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/Branch"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch added after Studio last decided it (FQ88)."
+          },
+          "public_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Its public page's id, `/boutique/<public_id>`, once it's published: Studio links no page guests can't open."
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "restricted",
+              "closed"
+            ],
+            "description": "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16)."
+          },
+          "products": {
+            "type": "object",
+            "required": [
+              "active",
+              "paused"
+            ],
+            "properties": {
+              "active": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Registered and active, whatever their stock."
+              },
+              "paused": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Paused by the shop."
+              }
+            },
+            "description": "Its registered products, counted; `GET /v1/studio/branches/{branch_id}/products` lists them. Never a stock quantity, a price or an offer."
+          },
+          "team": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioTeamMember"
+            },
+            "description": "Active first, then invited; each newest first."
+          }
+        }
+      },
+      "StudioShopPage": {
+        "description": "A page of merchants, by business name, then id; those waiting for Studio (`status=submitted`), oldest submission first.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioShopSummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "StudioShopSubmission": {
         "description": "A shop's proposal in the queue.",
         "type": "object",
@@ -63242,6 +64444,70 @@
           },
           "status": {
             "$ref": "#/components/schemas/CatalogProposalStatus"
+          }
+        }
+      },
+      "StudioShopSummary": {
+        "description": "A shop (a merchant) in Studio's list, Boutiques: its branches, where they are, and where its verification stands. Nothing of its owner or staff.",
+        "type": "object",
+        "required": [
+          "id",
+          "business_name",
+          "branches",
+          "localities",
+          "verification",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "business_name": {
+            "type": "string"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchRef"
+            }
+          },
+          "localities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalityRef"
+            },
+            "description": "The localities its branches are in, by name, each once."
+          },
+          "verification": {
+            "type": "object",
+            "required": [
+              "id",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "The verification `GET /v1/studio/verifications/{verification_id}` opens."
+              },
+              "status": {
+                "$ref": "#/components/schemas/VerificationStatus"
+              },
+              "submitted_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+                "description": "When it was last submitted; absent until it is."
+              }
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop, one of its branches or its verification last changed."
           }
         }
       },
@@ -63852,6 +65118,53 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The reservation's deadline, waiting while a case holds it."
+          }
+        }
+      },
+      "StudioTeamMember": {
+        "description": "Someone's effective access to a branch, as Studio reads it: the role granted there and what it lets them do. Masked (T13): the number's last two digits, never a name. A grant revoked, expired or not started yet isn't listed.",
+        "type": "object",
+        "required": [
+          "grant_id",
+          "role",
+          "capabilities",
+          "status",
+          "phone_suffix"
+        ],
+        "properties": {
+          "grant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "role": {
+            "$ref": "#/components/schemas/InvitableRole"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "What the role lets its holder do at the branch, once active."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "invited"
+            ],
+            "description": "invited: not accepted yet, so it lets nobody in."
+          },
+          "phone_suffix": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "description": "The number's last two digits, the only part of it an answer carries (T13)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it ends by itself, if it does."
           }
         }
       },

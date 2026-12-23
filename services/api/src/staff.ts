@@ -140,6 +140,58 @@ function grantOf(row: StaffRow, now: ServerNow): Record<string, unknown> {
   };
 }
 
+/** Someone's access to a branch as Studio reads it (the contract's StudioTeamMember): masked, never a name (T13). */
+interface TeamLine {
+  readonly grant_id: string;
+  readonly role: StaffRole;
+  readonly capabilities: readonly string[];
+  readonly status: "active" | "invited";
+  readonly phone_suffix: string;
+  readonly expires_at?: string;
+}
+
+/**
+ * A merchant's team for Studio's page of the shop: who has access now, by branch, active first, then
+ * invited, each newest first; and the owner's number's last two digits (none for `dev`'s sample shops,
+ * whose owners have no number). A grant revoked, expired or not started yet gives no access
+ * (./authz/decide.ts `isActive`), so it isn't said.
+ */
+export async function teamOf(
+  tx: postgres.TransactionSql,
+  merchantId: string,
+  now: ServerNow,
+): Promise<{ readonly ownerSuffix: string | undefined; readonly members: (branchId: string) => TeamLine[] }> {
+  const rows = (await staffRows(tx, merchantId)).flatMap((row) => {
+    const status = statusOf(row, now);
+    const starts = fromMicros(row.accepted_us);
+    if (starts !== null && starts > now.epochMicroseconds) return [];
+    return status === "active" || status === "invited" ? [{ ...row, status }] : [];
+  });
+  rows.sort(
+    (a, b) =>
+      Number(a.status === "invited") - Number(b.status === "invited") ||
+      Number(BigInt(b.invited_us) - BigInt(a.invited_us)) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  return {
+    ownerSuffix: rows.find((row) => row.role === "owner")?.suffix,
+    members: (branchId) =>
+      rows
+        .filter((row) => row.branch_id === branchId)
+        .map((row) => {
+          const ends = fromMicros(row.ends_us);
+          return {
+            grant_id: row.id,
+            role: row.role,
+            capabilities: capabilitiesOf([row.role]),
+            status: row.status,
+            phone_suffix: row.suffix,
+            ...(ends === null ? {} : { expires_at: contractInstant(ends) }),
+          };
+        }),
+  };
+}
+
 /** One grant or invitation not accepted, by id, of the merchant. */
 async function staffRow(tx: postgres.TransactionSql, merchantId: string, id: string): Promise<StaffRow | null> {
   const [row] = await staffRows(tx, merchantId, id);

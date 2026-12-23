@@ -12,10 +12,12 @@ import {
   id,
   input,
   instant,
+  LocalityRef,
   MerchantRef,
   page,
   phoneSuffix,
   serverTime,
+  timedPage,
   VariantRef,
   version,
   ZoneRef,
@@ -23,7 +25,17 @@ import {
 import { VerificationItem } from "../errors.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogProposalRegistration, CatalogProposalStatus, ItemCondition, ProposedVariant } from "./catalog.ts";
-import { Activity, Branch, CampaignEligibility, DocumentKind, PublicPhoto, VerificationStatus } from "./pro.ts";
+import {
+  Activity,
+  Branch,
+  branchStanding,
+  CampaignEligibility,
+  Capability,
+  DocumentKind,
+  InvitableRole,
+  PublicPhoto,
+  VerificationStatus,
+} from "./pro.ts";
 import { UploadContentType } from "./uploads.ts";
 
 const reason = (description = "The operator's reason, kept in the audit trail (spec §19).") =>
@@ -573,6 +585,101 @@ export const StudioMerchantPage = page(
   "StudioMerchantPage",
   "A page of merchants, by business name, then id.",
   StudioMerchant,
+);
+
+export const StudioShopSummary = named(
+  "StudioShopSummary",
+  "A shop (a merchant) in Studio's list, Boutiques: its branches, where they are, and where its verification stands. Nothing of its owner or staff.",
+  Type.Object({
+    id: id(),
+    business_name: Type.String(),
+    branches: Type.Array(BranchRef),
+    localities: Type.Array(LocalityRef, { description: "The localities its branches are in, by name, each once." }),
+    verification: Type.Object({
+      id: id("The verification `GET /v1/studio/verifications/{verification_id}` opens."),
+      status: VerificationStatus,
+      submitted_at: opt(instant("When it was last submitted; absent until it is.")),
+    }),
+    updated_at: instant("When the shop, one of its branches or its verification last changed."),
+  }),
+);
+
+export const StudioShopPage = timedPage(
+  "StudioShopPage",
+  "A page of merchants, by business name, then id; those waiting for Studio (`status=submitted`), oldest submission first.",
+  StudioShopSummary,
+);
+
+export const StudioTeamMember = named(
+  "StudioTeamMember",
+  "Someone's effective access to a branch, as Studio reads it: the role granted there and what it lets them do. Masked (T13): the number's last two digits, never a name. A grant revoked, expired or not started yet isn't listed.",
+  Type.Object({
+    grant_id: id(),
+    role: InvitableRole,
+    capabilities: Type.Array(Capability, {
+      description: "What the role lets its holder do at the branch, once active.",
+    }),
+    status: Type.Enum(["active", "invited"], { description: "invited: not accepted yet, so it lets nobody in." }),
+    phone_suffix: phoneSuffix(),
+    expires_at: opt(instant("When it ends by itself, if it does.")),
+  }),
+);
+
+export const StudioShopBranch = named(
+  "StudioShopBranch",
+  "A branch on a shop's page in Studio: its details, what guests see of it, how many products it registers, and its team.",
+  Type.Object({
+    branch: Branch,
+    published: Type.Boolean({
+      description:
+        "Whether guests can open its public page, as `StorefrontPreview.published` says it to the shop: false until the merchant's verification is approved, and for a branch added after Studio last decided it (FQ88).",
+    }),
+    public_id: opt(
+      id("Its public page's id, `/boutique/<public_id>`, once it's published: Studio links no page guests can't open."),
+    ),
+    standing: opt(branchStanding()),
+    products: Type.Object(
+      {
+        active: count("Registered and active, whatever their stock."),
+        paused: count("Paused by the shop."),
+      },
+      {
+        description:
+          "Its registered products, counted; `GET /v1/studio/branches/{branch_id}/products` lists them. Never a stock quantity, a price or an offer.",
+      },
+    ),
+    team: Type.Array(StudioTeamMember, { description: "Active first, then invited; each newest first." }),
+  }),
+);
+
+export const StudioShop = named(
+  "StudioShop",
+  "A shop's page in Studio (Boutique): its details, its verification, and each branch with its public page, products and team. Its documents and history stay in the verification; its owner is their number's last two digits (T13).",
+  Type.Object({
+    id: id(),
+    business_name: Type.String(),
+    business_phone_suffix: phoneSuffix(),
+    category_ids: Type.Array(id()),
+    created_at: instant("When it registered."),
+    updated_at: instant("When the shop, one of its branches or its verification last changed."),
+    owner: Type.Object(
+      { phone_suffix: opt(phoneSuffix()) },
+      {
+        description:
+          "The owner, who has every branch. No digits for an account without a number (`dev`'s sample shops).",
+      },
+    ),
+    verification: Type.Object({
+      id: id("The verification `GET /v1/studio/verifications/{verification_id}` opens."),
+      status: VerificationStatus,
+      submitted_at: opt(instant("When it was last submitted; absent until it is.")),
+      permitted_activities: Type.Array(Activity),
+      requested_items: Type.Array(VerificationItem, { description: "What Studio asked for and still waits for." }),
+      campaign_eligibility: CampaignEligibility,
+    }),
+    branches: Type.Array(StudioShopBranch, { description: "By name." }),
+    server_time: serverTime(),
+  }),
 );
 
 export const StudioStaffMember = named(

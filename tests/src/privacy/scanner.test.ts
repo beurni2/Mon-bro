@@ -478,6 +478,15 @@ describe("the leak scanner", () => {
         scanAnswer(answer("getStudioVerification", { branches: [branch] }), op("getStudioVerification"), "studio", []),
       ),
     ).toEqual([]);
+    // A shop's page likewise, one level down: each branch beside its team and products.
+    const shop = (photos: readonly unknown[]) =>
+      answer("getStudioShop", { branches: [{ branch: { ...branch, photos } }] });
+    expect(
+      storage(
+        scanAnswer(shop([{ ...photo, id: "upl_two", url: read("upl_photo") }]), op("getStudioShop"), "studio", []),
+      ),
+    ).toContain("$.branches[0].branch.photos[0].url is a signed read URL of another object than its own");
+    expect(storage(scanAnswer(shop([photo]), op("getStudioShop"), "studio", []))).toEqual([]);
     // A pending object's path read, or a URL elsewhere than the fake's: not a read URL.
     for (const url of [
       "https://storage.invalid/storage/v1/object/sign/monbro-private/pending/upl_photo?token=abc",
