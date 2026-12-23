@@ -74,4 +74,4 @@ Every tenth case: 75, a tenth of each family, with 20 budgets, 18 ambiguities, a
 - **Of the sentences it answered, Gemma read about as many right as Mistral:** 16 of 18 budgets, 52 of 53 requirements, 58 of 60 categories. Its three timeouts are misses, and the reason its slowest answers pass 7 seconds; whether they were that hour's, one run can't tell.
 - **Granite is out:** five budgets of 20 and 16 requirements of 57 missed, and 25 values nobody said.
 - **By our own count the day's two runs used about 11 400 neurons,** past the 10 000 a UTC day gives for nothing, and Cloudflare refused no call (`docs/LIMITATIONS.md`). At its price, what is past them is some US$0.02, if the account is on a paid plan.
-- The founder's card went out at 17:06 UTC with the three, recommending Mistral Small 3.1. What the sentences missed showed is corrected in `docs/plans/stage-2a-other-details.md`.
+- **The founder chose Mistral Small 3.1** at 17:51 UTC, on the card of 17:06 UTC, which recommended it. What the sentences missed showed is corrected in `docs/plans/stage-2a-other-details.md`.

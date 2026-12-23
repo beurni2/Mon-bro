@@ -1,6 +1,6 @@
 # Stage 2A: a detail no key holds has a fact of its own (`api/st2a-instructions`)
 
-The three models read the same 75 sentences on `dev` on 23 December 2026 (`docs/plans/stage-2a-models.md` section 7). This part corrects what the AI is asked where at least two of them, or the best one, went wrong for a reason the instructions explain. From `main` at `fc6606543`; no migration, no route, no change of the contract. ADR-069, amended. It holds whichever model the founder chooses.
+The three models read the same 75 sentences on `dev` on 23 December 2026 (`docs/plans/stage-2a-models.md` section 7). This part corrects what the AI is asked where at least two of them, or the best one, went wrong for a reason the instructions explain. From `main` at `fc6606543`; no migration, no route, no change of the contract. ADR-069, amended. The founder chose Mistral Small 3.1 while it was being checked; the correction would hold for any of the three.
 
 ## 1. What the models missed, and why
 
@@ -50,4 +50,4 @@ After the merge and its deployment, `ai-eval` from `main`, on a UTC day whose fr
 
 **On 75 other sentences.** The instructions were corrected from what the first 75 missed, so better figures on those would only show that. `SAMPLE` now starts from the ninth case instead of the first: of the ten ways to take every tenth case, one with as many budgets (22), requirements (32), questions (20) and entries to find (54), chosen on those counts alone. What its sentences are wasn't looked at, and no figure on them exists. So the two runs' figures sit beside each other as two draws of the same 750, not as one sentence read twice, and a sample this small still doesn't tell close models apart.
 
-The figures go to the founder. The chosen model's 750 sentences come after: with Mistral Small 3.1 they need about 52 000 neurons, so Cloudflare's Workers Paid plan (US$5 a month), which is the founder's call.
+The figures go to the founder. All three read them once more, since the code still names the three and the two others cost a quarter of it: whether Gemma's slow answers were that hour's shows too. Mistral's 750 sentences come after, by a pull request that leaves it alone in `EVALUATED_MODELS`: they need about 52 000 neurons, so Cloudflare's Workers Paid plan (US$5 a month), which is the founder's call.
