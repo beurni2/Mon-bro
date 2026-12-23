@@ -51618,7 +51618,7 @@
         }
       },
       "BranchReservationPage": {
-        "description": "The branch's reservations (M12), each state as of this read (T1): reserved first, the nearest deadline first, then the others, the newest first; then id.",
+        "description": "The branch's reservations (M12), each state as of this read (T1): reserved first, the nearest deadline first, then the others, the last reserved first; then id.",
         "type": "object",
         "required": [
           "items",
@@ -59875,7 +59875,7 @@
         "additionalProperties": false
       },
       "ReservationPage": {
-        "description": "The buyer's reservations, each state as of this read (T1): À retirer first (reserved, the nearest deadline first), then the history, the newest first; then id.",
+        "description": "The buyer's reservations, each state as of this read (T1): À retirer first (reserved, the nearest deadline first), then the history, the last ended first (`ended_at`); then id.",
         "type": "object",
         "required": [
           "items",

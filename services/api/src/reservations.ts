@@ -130,7 +130,7 @@ interface ReservationRow {
   readonly stock_exception: boolean;
   readonly version: number;
   readonly created_us: string;
-  /** When it ended, as of the read: an expired one at its deadline, whenever it was released; null while reserved. */
+  /** When it ended, as of the read (`readEnd`). */
   readonly ended_us: string | null;
   readonly purchase_id: string;
   readonly reference: string;
@@ -151,6 +151,13 @@ interface ReservationRow {
  */
 const readState = (tx: postgres.TransactionSql, at: string) => tx`
   (CASE WHEN r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at} THEN 'expired' ELSE r.state END)`;
+
+/**
+ * When it ended, as it reads at `at`, on the reservation `r`: null while it's reserved, and an expired one at
+ * its deadline, before and after its release (T1).
+ */
+const readEnd = (tx: postgres.TransactionSql, at: string) => tx`
+  (CASE WHEN ${readState(tx, at)} = 'expired' THEN r.deadline ELSE r.ended_at END)`;
 
 export const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
@@ -175,8 +182,7 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
            r.version,
            ${us(tx, tx`r.created_at`)} AS created_us,
-           (CASE ${readState(tx, at)} WHEN 'reserved' THEN NULL WHEN 'expired' THEN ${us(tx, tx`r.deadline`)}
-                 ELSE ${us(tx, tx`r.ended_at`)} END) AS ended_us,
+           ${us(tx, readEnd(tx, at))} AS ended_us,
            pc.id AS purchase_id, pc.reference,
            (CASE WHEN r.state = 'collected' THEN 0 ELSE pc.amount_due_xof END)::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name,
@@ -723,16 +729,17 @@ export async function getReservation(deps: Deps, request: FastifyRequest, reply:
 
 /**
  * The order both lists read in, at `at`: reserved first, the nearest deadline first, then the others, the
- * newest first; then id (code points). As a key of three numbers and the id, for the cursor.
+ * latest `past` first; then id (code points). As a key of two numbers and the id, for the cursor.
  */
 const firstKey = (tx: postgres.TransactionSql, at: string) =>
   tx`(CASE WHEN ${readState(tx, at)} = 'reserved' THEN 0 ELSE 1 END)`;
-const secondKey = (tx: postgres.TransactionSql, at: string) =>
+const secondKey = (tx: postgres.TransactionSql, at: string, past: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(CASE WHEN ${readState(tx, at)} = 'reserved' THEN (EXTRACT(EPOCH FROM r.deadline) * 1000000)::int8
-           ELSE -(EXTRACT(EPOCH FROM r.created_at) * 1000000)::int8 END)`;
+           ELSE -(EXTRACT(EPOCH FROM ${past}) * 1000000)::int8 END)`;
 
 /**
- * A page of the reservations `scope` selects (on `r`), in `firstKey`/`secondKey` order, from after the
+ * A page of the reservations `scope` selects (on `r`), in `firstKey`/`secondKey` order, those past by when they
+ * ended (the buyer's history, which says so) or by when they were reserved (the branch's), from after the
  * cursor, which names the last one shown among them, read at its place now; one naming none of them answers
  * INVALID_REQUEST naming `cursor`, whatever it names (T7).
  */
@@ -741,11 +748,12 @@ async function pageOf(
   scope: postgres.PendingQuery<postgres.Row[]>,
   query: { readonly state?: ReservationState; readonly cursor?: string; readonly limit?: number },
   now: ServerNow,
+  past: "ended" | "reserved",
 ): Promise<{ readonly rows: ReservationRow[]; readonly more: boolean } | { readonly invalid: string }> {
   const limit = query.limit ?? 20;
   const at = pgInstant(now.epochMicroseconds);
   const grp = firstKey(tx, at);
-  const k = secondKey(tx, at);
+  const k = secondKey(tx, at, past === "ended" ? readEnd(tx, at) : tx`r.created_at`);
   let after: { grp: number; k: string; id: string } | null = null;
   if (query.cursor !== undefined) {
     if (!ID.test(query.cursor)) return { invalid: "cursor" };
@@ -771,7 +779,7 @@ async function pageOf(
 
 /**
  * The signed-in buyer's reservations (listMyReservations; B22 / Mes réservations, B04's pickup due): À
- * retirer first (reserved now, the nearest deadline first), then the history, the newest first; then id;
+ * retirer first (reserved now, the nearest deadline first), then the history, the last ended first; then id;
  * each state as of this read (T1), which `state` filters.
  */
 export async function listMyReservations(
@@ -783,7 +791,7 @@ export async function listMyReservations(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     if ("refusal" in who) return who;
-    const page = await pageOf(tx, tx`r.user_id = ${who.person.userId}`, query, who.now);
+    const page = await pageOf(tx, tx`r.user_id = ${who.person.userId}`, query, who.now, "ended");
     if ("invalid" in page) return page;
     const last = page.more ? page.rows.at(-1) : undefined;
     return {
@@ -801,7 +809,7 @@ export async function listMyReservations(
 
 /**
  * The branch's reservations (listBranchReservations; M12), for its staff holding `confirm_pickups` (T20):
- * reserved first, the nearest deadline first, then the others, the newest first; then id; each by its
+ * reserved first, the nearest deadline first, then the others, the last reserved first; then id; each by its
  * reference, the product, quantity, amount and deadline, its state as of this read (T1). Never a code, the
  * buyer or the request (T8, T13; FQ48).
  */
@@ -815,7 +823,7 @@ export async function listBranchReservations(
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayConfirm(deps, tx, request, branchId);
     if ("refusal" in who) return who;
-    const page = await pageOf(tx, tx`r.branch_id = ${branchId}`, query, who.now);
+    const page = await pageOf(tx, tx`r.branch_id = ${branchId}`, query, who.now, "reserved");
     if ("invalid" in page) return page;
     const last = page.more ? page.rows.at(-1) : undefined;
     return {

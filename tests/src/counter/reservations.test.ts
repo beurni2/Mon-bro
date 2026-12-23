@@ -707,7 +707,7 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     }
   });
 
-  it("lists the buyer's reservations: reserved first by deadline, then the others newest first; by state now; in pages; each with its product as the reservation reads it", async () => {
+  it("lists the buyer's reservations: reserved first by deadline, then the others; by state now; in pages; each with its product as the reservation reads it", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
     const awa = await shopper([zone.id]);
@@ -776,6 +776,59 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     const other = await shopper([]);
     expect(items(await mine(other))).toEqual([]);
     expect((await mine(other, `?cursor=${idOf(a)}`)).json<Json>()).toMatchObject({ param: "cursor" });
+  });
+
+  it("orders the buyer's history by when each ended, the last first, one that expired at its deadline whatever its release, then id; the branch's by when each was reserved; one page goes on from another, from À retirer into the history", async () => {
+    const { zone, at, awa } = await world({ stock: 9 });
+    const held = async (who: Person, from: Seller) => {
+      const intent = await published(who);
+      return idOf(made(await reserve(who, reservation(await offered(intent, from)))));
+    };
+    const x = await held(awa, at);
+    kit.clock.advance(1_000);
+    // At one instant, so with one deadline.
+    const tied = [await held(awa, at), await held(awa, at)].sort();
+    const [y = "", y2 = ""] = tied;
+    kit.clock.advance(1_000);
+    const z = await held(awa, at);
+    made(await cancel(awa, z, 1));
+    kit.clock.advance(1_000);
+    made(await cancel(awa, x, 1));
+    // An hour past the tied ones' deadline, unreleased; two more are reserved elsewhere, and the first cancelled.
+    kit.clock.advance(DAY_MS + HOUR_MS);
+    const later = await again(awa);
+    const owner = await again(at.owner);
+    const elsewhere = await seller(zone.id, [[hisense, "new"]]);
+    const v = await held(later, elsewhere);
+    const w = await held(later, elsewhere);
+    kit.clock.advance(1_000);
+    made(await cancel(later, v, 1));
+    const order = [w, v, y, y2, x, z];
+    expect(items(await mine(later)).map(idOf)).toEqual(order);
+    /** The list, one at a time, `between` done once `after` is shown. */
+    const walked = async (after?: string, between?: () => Promise<void>) => {
+      const found: string[] = [];
+      let cursor = "";
+      while (found.length <= order.length) {
+        const page = await mine(later, `?limit=1${cursor}`);
+        found.push(...items(page).map(idOf));
+        const next = page.json<Json>()["next_cursor"];
+        if (typeof next !== "string") break;
+        cursor = `&cursor=${next}`;
+        if (next === after) await between?.();
+      }
+      return found;
+    };
+    expect(await walked()).toEqual(order);
+    // Their release, a second later, both at once as on one line, changes no place: between the two, then after.
+    kit.clock.advance(1_000);
+    const release = async () => {
+      expect([await lapseNow(y), await lapseNow(y2)]).toEqual(["released", "ended"]);
+    };
+    expect(await walked(y, release)).toEqual(order);
+    expect(await walked()).toEqual(order);
+    const branch = items(await branchList(owner, at.branchId)).map(idOf);
+    expect(branch).toEqual([z, y, y2, x]);
   });
 
   it("lists a branch's reservations for its cashier and owner (confirm_pickups): no code, buyer or request; its clerk FORBIDDEN, other staff NOT_FOUND", async () => {
