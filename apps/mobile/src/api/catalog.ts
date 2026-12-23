@@ -1,10 +1,10 @@
-// The shared catalog and a branch's stock, for Espace Pro (spec §9, §18, §26; M07, M11;
-// docs/plans/stage-1-app-pro-catalog-stock.md): the search for an exact product and pack, the
-// branch's stock lines and their history, and the movements a branch records (a missing product
-// proposed is src/api/proposals.ts since slice 3b). Every merchant command names its branch (T20): a
-// stock movement in its path; the server checks the caller's grant and capability there again. Each
-// command takes the screen's held key, the same for every retry of one action (T54), and the line's
-// version, so it never lands behind one it didn't see (T22).
+// A branch's stock, for Espace Pro (spec §9, §18, §26; M11; docs/plans/stage-1-app-pro-catalog-stock.md):
+// its lines and their history, the movements it records, and one variant of the catalog by its id (its
+// products come from Mes produits, src/api/products.ts, docs/plans/simple-count.md; a missing one
+// proposed is src/api/proposals.ts). Every merchant command names its branch (T20): a stock movement
+// in its path; the server checks the caller's grant and capability there again. Each command takes the
+// screen's held key, the same for every retry of one action (T54), and the line's version, so it never
+// lands behind one it didn't see (T22).
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -13,21 +13,12 @@ import {
   isStockMovement,
   isStockMovementPage,
   isStockPage,
-  isVariantPage,
   type MovementBody,
   type MovementPageBody,
   type StockLineBody,
   type StockPageBody,
   type VariantBody,
-  type VariantPageBody,
 } from "./shapes.ts";
-
-/** The fewest characters a search sends: one letter matches too much to help. */
-export const MIN_SEARCH = 2;
-
-/** `GET /v1/catalog/variants`: the active variants matching the words, best match first. */
-export const variantsQuery = (send: Send, words: string) => (): Promise<Fetched<VariantPageBody>> =>
-  fetched(send, { method: "GET", path: "/v1/catalog/variants", query: { q: words, limit: 20 } }, isVariantPage);
 
 /** `GET /v1/catalog/variants/{id}`: one variant, merged or archived ones included. */
 export const variantQuery = (send: Send, variantId: string) => async (): Promise<Fetched<VariantBody>> => {
@@ -110,15 +101,33 @@ export const ownMovement = (movement: MovementBody): OwnMovement => ({
   recorded_at: movement.recorded_at,
 });
 
-/** `GET /v1/branches/{id}/stock`: the branch's lines, by label (the first 100: a pilot shop's
- * articles fit; a line past them opens by `lineQuery`). */
+/** The most a branch's stock is read in one go: a pilot shop holds far fewer lines. */
+const MOST_PAGES = 10;
+
+/** `GET /v1/branches/{id}/stock`: every page of the branch's lines, in the server's order (by label,
+ * then new before used). All of them, since a product of the branch's with no line here reads « pas
+ * encore compté » (M11). */
 export const stockQuery = (send: Send, branchId: string) => async (): Promise<Fetched<{ items: OwnLine[] }>> => {
-  const answer: Fetched<StockPageBody> = await fetched(
-    send,
-    { method: "GET", path: "/v1/branches/{branch_id}/stock", params: { branch_id: branchId }, query: { limit: 100 } },
-    isStockPage,
-  );
-  return { data: { items: answer.data.items.map(ownLine) }, at: answer.at };
+  const items: OwnLine[] = [];
+  let cursor: string | undefined;
+  let at: string | null = null;
+  for (let page = 0; page < MOST_PAGES; page += 1) {
+    const answer: Fetched<StockPageBody> = await fetched(
+      send,
+      {
+        method: "GET",
+        path: "/v1/branches/{branch_id}/stock",
+        params: { branch_id: branchId },
+        query: { limit: 100, ...(cursor ? { cursor } : {}) },
+      },
+      isStockPage,
+    );
+    at ??= answer.at;
+    items.push(...answer.data.items.map(ownLine));
+    cursor = answer.data.next_cursor;
+    if (!cursor) break;
+  }
+  return { data: { items }, at };
 };
 
 /** One variant's line at the branch in one condition, or null if the branch doesn't count it yet. */

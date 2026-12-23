@@ -1463,15 +1463,6 @@ function catalogAnswer(
   ifMatch: string | undefined,
   body: unknown,
 ): Response | null {
-  if (method === "GET" && path === "/v1/catalog/variants") {
-    const words = fold(query.get("q") ?? "")
-      .split(/\s+/)
-      .filter(Boolean);
-    const items = world.variants.filter(
-      (variant) => variant.status === "active" && words.every((word) => fold(variant.label).includes(word)),
-    );
-    return json(200, { items });
-  }
   const one = /^\/v1\/catalog\/variants\/([^/]+)$/.exec(path);
   if (method === "GET" && one) {
     const variant = world.variants.find((each) => each.id === one[1]);
@@ -1581,11 +1572,10 @@ function catalogAnswer(
     (variantId === null || one.variant.id === variantId) && (condition === null || one.condition === condition);
   if (method === "GET" && sub === "stock") {
     const rank = (one: Line) => `${one.variant.id} ${one.condition}`;
-    return json(200, {
-      items: lines
-        .filter(matches)
-        .sort((a, b) => a.variant.label.localeCompare(b.variant.label) || rank(a).localeCompare(rank(b))),
-    });
+    const found = lines
+      .filter(matches)
+      .sort((a, b) => a.variant.label.localeCompare(b.variant.label) || rank(a).localeCompare(rank(b)));
+    return json(200, paged(found, query));
   }
   if (method === "GET") {
     return json(200, { items: world.movements.filter((one) => one.branch_id === branchId && matches(one)) });

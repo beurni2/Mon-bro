@@ -19,6 +19,7 @@ import {
   labCatalog,
   labCounter,
   labProducts,
+  labProposals,
   labPickup,
   labReceipt,
   labShopReservations,
@@ -133,7 +134,7 @@ async function show(id: string): Promise<RenderResult> {
 /** The pages whose button moves stock or hands goods over: the branch stands above it again (T20). */
 const NAMED_AGAIN = new Set([
   "M11-comptage",
-  "M11-comptage-etat",
+  "M11-comptage-premier",
   "M11-ecart",
   "M11-reference-fusionnee",
   "M17-retrait-acquittement",
@@ -1315,16 +1316,6 @@ describe("M07 and M11 (slice 6)", () => {
   const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
 
-  test("a result's Choisir ce produit says which product it chooses, its pack said once; the missing photo is labelled (FQ19)", async () => {
-    await show("M07-catalogue-partage");
-    const choose = screen.getByTestId("catalog-choose-var_riz_parfume_marque_du_marche_25kg");
-    expect(choose.props.accessibilityHint).toBe(
-      tp("catalog.chooseOn", { label: `Riz parfumé · Marque du Marché · Sac de 25${NBSP}kg` }),
-    );
-    expect(screen.getAllByText(tp("products.photoNone")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Sac de 25 kg/u)).toHaveLength(1);
-  });
-
   test("F12 names the category after its parent, each attribute's value, the close references and how each differs, the private photo and the consent", async () => {
     await show("M07-produit-propose");
     expect(screen.getByText("Vêtements · Polos")).toBeTruthy();
@@ -1340,27 +1331,23 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("propose-condition-new").props.accessibilityState).toMatchObject({ checked: true });
   });
 
-  test("F13 dates the proposal in branch time, read in full to a screen reader; Mes propositions say each status", async () => {
+  test("F13 dates the proposal in branch time, read in full to a screen reader; Mes produits says where each one stands", async () => {
     await show("M07-en-revue");
     expect(screen.getByText(tp("proposals.sent.at", { when: "2 décembre à 09:05" }))).toBeTruthy();
     expect(screen.getByLabelText(tp("proposals.sent.at", { when: "mercredi 2 décembre 2026 à 09:05" }))).toBeTruthy();
     expect(screen.getByText(tp("proposals.consentGiven"))).toBeTruthy();
-    await show("M07-catalogue-partage");
-    expect(screen.getByText(tp("catalog.mine"))).toBeTruthy();
-    expect(screen.getByTestId("catalog-proposal-status-prp_2")).toHaveTextContent(tp("catalog.status.rejected"));
-    expect(screen.getByTestId("catalog-proposal-see-prp_2").props.accessibilityLabel).toBe(
-      tp("catalog.seeOn", { product: `Savon de Marseille · Le Chat · carton de 1${NBSP}kg` }),
+    await show("M07-mes-produits");
+    expect(screen.getByTestId(`products-pending-status-${labProposals.submitted.id}`)).toHaveTextContent(
+      tp("proposals.status.submitted"),
     );
-  });
-
-  test("the shared catalogue's field is named, with its hint, over the words it takes (F23)", async () => {
-    await show("M07-catalogue-partage");
-    const field = screen.getByTestId("catalog-search");
-    expect(field.props.accessibilityLabel).toBe("Rechercher un produit");
-    expect(field.props.accessibilityHint).toBe(tp("catalog.searchHint"));
-    expect(field.props.placeholder).toBe(tp("catalog.search"));
-    expect(field.props.autoCorrect).toBe(false);
-    expect(screen.getByText(tp("catalog.searchHint"))).toBeTruthy();
+    // One refused is seen, not followed: its answer came.
+    const refused = labProposals.refused.id;
+    expect(screen.getByTestId(`products-pending-status-${refused}`)).toHaveTextContent(tp("proposals.status.rejected"));
+    const see = screen.getByTestId(`products-pending-follow-${refused}`);
+    expect(within(see).getByText(tp("proposals.pending.see"))).toBeTruthy();
+    expect(see.props.accessibilityLabel).toBe(
+      tp("proposals.pending.seeOn", { product: "Savon de Marseille, Le Chat" }),
+    );
   });
 
   test("a proposal's times stand under its state's card, each beside its clock and read in full; one waiting says « En revue », one withdrawn says nothing more (F24, F26, F27)", async () => {
@@ -1524,6 +1511,7 @@ describe("M07 and M11 (slice 6)", () => {
       <StockGap
         header={null}
         label={labCatalog.tv.label}
+        condition="Neuf"
         place={tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch })}
         counts={{ on_hand: 10, free: 10, reserved: 0, pooled: 0 }}
         present="7"
@@ -1556,11 +1544,11 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("stock-count-note").props.editable).toBe(false);
   });
 
-  test("the stock's list: the catalogue outlined; a line lacking units on the critical edge (F29, F33)", async () => {
+  test("the stock's list: « Ajouter des produits » outlined; a line lacking units on the critical edge (F29, F33)", async () => {
     await show("M11-stock-manquant");
     const words = texts(screen.getByTestId("stock-list")).map((one) => one.trim());
-    expect(words.at(-1)).toBe(tp("stock.openCatalog"));
-    expect(style("stock-catalog")?.backgroundColor).not.toBe(color.forest);
+    expect(words.at(-1)).toBe(tp("products.add"));
+    expect(style("stock-add")?.backgroundColor).not.toBe(color.forest);
     const line = screen.getByTestId(`stock-line-${labCatalog.tv.id}-new`);
     expect(line.props.accessibilityRole).toBe("link");
     // What's to settle comes first, on the page and in what's heard.
@@ -1575,21 +1563,38 @@ describe("M07 and M11 (slice 6)", () => {
       borderLeftColor: color.critical,
     });
     expect(edges("stock-line-var_riz_parfume_marque_du_marche_25kg-new")?.borderLeftColor).not.toBe(color.critical);
-    // With none, the catalogue is the one thing to do.
+    // With none, adding some is the one thing to do.
     await show("M11-aucun-article");
-    expect(style("stock-catalog")?.backgroundColor).toBe(color.forest);
+    expect(style("stock-add")?.backgroundColor).toBe(color.forest);
   });
 
-  test("the history leads with the count, the other count and the discrepancy at the page's end (R02)", async () => {
+  test("a product not counted yet stands under those counted, saying so in place of its numbers; its first count says it too, and nothing else is asked", async () => {
+    await show("M11-stock");
+    const [product] = labProducts.registered;
+    const id = `stock-line-${product?.variant.id ?? ""}-new`;
+    const line = screen.getByTestId(id);
+    expect(line.props.accessibilityLabel).toBe(
+      `${product?.variant.title ?? ""}. Neuf${NBSP}· ${tp("stock.notCounted")}`,
+    );
+    const names = texts(screen.getByTestId("stock-list")).map((one) => one.trim());
+    const at = (label: string) => names.indexOf(label);
+    expect(at("Smart TV 43 pouces")).toBeLessThan(at("Ventilateur sur pied 16 pouces"));
+    expect(at("Ventilateur sur pied 16 pouces")).toBeLessThan(at(product?.variant.title ?? ""));
+    await show("M11-comptage-premier");
+    expect(screen.getByTestId("stock-count-new")).toHaveTextContent(tp("stock.newLine"));
+    expect(screen.queryByTestId("stock-count-counts")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+  });
+
+  test("the history leads with the count, the discrepancy at the page's end (R02)", async () => {
     await show("M11-historique");
     expect(style("stock-count")?.backgroundColor).toBe(color.forest);
     const words = texts(screen.getByTestId("stock-history")).map((one) => one.trim());
-    expect(words.slice(-3)).toEqual([tp("stock.countUsed"), tp("stock.gap"), tp("stock.count")]);
-    expect(style("stock-count-other")?.borderColor).toBe(color.forest);
+    expect(words.slice(-2)).toEqual([tp("stock.gap"), tp("stock.count")]);
     expect(style("stock-gap")?.borderColor).toBe("transparent");
   });
 
-  test("units missing: how many, in a panel over the numbers, and the three actions outlined at the page's end (F34)", async () => {
+  test("units missing: how many, in a panel over the numbers, and the two actions outlined at the page's end (F34)", async () => {
     await show("M11-historique-manquant");
     const words = texts(screen.getByTestId("stock-history")).map((one) => one.trim());
     const missing = words.indexOf(tp("stock.checkTitle", { units: `2${NBSP}unités` }));
@@ -1601,21 +1606,6 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("stock-movement-mvt_first").props.accessibilityLabel).toContain(
       `${tp("stock.reason.countFirst")}, 7${NBSP}unités.`,
     );
-  });
-
-  test("an article whose condition is asked: its catalog card, the two conditions, the reason the count waits, its fields after (F32)", async () => {
-    await show("M11-comptage-etat");
-    const words = texts(screen.getByTestId("stock-count-form")).map((one) => one.trim());
-    expect(words).toContain("Hisense 43″ Smart TV Wi-Fi");
-    expect(screen.getAllByText(tp("products.photoNone")).length).toBeGreaterThan(0);
-    expect(screen.getByText(tp("stock.newLine"))).toBeTruthy();
-    const group = screen.getByLabelText(tp("stock.conditionLabel"));
-    expect(group.props.accessibilityRole).toBe("radiogroup");
-    expect(within(group).getAllByRole("radio")).toHaveLength(2);
-    expect(screen.queryByTestId("stock-counted")).toBeNull();
-    const save = screen.getByTestId("stock-count-save");
-    expect(save.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(save.props.accessibilityHint).toBe(tp("stock.errors.chooseCondition"));
   });
 
   test("a reservation held by a case says « Remise suspendue » in a panel of its own; a stock exception in the critical colour; the way to it a button (F35)", async () => {
@@ -1656,14 +1646,9 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("stock-count").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByTestId("stock-gap").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
-    // F30: the three at the page's end, over their one reason.
+    // F30: the two at the page's end, over their one reason.
     const words = texts(screen.getByTestId("stock-history")).map((one) => one.trim());
-    expect(words.slice(-4)).toEqual([
-      tp("stock.count"),
-      tp("stock.countUsed"),
-      tp("stock.gap"),
-      tp("stopped.offlineReason"),
-    ]);
+    expect(words.slice(-3)).toEqual([tp("stock.count"), tp("stock.gap"), tp("stopped.offlineReason")]);
   });
 
   test("units keep their figure and word together, the groups split by a narrow no-break space (T48)", () => {

@@ -86,7 +86,6 @@ import type {
   Upload,
   UploadTicket,
   Variant,
-  VariantPage,
   Verification,
   ZoneList,
   VoiceConsent,
@@ -110,7 +109,6 @@ export type CategoryListBody = Static<typeof CategoryList>;
 export type TicketBody = Static<typeof UploadTicket>;
 export type UploadBody = Static<typeof Upload>;
 export type VariantBody = Static<typeof Variant>;
-export type VariantPageBody = Static<typeof VariantPage>;
 export type ProposalBody = Static<typeof CatalogProposal>;
 /** Part 4d (B06, B08): a buyer's suggestion of a missing product, as its buyer reads it. */
 export type SuggestionBody = Static<typeof CatalogSuggestion>;
@@ -471,9 +469,6 @@ export function isVariant(value: unknown): value is VariantBody {
     isWhole(value.version, 1)
   );
 }
-
-/** `GET /v1/catalog/variants`. */
-export const isVariantPage = (value: unknown): value is VariantPageBody => isPageOf(value, isVariant);
 
 /** Every status the contract names (slice 2d adds `needs_information` and `withdrawn`): an answer
  * with one of them is read, never refused, so the merchant's list stays whole once Studio asks. */

@@ -91,6 +91,12 @@ export const mayManageStaff = (access: { capabilities: readonly string[] } | nul
 export const hasCapability = (capabilities: readonly string[], capability: string) =>
   isCapability(capability) && capabilities.includes(capability);
 
+/** The tasks that name a catalog variant (spec §6, §9, §18; FQ41): whoever holds one at a branch may
+ * register its products and propose a missing one, as the server's `catalog.propose` decides (the api
+ * lane's `CATALOG_TASKS`, services/api/src/authz/decide.ts; tests/catalog.test.tsx checks the two lists
+ * agree). A cashier or finance staff holds none. */
+export const CATALOG_TASKS = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"] as const;
+
 export type VerificationStatus = MerchantBody["verification"]["status"];
 export type Decided = Exclude<VerificationStatus, "draft">;
 export type Eligibility = MerchantBody["campaign_eligibility"];

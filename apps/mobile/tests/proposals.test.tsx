@@ -41,6 +41,7 @@ import {
   removeFakeApi,
   reply,
   sent,
+  SERVER_TIME,
   session,
   STORAGE,
   TCL,
@@ -181,6 +182,9 @@ function proposalAt(branch: Branch["ref"], more: Partial<Proposal> = {}): Propos
   world.proposals.unshift(proposal);
   return proposal;
 }
+
+/** Studio's answer, so many days before the server's time. */
+const daysAgo = (days: number) => new Date(Date.parse(SERVER_TIME) - days * 86_400_000).toISOString();
 
 /** Ben's Maison Awa, with its proposal; the branches as addMerchant made them. */
 function withProposal(more: Partial<Proposal> = {}, zones = [gounghin]) {
@@ -501,32 +505,103 @@ test("a role that doesn't manage branches proposes without a photo: the server t
   expect(screen.queryByTestId("propose-photo")).toBeNull();
 });
 
-test("Mes produits lists this branch's proposals still waiting, each opening its proposal; they're kept for reading offline (T52)", async () => {
+test("Mes produits lists this branch's proposals still waiting and the one just refused, each opening its proposal; they're kept for reading offline (T52)", async () => {
   const merchant = addMerchant("Maison Awa", [gounghin, pissy], "approved");
   const [here, there] = merchant.branches;
   if (!here || !there) throw new Error("no branches");
+  const said = [{ kind: "request" as const, message: "Quelle marque ?", at: daysAgo(2) }];
   proposalAt(here, { id: "cpr_wait", status: "submitted", version: 1, exchanges: [] });
   proposalAt(here, { id: "cpr_asked", photos: [{ id: "pho_etiquette" }] });
-  proposalAt(here, { id: "cpr_done", status: "rejected", reason: "Doublon" });
+  proposalAt(here, { id: "cpr_done", status: "rejected", decided_at: daysAgo(1), reason: "Doublon", exchanges: said });
   proposalAt(there, { id: "cpr_there", status: "submitted" });
   signIn();
   const router = await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
   expect(await screen.findByTestId("products-pending-cpr_wait")).toBeTruthy();
   expect(screen.getByTestId("products-pending-status-cpr_asked")).toHaveTextContent(
-    tp("catalog.status.needs_information"),
+    tp("proposals.status.needs_information"),
   );
-  expect(screen.queryByTestId("products-pending-cpr_done")).toBeNull();
+  expect(screen.getByTestId("products-pending-status-cpr_done")).toHaveTextContent(tp("proposals.status.rejected"));
   expect(screen.queryByTestId("products-pending-cpr_there")).toBeNull();
   // What they have in common is said once, above them.
   expect(screen.getAllByText(tp("proposals.pending.none"))).toHaveLength(1);
   // A decided proposal's reason and exchanges aren't kept on the phone with the branch's list.
   expect(savedCache()).not.toContain("Doublon");
+  expect(savedCache()).not.toContain("Quelle marque");
   expect(sent("GET", `/v1/merchants/${merchant.id}/catalog-proposals`)[0]?.query).toContain(`branch_id=${here.id}`);
   expect(savedCache()).toContain('"proposals"');
 
   await fireEvent.press(screen.getByTestId("products-pending-follow-cpr_asked"));
   expect(await screen.findByTestId("proposal-asked")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+  await act(() => {
+    navigation.back();
+  });
+
+  // The refused one's reason comes with its own read, on its page.
+  const see = await screen.findByTestId("products-pending-follow-cpr_done");
+  expect(see.props.accessibilityLabel).toMatch(/^Voir ma proposition, Smart TV 50 pouces/u);
+  // Until then it waits: the list's copy, without the reason, isn't shown as the answer.
+  const read = held();
+  reply("GET /v1/catalog/proposals/cpr_done", read.reply);
+  await fireEvent.press(see);
+  expect(await screen.findByTestId("proposal-waiting")).toBeTruthy();
+  expect(screen.queryByTestId("proposal-rejected")).toBeNull();
+  await read.release();
+  expect(await screen.findByTestId("proposal-reason")).toHaveTextContent("Doublon", { exact: false });
+});
+
+test("a proposal Studio answered stays in Mes produits thirty days by the server's clock, while it put nothing in the shop; one registered or withdrawn isn't listed", async () => {
+  const merchant = addMerchant("Maison Awa", [gounghin], "approved");
+  const [here] = merchant.branches;
+  if (!here) throw new Error("no branch");
+  const variant = { id: HISENSE.id, label: HISENSE.title };
+  const kept = { outcome: "not_registered", reason: "no_consent" } as const;
+  proposalAt(here, { id: "cpr_recent", status: "rejected", decided_at: daysAgo(29) });
+  proposalAt(here, { id: "cpr_old", status: "rejected", decided_at: daysAgo(30) });
+  proposalAt(here, { id: "cpr_taken", status: "accepted", decided_at: daysAgo(2), variant, registration: kept });
+  proposalAt(here, {
+    id: "cpr_in",
+    status: "matched",
+    decided_at: daysAgo(2),
+    variant: { id: TCL.id, label: TCL.title },
+    registration: { outcome: "registered", branch_product_id: "bpr_1" },
+  });
+  proposalAt(here, { id: "cpr_back", status: "withdrawn", decided_at: daysAgo(2) });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-pending-cpr_recent")).toBeTruthy();
+  expect(screen.getByTestId("products-pending-status-cpr_taken")).toHaveTextContent(
+    tp("proposals.approved.notRegistered"),
+  );
+  for (const id of ["cpr_old", "cpr_in", "cpr_back"]) expect(screen.queryByTestId(`products-pending-${id}`)).toBeNull();
+
+  // Sold in the other condition, it still says so; once the shop holds what it proposed, it has nothing more to say.
+  registered(here.id, HISENSE, { condition: "used" });
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  expect(await screen.findByTestId(`products-item-bpr_1_${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId("products-pending-cpr_taken")).toBeTruthy();
+  registered(here.id, HISENSE);
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  expect(await screen.findByTestId(`products-item-bpr_1_${HISENSE.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("products-pending-cpr_taken")).toBeNull();
+  expect(screen.getByTestId("products-pending-cpr_recent")).toBeTruthy();
+});
+
+test("offline, a refused proposal opens from Mes produits' copy as refused, without the reason the phone doesn't keep", async () => {
+  withProposal({ status: "rejected", version: 3, decided_at: daysAgo(1), reason: "Doublon" });
+  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  expect(await screen.findByTestId("products-pending-cpr_tv")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await fireEvent.press(screen.getByTestId("products-pending-follow-cpr_tv"));
+  expect(await screen.findByTestId("proposal-rejected")).toBeTruthy();
+  expect(screen.queryByTestId("proposal-reason")).toBeNull();
+  expect(writesSent()).toEqual([]);
 });
 
 test("F14: the answer goes with the version read and its own key; a lost answer is sent again with the same key; the proposal is back in review with both exchanges", async () => {
@@ -1088,36 +1163,4 @@ test("F02 shows the active branch's proposals: another branch chosen shows its o
   });
   expect(await screen.findByTestId("products-pending-cpr_there")).toBeTruthy();
   expect(screen.queryByTestId("products-pending-cpr_here")).toBeNull();
-});
-
-test("Catalogue partagé's “Je ne trouve pas mon produit” opens F12 with the words typed; its list opens a proposal's own view", async () => {
-  const router = await openAs("/pro/offres/catalogue");
-  const branch = world.pro.branches[0]?.branch;
-  if (!branch) throw new Error("no branch");
-  await fireEvent.changeText(await screen.findByTestId("catalog-search"), "introuvable");
-  await settle();
-  await fireEvent.press(await screen.findByTestId("catalog-not-found"));
-  expect(await screen.findByTestId("propose")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
-  expect(screen.getByTestId("propose-product").props.value).toBe("introuvable");
-
-  proposalAt(branch, {
-    id: "cpr_list",
-    status: "rejected",
-    reason: "Hors catalogue.",
-  });
-  await act(() => {
-    navigation.navigate("/pro/offres/catalogue");
-  });
-  await act(async () => {
-    await queryClient.refetchQueries();
-  });
-  expect(await screen.findByTestId("catalog-proposal-status-cpr_list")).toHaveTextContent(
-    tp("catalog.status.rejected"),
-  );
-  const see = screen.getByTestId("catalog-proposal-see-cpr_list");
-  expect(see.props.accessibilityLabel).toMatch(/^Voir ma proposition, Smart TV 50 pouces/u);
-  await fireEvent.press(see);
-  expect(await screen.findByTestId("proposal-rejected")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
 });

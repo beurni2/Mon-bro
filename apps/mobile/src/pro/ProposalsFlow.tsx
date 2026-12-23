@@ -9,8 +9,8 @@
 //   try, the form holds what it sent, and "Réessayer" sends exactly that. Its photo goes first to the
 //   signed URL for the branch's merchant (T14, T15), offered only to a role the server takes one
 //   from. "Garder le brouillon" keeps the form for this branch alone (src/pro/proposalDrafts.ts).
-// - `ProposalFlow` (F13 to F15): the proposal read again, else its copy from Mes produits' or the
-//   merchant's list (offline, with the time of its last answer, T52); the answer to Studio's request
+// - `ProposalFlow` (F13 to F15): the proposal read again, else its copy from Mes produits'
+//   list (offline, with the time of its last answer, T52); the answer to Studio's request
 //   and the withdrawal, each under its own key with the version read (T54), offered only to someone
 //   holding a catalog task at the branch the proposal came from (T20), so a command never moves a
 //   proposal for a branch the person isn't working at. A proposal approved and registered asks for
@@ -29,6 +29,7 @@ import { categoriesQuery } from "../api/profile.ts";
 import {
   answerProposal,
   isPending,
+  listedOf,
   proposalQuery,
   proposeProduct,
   withdrawProposal,
@@ -96,14 +97,11 @@ const MOST_PHOTOS = 4;
 
 type ProposalList = Fetched<{ items: OwnProposal[] }>;
 
-/** The keys a proposal is kept under: itself (memory only), and the merchant's and its branch's lists. */
-const listKeys = (proposal: OwnProposal) => [
-  keys.merchant(proposal.branch.merchant_id, "proposals"),
-  keys.branch(proposal.branch.id, "proposals"),
-];
+/** The keys a proposal is kept under: itself (memory only), and its branch's list. */
+const listKey = (proposal: OwnProposal) => keys.branch(proposal.branch.id, "proposals");
 const oneKey = (merchantId: string, proposalId: string) => keys.merchant(merchantId, "proposal", proposalId);
 
-/** Folds a command's answer into every copy at once, then reads the lists again. A list never read
+/** Folds a command's answer into both copies at once, then reads the list again. A list never read
  * isn't made up from one answer; a copy is replaced only by the same version or a newer one, so a
  * receipt replayed for a retry never undoes a later change. */
 function foldProposal(client: QueryClient, proposal: OwnProposal, at: string | null) {
@@ -113,29 +111,25 @@ function foldProposal(client: QueryClient, proposal: OwnProposal, at: string | n
     client.setQueryData<Fetched<OwnProposal>>(key, { data: proposal, at });
   // Read again too: a read that started before the command can't leave an older copy behind.
   void client.invalidateQueries({ queryKey: key, exact: true });
-  for (const list of listKeys(proposal)) {
-    const old = client.getQueryData<ProposalList>(list);
-    if (old) {
-      const held = old.data.items.find((one) => one.id === proposal.id);
-      const items = held
-        ? old.data.items.map((one) => (one.id === proposal.id && newer(one) ? proposal : one))
-        : [proposal, ...old.data.items];
-      // The branch's list keeps only what still waits (`branchProposalsQuery`).
-      const kept = list[0] === "branch" ? items.filter(isPending) : items;
-      client.setQueryData<ProposalList>(list, { data: { items: kept }, at: old.at });
-    }
-    void client.invalidateQueries({ queryKey: list, exact: true });
+  const list = listKey(proposal);
+  const old = client.getQueryData<ProposalList>(list);
+  if (old) {
+    const held = old.data.items.find((one) => one.id === proposal.id);
+    const items = held
+      ? old.data.items.map((one) => (one.id === proposal.id && newer(one) ? proposal : one))
+      : [proposal, ...old.data.items];
+    // The list keeps only what Mes produits lists.
+    client.setQueryData<ProposalList>(list, { data: { items: listedOf(items, at) }, at: old.at });
   }
+  void client.invalidateQueries({ queryKey: list, exact: true });
 }
 
-/** A proposal as last read: alone, else in one of the lists, for its screen before (or without)
- * its own read, and for "Proposer à nouveau". */
+/** A proposal as last read: alone, else in its branch's list, for its screen before (or without) its
+ * own read, and for "Proposer à nouveau". */
 function keptCopy(client: QueryClient, merchantId: string, proposalId: string): Fetched<OwnProposal> | null {
   const alone = client.getQueryData<Fetched<OwnProposal>>(oneKey(merchantId, proposalId));
   if (alone) return alone;
-  const lists = client.getQueriesData<ProposalList>({ queryKey: keys.merchant(merchantId, "proposals"), exact: true });
-  const branches = client.getQueriesData<ProposalList>({ queryKey: ["branch"] });
-  for (const [key, list] of [...lists, ...branches]) {
+  for (const [key, list] of client.getQueriesData<ProposalList>({ queryKey: ["branch"] })) {
     if (key[2] !== "proposals" || key.length !== 3 || !list) continue;
     const found = list.data.items.find((one) => one.id === proposalId);
     if (found) return { data: found, at: list.at };
@@ -607,7 +601,11 @@ function ProposalScreen() {
     queryFn: proposalQuery(send, id),
     enabled: merchantId !== "" && id !== "",
   });
-  const read = one.data ?? (merchantId ? keptCopy(client, merchantId, id) : null);
+  // Mes produits' list keeps an answered proposal without the answer's words (`listedOf`): its page waits
+  // for its own read, and shows that copy only once the read has stopped.
+  const kept = merchantId ? keptCopy(client, merchantId, id) : null;
+  const stoppedHere = stopOf(one, () => void one.refetch()) !== null;
+  const read = one.data ?? (kept && (isPending(kept.data) || stoppedHere) ? kept : null);
   const proposal = read?.data;
   const registered = proposal?.registration?.outcome === "registered" ? proposal.registration : null;
   const products = useQuery({
@@ -674,8 +672,7 @@ function ProposalScreen() {
   /** A command refused because the proposal changed: said, and the proposal read again. */
   function readAgain() {
     void one.refetch();
-    for (const list of listKeys(proposal as OwnProposal))
-      void client.invalidateQueries({ queryKey: list, exact: true });
+    void client.invalidateQueries({ queryKey: listKey(proposal as OwnProposal), exact: true });
   }
 
   function changed() {

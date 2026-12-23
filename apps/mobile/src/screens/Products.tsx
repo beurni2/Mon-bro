@@ -213,15 +213,18 @@ export function ProductCard(props: ProductCardProps) {
   );
 }
 
-/** A proposal waiting, as F02 lists it after the registrations. */
+/** A proposal, as F02 lists it after the registrations. */
 export type PendingView = {
   id: string;
   title: string;
   line: string;
   status: string;
+  /** Studio answered it, and it isn't among the shop's products. */
+  answered: boolean;
 };
 
-/** F02's pending card: what the shop proposed, where it stands, and the way to follow it. */
+/** F02's pending card: what the shop proposed, where it stands, and the way to follow it, or to its
+ * answer. */
 export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: () => void }) {
   const named = view.line ? tp("products.named", { title: view.title, line: view.line }) : view.title;
   return (
@@ -234,8 +237,10 @@ export function PendingCard({ view, onFollow }: { view: PendingView; onFollow: (
         {view.status}
       </Txt>
       <Link
-        label={tp("proposals.pending.follow")}
-        accessibilityLabel={tp("proposals.pending.followOn", { product: named })}
+        label={tp(view.answered ? "proposals.pending.see" : "proposals.pending.follow")}
+        accessibilityLabel={tp(view.answered ? "proposals.pending.seeOn" : "proposals.pending.followOn", {
+          product: named,
+        })}
         onPress={onFollow}
         chevron
         testID={`products-pending-follow-${view.id}`}
@@ -271,7 +276,8 @@ export type ProductsProps = {
   /** What the last change did ("2 produits mis à jour."). */
   notice?: string | null | undefined;
   onAdd: () => void;
-  /** The branch's proposals waiting for Studio or for its answer (slice 3b), after its products. */
+  /** The branch's proposals still waiting, or answered and not among its products (slice 3b), after
+   * them. */
   pending?: readonly PendingView[] | undefined;
   onFollow?: ((proposal: string) => void) | undefined;
   offline: boolean;

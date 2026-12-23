@@ -1,12 +1,12 @@
 // The catalog's and the stock's words (M07, M11; docs/plans/stage-1-app-pro-catalog-stock.md): a
 // pack as the frames write it ("sac de 25 kg"), units with their figure kept on one line ("50
-// unités", groups of three split by a narrow no-break space, as T48 writes amounts), a movement's
-// reason and units, and a proposal's status. The words not in the frames come from the spec and are
+// unités", groups of three split by a narrow no-break space, as T48 writes amounts), and a movement's
+// reason and units. The words not in the frames come from the spec and are
 // flagged in the PR. A line's stock is three numbers, « En boutique », « Réservés » and « Libres », a
 // Plan d'offre's units among the second (FQ30; docs/plans/simple-products.md).
 import { tp } from "../copy/index.ts";
 import type { OwnMovement } from "../api/catalog.ts";
-import type { ProposalBody, VariantBody } from "../api/shapes.ts";
+import type { VariantBody } from "../api/shapes.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
@@ -66,25 +66,6 @@ export function packWord(pack: Pack): string {
 
 /** The first letter up, for a value standing alone in a row ("Sac de 25 kg"). */
 export const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase("fr") + text.slice(1);
-
-/** A variant as its card is headed: its product with its brand or grade ("Riz parfumé · Marque du
- * Marché"), and under it its specs, then its pack ("Grain long · sac de 25 kg"), as F23 of handoff 4's
- * part 6 writes them; a single item with no pack to name says none. */
-export function variantHead(variant: Pick<VariantBody, "product_name" | "brand" | "grade" | "pack" | "specs">): {
-  title: string;
-  line: string;
-} {
-  const { pack } = variant;
-  const named = pack.count > 1 || pack.container !== undefined || pack.size !== undefined;
-  const line = [...variant.specs.map((spec) => spec.value), ...(named ? [packWord(pack)] : [])].filter(Boolean);
-  return {
-    title: [variant.product_name, variant.brand ?? variant.grade].filter(Boolean).join(" · "),
-    line: capitalized(line.join(" · ")),
-  };
-}
-
-export type ProposalStatus = ProposalBody["status"];
-export const proposalStatusWord = (status: ProposalStatus): string => tp(`catalog.status.${status}`);
 
 /** A movement's reason in words; a line's first count says so (F37). */
 export function movementWord(movement: Pick<OwnMovement, "reason" | "version_after">): string {

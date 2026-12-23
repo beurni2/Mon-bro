@@ -902,7 +902,6 @@ export type OffersListProps = {
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
   onOpen: (id: string) => void;
-  onCatalog?: (() => void) | undefined;
   offline: boolean;
 };
 
