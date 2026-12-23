@@ -92,10 +92,11 @@ Slices 2 to 7 can meet a page of a later slice in the new frame with its old ins
 
 ## 6. What the redesign needs from the other lanes
 
-From the **api** lane, after its AI evaluation, each to agree with it first:
+From the **api** lane, after its AI evaluation. It agreed at 03:32 UTC on 23 December 2026, in three pull requests: 1 and 4 together, then 2, whose shapes it sends before it builds, then 3. Until each lands, the slices are built on today's answers:
 1. **The work list's queues by role.** `getStudioOverview` gives every role all six counts, and Studio hides those it can't list. Studio §18's scenario 1 asks that the count not leave the API: only the queues the operator may list. Small; as soon as it can.
 2. **Every shop, and one shop's own record:** its branches, addresses, hours, activities, registered products, team and public page (studio §7.1, §7.3). Today Studio reads verification files (`listStudioVerifications`, `getStudioVerification`), and administration finds a merchant by name for the switches (`listStudioMerchants`), without a status or a record. Then a slice of its own. Until then Boutiques holds the files and says so, and a file has no "Voir la page publique": no answer Studio reads holds the page's address.
 3. **Whether a shop was told of a decision** (studio §7.2, scenario 8): queued, sent or failed. No answer holds it. Until then Studio says what the shop reads, not that it received it.
+4. **The place of a list's page.** The support cases' cursor carries the last case's own place, so a page still follows it once that case has moved in the list.
 
 For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's preparing (ADR-066, 4). The web lane's drafts for them asked for these, which the slices build instead:
 - For handoff 5, 13 frames: the vocabulary's states that are `new` in the inventory (empty, a new term incomplete, a phrase to clarify, no answer, created, changed, changed meanwhile, retired) and S13's test adapter: slices 5 and 7.
@@ -126,6 +127,7 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 | Task timings and observations before starting (studio §19, phase 0) | No one but the founder uses Studio yet, on `dev`. The observation is theirs. For the five main screens, slices 1 to 3 record before and after: the page's height at 1280, and how many controls, borders and words it opens on |
 | A test with a second operator, "when available" (phase 1) | None yet. The founder looks after slice 3 |
 | Performance budgets, slow networks and small devices (studio §16) | Measured in slice 8 on the finished pages, with the browser's slow-network settings, and written down as budgets then |
+| Proposals filtered by category and by a text (studio §6.2) | By state and by who sent them: `listStudioCatalogSubmissions` takes nothing else, and filtering only the page shown would hide what's on the next ones. The category stays on each proposal. To ask of the api lane if the list grows long |
 | A capability matrix (studio §20) | The map's section 1, which `apps/studio/src/roles.test.ts` keeps true against the contract |
 | A design file (studio §20) | None: the screenshots of each slice, by state, at the four sizes (ADR-066, 4) |
 | A navigation switch, `/studio` before each address, 26/32 and 20/28 type | ADR-066, 3, 5 and 6 |
