@@ -158,7 +158,6 @@ export const ReservationSummary = named(
     deadline: instant("When the hold ends."),
     on_hold: Type.Boolean(),
     stock_exception: Type.Boolean(),
-    created_at: instant("When it was reserved."),
     ended_at: opt(
       instant(
         "When it ended, absent while it's reserved: the handover, the buyer's cancellation or the case's resolution; for one that expired, its deadline, whenever its units were released (T1).",

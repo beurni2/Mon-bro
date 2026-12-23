@@ -289,7 +289,6 @@ function summaryOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<str
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
     stock_exception: row.stock_exception,
-    created_at: instant(row.created_us),
     ...(row.ended_us === null ? {} : { ended_at: instant(row.ended_us) }),
   };
 }

@@ -1,13 +1,10 @@
-# Stage 2, after slice 8: a reservation's dates in the buyer's list (`api/st2-reservation-dates`)
+# Stage 2, after slice 8: when a reservation ended, in the buyer's list (`api/st2-reservation-dates`)
 
-B22 / Mes réservations keeps a history of what was collected, cancelled or expired. `listMyReservations` gave each one its deadline alone: the app could date one that expired, but not one collected, cancelled or resolved. The app lane asked for both dates on 2026-12-23. Sources: spec §23 (B22 to B24, "Reservation/account history"); ux B22; T1, T9.
+B22 / Mes réservations keeps a history of what was collected, cancelled or expired. `listMyReservations` gave each one its deadline alone: the app could date one that expired, but not one collected, cancelled or resolved. The app lane asked on 2026-12-23. Sources: spec §23 (B22 to B24, "Reservation/account history"); ux B22; T1, T9.
 
 ## The contract
 
-`ReservationSummary` gains two fields, for the reservation's own buyer alone:
-
-- **`created_at`**, always: when it was reserved.
-- **`ended_at`**, absent while it's reserved:
+`ReservationSummary` gains one field, for the reservation's own buyer alone: **`ended_at`**, absent while it's reserved.
 
 | Its state at the read | `ended_at` |
 |---|---|
@@ -19,13 +16,15 @@ B22 / Mes réservations keeps a history of what was collected, cancelled or expi
 
 An expired reservation reads its deadline, never the later moment its units were released: the reservation ends at its deadline by the server's clock (T1), and a date that depended on the worker would change between two reads.
 
+The app lane first asked for `created_at` too, then designed the card without it, so it was taken out before the pull request: nothing would read it.
+
 `Reservation` and the branch's list don't change: nobody asked, and a shop's view gains nothing (T9). The history keeps its order, the newest reserved first.
 
 No migration: `app.reservation.ended_at` is there since 0027, whose check keeps it null exactly while the state stored is `reserved`. A handover's is its receipt's time (0029). A case's comes from the one clock its decision reads. An expired one's is the moment of its release, at or after the deadline, which is why the read gives the deadline instead.
 
 ## Tests
 
-- `counter/reservations.test.ts`: the list's fields; the two dates of two reserved and one cancelled; one lapsed reads its deadline before its release, and after a release that comes a minute later.
+- `counter/reservations.test.ts`: the list's fields; no date on two reserved, the cancellation's on a third; one lapsed reads its deadline before its release, and after a release that comes a minute later.
 - `counter/purchases.test.ts`: a handover's date, a minute after the reservation's; one a case holds past its deadline has none.
 - `support/cases.test.ts`: the case's decision; and one held past its deadline, then resolved by its case or cancelled by its buyer, dated by that later moment.
 - The scanner's own copy of the whitelist, and the privacy suite.

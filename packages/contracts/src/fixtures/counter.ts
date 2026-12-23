@@ -66,7 +66,6 @@ const reservationSummary = {
   deadline: DEADLINE,
   on_hold: false,
   stock_exception: false,
-  created_at: RESERVED,
 };
 // Another reservation of Ben's, for the outcomes that exclude collecting it.
 const otherAt = (now: string) => ({
@@ -172,7 +171,6 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
             id: "res_tv43_b",
             reference: "P3VN-8JRC",
             state: "expired",
-            created_at: "2026-11-30T15:00:00Z",
             deadline: "2026-12-01T15:00:00Z",
             ended_at: "2026-12-01T15:00:00Z",
           },

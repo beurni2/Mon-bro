@@ -748,9 +748,7 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
       "deadline",
       "on_hold",
       "stock_exception",
-      "created_at",
     ]);
-    expect(items(all).map((summary) => summary["created_at"])).toEqual([a, c, b].map((held) => held["created_at"]));
     expect(items(all).map((summary) => summary["ended_at"])).toEqual([undefined, undefined, cancelled["server_time"]]);
     // Each summary's product is its reservation's own, cancelled ones too: the variant at the version reserved.
     for (const summary of items(all)) {

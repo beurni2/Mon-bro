@@ -403,7 +403,6 @@ const AUDIENCES: Readonly<
       "deadline",
       "on_hold",
       "stock_exception",
-      "created_at",
       "ended_at",
     ],
     PickupCode: ["reservation_id", "code", "expires_at", "server_time"],
