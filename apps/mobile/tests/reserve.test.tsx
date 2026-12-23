@@ -103,7 +103,8 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
   await press("offer-reserve");
   expect(screen).toHavePathname("/reserver");
   expect(screen.getByTestId("reserve")).toBeTruthy();
-  expect(screen.getByText(tb("reserve.heading"))).toBeTruthy();
+  // The page's own title is its only one.
+  expect(screen.queryByTestId("reserve-title")).toBeNull();
   expect(text("reserve-pay-amount")).toBe(formatAmount(125_000));
   expect(screen.getByTestId("reserve-pay").props.accessibilityLabel).toBe(payOf(125_000).spoken);
   expect(screen.getByText(WEND_PICKUP.address)).toBeTruthy();
@@ -128,7 +129,7 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
   expect(made[0]?.body).toEqual(previews.at(-1)?.body);
   expect(world.reservations).toHaveLength(1);
   expect(screen).toHavePathname("/reservations/res_1");
-  expect(screen.getByTestId("reservation")).toBeTruthy();
+  expect(screen.getByTestId("reservation-ready")).toBeTruthy();
   expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
   expect(text("reserve-pay-amount")).toBe(formatAmount(125_000));
   expect(screen.getByTestId("reservation-cancel")).toBeTruthy();
@@ -365,8 +366,8 @@ test("the units gone before the preview: F42 with what's available, and back to 
   expect(screen.getByTestId("reserve-stock")).toBeTruthy();
   expect(screen.getByText(tb("reserve.stockTitle"))).toBeTruthy();
   expect(screen.getByText(tb("reserve.notCreated"))).toBeTruthy();
-  expect(screen.getByText(tb("reserve.available"))).toBeTruthy();
-  expect(screen.getByTestId("reserve-held").props.accessibilityState).toMatchObject({ disabled: true });
+  // Nothing to reserve: the other offers are the only way on.
+  expect(screen.queryByTestId("reserve-confirm")).toBeNull();
   expect(sent("POST", "/v1/reservations")).toHaveLength(0);
   await press("reserve-others");
   expect(screen).toHavePathname(`/recherches/${intent.id}/offres`);
@@ -503,7 +504,7 @@ test("cancel: asked first, then sent once with the version read; the request may
   expect(tries).toHaveLength(2);
   expect(tries[1]?.key).toBe(tries[0]?.key);
   expect(tries.every((one) => one.ifMatch === '"1"')).toBe(true);
-  expect(screen.getByText(tb("reserve.badges.cancelled"))).toBeTruthy();
+  expect(screen.getByTestId("reservation-cancelled")).toBeTruthy();
   expect(screen.getByText(tb("reserve.cancelledTitle"))).toBeTruthy();
   expect(screen.queryByTestId("reservation-cancel")).toBeNull();
   expect(screen.getByTestId("reservation-resume")).toBeTruthy();
@@ -521,7 +522,7 @@ test("a cancellation refused once it's no longer reserved says so and reads it a
   await press("reservation-cancel");
   await press("reservation-cancel-confirm");
   expect(screen.getByText(tb("reserve.cancelConflict"))).toBeTruthy();
-  expect(screen.getByText(tb("reserve.collectedBody"))).toBeTruthy();
+  expect(screen.getByText(tb("pickup.collectedTitle"))).toBeTruthy();
   expect(screen.queryByTestId("reservation-cancel")).toBeNull();
 });
 
@@ -535,7 +536,7 @@ test("a cancellation sent for a version since changed says so; still reserved, i
   await press("reservation-cancel");
   await press("reservation-cancel-confirm");
   expect(screen.getByText(tb("reserve.cancelChanged"))).toBeTruthy();
-  expect(screen.getByText(tb("reserve.onHoldBody"))).toBeTruthy();
+  expect(screen.getByText(tb("pickup.heldTitle"))).toBeTruthy();
   await press("reservation-cancel");
   await press("reservation-cancel-confirm");
   const tries = sent("POST", `/v1/reservations/${made.id}/cancellation`);
@@ -544,7 +545,7 @@ test("a cancellation sent for a version since changed says so; still reserved, i
   expect(screen.queryByText(tb("reserve.cancelChanged"))).toBeNull();
 });
 
-test("a cancellation whose answer was lost, read again cancelled, no longer says it's unconfirmed", async () => {
+test("a cancellation whose answer was lost is read again at once: made, the page says so and nothing is left to confirm", async () => {
   signIn();
   const { offer } = offered();
   const made = reservation(offer);
@@ -554,22 +555,14 @@ test("a cancellation whose answer was lost, read again cancelled, no longer says
     await Promise.resolve();
     throw new TypeError("Network request failed");
   });
+  const reads = sent("GET", `/v1/reservations/${made.id}`).length;
   await press("reservation-cancel");
   await press("reservation-cancel-confirm");
-  expect(screen.getByText(tb("reserve.cancelUnconfirmed"))).toBeTruthy();
-  // Past the cache's 30 seconds, a reconnect reads it again.
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(31_000);
-  });
-  await act(() => {
-    onlineManager.setOnline(false);
-  });
-  await act(() => {
-    onlineManager.setOnline(true);
-  });
   await settle();
+  expect(sent("GET", `/v1/reservations/${made.id}`).length).toBe(reads + 1);
   expect(screen.getByText(tb("reserve.cancelledTitle"))).toBeTruthy();
   expect(screen.queryByText(tb("reserve.cancelUnconfirmed"))).toBeNull();
+  expect(screen.queryByTestId("reservation-cancel-ask")).toBeNull();
 });
 
 test("at its deadline by the server's time it reads expired, nothing to cancel (T1)", async () => {
@@ -586,7 +579,7 @@ test("at its deadline by the server's time it reads expired, nothing to cancel (
   await act(async () => {
     await jest.advanceTimersByTimeAsync(30_000);
   });
-  expect(screen.getByText(tb("reserve.badges.expired"))).toBeTruthy();
+  expect(screen.getByTestId("reservation-expired")).toBeTruthy();
   expect(screen.getByText(tb("reserve.expiredTitle"))).toBeTruthy();
   expect(screen.queryByTestId("reservation-cancel")).toBeNull();
 });

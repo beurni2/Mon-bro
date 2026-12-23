@@ -7,8 +7,8 @@
 // its words held as sent while an answer is unknown. STATE_CONFLICT means the case moved on: it's read
 // again and shown as it is, and what wasn't sent is said. An answer may be an earlier try's, replayed as
 // it was then: the case is read again after each.
-// B22 and B23, under this page, follow it: a hold the case no longer has, or a reservation it cancelled,
-// is read again there.
+// « Ma réservation », under this page, follows it: a hold the case no longer has, or a reservation it
+// cancelled, is read again there.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";

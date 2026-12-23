@@ -1,8 +1,9 @@
-// Slice 8c (docs/plans/stage-2-app-receipt.md): B24 · Mon reçu, over Expo Router's testing library and
-// the fake API in tests/fake-api.ts:
-// - B23 / Déjà remis's « Voir mon reçu » opens B24 (F46);
-// - the receipt (F49): paid at the counter apart from paid online, what remains, the shop's receipt
-//   number, the handover's time; nothing of it on the phone's storage (T14);
+// « Mon reçu » and « Mon avis » (docs/plans/stage-2-app-receipt.md, simple-reservation.md), over Expo
+// Router's testing library and the fake API in tests/fake-api.ts:
+// - a collected reservation's « Voir mon reçu » opens the receipt, and its « Donner mon avis » the
+//   review's own page; « Voir mon avis » once given;
+// - the receipt: what was paid at the counter and what remains, a line at zero left out, the shop's
+//   receipt number, the handover's time; nothing of it on the phone's storage (T14);
 // - the review: « Publier mon avis » held until five scores are chosen, and offline; sent once under
 //   one key (T54), the retry after a lost answer with the same key, a changed review with a new one;
 //   its answer replaces the form (F50); a phone number in the text refused, everything kept (T13);
@@ -15,12 +16,13 @@
 import { formatDateTime, spokenAmount } from "@monbro/domain/format";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { tooManyTitle } from "../src/screens/failures.ts";
+import { HANG } from "../src/ui/Txt.tsx";
 import {
   app,
   ben,
@@ -118,39 +120,30 @@ async function onThePhone() {
   return JSON.stringify([stored, [...SecureStore.__items.values()]]);
 }
 
-test("B23 / Déjà remis's « Voir mon reçu » opens B24 (F46)", async () => {
+test("a collected reservation's « Voir mon reçu » opens the receipt (F46)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/retrait/${done.reservation.id}`);
-  expect(await screen.findByTestId("pickup-collected")).toBeTruthy();
-  expect(screen.queryByTestId("pickup-reservation")).toBeNull();
-  await press("pickup-receipt");
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
-  expect(text("receipt-heading")).toBe(tb("receipt.counterTitle"));
+  await open(`/reservations/${done.reservation.id}`);
+  expect(await screen.findByTestId("reservation-collected")).toBeTruthy();
+  await press("reservation-receipt");
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
+  expect(screen).toHavePathname(`/recu/${done.id}`);
 });
 
-test("the receipt separates the counter from online, with the fees, what remains, the warranty, the receipt's number and the handover (F49)", async () => {
+test("the receipt says what was paid at the counter and what remains, the warranty, the receipt's number and the handover, and nothing at zero (F49)", async () => {
   signIn();
   const done = handedOver();
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(1);
   expect(text("receipt-paid-counter")).toBe("125\u202F000\u00A0F\u00A0CFA");
-  // The forest card is heard as one: the counter, then online, the fees, then what remains, each in words.
-  const spoken = (
-    key: "receipt.paidAtCounter" | "receipt.paidOnline" | "receipt.fees" | "receipt.outstanding",
-    francs: number,
-  ) => tb("receipt.spokenRow", { label: tb(key), amount: spokenAmount(francs) });
+  // The forest card is heard as one: the counter, then what remains, each in words.
+  const spoken = (key: "receipt.paidAtCounter" | "receipt.outstanding", francs: number) =>
+    tb("receipt.spokenRow", { label: tb(key), amount: spokenAmount(francs) });
   expect(screen.getByTestId("receipt-paid").props.accessibilityLabel).toBe(
-    [
-      spoken("receipt.paidAtCounter", 125_000),
-      spoken("receipt.paidOnline", 0),
-      spoken("receipt.fees", 0),
-      spoken("receipt.outstanding", 0),
-    ].join(". "),
+    [spoken("receipt.paidAtCounter", 125_000), spoken("receipt.outstanding", 0)].join(". "),
   );
-  expect(screen.getByTestId("receipt-paid-online")).toBeTruthy();
-  expect(screen.getByTestId("receipt-fees")).toBeTruthy();
+  expect(screen.queryByTestId("receipt-paid-online")).toBeNull();
   expect(screen.getByTestId("receipt-outstanding")).toBeTruthy();
   // The offer's six months, from the receipt (the api lane's PR #203).
   expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(`${tb("receipt.warranty")}, 6 mois`);
@@ -158,7 +151,7 @@ test("the receipt separates the counter from online, with the fees, what remains
   expect(screen.getByTestId("receipt-handed-over").props.accessibilityLabel).toBe(
     `${tb("receipt.handedOver")}, 9\u00A0décembre à 7\u00A0h`,
   );
-  expect(screen.getByTestId("receipt-variant").props.accessibilityLabel).toContain(tb("receipt.conditions.new"));
+  expect(screen.getByText("Neuf · quantité 1")).toBeTruthy();
   // Kept in memory only (T14): nothing of the receipt reaches the phone's storage.
   await act(async () => {
     await jest.advanceTimersByTimeAsync(2_000);
@@ -176,13 +169,12 @@ test("B24 shows the receipt's fees and warranty, which stay as reserved when the
   if (!offer) throw new Error("no offer");
   Object.assign(offer, { version: 2, warranty_months: 3, fees: [] });
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(text("receipt-paid-counter")).toBe("130\u202F000\u00A0F\u00A0CFA");
   expect(screen.getByTestId("receipt-fee-0")).toBeTruthy();
   expect(screen.getByTestId("receipt-paid").props.accessibilityLabel).toContain(
     tb("receipt.spokenRow", { label: "Frais · Installation", amount: spokenAmount(5_000) }),
   );
-  expect(screen.queryByTestId("receipt-fees")).toBeNull();
   expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(`${tb("receipt.warranty")}, 12 mois`);
 });
 
@@ -190,7 +182,7 @@ test("an offer with no warranty: the receipt reads « Sans garantie » (the api 
   signIn();
   const done = handedOver({ offer: { warranty_months: 0 } });
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(
     `${tb("receipt.warranty")}, ${tb("compare.noWarranty")}`,
   );
@@ -200,7 +192,7 @@ test("without the shop's receipt number, the row gives the purchase's reference"
   signIn();
   const done = handedOver({ counterReceipt: null });
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(screen.getByTestId("receipt-number").props.accessibilityLabel).toBe(
     `${tb("receipt.reference")}, ${done.reservation.reference}`,
   );
@@ -209,10 +201,10 @@ test("without the shop's receipt number, the row gives the purchase's reference"
 test("« Publier mon avis » is held until the five aspects have a score, and offline", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   expect(disabled("receipt-review-publish")).toBe(true);
-  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.choose"));
+  expect(screen.queryByTestId("receipt-chosen-service")).toBeNull();
   // Four of the five: still held, and a press sends nothing.
   for (const aspect of ["priceCompliance", "accuracy", "availability", "collection"] as const)
     await press(`receipt-rate-${aspect}-${String(SCORES[aspect])}`);
@@ -220,7 +212,7 @@ test("« Publier mon avis » is held until the five aspects have a score, and of
   await press("receipt-review-publish");
   expect(reviewsSent(done.id)).toHaveLength(0);
   await press("receipt-rate-service-5");
-  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.chosen", { score: "5" }));
+  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.score", { score: "5" }) + HANG);
   expect(screen.getByTestId("receipt-rate-service-5").props.accessibilityState).toEqual({ checked: true });
   expect(disabled("receipt-review-publish")).toBe(false);
   await act(() => {
@@ -235,8 +227,8 @@ test("« Publier mon avis » is held until the five aspects have a score, and of
 test("publishing sends the five ratings and the text once, under one key, and shows the review (F50)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   await write(`  ${COMMENT}  `);
   await press("receipt-review-publish");
@@ -251,7 +243,7 @@ test("publishing sends the five ratings and the text once, under one key, and sh
     text: COMMENT,
   });
   expect(calls[0]?.key).toBeDefined();
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
   expect(screen.getByTestId("receipt-review-availability").props.accessibilityLabel).toBe(
     `${tb("receipt.review.aspects.availability")}, ${tb("receipt.review.value", { score: "4" })}`,
   );
@@ -263,8 +255,8 @@ test("publishing sends the five ratings and the text once, under one key, and sh
 test("an empty comment isn't sent", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   await write("   ");
   await press("receipt-review-publish");
@@ -274,8 +266,8 @@ test("an empty comment isn't sent", async () => {
 test("a lost answer holds the review as sent, so « Publier mon avis » sends it again under its key and it publishes once (T54, F14)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   await write(COMMENT);
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
@@ -294,11 +286,11 @@ test("a lost answer holds the review as sent, so « Publier mon avis » sends it
   );
   await press("receipt-review-publish");
   expect(screen.getByText(tb("receipt.review.unconfirmed"))).toBeTruthy();
-  expect(screen.getByTestId("receipt-form")).toBeTruthy();
+  expect(screen.getByTestId("review-form")).toBeTruthy();
   // Held as sent: a score pressed changes nothing, the words take no typing.
   expect(disabled("receipt-rate-service-4")).toBe(true);
   await press("receipt-rate-service-4");
-  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.chosen", { score: "5" }));
+  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.score", { score: "5" }) + HANG);
   expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
   expect(disabled("receipt-review-publish")).toBe(false);
   await press("receipt-review-publish");
@@ -313,14 +305,14 @@ test("a lost answer holds the review as sent, so « Publier mon avis » sends it
   expect(calls[2]?.key).toBe(calls[0]?.key);
   expect(calls[2]?.body).toEqual(calls[0]?.body);
   // The second try published; the third replays its answer.
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
 });
 
 test("answered after a try with no answer, the review can change again, and a changed one takes a new key", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   reply(
     `POST /v1/purchases/${done.id}/review`,
@@ -336,20 +328,20 @@ test("answered after a try with no answer, the review can change again, and a ch
   expect(screen.getByText(tooManyTitle(60))).toBeTruthy();
   expect(disabled("receipt-rate-service-4")).toBe(false);
   await press("receipt-rate-service-4");
-  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.chosen", { score: "4" }));
+  expect(text("receipt-chosen-service")).toBe(tb("receipt.review.score", { score: "4" }) + HANG);
   await press("receipt-review-publish");
   const calls = reviewsSent(done.id);
   expect(calls).toHaveLength(3);
   expect(calls[1]?.key).toBe(calls[0]?.key);
   expect(calls[2]?.key).not.toBe(calls[0]?.key);
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
 });
 
 test("a refusal that says nothing of the review keeps it held: it may be published already (T54, F14)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   reply(
     `POST /v1/purchases/${done.id}/review`,
@@ -369,20 +361,20 @@ test("a refusal that says nothing of the review keeps it held: it may be publish
   expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
   // Sent again as it was, it shows what was published.
   await press("receipt-review-publish");
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
 });
 
 test("a phone number in the comment is refused, the scores and the words kept (T13)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   await write("Appelez-moi au 00 00 00 27.");
   await press("receipt-review-publish");
   expect(screen.getByText(tb("receipt.review.phoneRefused"))).toBeTruthy();
   expect(screen.getByTestId("receipt-review-text").props.value).toBe("Appelez-moi au 00 00 00 27.");
-  expect(text("receipt-chosen-collection")).toBe(tb("receipt.review.chosen", { score: "4" }));
+  expect(text("receipt-chosen-collection")).toBe(tb("receipt.review.score", { score: "4" }) + HANG);
   // The refused words can't go again as they are (F13): « Publier mon avis » waits for a change, and
   // the words aren't held, so they can change.
   expect(disabled("receipt-review-publish")).toBe(true);
@@ -395,14 +387,14 @@ test("a phone number in the comment is refused, the scores and the words kept (T
   const calls = reviewsSent(done.id);
   expect(calls).toHaveLength(2);
   expect(calls[1]?.key).not.toBe(calls[0]?.key);
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
 });
 
 test("reviewed meanwhile, STATE_CONFLICT reads the purchase again and shows its review", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   // Another phone of Ben's published first.
   world.reviews[done.id] = {
@@ -418,26 +410,26 @@ test("reviewed meanwhile, STATE_CONFLICT reads the purchase again and shows its 
   };
   await press("receipt-review-publish");
   expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(2);
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
   expect(screen.queryByTestId("receipt-review-notice")).toBeNull();
 });
 
-test("no longer reviewable, STATE_CONFLICT reads the purchase again and B24 shows it can't be reviewed (FQ87)", async () => {
+test("no longer reviewable, STATE_CONFLICT reads the purchase again and the page says it can't be reviewed (FQ87)", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   world.notReviewable.push(done.id);
   await press("receipt-review-publish");
-  expect(await screen.findByTestId("receipt-none")).toBeTruthy();
+  expect(await screen.findByTestId("review-none")).toBeTruthy();
 });
 
 test("too many tries say the server's wait", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   reply(`POST /v1/purchases/${done.id}/review`, refusal(429, "RATE_LIMITED", { retry_after_seconds: 120 }));
   await press("receipt-review-publish");
@@ -447,15 +439,15 @@ test("too many tries say the server's wait", async () => {
   const calls = reviewsSent(done.id);
   expect(calls).toHaveLength(2);
   expect(calls[1]?.key).toBe(calls[0]?.key);
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
 });
 
 test("a second press while the first is on its way sends nothing more; published, it is said once", async () => {
   signIn();
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   // React Native's mock is already a spy, holding the file's earlier tests' calls: only this one's count.
   said.mockClear();
@@ -468,7 +460,7 @@ test("a second press while the first is on its way sends nothing more; published
   expect(said).not.toHaveBeenCalledWith(tb("receipt.review.savedTitle"));
   await slow.release();
   await settle();
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
   expect(reviewsSent(done.id)).toHaveLength(1);
   expect(said.mock.calls.filter(([words]) => words === tb("receipt.review.savedTitle"))).toHaveLength(1);
   said.mockRestore();
@@ -477,8 +469,8 @@ test("a second press while the first is on its way sends nothing more; published
 test("reviewed meanwhile, but the purchase can't be read again: the review didn't publish, and says so", async () => {
   signIn();
   const done = handedOver();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
   await rateAll();
   world.notReviewable.push(done.id);
   reply(`GET /v1/purchases/${done.id}`, json(500, {}), json(500, {}), json(500, {}), json(500, {}));
@@ -487,7 +479,7 @@ test("reviewed meanwhile, but the purchase can't be read again: the review didn'
     await jest.advanceTimersByTimeAsync(10_000);
   });
   expect(screen.getByText(tb("receipt.review.failed"))).toBeTruthy();
-  expect(screen.getByTestId("receipt-form")).toBeTruthy();
+  expect(screen.getByTestId("review-form")).toBeTruthy();
 });
 
 test("a reviewed purchase opens on its review, marked when Studio hid it, with the branch's response (F50, FQ91)", async () => {
@@ -508,8 +500,8 @@ test("a reviewed purchase opens on its review, marked when Studio hid it, with t
   };
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
   said.mockClear();
-  await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-given")).toBeTruthy();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
   // Given before, not published now: nothing to announce.
   expect(said).not.toHaveBeenCalledWith(tb("receipt.review.savedTitle"));
   expect(text("receipt-review-meta")).toBe(
@@ -520,12 +512,97 @@ test("a reviewed purchase opens on its review, marked when Studio hid it, with t
   expect(screen.queryByTestId("receipt-review-form")).toBeNull();
 });
 
-test("a purchase its buyer can't review has the receipt and no form (FQ87)", async () => {
+test("the receipt opens the review's own page, and once given shows it there (« Voir mon avis »)", async () => {
+  signIn();
+  const done = handedOver();
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
+  // The receipt stays short: no question of the review on it.
+  expect(screen.queryByTestId("receipt-review-form")).toBeNull();
+  expect(screen.getByText(tb("receipt.review.give"))).toBeTruthy();
+  await press("receipt-review-open");
+  expect(screen).toHavePathname(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
+  // What is being reviewed: the product and its shop.
+  expect(screen.getByTestId("review-about")).toHaveTextContent(/Hisense.*Wend Électronique · Pissy/u);
+  await rateAll();
+  await press("receipt-review-publish");
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
+  expect(screen.queryByText(tb("receipt.review.give"))).toBeNull();
+  expect(screen.getByText(tb("receipt.review.see"))).toBeTruthy();
+  await press("receipt-review-open");
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
+});
+
+test("back to the receipt and in again, the scores and the words are as they were left, in memory alone (T14)", async () => {
+  signIn();
+  const done = handedOver();
+  await open(`/recu/${done.id}`);
+  await press("receipt-review-open");
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
+  await rateAll();
+  await write(COMMENT);
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(2_000);
+  });
+  expect(await onThePhone()).not.toContain(COMMENT);
+  await press("receipt-review-open");
+  expect(screen.getByTestId("receipt-review-text").props.value).toBe(COMMENT);
+  expect(screen.getByTestId("receipt-rate-service-5").props.accessibilityState).toEqual({ checked: true });
+  await press("receipt-review-publish");
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
+  expect(reviewsSent(done.id)).toHaveLength(1);
+  // Published, nothing of the draft stays.
+  expect(queryClient.getQueryData(["review-draft", done.id])).toBeUndefined();
+});
+
+test("left after a try with no answer, the page opened again holds it as sent, under the same key (T54, F14)", async () => {
+  signIn();
+  const done = handedOver();
+  await open(`/recu/${done.id}`);
+  await press("receipt-review-open");
+  expect(await screen.findByTestId("review-form")).toBeTruthy();
+  await rateAll();
+  await write(COMMENT);
+  reply(`POST /v1/purchases/${done.id}/review`, () => {
+    throw new TypeError("Network request failed");
+  });
+  await press("receipt-review-publish");
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  await press("receipt-review-open");
+  expect(screen.getByText(tb("receipt.review.unconfirmed"))).toBeTruthy();
+  expect(disabled("receipt-rate-service-4")).toBe(true);
+  expect(screen.getByTestId("receipt-review-text").props.editable).toBe(false);
+  await press("receipt-review-publish");
+  const calls = reviewsSent(done.id);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.key).toBe(calls[0]?.key);
+  expect(calls[1]?.body).toEqual(calls[0]?.body);
+  expect(await screen.findByTestId("review-given")).toBeTruthy();
+});
+
+test("a purchase its buyer can't review has the receipt, no way to a review, and no form at its address (FQ87)", async () => {
   signIn();
   const done = handedOver();
   world.notReviewable.push(done.id);
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-none")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
+  expect(screen.queryByTestId("receipt-review-open")).toBeNull();
+  await screen.unmount();
+  await open(`/recu/${done.id}/avis`);
+  expect(await screen.findByTestId("review-none")).toBeTruthy();
   expect(screen.getByText(tb("receipt.review.none"))).toBeTruthy();
   expect(screen.queryByTestId("receipt-review-form")).toBeNull();
 });
@@ -534,7 +611,7 @@ test("another buyer's purchase, or none, reads as gone (T7)", async () => {
   signIn();
   await open("/recu/pur_unknown");
   expect(await screen.findByTestId("receipt-gone")).toBeTruthy();
-  expect(screen.queryByTestId("receipt-heading")).toBeNull();
+  expect(screen.queryByTestId("receipt")).toBeNull();
 });
 
 test("a purchase not handed over yet has no receipt to show", async () => {
@@ -565,7 +642,7 @@ test("opened offline with nothing read, B24 says it can't load the receipt", asy
     onlineManager.setOnline(true);
   });
   await settle();
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(sent("GET", `/v1/purchases/${done.id}`)).toHaveLength(1);
 });
 
@@ -573,13 +650,14 @@ test("read, then offline: the receipt stays, with when it was read (T49)", async
   signIn();
   const done = handedOver();
   await open(`/recu/${done.id}`);
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
   expect(screen.queryByTestId("receipt-stale")).toBeNull();
   await act(() => {
     onlineManager.setOnline(false);
   });
   expect(screen.getByTestId("receipt-stale")).toBeTruthy();
-  expect(screen.getByText(tb("receipt.staleBody"))).toBeTruthy();
+  // When it was read, and nothing more: the time says it all.
+  expect(within(screen.getByTestId("receipt-stale")).getByText(/Dernière actualisation/u)).toBeTruthy();
   expect(text("receipt-paid-counter")).toBe("125\u202F000\u00A0F\u00A0CFA");
   // « Réessayer » (part 5's F20) asks for it again: the read goes once the connection is back, and the
   // panel goes with it.
@@ -603,5 +681,5 @@ test("a failed read offers to try again", async () => {
   // Online, it says only that it couldn't load (part 5's F21), not to check the connection.
   expect(screen.queryByText(tb("receipt.failedBody"))).toBeNull();
   await press("receipt-failed-retry");
-  expect(await screen.findByTestId("receipt-form")).toBeTruthy();
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
 });

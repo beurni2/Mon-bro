@@ -1,13 +1,13 @@
-// B23's words (src/requests/pickupWords.ts; docs/plans/stage-2-app-pickup.md, part 8a): the state as
-// of now by the server's clock (T1), each of F44 to F48's views, the check's amount as said aloud
-// (T48), and the code heard digit by digit, never as a number.
+// « Ma réservation »'s words (src/requests/pickupWords.ts; docs/plans/simple-reservation.md): the state as of
+// now by the server's clock (T1), what the page shows in each, the check's amount as said aloud (T48), and
+// the code heard digit by digit, never as a number.
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import type { OwnReservation, TheirReservation } from "../src/api/reservations.ts";
 import { tb } from "../src/copy/index.ts";
-import { checkOf, codeSpoken, kindOf, pickupViewOf, validOf } from "../src/requests/pickupWords.ts";
+import { checkOf, codeSpoken, kindOf, reservationViewOf } from "../src/requests/pickupWords.ts";
 import { dueOf } from "../src/requests/reservationWords.ts";
-import { labPickup } from "../fixtures/lab.ts";
+import { labPickup, labReserve } from "../fixtures/lab.ts";
 
 const READY_AT = Date.parse(labPickup.readyAt);
 const full = (more: Partial<TheirReservation> = {}): TheirReservation => ({ ...labPickup.reservation, ...more });
@@ -25,7 +25,8 @@ const kept = (more: Partial<OwnReservation> = {}): OwnReservation => ({
   onHold: false,
   ...more,
 });
-const online = { offline: false, handedOverAt: null };
+/** The shop's name, once on the page: in its card, or beside the product when there is no card. */
+const PLACE = "Wend Électronique · Pissy";
 
 test("the state is the reservation's as of now: ready, held by a case, or expired at its deadline (T1)", () => {
   const deadline = Date.parse(labPickup.reservation.deadline);
@@ -38,87 +39,106 @@ test("the state is the reservation's as of now: ready, held by a case, or expire
     expect(kindOf(full({ state }), READY_AT)).toBe(state);
 });
 
-test("F44, as part 5's F07 draws it: ready, the product's head, the amount without « Rien à payer maintenant. », the code's card with the check naming the amount, B22 one tap away", () => {
-  const view = pickupViewOf(full(), READY_AT, online);
+test("to collect: the amount, the shop, the deadline, then the code's card with the check naming the amount", () => {
+  const view = reservationViewOf(full(), READY_AT);
   expect(view.kind).toBe("ready");
-  expect(view.badge).toBe(tb("pickup.badges.ready"));
-  expect(view.heading).toBe(tb("pickup.readyTitle"));
-  expect(view.product?.title).toBe(labPickup.reservation.product.variant.title);
-  expect(view.now).toBeNull();
+  expect(view.badge).toBe(tb("reserve.badges.reserved"));
+  expect(view.status).toBeNull();
+  expect(view.product.title).toBe(labPickup.reservation.product.variant.title);
+  // The shop is named in its card alone.
+  expect(view.product.lines).toEqual(["Neuf · quantité 1"]);
+  expect(view.pickup?.title).toBe(PLACE);
+  expect(view.pickup?.address).toBe(labPickup.reservation.pickup.address);
   expect(view.pay).toEqual(dueOf(125_000));
   expect(view.pay?.spoken).not.toContain(tb("reserve.payNothing"));
-  expect(view.pickup?.address).toBe(labPickup.reservation.pickup.address);
-  expect(view.deadline).not.toBeNull();
+  expect(view.deadline?.text).toBe(tb("reserve.deadline", { date: "3\u00A0décembre à 14\u00A0h" }));
   expect(view.code).toBe("offer");
   expect(view.check).toEqual(checkOf(125_000));
   expect(view.check?.text).toContain(formatAmount(125_000));
   expect(view.check?.spoken).toContain(spokenAmount(125_000));
-  expect(view.toReservation).toBe(true);
+  expect(view.toReceipt).toBe(false);
+  expect(view.resume).toBeNull();
 });
 
-test("F48: offline, a reservation to collect is shown as last read, its code masked; from the kept list, no address", () => {
-  const read = pickupViewOf(full(), READY_AT, { offline: true, handedOverAt: null });
+test("not read now (F48): as last read, its code masked and nothing to check; from the kept list, no address", () => {
+  const read = reservationViewOf(full(), READY_AT, { masked: true });
   expect(read.code).toBe("masked");
-  expect(read.heading).toBe(tb("pickup.offlineTitle"));
-  expect(read.badge).toBeNull();
   expect(read.check).toBeNull();
   expect(read.pickup).not.toBeNull();
-  expect(read.toReservation).toBe(false);
-  const fromList = pickupViewOf(kept(), READY_AT, { offline: true, handedOverAt: null });
+  const fromList = reservationViewOf(kept(), READY_AT, { masked: true });
   expect(fromList.code).toBe("masked");
   expect(fromList.pickup).toBeNull();
-  // The kept card's photo and « Neuf · quantité 1 » (the list carries the product since the api
-  // lane's PR #184), but no address: the list has none.
-  expect(fromList.product?.photo.id).toBe(labPickup.reservation.product.variant.id);
-  expect(fromList.product?.lines).toContain("Neuf · quantité 1");
-  expect(fromList.product?.title).toBe(labPickup.reservation.product.variant.title);
-  // An ended one needs no code: offline, it reads as its state says.
-  const ended = pickupViewOf(full(), Date.parse(labPickup.expiredAt), { offline: true, handedOverAt: null });
+  // The kept card's photo, its shop and « Neuf · quantité 1 », but no address: the list has none.
+  expect(fromList.product.photo.id).toBe(labPickup.reservation.product.variant.id);
+  expect(fromList.product.lines).toEqual([PLACE, "Neuf · quantité 1"]);
+  expect(fromList.product.title).toBe(labPickup.reservation.product.variant.title);
+  expect(fromList.pay).toEqual(dueOf(125_000));
+  // An ended one has no code: not read now, it reads as its state says.
+  const ended = reservationViewOf(full(), Date.parse(labPickup.expiredAt), { masked: true });
   expect(ended.kind).toBe("expired");
-  expect(ended.code).toBe("held");
+  expect(ended.code).toBeNull();
 });
 
-test("F45, F46, F47: expired, handed over and held each hold the code back and lead to B22", () => {
-  const expired = pickupViewOf(full(), Date.parse(labPickup.expiredAt), online);
-  expect(expired.heading).toBe(tb("pickup.expiredTitle"));
-  expect(expired.status?.title).toBe(tb("pickup.expiredCard"));
-  expect(expired.status?.line?.text).toBe(tb("pickup.expiredLine", { date: "3\u00A0décembre à 14\u00A0h" }));
-  expect(expired.code).toBe("held");
-  expect(expired.check).toBeNull();
+test("expired and cancelled: what happened, no amount, no code, and the request it released while it's valid (F39, F41)", () => {
+  const request = labReserve.request;
+  const expiredAt = Date.parse(labReserve.expiredAt);
+  const expired = reservationViewOf(full(), expiredAt, { request });
+  expect(expired.status).toMatchObject({ icon: "clock", title: tb("reserve.expiredTitle") });
+  expect(expired.status?.line?.text).toBe(tb("reserve.endedAt", { date: "3\u00A0décembre à 14\u00A0h" }));
+  const cancelled = reservationViewOf(labReserve.cancelled, Date.parse(labReserve.cancelledAt), { request });
+  expect(cancelled.status).toMatchObject({ icon: "check", title: tb("reserve.cancelledTitle"), line: null });
+  for (const view of [expired, cancelled]) {
+    expect(view.badge).toBeNull();
+    expect([view.pay, view.pickup, view.deadline, view.code, view.check]).toEqual([null, null, null, null, null]);
+    expect(view.product.lines).toEqual([PLACE, "Neuf · quantité 1"]);
+    expect(view.resume?.title).toBe(request.title);
+  }
+  // Not read yet, over, or taken up again since: nothing to resume.
+  expect(reservationViewOf(full(), expiredAt).resume).toBeNull();
+  const over = { ...request, expiresAt: labReserve.expiredAt };
+  expect(reservationViewOf(full(), expiredAt, { request: over }).resume).toBeNull();
+  expect(reservationViewOf(full(), expiredAt, { request: { ...request, state: "reserved" } }).resume).toBeNull();
+});
 
-  const collectedAt = Date.parse(labPickup.collectedAt);
-  const unread = pickupViewOf(labPickup.collected, collectedAt, online);
-  expect(unread.collectedOn).toBeNull();
-  const collected = pickupViewOf(labPickup.collected, collectedAt, {
-    offline: false,
-    handedOverAt: labPickup.handedOverAt,
-  });
-  expect(collected.heading).toBe(tb("pickup.collectedTitle"));
-  expect(collected.collectedOn?.text).toBe(tb("pickup.collectedOn", { date: "3\u00A0décembre à 12\u00A0h" }));
-  expect(collected.code).toBeNull();
+test("collected: when, once its purchase is read, and its receipt; from the kept list, no receipt (F46)", () => {
+  const at = Date.parse(labPickup.collectedAt);
+  expect(reservationViewOf(labPickup.collected, at).status?.line).toBeNull();
+  const view = reservationViewOf(labPickup.collected, at, { handedOverAt: labPickup.handedOverAt });
+  expect(view.status).toMatchObject({ icon: "check", edge: "confirmed", title: tb("pickup.collectedTitle") });
+  expect(view.status?.line?.text).toBe(tb("pickup.collectedOn", { date: "3\u00A0décembre à 12\u00A0h" }));
+  expect(view.code).toBeNull();
+  expect(view.pay).toBeNull();
+  expect(view.toReceipt).toBe(true);
+  // The copy Mes réservations kept names no purchase.
+  expect(reservationViewOf(kept({ state: "collected" }), READY_AT).toReceipt).toBe(false);
+});
 
-  const held = pickupViewOf(labPickup.held, Date.parse(labPickup.heldAt), online);
+test("held by a case: the amount and the shop stay, no deadline and no code until it's decided (F47; spec §14, §17)", () => {
+  const held = reservationViewOf(labPickup.held, Date.parse(labPickup.heldAt));
   expect(held.kind).toBe("held");
-  expect(held.status?.warn).toBe(true);
-  expect(held.pay).not.toBeNull();
-  expect(held.code).toBe("held");
-  expect(held.check).toBeNull();
-  for (const view of [expired, held]) expect(view.toReservation).toBe(true);
-  for (const view of [expired, held]) expect(view.toReceipt).toBe(false);
-  // Slice 8c: F46's « Voir mon reçu », read with its purchase; the copy Mes réservations kept names none.
-  expect(collected.toReceipt).toBe(true);
-  expect(collected.toReservation).toBe(false);
-  const keptCollected = pickupViewOf(kept({ state: "collected" }), READY_AT, { offline: false, handedOverAt: null });
-  expect(keptCollected.kind).toBe("collected");
-  expect(keptCollected.toReceipt).toBe(false);
-  expect(keptCollected.toReservation).toBe(true);
+  expect(held.status).toMatchObject({
+    icon: "warning",
+    edge: "warn",
+    title: tb("pickup.heldTitle"),
+    body: tb("pickup.heldBody"),
+  });
+  expect(held.pay).toEqual(dueOf(125_000));
+  expect(held.pickup).not.toBeNull();
+  expect([held.badge, held.deadline, held.code, held.check]).toEqual([null, null, null, null]);
+  const resolved = reservationViewOf(full({ state: "resolved" }), READY_AT);
+  expect(resolved.status?.title).toBe(tb("reserve.resolvedBody"));
+  expect(resolved.code).toBeNull();
 });
 
-test("the code is heard digit by digit, and its validity is its reservation's deadline", () => {
+test("the shop suspended since: said while it can still be collected, never once held or ended (F43, FQ46)", () => {
+  expect(reservationViewOf(labReserve.suspended, READY_AT)).toMatchObject({ suspended: true, code: "offer" });
+  expect(reservationViewOf(full(), READY_AT).suspended).toBe(false);
+  for (const more of [{ onHold: true }, { state: "cancelled" as const }])
+    expect(reservationViewOf({ ...labReserve.suspended, ...more }, READY_AT).suspended).toBe(false);
+});
+
+test("the code is heard digit by digit", () => {
   const spoken = codeSpoken("000027");
   expect(spoken).toBe(tb("pickup.codeSpoken", { digits: "0, 0, 0, 0, 2, 7" }));
   expect(spoken).not.toContain("000027");
-  expect(validOf(labPickup.reservation.deadline, READY_AT).text).toBe(
-    tb("pickup.valid", { date: "3\u00A0décembre à 14\u00A0h" }),
-  );
 });

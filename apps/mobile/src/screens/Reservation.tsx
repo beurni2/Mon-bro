@@ -1,31 +1,27 @@
-// B22 · reserving an offer and the reservation (ux §06, §15; spec §14; T1, T13, T24, T27, T71, T72;
-// FQ46, FQ47; docs/plans/stage-2-app-reservations.md, part 7a), as handoff 3's frames draw them:
-// - F37 · À retirer (`ReservationReview`): « Vérifier ma réservation », « Vérifie ton retrait », the
-//   product with its catalog photo labelled, the card « À payer au retrait » with « Rien à payer
-//   maintenant. », Quantité, the price's rows and Garantie, the branch's card with its address,
-//   landmark, hours and "Voir la boutique" (B31), the deadline and how long the hold lasts, then
-//   "Réserver".
-// - F40 · Prix modifié: the old total struck through beside the new one, « Rien n’a encore été
-//   réservé. », the box to tick, "Réserver" held until it's ticked, and "Refuser ce changement".
-// - F42 · Rupture de stock: the offer's card with « Indisponible », « Ta réservation n’a pas été
-//   créée. », "Réserver" held, and "Voir les autres offres". F42 draws sizes the buyer chooses; an
-//   offer is one variant at the request's quantity, so its title says the article was reserved.
-// - The reservation (`ReservationPage`): F39 · Réservation expirée, F41 · Annulée, F43 · Boutique
-//   suspendue, and, built from components, the reservation to collect (F43 without its notice), with
-//   "Annuler ma réservation" asked first, collected, resolved and held by a case. "Voir mon retrait"
-//   (B23, slice 8a) opens Mon retrait; F43's "Ouvrir un dossier d’assistance" and, once a
-//   case holds or resolved it, "Suivre mon dossier" lead to B30 (slice 10).
-// Part 5 of handoff 4 (docs/plans/stage-2a-app-frames.md, 8.5a) draws the reservation again (F01 to
-// F04): the product's condition in semibold, a second line of hours in the small type, « Voir la
-// conversation » outlined and « Annuler ma réservation » a text button, the question on the neutral
-// edge with « Garder ma réservation » outlined, a try with no answer in part 3's notice look.
-// Every word comes from src/requests/reservationWords.ts or matchWords.ts; these screens only draw it.
-import type { ComponentRef, ReactNode, Ref } from "react";
+// B22 and B23 · reserving an offer, then the reservation and its code on one page (ux §06, §15; spec §14;
+// T1, T13, T24, T27, T71, T72; FQ46, FQ47, FQ50; docs/plans/simple-reservation.md). The founder's words of
+// 23 December: « One page: the amount, the shop, the deadline, then the code. »
+// - `ReservationReview`: « Vérifier ma réservation » (F37): the product, « À payer au retrait » with « Rien
+//   à payer maintenant. », the price's rows and the warranty, the shop's card with « Voir la boutique »
+//   (B31), the deadline and how long the hold lasts, then "Réserver". Its price changed since (F40): the
+//   old total struck through beside the new one, the box to tick, "Réserver" held until it's ticked, and
+//   "Refuser ce changement". Its units gone (F42): said in the title, with "Voir les autres offres".
+// - `ReservationPage`: « Ma réservation »: the product, the amount, the shop, the deadline, the code's card
+//   (src/screens/Pickup.tsx), then the conversation, « Signaler un problème » (B30), "Annuler ma
+//   réservation", asked first, and the reference. Held by a case or ended (F39, F41, F46, F47): one status
+//   saying what happened, and the way on: its receipt, its case, or the request it released. The shop
+//   suspended since (F43): a notice above, everything else as it was. Not read now (F48): as last read,
+//   with when, its code masked.
+// Handoff 4's part 5 (F01 to F10) draws these parts; one page in place of its two is the founder's.
+// Every word comes from src/requests/reservationWords.ts, pickupWords.ts or matchWords.ts; these screens
+// only draw it.
+import type { ComponentRef, Ref } from "react";
 import { StyleSheet, useWindowDimensions, View, type Pressable } from "react-native";
 
-import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
+import type { ReservationView } from "../requests/pickupWords.ts";
+import type { ProductView } from "../requests/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
@@ -34,11 +30,10 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { MediaHead } from "./Find.tsx";
+import { ProductLines } from "./Find.tsx";
+import { CodeCard, MaskedCode, type CodeProps } from "./Pickup.tsx";
 import { DateLine } from "./Publish.tsx";
 
-/** The product as the offer names it, beside its catalog photo labelled (T71, T72). */
-export type ProductView = { title: string; photo: BuyerEntry; lines: readonly string[] };
 /** The branch's card: « Wend Électronique · Pissy », the address, its landmark and the week. */
 export type PickupView = { title: string; address: string; landmark: string | null; hours: readonly string[] };
 export type RowView = { label: string; value: string };
@@ -75,8 +70,8 @@ export type ChangedView = {
   onRefuse: () => void;
 };
 
-/** F42: the units went to someone else before this reservation. */
-export type StockView = { title: string; rows: readonly RowView[]; badge: string };
+/** F42: the units went to someone else before this reservation, or fewer are left than asked. */
+export type StockView = { title: string };
 
 /** A notice under the review: a reservation sent and not answered (the same key is sent again), or
  * too many tries (`wait`, its title saying the wait, with no body). Part 3's notice look either way
@@ -104,31 +99,31 @@ type ReviewProps = {
   onShop?: (() => void) | undefined;
 };
 
-/** The reserved product's head (part 5's F01 to F03): its title and lines beside its photo, the
- * condition and quantity in semibold (`.mediahead .fine`). */
-function ProductHead({ product, testID }: { product: ProductView; testID: string }) {
+/** The product reserved or bought (part 5's F01 to F03, F07, F11): its title, then its lines, beside its
+ * catalog photo when it has one (T71). */
+export function ProductHead({ product, testID }: { product: ProductView; testID: string }) {
+  const [first = "", ...others] = product.lines;
   return (
-    <MediaHead photo={product.photo} testID={testID}>
-      <Txt variant="section">{product.title}</Txt>
-      {product.lines.map((line, index) => (
-        <Txt key={line} variant="sub" style={index === 1 ? styles.semibold : undefined}>
+    <ProductLines entry={{ ...product.photo, title: product.title }} line={first} testID={testID}>
+      {others.map((line) => (
+        <Txt key={line} variant="sub">
           {line}
         </Txt>
       ))}
-    </MediaHead>
+    </ProductLines>
   );
 }
 
-/** F37's forest card: « À payer au retrait », the amount, « Rien à payer maintenant. »; at the counter
- * (B23, part 5's F07) without the last line (`atCounter`; its `pay` heard without it too: `dueOf`). */
-export function PayCard({ pay, atCounter = false }: { pay: Said; atCounter?: boolean }) {
+/** The forest card: « À payer au retrait », the amount and, before reserving (`before`), « Rien à payer
+ * maintenant. », heard the same way (`payOf`, `dueOf`). */
+function PayCard({ pay, before = false }: { pay: Said; before?: boolean }) {
   return (
     <View style={styles.pay} accessible accessibilityLabel={pay.spoken} testID="reserve-pay">
       <Txt tone="cream">{tb("reserve.payTitle")}</Txt>
       <Txt variant="amount" tone="cream" testID="reserve-pay-amount">
         {pay.text}
       </Txt>
-      {atCounter ? null : <Txt tone="cream">{tb("reserve.payNothing")}</Txt>}
+      {before ? <Txt tone="cream">{tb("reserve.payNothing")}</Txt> : null}
     </View>
   );
 }
@@ -136,7 +131,7 @@ export function PayCard({ pay, atCounter = false }: { pay: Said; atCounter?: boo
 /** The branch's card: its name and zone, the address with its pin, the landmark, the week: its first
  * line beside the clock, the others in the small type under it (part 5's F01, F03, F07); then « Voir la
  * boutique » (B31, slice 9; handoff 3's F37, F43, F44) where its public page is known. */
-export function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => void) | undefined }) {
+function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => void) | undefined }) {
   return (
     <Card testID="reserve-pickup">
       <Txt variant="section" accessibilityRole="header">
@@ -164,15 +159,11 @@ export function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: ((
   );
 }
 
-export function Deadline({ deadline, lines }: { deadline: Said; lines: readonly string[] }) {
+function Deadline({ deadline, hold }: { deadline: Said; hold?: string | null }) {
   return (
     <View style={styles.stack} testID="reserve-deadline">
       <DateLine text={deadline.text} spoken={deadline.spoken} />
-      {lines.map((line) => (
-        <Txt key={line} variant="sub">
-          {line}
-        </Txt>
-      ))}
+      {hold ? <Txt variant="sub">{hold}</Txt> : null}
     </View>
   );
 }
@@ -248,13 +239,8 @@ export function ReservationReview(props: ReviewProps) {
       ) : null}
     </>
   ) : undefined;
-  const title = stock
-    ? stock.title
-    : changed
-      ? changed.title
-      : refused
-        ? tb("reserve.stoppedTitle")
-        : tb("reserve.heading");
+  // The page's own title says it when there's only the reservation to check.
+  const title = stock ? stock.title : changed ? changed.title : refused ? tb("reserve.stoppedTitle") : null;
   return (
     <Screen
       title={tb("reserve.reviewTitle")}
@@ -263,9 +249,11 @@ export function ReservationReview(props: ReviewProps) {
       dock={dock}
       testID={stock ? "reserve-stock" : refused ? "reserve-refused" : changed ? "reserve-changed-page" : "reserve"}
     >
-      <Txt variant="title" accessibilityRole="header">
-        {title}
-      </Txt>
+      {title ? (
+        <Txt variant="title" accessibilityRole="header" testID="reserve-title">
+          {title}
+        </Txt>
+      ) : null}
       {props.stopped?.kind === "loading" ? <Txt variant="sub">{tb("reserve.loading")}</Txt> : null}
       {props.stopped?.kind === "offline" ? (
         <FailurePanel tone="stopped" icon="offline" title={tb("reserve.failedTitle")} testID="reserve-offline">
@@ -290,21 +278,8 @@ export function ReservationReview(props: ReviewProps) {
       ) : null}
       {stock && props.product ? (
         <>
-          <Card testID="reserve-stock-card">
-            <ProductHead product={props.product} testID="reserve-stock-head" />
-            <Rows bare rows={stock.rows} testID="reserve-stock-rows" />
-            <View style={styles.badges}>
-              <Badge label={stock.badge} testID="reserve-stock-badge" />
-            </View>
-          </Card>
+          <ProductHead product={props.product} testID="reserve-stock-head" />
           <Txt>{tb("reserve.notCreated")}</Txt>
-          <Button
-            kind="secondary"
-            label={tb("reserve.action")}
-            onPress={() => undefined}
-            disabled
-            testID="reserve-held"
-          />
         </>
       ) : null}
       {review && !stock && !refused ? (
@@ -318,18 +293,13 @@ export function ReservationReview(props: ReviewProps) {
             </>
           ) : (
             <>
-              <PayCard pay={review.pay} />
+              <PayCard pay={review.pay} before />
               <Rows bare rows={review.rows} testID="reserve-rows" />
             </>
           )}
           <PickupCard pickup={review.pickup} onShop={props.onShop} />
           {/* How long the hold lasts isn't said while nobody knows if it was made (part 5's F03). */}
-          <Deadline
-            deadline={review.deadline}
-            lines={
-              changed || props.unconfirmed ? [tb("reserve.deadlineEnds")] : [tb("reserve.deadlineEnds"), review.hold]
-            }
-          />
+          <Deadline deadline={review.deadline} hold={changed || props.unconfirmed ? null : review.hold} />
           {notice ? (
             <FailurePanel
               look="notice"
@@ -357,33 +327,6 @@ export function ReservationReview(props: ReviewProps) {
   );
 }
 
-/** What the reservation's page shows at its top, by its state. */
-export type ReservationStatus = {
-  icon: "clock" | "check" | "info" | "warning";
-  title: string;
-  body?: string | undefined;
-  line?: Said | undefined;
-};
-
-export type ReservationView = {
-  badge: string;
-  product: ProductView;
-  /** The reservation to collect: what the counter collects, the branch, the deadline. */
-  live: {
-    pay: Said;
-    pickup: PickupView;
-    /** None while a case holds it: the deadline waits for the case's decision (spec §14, §17). */
-    deadline: Said | null;
-    created: Said;
-  } | null;
-  /** F43: the branch was suspended since (FQ46). */
-  suspended: boolean;
-  status: ReservationStatus | null;
-  /** « Ta recherche peut reprendre »: the request's title and validity (F39, F41). */
-  resume: { title: string; valid: Said; onResume: () => void } | null;
-  seenAt: Said | null;
-};
-
 /** The cancellation, asked first, then sent; and what became of the last try. */
 export type CancelProps = {
   /** Offered while the reservation reads reserved. */
@@ -398,56 +341,98 @@ export type CancelProps = {
 
 type PageProps = {
   onBack: () => void;
-  backLabel: string;
   view: ReservationView | null;
   stopped:
     { kind: "loading" } | { kind: "offline" } | { kind: "failed"; onRetry: () => void } | { kind: "gone" } | null;
-  stale: ReactNode;
+  /** Shown as last read (F48): why, and the server's time of that answer (null if unknown). */
+  stale: { reason: "offline" | "failed"; refreshedAt: Said | null } | null;
+  code: CodeProps;
   cancel: CancelProps;
-  /** « Annuler ma réservation », for the reader's focus to come back to it when the question closes. */
-  openerRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
+  /** « Annuler ma réservation » and « Obtenir un nouveau code », for the reader's focus to come back to
+   * each when its question closes. */
+  cancelRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
+  reissueRef?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
+  /** Its thread with the shop, still linked (spec §14). */
   onConversation?: (() => void) | undefined;
-  /** Slice 8a: to collect, « Voir mon retrait » in the dock opens B23 (F43). */
-  onPickup?: (() => void) | undefined;
   /** « Voir la boutique » (B31), where the reservation names its branch's public page. */
   onShop?: (() => void) | undefined;
-  /** Slice 10: F43's « Ouvrir un dossier d’assistance » while the shop is suspended; « Suivre mon
-   * dossier » with the case's reference and date, once one holds the reservation or resolved it. */
-  support?: { onOpen: (() => void) | null; follow: { line: Said; onPress: () => void } | null } | undefined;
+  /** « Signaler un problème » (B30), while it can be collected. */
+  onReport?: (() => void) | undefined;
+  /** « Suivre mon dossier », with the case's reference and date, once one holds or resolved it. */
+  follow?: { line: Said; onPress: () => void } | null | undefined;
+  /** « Reprendre ma recherche »: the request it released. */
+  onResume: () => void;
+  /** « Voir mon reçu » (B24). */
+  onReceipt: () => void;
+  /** « Réessayer » while the page shows what was last read. */
+  onRetry: () => void;
   offline: boolean;
 };
 
-/** B22 / Ma réservation, by its state (F39, F41, F43; built from components: to collect, collected,
- * resolved, held by a case). */
-export function ReservationPage(props: PageProps) {
-  const {
-    view,
-    cancel,
-    openerRef,
-    onBack,
-    backLabel,
-    stale,
-    stopped,
-    onConversation,
-    onPickup,
-    onShop,
-    support,
-    offline,
-  } = props;
+/** What happened to it, by its state (F39, F41, F46, F47), with the case that holds or resolved it. */
+function Happened({ status, caseLine }: { status: NonNullable<ReservationView["status"]>; caseLine: Said | null }) {
+  return (
+    <StatusCard icon={status.icon} title={status.title} edge={status.edge} testID="reservation-status">
+      {status.body ? <Txt>{status.body}</Txt> : null}
+      {status.line ? (
+        <Txt variant="sub" accessibilityLabel={status.line.spoken} testID="reservation-when">
+          {status.line.text}
+        </Txt>
+      ) : null}
+      {caseLine ? (
+        <Txt variant="sub" accessibilityLabel={caseLine.spoken} testID="reservation-case">
+          {caseLine.text}
+        </Txt>
+      ) : null}
+    </StatusCard>
+  );
+}
+
+/** « Ma réservation »: to collect, with its code; held by a case; or what became of it. */
+export function ReservationPage({
+  onBack,
+  view,
+  stopped,
+  stale,
+  code,
+  cancel,
+  cancelRef,
+  reissueRef,
+  onConversation,
+  onShop,
+  onReport,
+  follow,
+  onResume,
+  onReceipt,
+  onRetry,
+  offline,
+}: PageProps) {
+  // One question at a time (part 5's F02): while one is asked, the page's other ways wait.
+  const asked = cancel.asking || cancel.busy || code.reissue.asking;
+  const dock =
+    !view || asked ? undefined : follow ? (
+      <Button label={tb("support.follow")} onPress={follow.onPress} testID="reservation-follow" />
+    ) : view.toReceipt ? (
+      <Button label={tb("pickup.receipt")} onPress={onReceipt} testID="reservation-receipt" />
+    ) : undefined;
   return (
     <Screen
       title={tb("reserve.pageTitle")}
       onBack={onBack}
-      backLabel={backLabel}
-      dock={
-        // Not while the cancellation is asked, or under way: one question at a time.
-        view && onPickup && !cancel.asking && !cancel.busy ? (
-          <Button label={tb("pickup.open")} onPress={onPickup} testID="reservation-pickup" />
-        ) : undefined
-      }
-      testID={view ? "reservation" : "reservation-waiting"}
+      backLabel={tb("reserve.pageTitle")}
+      dock={dock}
+      testID={view ? `reservation-${view.kind}` : "reservation-waiting"}
     >
-      {stale}
+      {stale ? (
+        <FailurePanel
+          tone="wait"
+          icon={stale.reason === "offline" ? "offline" : "warning"}
+          title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("reserve.pageFailed")}
+          when={stale.refreshedAt ?? undefined}
+          retry={{ label: tb("reserve.retry"), onPress: onRetry, testID: "reservation-refresh" }}
+          testID="reservation-stale"
+        />
+      ) : null}
       {stopped?.kind === "loading" ? <Txt variant="sub">{tb("reserve.pageLoading")}</Txt> : null}
       {stopped?.kind === "gone" ? (
         <Notice icon="info" testID="reservation-gone">
@@ -472,51 +457,23 @@ export function ReservationPage(props: PageProps) {
       ) : null}
       {view ? (
         <>
-          {view.seenAt ? (
-            <DateLine text={view.seenAt.text} spoken={view.seenAt.spoken} testID="reservation-seen" />
+          {view.badge ? (
+            <View style={styles.badges}>
+              <Badge label={view.badge} testID="reservation-state" />
+            </View>
           ) : null}
-          <View style={styles.badges}>
-            <Badge label={view.badge} testID="reservation-state" />
-          </View>
           {view.suspended ? (
             <StatusCard icon="info" title={tb("reserve.suspendedTitle")} testID="reservation-suspended">
               <Txt>{tb("reserve.suspendedBody")}</Txt>
-              {support?.onOpen ? <Txt variant="sub">{tb("reserve.suspendedHelp")}</Txt> : null}
             </StatusCard>
           ) : null}
+          {view.status ? <Happened status={view.status} caseLine={follow?.line ?? null} /> : null}
           <ProductHead product={view.product} testID="reservation-head" />
-          {view.status ? (
-            <StatusCard
-              icon={view.status.icon}
-              title={view.status.title}
-              edge={view.status.icon === "warning" ? "warn" : undefined}
-              testID="reservation-status"
-            >
-              {view.status.body ? <Txt>{view.status.body}</Txt> : null}
-              {view.status.line ? (
-                <Txt variant="sub" accessibilityLabel={view.status.line.spoken}>
-                  {view.status.line.text}
-                </Txt>
-              ) : null}
-              {support?.follow ? (
-                <Txt variant="sub" accessibilityLabel={support.follow.line.spoken} testID="reservation-case">
-                  {support.follow.line.text}
-                </Txt>
-              ) : null}
-            </StatusCard>
-          ) : null}
-          {view.live ? (
-            <>
-              <PayCard pay={view.live.pay} />
-              <PickupCard pickup={view.live.pickup} onShop={onShop} />
-              {view.live.deadline ? (
-                <Deadline deadline={view.live.deadline} lines={[tb("reserve.deadlineEnds")]} />
-              ) : null}
-              <Txt variant="sub" accessibilityLabel={view.live.created.spoken} testID="reservation-created">
-                {view.live.created.text}
-              </Txt>
-            </>
-          ) : null}
+          {view.pay ? <PayCard pay={view.pay} /> : null}
+          {view.pickup ? <PickupCard pickup={view.pickup} onShop={onShop} /> : null}
+          {view.deadline ? <Deadline deadline={view.deadline} /> : null}
+          {view.check ? <CodeCard check={view.check} code={code} quiet={asked} openerRef={reissueRef} /> : null}
+          {view.code === "masked" ? <MaskedCode online={stale?.reason === "failed"} /> : null}
           {view.resume ? (
             <Card testID="reservation-resume">
               <Txt variant="section" accessibilityRole="header">
@@ -526,48 +483,33 @@ export function ReservationPage(props: PageProps) {
               <Txt variant="sub" style={styles.semibold} accessibilityLabel={view.resume.valid.spoken}>
                 {view.resume.valid.text}
               </Txt>
-              <Button
-                kind="secondary"
-                label={tb("reserve.resume")}
-                onPress={view.resume.onResume}
-                testID="reservation-resume-open"
-              />
+              <Button label={tb("reserve.resume")} onPress={onResume} testID="reservation-resume-open" />
             </Card>
           ) : null}
-          {/* Not while the cancellation is asked: one question at a time (part 5's F02). */}
-          {support?.follow && !cancel.asking ? (
-            <Button
-              kind="secondary"
-              label={tb("support.follow")}
-              onPress={support.follow.onPress}
-              testID="reservation-follow"
-            />
-          ) : support?.onOpen && !cancel.asking ? (
-            <Button
-              kind="secondary"
-              label={tb("support.openCase")}
-              onPress={support.onOpen}
-              testID="reservation-open-case"
-            />
-          ) : null}
-          {onConversation && !cancel.asking ? (
-            <Button
-              kind="secondary"
+          <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="reservation-reference">
+            {view.reference.text}
+          </Txt>
+          {onConversation && !asked ? (
+            <Link
               label={tb("reserve.conversation")}
+              chevron
               onPress={onConversation}
               testID="reservation-conversation"
             />
           ) : null}
+          {onReport && !asked ? (
+            <Link label={tb("support.report")} chevron onPress={onReport} testID="reservation-report" />
+          ) : null}
           {cancel.notice ? (
             <StatusCard icon="warning" title={cancel.notice} edge="warn" testID="reservation-cancel-notice" />
           ) : null}
-          {cancel.offered && !cancel.asking ? (
+          {cancel.offered && !asked ? (
             <Button
               kind="text"
               label={tb("reserve.cancel")}
               onPress={cancel.onAsk}
               disabled={offline || cancel.busy}
-              ref={openerRef}
+              ref={cancelRef}
               testID="reservation-cancel"
             />
           ) : null}

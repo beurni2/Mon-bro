@@ -92,11 +92,11 @@ export const keys = {
    * no code (T13), no pickup place; the product's catalog photo by its public derivatives alone
    * (ADR-046). */
   myReservations: () => ["my-reservations"] as const,
-  /** Slice 8a (B23): the buyer's pickup code, read only on B23 once the product and the amount were
-   * checked: memory only, and removed as soon as B23 closes (`gcTime: 0`; T13, FQ50). Its own kind,
+  /** Slice 8a (B23): the buyer's pickup code, read only on « Ma réservation » once the product and
+   * the amount were checked: memory only, and removed as soon as the page closes (`gcTime: 0`; T13, FQ50). Its own kind,
    * so that reading a reservation again (`keys.reservation`) never reads or cancels the code. */
   pickupCode: (reservationId: string) => ["pickup-code", reservationId] as const,
-  /** Slice 8c (B23 / Déjà remis, B24): the buyer's purchase, its receipt and review
+  /** Slice 8c (a collected reservation, B24): the buyer's purchase, its receipt and review
    * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
   /** Slice 9 (B31): a branch's public storefront, by its public id: memory only. The page is public;
@@ -113,6 +113,9 @@ export const keys = {
    * closes; and, about nothing in particular, the try whose answer isn't known: memory only, emptied with
    * the cache at sign-out. */
   caseDraft: (aboutId: string) => ["case-draft", aboutId] as const,
+  /** « Mon avis » as it was left, not published: its scores and words, and the try whose answer isn't
+   * known: memory only, emptied with the cache at sign-out. */
+  reviewDraft: (purchaseId: string) => ["review-draft", purchaseId] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

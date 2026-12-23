@@ -1,41 +1,29 @@
-// B24 · Mon reçu (ux §15; spec §14, §20; T47, T49, T51; docs/plans/stage-2-app-receipt.md), as
-// handoff 3's part 1 draws it:
-// - F49 · Payé en boutique: « Achat vérifié », the heading, the product's head with its catalog photo
-//   labelled, the forest card (« Payé au comptoir » and its amount, « Payé en ligne », « Frais » or
-//   each fee by its label, « Reste à payer »), the receipt's rows with « Garantie », then « Comment
-//   s’est passé ton achat ? »: each of the five aspects with one score from 1 to 5, « Ton
-//   commentaire · facultatif », « Publier mon avis ».
-// - F50 · Avis déjà donné: the same receipt, then « Ton avis est enregistré » with the review given.
-// « Reste à payer » (ux §15's outstanding amount) follows F49's « Frais » in the card; « Obtenir de
-// l’aide pour cet achat » opens B30's form (slice 10). Every word comes from
-// src/requests/receiptWords.ts; this file only draws it.
-// Handoff 4's part 5 (F11 to F22; docs/plans/stage-2a-app-frames.md, "8.5b: what changes") draws
-// every state again: the card's rows at the secondary size, « Frais déjà inclus dans ce montant. »
-// under the amount (F11); « Ton avis sera public » before « Publier mon avis », whatever the form's
-// state (F11 to F14, F20); the form held while a try's answer is unknown (F14); the review given in
-// its public card, the author's date outside it (F15, F16); the stops in part 3's notice look.
+// B24 (ux §15; spec §14, §20; T47, T49, T51; docs/plans/simple-reservation.md), on two pages since the
+// founder's words of 23 December: « The receipt stays short, and « Donner mon avis » opens on its own
+// page. »
+// - `ReceiptPage`, « Mon reçu »: the product, the forest card (« Payé au comptoir » and its amount, what
+//   was paid online and the fees where there were any, « Reste à payer »), the receipt's rows, « Obtenir
+//   de l’aide pour cet achat » (B30), and « Donner mon avis », or « Voir mon avis » once given.
+// - `ReviewPage`, « Mon avis »: « Comment s’est passé ton achat ? », the five aspects with one score from
+//   1 to 5 each, « Ton commentaire · facultatif », « Ton avis sera public », « Publier mon avis »; or the
+//   review given, in its public card, the author's date outside it (handoff 4's part 5, F15, F16). A
+//   try's answer unknown holds the form as sent (F14).
+// Handoff 4's part 5 (F11 to F22) draws these parts. Every word comes from src/requests/receiptWords.ts;
+// this file only draws it.
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { ASPECTS, type Aspect, type Ratings } from "../api/receipt.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
-import {
-  aspectLabel,
-  chosenLine,
-  scoreSpoken,
-  type GivenView,
-  type PaidView,
-  type ReceiptView,
-} from "../requests/receiptWords.ts";
+import { aspectLabel, scoreSpoken, type GivenView, type PaidView, type ReceiptView } from "../requests/receiptWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, nested, Notice, Rows, useStacked } from "../ui/Card.tsx";
-import { Icon } from "../ui/Icon.tsx";
+import { Badge, Card, FailurePanel, nested, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, font, hairline, radius, touch } from "../ui/theme.ts";
-import { Room, Txt } from "../ui/Txt.tsx";
-import { ProductHead } from "./Pickup.tsx";
+import { HANG, Room, Txt } from "../ui/Txt.tsx";
+import { ProductHead } from "./Reservation.tsx";
 
 /** The review's form (F49), as its flow holds it. */
 export type ReviewFormProps = {
@@ -57,36 +45,47 @@ export type ReviewFormProps = {
   onPublish: () => void;
 };
 
-export type ReceiptPageProps = {
-  onBack: () => void;
-  view: ReceiptView | null;
+/** What stops B24's pages before the purchase is read, or since. */
+export type PurchaseRead = {
   stopped:
     | { kind: "loading" }
     | { kind: "offline"; onRetry: () => void }
     | { kind: "failed"; onRetry: () => void }
     | { kind: "gone" }
     | null;
-  /** The receipt as last read, offline or after a failed read: when it was read (T49), and the way to
+  /** The purchase as last read, offline or after a failed read: when it was read (T49), and the way to
    * read it again (F20). */
   stale: { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void } | null;
-  form: ReviewFormProps;
+};
+
+export type ReceiptPageProps = PurchaseRead & {
+  onBack: () => void;
+  view: ReceiptView | null;
+  /** « Donner mon avis », or « Voir mon avis »: the review's page. */
+  onReview: () => void;
   /** « Obtenir de l’aide pour cet achat »: B30, about this purchase. */
-  onHelp?: (() => void) | undefined;
+  onHelp: () => void;
+};
+
+export type ReviewPageProps = PurchaseRead & {
+  onBack: () => void;
+  view: ReceiptView | null;
+  form: ReviewFormProps;
 };
 
 const SCORES = [1, 2, 3, 4, 5] as const;
 
 /** The widest gap between the five scores that keeps each its 48 points (T51) on the screen's width:
- * 6 points where there's room (part 5's `.score-boxes`), less on a 320-point screen inside the card. */
+ * 6 points where there's room (part 5's `.score-boxes`). */
 function useScoreGap(): number {
   const { width } = useWindowDimensions();
-  // The page's padding (16 each side), the card's border and padding (17 each side).
-  const room = width - 2 * 16 - 2 * 17;
+  // The page's padding, 16 each side.
+  const room = width - 2 * 16;
   return Math.max(0, Math.min(6, Math.floor((room - 5 * touch) / 4)));
 }
 
-/** One aspect: its name, its five scores as one choice (a radio group), and the score chosen in words,
- * so the choice never shows by colour alone (T49). */
+/** One aspect: its name with the score chosen in words beside it, so the choice never shows by colour
+ * alone (T49), and its five scores as one choice (a radio group). */
 function AspectChoice({
   aspect,
   score,
@@ -102,7 +101,16 @@ function AspectChoice({
   const label = aspectLabel(aspect);
   return (
     <View style={styles.aspect}>
-      <Txt variant="strong">{label}</Txt>
+      <View style={styles.named}>
+        <Txt variant="strong" style={styles.grow}>
+          {label}
+        </Txt>
+        {score === undefined ? null : (
+          <Txt variant="sub" testID={`receipt-chosen-${aspect}`}>
+            {scoreSpoken(score) + HANG}
+          </Txt>
+        )}
+      </View>
       <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.scores, { gap }]}>
         {SCORES.map((one) => {
           const checked = score === one;
@@ -130,37 +138,19 @@ function AspectChoice({
           );
         })}
       </View>
-      <Txt variant="fine" testID={`receipt-chosen-${aspect}`}>
-        {chosenLine(score)}
-      </Txt>
-    </View>
-  );
-}
-
-/** « Ton avis sera public » (part 5's F11 to F14, F20): what of the review anyone will read, before
- * « Publier mon avis », in the form's every state. */
-function PublicCard() {
-  return (
-    <View style={[styles.public, nested]} testID="receipt-review-public">
-      <View style={styles.inline}>
-        <Icon name="info" color={color.ink} />
-        <Txt variant="strong" accessibilityRole="header" style={styles.grow}>
-          {tb("receipt.review.publicTitle")}
-        </Txt>
-      </View>
-      <Txt variant="sub">{tb("receipt.review.publicBody")}</Txt>
     </View>
   );
 }
 
 function ReviewForm({ form }: { form: ReviewFormProps }) {
-  const complete = ASPECTS.every((aspect) => form.ratings[aspect] !== undefined);
   return (
-    <Card testID="receipt-review-form" style={styles.form}>
-      <Txt variant="section" accessibilityRole="header">
-        {tb("receipt.review.title")}
-      </Txt>
-      <Txt variant="sub">{tb("receipt.review.lead")}</Txt>
+    <View testID="receipt-review-form" style={styles.form}>
+      <View style={styles.aspect}>
+        <Txt variant="title" accessibilityRole="header">
+          {tb("receipt.review.title")}
+        </Txt>
+        <Txt variant="sub">{tb("receipt.review.lead")}</Txt>
+      </View>
       {ASPECTS.map((aspect) => (
         <AspectChoice
           key={aspect}
@@ -185,9 +175,12 @@ function ReviewForm({ form }: { form: ReviewFormProps }) {
         held={form.held}
         testID="receipt-review-text"
       />
-      <PublicCard />
+      {/* What of the review anyone will read, before « Publier mon avis », in the form's every state. */}
+      <StatusCard icon="info" title={tb("receipt.review.publicTitle")} testID="receipt-review-public">
+        <Txt variant="sub">{tb("receipt.review.publicBody")}</Txt>
+      </StatusCard>
       {form.notice ? (
-        <Notice inside icon={form.notice.wait ? "clock" : "warning"} testID="receipt-review-notice">
+        <Notice icon={form.notice.wait ? "clock" : "warning"} testID="receipt-review-notice">
           {form.notice.text}
         </Notice>
       ) : null}
@@ -196,32 +189,23 @@ function ReviewForm({ form }: { form: ReviewFormProps }) {
           {tb("receipt.review.offline")}
         </Txt>
       ) : null}
-      <Button
-        label={tb("receipt.review.publish")}
-        onPress={form.onPublish}
-        busy={form.busy}
-        busyLabel={tb("receipt.review.publishing")}
-        // Held while the refused words stand (F13): changed, they can go, as another review.
-        disabled={!complete || form.offline || form.textError !== null}
-        testID="receipt-review-publish"
-      />
-    </Card>
+    </View>
   );
 }
 
 /** The review given (F50; part 5's F15, F16): when it was written, the author's alone, then what is
  * public in its own card (the badge with the purchase's month, the five ratings, the text, the
  * branch's response in a card of its own); a review Studio hid says so under it. */
-function GivenCard({ given }: { given: GivenView }) {
+function GivenReview({ given }: { given: GivenView }) {
   return (
-    <Card testID="receipt-review-given">
-      <Txt variant="section" accessibilityRole="header">
+    <>
+      <Txt variant="title" accessibilityRole="header">
         {tb("receipt.review.savedTitle")}
       </Txt>
       <Txt variant="sub" accessibilityLabel={given.meta.spoken} testID="receipt-review-meta">
         {given.meta.text}
       </Txt>
-      <View style={[styles.stored, nested]} testID="receipt-review-stored">
+      <Card testID="receipt-review-stored">
         <View style={styles.badges}>
           <Badge label={tb("receipt.verified")} />
         </View>
@@ -238,14 +222,10 @@ function GivenCard({ given }: { given: GivenView }) {
             <Txt>{given.response.text}</Txt>
           </View>
         ) : null}
-      </View>
-      {given.hidden ? (
-        <Notice inside testID="receipt-review-hidden">
-          {given.hidden}
-        </Notice>
-      ) : null}
+      </Card>
+      {given.hidden ? <Notice testID="receipt-review-hidden">{given.hidden}</Notice> : null}
       <Txt variant="sub">{tb("receipt.review.once")}</Txt>
-    </Card>
+    </>
   );
 }
 
@@ -287,15 +267,10 @@ function PaidCard({ paid }: { paid: PaidView }) {
   );
 }
 
-/** B24 · Mon reçu. */
-export function ReceiptPage({ onBack, view, stopped, stale, form, onHelp }: ReceiptPageProps) {
+/** The purchase not read yet, or as last read (F18 to F22). */
+function Read({ stopped, stale }: PurchaseRead) {
   return (
-    <Screen
-      title={tb("receipt.pageTitle")}
-      onBack={onBack}
-      backLabel={tb("receipt.pageTitle")}
-      testID={view ? `receipt-${view.review.kind}` : "receipt-waiting"}
-    >
+    <>
       {stale ? (
         <FailurePanel
           look="notice"
@@ -305,9 +280,7 @@ export function ReceiptPage({ onBack, view, stopped, stale, form, onHelp }: Rece
           when={stale.refreshedAt ?? undefined}
           retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "receipt-stale-retry" }}
           testID="receipt-stale"
-        >
-          {tb("receipt.staleBody")}
-        </FailurePanel>
+        />
       ) : null}
       {stopped?.kind === "loading" ? (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="receipt-loading">
@@ -339,23 +312,73 @@ export function ReceiptPage({ onBack, view, stopped, stale, form, onHelp }: Rece
           testID="receipt-failed"
         />
       ) : null}
+    </>
+  );
+}
+
+/** « Mon reçu ». */
+export function ReceiptPage({ onBack, view, stopped, stale, onReview, onHelp }: ReceiptPageProps) {
+  return (
+    <Screen
+      title={tb("receipt.pageTitle")}
+      onBack={onBack}
+      backLabel={tb("receipt.pageTitle")}
+      dock={
+        view?.review.kind === "form" ? (
+          <Button label={tb("receipt.review.give")} onPress={onReview} testID="receipt-review-open" />
+        ) : undefined
+      }
+      testID={view ? "receipt" : "receipt-waiting"}
+    >
+      <Read stopped={stopped} stale={stale} />
       {view ? (
         <>
-          <View style={styles.badges}>
-            <Badge label={tb("receipt.verified")} testID="receipt-verified" />
-          </View>
-          <Txt variant="title" testID="receipt-heading">
-            {view.heading}
-          </Txt>
-          <ProductHead product={view.product} />
+          <ProductHead product={view.product} testID="receipt-product" />
           <PaidCard paid={view.paid} />
           <Rows bare wideValues rows={view.rows} testID="receipt-rows" />
-          {view.review.kind === "form" ? <ReviewForm form={form} /> : null}
-          {view.review.kind === "given" ? <GivenCard given={view.review.given} /> : null}
-          {view.review.kind === "none" ? <Notice testID="receipt-review-none">{view.review.line}</Notice> : null}
-          {onHelp ? <Link label={tb("support.forPurchase")} chevron onPress={onHelp} testID="receipt-help" /> : null}
+          {view.review.kind === "given" ? (
+            <Link label={tb("receipt.review.see")} chevron onPress={onReview} testID="receipt-review-open" />
+          ) : null}
+          <Link label={tb("support.forPurchase")} chevron onPress={onHelp} testID="receipt-help" />
         </>
       ) : null}
+    </Screen>
+  );
+}
+
+/** « Mon avis »: the form, or the review given; one per purchase (spec §20). */
+export function ReviewPage({ onBack, view, stopped, stale, form }: ReviewPageProps) {
+  const complete = ASPECTS.every((aspect) => form.ratings[aspect] !== undefined);
+  return (
+    <Screen
+      title={tb("receipt.review.pageTitle")}
+      onBack={onBack}
+      backLabel={tb("receipt.review.pageTitle")}
+      dock={
+        view?.review.kind === "form" ? (
+          <Button
+            label={tb("receipt.review.publish")}
+            onPress={form.onPublish}
+            busy={form.busy}
+            busyLabel={tb("receipt.review.publishing")}
+            // Held while the refused words stand (F13): changed, they can go, as another review.
+            disabled={!complete || form.offline || form.textError !== null}
+            testID="receipt-review-publish"
+          />
+        ) : undefined
+      }
+      testID={view ? `review-${view.review.kind}` : "review-waiting"}
+    >
+      <Read stopped={stopped} stale={stale} />
+      {view ? (
+        <View style={styles.about} testID="review-about">
+          <Txt variant="strong">{view.product.title}</Txt>
+          <Txt variant="sub">{view.shop}</Txt>
+        </View>
+      ) : null}
+      {view?.review.kind === "form" ? <ReviewForm form={form} /> : null}
+      {view?.review.kind === "given" ? <GivenReview given={view.review.given} /> : null}
+      {view?.review.kind === "none" ? <Notice testID="receipt-review-none">{view.review.line}</Notice> : null}
     </Screen>
   );
 }
@@ -364,10 +387,12 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start" },
   grow: { flex: 1 },
   keep: { flexShrink: 0 },
-  inline: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   // Part 5's `.review-form`: 16 points between its parts.
   form: { gap: 16 },
   aspect: { gap: 8 },
+  about: { gap: 2 },
+  // The aspect, on more lines when the text is large, and its score in words.
+  named: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 12 },
   scores: { flexDirection: "row" },
   score: {
     flex: 1,
@@ -385,22 +410,9 @@ const styles = StyleSheet.create({
   digit: { textAlign: "center" },
   semibold: { fontFamily: font.semibold },
   pressed: { opacity: 0.85 },
-  // Part 5's `.review-disclosure`: on cream, inside the form.
-  public: {
-    backgroundColor: color.cream,
-    borderWidth: 1,
-    borderColor: hairline.card,
-    gap: 8,
-  },
-  // Part 5's `.stored-review`: what is public, on cream; the response on the surface inside it.
-  stored: {
-    backgroundColor: color.cream,
-    borderWidth: 1,
-    borderColor: hairline.card,
-    gap: 10,
-  },
+  // The branch's response, on cream inside the review's card.
   response: {
-    backgroundColor: color.surface,
+    backgroundColor: color.cream,
     borderWidth: 1,
     borderColor: hairline.card,
     gap: 8,

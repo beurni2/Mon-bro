@@ -1,8 +1,8 @@
 // B22's words (slice 7a; docs/plans/stage-2-app-reservations.md), in the buyer's words (tu): the
-// review before reserving (F37), the new total to check (F40), the units gone (F42), and the
-// reservation by its state (F39, F41, F43). Times are the branch's, from the server's clock (T1,
-// T4): a reservation still reserved past its deadline reads expired at once, unless a case holds it.
-// The screens only draw what these give.
+// review before reserving (F37), the new total to check (F40), the units gone (F42), and the words a
+// reservation's page shares with it (src/requests/pickupWords.ts gives the page). Times are the
+// branch's, from the server's clock (T1, T4): a reservation still reserved past its deadline reads
+// expired at once, unless a case holds it. The screens only draw what these give.
 // Slice 7b: the buyer's list (B22 / Mes réservations, F38: À retirer apart from the history) and
 // Accueil's pickup due today (B04 / Retrait du jour, F01), each reservation one card.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
@@ -52,13 +52,26 @@ export const tickLabel = (total: number, termsOnly = false) => {
   return { text: tb(key, { amount: formatAmount(total) }), spoken: tb(key, { amount: spokenAmount(total) }) };
 };
 
+/** The product reserved: its title, its catalog photo when it has one (T71), « Neuf · quantité 1 »; and
+ * its branch, `placed`, where no card on the page names it. */
+export type ProductView = { title: string; photo: BuyerEntry; lines: readonly string[] };
+
+export const productOf = (
+  one: { branch: { name: string; zone: string }; variant: BuyerEntry } & Parameters<typeof productLine>[0],
+  placed = false,
+): ProductView => ({
+  title: one.variant.title,
+  photo: one.variant,
+  lines: [...(placed ? [place(one)] : []), productLine(one)],
+});
+
 /** « À payer au retrait · 125 000 F CFA », heard whole. */
 export const payOf = (amount: number): Said => ({
   text: formatAmount(amount),
   spoken: tb("reserve.paySpoken", { amount: spokenAmount(amount) }),
 });
 
-/** The same at the counter (B23, part 5's F07), where « Rien à payer maintenant. » isn't said. */
+/** The same once reserved, where « Rien à payer maintenant. » isn't said. */
 export const dueOf = (amount: number): Said => ({
   text: formatAmount(amount),
   spoken: tb("reserve.dueSpoken", { amount: spokenAmount(amount) }),
@@ -74,20 +87,7 @@ export function stateAt(reservation: Pick<TheirReservation, "state" | "deadline"
 
 export const badgeOf = (state: ReservationState) => tb(`reserve.badges.${state}`);
 
-const referenceSaid = (key: "created" | "ended", reference: string, iso: string, now: number): Said => ({
-  text: tb(`reserve.${key}`, { reference: shownReference(reference), date: at(iso, now) }),
-  spoken: tb(`reserve.${key}`, { reference: spokenReference(reference), date: formatFullDateTime(iso) }),
-});
-
-/** « Réservation R-3218 · créée le 2 décembre à 14 h ». */
-export const createdOf = (reservation: Pick<TheirReservation, "reference" | "createdAt">, now: number) =>
-  referenceSaid("created", reservation.reference, reservation.createdAt, now);
-
-/** F39's « Réservation R-3218 · terminée le 3 décembre à 14 h »: it ended at its deadline. */
-export const endedOf = (reservation: Pick<TheirReservation, "reference" | "deadline">, now: number) =>
-  referenceSaid("ended", reservation.reference, reservation.deadline, now);
-
-/** « Réservation R-3218 »: a cancellation's time isn't in the answer, so F41's date isn't said. */
+/** « Réservation R-3218 »: what the counter and support ask for. */
 export const referenceLine = (reference: string): Said => ({
   text: tb("reserve.referenceLine", { reference: shownReference(reference) }),
   spoken: tb("reserve.referenceLine", { reference: spokenReference(reference) }),
@@ -193,9 +193,8 @@ export type ReservationCardView = {
   ended: Said | null;
   /** What a screen reader hears for the whole card, which opens the reservation. */
   spoken: string;
-  /** Slice 8a: to collect, its link opens B23 / Mon retrait (« Voir mon retrait »; F38, F01); an
-   * ended one opens B22 / Ma réservation. */
-  pickup: boolean;
+  /** To collect: its way to « Ma réservation » is an outlined button; an ended one's, words alone. */
+  live: boolean;
 };
 
 export function reservationCardOf(reservation: OwnReservation, now: number): ReservationCardView {
@@ -236,7 +235,7 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     deadline,
     held,
     ended,
-    pickup: live,
+    live,
     spoken: [
       tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }),
       shownPlace,

@@ -1,6 +1,6 @@
 // « Signaler un problème » (B30 / Joindre une preuve and Envoi à reprendre, F51 and F52;
 // docs/plans/stage-2-app-support.md; src/screens/Support.tsx draws them), about the reservation or the
-// purchase its route names (`?reservation=` from B22 and B23, `?achat=` from B24); and « Contacter
+// purchase its route names (`?reservation=` from « Ma réservation », `?achat=` from B24); and « Contacter
 // l’assistance » (part 10b), about a request (`?recherche=`, from B08 / Retirée) or nothing in particular
 // (no name, from Moi's « Assistance »), for a signed-in buyer.
 // What it's about is read again when it opens, and the buyer's cases with it: one that stands already
@@ -217,7 +217,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
       command.settle();
       keep(answer, still());
       client.removeQueries({ queryKey: keys.caseDraft(about.id), exact: true });
-      // A pickup's case holds it from now: the reservation, B23 and the buyer's list read it again.
+      // A pickup's case holds it from now: the reservation and the buyer's list read it again.
       if (isPickup) {
         void client.invalidateQueries({ queryKey: keys.reservation(about.id) });
         void client.invalidateQueries({ queryKey: keys.myReservations() });

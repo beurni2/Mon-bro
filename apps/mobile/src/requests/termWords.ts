@@ -75,6 +75,11 @@ export const entryLine = (entry: BuyerEntry): string =>
         )),
   ].join(" · ");
 
+/** An exact model on its receipt (B24): its brand, then all the catalog states of it, without what its
+ * title already says; with the title, the exact variant (T64). */
+export const modelLine = (entry: BuyerEntry): string =>
+  [...brandWords(entry), ...statedWords(entry.title, entry.attributes)].join(" · ");
+
 /** The precisions the buyer added, on one line of B06: « Résolution 4K · Garantie souhaitée ·
  * Description ajoutée »; empty when there are none. What the catalog must know isn't one. */
 export function precisionsLine(product: ComposeProduct, schema: readonly SchemaAttribute[], terms: Terms): string {

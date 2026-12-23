@@ -1,6 +1,6 @@
 // Slice 9 (docs/plans/stage-2-app-storefront.md): B31 · La boutique, over Expo Router's testing library
 // and the fake API in tests/fake-api.ts:
-// - reached from an offer (B09), the review before reserving, a reservation (B22) and a pickup (B23),
+// - reached from an offer (B09), the review before reserving, and a reservation (B22),
 //   by the public id the answer names, never from a list of shops (FQ52; ai §1.2); a guest reads it too;
 // - the public projection alone (T9), the reviews apart, nothing of it on the phone's storage;
 // - « Changer de succursale », and Back to the branch it came from (F57);
@@ -144,7 +144,7 @@ test("an offer's « Voir la boutique » opens its branch's page, and Back return
   expect(persisted()).not.toContain(PISSY);
 });
 
-test("the review before reserving, the reservation and the pickup open it too; none without a public page (F37, F43, F44)", async () => {
+test("the review before reserving and the reservation open it too; none without a public page (F37, F43, F44)", async () => {
   signIn();
   shops();
   const intent = published({ offers_received: 1 });
@@ -157,15 +157,13 @@ test("the review before reserving, the reservation and the pickup open it too; n
   // Looking at the shop reserves nothing.
   expect(sent("POST", "/v1/reservations")).toHaveLength(0);
   const held = reservation(offer, { storefront_id: PISSY });
-  for (const url of [`/reservations/${held.id}`, `/retrait/${held.id}`]) {
-    await open(url);
-    await press("reserve-shop");
-    expect(screen).toHavePathname(`/boutique/${PISSY}`);
-  }
-  // Back from the shop returns to the pickup it was opened from.
+  await open(`/reservations/${held.id}`);
+  await press("reserve-shop");
+  expect(screen).toHavePathname(`/boutique/${PISSY}`);
+  // Back from the shop returns to the reservation it was opened from.
   await fireEvent.press(screen.getByLabelText(tb("shop.pageTitle")));
   await settle();
-  expect(screen).toHavePathname(`/retrait/${held.id}`);
+  expect(screen).toHavePathname(`/reservations/${held.id}`);
   held.storefront_id = undefined;
   queryClient.clear();
   await open(`/reservations/${held.id}`);
@@ -381,7 +379,7 @@ test("the reviews failing leave the page, and are tried again alone; the newest 
   expect(text("shop-reviews-newest")).toBe("Les 2 avis les plus récents sont affichés.");
 });
 
-test("no screen lists shops or opens a shop's page but an offer, a reservation, a pickup and the page itself (FQ52; ai §1.2)", () => {
+test("no screen lists shops or opens a shop's page but an offer, a reservation and the page itself (FQ52; ai §1.2)", () => {
   const sources = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((one) =>
       one.isDirectory() ? sources(join(folder, one.name)) : [join(folder, one.name)],
@@ -395,7 +393,7 @@ test("no screen lists shops or opens a shop's page but an offer, a reservation, 
   expect(using(/["'`]\/boutique\//)).toEqual(["src/requests/ShopPageFlow.tsx", "src/requests/open.ts"]);
   expect(using(/toShop\(/)).toEqual([
     "src/requests/CompareFlow.tsx",
-    "src/requests/PickupFlow.tsx",
+    "src/requests/ReservationFlow.tsx",
     "src/requests/ReserveFlow.tsx",
   ]);
 });

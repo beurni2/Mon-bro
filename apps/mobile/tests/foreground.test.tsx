@@ -141,13 +141,13 @@ test("a screen held behind the one in front is read again too, once, with it", a
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
   await fireEvent.press(screen.getByTestId(`reservation-card-${due.id}-open`));
   await settle();
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   const list = reads("/v1/me/reservations");
   const one = reads(`/v1/reservations/${due.id}`);
   await phone("background");
   await wait(31_000);
   await phone("active");
-  // Mes réservations, under B23 / Mon retrait, and B23's reservation itself.
+  // Mes réservations, under « Ma réservation », and the reservation itself.
   expect(reads("/v1/me/reservations")).toBe(list + 1);
   expect(reads(`/v1/reservations/${due.id}`)).toBe(one + 1);
 });
@@ -185,11 +185,11 @@ test("started in the background, the app is away until it comes in front; stoppe
   expect(listeners.size).toBe(0);
 });
 
-test("B23's code, back in front after half a minute, is read again: one replaced on another phone shows", async () => {
+test("the pickup code, back in front after half a minute, is read again: one replaced on another phone shows", async () => {
   signIn();
   const due = reserved();
-  await open(`/retrait/${due.id}`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open(`/reservations/${due.id}`);
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("pickup-check"));
   await settle();
   await fireEvent.press(screen.getByTestId("pickup-show"));

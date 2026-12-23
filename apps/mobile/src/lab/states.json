@@ -793,10 +793,6 @@
     "reference": "design/reference/screens/B22-ma-reservation.png"
   },
   {
-    "id": "B22-ma-reservation-bas",
-    "reference": "design/reference/screens/B22-ma-reservation.png"
-  },
-  {
     "id": "B22-annuler",
     "reference": "design/reference/screens/B22-annuler.png"
   },
@@ -832,10 +828,6 @@
     "id": "B23-avant-verification"
   },
   {
-    "id": "B23-expire",
-    "reference": "design/reference/screens/B23-expire.png"
-  },
-  {
     "id": "B23-deja-remis",
     "reference": "design/reference/screens/B23-deja-remis.png"
   },
@@ -856,20 +848,11 @@
     "reference": "design/reference/screens/B23-nouveau-code-non-confirme.png"
   },
   {
-    "id": "B23-annulee",
-    "reference": "design/reference/screens/B23-annulee.png"
-  },
-  {
-    "id": "B23-introuvable",
-    "reference": "design/reference/screens/B23-introuvable.png"
-  },
-  {
     "id": "B24-paye-en-boutique",
     "reference": "design/reference/screens/B24-paye-en-boutique.png"
   },
   {
-    "id": "B24-paye-en-boutique-bas",
-    "reference": "design/reference/screens/B24-paye-en-boutique.png"
+    "id": "B24-recu-avec-avis"
   },
   {
     "id": "B24-avis-a-publier",
@@ -885,10 +868,6 @@
   },
   {
     "id": "B24-avis-deja-donne",
-    "reference": "design/reference/screens/B24-avis-deja-donne.png"
-  },
-  {
-    "id": "B24-avis-deja-donne-bas",
     "reference": "design/reference/screens/B24-avis-deja-donne.png"
   },
   {
@@ -930,6 +909,14 @@
   {
     "id": "B24-introuvable",
     "reference": "design/reference/screens/B24-introuvable.png"
+  },
+  {
+    "id": "B24-mon-avis",
+    "reference": "design/reference/screens/B24-paye-en-boutique.png"
+  },
+  {
+    "id": "B24-mon-avis-bas",
+    "reference": "design/reference/screens/B24-paye-en-boutique.png"
   },
   {
     "id": "B30-joindre-une-preuve",

@@ -1,5 +1,6 @@
-// B22 · Ma réservation: one of the buyer's reservations, by its state, and "Annuler ma réservation"
-// (src/screens/Reservation.tsx, src/requests/ReserveFlow.tsx; docs/plans/stage-2-app-reservations.md, 7a).
-import { ReservationScreen } from "../../src/requests/ReserveFlow.tsx";
+// « Ma réservation » (B22, B23): one of the buyer's reservations by its state, its pickup code once checked,
+// and "Annuler ma réservation" (src/screens/Reservation.tsx, src/requests/ReservationFlow.tsx;
+// docs/plans/simple-reservation.md).
+import { ReservationScreen } from "../../src/requests/ReservationFlow.tsx";
 
 export default ReservationScreen;

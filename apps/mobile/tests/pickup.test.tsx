@@ -1,9 +1,9 @@
-// Slice 8a (docs/plans/stage-2-app-pickup.md): B23 · Mon retrait, over Expo Router's testing library
-// and the fake API in tests/fake-api.ts:
-// - « Voir mon retrait » opens B23 from Mes réservations, Accueil and B22 for a reservation to
-//   collect; B23's « Voir ma réservation » goes back to B22;
+// The pickup code on « Ma réservation » (docs/plans/stage-2-app-pickup.md, simple-reservation.md), over
+// Expo Router's testing library and the fake API in tests/fake-api.ts:
+// - « Voir ma réservation » opens the one page from Mes réservations and Accueil: what is reserved, the
+//   amount, the shop, the deadline, then the code;
 // - the code (T13, FQ50): never read before the buyer ticks the check and chooses « Afficher mon
-//   code »; hidden when unticked; never in the cache kept on the phone; gone from memory once B23
+//   code »; hidden when unticked; never in the cache kept on the phone; gone from memory once the page
 //   closes; gone at the deadline by the server's clock (T1); held while a case holds the
 //   reservation; a STATE_CONFLICT reads the reservation again;
 // - offline (F48): the reservation as last read or kept, the code masked; a code already shown stays;
@@ -128,7 +128,7 @@ async function onThePhone() {
 }
 
 /** One of Ben's reservations at Wend Électronique · Pissy, of an offer on a request of his; its own
- * purchase, so B23 / Déjà remis can read it. */
+ * purchase, so a collected one can read when it was handed over. */
 function reserved(more: Parameters<typeof reservation>[1] = {}) {
   const intent = published({ offers_received: 1, state: "reserved" });
   const offer = theirOffer(intent, { state: "reserved" });
@@ -142,18 +142,22 @@ async function showCode() {
   await press("pickup-show");
 }
 
-test("Mes réservations' « Voir mon retrait » opens B23; the code is read only once checked and chosen", async () => {
+test("Mes réservations' « Voir ma réservation » opens its one page; the code is read only once checked and chosen", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
   expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
-  expect(screen.getByTestId(`reservation-card-${due.id}-open`).props.accessibilityLabel).toContain(tb("pickup.open"));
+  expect(screen.getByTestId(`reservation-card-${due.id}-open`).props.accessibilityLabel).toContain(tb("reserve.open"));
   await press(`reservation-card-${due.id}-open`);
-  expect(screen).toHavePathname(`/retrait/${due.id}`);
+  expect(screen).toHavePathname(`/reservations/${due.id}`);
   // The phone's clock is days past the deadline; the server's says it's ready (T1).
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
-  expect(text("pickup-heading")).toBe(tb("pickup.readyTitle"));
-  expect(screen.getByTestId("pickup-code-card")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
+  // The amount, the shop, the deadline, then the code: one page, each said once.
+  const order = ["reservation-head", "reserve-pay", "reserve-pickup", "reserve-deadline", "pickup-code-card"];
+  const drawn = JSON.stringify(screen.toJSON());
+  const places = order.map((id) => drawn.indexOf(`"testID":"${id}"`));
+  expect(places.every((at) => at >= 0)).toBe(true);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
   expect(codeReads()).toBe(0);
 
   // « Afficher mon code » holds until the box is ticked; a press then reads nothing.
@@ -172,20 +176,21 @@ test("Mes réservations' « Voir mon retrait » opens B23; the code is read only
   // Heard digit by digit, never as a number.
   expect(screen.getByTestId("pickup-digits").props.accessibilityLabel).toBe(codeSpoken(PICKUP_CODE));
   expect(codeSpoken(PICKUP_CODE)).toContain("5, 8, 3, 1, 0, 4");
-  expect(text("pickup-valid")).toBe(tb("pickup.valid", { date: "10\u00A0décembre à 8\u00A0h" }));
 
-  // Once the code shows, the check is said done, with no box beside the code (part 5's F07).
+  // Once the code shows, no box beside it (part 5's F07), and nothing to press again; the deadline
+  // stays above it.
   expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(screen.getByTestId("pickup-checked")).toBeTruthy();
-  expect(screen.getByText(tb("pickup.checked"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-show")).toBeNull();
+  expect(screen.getByText(tb("pickup.howTo"))).toBeTruthy();
+  expect(screen.getAllByTestId("reserve-deadline")).toHaveLength(1);
   expect(screen.getByTestId("pickup-code")).toBeTruthy();
 });
 
 test("unticked while its read is under way, the code isn't shown; ticked again, it waits for « Afficher mon code »", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   const slow = held();
   reply("GET /v1/reservations/res_1/pickup-code", slow.reply);
   await showCode();
@@ -212,12 +217,12 @@ test("unticked while its read is under way, the code isn't shown; ticked again, 
   });
 });
 
-test("the code is never kept on the phone, and once B23 closes nothing in memory holds it (T13, FQ50)", async () => {
+test("the code is never kept on the phone, and once the page closes nothing in memory holds it (T13, FQ50)", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
   expect(persisted()).not.toContain(PICKUP_CODE);
@@ -238,18 +243,18 @@ test("the code is never kept on the phone, and once B23 closes nothing in memory
   expect(persisted()).not.toContain(PICKUP_CODE);
   // Opened again, it's read again only once chosen.
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(checked("pickup-check")).toBe(false);
   expect(codeReads()).toBe(1);
 });
 
-test("at the deadline by the server's clock the code goes at once and B23 reads Expiré", async () => {
+test("at the deadline by the server's clock the code goes at once and the page reads Expiré", async () => {
   signIn();
   // The server's time is 08:00: thirty seconds left.
   reserved({ deadline: "2026-12-09T08:00:30.000Z" });
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
   await act(async () => {
@@ -259,43 +264,43 @@ test("at the deadline by the server's clock the code goes at once and B23 reads 
   await act(async () => {
     await jest.advanceTimersByTimeAsync(2_000);
   });
-  expect(screen.getByTestId("pickup-expired")).toBeTruthy();
+  expect(screen.getByTestId("reservation-expired")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(text("pickup-heading")).toBe(tb("pickup.expiredTitle"));
-  expect(screen.getByText(tb("pickup.expiredCard"))).toBeTruthy();
-  expect(disabled("pickup-show")).toBe(true);
-  expect(codeQuery()).toBeUndefined();
-  expect(screen.getByTestId("pickup-reservation")).toBeTruthy();
+  expect(screen.getByText(tb("reserve.expiredTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-show")).toBeNull();
+  // Nothing in memory holds it: its query was removed (the page, still open, may name an empty one).
+  expect(codeQuery()?.state.data).toBeUndefined();
+  expect(inMemory()).not.toContain(PICKUP_CODE);
 });
 
 test("a code refused because the reservation changed reads it again and shows what it is now", async () => {
   signIn();
   const due = reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   const reads = sent("GET", `/v1/reservations/${due.id}`).length;
-  // Cancelled from another phone since B23 read it.
+  // Cancelled from another phone since the page read it.
   due.state = "cancelled";
   await showCode();
   expect(codeReads()).toBe(1);
   expect(sent("GET", `/v1/reservations/${due.id}`).length).toBe(reads + 1);
-  expect(await screen.findByTestId("pickup-cancelled")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-cancelled")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(screen.queryByTestId("pickup-code-failed")).toBeNull();
   expect(screen.getByText(tb("reserve.cancelledTitle"))).toBeTruthy();
 });
 
-test("held by a case, the code isn't read and « Afficher mon code » stays held (spec §14, §17)", async () => {
+test("held by a case, there's no code to ask for, and the page says why (spec §14, §17)", async () => {
   signIn();
   reserved({ on_hold: true });
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-held")).toBeTruthy();
-  expect(text("pickup-heading")).toBe(tb("pickup.heldTitle"));
-  expect(screen.getByText(tb("pickup.heldCard"))).toBeTruthy();
-  expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(disabled("pickup-show")).toBe(true);
-  await press("pickup-show");
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-held")).toBeTruthy();
+  expect(screen.getByText(tb("pickup.heldTitle"))).toBeTruthy();
+  expect(screen.getByText(tb("pickup.heldBody"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-code-card")).toBeNull();
+  expect(screen.queryByTestId("pickup-show")).toBeNull();
+  expect(screen.queryByTestId("reserve-deadline")).toBeNull();
   expect(codeReads()).toBe(0);
 });
 
@@ -303,17 +308,17 @@ test("Déjà remis says when it was handed over, from its purchase, and reads no
   signIn();
   const done = reserved({ state: "collected" });
   world.handedOver[done.purchase_id as string] = "2026-12-09T07:00:00.000Z";
-  await open(`/retrait/${done.id}`);
-  expect(await screen.findByTestId("pickup-collected")).toBeTruthy();
-  expect(text("pickup-heading")).toBe(tb("pickup.collectedTitle"));
-  expect(await screen.findByTestId("pickup-collected-on")).toBeTruthy();
+  await open(`/reservations/${done.id}`);
+  expect(await screen.findByTestId("reservation-collected")).toBeTruthy();
+  expect(screen.getByText(tb("pickup.collectedTitle"))).toBeTruthy();
+  expect(await screen.findByTestId("reservation-when")).toBeTruthy();
   expect(screen.getByText(tb("pickup.collectedOn", { date: "9\u00A0décembre à 7\u00A0h" }))).toBeTruthy();
   expect(sent("GET", `/v1/purchases/${done.purchase_id as string}`)).toHaveLength(1);
   expect(codeReads()).toBe(0);
   expect(screen.queryByTestId("pickup-show")).toBeNull();
 });
 
-test("opened offline, B23 shows the reservation as Mes réservations kept it, its code masked (F48)", async () => {
+test("opened offline, the page shows the reservation as Mes réservations kept it, its code masked (F48)", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
@@ -322,46 +327,46 @@ test("opened offline, B23 shows the reservation as Mes réservations kept it, it
     onlineManager.setOnline(false);
   });
   await act(() => {
-    void testRouter.push(`/retrait/${due.id}`);
+    void testRouter.push(`/reservations/${due.id}`);
   });
   await settle();
   expect(await screen.findByTestId("pickup-masked")).toBeTruthy();
-  expect(screen.getByTestId("pickup-stale")).toBeTruthy();
-  expect(text("pickup-heading")).toBe(tb("pickup.offlineTitle"));
+  expect(screen.getByTestId("reservation-stale")).toBeTruthy();
   expect(screen.getByText(tb("pickup.maskedTitle"))).toBeTruthy();
-  expect(disabled("pickup-show")).toBe(true);
+  expect(screen.getByText(tb("pickup.maskedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("pickup-show")).toBeNull();
   expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(screen.getByTestId("pickup-reference")).toBeTruthy();
+  expect(screen.getByTestId("reservation-reference")).toBeTruthy();
   expect(codeReads()).toBe(0);
-  // The product as F48 draws it, from the copy kept: its photo (the labelled placeholder here) and
-  // « Neuf · quantité 1 », which the list carries since the api lane's PR #184.
+  // The product from the copy kept, with its shop (the copy has no address) and « Neuf · quantité 1 »,
+  // which the list carries since the api lane's PR #184.
   expect(screen.getByText("Neuf · quantité 1")).toBeTruthy();
-  expect(screen.getByTestId("find-photo-var_hisense_43")).toBeTruthy();
+  expect(screen.getByText("Wend Électronique · Pissy")).toBeTruthy();
 
-  expect(screen.getByTestId("pickup-retry")).toBeTruthy();
+  expect(screen.getByTestId("reservation-refresh")).toBeTruthy();
   // Back online, the reservation is read, and the code's card comes back.
   await act(() => {
     onlineManager.setOnline(true);
   });
   await settle();
   expect(await screen.findByTestId("pickup-code-card")).toBeTruthy();
-  expect(screen.queryByTestId("pickup-stale")).toBeNull();
+  expect(screen.queryByTestId("reservation-stale")).toBeNull();
   expect(codeReads()).toBe(0);
 });
 
-test("a code on screen stays when the connection drops; B23 opened again offline masks it (FQ50)", async () => {
+test("a code on screen stays when the connection drops; the page opened again offline masks it (FQ50)", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   await act(() => {
     onlineManager.setOnline(false);
   });
   await settle();
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
-  expect(screen.getByTestId("pickup-stale")).toBeTruthy();
+  expect(screen.getByTestId("reservation-stale")).toBeTruthy();
   expect(disabled("pickup-reissue")).toBe(true);
 
   expect(await pressBack()).toBe(true);
@@ -379,8 +384,8 @@ test("a code on screen stays when the connection drops; B23 opened again offline
 test("« Obtenir un nouveau code » asks first, then sends once under one key and reads the new code (T54)", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   await press("pickup-reissue");
   expect(screen.getByTestId("pickup-reissue-ask")).toBeTruthy();
@@ -445,8 +450,8 @@ test("« Obtenir un nouveau code » asks first, then sends once under one key an
 test("while « Remplacer mon code » is sent, the code is hidden at once and the check stays done (part 5's F07, F08)", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   const slow = held();
   reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
@@ -456,7 +461,6 @@ test("while « Remplacer mon code » is sent, the code is hidden at once and the
   expect(screen.getByTestId("pickup-code-masked")).toBeTruthy();
   expect(screen.queryByText(tb("pickup.maskedRetryBody"))).toBeNull();
   expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(screen.getByTestId("pickup-checked")).toBeTruthy();
   await slow.release();
   await settle();
   expect(world.reissues).toEqual(["res_1"]);
@@ -470,8 +474,8 @@ test("a new code answered past the deadline reads no code and keeps none", async
   signIn();
   // The server's time is 08:00: thirty seconds left.
   reserved({ deadline: "2026-12-09T08:00:30.000Z" });
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   const slow = held();
   reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
@@ -484,7 +488,7 @@ test("a new code answered past the deadline reads no code and keeps none", async
   await settle();
   expect(world.reissues).toEqual(["res_1"]);
   expect(codeReads()).toBe(1);
-  expect(screen.getByTestId("pickup-expired")).toBeTruthy();
+  expect(screen.getByTestId("reservation-expired")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(codeQuery()?.state.data).toBeUndefined();
   expect(inMemory()).not.toContain(PICKUP_CODE);
@@ -494,8 +498,8 @@ test("a new code answered past the deadline reads no code and keeps none", async
 test("a new code whose read fails says it was made, and the old one no longer works", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   reply("GET /v1/reservations/res_1/pickup-code", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
   await press("pickup-reissue");
@@ -514,8 +518,8 @@ test("a new code whose read fails says it was made, and the old one no longer wo
 test("with no answer to « Réessayer » either, the code stays hidden and unread, said again, and the same key goes (T54)", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   lostAnswer(false);
   lostAnswer(false);
@@ -533,7 +537,7 @@ test("with no answer to « Réessayer » either, the code stays hidden and unrea
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
   expect(codeReads()).toBe(1);
 
-  // Offline, B23 shows what it kept, its code masked (F48), nothing sent or read; back online, the
+  // Offline, the page shows what it kept, its code masked (F48), nothing sent or read; back online, the
   // replacement still waits for « Réessayer ».
   await act(() => {
     onlineManager.setOnline(false);
@@ -564,8 +568,8 @@ test.each([
   async (_how, answer, words) => {
     signIn();
     reserved();
-    await open("/retrait/res_1");
-    expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+    await open("/reservations/res_1");
+    expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
     await showCode();
     lostAnswer(false);
     reply("POST /v1/reservations/res_1/pickup-code-reissues", answer);
@@ -583,18 +587,18 @@ test.each([
   },
 );
 
-test("a new code answered after B23 closed reads no code: the code is read on B23 alone", async () => {
+test("a new code answered after the page closed reads no code: the code is read on it alone", async () => {
   signIn();
   const due = reserved();
   await open("/moi/reservations");
   await press(`reservation-card-${due.id}-open`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   const slow = held();
   reply("POST /v1/reservations/res_1/pickup-code-reissues", slow.reply);
   await press("pickup-reissue");
   await press("pickup-reissue-confirm");
-  // Back closes the question, then B23.
+  // Back closes the question, then the page.
   expect(await pressBack()).toBe(true);
   await settle();
   expect(await pressBack()).toBe(true);
@@ -611,8 +615,8 @@ test("a new code answered after B23 closed reads no code: the code is read on B2
 test("a new code refused for another reason says it wasn't replaced; the question stays", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   reply("POST /v1/reservations/res_1/pickup-code-reissues", refusal(422, "INVALID_REQUEST"));
   await press("pickup-reissue");
@@ -625,8 +629,8 @@ test("a new code refused for another reason says it wasn't replaced; the questio
 test("a new code refused for too many tries says the wait; the code shown stays", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await showCode();
   reply("POST /v1/reservations/res_1/pickup-code-reissues", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
   await press("pickup-reissue");
@@ -636,43 +640,32 @@ test("a new code refused for too many tries says the wait; the code shown stays"
   expect(world.reissues).toHaveLength(0);
 });
 
-test("B22's « Voir mon retrait » opens B23, and B23's « Voir ma réservation » goes back to it", async () => {
-  signIn();
-  const due = reserved();
-  await open(`/reservations/${due.id}`);
-  expect(await screen.findByTestId("reservation")).toBeTruthy();
-  await press("reservation-pickup");
-  expect(screen).toHavePathname(`/retrait/${due.id}`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
-  await press("pickup-reservation");
-  expect(screen).toHavePathname(`/reservations/${due.id}`);
-  expect(await screen.findByTestId("reservation")).toBeTruthy();
-});
-
-test("B22 offers « Voir mon retrait » only while the reservation is to collect", async () => {
+test("one ended has no code, no deadline and nothing to pay: its status says what happened", async () => {
   signIn();
   const done = reserved({ state: "cancelled" });
   await open(`/reservations/${done.id}`);
-  expect(await screen.findByTestId("reservation")).toBeTruthy();
-  expect(screen.queryByTestId("reservation-pickup")).toBeNull();
+  expect(await screen.findByTestId("reservation-cancelled")).toBeTruthy();
+  for (const id of ["reservation-state", "reserve-pay", "reserve-pickup", "reserve-deadline", "pickup-code-card"])
+    expect(screen.queryByTestId(id)).toBeNull();
+  expect(codeReads()).toBe(0);
 });
 
-test("Accueil's pickup due today opens B23", async () => {
+test("Accueil's pickup due today opens « Ma réservation »", async () => {
   signIn();
   const due = reserved({ deadline: "2026-12-09T14:00:00.000Z" });
   await open("/accueil");
   expect(await screen.findByTestId("home-pickups")).toBeTruthy();
   await press(`reservation-card-${due.id}-open`);
-  expect(screen).toHavePathname(`/retrait/${due.id}`);
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  expect(screen).toHavePathname(`/reservations/${due.id}`);
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
 });
 
 // The server answers another buyer's reservation as it answers one that doesn't exist (T7): the fake's
 // world is the buyer's own, so an unknown id stands for both.
 test("an unknown reservation reads introuvable, and no code is read (T7)", async () => {
   signIn();
-  await open("/retrait/res_9");
-  expect(await screen.findByTestId("pickup-gone")).toBeTruthy();
+  await open("/reservations/res_9");
+  expect(await screen.findByTestId("reservation-gone")).toBeTruthy();
   expect(screen.getByText(tb("reserve.gone"))).toBeTruthy();
   expect(codeReads("res_9")).toBe(0);
 });
@@ -685,29 +678,29 @@ test("online, a reservation whose read fails shows Mes réservations' copy label
   const failing = () => json(500, { code: "INTERNAL", message: "x", request_id: "r" });
   reply(`GET /v1/reservations/${due.id}`, failing(), failing(), failing());
   await act(() => {
-    void testRouter.push(`/retrait/${due.id}`);
+    void testRouter.push(`/reservations/${due.id}`);
   });
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5_000);
   });
   expect(await screen.findByTestId("pickup-masked")).toBeTruthy();
-  expect(screen.getByTestId("pickup-stale")).toBeTruthy();
-  expect(screen.getAllByText(tb("pickup.failed")).length).toBeGreaterThan(0);
+  expect(screen.getByTestId("reservation-stale")).toBeTruthy();
+  expect(screen.getAllByText(tb("reserve.pageFailed")).length).toBeGreaterThan(0);
   expect(screen.getByText(tb("pickup.maskedRetryBody"))).toBeTruthy();
   expect(screen.queryByTestId("pickup-check")).toBeNull();
-  expect(disabled("pickup-show")).toBe(true);
+  expect(screen.queryByTestId("pickup-show")).toBeNull();
   expect(codeReads()).toBe(0);
   // « Réessayer » reads it, and the code's card comes back.
-  await press("pickup-retry");
+  await press("reservation-refresh");
   expect(await screen.findByTestId("pickup-code-card")).toBeTruthy();
-  expect(screen.queryByTestId("pickup-stale")).toBeNull();
+  expect(screen.queryByTestId("reservation-stale")).toBeNull();
 });
 
 test("the code read refused for too many reads says the wait, read once", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   reply("GET /v1/reservations/res_1/pickup-code", refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
   await showCode();
   await act(async () => {
@@ -722,16 +715,113 @@ test("the code read refused for too many reads says the wait, read once", async 
   expect(text("pickup-digits")).toBe(PICKUP_CODE);
 });
 
-test("a code no longer there (NOT_FOUND) reads the reservation again: gone, B23 says introuvable", async () => {
+test("a code no longer there (NOT_FOUND) reads the reservation again: gone, the page says introuvable", async () => {
   signIn();
   reserved();
-  await open("/retrait/res_1");
-  expect(await screen.findByTestId("pickup-ready")).toBeTruthy();
+  await open("/reservations/res_1");
+  expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
   await press("pickup-check");
   // The reservation is no longer the buyer's to read.
   world.reservations.splice(0, 1);
   await press("pickup-show");
   expect(codeReads()).toBe(1);
-  expect(await screen.findByTestId("pickup-gone")).toBeTruthy();
+  expect(await screen.findByTestId("reservation-gone")).toBeTruthy();
   expect(screen.queryByTestId("pickup-digits")).toBeNull();
+});
+
+describe("the code, the cancellation and a new code on one page", () => {
+  test("a cancellation made whose answer was lost takes the code off the screen and out of memory (T13)", async () => {
+    signIn();
+    const due = reserved();
+    await open(`/reservations/${due.id}`);
+    expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
+    await showCode();
+    expect(text("pickup-digits")).toBe(PICKUP_CODE);
+    reply(`POST /v1/reservations/${due.id}/cancellation`, async (next) => {
+      next();
+      await Promise.resolve();
+      throw new TypeError("Network request failed");
+    });
+    await press("reservation-cancel");
+    // One question at a time: no new code while the cancellation is asked, nor the page's other ways.
+    expect(screen.queryByTestId("pickup-reissue")).toBeNull();
+    expect(screen.queryByTestId("reservation-report")).toBeNull();
+    await press("reservation-cancel-confirm");
+    await settle();
+    expect(await screen.findByTestId("reservation-cancelled")).toBeTruthy();
+    expect(screen.queryByTestId("pickup-digits")).toBeNull();
+    expect(inMemory()).not.toContain(PICKUP_CODE);
+  });
+
+  test("while a new code is asked, the page's other ways wait; Android's Back closes the question alone", async () => {
+    signIn();
+    const due = reserved();
+    await open("/moi/reservations");
+    await press(`reservation-card-${due.id}-open`);
+    expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
+    await showCode();
+    await press("pickup-reissue");
+    for (const id of ["reservation-cancel", "reservation-report", "reservation-conversation"])
+      expect(screen.queryByTestId(id)).toBeNull();
+    expect(await pressBack()).toBe(true);
+    await settle();
+    expect(screen.queryByTestId("pickup-reissue-ask")).toBeNull();
+    expect(text("pickup-digits")).toBe(PICKUP_CODE);
+    await press("reservation-cancel");
+    expect(await pressBack()).toBe(true);
+    await settle();
+    expect(screen.queryByTestId("reservation-cancel-ask")).toBeNull();
+    expect(screen.getByTestId("reservation-ready")).toBeTruthy();
+    // No question open: Back leaves the page.
+    expect(await pressBack()).toBe(true);
+    await settle();
+    expect(await screen.findByTestId("my-reservations")).toBeTruthy();
+  });
+
+  test.each(["reservation-cancel", "pickup-reissue"])(
+    "%s asked, then past the deadline: the question goes with the code, and Back leaves the page",
+    async (question) => {
+      signIn();
+      // The server's time is 08:00: thirty seconds left.
+      const due = reserved({ deadline: "2026-12-09T08:00:30.000Z" });
+      await open("/moi/reservations");
+      await press(`reservation-card-${due.id}-open`);
+      expect(await screen.findByTestId("reservation-ready")).toBeTruthy();
+      await showCode();
+      await press(question);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(31_000);
+      });
+      expect(screen.getByTestId("reservation-expired")).toBeTruthy();
+      expect(screen.queryByTestId(`${question}-ask`)).toBeNull();
+      expect(screen.queryByTestId("pickup-digits")).toBeNull();
+      expect(await pressBack()).toBe(true);
+      await settle();
+      expect(await screen.findByTestId("my-reservations")).toBeTruthy();
+    },
+  );
+
+  test.each(["collected", "cancelled"] as const)(
+    "one %s, its read failed: as Mes réservations kept it, with « Réessayer »",
+    async (state) => {
+      signIn();
+      const due = reserved({ state });
+      await open("/moi/reservations");
+      expect(await screen.findByTestId(`reservation-card-${due.id}`)).toBeTruthy();
+      const failing = () => json(500, { code: "INTERNAL", message: "x", request_id: "r" });
+      reply(`GET /v1/reservations/${due.id}`, failing(), failing(), failing());
+      await press(`reservation-card-${due.id}-open`);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(5_000);
+      });
+      expect(await screen.findByTestId("reservation-stale")).toBeTruthy();
+      expect(screen.getByTestId(`reservation-${state}`)).toBeTruthy();
+      // The kept copy names no purchase: its receipt opens once the reservation is read.
+      expect(screen.queryByTestId("reservation-receipt")).toBeNull();
+      await press("reservation-refresh");
+      await settle();
+      expect(screen.queryByTestId("reservation-stale")).toBeNull();
+      expect(screen.queryByTestId("reservation-receipt") !== null).toBe(state === "collected");
+    },
+  );
 });
