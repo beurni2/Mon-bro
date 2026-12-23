@@ -250,6 +250,10 @@ export type OwnOffer = {
   /** Its photos of the actual item, by id alone (T71): a revision keeps them by id. */
   photoIds: string[];
   sentAt: string;
+  /** When its buyer accepted this version, by reserving it: there while it reads `reserved`. */
+  acceptedAt: string | null;
+  /** The version before, its total and how many it was for (T27): from version 2 on. */
+  previous: { version: number; total: number; quantity: number | null } | null;
   /** The branch's thread with the buyer on this request, once open (6c). */
   threadId: string | null;
   /** The server's time of the answer: a date's year is written against it (FQ29). */
@@ -275,6 +279,14 @@ export const ownOffer = (offer: BranchOfferBody): OwnOffer => ({
   note: offer.note ?? null,
   photoIds: [...offer.photo_ids],
   sentAt: offer.sent_at,
+  acceptedAt: offer.accepted_at ?? null,
+  previous: offer.previous
+    ? {
+        version: offer.previous.version,
+        total: offer.previous.total_xof,
+        quantity: offer.previous.quantity ?? null,
+      }
+    : null,
   threadId: offer.thread_id ?? null,
   serverTime: offer.server_time,
 });

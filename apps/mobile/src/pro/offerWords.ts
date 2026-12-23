@@ -422,15 +422,20 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
         title: tp("offers.page.expiredLine", { date: formatDateTime(offer.validUntil, { now }) }),
         body: lead?.state === "open" ? tp("offers.page.expiredBody") : undefined,
       };
-    case "reserved":
+    case "reserved": {
       // A revision the buyer reserved is the version in force (F24); a first version says so alone.
-      return offer.version > 1
+      const revised = offer.version > 1;
+      const at = revised ? "offers.page.acceptedAt" : "offers.page.reservedAt";
+      const when = offer.acceptedAt ? whenOf((date) => tp(at, { date }), offer.acceptedAt, now) : undefined;
+      return revised
         ? {
             icon: "check",
             title: tp("offers.page.acceptedLine", { version: offer.version }),
             body: tp("offers.page.acceptedBody"),
+            when,
           }
-        : { icon: "check", title: tp("offers.page.reservedLine") };
+        : { icon: "check", title: tp("offers.page.reservedLine"), when };
+    }
     case "ended":
       return { icon: "info", title: tp("leads.closedBody") };
     default:
@@ -441,6 +446,20 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
 /** Whether the lead takes a revision now: open, and not past its expiry by the server's time (T1). */
 const leadOpen = (lead: LeadDetail | null) =>
   lead !== null && lead.state === "open" && Date.parse(lead.expiresAt) > Date.parse(lead.serverTime);
+
+/** « Avant (version 1) : 170 000 F CFA pour 1 article »: the total the buyer's version replaced, where
+ * it differs or was for another quantity; null otherwise, so nothing is said twice. */
+export function replacedTotalOf(offer: OwnOffer): OfferPageView["replaced"] {
+  const before = offer.previous;
+  if (!before || (before.total === offer.total && (before.quantity ?? offer.quantity) === offer.quantity)) return null;
+  const said = (amount: string) => {
+    const values = { version: before.version, amount };
+    if (before.quantity === null) return tp("offers.page.replaced", values);
+    if (before.quantity === 1) return tp("offers.page.replacedOne", values);
+    return tp("offers.page.replacedFor", { ...values, count: before.quantity });
+  };
+  return { text: said(formatAmount(before.total)), spoken: said(spokenAmount(before.total)) };
+}
 
 /** M06's page for the branch's offer, by its state; the lead (read alongside, null when it can't
  * be) gives its current revision. */
@@ -482,6 +501,7 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null): OfferPage
     title: tp(taken && offer.version > 1 ? "offers.page.titles.accepted" : `offers.page.titles.${offer.state}`),
     status: statusOf(offer, lead),
     taken,
+    replaced: taken ? replacedTotalOf(offer) : null,
     line: {
       text: tp("offers.page.sentAt", { date: sent }),
       spoken: tp("offers.page.sentAt", { date: formatFullDateTime(offer.sentAt) }),

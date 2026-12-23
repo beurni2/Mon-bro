@@ -373,3 +373,20 @@ Handoff 3's F24, M06 / Révision acceptée, waited for reservations (slice 7). A
 **New words (D6):** « Recherche {reference} · version {revision} · Offre version {version} » and « Historique » are F24's; « Réservations de la boutique » is the app's.
 
 **The fresh review** (22 December 2026: no must-fix, 4 should-fix, all fixed): the page kept « en vigueur » on return from another tab, and the link could open a list from before the reservation (both read again now, each with a test that fails without it); the handover's limit above wasn't written down; the words heard (the reference letter by letter, the sending's date in full) had no test. For the next handoff: a second version's page never says « réservée ». For the api lane to look at: `reviseOffer` checks the request is still open but not the offer's own reservation, as `withdrawOffer` does, so an offer handed over whose request was opened again (`renewIntent`) could be revised. Told on 22 December 2026; its answer of 23 December: rightly so, since spec §4 reopens a fulfilled request "for another unit", and a refusal would keep the shop that sold the first from selling another. It fixes the state instead: once the buyer reopens the request, the sold offer reads `to_reconfirm`, then `sent` once revised (`withdrawn` while the shop has recorded no other unit); until then it stays `reserved`, neither revised nor withdrawn. The page already reads each so.
+
+## 6f: when the buyer accepted, and the price it replaced (`app/st2-accepted-at`)
+
+The two facts 6e left out for want of data are on `BranchOffer` since the api lane's PR #291: `accepted_at`, there only while the offer reads `reserved`, and `previous`, the version before, from the second on.
+
+- **« Acceptée le 2 décembre à 13:40 »** under the state's words for a revision, « Réservée le … » for a first version, the word its title uses (`src/pro/offerWords.ts` `statusOf`); a screen reader hears the date in full. An answer without it shows no time (it's optional).
+- **« Avant (version 1) : 140 000 F CFA pour 1 article »** in « Historique », under when the version in force was sent (`replacedTotalOf`): only when the total or the quantity differs, so nothing is said twice, and only beside a reserved offer.
+- **F24's « Comparer avec la version précédente » isn't built.** One line says what changed in the price; a page to compare two versions is one more place to understand (the founder, 23 December 2026: « very simple and easily understandable »; ADR-067).
+- **Nothing new about the buyer (T8, T9):** the shop reads its own two versions, and when its offer was reserved, which the API gives to whoever reads the offer; never the reservation itself. Both fields are guarded (`src/api/shapes.ts`): there whole, or left out.
+
+**Tests:** `tests/offer-words.test.ts` "F24: a revision the buyer reserved is the version in force…" (the time, heard in full), "the total a reserved version replaced is said only where it differs, with how many it was for"; `tests/offers.test.tsx` "F24: a revision the buyer reserved says which version is in force…"; `tests/api-shapes.test.ts` "a branch's leads, one lead and its own offer are read as the contract gives them…".
+
+**The Lab's states:** `M06-revision-acceptee`, `-bas` and `M06-offre-reservee`, as before.
+
+**New words (D6):** « Acceptée le {date} » is F24's; « Réservée le {date} » and « Avant (version {version}) : {amount} pour {count} articles » (and its forms for one article and without a quantity) are the app's.
+
+**The fresh review** (23 December 2026: no must-fix, 2 should-fix and 2 nits, all fixed): the replaced total was heard as written, not in « francs CFA » (T48); « Version 1 : … » under « Envoyée le … » could read as sent then, so it says « Avant »; a first version said « réservée » in its title and « Acceptée le … » under it; this section said a sales clerk already saw the reservation's time, which their role doesn't open.

@@ -688,6 +688,8 @@ export type OfferPageView = {
   status: OfferStatus | null;
   /** The buyer reserved it (F24): its `line` in « Historique ». */
   taken: boolean;
+  /** The total its version replaced, under « Historique ». */
+  replaced: Said | null;
   /** "Envoyée le 2 décembre à 09:20". */
   line: Said;
   card: OfferCardView;
@@ -824,6 +826,11 @@ export function OfferPage(props: OfferPageProps) {
                 {tp("offers.page.history")}
               </Txt>
               <TimeLine when={view.line} testID="offer-line" />
+              {view.replaced ? (
+                <Txt variant="sub" accessibilityLabel={view.replaced.spoken} testID="offer-replaced">
+                  {view.replaced.text}
+                </Txt>
+              ) : null}
               {props.onReservations ? (
                 <Link
                   label={tp("counter.reservationsLink")}

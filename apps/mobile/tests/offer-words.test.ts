@@ -184,6 +184,9 @@ test("each state of the offer allows only its own actions", () => {
   expect(page({ state: "sent" }, null).title).toBe(tp("offers.page.titles.sent"));
 });
 
+/** The words with plain spaces, to read them in a test. */
+const plain = (words: string | null) => words?.replace(/\s/gu, " ") ?? null;
+
 test("F24: a revision the buyer reserved is the version in force, a first version reserved says so alone", () => {
   const page = (more: Partial<OwnOffer>, read: LeadDetail | null = lead()) =>
     offerPageOf(offer({ state: "reserved", ...more }), read);
@@ -203,9 +206,38 @@ test("F24: a revision the buyer reserved is the version in force, a first versio
   const first = page({ version: 1 });
   expect(first.title).toBe("Offre réservée");
   expect(first.status).toEqual({ icon: "check", title: "L’acheteur a réservé cette offre." });
+  // When the buyer reserved it, in the words of its state; heard in full.
+  const at = { acceptedAt: "2026-12-02T13:40:00.000Z" };
+  for (const [version, word] of [
+    [1, "Réservée"],
+    [2, "Acceptée"],
+  ] as const)
+    expect(Object.values(page({ version, ...at }).status?.when ?? {}).map(plain)).toEqual([
+      `${word} le 2 décembre à 13:40`,
+      `${word} le mercredi 2 décembre 2026 à 13:40`,
+    ]);
   // Any other state isn't.
   for (const state of ["sent", "to_reconfirm", "declined", "withdrawn", "expired", "ended"] as const)
     expect(page({ state, version: 2 }).taken).toBe(false);
+});
+
+test("the total a reserved version replaced is said only where it differs, with how many it was for", () => {
+  const { total, quantity } = offer({});
+  const said = (previous: OwnOffer["previous"], more: Partial<OwnOffer> = {}) =>
+    offerPageOf(offer({ state: "reserved", version: 2, previous, ...more }), lead()).replaced;
+  expect(said(null)).toBeNull();
+  expect(said({ version: 1, total, quantity })).toBeNull();
+  expect(said({ version: 1, total, quantity: null })).toBeNull();
+  const before = said({ version: 1, total: 140_000, quantity: 1 });
+  expect(plain(before?.text ?? null)).toBe("Avant (version 1) : 140 000 F CFA pour 1 article");
+  expect(plain(before?.spoken ?? null)).toBe("Avant (version 1) : 140000 francs CFA pour 1 article");
+  expect(plain(said({ version: 1, total: 140_000, quantity: null })?.text ?? null)).toBe(
+    "Avant (version 1) : 140 000 F CFA",
+  );
+  // The same total for another quantity isn't the same price.
+  expect(plain(said({ version: 1, total, quantity: 2 })?.text ?? null)).toMatch(/pour 2 articles$/u);
+  // Only beside a reserved offer.
+  expect(said({ version: 1, total: 140_000, quantity: 1 }, { state: "sent" })).toBeNull();
 });
 
 test("a revision stays on the offer's own registration: another one the lead matches is never taken for it", () => {
