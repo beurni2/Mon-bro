@@ -130,6 +130,8 @@ interface ReservationRow {
   readonly stock_exception: boolean;
   readonly version: number;
   readonly created_us: string;
+  /** When it ended, as of the read: an expired one at its deadline, whenever it was released; null while reserved. */
+  readonly ended_us: string | null;
   readonly purchase_id: string;
   readonly reference: string;
   readonly amount_due_xof: number;
@@ -172,7 +174,10 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold,
            (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
            r.version,
-           ${us(tx, tx`r.created_at`)} AS created_us, pc.id AS purchase_id, pc.reference,
+           ${us(tx, tx`r.created_at`)} AS created_us,
+           (CASE ${readState(tx, at)} WHEN 'reserved' THEN NULL WHEN 'expired' THEN ${us(tx, tx`r.deadline`)}
+                 ELSE ${us(tx, tx`r.ended_at`)} END) AS ended_us,
+           pc.id AS purchase_id, pc.reference,
            (CASE WHEN r.state = 'collected' THEN 0 ELSE pc.amount_due_xof END)::int4 AS amount_due_xof, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
            z.name AS zone_name,
            (app.branch_suspended(b.id) OR NOT z.active OR NOT l.active
@@ -284,6 +289,8 @@ function summaryOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<str
     deadline: instant(row.deadline_us),
     on_hold: row.on_hold,
     stock_exception: row.stock_exception,
+    created_at: instant(row.created_us),
+    ...(row.ended_us === null ? {} : { ended_at: instant(row.ended_us) }),
   };
 }
 

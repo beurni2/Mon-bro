@@ -874,6 +874,10 @@ describe("resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71
       state: "resolved",
       on_hold: false,
     });
+    // Its buyer's list dates its end by the case's resolution.
+    expect(items(await call(kit, "GET", "/v1/me/reservations", awa.access))).toMatchObject([
+      { id: idOf(reservation), state: "resolved", ended_at: (decided["resolution"] as Json)["decided_at"] },
+    ]);
     expect(codeOf(await call(kit, "GET", `/v1/reservations/${idOf(reservation)}/pickup-code`, awa.access))).toBe(
       "STATE_CONFLICT",
     );
@@ -915,6 +919,37 @@ describe("resolving a held case (resolveStudioSupportCase; spec §14, §17; FQ71
       resolution: { outcome: "closed" },
     });
   });
+  it("one held past its deadline is dated in its buyer's list by what ended it later: the case's decision, or the buyer's own cancellation", async () => {
+    const decided = await heldWorld();
+    const own = await heldWorld();
+    const past = Math.max(
+      ...[decided, own].map(({ reservation }) => Date.parse(reservation["deadline"] as string) + HOUR_MS),
+    );
+    kit.clock.set(new Date(past).toISOString());
+    const ended = async (who: Who, reservation: Json) => {
+      const [item = {}] = items(await call(kit, "GET", "/v1/me/reservations", who?.access));
+      expect(idOf(item)).toBe(idOf(reservation));
+      const deadline = micros(reservation["deadline"] as string);
+      expect(micros(item["ended_at"] as string) - deadline).toBeGreaterThanOrEqual(BigInt(HOUR_MS) * 1000n);
+      return [item["state"], item["ended_at"]];
+    };
+    const admin = await operator(kit, "admin");
+    const resolved = made(await decide(admin, decided.caseId, resolve("reservation_cancelled"), 1));
+    const first = await counter.again(decided.awa);
+    expect(await ended(first, decided.reservation)).toEqual([
+      "resolved",
+      (resolved["resolution"] as Json)["decided_at"],
+    ]);
+    const second = await counter.again(own.awa);
+    const read = (await reservationOf(second, idOf(own.reservation))).json<Json>();
+    const cancelled = made(
+      await call(kit, "POST", `/v1/reservations/${idOf(own.reservation)}/cancellation`, second.access, {
+        headers: { ...keyed(randomUUID()), ...versioned(read["version"] as number) },
+      }),
+    );
+    expect(await ended(second, own.reservation)).toEqual(["cancelled", cancelled["server_time"]]);
+  });
+
   it("lifts the hold to the end of the branch's next opening period when the time left ends while it's closed (FQ73, FQ47), the time left winning", async () => {
     // Wednesday 6 January 2027 at 08:40, in branch time (UTC+0): 24 hours fall on Thursday, closed, so the
     // deadline is Saturday at 13:00, 76 hours 20 minutes away. (The clock only moves forward here.)

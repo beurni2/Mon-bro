@@ -728,8 +728,9 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
     const b = made(await reserve(awa, reservation(await offered(second, at))));
     kit.clock.advance(1_000);
     const c = made(await reserve(awa, reservation(await offered(third, elsewhere))));
-    // b cancelled: it goes to the history.
-    made(await cancel(awa, idOf(b), 1));
+    // b cancelled: it goes to the history, dated by its cancellation.
+    kit.clock.advance(1_000);
+    const cancelled = made(await cancel(awa, idOf(b), 1));
     // Lumo's next version, published after the reservation: the list keeps the version reserved (T72).
     await catalog.publish(await catalog.save(lumo, { title: `${title} bis` }));
     const all = await mine(awa);
@@ -747,7 +748,10 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
       "deadline",
       "on_hold",
       "stock_exception",
+      "created_at",
     ]);
+    expect(items(all).map((summary) => summary["created_at"])).toEqual([a, c, b].map((held) => held["created_at"]));
+    expect(items(all).map((summary) => summary["ended_at"])).toEqual([undefined, undefined, cancelled["server_time"]]);
     // Each summary's product is its reservation's own, cancelled ones too: the variant at the version reserved.
     for (const summary of items(all)) {
       const whole = (await read(awa, idOf(summary))).json<Json>();
@@ -820,6 +824,10 @@ describe("a lapse (A05; T1): read expired at its deadline, released once by whic
     expect((await read(buyerNow, id)).json<Json>()["state"]).toBe("expired");
     expect((await code(buyerNow, id)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
     expect((await branchList(owner, at.branchId)).json<Json>()["items"]).toMatchObject([{ id, state: "expired" }]);
+    // The list dates its end at the deadline, before its release and after one that comes later.
+    const lapsed = { id, state: "expired", ended_at: value["deadline"] };
+    expect(items(await mine(buyerNow))).toMatchObject([lapsed]);
+    kit.clock.advance(60_000);
     // The request reads as it would unreserved; the offer as it stands; the units free (T1).
     expect((await intentOf(buyerNow, idOf(intent))).json<Json>()["state"]).toBe("active");
     expect((await buyerOffer(buyerNow, idOf(offer))).json<Json>()["state"]).toBe("active");
@@ -831,6 +839,7 @@ describe("a lapse (A05; T1): read expired at its deadline, released once by whic
     const [stored] = await kit.sql<{ state: string; version: number }[]>`
       SELECT state, version FROM app.reservation WHERE id = ${id}`;
     expect(stored).toEqual({ state: "expired", version: 2 });
+    expect(items(await mine(buyerNow))).toMatchObject([lapsed]);
     const [voided] = await kit.sql<{ current: number }[]>`
       SELECT count(*)::int AS current FROM app.pickup_credential WHERE reservation_id = ${id} AND voided_at IS NULL`;
     expect(voided?.current).toBe(0);

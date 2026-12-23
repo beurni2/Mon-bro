@@ -1,0 +1,35 @@
+# Stage 2, after slice 8: a reservation's dates in the buyer's list (`api/st2-reservation-dates`)
+
+B22 / Mes réservations keeps a history of what was collected, cancelled or expired. `listMyReservations` gave each one its deadline alone: the app could date one that expired, but not one collected, cancelled or resolved. The app lane asked for both dates on 2026-12-23. Sources: spec §23 (B22 to B24, "Reservation/account history"); ux B22; T1, T9.
+
+## The contract
+
+`ReservationSummary` gains two fields, for the reservation's own buyer alone:
+
+- **`created_at`**, always: when it was reserved.
+- **`ended_at`**, absent while it's reserved:
+
+| Its state at the read | `ended_at` |
+|---|---|
+| `collected` | the handover, the same instant as its receipt's `handed_over_at` |
+| `cancelled` | the buyer's cancellation |
+| `resolved` | the decision of the case that cancelled it, its `decided_at` |
+| `expired` | its deadline |
+| `reserved`, held by a case past its deadline too | absent |
+
+An expired reservation reads its deadline, never the later moment its units were released: the reservation ends at its deadline by the server's clock (T1), and a date that depended on the worker would change between two reads.
+
+`Reservation` and the branch's list don't change: nobody asked, and a shop's view gains nothing (T9). The history keeps its order, the newest reserved first.
+
+No migration: `app.reservation.ended_at` is there since 0027, whose check keeps it null exactly while the state stored is `reserved`. A handover's is its receipt's time (0029). A case's comes from the one clock its decision reads. An expired one's is the moment of its release, at or after the deadline, which is why the read gives the deadline instead.
+
+## Tests
+
+- `counter/reservations.test.ts`: the list's fields; the two dates of two reserved and one cancelled; one lapsed reads its deadline before its release, and after a release that comes a minute later.
+- `counter/purchases.test.ts`: a handover's date, a minute after the reservation's; one a case holds past its deadline has none.
+- `support/cases.test.ts`: the case's decision; and one held past its deadline, then resolved by its case or cancelled by its buyer, dated by that later moment.
+- The scanner's own copy of the whitelist, and the privacy suite.
+
+## With it, one setting for Studio
+
+At the web lane's ask of 2026-12-23, `infra/studio/fly.toml` gives Studio `MONBRO_SITE_URL`, the public site's address on `dev`: a shop's page in Studio links to its public page, `/boutique/<public_id>` (W03). It's public, as the API's address is (T57). `tools/ops/src/deploy-files.test.ts` lists it and checks that it's the site's own Fly app. Without it Studio says « En ligne » with no link, so the order of the two pull requests doesn't matter.

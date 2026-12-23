@@ -345,6 +345,7 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     const { at, awa, intent, reservation, purchaseId, code } = await world();
     const desk = await cashier(at);
     const key = randomUUID();
+    kit.clock.advance(60_000);
     const answer = await redeem(desk, purchaseId, redemption(at.branchId, code), key);
     expect(answer.statusCode, answer.body).toBe(201);
     const value = answer.json<Json>();
@@ -394,6 +395,11 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     });
     const [grant] = await kit.sql<{ id: string }[]>`SELECT id FROM app.staff_grant WHERE user_id = ${desk.id}`;
     expect((moves[0]?.["recorded_by"] as Json)["grant_id"]).toBe(grant?.id);
+    // Its buyer's list dates its end by the handover.
+    expect(items(await call(kit, "GET", "/v1/me/reservations", awa.access))).toMatchObject([
+      { id: idOf(reservation), state: "collected", ended_at: value["server_time"] },
+    ]);
+    expect(value["server_time"]).not.toBe(reservation["created_at"]);
     // The reservation collected, nothing more to collect, its code void; the request fulfilled (spec §4).
     expect((await reservationOf(awa, idOf(reservation))).json<Json>()).toMatchObject({
       state: "collected",
@@ -1030,6 +1036,10 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
       }),
     );
     kit.clock.set(new Date(Date.parse(reservation["deadline"] as string) + HOUR_MS).toISOString());
+    // Past its deadline it's still held: its buyer's list gives it no end.
+    const [held] = items(await call(kit, "GET", "/v1/me/reservations", (await again(awa)).access));
+    expect(held).toMatchObject({ id: idOf(reservation), state: "reserved", on_hold: true });
+    expect(held).not.toHaveProperty("ended_at");
     const desk = await cashier(at);
     const before = await untouched(at, idOf(reservation));
     for (const body of [
