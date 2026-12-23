@@ -32,7 +32,7 @@ const PREVIEW: MergePreviewBody = {
   preview_id: "vmp_tv_duplicate",
   source: { id: SOURCE, label: "TV intelligente 43 pouces" },
   target: { id: TARGET, label: "Smart TV 43 pouces" },
-  affected: { branches: 1, stock_lines: 1, units: 2 },
+  affected: { branches: 1, stock_lines: 1, units: 2, registrations: 1 },
   expires_at: "2026-12-02T09:10:00Z",
   server_time: "2026-12-02T08:40:00Z",
 };

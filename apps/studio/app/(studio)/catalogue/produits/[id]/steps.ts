@@ -131,7 +131,7 @@ export type EntryState =
     }
   | PreviewState
   /** The entry as the API published it, and the note sent with it, shown once to the operator who
-   * sent it. The page keeps the entry it read before, which says what the publication changed. */
+   * sent it, over the entry read again. */
   | { readonly view: "published"; readonly record: CatalogEntryBody; readonly note: string | null }
   | DiscardState
   | { readonly view: "discarded"; readonly record: CatalogEntryBody }
@@ -217,6 +217,20 @@ export async function openPreview(
   }
 }
 
+const readEntry = (id: string, token: string, mock: string | undefined) =>
+  call<CatalogEntryBody>("getStudioCatalogEntry", {
+    method: "get",
+    path: `/v1/studio/catalog-entries/${encodeURIComponent(id)}`,
+    token,
+    mock,
+  });
+
+/** A step made. The page is read again under it once the product answers: a page that can't be read
+ * shows nothing else, and what was made would go unsaid. */
+async function done(state: EntryState, target: Target, token: string, mock: string | undefined): Promise<StepOutcome> {
+  return (await readEntry(target.id, token, mock)).ok ? reread(state) : stay(state);
+}
+
 /** "Vérifier à nouveau": reads the entry again, then its checks, for the version it has now; the
  * page reads it again too. The note typed for the publication stays with the checks read again
  * (part 7's F30). */
@@ -227,12 +241,7 @@ export async function checkAgain(
   mock: string | undefined,
 ): Promise<StepOutcome> {
   const typed = noteOf(note);
-  const read = await call<CatalogEntryBody>("getStudioCatalogEntry", {
-    method: "get",
-    path: `/v1/studio/catalog-entries/${encodeURIComponent(from.target.id)}`,
-    token,
-    mock,
-  });
+  const read = await readEntry(from.target.id, token, mock);
   if (!read.ok) {
     if (read.kind === "unreachable") return stay({ ...kept(from), note: typed, problem: { kind: "unreachable" } });
     switch (read.error.code) {
@@ -307,9 +316,9 @@ export async function publish(
   });
   const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
-  // Not read again: the page keeps the entry as it was, the "before" of F21's "Changement publié";
-  // "Ouvrir l'entrée publiée" reads it again.
-  if (result.ok) return stay({ view: "published", record: result.data, note: built.body.reason ?? null });
+  if (result.ok) {
+    return done({ view: "published", record: result.data, note: built.body.reason ?? null }, target, token, mock);
+  }
   if (result.kind === "unreachable") {
     return stay({ ...base, command, ...doubt, problem: { kind: "unreachable" } });
   }
@@ -445,7 +454,7 @@ export async function discard(from: DiscardState, token: string, mock: string | 
   });
   const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
   const doubt = unanswered === undefined ? {} : { unanswered };
-  if (result.ok) return reread({ view: "discarded", record: result.data });
+  if (result.ok) return done({ view: "discarded", record: result.data }, target, token, mock);
   if (result.kind === "unreachable")
     return stay({ view: "discard", target, command, ...doubt, problem: { kind: "unreachable" } });
   const uncertain = unanswered === undefined ? {} : { uncertain: true as const };

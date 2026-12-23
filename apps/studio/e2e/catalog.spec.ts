@@ -1,14 +1,15 @@
 // S02's catalogue against the contract's mock (spec §6, §19, §24, §26; ux §19, §27; T1, T22, T54,
 // T59; FQ33): a Stage 1 proposal (F33) as the API answered it before slice 2d, without its version,
 // which Studio can't decide (the queue, submissions v2's reads and slice 4b's decisions are
-// e2e/submissions.spec.ts's and e2e/decisions.spec.ts's), the merge of a duplicate variant (F32,
-// handoff 1's F51), blocked (F35), out of date and made (F36), and the refused state (F47), with what
-// Studio's server sent the API: each merge's body, and its Idempotency-Key kept across a retry.
+// e2e/submissions.spec.ts's and e2e/decisions.spec.ts's), the merge of a duplicate variant (studio
+// §6.3, §14.1), blocked, out of date and made, and the refused state, with what Studio's server sent
+// the API: each merge's body, and its Idempotency-Key kept across a retry.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import {
   accessible,
   confirmedBy,
+  fact,
   mock,
   plant,
   refusedInDoubt,
@@ -25,6 +26,7 @@ const PREVIEWS = "/v1/studio/variant-merge-previews";
 const BOTH = "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43";
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const actions = (page: Page) => page.getByRole("region", { name: "Actions", exact: true });
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
 
 async function signIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
@@ -47,7 +49,7 @@ async function openProposal(
 async function openMerge(page: Page, context: BrowserContext, choices: Readonly<Record<string, string>> = {}) {
   await signIn(context, { getVariant: "example=web-tv-pair", ...choices });
   await page.goto(BOTH);
-  await expect(title(page)).toHaveText("Choisir la référence à conserver");
+  await expect(title(page)).toHaveText("Fusionner deux produits");
 }
 
 test("a proposal without its version shows the product, the missing photo and the close products, and offers no decision (F33)", async ({
@@ -139,71 +141,99 @@ test("a proposal the API doesn't show, or an id Studio wouldn't send, is missing
   await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/catalogue/cpr_riz_5kg");
 });
 
-test("a merge starts by choosing the duplicate, then the variant kept, with the catalog's search (F32)", async ({
+test("a merge starts by choosing the duplicate, then the product kept, with the catalog's search", async ({
   page,
   context,
 }) => {
   await signIn(context, { getVariant: "example=web-tv-pair", searchVariants: "example=web-tv-search" });
   await page.goto("/catalogue/fusion");
   await expect(title(page)).toHaveText("Choisir le doublon");
-  await expect(page.getByText("Choisissez d’abord le doublon, puis la référence à conserver.")).toBeVisible();
+  await expect(page.getByText("Le doublon devient un alias du produit gardé.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", "/catalogue/produits");
   await accessible(page);
   await shoot(page, "S02-fusion-doublon", ["1280", "390"]);
-  await page.getByRole("searchbox", { name: "Chercher une référence" }).fill("tv 43");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Chercher un produit" }).fill("tv 43");
+  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(page).toHaveURL(/\/catalogue\/fusion\?q=tv\+43$/u);
+  await expect(page.getByRole("region", { name: "Résultats pour « tv 43 »" }).getByRole("listitem")).toHaveCount(2);
   await page.getByRole("link", { name: "Choisir comme doublon TV intelligente 43 pouces" }).click();
   await expect(page).toHaveURL(/doublon=var_smart_tv_43_doublon/u);
-  await expect(title(page)).toHaveText("Choisir la référence à conserver");
-  await expect(page.getByRole("region", { name: "Doublon à rattacher" })).toContainText(
-    /TV intelligente 43 pouces\s*À l’unité\s+· Écran\s+: 43 pouces/u,
+  await expect(title(page)).toHaveText("Choisir le produit à garder");
+  await expect(fact(page, "Doublon")).toHaveText(
+    /^TV intelligente 43 pouces\s*À l’unité\s+· Écran\s+: 43 pouces\s*Changer Doublon$/u,
   );
-  await page.getByRole("searchbox", { name: "Chercher une référence" }).fill("tv 43");
-  await page.getByRole("button", { name: "Chercher", exact: true }).click();
-  // The duplicate isn't offered as the variant kept.
-  await expect(page.getByRole("link", { name: /^Conserver cette référence/u })).toHaveCount(1);
-  await page.getByRole("link", { name: "Conserver cette référence Smart TV 43 pouces" }).click();
-  await expect(page.getByRole("region", { name: "Référence à conserver" })).toContainText(
-    "Conserver cette référence principale",
+  await page.getByRole("searchbox", { name: "Chercher un produit" }).fill("tv 43");
+  await page.getByRole("button", { name: "Rechercher", exact: true }).click();
+  // The duplicate isn't offered as the product kept.
+  await expect(page.getByRole("link", { name: /^Garder ce produit/u })).toHaveCount(1);
+  await page.getByRole("link", { name: "Garder ce produit Smart TV 43 pouces" }).click();
+  await expect(title(page)).toHaveText("Fusionner deux produits");
+  await expect(fact(page, "Produit gardé")).toContainText("Smart TV 43 pouces");
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  // Either can be chosen again; a merge given up goes back to the duplicate's page.
+  await expect(page.getByRole("link", { name: "Changer Doublon" })).toHaveAttribute("href", "/catalogue/fusion");
+  await expect(page.getByRole("link", { name: "Changer Produit gardé" })).toHaveAttribute(
+    "href",
+    "/catalogue/fusion?doublon=var_smart_tv_43_doublon",
+  );
+  await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_smart_tv_43_doublon",
   );
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-fusion-choix");
 });
 
-test("a preview shows what the merge moves, and the merge goes out only with the three checks and a reason (F51, F36)", async ({
+test("a preview shows what the merge moves, and the merge goes out only with the three checks and a reason", async ({
   page,
   context,
 }) => {
   await openMerge(page, context, { mergeVariants: "example=web-merged" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
-  await expect(title(page)).toHaveText("Fusionner deux références");
+  await expect(title(page)).toHaveText("Vérifier la fusion");
   const [asked] = await sent(PREVIEWS);
   expect(asked?.fields).toEqual({ source_variant_id: "var_smart_tv_43_doublon", target_variant_id: "var_smart_tv_43" });
+  // Two duplicates may bear one name: each with its id.
+  await expect(fact(page, "Doublon")).toHaveText("TV intelligente 43 poucesvar_smart_tv_43_doublon");
+  await expect(fact(page, "Produit gardé")).toHaveText("Smart TV 43 poucesvar_smart_tv_43");
+  await expect(page.getByText("Une fusion ne peut pas être annulée.")).toBeVisible();
   const moved = page.getByRole("region", { name: "Ce que la fusion déplace" });
   await expect(moved).toContainText(/Boutiques qui stockent le doublon\s*1/u);
   await expect(moved).toContainText(/Unités en stock\s*2/u);
+  await expect(moved).toContainText(/Enregistrements des boutiques\s*1/u);
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
-  const merge = page.getByRole("button", { name: "Fusionner les références" });
+  const merge = page.getByRole("button", { name: "Fusionner les produits" });
   await expect(merge).toBeDisabled();
-  const reason = page.getByRole("textbox", { name: "Motif de la décision" });
+  const reason = page.getByRole("textbox", { name: "Motif" });
   await reason.fill("Même téléviseur, même emballage.");
   await reason.blur();
   await expect(page.getByText("Cochez les trois contrôles avant de fusionner.")).toBeVisible();
   await page.getByRole("checkbox", { name: "Même marque" }).check();
-  await confirmedBy(page, page.getByRole("button", { name: "Fusionner les références", exact: true }));
+  await confirmedBy(page, merge, "Ben · Administration · prise d’effet à la confirmation");
   await accessible(page);
   await shoot(page, "S02-fusion-apercu");
   await page.getByRole("checkbox", { name: "Même variante" }).check();
   await page.getByRole("checkbox", { name: "Même conditionnement" }).check();
   await merge.click();
   await expect(title(page)).toHaveText("Fusion faite");
-  await expect(page.getByText(/^2\s+décembre à 08:41 · Ben$/u)).toBeVisible();
-  const done = page.getByRole("region", { name: "Références fusionnées" });
-  await expect(done).toContainText(/Mouvements de stock enregistrés\s*2/u);
-  await expect(done).toContainText("Motif · Même téléviseur, même emballage.");
-  await expect(page.getByRole("region", { name: "Référence conservée" })).toContainText("Smart TV 43 pouces");
+  await expect(page.locator(".facts dt")).toHaveText([
+    "Doublon",
+    "Produit gardé",
+    "Mouvements de stock enregistrés",
+    "Fusionné",
+    "Par",
+    "Motif",
+  ]);
+  await expect(fact(page, "Mouvements de stock enregistrés")).toHaveText("2");
+  await expect(fact(page, "Fusionné")).toHaveText(/^2\s+décembre à 08:41$/u);
+  await expect(fact(page, "Par")).toHaveText("Ben");
+  await expect(fact(page, "Motif")).toHaveText("Même téléviseur, même emballage.");
+  await expect(page.getByRole("link", { name: "Ouvrir le produit gardé" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_smart_tv_43",
+  );
   const [request] = await sent(MERGES);
   expect(request?.fields).toEqual({ preview_id: "vmp_tv_duplicate", reason: "Même téléviseur, même emballage." });
   expect(request?.idempotencyKey).toMatch(UUID);
@@ -211,17 +241,22 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await shoot(page, "S02-fusion-faite");
 });
 
-test("a merge waits while units of the duplicate are reserved or pooled (F35)", async ({ page, context }) => {
+test("a merge waits while units of the duplicate are reserved or pooled", async ({ page, context }) => {
   await openMerge(page, context, { previewVariantMerge: "code=409, example=UNITS_COMMITTED" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
   await expect(title(page)).toHaveText("Fusion bloquée");
-  const lock = page.getByRole("region", { name: "Des unités sont engagées" });
-  await expect(lock).toContainText(
-    "Des unités du doublon sont réservées ou allouées à un Plan d’offre. La fusion doit attendre leur résolution.",
+  await expect(
+    page.getByText(
+      "Des unités du doublon sont réservées ou allouées à un Plan d’offre. La fusion doit attendre leur résolution.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Rien n’a été fusionné.")).toBeVisible();
+  // One way on: the duplicate's page, where its units are resolved from.
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Revenir au doublon" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_smart_tv_43_doublon",
   );
-  await expect(lock).toContainText("Rien n’a été fusionné.");
-  await expect(page.getByRole("button", { name: "Fusionner les références" })).toBeDisabled();
-  await expect(page.getByRole("link", { name: "Revenir au catalogue" })).toHaveAttribute("href", "/catalogue");
   expect(await sent(MERGES)).toEqual([]);
   await accessible(page);
   await shoot(page, "S02-fusion-bloquee");
@@ -236,22 +271,20 @@ test("a preview the API no longer takes is out of date, nothing merged, and a ne
   for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
-  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
-  await page.getByRole("button", { name: "Fusionner les références" }).click();
-  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
-  await expect(page.getByText(/^Doublon\s\S.*\s→\sréférence\s\S/u)).toBeVisible();
-  await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
-    "Rien n’a été fusionné.",
-  );
-  await expect(page.getByRole("region", { name: "Fusion prévue" })).toContainText(
-    /Aperçu\sinitial\s*\d.*Doublon\s*\S.*Référence\sconservée\s*\S.*Les\sréférences\shistoriques\set\sles\sengagements\srestent\sconservés\./u,
-  );
-  await expect(page.getByRole("region", { name: "Motif conservé" })).toContainText("Même téléviseur.");
+  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
+  await page.getByRole("button", { name: "Fusionner les produits" }).click();
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(actions(page)).toContainText("Rien n’a été fusionné.");
+  // What the merge moves is still told whole.
+  await expect(page.getByRole("region", { name: "Ce que la fusion déplace" }).locator("dt")).toHaveCount(4);
+  await expect(actions(page)).toContainText(/Dernier aperçu\s· 2\s+décembre à 08:\d\d/u);
+  await expect(fact(actions(page), "Motif gardé")).toHaveText("Même téléviseur.");
+  await expect(actions(page).getByRole("button")).toHaveText(["Prévisualiser à nouveau", "Revenir au choix"]);
   await accessible(page);
   await shoot(page, "S02-fusion-perimee");
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
-  await expect(title(page)).toHaveText("Fusionner deux références");
-  await expect(page.getByRole("textbox", { name: "Motif de la décision" })).toHaveValue("Même téléviseur.");
+  await expect(title(page)).toHaveText("Vérifier la fusion");
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Même téléviseur.");
   await expect(page.getByRole("checkbox", { name: "Même marque" })).not.toBeChecked();
   expect(await sent(PREVIEWS)).toHaveLength(2);
 });
@@ -263,12 +296,10 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   await openMerge(page, context, { previewVariantMerge: "example=web-merge-soon" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
   await expect(page.getByText(/^Aperçu valable encore [123]\s+s$/u)).toBeVisible();
-  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
-  await expect(title(page)).toHaveText("Aperçu de fusion périmé", { timeout: 6000 });
+  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
+  await expect(title(page)).toHaveText("Aperçu périmé", { timeout: 6000 });
   await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("region", { name: "L’aperçu n’est plus valable" })).toContainText(
-    "Rien n’a été fusionné.",
-  );
+  await expect(actions(page)).toContainText("Rien n’a été fusionné.");
   // The new preview is asked from the page's own out-of-date step, with the reason typed. While it
   // runs (held here for a moment), the page stays out of date: it never says a merge is on its
   // way; the new preview takes the focus.
@@ -286,12 +317,12 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   );
   await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
   await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
-  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
+  await expect(title(page)).toHaveText("Aperçu périmé");
   await expect(page.getByText("Fusion en cours…")).toHaveCount(0);
   release();
-  await expect(title(page)).toHaveText("Fusionner deux références");
+  await expect(title(page)).toHaveText("Vérifier la fusion");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "Motif de la décision" })).toHaveValue("Même téléviseur.");
+  await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Même téléviseur.");
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   expect(await sent(PREVIEWS)).toHaveLength(2);
   expect(await sent(MERGES)).toEqual([]);
@@ -303,8 +334,8 @@ test("a merge that got no answer may have been made: its retry sends the same ke
   for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
-  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur.");
-  const merge = page.getByRole("button", { name: "Fusionner les références" });
+  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
+  const merge = page.getByRole("button", { name: "Fusionner les produits" });
   await merge.click();
   const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
   await expect(problem).toContainText("la fusion a peut-être été faite");
@@ -318,12 +349,13 @@ test("a merge that got no answer may have been made: its retry sends the same ke
   await shoot(page, "S02-fusion-sans-reponse", ["1280", "390"]);
   // The reason edited, a new key: an out-of-date answer to it can't say the first went nowhere.
   await mock(context, { getVariant: "example=web-tv-pair", mergeVariants: "code=409, example=PREVIEW_STALE" });
-  await page.getByRole("textbox", { name: "Motif de la décision" }).fill("Même téléviseur, même boîte.");
+  await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur, même boîte.");
   await merge.click();
-  await expect(title(page)).toHaveText("Aperçu de fusion périmé");
-  const stale = page.getByRole("region", { name: "L’aperçu n’est plus valable" });
-  await expect(stale).toContainText("la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.");
-  await expect(stale).not.toContainText("Rien n’a été fusionné.");
+  await expect(title(page)).toHaveText("Aperçu périmé");
+  await expect(actions(page)).toContainText(
+    "la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.",
+  );
+  await expect(actions(page)).not.toContainText("Rien n’a été fusionné.");
 });
 
 test("support is refused the merge before choosing anything; a duplicate chosen twice is said to be the same", async ({
@@ -337,9 +369,7 @@ test("support is refused the merge before choosing anything; a duplicate chosen 
   await expect(page.getByText(/^Référence /u)).toHaveCount(0);
   await mock(context, { getVariant: "example=web-tv-pair" });
   await page.goto("/catalogue/fusion?doublon=var_smart_tv_43&cible=var_smart_tv_43");
-  await expect(
-    page.getByText("Le doublon et la référence conservée doivent être deux références différentes."),
-  ).toBeVisible();
+  await expect(page.getByText("Choisissez deux produits différents.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toHaveCount(0);
 });
 
@@ -352,9 +382,9 @@ test("a merge refused after one that got no answer says the first may have been 
   for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
-  const reason = page.getByRole("textbox", { name: "Motif de la décision" });
+  const reason = page.getByRole("textbox", { name: "Motif" });
   await reason.fill("Même téléviseur.");
-  const merge = page.getByRole("button", { name: "Fusionner les références" });
+  const merge = page.getByRole("button", { name: "Fusionner les produits" });
   await merge.click();
   await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
   // Edited, it goes under a new key, so the first one stays in doubt whatever this one's answer.

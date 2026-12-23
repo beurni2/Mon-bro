@@ -50,21 +50,34 @@ const PAGES: readonly Shown[] = [
     choices: { getStudioCatalogProposal: "example=web-proposal-v2", listCategories: "example=web-categories-tv" },
   },
   { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Suggestion de produit", forms: 3 },
-  { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 2 },
+  { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 1 },
   {
     path: "/catalogue/fusion?doublon=var_smart_tv_43_doublon&cible=var_smart_tv_43",
-    heading: "Choisir la référence à conserver",
+    heading: "Fusionner deux produits",
     forms: 1,
     choices: { getVariant: "example=web-tv-pair" },
   },
-  { path: "/catalogue/produits", heading: "Produits", forms: 1 },
+  // The list's filters, twice: on a computer, and folded on a phone.
+  { path: "/catalogue/produits", heading: "Produits", forms: 2 },
   {
     path: "/catalogue/produits/var_telesahel_43ts",
-    heading: "Éditer la variante exacte",
+    heading: "Télésahel 43TS · 43 pouces",
     forms: 1,
     choices: TELESAHEL,
   },
-  { path: "/catalogue/produits/nouvelle-famille", heading: "Créer une famille", forms: 1 },
+  {
+    path: "/catalogue/produits/var_telesahel_43ts/modifier",
+    heading: "Modifier le brouillon",
+    forms: 1,
+    choices: TELESAHEL,
+  },
+  { path: "/catalogue/produits/nouveau", heading: "Ajouter un produit", forms: 1 },
+  {
+    path: "/catalogue/produits/nouveau?categorie=cat_televiseurs",
+    heading: "Ajouter un produit",
+    forms: 1,
+    choices: { listStudioCatalog: "example=web-tv-families" },
+  },
   { path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", heading: "Créer une famille", forms: 1 },
   {
     path: "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
@@ -74,7 +87,7 @@ const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/produits/var_telesahel_43ts/archiver",
-    heading: "Archiver une entrée",
+    heading: "Archiver le produit",
     forms: 1,
     choices: { ...TELESAHEL, previewCatalogArchive: "example=web-archive-telesahel" },
   },
@@ -358,10 +371,10 @@ test.describe("before the page's scripts run", () => {
     await page.goto(`${here}?categorie=cat_televiseurs`);
     await expect(title(page)).toHaveText("Créer une famille");
     expect(refused).toBeGreaterThan(0);
-    const form = page.getByRole("region", { name: /^Champs de/u });
+    const form = page.locator("form.edit-form");
     await form.getByRole("textbox", { name: "Nom générique" }).fill("Smart TV 32 pouces");
     await form
-      .getByRole("group", { name: "Attributs requis de la famille" })
+      .getByRole("group", { name: "Attributs de la famille" })
       .getByRole("textbox", { name: "Écran" })
       .fill("32");
     // The browser sends the press twice, as a second press or a resent form would.

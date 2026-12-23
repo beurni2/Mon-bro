@@ -1,4 +1,4 @@
-// S02 / Archivage on Studio's server (handoff 3's F22; cat §2.3, §11.1; T1, T54, T59, T72): preview
+// Archiving a product of the catalog, on Studio's server (studio §6.3; cat §2.3, §11.1; T1, T54, T59, T72): preview
 // archiving a published entry, then archive it with the operator's reason. The page (./page.tsx)
 // runs the first preview, since a preview changes nothing; the server action (./actions.ts) runs
 // the rest for the page's forms (./flow.tsx).
@@ -45,7 +45,7 @@ import {
   unansweredOf,
   type CommandKey,
 } from "../../../../../../src/command.ts";
-import { entryIdOf, photoKind, versionLine } from "../../../../../../src/entries.ts";
+import { entryIdOf } from "../../../../../../src/entries.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 
@@ -56,28 +56,18 @@ export type Problem =
   /** The entry isn't there any more, or this account can't see it (T7). */
   | { readonly kind: "gone" };
 
-/** The entry as F22's card shows it, picked by the page from what the API answered, so nothing
- * else of the entry reaches the browser (T9): its published version's title, line and photograph's
- * label, since the published version is what archiving takes out of new activity. */
+/** The product as the page shows it, picked from what the API answered, so nothing else of it reaches
+ * the browser (T9): its published version's title, since that version is what archiving takes out of
+ * new activity. */
 export interface ArchiveEntry {
   readonly id: string;
   readonly kind: "family" | "variant";
   readonly title: string;
-  readonly line: string;
-  readonly photo: "exact" | "representative" | "placeholder" | null;
 }
 
-/** The card's entry, or null for an entry never published (nothing to archive). */
+/** The product as the page shows it, or null for one never published (nothing to archive). */
 export function archiveEntryOf(entry: CatalogEntryBody): ArchiveEntry | null {
-  const version = entry.published;
-  if (version === undefined) return null;
-  return {
-    id: entry.id,
-    kind: entry.kind,
-    title: version.title,
-    line: versionLine(entry.kind, version),
-    photo: photoKind(version),
-  };
+  return entry.published === undefined ? null : { id: entry.id, kind: entry.kind, title: entry.published.title };
 }
 
 /** The archive made, as the page shows it: the entry, the reason, who made it and when, in words. */

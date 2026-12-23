@@ -16,6 +16,7 @@ import {
   BASE,
   box,
   confirmedBy,
+  fact,
   mock,
   plant,
   resetSeen,
@@ -670,52 +671,43 @@ test("S02 / Indexation / Job in each other state: what it means for the entry, a
   await expect(row).toHaveText(/^Modèle\s*@cf\/google\/embeddinggemma-2$/u);
 });
 
-test("S02 / Entrée: the published version's index status, and the way to its jobs (F27; cat §3.2)", async ({
+test("S02 / Variante: whether search finds the published version by its meaning, and the way to its jobs (cat §3.2)", async ({
   page,
   context,
 }) => {
   const ENTRY = "/catalogue/produits/var_telesahel_43ts";
+  const search = (at: Page) => fact(at.getByRole("region", { name: "Versions et utilisation" }), "Recherche par sens");
   for (const [fixture, status, line, href] of [
     [
       "suspended",
-      "suspendue",
-      "Le job de la version 1 est conservé ; aucun ancien vecteur ne remplace cette version.",
+      "Suspendue",
+      /Le traitement de la version 1 est conservé\s; aucun ancien vecteur ne remplace cette version\./u,
       `${LIST}?etat=suspendus`,
     ],
     [
       "failed",
-      "en échec",
-      "Le job de la version 1 a échoué. Il reste en échec jusqu’à sa relance.",
+      "En échec",
+      /Le traitement de la version 1 a échoué, et le reste jusqu’à sa relance\./u,
       `${LIST}?etat=en-echec`,
     ],
     // Waiting or running: no one state lists both, so every job.
-    ["pending", "à indexer", "Le job de la version 1 attend son tour ou est en cours.", LIST],
+    ["pending", "À indexer", /Le traitement de la version 1 attend son tour ou est en cours\./u, LIST],
   ] as const) {
     await open(page, context, ENTRY, { getStudioCatalogEntry: `example=web-entry-telesahel-index-${fixture}` });
-    const card = page.getByRole("region", { name: new RegExp(`^Recherche sémantique\\s:\\s${status}$`, "u") });
-    await expect(card).toContainText(line.replaceAll(" ;", "\u00A0;"));
-    // F27 writes what still works in the body's ink, as the line above it.
-    const ink = await card
-      .locator("p")
-      .first()
-      .evaluate((element) => getComputedStyle(element).color);
-    await expect(card.getByText("La recherche exacte et par mots-clés fonctionne pendant ce délai.")).toHaveCSS(
-      "color",
-      ink,
-    );
-    await expect(card.getByRole("link", { name: "Voir l’indexation" })).toHaveAttribute("href", href);
+    await expect(search(page).locator(".block").first()).toHaveText(status);
+    await expect(search(page)).toContainText(line);
+    // What still works meanwhile.
+    await expect(search(page)).toContainText("La recherche par mots-clés fonctionne pendant ce délai.");
+    await expect(search(page).getByRole("link", { name: "Voir l’indexation" })).toHaveAttribute("href", href);
     await accessible(page);
     if (fixture === "suspended") await shoot(page, "S02-entree-indexation", ["390", "1280"]);
   }
-  // Indexed: no delay to speak of.
+  // Indexed: said in a word, with nothing to do about it.
   await open(page, context, "/catalogue/produits/var_ecranor_43ex1", { getStudioCatalogEntry: "example=indexed" });
-  const current = page.getByRole("region", { name: /^Recherche sémantique\s:\sà jour$/u });
-  await expect(current).toContainText("est indexée : la recherche la trouve aussi par sens.".replace(" :", "\u00A0:"));
-  await expect(current).not.toContainText("pendant ce délai");
-  await expect(current.getByRole("link", { name: "Voir l’indexation" })).toHaveAttribute("href", LIST);
-  // An entry the API gives no status: no line.
+  await expect(search(page)).toHaveText("À jour");
+  // A product the API gives no status: no line.
   await open(page, context, ENTRY, { getStudioCatalogEntry: "example=web-entry-telesahel" });
-  await expect(page.getByRole("heading", { name: /^Recherche sémantique/u })).toHaveCount(0);
+  await expect(search(page)).toHaveCount(0);
 });
 
 test("S02 / Indexation: a job not found, an answer Studio can't read, the API not answering, and a role the pages lack", async ({

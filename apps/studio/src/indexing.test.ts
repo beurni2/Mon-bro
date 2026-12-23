@@ -284,7 +284,7 @@ describe("an entry's index status", () => {
     expect(indexStatusOf(undefined)).toBeNull();
     expect(
       ["current", "pending", "failed", "suspended"].map((s) => indexStatusWords(present(indexStatusOf(s)))),
-    ).toEqual(["à jour", "à indexer", "en échec", "suspendue"]);
+    ).toEqual(["À jour", "À indexer", "En échec", "Suspendue"]);
   });
 
   it("leads to the jobs in the state it names", () => {

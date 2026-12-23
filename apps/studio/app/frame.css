@@ -456,6 +456,12 @@ html:has(.drawer[open]) {
   gap: var(--mon_bro-space-1);
 }
 
+/* The words a list is searched by take the room the choices leave. */
+.filter-search {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
 .filters-narrow {
   display: none;
 }
@@ -560,6 +566,7 @@ html:has(.drawer[open]) {
 /* A record's facts: the label, then its value beside it, or under it once the line is too short. */
 .facts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-2);
 }
 
@@ -579,6 +586,14 @@ html:has(.drawer[open]) {
   flex: 1 1 11rem;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+/* A product's id is one long word: it breaks where the line ends, never past it. */
+.facts .reference,
+.head-line .reference,
+.checks .reference {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A decision's name, then what it does. */
@@ -631,6 +646,106 @@ html:has(.drawer[open]) {
   padding: var(--mon_bro-space-2) 0 var(--mon_bro-space-5);
 }
 
+/* A link drawn as the main action reads as one: no underline. */
+a.primary {
+  text-decoration: none;
+}
+
+/* The same lines when each opens a page or a step of its own: a link, or a form's button. */
+.action-list,
+.choice-list {
+  list-style: none;
+  padding: 0;
+}
+
+.action-list:empty {
+  display: none;
+}
+
+.action-list > li {
+  border-top: 1px solid var(--hairline);
+}
+
+.action-list > li:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.action-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-2);
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mon_bro-forest);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.action-link:disabled {
+  color: var(--mon_bro-secondary);
+  cursor: default;
+}
+
+/* Products to choose from: each with what tells it apart, then what choosing it does. */
+.choice-list {
+  max-width: 48rem;
+}
+
+.choice-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--mon_bro-space-5);
+  padding: var(--mon_bro-space-2) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.choice-list > li > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+/* A form on its own page: its fields in groups, a column wide enough for two of them. */
+.edit-form,
+.edit-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: var(--mon_bro-space-5);
+}
+
+.edit-form {
+  max-width: 45rem;
+}
+
+/* A card as the app will show it, inside its phone's frame. */
+.phonepreview > .card {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* An approved photo shown smaller than it is: whole, on the neutral ground. */
+.square-image {
+  display: block;
+  object-fit: contain;
+  border: 1px solid var(--hairline);
+  border-radius: var(--mon_bro-radius-control);
+  background: var(--mon_bro-cream);
+}
+
 /* What there is to check in a shop's dossier, and a record's history, oldest first: a rule between
    one and the next. In the history, the team's own note has an edge of its own, so it never reads as
    what the buyer or the shop received. */
@@ -650,6 +765,10 @@ html:has(.drawer[open]) {
 
 .checks .action {
   border: 0;
+}
+
+.checks > li > .checks {
+  margin-top: var(--mon_bro-space-3);
 }
 
 .checks .action > summary {
@@ -779,6 +898,14 @@ html:has(.drawer[open]) {
   .filters {
     display: grid;
     padding-bottom: var(--mon_bro-space-4);
+  }
+
+  .filter-search {
+    max-width: none;
+  }
+
+  .actions-row > .secondary-button {
+    width: 100%;
   }
 
   /* The wordmark over the environment, "Menu" beside both. */

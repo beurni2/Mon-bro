@@ -17,7 +17,7 @@ import { cleanReason } from "../../../../src/command.ts";
 import { t } from "../../../../src/strings.ts";
 import { caseLine, casesOf, NEW_CASE_KINDS, statementOf, type NewCaseKind } from "../../../../src/support.ts";
 import { Icon } from "../../../icons.tsx";
-import { sendWith } from "../../catalogue/produits/[id]/flow.tsx";
+import { sendWith } from "../../send-with.ts";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";

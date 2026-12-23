@@ -1,32 +1,27 @@
 "use client";
-// S02's new entries (cat §2.1, §2.2; FQ53; T54, T64), built from handoff 3's F17 and F18 (no frame
-// draws a new entry: built from components): a family in a category ("Créer une famille"), a variant
-// in a family ("Ajouter une variante", "Créer une autre entrée"). The fields are the editors'
-// (./entry-fields.tsx), from the category's published schema; a new variant states its family's
-// values, shown read, and chooses whether it's exact or generic. "Créer le brouillon" posts to one
-// server action (./creation-actions.ts), which opens the new draft once created. A creation that got
+// A new product of the catalog (studio §6.3; cat §2.1, §2.2; FQ53; T54, T64): a family in a category,
+// or a variant in a family, once ./nouveau/page.tsx or a family's page said which. Its fields
+// (./entry-fields.tsx) come from the category's published schema; a new variant says whether it's
+// exact or generic, and reads its family's values. "Créer le brouillon" posts to one server action
+// (./creation-actions.ts), which opens the new draft; its image is chosen there. A creation that got
 // no answer may have gone through: the page says so, and only the same form is sent again, under the
 // same key (./creation.ts). Focus moves to what went wrong when a creation fails (T51).
 // For a shop's proposal (slice 4c), the page gives the form's start (src/entry-form.ts
-// proposalValues), a notice that it's prefilled, the proposal's description beside it, and the
+// proposalValues), a word that it's prefilled, the proposal's description beside it, and the
 // proposal's id, sent with the form so the draft opens with the way back to the proposal.
-// Rebuilt from handoff 4's part 7 in slice 6.3c (F13, F23, F24): the notice over the form and its
-// description, a variant's kind in its own card ("Type de variante") over the fields' card, and each
-// panel with its pictogram.
 import Link from "next/link";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 
 import type { Attribute, EntryKind } from "../../../../src/entries.ts";
 import { EMPTY, stillInvalid, type FormValues, type SchemaAttribute } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
-import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
-import { sendWith } from "./[id]/flow.tsx";
+import { sendWith } from "../../send-with.ts";
 import { createStep } from "./creation-actions.ts";
 import type { CreateProblem, CreateState } from "./creation.ts";
-import { EntryFields, invalidText, KindCard, placed, UNLOCKED } from "./entry-fields.tsx";
+import { EntryFields, invalidText, KindField, placed, UNLOCKED } from "./entry-fields.tsx";
 
 const BACK = "/catalogue/produits";
 
@@ -46,7 +41,6 @@ function ProblemPanel({
       tone="critical"
       role="alert"
       titleId="problem-title"
-      icon={problem.kind === "unreachable" && unanswered ? "clock" : "warning"}
       title={t(
         problem.kind === "unreachable" && unanswered
           ? "catalog.entries.problem.unknownTitle"
@@ -97,7 +91,6 @@ export function CreationFlow({
   schema,
   locked,
   line,
-  category,
   here,
   initial,
   start = EMPTY,
@@ -114,8 +107,6 @@ export function CreationFlow({
   readonly locked: readonly Attribute[];
   /** The line under the title: the category, or the family. */
   readonly line: string;
-  /** A family's category, by name. */
-  readonly category: string;
   /** This page's address, loaded afresh for a new form. */
   readonly here: string;
   /** The form's state with its key, made by the page's server (./creation.ts createStateOf): a form
@@ -127,7 +118,7 @@ export function CreationFlow({
   readonly proposal?: string;
   /** A word above the fields: that they're prefilled, and from what. */
   readonly notice?: string | readonly string[];
-  /** What sits beside the form, above its button: the proposal's description. */
+  /** What sits beside the form: the proposal's description. */
   readonly aside?: ReactNode;
   /** Where "Annuler" goes: the catalog, or the proposal the variant is prepared for. */
   readonly cancel?: string;
@@ -152,7 +143,7 @@ export function CreationFlow({
       <>
         <PageHead title={t("refused.title")} />
         <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
-          <Link className="link-button" href={BACK} prefetch={false}>
+          <Link className="link-button" href="/catalogue/produits" prefetch={false}>
             {t("catalog.entries.entry.back")}
           </Link>
         </Refused>
@@ -165,13 +156,16 @@ export function CreationFlow({
   return (
     <>
       <PageHead title={title}>
-        <p className="secondary">{line}</p>
+        <p>{line}</p>
+        {notices.map((words) => (
+          <p key={words}>{words}</p>
+        ))}
       </PageHead>
       {state.problem === undefined ? null : (
         <ProblemPanel kind={kind} problem={state.problem} unanswered={unanswered} here={here} />
       )}
       {state.problem === undefined && unanswered ? (
-        <StatusPanel tone="neutral" role="status" icon="clock" title={t("catalog.entries.problem.unknownTitle")}>
+        <StatusPanel tone="neutral" role="status" title={t("catalog.entries.problem.unknownTitle")}>
           <p>{t("catalog.entries.create.unknown")}</p>
         </StatusPanel>
       ) : null}
@@ -180,7 +174,6 @@ export function CreationFlow({
           tone="critical"
           role="alert"
           titleId="problem-title"
-          icon="warning"
           title={t("catalog.entries.create.problemTitle")}
         >
           <p>{t("catalog.entries.create.invalid")}</p>
@@ -189,62 +182,45 @@ export function CreationFlow({
           ))}
         </StatusPanel>
       )}
-      {notices.length === 0 ? null : (
-        <div className="panel status neutral with-icon">
-          <Icon name="info" />
-          <div>
-            {notices.map((words) => (
-              <p key={words}>{words}</p>
-            ))}
-          </div>
-        </div>
-      )}
-      <form action={act} onSubmit={sendWith(act)} className="recordgrid" noValidate>
-        <input type="hidden" name="kind" value={kind} />
-        <input type="hidden" name="parent" value={parent} />
-        {proposal === undefined ? null : <input type="hidden" name="proposal" value={proposal} />}
-        <div className="stack">
+      <div className={aside === undefined ? undefined : "record"}>
+        <form action={act} onSubmit={sendWith(act)} className="edit-form" noValidate>
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="parent" value={parent} />
+          {proposal === undefined ? null : <input type="hidden" name="proposal" value={proposal} />}
           {kind === "variant" ? (
-            <KindCard
+            <KindField
               generic={values.generic}
               onChange={(generic) => {
                 setValues({ ...values, generic });
               }}
-              familyNote={locked.length > 0}
             />
           ) : null}
-          <section className="card" aria-labelledby="fields">
-            <h2 id="fields" className="visually-hidden">
-              {t("catalog.entries.create.fields")}
-            </h2>
-            <EntryFields
-              kind={kind}
-              generic={values.generic}
-              schema={schema}
-              values={values}
-              onChange={setValues}
-              invalid={stillInvalid(state.invalid, found?.from === state ? found.values : null, values)}
-              locks={UNLOCKED}
-              locked={locked}
-              category={category}
-              another={null}
-              ready={false}
-            />
-          </section>
-        </div>
-        <div className="stack">
-          {aside}
-          <div className="decision">
-            <p className="secondary">{t("catalog.entries.create.submitHelp")}</p>
-            <button type="submit" className="primary" disabled={pending}>
-              {t("catalog.entries.create.submit")}
-            </button>
-            <Link className="link-button centred-link" href={cancel} prefetch={false}>
-              {t("catalog.entries.create.cancel")}
-            </Link>
+          <EntryFields
+            kind={kind}
+            generic={values.generic}
+            schema={schema}
+            values={values}
+            onChange={setValues}
+            invalid={stillInvalid(state.invalid, found?.from === state ? found.values : null, values)}
+            locks={UNLOCKED}
+            locked={locked}
+            another={null}
+            ready={false}
+          />
+          <div className="stack">
+            <p>{t("catalog.entries.create.submitHelp")}</p>
+            <div className="actions-row">
+              <button type="submit" className="primary" disabled={pending}>
+                {t("catalog.entries.create.submit")}
+              </button>
+              <Link className="secondary-button" href={cancel} prefetch={false}>
+                {t("catalog.entries.create.cancel")}
+              </Link>
+            </div>
           </div>
-        </div>
-      </form>
+        </form>
+        {aside}
+      </div>
     </>
   );
 }

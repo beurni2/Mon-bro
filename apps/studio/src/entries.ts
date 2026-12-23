@@ -2,7 +2,7 @@
 // their addresses, a version's fields in words, the checks before publishing, and the body that
 // publishes a draft. The pages are app/(studio)/catalogue/produits/; src/entries.test.ts tests these.
 import type { CatalogEntryBody, PublishPreviewBody } from "./api.ts";
-import { capitalised, packText } from "./catalog.ts";
+import { capitalised, idOf, packText } from "./catalog.ts";
 import { cleanReason, REASON_MAX } from "./command.ts";
 import { t } from "./strings.ts";
 
@@ -88,6 +88,43 @@ export function catalogHref(filters: Filters, cursor: string | null = null): str
   return text === "" ? "/catalogue/produits" : `/catalogue/produits?${text}`;
 }
 
+/** Where a product's page was opened from, which its address carries: the list as it was left, its
+ * filters and its page, so the way back finds it (studio §3.3); and the shop's proposal the product
+ * is prepared for, when there is one (cat §6.1). */
+export interface EntryPlace {
+  readonly filters: Filters;
+  readonly cursor: string | null;
+  readonly proposal: string | null;
+}
+
+export const FROM_LIST: EntryPlace = { filters: NO_FILTERS, cursor: null, proposal: null };
+
+/** The place an address names, each part checked; anything else is left out. */
+export function entryPlaceOf(params: Readonly<Record<string, string | string[] | undefined>>): EntryPlace {
+  return {
+    filters: filtersOf(params),
+    cursor: cursorOf(params["curseur"]),
+    proposal: idOf(params["proposition"]),
+  };
+}
+
+/** A product's page, or a step on it ("modifier", "archiver"), from the same place; `said` is what
+ * the page says once as it opens: the draft created, or saved. */
+export function entryHref(
+  id: string,
+  place: EntryPlace = FROM_LIST,
+  step: "modifier" | "archiver" | null = null,
+  said: "cree" | "enregistre" | null = null,
+): string {
+  const list = catalogHref(place.filters, place.cursor);
+  const query = new URLSearchParams(list.split("?")[1] ?? "");
+  if (place.proposal !== null) query.set("proposition", place.proposal);
+  if (said !== null) query.set(said, "1");
+  const text = query.toString();
+  const path = `/catalogue/produits/${encodeURIComponent(id)}${step === null ? "" : `/${step}`}`;
+  return text === "" ? path : `${path}?${text}`;
+}
+
 /** The API's query for the same filters and page (the contract's listStudioCatalog). */
 export function catalogQuery(filters: Filters, cursor: string | null = null): string {
   const query = new URLSearchParams();
@@ -143,20 +180,24 @@ export function kindWords(kind: EntryKind, version: EntryVersion | undefined): s
   return t(version?.generic === true ? "catalog.entries.kindWord.generic" : "catalog.entries.kindWord.exact");
 }
 
-/** "var_telesahel_43ts · version 2": the entry's id and the number of the version an operator works on. */
-export function codeLine(entry: CatalogEntryBody): string {
-  const version = latest(entry);
-  return version === undefined ? entry.id : t("catalog.entries.versionLine", { id: entry.id, number: version.number });
-}
-
 /** The states an entry shows: its lifecycle's, and a published entry's draft of its next version
- * ("Publié", "Brouillon"), so a pending draft is never hidden behind "Publié" (cat §2.3). */
+ * ("Publié", "Nouvelle version en brouillon"), so a pending draft is never hidden behind "Publié"
+ * (cat §2.3). An archived one has none to come. */
 export function stateWords(entry: CatalogEntryBody): readonly string[] {
   const words = [t(`catalog.entries.stateWord.${entry.state}`)];
-  if (entry.draft !== undefined && (entry.state === "published" || entry.state === "archived")) {
-    words.push(t(`catalog.entries.stateWord.${entry.draft.ready_for_review ? "review" : "draft"}`));
+  if (entry.draft !== undefined && entry.state === "published") {
+    words.push(t(`catalog.entries.nextWord.${entry.draft.ready_for_review ? "review" : "draft"}`));
   }
   return words;
+}
+
+/** What tells a product from the next one in a list, under its title (studio §6.3): an exact
+ * variant's brand and model; a family's or a generic variant's stated values. */
+export function listLine(entry: CatalogEntryBody): string {
+  const version = latest(entry);
+  if (version === undefined) return "";
+  if (entry.kind === "family" || version.generic === true) return attributesLine(version.attributes);
+  return [version.brand, version.model].filter((part): part is string => part !== undefined).join(" · ");
 }
 
 /** "Écran : 43 pouces · Wi-Fi : Oui": the attributes a version states, as a card's line reads them. */
@@ -164,27 +205,18 @@ export function attributesLine(attributes: readonly Attribute[]): string {
   return attributes.map(attributeText).join(" · ");
 }
 
-/** The kind of photograph a version shows, as its label says it: exact or representative (T71),
- * `dev`'s labelled placeholder (FQ56), or null when none is approved yet. */
-export function photoKind(version: EntryVersion): "exact" | "representative" | "placeholder" | null {
-  if (version.image !== undefined) return version.image.kind;
-  return version.placeholder === true ? "placeholder" : null;
-}
-
-/** "Photo du catalogue · exacte", or "Aucune photo approuvée". */
-export function photoLine(version: EntryVersion): string {
-  const kind = photoKind(version);
-  return kind === null
-    ? t("catalog.entries.photo.none")
-    : t("catalog.entries.photo.line", { kind: t(`catalog.entries.photo.kind.${kind}`) });
-}
-
-/** The image a version names, as its row reads it: "Approuvée · img_x", `dev`'s placeholder, or none.
- * Studio names it; the photograph itself shows once the storage host is in Studio's content
- * security policy (docs/plans/stage-2-web.md, slice 3). */
+/** The image a version names, among what a new version changes: "Approuvée · img_x", `dev`'s
+ * placeholder, or none. */
 export function imageText(version: EntryVersion): string {
   if (version.image !== undefined) return t("catalog.entries.photo.approved", { id: version.image.id });
   return t(version.placeholder === true ? "catalog.entries.photo.placeholder" : "catalog.entries.photo.noneShort");
+}
+
+/** The same image as the product's page says it, by its kind (T71): "Image exacte · img_x". */
+export function imageWords(version: EntryVersion): string {
+  return version.image === undefined
+    ? imageText(version)
+    : t(`catalog.entries.photo.words.${version.image.kind}`, { id: version.image.id });
 }
 
 const listed = (values: readonly string[]) => values.join(" · ");

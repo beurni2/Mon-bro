@@ -9,6 +9,31 @@ import { cardSquare, kindWords, type Photo, type PhotoKind } from "../../../../s
 import { t } from "../../../../src/strings.ts";
 import { Icon } from "../../../icons.tsx";
 
+/** A derivative whole in its square, at its own size or a smaller one. */
+export function SquareImage({
+  square,
+  alt,
+  size = square.side,
+}: {
+  readonly square: { readonly url: string; readonly side: number };
+  readonly alt: string;
+  readonly size?: number;
+}) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className={size < square.side ? "square-image" : undefined}
+      src={square.url}
+      alt={alt}
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+    />
+  );
+}
+
 /** A derivative whole in its square, its kind under it. */
 export function SquareFigure({
   square,
@@ -21,16 +46,7 @@ export function SquareFigure({
 }) {
   return (
     <figure className="photosquare">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={square.url}
-        alt={alt}
-        width={square.side}
-        height={square.side}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-      />
+      <SquareImage square={square} alt={alt} />
       <figcaption>
         <span className="imagekind">{kindWords(kind)}</span>
       </figcaption>

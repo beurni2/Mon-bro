@@ -8,7 +8,7 @@
 import { useActionState, useEffect, useRef, useState, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../src/decision.ts";
-import { sendWith } from "./catalogue/produits/[id]/flow.tsx";
+import { sendWith } from "./send-with.ts";
 
 /** What a form's last step left. */
 export interface FormLeft<V extends string, D> {

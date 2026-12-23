@@ -26,6 +26,9 @@ export interface Leaf extends Page {
   /** What its list's address says that its records' addresses carry too, for the way back to find it
    * as it was: the choices made and the page (studio §3.3). */
   readonly keeps?: readonly string[];
+  /** Its pages that aren't opened from a line of the list, whose addresses speak for themselves: their
+   * way back opens the list as it starts. */
+  readonly apart?: readonly string[];
   /** The addresses under it, when they aren't all below its own. */
   readonly under?: readonly string[];
 }
@@ -175,6 +178,13 @@ export const AREAS: readonly Area[] = [
         href: "/catalogue/produits",
         label: "nav.products",
         operation: "listStudioCatalog",
+        keeps: ["q", "categorie", "statut", "curseur"],
+        apart: [
+          "/catalogue/produits/nouveau",
+          "/catalogue/produits/nouvelle-famille",
+          "/catalogue/produits/nouvelle-variante",
+          "/catalogue/fusion",
+        ],
         under: ["/catalogue/produits", "/catalogue/fusion"],
       },
       { key: "schemas", href: "/catalogue/schemas", label: "nav.schemas", operation: "listStudioCategories" },
@@ -342,7 +352,8 @@ export function wayfinding(path: string, roles: Roles): Wayfinding | null {
   const own = leaf ?? page;
   if (opensAt(own, roles) === null) return null;
   if (path !== own.href) {
-    return { kind: "back", href: own.href, label: own.label, keeps: isGroup(own) ? [] : (own.keeps ?? []) };
+    const keeps = isGroup(own) || own.apart?.includes(path) === true ? [] : (own.keeps ?? []);
+    return { kind: "back", href: own.href, label: own.label, keeps };
   }
   // A short list's page leads back to it, unless it's the only one these roles read: then it stands
   // in the list's place.

@@ -81,8 +81,9 @@ Each is one pull request from `main`, with a fresh review, its tests, its screen
 | 1 | `web/st2a-redesign-shell` | The menu, the header, the page order and the base styles on every page; À traiter; every address moved, the old ones leading to the new; the two short lists (Recherche et indexation, IA et opérations), so no role loses a page on the way (9 states, 6 of them the sign-in's, checked in the new frame and otherwise unchanged) | every old address opens the same record with its filters; each role reaches every page it can open today; every page reads in the new frame |
 | 2 | `web/st2a-redesign-cases` | The list, record, choice-of-action and way-back parts; the cases' list, a case, the reported messages' list, a reported message (18 states) | a note, a message to the buyer and a decision can't be confused (studio §18, 9, 10, 12) |
 | 3 | `web/st2a-redesign-proposals` | Propositions and one proposal or suggestion, to its decision; the shops' files and one shop's (39 states) | studio §18, 4 and 6, and 8 but for the notification's status |
-| | | **The founder looks at the menu and the five screens on `dev`.** What they change goes into the parts before anything else moves | the founder's word |
-| 4 | `web/st2a-redesign-products` | Produits: the list, a family, a variant, their editors, publication, archiving, merging (30 states) | studio §18, 5 |
+| | | **The founder looks at the menu and the five screens on `dev`.** What they change goes into the parts before anything else moves | the founder's word: "its all good", 16:22 UTC on 23 December 2026 |
+| 4 | `web/st2a-redesign-products` | Produits: the list, a family, a variant, their editors, publication, archiving, merging (32 states) | studio §18, 5 |
+| | `web/st2a-redesign-shops` | Boutiques lists every shop, and one shop has a page of its own (studio §7.1, §7.3), on the reads section 6, 2 asked for | a shop is found by its name, its state and its zone; the switches read the new list |
 | 5 | `web/st2a-redesign-catalog` | Categories, shop types, photos, and Recherche et indexation (46 states) | |
 | 6 | `web/st2a-redesign-assistance` | Accounts, reported reviews, reported requests (29 states) | studio §18, 11 and 13 |
 | 7 | `web/st2a-redesign-settings` | Localities, team, functions, AI (28 states) | studio §18, 20 |
@@ -93,8 +94,8 @@ Slices 2 to 7 can meet a page of a later slice in the new frame with its old ins
 ## 6. What the redesign needs from the other lanes
 
 From the **api** lane, after its AI evaluation. It agreed at 03:32 UTC on 23 December 2026, in three pull requests: 1 and 4 together, then 2, whose shapes it sends before it builds, then 3. Until each lands, the slices are built on today's answers:
-1. **The work list's queues by role.** `getStudioOverview` gives every role all six counts, and Studio hides those it can't list. Studio §18's scenario 1 asks that the count not leave the API: only the queues the operator may list. Small; as soon as it can.
-2. **Every shop, and one shop's own record:** its branches, addresses, hours, activities, registered products, team and public page (studio §7.1, §7.3). Today Studio reads verification files (`listStudioVerifications`, `getStudioVerification`), and administration finds a merchant by name for the switches (`listStudioMerchants`), without a status or a record. Then a slice of its own. Until then Boutiques holds the files and says so, and a file has no "Voir la page publique": no answer Studio reads holds the page's address. The api lane has built them (23 December 2026, its branch `api/st2-studio-shops`): `listStudioShops`, `getStudioShop` and `listStudioBranchProducts`, for administration and support; `listStudioMerchants` stays for the switches.
+1. **The work list's queues by role.** `getStudioOverview` gives every role all six counts, and Studio hides those it can't list. Studio §18's scenario 1 asks that the count not leave the API: only the queues the operator may list. On `dev` since the api lane's PR #303 (11:59 UTC on 23 December 2026).
+2. **Every shop, and one shop's own record:** its branches, addresses, hours, activities, registered products, team and public page (studio §7.1, §7.3). Today Studio reads verification files (`listStudioVerifications`, `getStudioVerification`), and administration finds a merchant by name for the switches (`listStudioMerchants`), without a status or a record. Then a slice of its own. Until then Boutiques holds the files and says so, and a file has no "Voir la page publique": no answer Studio reads holds the page's address. On `dev` since the api lane's PR #305 (14:14 UTC on 23 December 2026): `listStudioShops`, `getStudioShop` and `listStudioBranchProducts`, for administration and support; `listStudioMerchants` stays for the switches.
 3. **Whether a shop was told of a decision** (studio §7.2, scenario 8): queued, sent or failed. No answer holds it. Until then Studio says what the shop reads, not that it received it. The api lane's answer (07:39 UTC on 23 December 2026): the API sends shops no notification before Stage 5 (`docs/MILESTONES.md`: push, its attempts recorded, T46), so a state today would describe a delivery that doesn't exist. The field comes with that push, and Studio keeps these words until then: they are scenario 8's true state.
 4. **The place of a list's page.** The support cases' cursor carries the last case's own place, so a page still follows it once that case has moved in the list.
 
@@ -106,13 +107,13 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 
 | Scenarios | Where they're proved |
 |---|---|
-| 1 | slice 1 hides the queues a role can't list; proved whole once the api lane's change (section 6, 1) is on `dev` |
+| 1 | slice 1 hides the queues a role can't list, and the API no longer sends their counts (section 6, 1) |
 | 2 | slice 1 for À traiter, then each list in its slice |
 | 22 | slice 1 for the old addresses; the way back to a list as it was, in each list's slice from 2 to 7 |
 | 9, 10, 12, 15, 16 | slice 2, on the tests that exist |
 | 4, 6 | slice 3 |
 | 8 | slice 3, but for the notification's status (section 6, 3) |
-| 5 | slice 4 |
+| 5 | slice 4: a new product from its category to its publication, its draft kept (`editor.spec.ts`, `entries.spec.ts`) |
 | 11, 13, 14 | slice 6; 14's direct calls are the api lane's privacy matrix, which already refuses them |
 | 20 | slice 7; what a switch stops is the api lane's test |
 | 3, 21, 23 | every slice, then slice 8 as a whole |
@@ -125,7 +126,7 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 | It asks | What's done |
 |---|---|
 | Task timings and observations before starting (studio §19, phase 0) | No one but the founder uses Studio yet, on `dev`. The observation is theirs. For the five main screens, slices 1 to 3 record before and after: the page's height at 1280, and how many controls, borders and words it opens on |
-| A test with a second operator, "when available" (phase 1) | None yet. The founder looks after slice 3 |
+| A test with a second operator, "when available" (phase 1) | None yet. The founder looked after slice 3, on 23 December 2026: "its all good" |
 | Performance budgets, slow networks and small devices (studio §16) | Measured in slice 8 on the finished pages, with the browser's slow-network settings, and written down as budgets then |
 | Proposals filtered by category and by a text (studio §6.2) | By state and by who sent them: `listStudioCatalogSubmissions` takes nothing else, and filtering only the page shown would hide what's on the next ones. The category stays on each proposal. To ask of the api lane if the list grows long |
 | A capability matrix (studio §20) | The map's section 1, which `apps/studio/src/roles.test.ts` keeps true against the contract |

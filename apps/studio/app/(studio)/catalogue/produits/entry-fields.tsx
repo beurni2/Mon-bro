@@ -1,20 +1,19 @@
 "use client";
-// S02's editors' fields (handoff 3's F17 and F18; cat §2.1, §2.2, §8.2; FQ53; T64), shared by an
-// entry's page (./[id]/flow.tsx) and the new-entry pages (./creation-flow.tsx): each field with its
-// label over its box, two a row, as the frames lay them out.
-// - A family: its generic name, its category, the values every variant states ("Attributs requis
-//   de la famille"), what a request must say ("Attributs exigés dans une demande"), its aliases.
-// - A variant: its title, its brand and manufacturer's reference (an exact one only), its grade and
-//   verified barcode, each attribute its category's published schema lists, its pack, the conditions
-//   it may be sold in, its aliases.
-// What the published version fixes (src/entry-form.ts fixedOf) reads as a box that can't be typed
-// in, its value still sent with the form, with F18's note and "Créer une autre entrée" below; so
-// do a variant's family values. Each field the server refused says why beside it, and, once the
-// entry was read again under the operator's changes, each field someone else changed too says the
-// value saved meanwhile. The fields can't be changed while a step runs, so what was sent is what
-// the form shows.
+// The fields of a product of the catalog (studio §6.3, §12 FS-04; cat §2.1, §2.2, §8.2; FQ53; T64),
+// shared by its editor (./[id]/modifier/flow.tsx) and the pages that create one (./creation-flow.tsx):
+// - a family: its generic name, the values every variant of it states, what a request must say, its
+//   aliases;
+// - a variant: its title, its brand and manufacturer's reference (an exact one only), each attribute
+//   its category's published schema lists, its pack, the conditions it may be sold in, its grade and
+//   verified barcode, its aliases.
+// Only what can change is a field. What the published version fixes (src/entry-form.ts fixedOf), what
+// a variant's family states and what an older schema left are read under them, each with why, and
+// where another product is created instead; a fixed value is still sent with the form. Each field the
+// server refused says why beside it, and, once the entry was read again under the operator's
+// changes, each field someone else changed too says the value saved meanwhile. The fields can't be
+// changed while a step runs, so what was sent is what the form shows.
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { capitalised, packText, UNITS } from "../../../../src/catalog.ts";
 import type { Attribute, EntryKind } from "../../../../src/entries.ts";
@@ -28,7 +27,7 @@ import {
   type SchemaAttribute,
 } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
-import { Icon } from "../../../icons.tsx";
+import { Facts, type Fact } from "../../facts.tsx";
 
 const MAX = { family: 80, variant: 120 } as const;
 
@@ -166,84 +165,32 @@ function TextField({
   );
 }
 
-/** A field the form can't change: its value read, still sent with the form (`hidden`). */
-function LockedField({
-  label,
-  children,
-  hidden,
-  name,
-  invalid,
-  help,
-  lock = false,
-  wide = false,
-}: {
-  readonly label: string;
-  readonly children: ReactNode;
-  readonly hidden: readonly (readonly [string, string])[];
-  readonly name?: string;
-  readonly invalid?: InvalidFields | undefined;
-  readonly help?: string;
-  /** The published version fixes it (F25): its help beside a lock. */
-  readonly lock?: boolean;
-  readonly wide?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className={wide ? "fieldbox wide" : "fieldbox"} role="group" aria-labelledby={`${id}-label`}>
-      <p id={`${id}-label`} className="field-label">
-        {label}
-      </p>
-      <p className="readout locked">{children}</p>
-      {hidden.map(([field, value]) => (
-        <input key={`${field}=${value}`} type="hidden" name={field} value={value} />
-      ))}
-      {name === undefined ? null : <FieldError name={name} invalid={invalid} />}
-      {help === undefined ? null : lock ? (
-        <p className="fixed-line with-icon">
-          <Icon name="lock" />
-          {help}
-        </p>
-      ) : (
-        <p className="secondary">{help}</p>
-      )}
-    </div>
-  );
-}
-
-/** A new variant's kind (F13, F24's "Type de variante"): exact, with a brand and a reference, or
- * generic, without; under it, that the family's values are stated, not typed. Its own card, in the
- * creation's form. */
-export function KindCard({
+/** A new variant's kind: exact, with a brand and a reference, or generic, without. */
+export function KindField({
   generic,
   onChange,
-  familyNote,
 }: {
   readonly generic: boolean;
   readonly onChange: (generic: boolean) => void;
-  /** Whether the family states values every variant repeats. */
-  readonly familyNote: boolean;
 }) {
   return (
-    <section className="card" aria-labelledby="kind">
-      <h2 id="kind">{t("catalog.entries.create.kindLegend")}</h2>
-      <fieldset className="fieldset choices" aria-labelledby="kind">
-        {(["false", "true"] as const).map((value) => (
-          <label key={value} className="choice">
-            <input
-              type="radio"
-              name="generic"
-              value={value}
-              checked={String(generic) === value}
-              onChange={() => {
-                onChange(value === "true");
-              }}
-            />
-            <span>{t(value === "true" ? "catalog.entries.create.generic" : "catalog.entries.create.exact")}</span>
-          </label>
-        ))}
-      </fieldset>
-      {familyNote ? <p className="secondary">{t("catalog.entries.create.familyValues")}</p> : null}
-    </section>
+    <fieldset className="fieldset choices">
+      <legend className="field-label">{t("catalog.entries.create.kindLegend")}</legend>
+      {(["false", "true"] as const).map((value) => (
+        <label key={value} className="choice">
+          <input
+            type="radio"
+            name="generic"
+            value={value}
+            checked={String(generic) === value}
+            onChange={() => {
+              onChange(value === "true");
+            }}
+          />
+          <span>{t(value === "true" ? "catalog.entries.create.generic" : "catalog.entries.create.exact")}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -327,84 +274,72 @@ function AttributeField({
   );
 }
 
-/** The attributes of the category's schema, each typed in or locked; then those the entry states
- * that the schema no longer lists, kept as they are. */
+/** The attributes of the category's schema that can still change. */
 function Attributes({
-  schema,
+  open,
   values,
   set,
   invalid,
-  locks,
-  locked,
-  kept,
   stated,
   noteOf,
 }: {
-  readonly schema: readonly SchemaAttribute[];
+  readonly open: readonly SchemaAttribute[];
   readonly values: FormValues;
   readonly set: (patch: Partial<FormValues>) => void;
   readonly invalid: InvalidFields | undefined;
-  readonly locks: Locks;
-  /** A variant's family values: stated, never typed here. */
-  readonly locked: readonly Attribute[];
-  readonly kept: readonly Attribute[];
   readonly stated: readonly Attribute[];
   readonly noteOf: (name: string) => string | undefined;
 }) {
-  const family = new Map(locked.map((a) => [a.key, a]));
   const entry = new Map(stated.map((a) => [a.key, a]));
+  return open.map((attribute) => (
+    <AttributeField
+      key={attribute.key}
+      attribute={attribute}
+      value={values.attributes[attribute.key] ?? ""}
+      invalid={invalid}
+      stated={entry.get(attribute.key)}
+      note={noteOf(`attribute_${attribute.key}`)}
+      onChange={(typed) => {
+        set({ attributes: { ...values.attributes, [attribute.key]: typed } });
+      }}
+    />
+  ));
+}
+
+/** A value the form can't change: its label, its words, and what is still sent for it. */
+interface Kept {
+  readonly label: string;
+  readonly value: string;
+  /** The form's name for it, which a refusal may name. */
+  readonly name?: string;
+  readonly hidden?: readonly (readonly [string, string])[];
+}
+
+/** The values the form can't change, read, with why; a refusal that names one of them says so. */
+function ReadOnly({
+  id,
+  title,
+  values,
+  invalid,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly values: readonly Kept[];
+  readonly invalid?: InvalidFields | undefined;
+  readonly children?: ReactNode;
+}) {
+  if (values.length === 0) return null;
   return (
-    <>
-      {schema.map((attribute) => {
-        const value = values.attributes[attribute.key] ?? "";
-        const fromFamily = family.get(attribute.key);
-        if (fromFamily !== undefined && !locks.attributes.has(attribute.key)) {
-          return (
-            <LockedField
-              key={attribute.key}
-              label={attribute.label}
-              hidden={[]}
-              help={t("catalog.entries.edit.familyHelp")}
-            >
-              {fromFamily.display}
-            </LockedField>
-          );
-        }
-        if (locks.attributes.has(attribute.key)) {
-          return (
-            <LockedField
-              key={attribute.key}
-              label={attribute.label}
-              hidden={[[`attribute_${attribute.key}`, value]]}
-              name={`attribute_${attribute.key}`}
-              invalid={invalid}
-              help={t("catalog.entries.edit.fixedHelp")}
-              lock
-            >
-              {displayOf(attribute, value)}
-            </LockedField>
-          );
-        }
-        return (
-          <AttributeField
-            key={attribute.key}
-            attribute={attribute}
-            value={value}
-            invalid={invalid}
-            stated={entry.get(attribute.key)}
-            note={noteOf(`attribute_${attribute.key}`)}
-            onChange={(typed) => {
-              set({ attributes: { ...values.attributes, [attribute.key]: typed } });
-            }}
-          />
-        );
-      })}
-      {kept.map((attribute) => (
-        <LockedField key={attribute.key} label={attribute.label} hidden={[]} help={t("catalog.entries.edit.keptHelp")}>
-          {attribute.display}
-        </LockedField>
-      ))}
-    </>
+    <section className="stack" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <Facts facts={values.map(({ label, value }): Fact => ({ label, value }))} />
+      {values.flatMap(({ hidden = [] }) =>
+        hidden.map(([field, value]) => <input key={`${field}=${value}`} type="hidden" name={field} value={value} />),
+      )}
+      {values.map(({ name }) => (name === undefined ? null : <FieldError key={name} name={name} invalid={invalid} />))}
+      {children}
+    </section>
   );
 }
 
@@ -424,36 +359,13 @@ function PackFields({
   values,
   set,
   invalid,
-  locked,
   note,
 }: {
   readonly values: FormValues;
   readonly set: (patch: Partial<FormValues>) => void;
   readonly invalid: InvalidFields | undefined;
-  readonly locked: boolean;
   readonly note: string | undefined;
 }) {
-  if (locked) {
-    const pack = packOf(values);
-    return (
-      <LockedField
-        label={t("catalog.entries.entry.fieldPack")}
-        wide
-        hidden={[
-          ["pack_count", values.packCount],
-          ["pack_container", values.packContainer],
-          ["pack_size", values.packSize],
-          ["pack_unit", values.packUnit],
-        ]}
-        name="pack_count"
-        invalid={invalid}
-        help={t("catalog.entries.edit.fixedHelp")}
-        lock
-      >
-        {"pack" in pack ? capitalised(packText(pack.pack)) : values.packCount}
-      </LockedField>
-    );
-  }
   const unitRefused = invalid?.["pack_size"] !== undefined;
   return (
     <fieldset className="fieldbox wide fieldset" {...(note === undefined ? {} : { "aria-describedby": "note-pack" })}>
@@ -600,6 +512,8 @@ function Ticks({
 /** The fields typed as text, by the form's name for them. */
 const TEXTS = ["title", "brand", "model", "grade", "gtin", "aliases"] as const;
 
+const unsetOr = (value: string) => (value === "" ? t("catalog.entries.edit.unset") : value);
+
 export function EntryFields({
   kind,
   generic,
@@ -610,12 +524,12 @@ export function EntryFields({
   locks,
   locked = [],
   kept = [],
-  category,
   another,
-  ready = true,
   stated = [],
   meanwhile = null,
   pending = false,
+  image,
+  ready = true,
 }: {
   readonly kind: EntryKind;
   /** For a variant: generic (no brand, no reference) or exact. */
@@ -625,27 +539,29 @@ export function EntryFields({
   readonly onChange: (values: FormValues) => void;
   readonly invalid: InvalidFields | undefined;
   readonly locks: Locks;
-  /** A new variant's family values. */
+  /** A variant's family values. */
   readonly locked?: readonly Attribute[];
   /** The attributes the entry states that the schema no longer lists. */
   readonly kept?: readonly Attribute[];
-  /** A family's category, by name. */
-  readonly category: string;
-  /** Where "Créer une autre entrée" goes, once the published version fixes the identity. */
+  /** Where another product like it is created, once the published version fixes what it is. */
   readonly another: string | null;
-  /** Whether the form says the draft is ready for review (an existing entry's). */
-  readonly ready?: boolean;
   /** The attributes the entry states, as it says them. */
   readonly stated?: readonly Attribute[];
   /** The version saved meanwhile, for the fields the operator and someone else both changed. */
   readonly meanwhile?: { readonly values: FormValues; readonly collided: ReadonlySet<string> } | null;
   /** A step is running: nothing can be changed until it answers. */
   readonly pending?: boolean;
+  /** An existing entry's image. */
+  readonly image?: ReactNode;
+  /** Whether the form says the draft is ready for review (an existing entry's). */
+  readonly ready?: boolean;
 }) {
   const set = (patch: Partial<FormValues>) => {
     onChange({ ...values, ...patch });
   };
+  const family = new Set(locked.map((a) => a.key));
   const listedKeys = new Set(schema.map((a) => a.key));
+  const open = schema.filter((a) => !locks.attributes.has(a.key) && !family.has(a.key));
   const labelOf = (key: string) =>
     schema.find((a) => a.key === key)?.label ?? stated.find((a) => a.key === key)?.label ?? key;
   /** A family's requirements: the schema's, then any the entry has that the schema no longer lists. */
@@ -653,15 +569,17 @@ export function EntryFields({
     ...schema.map((a) => ({ value: a.key, label: a.label })),
     ...values.required.filter((key) => !listedKeys.has(key)).map((key) => ({ value: key, label: labelOf(key) })),
   ];
+  const packWords = (from: FormValues): string => {
+    const pack = packOf(from);
+    return "pack" in pack ? capitalised(packText(pack.pack)) : from.packCount;
+  };
   const noteOf = (name: string): string | undefined => {
     if (meanwhile === null || !meanwhile.collided.has(name)) return undefined;
     const then = meanwhile.values;
-    const words = (list: readonly string[], label: (value: string) => string) =>
-      list.length === 0 ? t("catalog.entries.edit.unset") : list.map(label).join(", ");
+    const words = (list: readonly string[], label: (value: string) => string) => unsetOr(list.map(label).join(", "));
     let value: string;
     if (name === "pack") {
-      const pack = packOf(then);
-      value = "pack" in pack ? capitalised(packText(pack.pack)) : then.packCount;
+      value = packWords(then);
     } else if (name === "conditions") {
       value = words(
         CONDITIONS.filter((c) => then.conditions.includes(c)),
@@ -675,41 +593,99 @@ export function EntryFields({
       value = attribute === undefined ? (then.attributes[key] ?? "") : displayOf(attribute, then.attributes[key] ?? "");
     } else {
       const field = TEXTS.find((text) => text === name);
-      const typed = field === undefined ? "" : then[field].trim();
-      value = typed === "" ? t("catalog.entries.edit.unset") : typed;
+      value = unsetOr(field === undefined ? "" : then[field].trim());
     }
     return t("catalog.entries.edit.meanwhile", { value });
   };
-  const text = (name: "brand" | "model" | "grade" | "gtin", label: string, max: number, help?: string) =>
-    locks.identity && name !== "gtin" ? (
-      <LockedField
-        label={label}
-        hidden={[[name, values[name]]]}
-        name={name}
-        invalid={invalid}
-        help={t("catalog.entries.edit.fixedHelp")}
-        lock
-      >
-        {values[name] === "" ? t("catalog.entries.edit.unset") : values[name]}
-      </LockedField>
-    ) : (
-      <TextField
-        name={name}
-        label={label}
-        value={values[name]}
-        onChange={(value) => {
-          set({ [name]: value });
-        }}
-        invalid={invalid}
-        note={noteOf(name)}
-        maxLength={name === "gtin" ? 14 : max}
-        {...(name === "gtin" ? { inputMode: "numeric" as const } : {})}
-        {...(help === undefined ? {} : { help })}
-      />
-    );
+  const text = (name: "brand" | "model" | "grade" | "gtin", label: string, help?: string) => (
+    <TextField
+      name={name}
+      label={label}
+      value={values[name]}
+      onChange={(value) => {
+        set({ [name]: value });
+      }}
+      invalid={invalid}
+      note={noteOf(name)}
+      maxLength={name === "gtin" ? 14 : 60}
+      {...(name === "gtin" ? { inputMode: "numeric" as const } : {})}
+      {...(help === undefined ? {} : { help })}
+    />
+  );
+  const identity = (name: "brand" | "model" | "grade", label: string): Kept => ({
+    label,
+    value: unsetOr(values[name]),
+    name,
+    hidden: [[name, values[name]]],
+  });
+  /** Every condition the contract knows is allowed already, and none can be taken away. */
+  const conditionsFixed = CONDITIONS.every((c) => locks.conditions.has(c));
+  /** What the published version fixes (T64). */
+  const fixed: readonly Kept[] = [
+    ...(!locks.identity || kind === "family"
+      ? []
+      : [
+          ...(generic
+            ? []
+            : [
+                identity("brand", t("catalog.entries.entry.fieldBrand")),
+                identity("model", t("catalog.entries.entry.fieldModel")),
+              ]),
+          ...(values.grade === "" ? [] : [identity("grade", t("catalog.entries.entry.fieldGrade"))]),
+        ]),
+    ...schema
+      .filter((a) => locks.attributes.has(a.key))
+      .map((attribute): Kept => {
+        const name = `attribute_${attribute.key}`;
+        const value = values.attributes[attribute.key] ?? "";
+        return { label: attribute.label, value: displayOf(attribute, value), name, hidden: [[name, value]] };
+      }),
+    ...(!locks.identity
+      ? []
+      : kind === "variant"
+        ? [
+            {
+              label: t("catalog.entries.entry.fieldPack"),
+              value: packWords(values),
+              name: "pack_count",
+              hidden: [
+                ["pack_count", values.packCount],
+                ["pack_container", values.packContainer],
+                ["pack_size", values.packSize],
+                ["pack_unit", values.packUnit],
+              ],
+            } as const,
+            ...(conditionsFixed
+              ? [
+                  {
+                    label: t("catalog.entries.entry.fieldConditions"),
+                    value: t("catalog.entries.condition.both"),
+                    name: "conditions",
+                    hidden: values.conditions.map((c) => ["conditions", c] as const),
+                  },
+                ]
+              : []),
+          ]
+        : requiredOptions.length === 0
+          ? []
+          : [
+              {
+                label: t("catalog.entries.entry.fieldRequired"),
+                value: unsetOr(values.required.map(labelOf).join(", ")),
+                name: "required",
+                hidden: [
+                  ...values.required.map((key) => ["required", key] as const),
+                  ...schema.map((a) => ["required_listed", a.key] as const),
+                ],
+              } as const,
+            ]),
+  ];
   const noSchema = schema.length === 0 && kept.length === 0 && locked.length === 0;
+  const attributes = (
+    <Attributes open={open} values={values} set={set} invalid={invalid} stated={stated} noteOf={noteOf} />
+  );
   return (
-    <fieldset disabled={pending} className="fieldset">
+    <fieldset disabled={pending} className="fieldset edit-fields">
       <div className="fieldgrid">
         <TextField
           name="title"
@@ -724,40 +700,24 @@ export function EntryFields({
           maxLength={MAX[kind]}
           wide
         />
+        {noSchema ? <p className="fieldbox wide">{t("catalog.entries.edit.noSchema")}</p> : null}
         {kind === "family" ? (
           <>
-            <LockedField label={t("catalog.entries.entry.fieldCategory")} hidden={[]} wide>
-              {category}
-            </LockedField>
-            <fieldset className="fieldbox wide fieldset">
-              <legend className="field-label">{t("catalog.entries.entry.fieldFamilyValues")}</legend>
-              <p className="secondary">{t("catalog.entries.edit.familyValuesHelp")}</p>
-              {noSchema ? (
-                <p>{t("catalog.entries.edit.noSchema")}</p>
-              ) : (
-                <div className="fieldgrid">
-                  <Attributes
-                    schema={schema}
-                    values={values}
-                    set={set}
-                    invalid={invalid}
-                    locks={locks}
-                    locked={locked}
-                    kept={kept}
-                    stated={stated}
-                    noteOf={noteOf}
-                  />
-                </div>
-              )}
-            </fieldset>
-            {requiredOptions.length === 0 ? null : (
+            {open.length === 0 ? null : (
+              <fieldset className="fieldbox wide fieldset">
+                <legend className="field-label">{t("catalog.entries.entry.fieldFamilyValues")}</legend>
+                <p className="secondary">{t("catalog.entries.edit.familyValuesHelp")}</p>
+                <div className="fieldgrid">{attributes}</div>
+              </fieldset>
+            )}
+            {locks.identity || requiredOptions.length === 0 ? null : (
               <Ticks
                 name="required"
                 legend={t("catalog.entries.entry.fieldRequired")}
-                help={t(locks.identity ? "catalog.entries.edit.requiredFixed" : "catalog.entries.edit.requiredHelp")}
+                help={t("catalog.entries.edit.requiredHelp")}
                 options={requiredOptions}
                 ticked={values.required}
-                fixed={(key) => locks.identity || !listedKeys.has(key)}
+                fixed={(key) => !listedKeys.has(key)}
                 listed={schema.map((a) => a.key)}
                 note={noteOf("required")}
                 onChange={(required) => {
@@ -769,54 +729,34 @@ export function EntryFields({
           </>
         ) : (
           <>
-            {generic ? null : (
+            {generic || locks.identity ? null : (
               <>
-                {text("brand", t("catalog.entries.entry.fieldBrand"), 60)}
-                {text("model", t("catalog.entries.entry.fieldModel"), 60)}
+                {text("brand", t("catalog.entries.entry.fieldBrand"))}
+                {text("model", t("catalog.entries.entry.fieldModel"))}
               </>
             )}
-            {text("grade", t("catalog.entries.entry.fieldGrade"), 60, t("catalog.entries.edit.gradeHelp"))}
-            {text("gtin", t("catalog.entries.entry.fieldGtin"), 14, t("catalog.entries.edit.gtinHelp"))}
-            {noSchema ? (
-              <p className="fieldbox wide secondary">{t("catalog.entries.edit.noSchema")}</p>
-            ) : (
-              <Attributes
-                schema={schema}
-                values={values}
-                set={set}
+            {attributes}
+            {locks.identity ? null : <PackFields values={values} set={set} invalid={invalid} note={noteOf("pack")} />}
+            {conditionsFixed ? null : (
+              <Ticks
+                name="conditions"
+                legend={t("catalog.entries.entry.fieldConditions")}
+                options={CONDITIONS.map((c) => ({ value: c, label: t(`catalog.entries.condition.${c}`) }))}
+                ticked={values.conditions}
+                fixed={(value) => locks.conditions.has(value)}
+                note={noteOf("conditions")}
+                onChange={(conditions) => {
+                  set({ conditions });
+                }}
                 invalid={invalid}
-                locks={locks}
-                locked={locked}
-                kept={kept}
-                stated={stated}
-                noteOf={noteOf}
               />
             )}
-            <PackFields values={values} set={set} invalid={invalid} locked={locks.identity} note={noteOf("pack")} />
-            <Ticks
-              name="conditions"
-              legend={t("catalog.entries.entry.fieldConditions")}
-              options={CONDITIONS.map((c) => ({ value: c, label: t(`catalog.entries.condition.${c}`) }))}
-              ticked={values.conditions}
-              fixed={(value) => locks.conditions.has(value)}
-              note={noteOf("conditions")}
-              onChange={(conditions) => {
-                set({ conditions });
-              }}
-              invalid={invalid}
-            />
+            {locks.identity
+              ? null
+              : text("grade", t("catalog.entries.entry.fieldGrade"), t("catalog.entries.edit.gradeHelp"))}
+            {text("gtin", t("catalog.entries.entry.fieldGtin"), t("catalog.entries.edit.gtinHelp"))}
           </>
         )}
-        {locks.identity && another !== null ? (
-          <div className="fieldbox wide">
-            <p className="secondary">
-              {t(kind === "family" ? "catalog.entries.edit.fixedNoteFamily" : "catalog.entries.edit.fixedNote")}
-            </p>
-            <Link className="secondary-button wide-button" href={another} prefetch={false}>
-              {t("catalog.entries.edit.another")}
-            </Link>
-          </div>
-        ) : null}
         <TextField
           name="aliases"
           label={t("catalog.entries.entry.fieldAliases")}
@@ -830,23 +770,44 @@ export function EntryFields({
           maxLength={2700}
           wide
         />
-        {ready ? (
-          <div className="fieldbox wide">
-            <label className="choice">
-              <input
-                type="checkbox"
-                name="ready"
-                value="true"
-                checked={values.ready}
-                onChange={(event) => {
-                  set({ ready: event.target.checked });
-                }}
-              />
-              <span>{t("catalog.entries.edit.ready")}</span>
-            </label>
-          </div>
-        ) : null}
       </div>
+      {image}
+      <ReadOnly id="fixed" title={t("catalog.entries.edit.fixedTitle")} values={fixed} invalid={invalid}>
+        {another === null ? null : (
+          <>
+            <p>{t(kind === "family" ? "catalog.entries.edit.fixedNoteFamily" : "catalog.entries.edit.fixedNote")}</p>
+            <Link className="link-button" href={another} prefetch={false}>
+              {t(kind === "family" ? "catalog.entries.edit.anotherFamily" : "catalog.entries.edit.another")}
+            </Link>
+          </>
+        )}
+      </ReadOnly>
+      <ReadOnly
+        id="from-family"
+        title={t("catalog.entries.edit.familyTitle")}
+        values={locked
+          .filter((a) => !locks.attributes.has(a.key))
+          .map(({ label, display }) => ({ label, value: display }))}
+      />
+      <ReadOnly
+        id="from-before"
+        title={t("catalog.entries.edit.keptTitle")}
+        values={kept.map(({ label, display }) => ({ label, value: display }))}
+      />
+      {ready ? (
+        <label className="choice">
+          <input
+            type="checkbox"
+            name="ready"
+            value="true"
+            checked={values.ready}
+            onChange={(event) => {
+              set({ ready: event.target.checked });
+            }}
+          />
+          <span>{t("catalog.entries.edit.ready")}</span>
+        </label>
+      ) : null}
     </fieldset>
   );
 }

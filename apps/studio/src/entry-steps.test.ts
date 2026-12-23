@@ -194,12 +194,13 @@ describe("publishing a previewed draft", () => {
   });
 
   it("sends the draft's number, the duplicates named and the note, under a key and If-Match (T54)", async () => {
-    called.mockResolvedValueOnce(ok(ENTRY));
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(ENTRY));
     const outcome = await publish(preview(), ["var_smart_tv_43_generique"], " Vérifié. ", "tok", undefined);
     expect(outcome).toEqual({
       ended: false,
       state: { view: "published", record: ENTRY, note: "Vérifié." },
-      reread: false,
+      // The page behind it is read again: it shows the version published.
+      reread: true,
     });
     expect(called).toHaveBeenCalledWith("publishCatalogEntry", {
       method: "post",
@@ -210,6 +211,16 @@ describe("publishing a previewed draft", () => {
       ifMatch: 3,
       mock: undefined,
     });
+  });
+
+  it("says a publication even when the product can’t be read again after it", async () => {
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(unreachable);
+    expect(await publish(preview(), ["var_smart_tv_43_generique"], "", "tok", undefined)).toEqual({
+      ended: false,
+      state: { view: "published", record: ENTRY, note: null },
+      reread: false,
+    });
+    expect(called.mock.calls.map(([operation]) => operation)).toEqual(["publishCatalogEntry", "getStudioCatalogEntry"]);
   });
 
   it("keeps the key of a send that got no answer, for the same body, and makes a new one for another", async () => {
@@ -477,7 +488,7 @@ describe("publishing when the catalog holds the name, or the checks changed sinc
 
 describe("discarding a draft", () => {
   it("sends no body, under its key and If-Match, and reads the entry again", async () => {
-    called.mockResolvedValueOnce(ok(ENTRY));
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(ENTRY));
     const from = openDiscard(TARGET) as DiscardState;
     const outcome = await discard(from, "tok", undefined);
     expect(outcome).toEqual({ ended: false, state: { view: "discarded", record: ENTRY }, reread: true });
@@ -500,11 +511,12 @@ describe("discarding a draft", () => {
     const back = roundTrip(first);
     expect(back).toMatchObject({ view: "discard", target: TARGET, unanswered: opened.command.key });
     if (back.view !== "discard") throw new Error("view");
-    called.mockResolvedValueOnce(ok(ENTRY));
+    // It went through; the product, which can't be read just after, doesn't hide it.
+    called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(unreachable);
     expect(await discard(back, "tok", undefined)).toEqual({
       ended: false,
       state: { view: "discarded", record: ENTRY },
-      reread: true,
+      reread: false,
     });
     expect(called.mock.calls[1]?.[1].idempotencyKey).toBe(opened.command.key);
   });

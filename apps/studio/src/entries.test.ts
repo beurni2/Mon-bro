@@ -10,16 +10,19 @@ import {
   catalogQuery,
   changesOf,
   identityKept,
-  codeLine,
   conditionsText,
   duplicatesStop,
+  entryHref,
   entryIdOf,
+  entryPlaceOf,
   filtersOf,
+  FROM_LIST,
   imageText,
+  imageWords,
   kindWords,
+  listLine,
   NAMED_MAX,
   NO_FILTERS,
-  photoLine,
   probableDuplicates,
   publishBody,
   stateWords,
@@ -137,6 +140,23 @@ describe("the catalog list's filters", () => {
     expect(catalogQuery(NO_FILTERS)).toBe("");
   });
 
+  it("keeps the list as it was, and the shop's proposal, in the addresses of a product's pages", () => {
+    const place = entryPlaceOf({
+      q: " télé ",
+      statut: "draft",
+      categorie: "cat_televiseurs",
+      curseur: "c2",
+      proposition: "cpr_1",
+      cree: "1",
+    });
+    const kept = "q=t%C3%A9l%C3%A9&statut=draft&categorie=cat_televiseurs&curseur=c2&proposition=cpr_1";
+    expect(entryHref("var_1", place)).toBe(`/catalogue/produits/var_1?${kept}`);
+    expect(entryHref("var_1", place, "modifier")).toBe(`/catalogue/produits/var_1/modifier?${kept}`);
+    expect(entryHref("var_1", place, null, "enregistre")).toBe(`/catalogue/produits/var_1?${kept}&enregistre=1`);
+    expect(entryHref("var_1")).toBe("/catalogue/produits/var_1");
+    expect(entryPlaceOf({ statut: "merged", categorie: "../x", proposition: "../x", curseur: "" })).toEqual(FROM_LIST);
+  });
+
   it("takes only ids the contract writes", () => {
     expect(entryIdOf("var_telesahel_43ts")).toBe("var_telesahel_43ts");
     expect(entryIdOf("var/../x")).toBeNull();
@@ -166,12 +186,12 @@ describe("a version in words", () => {
   });
 
   it("names the photograph as exact, representative, dev's placeholder or none (T71; FQ56)", () => {
-    expect(photoLine(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Photo du catalogue · exacte");
-    expect(photoLine(version({ image: { id: "img_b", kind: "representative" } }))).toBe(
-      "Photo du catalogue · représentative",
+    expect(imageWords(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Image exacte\u00A0· img_a");
+    expect(imageWords(version({ image: { id: "img_b", kind: "representative" } }))).toBe(
+      "Image représentative\u00A0· img_b",
     );
-    expect(photoLine(version({ placeholder: true }))).toBe("Photo du catalogue · provisoire");
-    expect(photoLine(version())).toBe("Aucune photo approuvée");
+    expect(imageWords(version({ placeholder: true }))).toContain("(dev)");
+    expect(imageWords(version())).toBe("Aucune image approuvée");
     expect(imageText(version({ image: { id: "img_a", kind: "exact" } }))).toBe("Approuvée · img_a");
     expect(imageText(version({ placeholder: true }))).toContain("(dev)");
     expect(imageText(version())).toBe("Aucune image approuvée");
@@ -181,14 +201,29 @@ describe("a version in words", () => {
     expect(kindWords("variant", version())).toBe("Variante exacte");
     expect(kindWords("variant", version({ generic: true }))).toBe("Variante générique");
     expect(kindWords("family", version())).toBe("Famille");
-    expect(codeLine(entry())).toBe("var_telesahel_43ts · version 2");
   });
 
   it("never hides a published entry's pending draft behind its state", () => {
-    expect(stateWords(entry())).toEqual(["Publié", "En revue"]);
-    expect(stateWords(entry({ draft: version({ ready_for_review: false }) }))).toEqual(["Publié", "Brouillon"]);
+    expect(stateWords(entry())).toEqual(["Publié", "Nouvelle version en revue"]);
+    expect(stateWords(entry({ draft: version({ ready_for_review: false }) }))).toEqual([
+      "Publié",
+      "Nouvelle version en brouillon",
+    ]);
     expect(stateWords(without(entry(), "draft"))).toEqual(["Publié"]);
     expect(stateWords(without(entry({ state: "draft" }), "published"))).toEqual(["Brouillon"]);
+    expect(stateWords(entry({ state: "archived" }))).toEqual(["Archivé"]);
+    expect(stateWords(without(entry({ state: "archived" }), "published"))).toEqual(["Archivé"]);
+  });
+
+  it("tells an exact variant by its brand and model, a family or a generic variant by its values", () => {
+    expect(listLine(entry())).toBe("Télésahel · 43TS");
+    expect(listLine(entry({ draft: version({ generic: true, attributes: [screen, wifi] }) }))).toBe(
+      "Écran\u00A0: 43 pouces · Wi-Fi\u00A0: Oui",
+    );
+    expect(listLine(entry({ kind: "family", draft: version({ attributes: [screen] }) }))).toBe(
+      "Écran\u00A0: 43 pouces",
+    );
+    expect(listLine(without(entry(), "draft", "published"))).toBe("");
   });
 
   it("states what a new version changes, and nothing when only its flags moved (T64)", () => {

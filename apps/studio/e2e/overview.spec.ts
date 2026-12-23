@@ -104,13 +104,16 @@ test("support sees the queues support may list, and no other queue's count", asy
     "Avis signalés",
     "Messages signalés",
   ]);
-  // Two proposals wait, and they're the administration's (src/roles.ts): neither the queue nor its count.
-  await expect(page.getByText("Catalogue à compléter")).toHaveCount(0);
   await expect(page.getByText("2 à traiter")).toHaveCount(1);
-  // Nor in what the page sends the browser, shown or not.
-  expect(await page.content()).not.toMatch(/catalog_proposals|Catalogue à compléter/u);
   await accessible(page);
   await shoot(page, "S01-bureau-files-droits", ["1280", "390"]);
+  // The missing products are the administration's (src/roles.ts), and the API leaves their count out.
+  // Were it ever sent, Studio shows neither the queue nor its count, nor gives them to the browser.
+  await mock(context, { getStudioOverview: "example=web-overview-queues-support-planted" });
+  await page.reload();
+  await expect(rows(page).getByRole("heading")).toHaveCount(5);
+  await expect(page.getByText("2 à traiter")).toHaveCount(1);
+  expect(await page.content()).not.toMatch(/catalog_proposals|Catalogue à compléter/u);
 });
 
 test("finance has no queue, and the page says so without a count", async ({ page, context }) => {

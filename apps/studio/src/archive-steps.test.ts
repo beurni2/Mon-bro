@@ -395,7 +395,7 @@ describe("what goes to the browser (T9)", () => {
     });
   });
 
-  it("gives F22's card the published version's title, line and photograph's label, and none for an entry never published", () => {
+  it("gives the page the published version's title alone, and nothing for a product never published", () => {
     const version = {
       number: 1,
       title: "TCL 43″ Smart TV Wi-Fi",
@@ -412,9 +412,7 @@ describe("what goes to the browser (T9)", () => {
       draft: { ...version, number: 2, title: "TCL 43 pouces (brouillon)" },
     } as unknown as CatalogEntryBody;
     const card = archiveEntryOf(entry);
-    expect(card).toMatchObject({ id: ENTRY, kind: "variant", title: "TCL 43″ Smart TV Wi-Fi", photo: "placeholder" });
-    expect(Object.keys(card ?? {}).sort()).toEqual(["id", "kind", "line", "photo", "title"]);
-    expect(card?.line).toMatch(/^TCL\s·\s43S5400$/u);
+    expect(card).toEqual({ id: ENTRY, kind: "variant", title: "TCL 43″ Smart TV Wi-Fi" });
     expect(archiveEntryOf({ ...entry, published: undefined } as unknown as CatalogEntryBody)).toBeNull();
   });
 });

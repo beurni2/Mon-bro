@@ -11,7 +11,7 @@ import { invalidWords, NAME_MAX } from "../../../../../src/schemas.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { sendWith } from "../../produits/[id]/flow.tsx";
+import { sendWith } from "../../../send-with.ts";
 import { createStep } from "./actions.ts";
 import type { CreateInvalid, CreateProblem, CreateState } from "./create.ts";
 

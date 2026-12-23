@@ -28,7 +28,7 @@ import { decisionStepOf } from "../../../../../src/decision.ts";
 import { TEXT_MAX, type Allowed, type CaseAction, type Missing, type Outcome } from "../../../../../src/cases.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { ActionRow } from "../../../action-row.tsx";
-import { sendWith } from "../../../catalogue/produits/[id]/flow.tsx";
+import { sendWith } from "../../../send-with.ts";
 import { DecisionReview } from "../../../decision-review.tsx";
 import type { Fact } from "../../../facts.tsx";
 import { ReasonField } from "../../../reason-field.tsx";

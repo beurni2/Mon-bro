@@ -1,5 +1,5 @@
 // An approved image offered as a choice (cat §4.1, §4.3; T71): the editor's image field
-// (../produits/[id]/flow.tsx) and a withdrawal's replacement (./[id]/retirer/flow.tsx), as part 7's
+// (../produits/[id]/modifier/image-field.tsx) and a withdrawal's replacement (./[id]/retirer/flow.tsx), as part 7's
 // F59, F55 and R06 draw them. Its words on one line; its smallest derivative from the storage origin
 // alone, whole on the neutral ground, with its French alt text, or the labelled box. A plain `img`, as
 // the library's squares (./photo-square.tsx).
@@ -14,7 +14,7 @@ export function choiceLine({ id, kind, entry }: Pick<PhotoChoice, "id" | "kind" 
   return entry === null ? named : t("photos.choice.line", { kind: named, entry });
 }
 
-export function ChoiceImage({ choice, size }: { readonly choice: PhotoChoice; readonly size: number }) {
+export function ChoiceImage({ choice, size }: { readonly choice: Pick<PhotoChoice, "thumb">; readonly size: number }) {
   return choice.thumb === null ? (
     <span className="thumb" aria-hidden="true">
       <Icon name="photo" />

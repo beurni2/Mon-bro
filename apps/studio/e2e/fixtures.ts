@@ -84,6 +84,8 @@ const openOuagadougou = {
   effective_at: "2026-12-02T09:05:00Z",
 };
 
+/** As the API answers it: only the queues whose list one of the roles may read (api PR #303). Support
+ * reads every one but the missing products'; finance, none. */
 const overviewBody = (
   roles: readonly string[],
   environment: "dev" | "prod" = "dev",
@@ -100,7 +102,9 @@ const overviewBody = (
   viewer_roles: roles,
   localities: { active: 1, inactive: 1 },
   active_branches: 7,
-  queues,
+  queues: queues.filter(
+    ({ queue }) => roles.includes("admin") || (roles.includes("support") && queue !== "catalog_proposals"),
+  ),
   environment,
   server_time: SERVER_TIME,
 });
@@ -460,6 +464,14 @@ const telesahel = {
   updated_at: "2026-12-01T10:30:00Z",
 };
 const telesahelDraft = { ...telesahel, draft: telesahelV2, version: 3, updated_at: "2026-12-02T08:35:00Z" };
+/** Télésahel 43TS's version 2 published by Ben, and its draft given up instead. */
+const telesahelPublished = {
+  ...telesahel,
+  published: { ...telesahelV2, published_at: SERVER_TIME, published_by: ben },
+  version: 4,
+  updated_at: SERVER_TIME,
+};
+const telesahelDiscarded = { ...telesahel, version: 4, updated_at: SERVER_TIME };
 const telesahelCard = {
   kind: "variant",
   id: "var_telesahel_43ts",
@@ -1080,6 +1092,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Bureau with the six queues, read by an admin, then by support.
   "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sixQueues) },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sixQueues) },
+  // The same with a count support may not read, which the API never sends: Studio shows none of it either.
+  "web-overview-queues-support-planted": {
+    ...overview,
+    body: { ...overviewBody(["support"]), queues: sixQueues },
+  },
   // Two proposals waiting, and nothing in the other five.
   "web-overview-queues-some": {
     ...overview,
@@ -1475,6 +1492,9 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // S02 / Variante (F18): Télésahel 43TS, version 1 published, its draft of version 2 ready for review.
   "web-entry-telesahel": { ...entry, body: telesahelDraft, bodies: families },
+  // As its page reads it again once its version 2 is published, or its draft given up.
+  "web-entry-telesahel-published": { ...entry, body: telesahelPublished, bodies: families },
+  "web-entry-telesahel-discarded": { ...entry, body: telesahelDiscarded, bodies: families },
   // Stage 2A, its published version's index status (slice 5; handoff 4's F27): to index, failed, suspended.
   "web-entry-telesahel-index-pending": {
     ...entry,
@@ -1519,6 +1539,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
+  // Its draft given up: never published, it's archived (the contract's own answer, `never_published`).
+  "web-entry-telesahel-32-archived": {
+    ...entry,
+    body: { ...telesahel32, state: "archived", version: 2, updated_at: SERVER_TIME, archived_at: SERVER_TIME },
+    bodies: families,
+  },
   // S02 / Famille (F17)'s variants: the family's, drafts included.
   "web-tv43-variants": {
     operation: "listStudioCatalog",
@@ -1575,15 +1601,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ),
   },
   // F21: version 2 published by Ben.
-  "web-telesahel-published": {
-    ...publication,
-    body: {
-      ...telesahel,
-      published: { ...telesahelV2, published_at: SERVER_TIME, published_by: ben },
-      version: 4,
-      updated_at: SERVER_TIME,
-    },
-  },
+  "web-telesahel-published": { ...publication, body: telesahelPublished },
   // The API's checks again at publication: the image's approval withdrawn meanwhile (cat §3.2).
   "web-publish-checks-failed": {
     ...publication,
@@ -1617,7 +1635,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ),
   },
   // Télésahel 43TS's draft discarded: its published version 1 unchanged.
-  "web-telesahel-discarded": { ...draftDiscard, body: { ...telesahel, version: 4, updated_at: SERVER_TIME } },
+  "web-telesahel-discarded": { ...draftDiscard, body: telesahelDiscarded },
   // The catalog refused to a role that isn't an administrator's (cat §13.1).
   // The discard refused to this account (FORBIDDEN): the refused state, without signing out.
   "web-discard-forbidden": {
@@ -1702,6 +1720,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-tv-families": { ...catalogList, body: { items: tvFamilies } },
   // The same, with another page behind it.
   "web-tv-families-more": { ...catalogList, body: { items: tvFamilies, next_cursor: "page-2" } },
+  // A published product with its next version in draft.
+  "web-catalog-with-draft": { ...catalogList, body: { items: [telesahelDraft] } },
   // A category with no family yet.
   "web-no-families": { ...catalogList, body: { items: [] } },
   // The variant created from the proposal: a draft, version 1, its image still to choose.

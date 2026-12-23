@@ -75,10 +75,12 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/photos/x": "catalog/photos",
   "/catalogue/photos/x/retirer": "catalog/photos",
   "/catalogue/produits": "catalog/products",
+  "/catalogue/produits/nouveau": "catalog/products",
   "/catalogue/produits/nouvelle-famille": "catalog/products",
   "/catalogue/produits/nouvelle-variante": "catalog/products",
   "/catalogue/produits/x": "catalog/products",
   "/catalogue/produits/x/archiver": "catalog/products",
+  "/catalogue/produits/x/modifier": "catalog/products",
   "/catalogue/recherche": "catalog/search",
   "/catalogue/recherches-sans-resultat": "catalog/search/unmet",
   "/catalogue/schemas": "catalog/schemas",
@@ -248,7 +250,22 @@ describe("where a page stands", () => {
     expect(back("/assistance/signalements/avis/rpt_1", "etat=tous&boutique=b_1")).toBe(
       "/assistance/signalements/avis?boutique=b_1&etat=tous",
     );
-    expect(back("/catalogue/fusion", "etat=tous")).toBe("/catalogue/produits");
+    expect(back("/catalogue/produits/var_1/modifier", "q=riz&categorie=cat_1&curseur=2&proposition=cpr_1")).toBe(
+      "/catalogue/produits?categorie=cat_1&curseur=2&q=riz",
+    );
+  });
+
+  it("opens the list as it starts from a page whose own address speaks the same words", () => {
+    for (const path of [
+      "/catalogue/produits/nouveau",
+      "/catalogue/produits/nouvelle-famille",
+      "/catalogue/produits/nouvelle-variante",
+      "/catalogue/fusion",
+    ]) {
+      const found = wayfinding(path, ["admin"]);
+      const href = found?.kind === "back" ? backTo(found, new URLSearchParams("q=tv&categorie=cat_1")) : null;
+      expect(href, path).toBe("/catalogue/produits");
+    }
   });
 
   it("knows a list by what its address says, whatever the order and the choices left empty", () => {
