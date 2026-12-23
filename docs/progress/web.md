@@ -83,7 +83,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #289, merged at 03:50 UTC on 2026-12-23 (`df96a99`, at the head the founder approved, `d3db83f`): slice 6.7, Studio's sign-in from handoff 2's frames F21 to F25, F51 and F52, five inventory states built.
     - PR #293, merged at 07:19 UTC on 2026-12-23 (`d360f3c9d`): the plan of Founder Studio's redesign, the founder's specification as a source and ADR-066 (documents only).
     - PR #299, merged at 08:48 UTC on 2026-12-23 (`7f1b0bea7`, at the approved head, `d428c38`): the redesign's slice 1, the menu, the header, the page order and the base styles on every page, À traiter, and every address moved with the old ones leading to the new.
-- **In progress:** `web/st2a-redesign-cases`: Founder Studio's redesign, slice 2, built and reviewed, its PR to open. Slice 3 is built and reviewed apart.
+- **In progress:** `web/st2a-redesign-cases`: Founder Studio's redesign, slice 2, built and reviewed, PR #301, waiting for its approval. Slice 3 is built and reviewed apart.
 - **Next:** this branch's PR; the redesign's slice 3, then the founder looks at the menu and the five screens on `dev`; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api (2026-12-23), agreed at 03:32 UTC, built after its open work (`docs/plans/studio-redesign.md`, section 6):** `getStudioOverview`'s queues limited to those the operator may list; every shop's list and one shop's own record; whether a shop was told of a decision.

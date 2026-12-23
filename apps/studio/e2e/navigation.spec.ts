@@ -16,6 +16,7 @@ import {
   resetSeen,
   shoot,
   standsIn,
+  skipToContent,
   studioSession,
   tabThroughFrame,
   wayBack,
@@ -368,8 +369,9 @@ test("the frame from the keyboard: the skip link, the areas, the way out, the pa
   await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
   // The skip link passes the menu, the header and the way back.
   await page.goto("/catalogue/recherche");
+  await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeVisible();
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
+  await skipToContent(page);
   await page.keyboard.press("Tab");
   await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeFocused();
 });

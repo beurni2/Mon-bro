@@ -22,6 +22,7 @@ import {
   seenByApi,
   shoot,
   standsIn,
+  skipToContent,
   studioSession,
 } from "./helpers.ts";
 import { PLANTED_INDEXING } from "./indexing-fixtures.ts";
@@ -801,8 +802,7 @@ test("S02 / Indexation from the keyboard alone: a state, a job and its retry", a
   await open(page, context, LIST, FIRST);
   await expect(title(page)).toHaveText("Indexation du catalogue");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await skipToContent(page);
   for (const name of ["Tous les jobs", "À indexer · 12", "En cours · 1", "Suspendus · 0", "En échec · 2"]) {
     await page.keyboard.press("Tab");
     await expect(chips(page).filter({ hasText: name })).toBeFocused();

@@ -12,7 +12,19 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { PLANTED_USE } from "./ai-fixtures.ts";
-import { accessible, BASE, box, mock, plant, resetSeen, seenByApi, shoot, standsIn, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  box,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  skipToContent,
+  studioSession,
+} from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const NNBSP = "\u202F";
@@ -676,8 +688,7 @@ test("S13's pages from the keyboard alone: the period, the editor's links and th
   await open(page, context, "/reglages/ia/usage");
   await expect(title(page)).toHaveText("Usage IA");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await skipToContent(page);
   await page.keyboard.press("Tab");
   const period = page.getByRole("combobox", { name: "Période" });
   await expect(period).toBeFocused();
