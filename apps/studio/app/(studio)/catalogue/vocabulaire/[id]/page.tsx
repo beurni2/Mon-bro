@@ -29,7 +29,7 @@ import {
   termIdOf,
   termPath,
 } from "../../../../../src/vocabulary.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Icon } from "../../../../icons.tsx";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
@@ -53,9 +53,8 @@ export default async function VocabularyTermPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const id = termIdOf((await params).id);
-  const environment = await environmentBadge();
   // An address no term can have reads as a term the API doesn't find (T7).
-  if (id === null) return <TermNotFound head={{ section: t("catalog.section"), badge: environment }} />;
+  if (id === null) return <TermNotFound />;
   const mock = await mockCookie();
   const [result, roles] = await Promise.all([
     call<VocabularyTermDetailBody>("getStudioVocabularyTerm", {
@@ -66,25 +65,24 @@ export default async function VocabularyTermPage({
     }),
     viewerRoles(),
   ]);
-  const head = { section: t("catalog.section"), badge: environment };
 
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
     if (result.error.code === "FORBIDDEN") {
       return (
         <>
-          <PageHead {...head} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="getStudioVocabularyTerm" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
     }
-    if (result.error.code === "NOT_FOUND") return <TermNotFound head={head} />;
+    if (result.error.code === "NOT_FOUND") return <TermNotFound />;
   }
   const detail = result.ok ? pickTermDetail(result.data) : null;
   if (detail === null) {
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.term.pageTitle")} />
+        <PageHead title={t("vocabulary.term.pageTitle")} />
         <StatusPanel tone="critical" title={t("vocabulary.term.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -121,7 +119,7 @@ export default async function VocabularyTermPage({
         : null;
   return (
     <>
-      <PageHead {...head} title={t("vocabulary.term.title", { phrase: term.phrase })}>
+      <PageHead title={t("vocabulary.term.title", { phrase: term.phrase })}>
         <p className="secondary">
           {t("vocabulary.term.line", { status: statusWords(term.status), version: String(term.version) })}
         </p>
@@ -230,10 +228,10 @@ export default async function VocabularyTermPage({
 }
 
 /** A term the API doesn't find, or an address no term can have: one page for both (T7). */
-function TermNotFound({ head }: { readonly head: { readonly section: string; readonly badge: string | null } }) {
+function TermNotFound() {
   return (
     <>
-      <PageHead {...head} title={t("vocabulary.term.notFoundTitle")} />
+      <PageHead title={t("vocabulary.term.notFoundTitle")} />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("vocabulary.term.notFoundTitle")}>
         <p>{t("vocabulary.term.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

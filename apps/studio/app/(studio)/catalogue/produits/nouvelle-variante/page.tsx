@@ -35,7 +35,7 @@ import { pickProposal } from "../../../../../src/proposal-pick.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { describedNow, statusWord } from "../../../../../src/submissions.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -77,7 +77,7 @@ export default async function NewVariantPage({
   // The proposal, when the address names one; null for an id Studio wouldn't send.
   const proposalId = proposition === undefined ? undefined : idOf(proposition);
   const mock = await mockCookie();
-  const [family, categories, read, roles, badge] = await Promise.all([
+  const [family, categories, read, roles] = await Promise.all([
     familyId === null
       ? null
       : call<CatalogEntryBody>("getStudioCatalogEntry", {
@@ -101,9 +101,7 @@ export default async function NewVariantPage({
         })
       : null,
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.entries.create.titleVariant");
   const reads = [
     { operation: "getStudioCatalogProposal", error: errorOf(read) },
@@ -115,7 +113,7 @@ export default async function NewVariantPage({
   if (forbidden !== undefined || (roles !== null && !allows(roles, "createCatalogVariant"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation={forbidden?.operation ?? "createCatalogVariant"}
           scope="page"
@@ -128,7 +126,7 @@ export default async function NewVariantPage({
 
   const gone = (heading: string, body: string, ways: readonly Way[] = []) => (
     <>
-      <PageHead section={section} badge={badge} title={heading} />
+      <PageHead title={heading} />
       <StatusPanel tone="neutral" title={heading}>
         <p>{body}</p>
         <div className="actions-row">
@@ -146,7 +144,7 @@ export default async function NewVariantPage({
   );
   const unavailable = (error: ApiErrorBody | null, retry: string) => (
     <>
-      <PageHead section={section} badge={badge} title={title} />
+      <PageHead title={title} />
       <StatusPanel tone="critical" title={t("catalog.entries.entry.unavailableTitle")} role="alert">
         {error === null ? (
           <p>{t("common.unavailable")}</p>
@@ -195,9 +193,9 @@ export default async function NewVariantPage({
   if (famille === undefined) {
     if (proposal === null) return gone(t("catalog.entries.create.noFamilyTitle"), t("catalog.entries.create.noFamily"));
     const words = familyQueryOf(q);
-    return familyChoice(proposal, words, session.access_token, mock, categories, badge, unavailable, (reference) => (
+    return familyChoice(proposal, words, session.access_token, mock, categories, unavailable, (reference) => (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioCatalog" scope="page" roles={roles} reference={reference} />
       </>
     ));
@@ -225,7 +223,6 @@ export default async function NewVariantPage({
         schema={schema}
         locked={locked}
         line={line}
-        badge={badge}
         category=""
         here={plainHere(entry.id)}
         initial={createStateOf(null)}
@@ -246,7 +243,6 @@ export default async function NewVariantPage({
       schema={schema}
       locked={locked}
       line={line}
-      badge={badge}
       category=""
       here={forProposalHref(proposal.id, entry.id)}
       initial={createStateOf(null)}
@@ -282,7 +278,6 @@ async function familyChoice(
   token: string,
   mock: string | undefined,
   categories: ApiResult<StudioCategoryListBody>,
-  badge: string | null,
   unavailable: (error: ApiErrorBody | null, retry: string) => JSX.Element,
   refused: (reference: string) => JSX.Element,
 ): Promise<JSX.Element> {
@@ -306,7 +301,7 @@ async function familyChoice(
     : categoryId;
   return (
     <>
-      <PageHead section={t("catalog.section")} badge={badge} title={t("catalog.entries.create.forProposalTitle")}>
+      <PageHead title={t("catalog.entries.create.forProposalTitle")}>
         <p className="secondary">{proposalLine(proposal)}</p>
       </PageHead>
       <div className="recordgrid">

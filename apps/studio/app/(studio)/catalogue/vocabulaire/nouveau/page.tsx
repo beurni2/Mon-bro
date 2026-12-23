@@ -14,7 +14,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { formCategories } from "../../../../../src/term-form.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -28,7 +28,7 @@ const HERE = "/catalogue/vocabulaire/nouveau";
 export default async function NewTermPage() {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<StudioCategoryListBody>("listStudioCategories", {
       method: "get",
       path: "/v1/studio/categories",
@@ -36,9 +36,7 @@ export default async function NewTermPage() {
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const head = { section: t("catalog.section"), badge };
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
   }
@@ -46,7 +44,7 @@ export default async function NewTermPage() {
   if (forbidden || (roles !== null && !allows(roles, "createStudioVocabularyTerm"))) {
     return (
       <>
-        <PageHead {...head} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="createStudioVocabularyTerm"
           scope="page"
@@ -59,7 +57,7 @@ export default async function NewTermPage() {
   if (!result.ok) {
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.form.create.title")} />
+        <PageHead title={t("vocabulary.form.create.title")} />
         <StatusPanel tone="critical" title={t("vocabulary.form.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -77,5 +75,5 @@ export default async function NewTermPage() {
       </>
     );
   }
-  return <NewTermForm head={head} categories={formCategories(result.data.items)} initial={createStateOf(null)} />;
+  return <NewTermForm categories={formCategories(result.data.items)} initial={createStateOf(null)} />;
 }

@@ -1,4 +1,4 @@
-// S14's server action (app/(studio)/parametres/interrupteurs/actions.ts), with Next's cache and
+// S14's server action (app/(studio)/reglages/fonctions/actions.ts), with Next's cache and
 // navigation, the cookies, the sign-out and the API client replaced: a set switch's button and the
 // new switch's form each make a pick, checked before anything is sent; the state the browser sends
 // back is checked before it's used; going back reads the list again; a form that no longer fits
@@ -6,8 +6,8 @@
 // sign-in.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { switchStep } from "../app/(studio)/parametres/interrupteurs/actions.ts";
-import { LIST, type SwitchState } from "../app/(studio)/parametres/interrupteurs/steps.ts";
+import { switchStep } from "../app/(studio)/reglages/fonctions/actions.ts";
+import { LIST, type SwitchState } from "../app/(studio)/reglages/fonctions/steps.ts";
 import { call } from "./api.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
 import { endSession } from "./sign-out.ts";

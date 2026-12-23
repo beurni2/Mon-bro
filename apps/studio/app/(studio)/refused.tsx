@@ -9,7 +9,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { allows, OPERATION_ROLES, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
+import { allows, operationRoles, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { Icon } from "../icons.tsx";
 
@@ -21,7 +21,8 @@ export function Refused({
   titleId,
   children,
 }: {
-  readonly operation: StudioOperation;
+  /** What was refused; for a page that lists others, each thing they read: any one opens it. */
+  readonly operation: StudioOperation | readonly StudioOperation[];
   readonly scope: "page" | "action";
   readonly roles: readonly StudioRole[] | null;
   /** The refusal's request id; none when Studio refuses before asking the API, for a viewer whose
@@ -32,10 +33,11 @@ export function Refused({
   /** The title's id, for a refusal that takes focus once an action ends (its title then takes it). */
   readonly titleId?: string;
 }) {
-  const asked: readonly StudioRole[] = OPERATION_ROLES[operation];
+  const operations = typeof operation === "string" ? [operation] : operation;
+  const asked = operationRoles(operations);
   const adminOnly = asked.length === 1 && asked[0] === "admin";
   const page = scope === "page";
-  const held = allows(roles, operation);
+  const held = operations.some((one) => allows(roles, one));
   const what = held
     ? t(page ? "refused.otherPage" : "refused.otherAction")
     : adminOnly
@@ -79,7 +81,7 @@ export function Refused({
         <p>{t(held ? "refused.otherHow" : "refused.how")}</p>
         <div className="decision">
           {children ?? (
-            <Link className="secondary-button" href="/" prefetch={false}>
+            <Link className="secondary-button" href="/a-traiter" prefetch={false}>
               {t("refused.back")}
             </Link>
           )}

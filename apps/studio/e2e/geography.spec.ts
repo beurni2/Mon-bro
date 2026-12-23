@@ -8,7 +8,17 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { WEB_FIXTURES } from "./fixtures.ts";
-import { accessible, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -20,7 +30,7 @@ async function openGeography(
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, choices);
   await resetSeen();
-  await page.goto("/geographie");
+  await page.goto("/reglages/localites");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
@@ -67,7 +77,6 @@ test("the list shows each locality and its zones, with their state, branches and
 }) => {
   await openGeography(page, context);
   await expect(title(page)).toHaveText("Localités et zones");
-  await expect(page.getByText("Founder Studio · Marchés")).toBeVisible();
   // The API's answer's time: "à 21 h" on the hour, "à 21:02" otherwise (T48).
   await expect(page.getByText(/^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u)).toBeVisible();
   const ouaga = page.getByRole("region", { name: "Ouagadougou" });
@@ -83,12 +92,10 @@ test("the list shows each locality and its zones, with their state, branches and
   await expect(bobo.getByText("0 zone · 0 boutique")).toBeVisible();
   await expect(bobo.locator(".place-state")).toHaveText("Inactive");
   await expect(bobo.getByText("Aucune zone dans cette localité.")).toBeVisible();
-  // Marchés' tabs mark the page; the rail, Marchés.
-  await expect(page.getByRole("link", { name: "Géographie" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "Marchés" })).toHaveAttribute("data-section", "true");
+  await standsIn(page, "Réglages", { tab: "Localités et zones" });
   await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
     "href",
-    "/geographie/historique",
+    "/reglages/localites/historique",
   );
   await accessible(page);
   await shoot(page, "S01-localites-et-zones");
@@ -215,7 +222,7 @@ test("opening a locality counts its active zones and branches, then records the 
   await expect(recorded).toContainText("Motif · Ouverture du périmètre de démonstration.");
   await expect(recorded.getByRole("link", { name: "Voir l’historique" })).toHaveAttribute(
     "href",
-    "/geographie/historique",
+    "/reglages/localites/historique",
   );
   await accessible(page);
   await shoot(page, "S01-changement-applique");
@@ -368,7 +375,7 @@ test("a change already in place when its preview went stale says so, and never o
   const actions = page.getByRole("region", { name: "Action disponible" });
   await expect(actions.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
     "href",
-    "/geographie/historique",
+    "/reglages/localites/historique",
   );
   await accessible(page);
   await shoot(page, "S01-changement-deja-en-place", ["1280", "390"]);
@@ -444,7 +451,7 @@ test('a preview asked again from "Aperçu périmé" for a change now in place sa
 test("the history's way back to a change already in place says so", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, IN_PLACE);
-  await page.goto("/geographie?apercu=activate_zone:zone_ouaga_2000");
+  await page.goto("/reglages/localites?apercu=activate_zone:zone_ouaga_2000");
   await expect(title(page)).toHaveText("Revoir le changement de zone");
   await expect(page.getByRole("region", { name: "Changement déjà en place" })).toContainText(
     "Cette zone est déjà active.",
@@ -480,9 +487,9 @@ test("support reads the geography without its changes", async ({ page, context }
   await expect(
     page.getByText("Consultation seule : activer ou désactiver demande le rôle Administration."),
   ).toBeVisible();
-  await expect(page.getByRole("button")).toHaveCount(1); // the narrow bar's "Menu", hidden at 1280
+  await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Changement" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Géographie" })).toBeVisible();
+  await standsIn(page, "Réglages", null);
   await accessible(page);
   await shoot(page, "S01-localites-et-zones-consultation", ["1280", "390"]);
 });
@@ -490,23 +497,23 @@ test("support reads the geography without its changes", async ({ page, context }
 test("a role the page lacks shows the refusal and keeps the session (F47)", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=web-finance" });
-  await page.goto("/");
-  // Finance doesn't see the geography: no tab.
-  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Géographie" })).toHaveCount(0);
+  await page.goto("/reglages");
+  // Finance reads the AI's pages alone in Réglages: no geography among them.
+  await expect(title(page)).toHaveText("IA et opérations");
+  await expect(page.getByRole("link", { name: "Localités et zones" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-finance",
     listStudioLocalities: "code=403, example=FORBIDDEN",
   });
   await resetSeen();
-  await page.goto("/geographie");
+  await page.goto("/reglages/localites");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(
     page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." }),
   ).toContainText(/Votre rôle Finances ne permet pas d’ouvrir cet écran\.\s*Rôle actif · Finances/u);
   const how = page.getByRole("region", { name: "Pour obtenir cet accès" });
   await expect(how).toContainText("Un administrateur peut attribuer les droits nécessaires.");
-  await expect(how.getByRole("link", { name: "Revenir à la vue d’ensemble" })).toHaveAttribute("href", "/");
+  await expect(how.getByRole("link", { name: "Revenir à la page À traiter" })).toHaveAttribute("href", "/a-traiter");
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeDefined();
   expect(await sent("/v1/auth/sign-out")).toEqual([]);
   await accessible(page);
@@ -552,23 +559,23 @@ test("a change refused to an administrator says the service refused it, with its
 test("the list's other states: loading, the API not answering, no locality yet", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { listStudioLocalities: "wait=5" });
-  await page.goto("/geographie", { waitUntil: "commit" });
+  await page.goto("/reglages/localites", { waitUntil: "commit" });
   await expect(page.getByRole("status").filter({ hasText: "Chargement des localités et zones…" })).toBeAttached();
   await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
   await shoot(page, "S01-localites-et-zones-chargement", ["1280", "390"]);
   await expect(title(page)).toHaveText("Localités et zones", { timeout: 10_000 });
 
   await mock(context, { listStudioLocalities: "code=502" });
-  await page.goto("/geographie");
+  await page.goto("/reglages/localites");
   await expect(page.getByRole("alert").filter({ hasText: "Localités et zones indisponibles" })).toContainText(
     "Le service ne répond pas. Aucune donnée n’est affichée.",
   );
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/geographie");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/reglages/localites");
   await accessible(page);
   await shoot(page, "S01-localites-et-zones-indisponible", ["1280", "390"]);
 
   await mock(context, { listStudioLocalities: "example=web-no-locality" });
-  await page.goto("/geographie");
+  await page.goto("/reglages/localites");
   await expect(page.getByText("Aucune localité n’est encore enregistrée.")).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-localites-et-zones-vide", ["1280", "390"]);
@@ -578,7 +585,7 @@ test("the history lists who changed what, when and why, and leads to the way bac
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { listGeographyChanges: "example=web-history" });
   await resetSeen();
-  await page.goto("/geographie/historique");
+  await page.goto("/reglages/localites/historique");
   await expect(title(page)).toHaveText("Historique des changements géographiques");
   const rows = page.getByRole("table", { name: "Changements, du plus récent au plus ancien" }).getByRole("row");
   await expect(rows.nth(1)).toContainText(
@@ -591,9 +598,9 @@ test("the history lists who changed what, when and why, and leads to the way bac
   );
   await expect(back.getByRole("link", { name: "Prévisualiser la désactivation" })).toHaveAttribute(
     "href",
-    "/geographie?apercu=deactivate_locality:loc_ouagadougou",
+    "/reglages/localites?apercu=deactivate_locality:loc_ouagadougou",
   );
-  await expect(page.getByRole("link", { name: "Géographie" })).toHaveAttribute("aria-current", "true");
+  await standsIn(page, "Réglages", { back: "Localités et zones" });
   await accessible(page);
   await shoot(page, "S01-historique");
 
@@ -609,7 +616,7 @@ test("the history lists who changed what, when and why, and leads to the way bac
 test("the history's way back opens the opposite change's preview", async ({ page, context }) => {
   await openGeography(page, context, { previewGeographyChange: "example=web-close-ouagadougou" });
   await resetSeen();
-  await page.goto("/geographie?apercu=deactivate_locality:loc_ouagadougou");
+  await page.goto("/reglages/localites?apercu=deactivate_locality:loc_ouagadougou");
   await expect(title(page)).toHaveText("Désactiver Ouagadougou");
   expect((await sent("/v1/studio/geography-previews")).map((r) => r.fields)).toEqual([
     { action: "deactivate_locality", target_id: "loc_ouagadougou" },
@@ -621,7 +628,7 @@ test("the history's way back opens the opposite change's preview", async ({ page
 test("the way back's link opens no preview for support", async ({ page, context }) => {
   await openGeography(page, context, { getStudioOverview: "example=web-support" });
   await resetSeen();
-  await page.goto("/geographie?apercu=deactivate_locality:loc_ouagadougou");
+  await page.goto("/reglages/localites?apercu=deactivate_locality:loc_ouagadougou");
   await expect(title(page)).toHaveText("Localités et zones");
   expect(await sent("/v1/studio/geography-previews")).toEqual([]);
 });
@@ -631,7 +638,7 @@ test("when the overview can't give the roles, the geography and its changes stay
   context,
 }) => {
   await openGeography(page, context, { getStudioOverview: "code=502" });
-  await expect(page.getByRole("link", { name: "Géographie" })).toBeVisible();
+  await standsIn(page, "Réglages", { tab: "Localités et zones" });
   await expect(page.getByText(/^Consultation seule/u)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Désactiver Pissy" })).toBeVisible();
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
@@ -646,7 +653,7 @@ test("a history whose places can't be read shows their ids and says why, never a
 }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { listGeographyChanges: "example=web-history", listStudioLocalities: "code=502" });
-  await page.goto("/geographie/historique");
+  await page.goto("/reglages/localites/historique");
   await expect(
     page.getByText("Les noms des lieux sont indisponibles\u00a0: chaque changement montre l’identifiant de son lieu."),
   ).toBeVisible();
@@ -660,23 +667,9 @@ test("a history whose places can't be read shows their ids and says why, never a
 test("an empty history says so", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { listGeographyChanges: "example=empty" });
-  await page.goto("/geographie/historique");
+  await page.goto("/reglages/localites/historique");
   await expect(page.getByText("Aucun changement enregistré pour l’instant.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Pages de l’historique" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-historique-vide", ["1280", "390"]);
-});
-
-test("the overview leads to the zones, and the narrow menu folds on the way", async ({ page, context }) => {
-  await plant(context, "__Host-mb_session", studioSession());
-  await page.goto("/");
-  const tabs = page.getByRole("navigation", { name: "Rubriques de Marchés" });
-  await tabs.getByRole("link", { name: "Géographie", exact: true }).click();
-  await expect(title(page)).toHaveText("Localités et zones");
-  await page.setViewportSize({ width: 390, height: 844 });
-  const menu = page.getByRole("button", { name: "Menu" });
-  await menu.click();
-  await page.getByRole("link", { name: "Marchés" }).click();
-  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
-  await expect(menu).toHaveAttribute("aria-expanded", "false");
 });

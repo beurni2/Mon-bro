@@ -1,0 +1,84 @@
+// À traiter's queues (studio §5; spec §19): the overview's counts, in the specification's groups and
+// order, each with its words and the one thing to do with it. A queue shows only to the roles that
+// can list it, count included (studio §5.1: "avoid rendering hidden counts"); an empty one offers
+// nothing to press, and a group whose queues are all hidden doesn't show. A queue Studio has no
+// words for is left out rather than shown under a key. The cases' link opens every state: the API
+// filters by one, and "not resolved" is three.
+import type { OverviewBody } from "./api.ts";
+import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
+import type { StringKey } from "./strings.ts";
+
+type QueueName = OverviewBody["queues"][number]["queue"];
+
+interface Queue {
+  readonly href: string;
+  readonly action: StringKey;
+  /** The operation the queue's page lists with: only the roles that may call it see the queue. */
+  readonly operation: StudioOperation;
+}
+
+/** Every queue the contract names: one it adds fails typecheck until it's here. */
+const QUEUES: Readonly<Record<QueueName, Queue>> = {
+  verifications: {
+    href: "/boutiques?statut=submitted",
+    action: "overview.examine",
+    operation: "listStudioVerifications",
+  },
+  catalog_proposals: {
+    href: "/catalogue?statut=submitted",
+    action: "overview.examine",
+    operation: "listStudioCatalogSubmissions",
+  },
+  support_cases: { href: "/assistance/dossiers", action: "overview.open", operation: "listStudioSupportCases" },
+  intent_reports: {
+    href: "/assistance/signalements/demandes",
+    action: "overview.examine",
+    operation: "listStudioIntentReports",
+  },
+  review_reports: {
+    href: "/assistance/signalements/avis",
+    action: "overview.examine",
+    operation: "listStudioReviewReports",
+  },
+  message_reports: {
+    href: "/assistance/signalements/messages",
+    action: "overview.examine",
+    operation: "listStudioMessageReports",
+  },
+};
+
+const GROUPS = [
+  { key: "catalog", queues: ["verifications", "catalog_proposals"] },
+  { key: "assistance", queues: ["support_cases", "intent_reports", "review_reports", "message_reports"] },
+] as const satisfies readonly { readonly key: string; readonly queues: readonly QueueName[] }[];
+
+export interface QueueRow {
+  readonly queue: QueueName;
+  readonly title: StringKey;
+  readonly waiting: number;
+  /** What to do with it; null while nothing waits. */
+  readonly link: { readonly href: string; readonly label: StringKey } | null;
+}
+
+export interface QueueGroup {
+  readonly key: (typeof GROUPS)[number]["key"];
+  readonly title: StringKey;
+  readonly rows: readonly QueueRow[];
+}
+
+/** The groups these roles can list, each with its queues; none when they can list no queue. */
+export function workGroups(
+  queues: readonly { readonly queue: string; readonly open: number }[],
+  roles: readonly StudioRole[],
+): readonly QueueGroup[] {
+  const counts = new Map(queues.map(({ queue, open }) => [queue, open]));
+  return GROUPS.flatMap(({ key, queues: names }) => {
+    const rows = names.flatMap((queue): QueueRow[] => {
+      const waiting = counts.get(queue);
+      const { href, action, operation } = QUEUES[queue];
+      if (waiting === undefined || !allows(roles, operation)) return [];
+      return [{ queue, title: `overview.queue.${queue}`, waiting, link: waiting > 0 ? { href, label: action } : null }];
+    });
+    return rows.length === 0 ? [] : [{ key, title: `overview.group.${key}` as const, rows }];
+  });
+}

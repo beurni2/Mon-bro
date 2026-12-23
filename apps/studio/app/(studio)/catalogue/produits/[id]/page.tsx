@@ -34,7 +34,7 @@ import { schemaOf } from "../../../../../src/entry-form.ts";
 import { APPROVED_QUERY, choicesFor, currentImageOf, pickPhoto, pickPhotoPage } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
+import { environmentOf, viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -54,10 +54,9 @@ export default async function EntryPage({
   const { id } = await params;
   const { cree, proposition } = await searchParams;
   const entryId = entryIdOf(id);
-  const section = t("catalog.section");
   const back = "/catalogue/produits";
   const mock = await mockCookie();
-  const [result, categories, roles, badge] = await Promise.all([
+  const [result, categories, roles] = await Promise.all([
     entryId === null
       ? null
       : call<CatalogEntryBody>("getStudioCatalogEntry", {
@@ -73,7 +72,6 @@ export default async function EntryPage({
       mock,
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
 
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -82,7 +80,7 @@ export default async function EntryPage({
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="getStudioCatalogEntry" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -90,7 +88,7 @@ export default async function EntryPage({
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.notFoundTitle")} />
+        <PageHead title={t("catalog.entries.entry.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("catalog.entries.entry.notFoundTitle")}>
           <p>{t("catalog.entries.entry.notFound")}</p>
           <Link className="link-button" href={back} prefetch={false}>
@@ -103,7 +101,7 @@ export default async function EntryPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.entries.entry.unavailableTitle")} />
+        <PageHead title={t("catalog.entries.entry.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.entries.entry.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -202,7 +200,6 @@ export default async function EntryPage({
       entry={entry}
       category={category}
       variants={variants}
-      badge={badge}
       now={result.answeredAt ?? null}
       canPublish={roles === null || allows(roles, "publishCatalogEntry")}
       canDiscard={roles === null || allows(roles, "discardCatalogDraft")}

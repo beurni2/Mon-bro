@@ -41,6 +41,47 @@ export async function mock(context: BrowserContext, choices: Readonly<Record<str
   await context.addCookies([{ name: "mb_mock", value: JSON.stringify(chosen), url: BASE }]);
 }
 
+/** The menu's areas: at the left from 768 points, in the drawer below it (one shows at a time). */
+export const menu = (page: Page): Locator => page.getByRole("navigation", { name: "Navigation de Founder Studio" });
+
+/** The pages of the area the page is in, above its title. */
+export const pagesOf = (page: Page, area: string): Locator =>
+  page.getByRole("navigation", { name: `Pages · ${area}`, exact: true });
+
+/** The way back above a page's title, on a page below a list. */
+export const wayBack = (page: Page): Locator => page.locator(".way-back").getByRole("link");
+
+/** Where a page stands (src/areas.ts): its area marked in the menu and no other, and, among the
+ * area's pages, its own, or the way back to it from a page below it. */
+export async function standsIn(
+  page: Page,
+  area: string,
+  at: { readonly tab: string } | { readonly back: string } | null,
+): Promise<void> {
+  await expect(menu(page).locator("[aria-current]")).toHaveText([area]);
+  if (at === null) {
+    await expect(page.getByRole("navigation", { name: /^Pages · /u })).toHaveCount(0);
+    await expect(wayBack(page)).toHaveCount(0);
+  } else if ("tab" in at) {
+    await expect(pagesOf(page, area).locator("[aria-current]")).toHaveText([at.tab]);
+    await expect(wayBack(page)).toHaveCount(0);
+  } else {
+    await expect(page.getByRole("navigation", { name: /^Pages · /u })).toHaveCount(0);
+    await expect(wayBack(page)).toHaveText(`Retour : ${at.back}`);
+  }
+}
+
+/** From the skip link, the menu's areas one after the other, then the way out in the header. */
+export async function tabThroughFrame(page: Page): Promise<void> {
+  const areas = await menu(page).getByRole("link").all();
+  for (const area of areas) {
+    await page.keyboard.press("Tab");
+    await expect(area).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Se déconnecter" })).toBeFocused();
+}
+
 /** Who confirms a decision and when it takes effect, said once, right over its button (handoff 4's
  * parts 2 and 8), in place of the card "Accès à la décision". */
 export async function confirmedBy(
@@ -160,6 +201,10 @@ export async function shoot(page: Page, state: string, only?: readonly string[])
         .slice(0, 6);
     });
     expect(wide, `${state} at ${suffix} scrolls sideways`).toEqual([]);
+    // From the top, where the menu that stays in view while the page scrolls stands at its own place.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await page.screenshot({ path: `screens/${state}-${suffix}.png`, fullPage: true });
   }
   await page.evaluate(() => {

@@ -104,6 +104,11 @@ export function allows(roles: readonly StudioRole[] | null, operation: StudioOpe
   return roles.some((role) => permitted.includes(role));
 }
 
+/** The roles that may call one operation at least, for a refusal that names them. */
+export function operationRoles(operations: readonly StudioOperation[]): readonly StudioRole[] {
+  return [...new Set(operations.flatMap((operation): readonly StudioRole[] => OPERATION_ROLES[operation]))];
+}
+
 /** Every role Studio's map names. */
 const KNOWN: ReadonlySet<string> = new Set(Object.values(OPERATION_ROLES).flat());
 

@@ -1,6 +1,6 @@
 // S02 / Indexation (handoff 4's F23, F24 and F26; ai §17, §17.1; cat §3.1, §11.2, §13.2; ADR-048; T1,
 // T9, T69): the catalog's indexing jobs, rebuilt from its frames in slice 6.2c where the contract
-// allows (F23's figures and rows, F24's cards below 960 points):
+// allows (F23's figures and rows, F24's cards below 1024 points):
 // - the jobs by state, as chips that filter the list (`?etat=`, the page's address, so Back keeps it),
 //   the counts the API gives beside their states (running and stale only when it gives them);
 // - the queue's oldest job and its age, counted on the API's clock (T1), the latency of the jobs
@@ -60,7 +60,7 @@ import {
 import { allows, type StudioRole } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { latencyWords } from "../../../../src/usage.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
@@ -91,7 +91,7 @@ export default async function IndexingPage({
   const cursor = cursorOf(params["curseur"]);
   const mock = await mockCookie();
   const token = session.access_token;
-  const [result, budget, switches, reindexed, roles, badge] = await Promise.all([
+  const [result, budget, switches, reindexed, roles] = await Promise.all([
     call<IndexingJobPageBody>("listStudioIndexingJobs", {
       method: "get",
       path: indexingPath(state, cursor),
@@ -107,9 +107,7 @@ export default async function IndexingPage({
     }),
     call<ReindexBody>("getStudioReindex", { method: "get", path: "/v1/studio/ai/reindex", token, mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const head = { section: t("catalog.section"), badge };
 
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -120,7 +118,7 @@ export default async function IndexingPage({
     if (result.error.code === "FORBIDDEN") {
       return (
         <>
-          <PageHead {...head} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="listStudioIndexingJobs" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
@@ -130,7 +128,7 @@ export default async function IndexingPage({
   if (page === null) {
     return (
       <>
-        <PageHead {...head} title={t("indexing.title")} />
+        <PageHead title={t("indexing.title")} />
         <StatusPanel tone="critical" title={t("indexing.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -168,7 +166,7 @@ export default async function IndexingPage({
   const when = (at: string) => formatDateTime(at, { now });
   return (
     <>
-      <PageHead {...head} title={t(suspension === null ? "indexing.title" : "indexing.suspendedTitle")}>
+      <PageHead title={t(suspension === null ? "indexing.title" : "indexing.suspendedTitle")}>
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
       {suspension === null ? null : (
@@ -179,10 +177,10 @@ export default async function IndexingPage({
       {page.items.length === 0 ? (
         <Empty state={state} later={cursor !== null} />
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
-        // points (globals.css): F24's cards, each job's button the whole width; from 960, F23's
+        // The roles keep the table's meaning for assistive technology when it stacks below 1024
+        // points (globals.css): F24's cards, each job's button the whole width; from 1024, F23's
         // "Ouvrir" fills the detail's column.
-        <table className="datatable cards fill-change indexing" role="table">
+        <table className="datatable cards indexing" role="table">
           <caption className="visually-hidden">{t("indexing.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">
@@ -402,7 +400,7 @@ function Suspended({
                 : t("indexing.suspended.switchSince", { when: when(switchOff.since) })}
             </p>
             {roles === null || allows(roles, "listFeatureSwitches") ? (
-              <Link className="link-button" href="/parametres/interrupteurs" prefetch={false}>
+              <Link className="link-button" href="/reglages/fonctions" prefetch={false}>
                 {t("indexing.suspended.switchLink")}
                 <Icon name="chevron" />
               </Link>

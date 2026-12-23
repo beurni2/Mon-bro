@@ -17,6 +17,7 @@ import {
   resetSeen,
   seenByApi,
   shoot,
+  standsIn,
   studioSession,
 } from "./helpers.ts";
 
@@ -75,10 +76,7 @@ test("S02 / Vocabulaire / Nouveau terme: F20's form, a synonym created under one
   await page.getByRole("link", { name: "Nouveau terme" }).click();
   await expect(page).toHaveURL(`${BASE}${NEW}`);
   await expect(title(page)).toHaveText("Nouveau terme");
-  await expect(page.getByText("Founder Studio · Catalogue")).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Rubriques de Catalogue" }).getByRole("link", { name: "Vocabulaire" }),
-  ).toHaveAttribute("aria-current", "true");
+  await standsIn(page, "Catalogue", { back: "Vocabulaire" });
   await expect(phrase(page)).toHaveAttribute("placeholder", "Saisir le terme");
   await expect(kind(page)).toHaveValue("category");
   expect(await optionsOf(page, "Type")).toEqual(["Synonyme", "Synonyme de valeur", "Phrase à clarifier"]);
@@ -505,7 +503,7 @@ test("S02 / Vocabulaire / Nouveau terme and Modifier: a role they're not for, th
     [NEW, "listStudioCategories"],
     [EDIT, "getStudioVocabularyTerm"],
   ] as const) {
-    await open(page, context, "/", { [operation]: "wait=5" });
+    await open(page, context, "/a-traiter", { [operation]: "wait=5" });
     const going = page.goto(path);
     await expect(page.getByRole("status").filter({ hasText: "Chargement du formulaire…" })).toBeAttached();
     await going;

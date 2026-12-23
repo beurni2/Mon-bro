@@ -56,7 +56,6 @@ interface Shared {
   /** The category's name; its id when the catalog's list couldn't be read; "Non précisée" for none. */
   readonly category: string;
   readonly categoriesAvailable: boolean;
-  readonly badge: string | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
   /** When the API answered the page's read (its Date header), or null: "Dernière actualisation". */
@@ -85,7 +84,6 @@ export function SuggestionFlow({
   suggestion,
   category,
   categoriesAvailable,
-  badge,
   now,
   back,
   filters,
@@ -94,7 +92,6 @@ export function SuggestionFlow({
   readonly suggestion: SuggestionBody;
   readonly category: string;
   readonly categoriesAvailable: boolean;
-  readonly badge: string | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
   readonly back: string;
@@ -127,7 +124,6 @@ export function SuggestionFlow({
     suggestion,
     category,
     categoriesAvailable,
-    badge,
     today,
     now,
     back,
@@ -145,7 +141,7 @@ export function SuggestionFlow({
     case "refused":
       return (
         <>
-          <PageHead section={t("catalog.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation="decideCatalogSuggestion" scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="back" className="secondary-button">
@@ -338,7 +334,7 @@ function ReviewCard(shared: Shared) {
 function SuggestionHead({ shared, title }: { readonly shared: Shared; readonly title: string }) {
   const { suggestion } = shared;
   return (
-    <PageHead section={t("catalog.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
+    <PageHead title={title} titleRef={shared.titleRef}>
       <p className="secondary">{t("catalog.suggestion.lead", { id: suggestion.id })}</p>
       <p className="badges">
         <span className="badge">{statusWord(suggestion.status)}</span>
@@ -855,12 +851,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Sug
   const { entry } = record;
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.recorded.title")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("catalog.recorded.title")} titleRef={shared.titleRef}>
         <p className="secondary">{t("catalog.suggestion.lead", { id: record.id })}</p>
       </PageHead>
       <div className="recordgrid">

@@ -176,6 +176,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Indexation / Échec | `S02-indexation-echec` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5 | built | `indexing.spec.ts` |
 | S02 / Indexation / Suspendue | `S02-indexation-suspendue` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5 | built | `indexing.spec.ts` |
 | S02 / Entrée / Indexation | `S02-entree-indexation` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `indexing.spec.ts` |
+| S02 / Recherche et indexation | `S02-recherche-et-indexation` | none | `/catalogue/recherche` | FS-06 | 1 | built | `navigation.spec.ts` |
 | S03 / File | `S03-file` | `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | built | `verification.spec.ts` |
 | S03 / Dossier | `S03-dossier` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
 | S03 / Correction demandée | `S03-correction-demandee` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
@@ -278,6 +279,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S14 / IA / Modèles et consignes / Adaptateur de test | `S14-ia-modeles-et-consignes-adaptateur-de-test` | `/parametres/ia/modeles` | `/reglages/ia/modeles` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA / Budget | `S14-ia-budget` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
 | S14 / IA / Budget atteint | `S14-ia-budget-atteint` | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | built | `ai.spec.ts` |
+| S14 / IA et opérations | `S14-ia-et-operations` | none | `/reglages/ia` | FS-13 | 1 | built | `navigation.spec.ts` |
 | W03 / Fiche | `W03-fiche` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Restreinte ou fermée | `W03-restreinte-ou-fermee` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Introuvable | `W03-introuvable` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
@@ -286,7 +288,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 228 rows: S01 17, S02 102, S03 11, S04 35, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 17, W03 7. Of Studio's 221, 198 are on a page today (slice 1: 9, slice 2: 18, slice 3: 38, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 230 rows: S01 17, S02 103, S03 11, S04 35, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 223, 200 are on a page today (slice 1: 11, slice 2: 18, slice 3: 38, slice 4: 30, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

@@ -1,4 +1,4 @@
-// S04 / Dossier's actions on Studio's server (app/(studio)/litiges/dossiers/[id]/steps.ts), with the
+// S04 / Dossier's actions on Studio's server (app/(studio)/assistance/dossiers/[id]/steps.ts), with the
 // API client and the viewer's roles replaced: each action's path, body, Idempotency-Key and If-Match
 // (T54), the doubt kept until its own key answers and checked against the case before a send under
 // a new version, what each answer the contract allows does to the page's state, and the state the
@@ -18,7 +18,7 @@ import {
   type CaseActionState,
   type CaseOutcome,
   type Result,
-} from "../app/(studio)/litiges/dossiers/[id]/steps.ts";
+} from "../app/(studio)/assistance/dossiers/[id]/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import type { Typed } from "./cases.ts";
 import { contractExample } from "./contract-examples.ts";

@@ -63,7 +63,7 @@ test("the AI workflows have a table of their own, each off where no switch is se
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", { listFeatureSwitches: "example=web-switches" });
+  await open(page, context, "/reglages/fonctions", { listFeatureSwitches: "example=web-switches" });
   const region = page.getByRole("region", { name: "Intelligence artificielle", exact: true });
   // F02: the scope, Mon Bro as a whole on this environment, then each workflow's switch ("Aucun"
   // where none is set), what it does now, and its preview.
@@ -91,7 +91,7 @@ test("the AI workflows have a table of their own, each off where no switch is se
   await accessible(page);
   // The contract's own list: three on since 1 December, the voice turned off at 08:40.
   await mock(context, { listFeatureSwitches: "example=ai" });
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*En\sservice\s*Prévisualiser/u);
   await expect(rows.nth(3)).toHaveText(/^Transcription\svocale\s*Désactivé\s*Désactivé\s*Prévisualiser/u);
   await expect(rows.nth(4)).toHaveText(/^Indexation\ssémantique\sdu\scatalogue\s*Activé\s*En\sservice/u);
@@ -101,7 +101,7 @@ test("the AI workflows have a table of their own, each off where no switch is se
   await shoot(page, "S14-interrupteurs-ia");
   // With no switch set anywhere (F41), the AI workflows' table is there too, each off.
   await mock(context, { listFeatureSwitches: "example=web-switches-none" });
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await expect(aiTable(page).getByRole("row")).toHaveCount(5);
   await expect(aiTable(page).getByRole("row").nth(3)).toHaveText(/^Transcription\svocale\s*Aucun\s*Désactivé/u);
 });
@@ -110,7 +110,7 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs");
+  await open(page, context, "/reglages/fonctions");
   await change(page, "Désactiver", "Transcription vocale").click();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
   await expect(title(page)).toBeFocused();
@@ -124,7 +124,7 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
   await expect(asked.getByRole("textbox", { name: "Motif de la décision" })).toBeVisible();
   await expect(asked.getByRole("button", { name: "Enregistrer la modification" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Pour le réactiver" })).toHaveText(
-    /^Pour\sle\sréactiver\s*Revenez\saux\sinterrupteurs,\sprévisualisez\sle\schangement\sinverse,\spuis\sconfirmez-le\savec\sun\smotif\.$/u,
+    /^Pour\sle\sréactiver\s*Revenez\saux\sfonctions,\sprévisualisez\sle\schangement\sinverse,\spuis\sconfirmez-le\savec\sun\smotif\.$/u,
   );
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" })).toHaveText(
     /^Ce\squi\ss’arrête\s*La\stranscription\svocale\ssera\ssuspendue\.\sLes\senregistrements\svocaux\sen\sattente\sseront\ssupprimés\ssans\sêtre\stranscrits\.$/u,
@@ -133,7 +133,7 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
     /^Ce\squi\sreste\sdisponible\s*La\ssaisie\sau\sclavier\sreste\sdisponible\.$/u,
   );
   // What it stops comes first in the page's order, read before the reason and the confirmation; from
-  // 960 points it stands at the right of the change, as F04 draws it.
+  // 1024 points it stands at the right of the change, as F04 draws it.
   const headings = await page.locator("main h2").allTextContents();
   expect(headings.indexOf("Ce qui s’arrête")).toBeGreaterThanOrEqual(0);
   expect(headings.indexOf("Ce qui s’arrête")).toBeLessThan(headings.indexOf("Changement envisagé"));
@@ -187,7 +187,7 @@ test("turning an AI workflow off previews what goes on without it, counting nobo
     { key: "ai_voice", scope: "platform", scope_id: "platform", enabled: "true" },
   ]);
   await page.getByRole("button", { name: "Annuler" }).click();
-  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  await expect(title(page)).toHaveText("Fonctions");
   await expect(change(page, "Désactiver", "Transcription vocale")).toBeVisible();
 });
 
@@ -195,7 +195,7 @@ test("turning an AI workflow on says what reaches the model on dev and that the 
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", {
+  await open(page, context, "/reglages/fonctions", {
     listFeatureSwitches: "example=ai",
     previewFeatureSwitch: "example=web-ai-voice-on",
     applyFeatureSwitch: "example=web-ai-voice-switched-on",
@@ -235,7 +235,7 @@ test("outside dev, turning an AI workflow on is refused before any reason, and t
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", {
+  await open(page, context, "/reglages/fonctions", {
     getStudioOverview: "example=web-prod",
     listFeatureSwitches: "example=web-switches",
     previewFeatureSwitch: "code=409, example=AI_LOCKED",
@@ -269,15 +269,15 @@ test("outside dev, turning an AI workflow on is refused before any reason, and t
   expect(await sent(CHANGES)).toEqual([]);
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-activation-bloquee");
-  await page.getByRole("button", { name: "Revenir aux interrupteurs" }).click();
-  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  await page.getByRole("button", { name: "Revenir aux fonctions" }).click();
+  await expect(title(page)).toHaveText("Fonctions");
   // Outside dev, a workflow on stays switchable off: the preview comes as on dev.
   await mock(context, {
     getStudioOverview: "example=web-prod",
     listFeatureSwitches: "example=web-switches-ai-on",
     previewFeatureSwitch: "example=ai_voice_off",
   });
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await change(page, "Désactiver", "Transcription vocale").click();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
   await expect(reasonField(page)).toBeVisible();
@@ -287,7 +287,7 @@ test("an AI workflow's change refused at confirmation outside dev shows the same
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", {
+  await open(page, context, "/reglages/fonctions", {
     getStudioOverview: "example=web-prod",
     listFeatureSwitches: "example=ai",
     previewFeatureSwitch: "example=web-ai-voice-on",
@@ -305,7 +305,7 @@ test("an AI workflow's change refused at confirmation outside dev shows the same
 });
 
 test("the history names each AI change for Mon Bro, and the newest leads back (F46)", async ({ page, context }) => {
-  await open(page, context, "/parametres/interrupteurs/historique", {
+  await open(page, context, "/reglages/fonctions/historique", {
     listFeatureSwitchChanges: "example=web-switch-history-ai",
     listFeatureSwitches: "example=ai",
     previewFeatureSwitch: "example=web-ai-voice-on",
@@ -324,7 +324,7 @@ test("the history names each AI change for Mon Bro, and the newest leads back (F
   const back = page.getByRole("region", { name: "Revenir sur le changement" });
   await expect(back).toContainText("Dernier changement · Transcription vocale · Mon Bro · Activé → Désactivé");
   const link = back.getByRole("link", { name: "Prévisualiser le retour en arrière" });
-  await expect(link).toHaveAttribute("href", "/parametres/interrupteurs?apercu=ai_voice%3Aplatform%3Aplatform%3Aon");
+  await expect(link).toHaveAttribute("href", "/reglages/fonctions?apercu=ai_voice%3Aplatform%3Aplatform%3Aon");
   await accessible(page);
   await link.click();
   await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
@@ -335,13 +335,13 @@ test("the history names each AI change for Mon Bro, and the newest leads back (F
 });
 
 test("a link with an AI workflow at any scope but the platform previews nothing", async ({ page, context }) => {
-  await open(page, context, "/parametres/interrupteurs?apercu=ai_voice%3Alocality%3Aloc_ouagadougou%3Aoff");
-  await expect(title(page)).toHaveText("Interrupteurs de fonctionnalités");
+  await open(page, context, "/reglages/fonctions?apercu=ai_voice%3Alocality%3Aloc_ouagadougou%3Aoff");
+  await expect(title(page)).toHaveText("Fonctions");
   expect(await sent(PREVIEWS)).toEqual([]);
 });
 
 test("turning on a workflow no switch has set yet starts from off, with no switch", async ({ page, context }) => {
-  await open(page, context, "/parametres/interrupteurs", {
+  await open(page, context, "/reglages/fonctions", {
     listFeatureSwitches: "example=web-switches",
     previewFeatureSwitch: "example=web-ai-voice-on",
   });
@@ -360,7 +360,7 @@ test("an AI workflow's preview the API no longer takes is out of date; turned of
   context,
 }) => {
   const stale = { ...SWITCHES, applyFeatureSwitch: "code=409, example=PREVIEW_STALE" };
-  await open(page, context, "/parametres/interrupteurs", stale);
+  await open(page, context, "/reglages/fonctions", stale);
   await change(page, "Désactiver", "Transcription vocale").click();
   await reasonField(page).fill("Essai du formulaire sans la voix");
   await page.getByRole("button", { name: "Enregistrer la modification" }).click();
@@ -389,7 +389,7 @@ test("an AI workflow's change that got no answer may have been made: its retry s
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", { applyFeatureSwitch: "code=502" });
+  await open(page, context, "/reglages/fonctions", { applyFeatureSwitch: "code=502" });
   await change(page, "Désactiver", "Transcription vocale").click();
   await reasonField(page).fill("Essai du formulaire sans la voix");
   const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
@@ -410,7 +410,7 @@ test("turning off a workflow no switch has set is already so: the AI's words, no
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs?apercu=ai_voice%3Aplatform%3Aplatform%3Aoff", {
+  await open(page, context, "/reglages/fonctions?apercu=ai_voice%3Aplatform%3Aplatform%3Aoff", {
     listFeatureSwitches: "example=web-switches",
     previewFeatureSwitch: "example=web-switch-in-place",
   });
@@ -428,7 +428,7 @@ test("with only the AI workflows switched, the market features keep F41's one ta
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", { listFeatureSwitches: "example=web-switches-ai-only" });
+  await open(page, context, "/reglages/fonctions", { listFeatureSwitches: "example=web-switches-ai-only" });
   await expect(page.getByRole("table", { name: "Les fonctionnalités, sans interrupteur" })).toBeVisible();
   await expect(aiTable(page).getByRole("row").nth(3)).toContainText(/Transcription\svocale\s*Activé/u);
   await expect(page.getByRole("table")).toHaveCount(2);
@@ -438,16 +438,13 @@ test("the month's AI budget reached stops every workflow whatever its switch say
   page,
   context,
 }) => {
-  await open(page, context, "/parametres/interrupteurs", { getStudioOverview: "example=web-overview-ai-stopped" });
+  await open(page, context, "/reglages/fonctions", { getStudioOverview: "example=web-overview-ai-stopped" });
   const region = page.getByRole("region", { name: "Intelligence artificielle", exact: true });
   // F02: the stop above the table, with the way to the budget.
   await expect(region.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveText(
     /^Budget\sIA\sdu\smois\satteint\s*Aucun\smodèle\sn’est\sappelé\savant\sle\smois\ssuivant,\smême\spour\sun\straitement\sactivé\sici\.\sLe\sformulaire,\sla\srecherche\spar\smots-clés\set\stoutes\sles\stransactions\scontinuent\.\s*Voir\sle\sbudget\sIA$/u,
   );
-  await expect(region.getByRole("link", { name: "Voir le budget IA" })).toHaveAttribute(
-    "href",
-    "/parametres/ia/budget",
-  );
+  await expect(region.getByRole("link", { name: "Voir le budget IA" })).toHaveAttribute("href", "/reglages/ia/budget");
   // Each workflow's switch stays as it is; what it does now says the budget stopped it, and the
   // change it offers is still its switch's.
   const rows = aiTable(page).getByRole("row");
@@ -459,19 +456,19 @@ test("the month's AI budget reached stops every workflow whatever its switch say
   await expect(change(page, "Désactiver", "Transcription vocale")).toBeVisible();
   // A workflow off says the budget is reached too.
   await mock(context, { getStudioOverview: "example=web-overview-ai-stopped", listFeatureSwitches: "example=ai" });
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await expect(rows.nth(3)).toHaveText(/^Transcription\svocale\s*Désactivé\s*Désactivé\s·\sbudget\satteint/u);
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-budget-atteint", ["390", "1280"]);
   // Under the budget, no such card.
   await mock(context, SWITCHES);
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await expect(page.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveCount(0);
   await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*En\sservice/u);
   // Not knowing whether the budget stopped them (the overview didn't answer), each row says only
   // what its switch says, and there's no band.
   await mock(context, { ...SWITCHES, getStudioOverview: "code=502" });
-  await page.goto("/parametres/interrupteurs");
+  await page.goto("/reglages/fonctions");
   await expect(page.getByRole("region", { name: "Budget IA du mois atteint" })).toHaveCount(0);
   await expect(rows.nth(1)).toHaveText(/^Guidage\sde\sTrouve-moi\sça\s*Activé\s*Activé\s*Prévisualiser/u);
 });

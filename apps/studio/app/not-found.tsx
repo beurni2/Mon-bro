@@ -9,7 +9,7 @@ export default function NotFound() {
       <div className="card">
         <Wordmark />
         <h1>{t("notFound.title")}</h1>
-        <Link className="link-button" href="/" prefetch={false}>
+        <Link className="link-button" href="/a-traiter" prefetch={false}>
           {t("notFound.back")}
         </Link>
       </div>

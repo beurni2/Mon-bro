@@ -81,7 +81,7 @@ export function unansweredAfter(
  * The refusals the API gives before the key without saying anything of it (UNAUTHENTICATED,
  * FORBIDDEN) end the step: the session, or the refused view. One FORBIDDEN doesn't: S04's naming the
  * operator's own account, which keeps the page and settles every send on that account, since nothing
- * opens there (ADR-058; app/(studio)/litiges/steps.ts).
+ * opens there (ADR-058; app/(studio)/assistance/comptes/steps.ts).
  */
 export function settlesDoubt(code: string): boolean {
   return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH";

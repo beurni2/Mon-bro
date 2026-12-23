@@ -263,7 +263,7 @@ test("a new type with its name, its categories and the reason, under one key, op
   const create = await place(page.getByRole("button", { name: "Créer le type" }));
   const back = await place(page.getByRole("link", { name: "Retour aux types de boutique" }));
   expect(create.x).toBeGreaterThan(name.x + name.width);
-  expect([back.x, back.width]).toEqual([create.x, create.width]);
+  expect(back.x).toBe(create.x);
   expect(back.y).toBeGreaterThan(create.y);
   expect((await place(page.getByText(NOTE))).y).toBeGreaterThan(back.y);
   await accessible(page);

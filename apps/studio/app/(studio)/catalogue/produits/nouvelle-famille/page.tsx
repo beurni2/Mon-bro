@@ -16,7 +16,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { entryIdOf } from "../../../../../src/entries.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -38,7 +38,7 @@ export default async function NewFamilyPage({
   const { categorie, proposition } = await searchParams;
   const proposal = idOf(proposition);
   const mock = await mockCookie();
-  const [categories, roles, badge] = await Promise.all([
+  const [categories, roles] = await Promise.all([
     call<StudioCategoryListBody>("listStudioCategories", {
       method: "get",
       path: "/v1/studio/categories",
@@ -46,9 +46,7 @@ export default async function NewFamilyPage({
       mock,
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.entries.create.titleFamily");
   if (!categories.ok && categories.kind === "error" && categories.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -57,7 +55,7 @@ export default async function NewFamilyPage({
   if (forbidden || (roles !== null && !allows(roles, "createCatalogFamily"))) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation={forbidden ? "listStudioCategories" : "createCatalogFamily"}
           scope="page"
@@ -70,7 +68,7 @@ export default async function NewFamilyPage({
   if (!categories.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={title} />
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("catalog.entries.create.categoriesUnavailableTitle")} role="alert">
           <p>{t("catalog.entries.create.categoriesUnavailable")}</p>
           {categories.kind === "error" ? (
@@ -100,7 +98,6 @@ export default async function NewFamilyPage({
         schema={chosen.schema?.attributes ?? []}
         locked={[]}
         line={t("catalog.entries.create.inCategory", { name: chosen.name })}
-        badge={badge}
         category={chosen.name}
         here={`${HERE}?${new URLSearchParams({ categorie: chosen.id, ...(proposal === null ? {} : { proposition: proposal }) }).toString()}`}
         initial={createStateOf(null)}
@@ -116,7 +113,7 @@ export default async function NewFamilyPage({
   }
   return (
     <>
-      <PageHead section={section} badge={badge} title={title} />
+      <PageHead title={title} />
       {categorie === undefined ? null : (
         <StatusPanel tone="neutral" role="status" title={t("catalog.entries.create.categoryMissingTitle")}>
           <p>{t("catalog.entries.create.categoryMissing")}</p>

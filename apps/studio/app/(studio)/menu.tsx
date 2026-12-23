@@ -1,58 +1,62 @@
 "use client";
-// The rail below 960 points: a bar with the wordmark and "Menu", which shows or hides the rail's
-// destinations (handoff 0's "13b / Studio · 390" sheet). From 960 points the bar is hidden and the
-// rail always shows (globals.css). Escape closes the menu and gives focus back to its button; going
-// to another page closes it too, since the rail stays on screen across Studio's pages.
+// The menu's areas (src/areas.ts), each opening on the first of its pages the operator's roles can
+// read, and shown only when there is one (studio §3.1: "Do not display a queue, its count, record…
+// to a person who may not access it"). Réglages stands below a rule. Words alone: À traiter and
+// Assistance have no pictogram, and none may be drawn (T50). The area you're in is marked by its
+// weight and its bar, with the colour (../frame.css), and by aria-current.
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { use } from "react";
 
-export function NarrowMenu({
-  brand,
-  label,
-  children,
-}: {
-  readonly brand: ReactNode;
-  readonly label: string;
-  readonly children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
+import { areaAt, areaHref, areaOf, AREAS, type Area } from "../../src/areas.ts";
+import { t } from "../../src/strings.ts";
+import { ViewerContext } from "./viewer-context.tsx";
+
+function Areas({ areas }: { readonly areas: readonly Area[] }) {
+  const { roles } = use(use(ViewerContext));
   const pathname = usePathname();
-  const [shownFor, setShownFor] = useState(pathname);
-  if (shownFor !== pathname) {
-    setShownFor(pathname);
-    setOpen(false);
-  }
-  const button = useRef<HTMLButtonElement>(null);
+  const here = areaAt(pathname);
+  return (
+    <ul>
+      {areas.map((area) => {
+        const href = areaHref(area, roles);
+        return href === null ? null : (
+          <li key={area.key}>
+            <Link
+              href={href}
+              prefetch={false}
+              className="menu-item"
+              aria-current={here !== area ? undefined : pathname === href ? "page" : "true"}
+            >
+              {t(area.name)}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Before the roles are known: À traiter alone, which every role of Studio's reads. */
+export function MenuStart() {
+  const work = areaOf("work");
+  const here = areaAt(usePathname()) === work;
+  return (
+    <ul>
+      <li>
+        <Link href={work.href} prefetch={false} className="menu-item" aria-current={here ? "page" : undefined}>
+          {t(work.name)}
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
+export function Menu() {
   return (
     <>
-      <div className="topbar">
-        {brand}
-        <button
-          ref={button}
-          type="button"
-          className="menu-button"
-          aria-expanded={open}
-          aria-controls="studio-menu"
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          {label}
-        </button>
-      </div>
-      <div
-        id="studio-menu"
-        className="rail"
-        data-open={open}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
-            setOpen(false);
-            button.current?.focus();
-          }
-        }}
-      >
-        {children}
-      </div>
+      <Areas areas={AREAS.filter((area) => area.key !== "settings")} />
+      <Areas areas={AREAS.filter((area) => area.key === "settings")} />
     </>
   );
 }

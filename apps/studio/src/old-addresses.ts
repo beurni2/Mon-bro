@@ -1,0 +1,22 @@
+// Where each address Studio had before its redesign leads now (studio §3.3: "map actual existing
+// routes to canonical destinations using redirects that retain supported identifiers and query
+// parameters"; docs/plans/studio-redesign-map.md). Next applies them before anything else and keeps
+// the query (next.config.ts). Temporary, so a browser never remembers one that changes; the page
+// checks the session and the roles as always (T6).
+export const OLD_ADDRESSES: readonly { readonly source: string; readonly destination: string }[] = [
+  { source: "/", destination: "/a-traiter" },
+  { source: "/geographie/:path*", destination: "/reglages/localites/:path*" },
+  { source: "/demandes/:path*", destination: "/assistance/signalements/demandes/:path*" },
+  { source: "/litiges", destination: "/assistance/comptes" },
+  { source: "/litiges/comptes/:path*", destination: "/assistance/comptes/:path*" },
+  { source: "/litiges/dossiers/:path*", destination: "/assistance/dossiers/:path*" },
+  { source: "/litiges/avis/:path*", destination: "/assistance/signalements/avis/:path*" },
+  { source: "/litiges/messages/:path*", destination: "/assistance/signalements/messages/:path*" },
+  { source: "/marches/usage-ia", destination: "/reglages/ia/usage" },
+  { source: "/marches/recherches-sans-resultat", destination: "/catalogue/recherches-sans-resultat" },
+  { source: "/marches/catalogue-et-demande", destination: "/catalogue/demande" },
+  { source: "/parametres", destination: "/reglages" },
+  { source: "/parametres/interrupteurs/:path*", destination: "/reglages/fonctions/:path*" },
+  { source: "/parametres/droits", destination: "/reglages/equipe" },
+  { source: "/parametres/ia/:path*", destination: "/reglages/ia/:path*" },
+];
