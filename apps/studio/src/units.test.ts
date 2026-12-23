@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 
 import { call, mockPrefer, type ApiErrorBody } from "./api.ts";
 import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures, storageOrigin } from "./config.ts";
-import { duration } from "./format.ts";
+import { countdown, duration } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
-import { burkinaNumber, sixDigits } from "./phone.ts";
+import { burkinaNumber, PHONE_LENGTH, sixDigits } from "./phone.ts";
 import { maxAgeUntil, needsRefresh, readSecondFactor, readSession, readSignIn, secondsUntil } from "./session.ts";
 import { codeDigits, failure, nextCode } from "./steps.ts";
 import { t } from "./strings.ts";
@@ -22,8 +22,24 @@ describe("burkinaNumber", () => {
     expect(burkinaNumber("00.00-00.01")).toBe("+22600000001");
     expect(burkinaNumber("00 00 0001")).toBe("+22600000001");
   });
-  it("refuses anything else, the prefix included", () => {
-    for (const typed of ["", "0000000", "000000011", "+22600000001", "0000000a"]) {
+  it("takes the whole number too, its prefix written either way", () => {
+    for (const typed of ["+226 00 00 00 01", "+22600000001", "00226 00 00 00 01", "00226 00-00-00-01"]) {
+      expect(typed.length).toBeLessThanOrEqual(PHONE_LENGTH);
+      expect(burkinaNumber(typed)).toBe("+22600000001");
+    }
+  });
+  it("refuses anything else", () => {
+    // Too short or too long, a letter, another country's prefix, the prefix alone or without its sign.
+    for (const typed of [
+      "",
+      "0000000",
+      "000000011",
+      "0000000a",
+      "+22500000001",
+      "+226",
+      "+2260000001",
+      "22600000001",
+    ]) {
       expect(burkinaNumber(typed)).toBeNull();
     }
   });
@@ -57,6 +73,10 @@ describe("dates and waits (T48)", () => {
     expect(duration(59.2)).toBe("1\u00a0min");
     expect(duration(125)).toBe("2\u00a0min 05\u00a0s");
     expect(duration(-3)).toBe("0\u00a0s");
+  });
+
+  it("counts down in minutes and seconds, as F22 writes it", () => {
+    expect(["00:42", "01:00", "02:05", "00:00"]).toEqual([41.2, 60, 125, -3].map(countdown));
   });
 });
 
@@ -293,9 +313,12 @@ describe("a step's copy for a refusal", () => {
     });
   });
   it("gives the server's wait for a rate limit on a step without a lock", () => {
-    expect(failure(refused("RATE_LIMITED", { retry_after_seconds: 30 })).message).toBe(
-      "Trop de tentatives. Réessayez dans 30\u00a0s.",
-    );
+    expect(failure(refused("RATE_LIMITED", { retry_after_seconds: 30 }))).toEqual({
+      message: "Trop de tentatives. Réessayez dans 30\u00a0s.",
+      retryAfter: 30,
+    });
+    // None given: a minute, said and counted alike.
+    expect(failure(refused("RATE_LIMITED"))).toMatchObject({ retryAfter: 60 });
   });
   it("never names a field for a refusal it can't place, nor for the API not answering", () => {
     expect(failure(refused("INVALID_REQUEST"), wrong)).toEqual({

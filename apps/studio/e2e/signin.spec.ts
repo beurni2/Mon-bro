@@ -1,6 +1,6 @@
 // S01 / Connexion against the contract's mock: the phone code, the second factor and its
 // enrolment, each refusal, the installation every call names, and what Studio keeps (ux §27;
-// spec §32; ADR-008; T13, T21). Built from handoff 1's F46.
+// spec §32; ADR-008; T13, T21). Built from handoff 2's F21 to F25, F51 and F52, and handoff 1's F46.
 import { expect, test, type BrowserContext, type Page, type Route } from "@playwright/test";
 
 import { accessible, mock, opened, plant, resetSeen, seenByApi, SERVER_TIME, shoot } from "./helpers.ts";
@@ -20,8 +20,8 @@ const NUMBER = "00 00 00 01";
 
 async function toCodeStep(page: Page) {
   await page.goto("/connexion");
-  await page.getByLabel("Numéro de téléphone").fill(NUMBER);
-  await page.getByRole("button", { name: "Recevoir le code" }).click();
+  await page.getByLabel("Indicatif et numéro de téléphone").fill(NUMBER);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
   await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toBeVisible();
 }
 
@@ -43,9 +43,14 @@ async function installationCookie(context: BrowserContext) {
   return (await context.cookies()).find((c) => c.name === "__Host-mb_installation")?.value;
 }
 
-/** Refused for Studio: back to the number, saying so, with nothing kept. */
+/** Refused for Studio (F25): back to the number, saying so at its field, with nothing kept. */
 async function expectRefused(page: Page, context: BrowserContext) {
-  await expect(page.getByRole("status").filter({ hasText: "Ce compte n’a pas accès à Founder Studio." })).toBeVisible();
+  const phone = page.getByLabel("Indicatif et numéro de téléphone");
+  await expect(phone).toHaveAccessibleDescription(/Ce compte n’a pas accès à Founder Studio\.$/u);
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(phone).toBeFocused();
+  await expect(phone).toHaveValue("");
+  await expect(page.getByText("Un administrateur peut attribuer les droits nécessaires.")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/connexion");
   const names = (await context.cookies()).map((c) => c.name);
   expect(names).not.toContain("__Host-mb_session");
@@ -65,15 +70,85 @@ test("a visitor without a session is sent to the sign-in, with Studio's headers"
   expect(headers["referrer-policy"]).toBe("same-origin");
   expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains");
   await expect(page.getByRole("heading", { name: "Connexion à Founder Studio" })).toBeVisible();
+  await expect(page.getByText("Étape 1 sur 3 · téléphone")).toBeVisible();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toHaveAccessibleDescription("+226 · Burkina Faso");
+  // Nobody is signed in: the frames' "Ben · Administration" isn't said (handoff 2's D1).
+  await expect(page.getByText("Administration", { exact: false })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-connexion-numero");
+  // F21's question is answered in place.
+  await page.getByText("Besoin d’aide\u00a0?").click();
+  await expect(page.getByText("Un administrateur peut attribuer les droits nécessaires.")).toBeVisible();
+  await accessible(page);
+});
+
+test("a window widened shows the panel's own wordmark at once, never forest on forest", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/connexion", { waitUntil: "networkidle" });
+  const mark = page.getByRole("img", { name: "Mon Bro" });
+  const drawn = () => mark.evaluate((i: HTMLImageElement) => [new URL(i.currentSrc).pathname, i.naturalWidth > 0]);
+  await expect(mark).toHaveCount(1);
+  expect(await drawn()).toEqual(["/Mon_Bro_Wordmark_Forest.svg", true]);
+  // Nothing more is loaded for the wide panel: a picture that swapped its file kept the forest one meanwhile.
+  await page.route("**/*.svg", (route) => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(mark).toHaveCount(1);
+  expect(await drawn()).toEqual(["/Mon_Bro_Wordmark_Cream.svg", true]);
+});
+
+test("the panel reads from its top on a wide screen, and is a bar on a narrow one (F21, F51)", async ({ page }) => {
+  const look = async () => {
+    const panel = page.locator(".signin-brand");
+    const box = await panel.boundingBox();
+    const mark = await panel.locator(".wordmark").filter({ visible: true }).boundingBox();
+    const product = await panel.getByText("Founder Studio", { exact: true }).boundingBox();
+    const title = await page.getByRole("heading", { name: "Connexion à Founder Studio" }).boundingBox();
+    if (box === null || mark === null || product === null || title === null) throw new Error("not on the page");
+    const image = await panel
+      .locator(".wordmark")
+      .filter({ visible: true })
+      .evaluate((e) => (e as HTMLImageElement).currentSrc);
+    return {
+      box,
+      mark,
+      product,
+      title,
+      image,
+      color: await panel.evaluate((e) => getComputedStyle(e).backgroundColor),
+    };
+  };
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/connexion");
+  const wide = await look();
+  expect(wide.mark.y).toBeLessThan(80);
+  expect(wide.product.y).toBeGreaterThan(wide.mark.y + wide.mark.height);
+  expect(wide.title.x).toBeGreaterThan(wide.box.x + wide.box.width);
+  await expect(page.getByText("3 · Application d’authentification")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(page.getByText("3 · Application d’authentification")).toBeHidden();
+  const narrow = await look();
+  // The wordmark and "Founder Studio" on one line, over the step, in the other ink on the other ground.
+  expect(narrow.box.height).toBeLessThan(72);
+  expect(narrow.product.x).toBeGreaterThan(narrow.mark.x + narrow.mark.width);
+  expect(narrow.title.y).toBeGreaterThan(narrow.box.y + narrow.box.height);
+  expect(narrow.color).not.toBe(wide.color);
+  expect(narrow.image).not.toBe(wide.image);
+});
+
+test("the whole number, pasted with its prefix, is the number", async ({ page }) => {
+  await resetSeen();
+  await page.goto("/connexion");
+  await page.getByLabel("Indicatif et numéro de téléphone").fill(`+226 ${NUMBER}`);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
+  await expect(page.getByText("Étape 2 sur 3 · Code envoyé au +226 •• •• •• 01")).toBeVisible();
+  expect((await signInCalls()).map((r) => r.path)).toEqual(["/v1/auth/code"]);
 });
 
 test("a number that isn't eight digits is refused inline, before any call, and kept", async ({ page }) => {
   await page.goto("/connexion");
-  await page.getByLabel("Numéro de téléphone").fill("00 00");
-  await page.getByRole("button", { name: "Recevoir le code" }).click();
-  const input = page.getByLabel("Numéro de téléphone");
+  await page.getByLabel("Indicatif et numéro de téléphone").fill("00 00");
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
+  const input = page.getByLabel("Indicatif et numéro de téléphone");
   await expect(page.getByRole("alert").filter({ hasText: "Vérifiez les huit chiffres du numéro." })).toBeVisible();
   await expect(input).toHaveAttribute("aria-invalid", "true");
   await expect(input).toBeFocused();
@@ -88,13 +163,18 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   await resetSeen();
   await toCodeStep(page);
   // The masked destination: only the number's last two digits (T13).
-  await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
+  await expect(page.getByText("Étape 2 sur 3 · Code envoyé au +226 •• •• •• 01")).toBeVisible();
+  // Read with the field, which takes the focus as the step arrives.
+  await expect(page.getByLabel("Code à six chiffres")).toBeFocused();
+  await expect(page.getByLabel("Code à six chiffres")).toHaveAccessibleDescription(
+    /Code envoyé au\s\+226\s••\s••\s••\s01$/u,
+  );
   // The resend waits for the server's time (resend_available_at, 60 s after server_time).
-  const resend = page.getByRole("button", { name: "Recevoir un nouveau code" });
+  const resend = page.getByRole("button", { name: /^Recevoir un nouveau code\s·\s0[01]:\d{2}$/u });
   await expect(resend).toBeDisabled();
-  // Disabled as F07 draws a waiting resend: a dashed edge, not only a colour.
+  // Disabled as F22 draws a waiting resend: a dashed edge, not only a colour.
   expect(await resend.evaluate((e) => getComputedStyle(e).borderStyle)).toBe("dashed");
-  await expect(page.getByText(/Nouveau code possible dans \d+\u00a0s/u)).toBeVisible();
+  await expect(page.getByText("Le renvoi sera disponible à la fin du délai transmis par le serveur.")).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-connexion-code");
 
@@ -118,7 +198,7 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   await expect(page.getByRole("heading", { name: "Code du téléphone vérifié" })).toBeVisible();
   await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
   await expect(page.getByRole("list", { name: "Étapes de connexion" }).locator("[aria-current=step]")).toHaveText(
-    "3 · Code de l’application d’authentification",
+    "3 · Application d’authentification",
   );
   await accessible(page);
   await shoot(page, "S01-connexion-second-facteur");
@@ -140,6 +220,35 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   expect(html).not.toContain("mock-access-token");
   expect(html).not.toContain("mock-refresh-token");
   expect(html).not.toContain("+22600000001");
+});
+
+test("a new code can be asked for once the wait is over; refused, it waits as long as the service says", async ({
+  page,
+  context,
+}) => {
+  await page.clock.install();
+  await toCodeStep(page);
+  await expect(page.getByRole("button", { name: /^Recevoir un nouveau code\s·/u })).toBeDisabled();
+  await page.clock.runFor(61_000);
+  const resend = page.getByRole("button", { name: "Recevoir un nouveau code", exact: true });
+  await expect(resend).toBeEnabled();
+  await expect(page.getByText("Le renvoi sera disponible à la fin du délai transmis par le serveur.")).toHaveCount(0);
+  // The mock's wait is 30 s: said, and counted down from there, not from the first minute.
+  await mock(context, { requestSignInCode: "code=429, example=RATE_LIMITED" });
+  await resend.click();
+  await expect(page.getByRole("alert").filter({ hasText: /Trop de tentatives\. Réessayez dans 30\s/u })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Recevoir un nouveau code\s·\s00:(?:30|2\d)$/u })).toBeDisabled();
+  await accessible(page);
+  await shoot(page, "S01-connexion-renvoi-refuse");
+  await page.clock.runFor(31_000);
+  await expect(resend).toBeEnabled();
+  // Refused without a wait: it can be asked again at once.
+  await mock(context, { requestSignInCode: "code=502" });
+  await resend.click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Le service ne répond pas. Réessayez dans un instant." }),
+  ).toBeVisible();
+  await expect(resend).toBeEnabled();
 });
 
 test("a wrong SMS code says how many tries are left, and keeps the step", async ({ page, context }) => {
@@ -209,8 +318,8 @@ test("without the page's JavaScript, the code is a plain field that still signs 
   const page = await context.newPage();
   await mock(context, STAFF);
   await page.goto("/connexion");
-  await page.getByLabel("Numéro de téléphone").fill(NUMBER);
-  await page.getByRole("button", { name: "Recevoir le code" }).click();
+  await page.getByLabel("Indicatif et numéro de téléphone").fill(NUMBER);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
   await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toBeVisible();
   const field = page.getByLabel("Code à six chiffres");
   await expect(page.locator(".digit")).toHaveCount(0);
@@ -232,10 +341,10 @@ test("a code of the wrong length is refused before any call", async ({ page, con
 test("too many attempts give the server's wait", async ({ page, context }) => {
   await mock(context, { requestSignInCode: "code=429, example=RATE_LIMITED" });
   await page.goto("/connexion");
-  await page.getByLabel("Numéro de téléphone").fill("00000001");
-  await page.getByRole("button", { name: "Recevoir le code" }).click();
+  await page.getByLabel("Indicatif et numéro de téléphone").fill("00000001");
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
   await expect(page.getByText("Trop de tentatives. Réessayez dans 30 s.")).toBeVisible();
-  await expect(page.getByLabel("Numéro de téléphone")).toHaveValue("00000001");
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toHaveValue("00000001");
   await accessible(page);
   await shoot(page, "S01-connexion-trop-de-tentatives");
 });
@@ -244,10 +353,10 @@ test("when the API doesn't answer, the sign-in says so and keeps the number", as
   // A status the contract doesn't define: Prism answers outside the contract's error body.
   await mock(context, { requestSignInCode: "code=502" });
   await page.goto("/connexion");
-  await page.getByLabel("Numéro de téléphone").fill(NUMBER);
-  await page.getByRole("button", { name: "Recevoir le code" }).click();
+  await page.getByLabel("Indicatif et numéro de téléphone").fill(NUMBER);
+  await page.getByRole("button", { name: "Recevoir un code" }).click();
   await expect(page.getByText("Le service ne répond pas. Réessayez dans un instant.")).toBeVisible();
-  await expect(page.getByLabel("Numéro de téléphone")).toHaveValue(NUMBER);
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toHaveValue(NUMBER);
   await accessible(page);
   await shoot(page, "S01-connexion-indisponible");
 });
@@ -255,17 +364,50 @@ test("when the API doesn't answer, the sign-in says so and keeps the number", as
 for (const [motif, notice] of [
   ["fin", "Session terminée."],
   ["session", "La session a expiré. Reconnectez-vous."],
-  ["refus", "Ce compte n’a pas accès à Founder Studio."],
   ["etape", "Cette étape a expiré. Recommencez la connexion."],
 ] as const) {
   test(`the sign-in says why it starts again: ${motif}`, async ({ page }) => {
     await page.goto(`/connexion?motif=${motif}`);
     await expect(page.getByRole("status").filter({ hasText: notice })).toBeVisible();
     await accessible(page);
-    // The refusal is the inventory's "S01 / Connexion / Accès refusé" (handoff 2's F25).
-    await shoot(page, motif === "refus" ? "S01-connexion-acces-refuse" : `S01-connexion-motif-${motif}`);
+    await shoot(page, `S01-connexion-motif-${motif}`);
   });
 }
+
+test("an account without Studio's access is told so at the number, until another is typed (F25)", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/connexion?motif=refus");
+  await expectRefused(page, context);
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S01-connexion-acces-refuse");
+  const phone = page.getByLabel("Indicatif et numéro de téléphone");
+  await phone.pressSequentially("0");
+  await expect(page.getByText("Ce compte n’a pas accès à Founder Studio.")).toHaveCount(0);
+  await expect(phone).toHaveAttribute("aria-invalid", "false");
+  await expect(phone).toBeFocused();
+});
+
+test("a number typed before the page's JavaScript runs isn't the one refused", async ({ page }) => {
+  let release: () => void = () => undefined;
+  const scripts = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/_next/static/**/*.js", async (route: Route) => {
+    await scripts;
+    await route.continue();
+  });
+  await page.goto("/connexion?motif=refus", { waitUntil: "domcontentloaded" });
+  const phone = page.getByLabel("Indicatif et numéro de téléphone");
+  await expect(page.getByText("Ce compte n’a pas accès à Founder Studio.")).toBeVisible();
+  await phone.pressSequentially(NUMBER);
+  release();
+  await expect(page.getByText("Ce compte n’a pas accès à Founder Studio.")).toHaveCount(0);
+  await expect(phone).toHaveValue(NUMBER);
+  await expect(phone).toHaveAttribute("aria-invalid", "false");
+});
 
 test("a reason it doesn't know, an object's own key included, shows nothing and never fails", async ({ page }) => {
   for (const motif of ["constructor", "__proto__", "toString", "hasOwnProperty", "autre"]) {
@@ -368,12 +510,19 @@ test("a locked account is told an administrator must unlock it", async ({ page, 
   await toSecondFactor(page, context, { verifySecondFactor: "code=429, example=RATE_LIMITED" });
   await page.getByLabel(TOTP_LABEL).fill("000000");
   await page.getByRole("button", { name: "Vérifier et ouvrir Studio" }).click();
-  await expect(page.getByText("Compte bloqué après trop d’essais. Un administrateur doit le débloquer.")).toBeVisible();
-  // Nothing more to try: the field and its button are disabled (ux §03).
-  await expect(page.getByLabel(TOTP_LABEL)).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Vérifier et ouvrir Studio" })).toBeDisabled();
+  // F24: the step ends, its title takes the focus the button had (T51), and nothing more can be tried.
+  await expect(page.getByRole("heading", { level: 1, name: "Compte bloqué" })).toBeFocused();
+  // Who can unlock it is announced with it, the card being a refusal's.
+  await expect(
+    page.getByRole("alert", { name: "Compte bloqué après trop d’essais. Un administrateur doit le débloquer." }),
+  ).toContainText("Demandez à un administrateur de rétablir votre accès avant de reprendre la connexion.");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Vérifier et ouvrir Studio" })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S01-connexion-compte-bloque");
+  await page.getByRole("button", { name: "Revenir" }).click();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
+  expect((await context.cookies()).find((c) => c.name === "__Host-mb_second_factor")).toBeUndefined();
 });
 
 test("a role revoked since the code is refused at the second factor", async ({ page, context }) => {
@@ -390,12 +539,14 @@ test("an account without a second factor enrols, with its key shown once", async
   await page.getByLabel("Code à six chiffres").fill("123456");
   await page.getByRole("button", { name: "Vérifier le code" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Configurer le second facteur" })).toBeVisible();
-  await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
+  await expect(page.getByText("Étape 3 sur 3 · application d’authentification")).toBeVisible();
   await accessible(page);
   await shoot(page, "S01-connexion-enrolement-debut");
   await page.getByRole("button", { name: "Afficher la clé à ajouter" }).click();
   await expect(page.getByRole("img", { name: /Code QR de la clé/u })).toBeVisible();
   await expect(page.getByText("JBSW Y3DP EHPK 3PXP")).toBeVisible();
+  // The key takes the focus of the button it replaces (T51).
+  await expect(page.getByText("Clé de configuration", { exact: true })).toBeFocused();
   await expect(page.getByText("À ajouter avant le 2 décembre à 08:50.")).toBeVisible();
   // The QR code in the brand's ink on its surface, drawn on Studio's server.
   const qr = await page.locator(".qr").innerHTML();
@@ -406,8 +557,24 @@ test("an account without a second factor enrols, with its key shown once", async
   const calls = await signInCalls();
   expect(calls.map((r) => r.path)).toEqual(["/v1/auth/code", "/v1/auth/verify", "/v1/auth/second-factor/enrollment"]);
   expect(calls.every((r) => r.installation === installation)).toBe(true);
+  // F23: the key beside its QR code from 960 points, under it on a phone.
+  for (const [width, beside] of [
+    [1280, true],
+    [390, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    const code = await page.locator(".qr").boundingBox();
+    const key = await page.getByText("JBSW Y3DP EHPK 3PXP").boundingBox();
+    if (code === null || key === null) throw new Error("not on the page");
+    expect(key.x >= code.x + code.width, `${String(width)} points`).toBe(beside);
+    expect(key.y >= code.y + code.height, `${String(width)} points`).toBe(!beside);
+  }
   await accessible(page);
   await shoot(page, "S01-connexion-enrolement");
+  // The first code of the application finishes the enrolment and opens Studio.
+  await page.getByLabel("Code de votre application").fill("654321");
+  await page.getByRole("button", { name: "Vérifier et activer le second facteur" }).click();
+  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
 });
 
 test("an enrolment that isn't open says an administrator must open it", async ({ page, context }) => {
@@ -457,7 +624,7 @@ test("a sign-in step kept in clear, as before sealing, is no step: the number is
   };
   await plant(context, "__Host-mb_signin", step, { inClear: true });
   await page.goto("/connexion");
-  await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toHaveCount(0);
   // The same step, sealed with Studio's key, is the SMS code's step: only sealing made the difference.
   await plant(context, "__Host-mb_signin", step);
@@ -465,18 +632,27 @@ test("a sign-in step kept in clear, as before sealing, is no step: the number is
   await expect(page.getByRole("heading", { name: "Code reçu par SMS" })).toBeVisible();
 });
 
-test("changing the number forgets the steps so far, from the SMS code or the second factor", async ({
+test("changing the number forgets the steps so far, from the SMS code, the second factor or its enrolment", async ({
   page,
   context,
 }) => {
   await mock(context, STAFF);
   await toCodeStep(page);
   await page.getByRole("button", { name: "Modifier le numéro" }).click();
-  await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_signin")).toBeUndefined();
 
   await toSecondFactor(page, context);
   await page.getByRole("button", { name: "Modifier le numéro" }).click();
-  await expect(page.getByLabel("Numéro de téléphone")).toBeVisible();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
+  expect((await context.cookies()).find((c) => c.name === "__Host-mb_second_factor")).toBeUndefined();
+
+  await mock(context, ENROL);
+  await toCodeStep(page);
+  await page.getByLabel("Code à six chiffres").fill("123456");
+  await page.getByRole("button", { name: "Vérifier le code" }).click();
+  await expect(page.getByRole("heading", { name: "Configurer le second facteur" })).toBeVisible();
+  await page.getByRole("button", { name: "Modifier le numéro" }).click();
+  await expect(page.getByLabel("Indicatif et numéro de téléphone")).toBeVisible();
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_second_factor")).toBeUndefined();
 });

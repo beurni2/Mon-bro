@@ -6,13 +6,15 @@ import { t, type StringKey } from "./strings.ts";
 
 /** A message, which field it belongs to, and what the operator typed there, which the field
  * keeps (ux §03: forms retain input after failure). `locked`: the account is locked, so the step's
- * form can't be sent again (ux §03: a blocked action shows why it's blocked). */
+ * form can't be sent again (ux §03: a blocked action shows why it's blocked). `retryAfter`: the
+ * server's wait after too many tries, in seconds. */
 export interface StepResult {
   readonly message?: string;
   readonly field?: "phone" | "code";
   readonly notice?: string;
   readonly typed?: string;
   readonly locked?: boolean;
+  readonly retryAfter?: number;
 }
 
 /** The copy for a wrong code: with tries left, with one, with none or unknown; and when locked. */
@@ -30,7 +32,8 @@ export function failure(result: Exclude<ApiResult<unknown>, { ok: true }>, wrong
   const { code, attempts_left, retry_after_seconds } = result.error;
   if (code === "RATE_LIMITED") {
     if (wrong?.locked) return { message: t(wrong.locked), locked: true };
-    return { message: t("signin.rateLimited", { time: duration(retry_after_seconds ?? 60) }) };
+    const retryAfter = retry_after_seconds ?? 60;
+    return { message: t("signin.rateLimited", { time: duration(retryAfter) }), retryAfter };
   }
   if (wrong && (code === "CODE_INVALID" || code === "TOTP_INVALID")) {
     const field = "code" as const;

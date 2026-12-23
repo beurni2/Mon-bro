@@ -228,7 +228,14 @@ for (const [answer, notice] of [
     // The overview streams behind its skeleton, so the redirect comes in the page (Next's
     // in-page redirect), then through /deconnexion.
     await page.waitForURL((url) => url.pathname === "/connexion");
-    await expect(page.getByRole("status").filter({ hasText: notice })).toBeVisible();
+    // No access is said at the number's field, which takes the focus (F25); an expired session over the card.
+    if (answer.startsWith("code=403")) {
+      await expect(page.getByLabel("Indicatif et numéro de téléphone")).toHaveAccessibleDescription(
+        new RegExp(notice, "u"),
+      );
+    } else {
+      await expect(page.getByRole("status").filter({ hasText: notice })).toBeVisible();
+    }
     expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeUndefined();
     // Revoked at the API, not only dropped from the browser.
     const signOut = (await seenByApi()).filter((r) => r.path === "/v1/auth/sign-out");
