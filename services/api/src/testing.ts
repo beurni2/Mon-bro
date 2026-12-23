@@ -18,6 +18,7 @@ export {
   type Scripted,
 } from "./ai/language.ts";
 export { numbersIn } from "./ai/amounts.ts";
+export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";
 export { ensureAiPurge, purgeAi, PURGE_SUBJECT } from "./ai/purge.ts";
 export { countUnmetSearch } from "./ai/unmet.ts";

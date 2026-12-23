@@ -17,6 +17,7 @@ import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places, uid } from "../geography/places.ts";
 import { shop, staff, verify, type Person, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
+import { answerOf, factOf } from "./facts.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -569,14 +570,7 @@ describe("sendProductSelectionGuidanceMessage (M07; ai §4.2, §12.1, §13.1)", 
 
   it("takes a brand the words don't name as inferred, waiting for a tap, whatever the model says (T67)", async () => {
     const session = await started(clerk, { category_id: screens });
-    kit.language.script(
-      JSON.stringify({
-        brand: { value: sahel, source: "explicit" },
-        attributes: [],
-        unknown_keys: [],
-        next: "retrieve_matches",
-      }),
-    );
+    kit.language.script(answerOf(factOf("modèle", "BRAND", sahel)));
     const after = await said(clerk, session, "Un modèle avec le wifi");
     expect(filters(after)["brand"]).toMatchObject({ value: sahel, source: "inferred", confirmation_required: true });
     // Waiting, it narrows nothing: every variant of the category is still a candidate.
@@ -728,7 +722,7 @@ describe("Studio's vocabulary in the shop's words (docs/plans/stage-2a-studio-ai
   });
 
   it("asks a clarify term between its categories, the model's guess heard inferred; a category named settles it", async () => {
-    kit.language.script(JSON.stringify({ category: { id: lamps, source: "explicit" }, next: "retrieve_matches" }));
+    kit.language.script(answerOf(factOf(askWord, "CATEGORY", lamps)));
     const asked = await said(clerk, await started(clerk), `un ${askWord}`);
     expect(step(asked)).toEqual({
       component: "choose_category",

@@ -92,3 +92,14 @@ From `main`, after part 2. No migration, no route and no change of the contract.
 - **Still open, the time:** 6 to 8 seconds a call against ai §17.1's 3 seconds at P95, and a message's 8. The next run's tokens tell a long answer from a slow model, for the calls that answer (a failed call is counted without any). At that pace a whole run takes about an hour and a half, and up to three hours if every answer is refused and asked for again. `ai-eval` waits an hour, so it's started again with the run's id (`run`) to go on waiting and write the report. No other merge may reach `main` meanwhile, since its deploy would stop the run.
 
 **Tests first.** `services/api/src/ai/workers-ai.test.ts`: the answer in OpenAI's shape, as text, as an object, cut and empty; `choices` before `response`, and `response` when the content is missing or empty; the first choice alone; each code of an answer that isn't there, with nothing of Cloudflare's own words.
+
+## 10. The first whole run, and what it changed
+
+`ai-eval`, from `main` at `bdf451334`, the four switches on: run `aev_a3gz2reecqL8ci_b9ukQqA`, asked at 00:34 UTC on 23 December 2026 and ended at 03:11 by `dev`'s clock; its report is on `evidence` under `gates/gate-b/ai/2026-12-23-aev_a3gz2reecqL8ci_b9ukQqA/`. All 750 cases and the 60 recordings.
+
+- **The language model fails every target** with this answer's shape: 40 answers read, 594 refused twice, 116 calls without an answer (109 past 8 seconds, seven `http_502_6001`). Budget 1.0 %, required values 6.9 %, category 5.0 %, ambiguities 32.8 %. A case's calls took 12.6 seconds at the median and 15.3 at P95, against ai §17.1's 3.
+- **Section 9's fix worked:** the answers are read. JSON Mode kept to the schema's keys, but the model filled nearly all of them, whatever the words said. `docs/plans/stage-2a-guidance-shape.md` section 1 has the counts and the change (ADR-069).
+- **The search by meaning works:** in 748 cases, an entry the labels name was within 0.25 for 89.9 %, within 0.30 for 99.0 % and within 0.35 for all. Where the words name no product, one was within 0.25 for 41.0 % and within 0.30 for 77.5 %. The limit, 0.70 today, moves to between 0.25 and 0.30 in its own pull request.
+- **Speech:** 79.3 % of the numbers a machine voice said were heard (the target is 98 %), P95 2.6 seconds against 5. The report shows each miss. Real voices come with FQ62's recordings.
+- **The cost:** US$0.06 for the words and US$0.003 for the sound.
+- **The founder's choice** (the api thread's card, 03:17 UTC): what the AI is asked changes first, then three models are tested on the same sentences.

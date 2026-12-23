@@ -62,12 +62,12 @@ A label names only what the words say. A case whose category, schema or entry is
 | Ambiguities | ≥ 95 % | Cases labelled with a question or a key not known: it is asked for that reason, settled as the labels allow, or the key marked not known |
 | Clear words read without a question | none in ai §18.1 | The other cases: no question about the words (ADR-047: ask only what matters) |
 | Recall at 5 | ≥ 95 % | Cases labelled with entries: one of them among the first five candidates; and, apart, first of them |
-| Valid structured answers | ≥ 99 % | Model answers after the one repair; the first answer's validity apart |
+| Valid structured answers | ≥ 99 % | Model answers after the one repair; the first answer's validity apart. Wholly valid: nothing refused, and no fact nobody said (ADR-069) |
 | Critical spoken values | ≥ 98 % | The numbers said in slice 7c's 60 synthetic recordings (FQ97), scored apart (`docs/plans/stage-2a-live.md` section 8) |
 | Fabricated values | 0 | Any term held that the case's labels don't give: a budget, a quantity, a requirement, a wish made a requirement, a key marked not known, a category, a product nobody described. A product is described when the words say what its title says ("Téléviseur 43 pouces", "sac de 25 kg"), a brand's variant when they name the brand; that it would do isn't enough, since the user would then see a size they never gave. Two counts: held at once, and waiting for the user's tap, where every budget and quantity read from words goes. Both targets are 0 |
 
 - **Fabricated values** are counted on the terms the session would hold, after the server's own checks. ai §18.1's other zeros (unauthorized actions, merchant commentary, ineligible access) can't come from a model's answer, which holds only ids, keys and values from closed lists; the first answer's validity says how often a model tried something else.
-- **Recall at 5 says little here:** no seeded category holds more than about six entries, so an answer that gives the category and nothing else already gets 528 of 538. The first candidate says more (388 of 538 for the category alone, 498 for a right reading, whose family and variants tie and go by title). The report gives both, with these two.
+- **Recall at 5 says little here:** no seeded category holds more than about six entries, so an answer that gives the category and nothing else already gets 528 of 538. The first candidate says more (388 of 538 for the category alone, 428 for a right reading, whose family and variants tie and go by title, and whose product waits for a tap: `docs/plans/stage-2a-guidance-shape.md` section 4). The report gives both, with these two.
 - What counts for nothing: a wish left out, and a reading that a label's "may" allows.
 - Time: the model's call, the context and the merge, each as a median and a P95, beside ai §17.1's targets (3 s for a fresh interpretation, 1 s for retrieval).
 - A figure with no case to count is absent, never 100 %.
@@ -99,10 +99,12 @@ A right reading first missed 28 of the 750: the guidance itself lost it. Those g
 
 **Amounts and the search by meaning (T8).** The privacy review found amounts the guidance takes as a budget that would still have reached the embedding model once a live one is on (slice 7c): « 9k », « 15 000 l'unité » (its « l » read as litres), « télé-150000 », « 150  000 » with two spaces. Some were there before. The words' numbers are now read and taken out in one module, `ai/amounts.ts`, and one test ties the two: every way of writing an amount it lists, in every place it lists, leaves no price behind. The second review then found a price the new module itself kept, one that runs into a size (« huile 9 000 500 ml »), and prices joined to a capitalised word (« Riz-5000 »); the third, a price in thousands glued to its currency (« 25kfcfa », « 7 mille 500F »), and « 1 million 500 » read as 1 000 500. All are now among the test's writings and places. Where a number could be a price or a model's, it goes, unless its code is one no word is (« RT-2000 », « 2000D »), so ADR-063's « model numbers stay » holds for those alone. « 4k » and « 8k » stay a screen's, so a budget of 4 000 or 8 000 F CFA written so is kept in the words and refused as a budget, unless a word that sets one comes before it (« budget 8k ») or its currency after it.
 
-Four cases stay out of a right reading's reach, named with their reason in the test (`BEYOND`), so that one more fails `ci`:
+Six cases stay out of a right reading's reach, named with their reason in the test (`BEYOND`), so that one more fails `ci`:
 
 - « tv » (two cases) and « smartfone » (one): a word too short, or a spelling no product has. Studio's vocabulary is where such words go (S02), and the founder can add « tv » there.
 - « 35 = 190 000 » (one): eight digits in a row read as a phone number, and are taken out before any model reads them (T14, T68). Kept on purpose: a budget typed again costs less than a number that leaks.
+- « quelque chose pour me rafraîchir » (one, since ADR-069): one word for both Réfrigérateurs and Électroménager, the category above it, so the server keeps the narrower and the buyer confirms it;
+- a bag of rice named to its brand (one, since ADR-069): a product read from words waits for the buyer's tap, and its wide category lists five others first.
 
 ## 8. Part 2: the run on `dev` and its report
 

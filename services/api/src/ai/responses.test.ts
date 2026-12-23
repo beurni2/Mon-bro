@@ -1,13 +1,13 @@
-// Each mode's response as a live model's JSON Mode is given it (docs/plans/stage-2a-live.md section 3; ai
-// §12.2; T67): it takes what the server's validation takes, with every key, and none of what no context could
-// make right. The validation stays the judge of ids, values and numbers.
+// Each mode's answer as a live model's JSON Mode is given its shape (docs/plans/stage-2a-live.md section 3; ai
+// §12.2; T67; ADR-069): it takes what the server's validation takes, with every key, and none of what no words
+// could make right. The validation stays the judge of ids, values and numbers.
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import type { AiMode } from "./models.ts";
 import { firstDraft } from "./offer.ts";
 import { contextOf, offerContextOf, selectionContextOf } from "./prompts.ts";
-import { RESPONSES } from "./responses.ts";
+import { shapeOf } from "./responses.ts";
 import { firstFilters } from "./selection.ts";
 import { firstTerms } from "./sessions.ts";
 import { validated, validatedOffer, validatedSelection } from "./validate.ts";
@@ -30,107 +30,85 @@ const CATALOG = {
 } as const;
 const said = (value: unknown) => ({ value, source: "explicit" });
 
-/** Each mode's context, its validation, and answers it takes that use every key and every shape between them. */
-const MODES: Readonly<
-  Record<
-    AiMode,
-    {
-      readonly check: (answer: string) => object;
-      readonly good: readonly Record<string, unknown>[];
-      /** What this mode's validation refuses and another's takes, or would. */
-      readonly bad: readonly Record<string, unknown>[];
-    }
-  >
-> = {
+const fact = (said_: string, what: string, value: unknown, how?: string) => ({
+  said: said_,
+  what,
+  ...(how === undefined ? {} : { how }),
+  value,
+});
+
+interface Mode {
+  readonly context: string;
+  readonly check: (answer: string, context: string) => object;
+  /** Answers the validation takes, that use every key and every shape between them. */
+  readonly good: readonly Record<string, unknown>[];
+  /** What this mode's validation refuses whatever the words. */
+  readonly bad: readonly Record<string, unknown>[];
+}
+const MODES: Readonly<Record<AiMode, Mode>> = {
   individual_search: {
-    check: (answer) =>
-      validated(
-        answer,
-        contextOf({ ...CATALOG, terms: firstTerms(null), words: "2 télés 43 pouces wifi noires, 185 000 maximum" }),
-      ),
+    check: validated,
+    context: contextOf({
+      ...CATALOG,
+      terms: firstTerms(null),
+      words: "2 télés 43 pouces neuves, wifi si possible, pas noires, 185 000 maximum, hdmi je ne sais pas",
+    }),
     good: [
+      { facts: [] },
       {
-        category: { id: "cat_tv", source: "explicit" },
-        product: { entry_id: "ent_tv", version: 3, source: "inferred" },
-        requirements: [
-          { key: "ecran_pouces", value: 43, importance: "required", source: "explicit" },
-          { key: "wifi", value: true, importance: "preferred", source: "explicit" },
-          { key: "couleur", value: "noir", importance: "required", source: "inferred" },
+        facts: [
+          fact("2", "QUANTITY", 2),
+          fact("télés", "CATEGORY", "cat_tv"),
+          fact("télés", "PRODUCT", "ent_tv"),
+          fact("43 pouces", "ecran_pouces", 43),
+          fact("neuves", "CONDITION", "new"),
+          fact("wifi si possible", "wifi", true, "wish"),
+          fact("noires", "couleur", "noir", "not"),
+          fact("185 000 maximum", "BUDGET", 185_000),
+          fact("hdmi je ne sais pas", "hdmi", null, "unknown"),
         ],
-        unknown_keys: ["hdmi"],
-        condition: said("either"),
-        quantity: said(2),
-        max_total_xof: said(185_000),
-        next: "review_requirements",
       },
-      {
-        next: "clarify",
-        clarification: { reason: "ambiguous_term", category_ids: ["cat_tv", "cat_radio"] },
-      },
-      ...["condition", "quantity", "max_total_xof"].map((field) => ({
-        next: "clarify",
-        clarification: { reason: "conflicting_values", field },
-      })),
-      {
-        category: { id: "cat_tv", source: "explicit" },
-        next: "clarify",
-        clarification: { reason: "negation", key: "wifi" },
-      },
-      { next: "clarify", clarification: { reason: "unknown_specification" } },
-      { next: "manual_input_required" },
     ],
-    // A budget is only ever said (T8).
-    bad: [{ max_total_xof: { value: 185_000, source: "inferred" }, next: "review_requirements" }],
+    bad: [{ facts: [fact("télés", "BRAND", "Écranor")] }],
   },
   merchant_product_selection: {
-    check: (answer) =>
-      validatedSelection(
-        answer,
-        selectionContextOf({
-          ...CATALOG,
-          brands: ["Écranor"],
-          filters: firstFilters(null),
-          words: "les Écranor 43 pouces wifi neuves",
-        }),
-      ),
+    check: validatedSelection,
+    context: selectionContextOf({
+      ...CATALOG,
+      brands: ["Écranor"],
+      filters: firstFilters(null),
+      words: "les télés Écranor 43 pouces wifi neuves",
+    }),
     good: [
+      { facts: [] },
       {
-        category: { id: "cat_tv", source: "explicit" },
-        brand: said("Écranor"),
-        attributes: [
-          { key: "ecran_pouces", value: 43, source: "explicit" },
-          { key: "wifi", value: true, source: "inferred" },
+        facts: [
+          fact("télés", "CATEGORY", "cat_tv"),
+          fact("Écranor", "BRAND", "Écranor"),
+          fact("43 pouces", "ecran_pouces", 43),
+          fact("neuves", "CONDITION", "new"),
         ],
-        unknown_keys: ["hdmi"],
-        condition: said("new"),
-        next: "retrieve_matches",
       },
-      { next: "clarify", clarification: { reason: "conflicting_values", field: "condition" } },
     ],
-    bad: [
-      { condition: said("either"), next: "retrieve_matches" },
-      { next: "clarify", clarification: { reason: "conflicting_values", field: "quantity" } },
-    ],
+    // No product, quantity or budget in Mes produits.
+    bad: ["PRODUCT", "QUANTITY", "BUDGET", "prix"].map((what) => ({ facts: [fact("43 pouces", what, 43)] })),
   },
   merchant_private_offer: {
-    check: (answer) =>
-      validatedOffer(
-        answer,
-        offerContextOf({
-          lead: {
-            title: "Smart TV",
-            requirements: [{ key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" }],
-            condition: "new",
-            warranty: "required",
-            quantity: 1,
-            revision: 1,
-            expiresAt: "2026-12-24T10:00:00.000Z",
-          },
-          registrations: [{ id: "reg_neuf", title: "Smart TV", condition: "new", alternative: false }],
-          draft: firstDraft(),
-          words: "145 000, garantie 6 mois, valable 3 jours ou 48 heures, c'est quoi le wifi ?",
-        }),
-      ),
+    check: validatedOffer,
+    context: offerContextOf({
+      lead: {
+        title: "Smart TV",
+        requirements: [{ key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" }],
+        condition: "new",
+        warranty: "required",
+        quantity: 1,
+        revision: 1,
+        expiresAt: "2026-12-24T10:00:00.000Z",
+      },
+      registrations: [{ id: "reg_neuf", title: "Smart TV", condition: "new", alternative: false }],
+      draft: firstDraft(),
+      words: "145 000, garantie 6 mois, valable 3 jours ou 48 heures, c'est quoi le wifi ?",
+    }),
     good: [
       {
         registration_id: said("reg_neuf"),
@@ -142,40 +120,57 @@ const MODES: Readonly<
       },
       { valid_for: { hours: 48, source: "inferred" }, next: "review_requirements" },
     ],
-    bad: [{ unit_price_xof: said("145 000"), next: "review_requirements" }],
+    bad: [
+      { unit_price_xof: said("145 000"), next: "review_requirements" },
+      { unit_price_xof: said(145_000) },
+      { next: "buy" },
+      { warranty_months: { ...said(6), note: "x" }, next: "review_requirements" },
+      { warranty_months: { value: 6, source: "guessed" }, next: "review_requirements" },
+    ],
   },
 };
 
-describe.each(Object.entries(MODES))("%s's response", (mode, { check, good, bad }) => {
-  const schema = Schema.Compile(RESPONSES[mode as AiMode]);
+describe.each(Object.entries(MODES))("%s's answer", (mode, { check, context, good, bad }) => {
+  const shape = shapeOf(mode as AiMode, context);
+  const schema = Schema.Compile(shape);
 
   it("takes what the validation takes, every key of it used", () => {
     for (const answer of good) {
-      expect(check(JSON.stringify(answer))).toHaveProperty("ok");
+      const checked = check(JSON.stringify(answer), context);
+      expect(checked, JSON.stringify(checked)).toHaveProperty("ok");
+      expect(checked).not.toHaveProperty("problems");
+      expect(checked).not.toHaveProperty("invented");
       expect(schema.Check(answer), JSON.stringify(answer)).toBe(true);
     }
     const used = new Set(good.flatMap((answer) => Object.keys(answer)));
-    expect([...used].sort()).toEqual(Object.keys(RESPONSES[mode as AiMode].properties).sort());
+    expect([...used].sort()).toEqual(Object.keys(shape.properties).sort());
   });
 
-  it("refuses what the validation refuses whatever the context: a missing or unknown key, a source or a next of its own", () => {
-    const [first = {}] = good;
-    const without = Object.fromEntries(Object.entries(first).filter(([key]) => key !== "next"));
-    const wrong: unknown[] = [...bad, without, [first], "text", { ...first, price: 1 }, { ...first, next: "buy" }];
-    // Each value with a key more, and with a source nobody gives.
-    for (const [key, value] of Object.entries(first)) {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) continue;
-      wrong.push({ ...first, [key]: { ...value, note: "x" } }, { ...first, [key]: { ...value, source: "guessed" } });
+  it("refuses what the validation refuses whatever the words: another key, another kind of value", () => {
+    const [, first = {}] = good;
+    const wrong: unknown[] = [...bad, [first], "text", { ...first, price: 1 }];
+    const facts = Array.isArray(first["facts"]) ? (first["facts"] as Record<string, unknown>[]) : [];
+    for (const [at, each] of facts.entries()) {
+      for (const worse of [
+        { ...each, note: "x" },
+        { ...each, how: "guessed" },
+        { ...each, value: [1] },
+        { ...each, said: 1 },
+        Object.fromEntries(Object.entries(each).filter(([key]) => key !== "said")),
+      ]) {
+        wrong.push({ facts: facts.map((one, k) => (k === at ? worse : one)) });
+      }
     }
+    if (facts.length > 0) wrong.push({ facts: Array.from({ length: 13 }, () => facts[0]) });
     for (const answer of wrong) {
-      expect(check(JSON.stringify(answer)), JSON.stringify(answer)).toHaveProperty("problems");
+      expect(check(JSON.stringify(answer), context), JSON.stringify(answer)).toHaveProperty("problems");
       expect(schema.Check(answer), JSON.stringify(answer)).toBe(false);
     }
   });
 
-  it("is plain JSON Schema on the wire, without a word of the catalog", () => {
-    const text = JSON.stringify(RESPONSES[mode as AiMode]);
-    expect(JSON.parse(text)).toMatchObject({ type: "object", required: ["next"], additionalProperties: false });
-    expect(text).not.toMatch(/~|cat_|\$ref/u);
+  it("is plain JSON Schema on the wire, with no word, id or name of the context's but its keys (T68)", () => {
+    const text = JSON.stringify(shape);
+    expect(JSON.parse(text)).toMatchObject({ type: "object", additionalProperties: false });
+    expect(text).not.toMatch(/~|cat_|ent_|\$ref|Smart|Écran|noir|maximum/u);
   });
 });

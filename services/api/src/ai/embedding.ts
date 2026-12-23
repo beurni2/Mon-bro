@@ -10,7 +10,7 @@
 // releases it.
 
 import { createHash } from "node:crypto";
-import { folded } from "./language.ts";
+import { folded } from "./text.ts";
 import { modelFor, type ActiveModel } from "./models.ts";
 
 /** The vector's length: `app.catalog_embedding.embedding`'s (db/migrations/0040), embeddinggemma's. */

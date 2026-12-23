@@ -549,7 +549,6 @@ describe("the words merged into the terms", () => {
   const words = (said: Partial<Interpretation>): Interpretation => ({
     requirements: [],
     unknown_keys: [],
-    next: "retrieve_matches",
     ...said,
   });
   const tv = { id: "cat_tv", source: "explicit" as const };
@@ -720,7 +719,7 @@ describe("the words merged into the terms", () => {
   it("asks Studio's clarify term between its categories after a contradicted choice, before the model's question, never once the buyer chose a category", () => {
     const clarify = ["cat_phone", "cat_laptop"];
     const guessed = interpreted(firstTerms(null), words({ category: { id: "cat_tv", source: "inferred" } }), atNothing);
-    const asking = words({ next: "clarify", clarification: { reason: "negation", key: "wifi" } });
+    const asking = words({ clarification: { reason: "negation", key: "wifi" } });
     expect(stepAfterWords(guessed, asking, true, SCHEMA, two, clarify)).toEqual({
       component: "choose_category",
       question: "choose_category",
@@ -846,9 +845,9 @@ describe("the words merged into the terms", () => {
     expect(gone.terms).toEqual(firstTerms(null));
   });
 
-  it("draws the model's question when the terms still have what it names, the manual form when asked or when nothing was understood", () => {
+  it("draws the model's question when the terms still have what it names, the manual form when nothing was understood", () => {
     const inTv = interpreted(firstTerms(null), words({ category: tv }), atNothing);
-    const negation = words({ next: "clarify", clarification: { reason: "negation", key: "wifi" } });
+    const negation = words({ clarification: { reason: "negation", key: "wifi" } });
     expect(stepAfterWords(inTv, negation, true, SCHEMA, two)).toEqual({
       component: "choose_value",
       question: "choose_attribute",
@@ -856,17 +855,11 @@ describe("the words merged into the terms", () => {
       reason: "negation",
       skippable: true,
     });
-    const unknownKey = words({ next: "clarify", clarification: { reason: "negation", key: "garantie" } });
+    const unknownKey = words({ clarification: { reason: "negation", key: "garantie" } });
     // A key the schema doesn't have asks nothing: the step is the one after a tap.
     expect(stepAfterWords(inTv, unknownKey, true, SCHEMA, two).component).toBe("choose_product");
     expect(
-      stepAfterWords(
-        inTv,
-        words({ next: "clarify", clarification: { reason: "unknown_specification" } }),
-        true,
-        SCHEMA,
-        two,
-      ),
+      stepAfterWords(inTv, words({ clarification: { reason: "unknown_specification" } }), true, SCHEMA, two),
     ).toEqual({
       component: "describe",
       question: "describe_need",
@@ -874,7 +867,6 @@ describe("the words merged into the terms", () => {
       skippable: false,
     });
     const between = words({
-      next: "clarify",
       clarification: { reason: "ambiguous_term", category_ids: ["cat_tv", "cat_phone"] },
     });
     expect(stepAfterWords({ terms: firstTerms(null), product: null }, between, false, null, none)).toMatchObject({
@@ -885,7 +877,7 @@ describe("the words merged into the terms", () => {
     expect(
       stepAfterWords(
         { terms: firstTerms(null), product: null },
-        words({ next: "clarify", clarification: { reason: "conflicting_values", field: "quantity" } }),
+        words({ clarification: { reason: "conflicting_values", field: "quantity" } }),
         true,
         null,
         none,
@@ -896,32 +888,23 @@ describe("the words merged into the terms", () => {
       reason: "conflicting_values",
       skippable: false,
     });
-    // A budget's question is no step: the buyer's own field shows it (T8).
-    const budget = words({ next: "clarify", clarification: { reason: "conflicting_values", field: "max_total_xof" } });
-    expect(stepAfterWords({ terms: firstTerms(null), product: null }, budget, false, null, none)).toEqual({
-      component: "manual",
-      question: "manual_form",
-      skippable: false,
-    });
-    expect(
-      stepAfterWords(
-        { terms: firstTerms(null), product: null },
-        words({ next: "manual_input_required" }),
-        false,
-        null,
-        none,
-      ),
-    ).toEqual({
+    expect(stepAfterWords({ terms: firstTerms(null), product: null }, words({}), false, null, none)).toEqual({
       component: "manual",
       question: "manual_form",
       skippable: false,
     });
     const confirmed = ok(applied(firstTerms(null), { kind: "category", category_id: "cat_tv" }, inCategory));
-    expect(stepAfterWords({ terms: confirmed, product: null }, words({}), false, SCHEMA, two)).toEqual({
-      component: "choose_product",
-      question: "choose_product",
-      entry_ids: ["ent_a", "ent_b"],
-      skippable: false,
-    });
+    // With a category known, words that say nothing more change nothing (« merci »).
+    for (const [each, understood] of [
+      [words({}), false],
+      [words({ category: tv }), true],
+    ] as const) {
+      expect(stepAfterWords({ terms: confirmed, product: null }, each, understood, SCHEMA, two)).toEqual({
+        component: "choose_product",
+        question: "choose_product",
+        entry_ids: ["ent_a", "ent_b"],
+        skippable: false,
+      });
+    }
   });
 });

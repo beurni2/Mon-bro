@@ -30,6 +30,7 @@ import { buyer, call, label, operator, Places } from "../geography/places.ts";
 import { logText } from "../logs.ts";
 import { shop, verify } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
+import { answerOf, factOf } from "./facts.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -431,12 +432,9 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     expect(terms(repaired)["category"]).toMatchObject({ category: { id: screens } });
     expect(await usage("policy_reject")).toBe(rejected + 1);
 
-    kit.language.script(
-      '{"next":"publish_request"}',
-      '{"category":{"id":"cat_nowhere","source":"explicit"},"next":"retrieve_matches"}',
-    );
+    kit.language.script('{"next":"publish_request"}', answerOf(factOf(named, "CATEGORY", "cat_nowhere")));
     const manual = await said(me, repaired, `${named} 55 pouces`);
-    expect(kit.language.received.at(-1)?.problems).toEqual(["next"]);
+    expect(kit.language.received.at(-1)?.problems).toEqual(["facts"]);
     expect(step(manual)).toEqual({
       component: "manual",
       question: "manual_form",
@@ -446,6 +444,60 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     expect(manual).toMatchObject({ messages_left: 28, version: (repaired["version"] as number) + 1 });
     expect(terms(manual)).toEqual(terms(repaired));
     expect(await usage("policy_reject")).toBe(rejected + 3);
+  });
+
+  it("uses what stands of an answer it can't take whole, once repaired, asks what was meant, and never keeps it (ADR-069)", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const rejected = await usage("policy_reject");
+    const text = `${named} 43 pouces`;
+    const partial = answerOf(
+      factOf(named, "CATEGORY", screens),
+      factOf("43 pouces", "ecran_pouces", 43),
+      factOf("43 pouces", "couleur_du_ciel", "bleu"),
+      factOf("185 000 maximum", "BUDGET", 185_000),
+    );
+    const calls = kit.language.received.length;
+    kit.language.script(partial, partial);
+    const after = await said(me, open, text);
+    expect(kit.language.received.length).toBe(calls + 2);
+    expect(kit.language.received.at(-1)?.problems).toEqual(["key"]);
+    expect(await usage("policy_reject")).toBe(rejected + 2);
+    expect(step(after)).toEqual({
+      component: "describe",
+      question: "describe_need",
+      reason: "unknown_specification",
+      skippable: false,
+    });
+    const held = terms(after);
+    expect(held).toMatchObject({ category: { category: { id: screens } }, requirements: [{ value: size(43) }] });
+    // Nobody said a budget: the words don't hold what the model quoted.
+    expect(held).not.toHaveProperty("max_total_xof");
+
+    // A repair that leaves out something the words say asks the same, and the fuller of the two answers is used:
+    // the first, or a repair that says more. One that says nothing leaves what stood.
+    const less = answerOf(factOf(named, "CATEGORY", screens));
+    const wrong = answerOf(factOf(named, "CATEGORY", screens), factOf("43 pouces", "couleur_du_ciel", "bleu"));
+    for (const [first, repair] of [
+      [partial, less],
+      [wrong, partial],
+      [partial, answerOf()],
+    ] as const) {
+      const requirements = [{ value: size(43) }];
+      const dropped = await started(me);
+      kit.language.script(first, repair);
+      const left = await said(me, dropped, text);
+      expect(step(left)).toMatchObject({ component: "describe", reason: "unknown_specification" });
+      expect(terms(left)).toMatchObject({ category: { category: { id: screens } }, requirements });
+    }
+
+    // Not kept: the same words in the same context are read afresh, and a repair that fails leaves what stood.
+    const again = await started(me);
+    kit.language.script(partial, { fail: "timeout" });
+    expect(terms(await said(me, again, text))).toMatchObject({ category: { category: { id: screens } } });
+    const [kept] = await kit.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM app.ai_cache WHERE session_id IN (${idOf(open)}, ${idOf(again)})`;
+    expect(kept?.n).toBe(0);
   });
 
   it("answers AI_UNAVAILABLE at once on a timeout or a provider failure, the session as it was and the call counted (ai §15.3)", async () => {
@@ -559,16 +611,53 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     });
   });
 
+  it("hears a category as said when the entries the words name are all in it, and waits for a tap otherwise (T67)", async () => {
+    const own = word("k");
+    const model = async (category: string) => {
+      const family = await catalog.family(category, `Gamme ${word("f")} ${tag}`, { attributes: [] });
+      await catalog.variant(idOf(family), `${own} ${word("v")} ${tag}`, {
+        attributes: [size(43), wifi(true)],
+        conditions: ["new"],
+      });
+    };
+    const heard = async (words: string, category = screens) => {
+      const me = await shopper();
+      const open = await started(me);
+      kit.language.script(answerOf(factOf(words, "CATEGORY", category)));
+      return terms(await said(me, open, words))["category"];
+    };
+    const waits = { source: "inferred", confirmation_required: true };
+    expect(await heard(word("j"))).toMatchObject({ category: { id: screens }, ...waits });
+    await model(screens);
+    expect(await heard(own)).toMatchObject({ source: "explicit", confirmation_required: false });
+    const mobiles = await catalog.category(`Mobiles ${word("m")}`);
+    await model(mobiles);
+    for (const category of [screens, mobiles]) {
+      expect(await heard(own, category)).toMatchObject({ category: { id: category }, ...waits });
+    }
+  });
+
+  it("doesn't hear a category as said because the entries already shown are in it (T67)", async () => {
+    const wide = word("w");
+    const parent = await catalog.category(`Appareils ${wide}`);
+    const radios = await catalog.category(`Radios ${word("r")}`, parent);
+    const family = await catalog.family(radios, `Gamme ${word("f")} ${tag}`, { attributes: [] });
+    const radio = await catalog.variant(idOf(family), `Kivora ${word("v")} ${tag}`, {
+      attributes: [size(10), wifi(true)],
+      conditions: ["new"],
+    });
+    const me = await shopper();
+    const shown = await said(me, await started(me), `Un ${wide}`);
+    expect((terms(shown)["category"] as Json)["category"]).toMatchObject({ id: parent });
+    expect(candidateIds(shown)).toContain(idOf(radio));
+    kit.language.script(answerOf(factOf("joli", "CATEGORY", radios)));
+    expect(terms(await said(me, shown, "un joli"))["category"]).toMatchObject({ source: "inferred" });
+  });
+
   it("lets a value the model inferred filter no candidate until the buyer confirms it (ai §5.2, §6.2)", async () => {
     const me = await shopper();
     const open = await started(me);
-    kit.language.script(
-      JSON.stringify({
-        category: { id: screens, source: "explicit" },
-        requirements: [{ key: "wifi", value: false, importance: "required", source: "inferred" }],
-        next: "retrieve_matches",
-      }),
-    );
+    kit.language.script(answerOf(factOf(named, "CATEGORY", screens), factOf("cher", "wifi", false)));
     const guessed = await said(me, open, `${named} pas cher`);
     expect(terms(guessed)).toMatchObject({
       requirements: [{ value: wifi(false), source: "inferred", confirmation_required: true }],
@@ -703,7 +792,7 @@ describe("Studio's vocabulary in the buyer's words (docs/plans/stage-2a-studio-a
     const me = await shopper();
     const open = await started(me);
     // The model guesses a category from the phrase alone: the server hears it inferred and asks (T67).
-    kit.language.script(JSON.stringify({ category: { id: phones, source: "explicit" }, next: "retrieve_matches" }));
+    kit.language.script(answerOf(factOf(askWord, "CATEGORY", phones)));
     const asked = await said(me, open, `un ${askWord}`);
     expect(step(asked)).toEqual({
       component: "choose_category",
@@ -753,8 +842,13 @@ describe("Studio's vocabulary in the buyer's words (docs/plans/stage-2a-studio-a
     const elsewhere = await after(`une ${lamp}`);
     expect(step(elsewhere)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, phones] });
     expect(categoryOf(elsewhere)?.["id"]).toBe(lamps);
+    // In one message too: while the word asks, the other category waits for the buyer's tap.
+    const me = await shopper();
+    const beside = await said(me, await started(me), `une ${lamp} et un ${askWord}`);
+    expect(step(beside)).toMatchObject({ reason: "ambiguous_term", category_ids: [screens, phones] });
+    expect(terms(beside)["category"]).toMatchObject({ category: { id: lamps }, source: "inferred" });
     // The first answer's category was the model's guess: it settles nothing.
-    kit.language.script(JSON.stringify({ category: { id: phones, source: "inferred" }, next: "retrieve_matches" }));
+    kit.language.script(answerOf(factOf("appareil", "CATEGORY", phones)));
     expect(step(await after("un appareil"))).toMatchObject({ reason: "ambiguous_term" });
   });
 
@@ -850,8 +944,9 @@ describe("a message that found nothing (docs/plans/stage-2a-studio-ai.md section
     const found = await shopper();
     expect(candidateIds(await said(found, await started(found), `Un ${named}`))).not.toEqual([]);
     const guessing = await shopper();
-    kit.language.script(JSON.stringify({ category: { id: fans, source: "inferred" }, next: "retrieve_matches" }));
-    expect(terms(await said(guessing, await started(guessing), `Un ${word("z")}`))["category"]).toMatchObject({
+    const cooler = word("z");
+    kit.language.script(answerOf(factOf(cooler, "CATEGORY", fans)));
+    expect(terms(await said(guessing, await started(guessing), `Un ${cooler}`))["category"]).toMatchObject({
       confirmation_required: true,
     });
     kit.language.script("rien", "rien");
@@ -956,16 +1051,9 @@ describe("the words' search by meaning (part 3 of docs/plans/stage-2a-retrieval.
     const open = await started(me);
     const sent = kit.embedding.received.length;
     const ok = await usage("ok", "embedding");
-    // The model proposes `big`, which only the search by meaning put in its context, and says the words
-    // named it and its category: the server hears both as inferred, as the words named neither.
-    kit.language.script(
-      JSON.stringify({
-        category: { id: screens, source: "explicit" },
-        product: { entry_id: idOf(big), version: bigVersion, source: "explicit" },
-        requirements: [],
-        next: "retrieve_matches",
-      }),
-    );
+    // The model proposes `big`, which only the search by meaning put in its context, and quotes the words for
+    // it and its category: the server hears both as inferred, as the words named neither.
+    kit.language.script(answerOf(factOf(near, "CATEGORY", screens), factOf(near, "PRODUCT", idOf(big))));
     const after = await said(me, open, near);
     expect(kit.embedding.received.slice(sent)).toEqual([near]);
     expect(await usage("ok", "embedding")).toBe(ok + 1);
