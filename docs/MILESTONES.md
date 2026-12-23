@@ -48,7 +48,7 @@ Three lanes run in parallel, each in its own Claude Code thread, from inside Sta
 A fourth party designs: **Claude Design**, driven by the founder (`docs/DESIGN-HANDOFF.md`).
 - At the start of each stage, the app lane writes one handoff for the stage's states without a final frame, the web lane's included. The web lane lists its states in the stage plan.
 - Each lane builds from the renders and the contracts while the final frames are made.
-- Nothing waits, and Claude Code designs nothing.
+- Nothing waits, and Claude Code designs nothing, except Founder Studio, which the web lane builds from the founder's redesign specification (ADR-066), so no handoff asks for its frames.
 
 How the lanes fit together:
 - **The contract is the seam.** Stage 0 writes the OpenAPI contract into `packages/contracts/openapi.json` and a mock server (Prism) that answers with the specs' fixtures (`docs/TECH-DESIGN.md` section 9).
@@ -72,7 +72,7 @@ How the lanes fit together:
     - **The logs:** each lane adds to `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md` inside its slice PRs, at the end of each file, with the number the coordinator reserved. `.gitattributes` merges them by union, so two lanes' new items at the end merge cleanly in `git merge origin/main`. A lane edits in place only its own items (its ADR's status, its FQ moved to "Decided" as `docs/QUESTIONS.md` says, its limitation's row). Union also keeps both sides of a line two branches changed, silently, so after merging `main` read `git diff HEAD^1 -- docs/DECISIONS.md docs/QUESTIONS.md docs/LIMITATIONS.md`: a heading, number or row there twice is such a line; keep the right one. `ci`'s guard 3 (`tools/ci/log_numbers.py`) fails on an ADR heading, an FQ entry, a field line or a limitation's Limit cell kept twice, but not on a line inside an item's text.
     - **The lockfile:** on a `pnpm-lock.yaml` conflict, take `main`'s (`git checkout --theirs pnpm-lock.yaml`) and run `pnpm install`; never merge it by hand. The same for any generated file.
     - **After a merge:** when one lane's merge leaves another lane's PR behind, that lane merges `main` into its branch only if the PR conflicts or needs something new from `main` (below), and pushes once. Under these rules a conflict comes only from the lockfile or from two PRs of one lane.
-    - **The rulebook documents** change only in their own PRs: the five sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
+    - **The rulebook documents** change only in their own PRs: the six sources, `CLAUDE.md`, `INVARIANTS`, `TECH-DESIGN`, `MILESTONES`, `GITHUB` and `DESIGN-HANDOFF`.
     - **CI configuration** (`.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/`, `tools/ci/`) changes in a PR with nothing else but the logs (T58).
 - **Requests between lanes** go in the asking lane's own `docs/progress/<lane>.md` under "Needs from the other lanes", naming the lane asked, and through the coordinator.
 - **A branch behind `main`:** merge `main` into it (never rebase) and push once, only when the PR conflicts or needs something new from `main`.
@@ -267,6 +267,14 @@ After Gate A, with its own plan, `docs/plans/stage-2a.md` (ADR-050; ai §19.1 st
 - **web:** S13's AI usage, cost, latency and errors by mode, and searches without results; S14's model and prompt versions, kill switches and budgets; S02's vocabulary and the index's status.
 
 There's no gate: the founder tries each flow on `dev` as it lands, on the fake adapter until FQ59's yes, then with synthetic text and recordings only until counsel's review (FQ22); Gate B's report carries Stage 2A's evaluation results.
+
+## Studio's redesign (web lane) → no gate of its own
+
+The founder's specification of 22 December 2026 (`docs/mon-bro-studio-redesign-spec-v1.md`; ADR-066) rebuilds how Founder Studio is laid out and navigated: six areas, one list, one record page. It adds no feature and changes no permission, record or decision. The web lane carries it in the slices of `docs/plans/studio-redesign.md`, after Stage 2A's own slices and beside the other lanes' work.
+
+- After slice 3, the founder looks at the menu and the five main screens on `dev` before the rest moves.
+- Nothing waits for it. A Studio page that a later stage needs (S05's sampled prices in Stage 3, S07 and S09 to S12 in Stage 4) is built in the new Studio, in the place `docs/plans/studio-redesign-map.md` keeps for it.
+- Gate B's report shows Studio as redesigned.
 
 ## Stage 3: Le Prix du Jour, alerts and favourites → part of Gate B
 

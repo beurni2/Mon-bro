@@ -12,6 +12,7 @@ The first build is an Android and iOS app (Expo React Native, previewed in Expo 
 - `docs/mon-bro-uiux-spec-v1.md` is the complete screen, copy and accessibility specification.
 - `docs/mon-bro-brand-guide-v1.md` and the brand files in `design/reference/brand/` are the brand.
 - `docs/mon-bro-catalog-ai-spec-v1.md` and `docs/mon-bro-ai-shopping-spec-v1.1.md`, my two specifications of 10 December 2026, refine them: the catalog I run, the products each branch registers, who may see demand, the three features kept apart, and AI guidance and voice.
+- `docs/mon-bro-studio-redesign-spec-v1.md`, my specification of 22 December 2026, redesigns Founder Studio: six areas, one list, one record page, one action at a time.
 
 Your job is to build them, at a quality people notice.
 
@@ -51,7 +52,7 @@ I'm the founder. I approve every gate and every pull request, after you've had i
     - A useful Home within 3 seconds on a 2 GB phone.
 
     (T47 to T53)
-5. **Nothing generic.** The founder's brand carries the product: forest and sunshine, cream and coral, the B made of two clipped price tags, Source Sans 3 with tabular figures. On every commercial screen, the branch's name, the labelled amount and the next action are the anchors (ux §02). Claude Design designs the screens from that brand. A screen that could be reskinned into any other marketplace is wrong.
+5. **Nothing generic.** The founder's brand carries the product: forest and sunshine, cream and coral, the B made of two clipped price tags, Source Sans 3 with tabular figures. On every commercial screen, the branch's name, the labelled amount and the next action are the anchors (ux §02). Claude Design designs the screens from that brand, and Founder Studio's follow my redesign specification. A screen that could be reskinned into any other marketplace is wrong.
 
 ## Sources of truth
 
@@ -60,19 +61,21 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 - **`docs/mon-bro-brand-guide-v1.md`:** the logo, the tokens, the type, the voice and the asset folders. The founder's brand files are in `design/reference/brand/`. Cite it as "brand p3".
 - **`docs/mon-bro-catalog-ai-spec-v1.md`:** "Founder-managed product catalog & AI integration" V1.0 (10 December 2026): catalog identity, families and variants, approved photographs, Studio's catalog modules, Mes produits, missing-product submissions, strict request eligibility, the catalog's part in Le Prix du Jour and Les bons plans, and its tests CAT-01 to CAT-11. Cite it as "cat §8.1", by test ("CAT-03"), or by the PDF's page ("cat p8").
 - **`docs/mon-bro-ai-shopping-spec-v1.1.md`:** "AI Shopping Intelligence" V1.1 (10 December 2026): the requirements AI-01 to AI-08, the three isolated features, sessions, structured requirements, retrieval, voice, prompts and validation, models, cost, Studio's AI modules and the evaluation gate. Cite it as "ai §7.2", by requirement ("AI-04"), or by the PDF's page ("ai p8").
-- **`docs/reference/v1-handoff/` and `docs/reference/ai-catalog-v1/`:** my bundles as delivered, with their PDFs, the canonical editions. The Markdown editions above were checked against them (`docs/reference/README.md`). `docs/plans/ai-catalog-r1.md` says how the two December 10 specifications were applied.
-- **How these rank (ADR-017, amended by ADR-043):**
+- **`docs/mon-bro-studio-redesign-spec-v1.md`:** "Founder Studio redesign specification" V1.0 (22 December 2026): Studio's areas and menu, its page structure and layout, À traiter, the lists, records, decisions and shared states, sixteen screen families (§13, FS-00 to FS-15), five screens described whole (§12, which numbers them FS-01 to FS-05 again) and 24 acceptance scenarios. Cite it as "studio §8.2", by §13's family ("FS-08"), by §12's screen ("studio §12, À traiter"), or by scenario ("studio §18, 9").
+- **`docs/reference/v1-handoff/`, `docs/reference/ai-catalog-v1/` and `docs/reference/studio-redesign-v1/`:** what I delivered, as delivered; the first two with their PDFs, the canonical editions. The Markdown editions above were checked against them (`docs/reference/README.md`). `docs/plans/ai-catalog-r1.md` says how the two December 10 specifications were applied, and `docs/plans/studio-redesign.md` how the redesign is.
+- **How these rank (ADR-017, amended by ADR-043 and, for Studio, ADR-066):**
     - A later explicit decision of mine beats everything.
     - My two December 10 specifications beat the build and UI/UX specs on what they explicitly decide: the catalog's identity and photographs, merchants' product registration and missing products, who may see and answer demand, the isolation of the three features, AI guidance, voice and their models, and Studio's catalog and AI modules. Between the two, the catalog spec governs the catalog, photos, registration, submissions and eligibility, and the AI spec governs guidance, sessions, prompts, voice, models and AI operations.
+    - My redesign specification beats all the others, the renders and handoffs 0 to 4 on how Founder Studio is laid out, named and navigated. It changes no permission, privacy rule, record, amount, audit or behaviour (ADR-066).
     - Otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec (spec §41); the brand guide governs the brand.
-    - A spec's text beats its renders. A render is an illustration. The new specifications' illustrative routes, tables and payloads are proposals; the repository's contract, tables and names stay its own.
-    - What either new specification marks "proposed" is a default in `docs/QUESTIONS.md` until I answer.
+    - A spec's text beats its renders. A render is an illustration. The December specifications' illustrative routes, tables and payloads are proposals; the repository's contract, tables and names stay its own.
+    - What any of my three December specifications marks "proposed" is a default in `docs/QUESTIONS.md` until I answer.
 - **`docs/INVARIANTS.md`:** rules T1 to T73. They beat everything except a direct instruction from me. A PR that breaks one is wrong even if it works.
 - **`docs/TECH-DESIGN.md`:** the stack, building and seeing the app without a Mac, the repository, CI and environments. Follow it. If you see a better way that still meets the specs, write an ADR in `docs/DECISIONS.md`, raise it in the PR and wait for my answer before building on it.
 - **`docs/MILESTONES.md`:** Stages 0 to 8, mapped to the spec's milestones, with the lanes, the gates and the pilot.
 - **`docs/GITHUB.md`:** how every PR reaches `main`: the loop, the independent review, workflow files, and GitHub from a cloud session.
 - **`docs/JOURNAL.md` and `docs/journal/`:** everything about the project in one place: the orientation, each lane's state, the audit map, the log of every commit, the PRs and evidence, and how to audit it (ADR-037). Read the hub's section 0, `docs/journal/shared.md` and your lane's file first in every session; write it in every commit ("The journal", below).
-- **`docs/DESIGN-HANDOFF.md`:** Claude Design does the UI and UX design, from my brand and the UI/UX spec; you implement it. You write handoffs for every state and asset you need, and build from what comes back. Never design yourself.
+- **`docs/DESIGN-HANDOFF.md`:** Claude Design does the UI and UX design, from my brand and the UI/UX spec; you implement it. You write handoffs for every state and asset you need, and build from what comes back. Never design yourself. The one exception is Founder Studio, which you build straight from my redesign specification, without a handoff (ADR-066).
 - **`design/reference/`:**
     - `ux-v1/`: the UI/UX spec's 28 renders and its three foundation pictures, named by screen;
     - `brand/`: my brand files, as delivered;
@@ -116,7 +119,9 @@ I'm the founder. I approve every gate and every pull request, after you've had i
     2. Build from the render, the brand's components, the spec and the contracts meanwhile.
     3. Mark it "built from render", "built from components" or "built from spec" in `design/reference/INVENTORY.md`.
 
-    Never draw, generate or borrow imagery. Catalog photographs are Studio-approved images with their rights recorded, and an offer's actual-item photos come from shops (T71). Fixtures use the labelled missing-photo state (FQ19, FQ56).
+    In Founder Studio alone you build from my redesign specification, the brand's tokens and its components, and settle the small visual details yourself (ADR-066).
+
+    Never draw, generate or borrow imagery, in Studio either. Catalog photographs are Studio-approved images with their rights recorded, and an offer's actual-item photos come from shops (T71). Fixtures use the labelled missing-photo state (FQ19, FQ56).
 
 ## Order of work
 
@@ -148,7 +153,7 @@ Every slice follows the same loop:
         - for the web: Next.js;
         - for the server: Fastify, Supabase and Fly;
         - for the store builds: FCM and APNs.
-    - For a screen, check `design/reference/INVENTORY.md`. If its final frame is missing, write the handoff first, in the stage plan or the PR, as one block I can paste into Claude Design.
+    - For a screen, check `design/reference/INVENTORY.md`. If its final frame is missing, write the handoff first, in the stage plan or the PR, as one block I can paste into Claude Design. A Studio screen needs none (ADR-066).
 2. **Plan** the slice first, in `docs/plans/`, and paste the plan into the PR's Plan section when you open it.
     - For every command, money rule and time rule, write the tests first from the spec, with fake clocks for anything timed.
     - For every screen, list the inventory states you'll snapshot.
@@ -312,7 +317,7 @@ The full layout is in `docs/TECH-DESIGN.md` section 3.
         - replace a state's file in `screens/`, or a sheet in `components/`, with a later checked handoff's version. The older file stays as it arrived in its handoff's folder;
         - replace `brand/` only with a brand revision I deliver myself, keeping the old one in `docs/reference/`.
     - Add only what arrives through a handoff, and the named files you make from it.
-- `docs/`: the five sources (the build, UI/UX, brand, catalog and AI specifications), the rulebook and every document above; `docs/journal/` each lane's journal file and log entries, and `docs/progress/` each lane's short view (ADR-037); `docs/reference/` holds my bundles as delivered (`v1-handoff/`, `ai-catalog-v1/`); `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
+- `docs/`: the six sources (the build, UI/UX, brand, catalog, AI and Studio redesign specifications), the rulebook and every document above; `docs/journal/` each lane's journal file and log entries, and `docs/progress/` each lane's short view (ADR-037); `docs/reference/` holds my bundles as delivered (`v1-handoff/`, `ai-catalog-v1/`, `studio-redesign-v1/`); `docs/plans/` the stage and slice plans; `docs/design/handoff-<n>/` each handoff's brief and checks (ADR-015).
 - `.github/`: the PR template and the workflows, which you push, each in its own PR (T58).
 - `.claude/settings.json`: Claude Code's project settings. It turns the CodeRabbit plugin off and runs the journal hook (`tools/ci/journal_hook.py`, tested by `tools/ci/journal_hook_test.py`) before every Bash command, where it checks each `git commit`.
 - `.yamllint.yaml`: the YAML lint settings. Like `.github/`, `.claude/` and `tools/ci/`, it changes only in its own PR (T58).

@@ -8,6 +8,7 @@
 //   back to the list), in memory only with the buyer's reference photos (T14), and the branch's offer
 //   on it when it has one. A lead the branch may no longer read answers like one that doesn't exist
 //   (T7): "Demande indisponible", and the list is read again so it leaves it.
+//   « Signaler cette demande » while the request is open to the branch (reportIntent; spec §19, FQ102).
 // Mes produits' list (read for anyone at the branch, already kept for offline) says whether each
 // matched registration is active, and its availability.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,17 +17,27 @@ import { useEffect } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
-import { branchOfferQuery, leadQuery, leadsQuery } from "../api/leads.ts";
+import { branchOfferQuery, leadQuery, leadsQuery, reportIntent, type IntentReportReason } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { productsQuery } from "../api/products.ts";
+import { requestReportView, useReport } from "../requests/reportFlow.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import { ProEmpty } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
-import { answerable, conversable, currentOffer, leadCardOf, leadPageOf } from "./leadWords.ts";
+import {
+  answerable,
+  conversable,
+  currentOffer,
+  leadCardOf,
+  leadPageOf,
+  leadReportWords,
+  reportable,
+} from "./leadWords.ts";
 import { HOME as PRODUCTS, mayRegister, placeOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { useReportSend } from "./reporting.ts";
 import { hasCapability, rolesLine } from "./words.ts";
 
 export const LEADS = "/pro/demandes";
@@ -113,6 +124,7 @@ export function LeadPage() {
   const router = useRouter();
   const send = useApi();
   const client = useQueryClient();
+  const online = useOnline();
   const { id = "" } = useLocalSearchParams<{ id?: string }>();
   const active = context.active;
   const branchId = active?.branch.id ?? "";
@@ -150,6 +162,15 @@ export function LeadPage() {
     if (gone) void client.invalidateQueries({ queryKey: keys.branch(branchId, "leads"), exact: true });
   }, [gone, client, branchId]);
 
+  const mayReport = reportable(found);
+  const report = useReport<IntentReportReason>(
+    keys.branch(branchId, "lead", id),
+    here,
+    mayReport ? [id] : [],
+    (intentId, words, key) => reportIntent(send, key, branchId, intentId, words),
+  );
+  const reporting = useReportSend(report.submit, online, { onLost: () => void lead.refetch() });
+
   const gate = useGate(context, "lead-waiting");
   if (gate || !active) return gate;
   if (!here) return <Redirect href={LEADS} />;
@@ -168,6 +189,20 @@ export function LeadPage() {
             (kept ? { kind: "unavailable", retry: () => void offer.refetch() } : null))
           : null
       }
+      report={
+        mayReport
+          ? requestReportView(
+              report,
+              id,
+              leadReportWords(),
+              online,
+              reporting.failures,
+              reporting.send,
+              reporting.clear,
+            )
+          : null
+      }
+      offline={!online}
       onList={() => {
         void client.invalidateQueries({ queryKey: keys.branch(branchId, "leads"), exact: true });
         if (router.canGoBack()) router.back();

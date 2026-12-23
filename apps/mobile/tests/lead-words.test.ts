@@ -1,7 +1,10 @@
 // Demandes in words (src/pro/leadWords.ts): which of F17 to F21 a lead reads as, whether it may be
 // answered (slice 6's "Préparer une offre"), which offer shows, and the requirements' line.
+import openapi from "@monbro/contracts/openapi.json";
+
 import type { LeadDetail, OwnRequirement } from "../src/api/leads.ts";
 import { tp } from "../src/copy/index.ts";
+import { INTENT_REPORT_REASONS } from "../src/api/leads.ts";
 import {
   answerable,
   badgeOf,
@@ -9,8 +12,11 @@ import {
   currentOffer,
   kindOf,
   leadPageOf,
+  leadReportWords,
+  reportable,
   requiredLine,
 } from "../src/pro/leadWords.ts";
+import { reportReady, takesNote } from "../src/requests/reportFlow.ts";
 
 const lead = (more: Partial<LeadDetail> = {}): LeadDetail => ({
   id: "int_1",
@@ -54,6 +60,39 @@ test("a lead reads as F17 to F21 by its state, the server's time and its offer; 
     ["an offer withdrawn", lead({ offers: [{ id: "o", version: 2, state: "withdrawn" }] }), "answered", false],
   ];
   for (const [name, one, kind, may] of cases) expect([name, kindOf(one), answerable(one)]).toEqual([name, kind, may]);
+});
+
+test("a request may be reported while it's open to the branch, answered or not (reportIntent)", () => {
+  const sent = [{ id: "o", version: 1, state: "sent" as const }];
+  const cases: [string, LeadDetail | null, boolean][] = [
+    ["open", lead(), true],
+    ["answered", lead({ offers: sent }), true],
+    ["to reconfirm", lead({ offers: [{ id: "o", version: 1, state: "to_reconfirm" }] }), true],
+    ["gone (NOT_FOUND)", null, false],
+    ["paused", lead({ state: "paused" }), false],
+    ["paused, answered before", lead({ state: "paused", offers: sent }), false],
+    ["ended", lead({ state: "ended", offers: sent }), false],
+    ["expired, to the second (T1)", lead({ serverTime: "2026-12-09T10:00:00.000Z" }), false],
+  ];
+  for (const [name, one, may] of cases) expect([name, reportable(one)]).toEqual([name, may]);
+});
+
+test("reporting a request: its own reason first, then a message's five; it takes no note, and its thanks promise no review (FQ102)", () => {
+  const words = leadReportWords();
+  expect(INTENT_REPORT_REASONS.map(words.reason)).toEqual([
+    "Ne concerne pas notre boutique",
+    "Contenu interdit",
+    "Coordonnées personnelles",
+    "Propos abusifs",
+    "Publicité ou spam",
+    "Autre motif",
+  ]);
+  expect([...INTENT_REPORT_REASONS].sort()).toEqual([...openapi.components.schemas.IntentReportReason.enum].sort());
+  expect(INTENT_REPORT_REASONS.filter((reason) => !takesNote(reason))).toEqual(["not_relevant"]);
+  expect(reportReady("not_relevant", "")).toBe(true);
+  expect(words.thanks("not_relevant").body).toBe("Merci. Cette demande reste dans votre liste.");
+  for (const reason of INTENT_REPORT_REASONS.filter((one) => one !== "not_relevant"))
+    expect(words.thanks(reason).body).toBe("Merci. Mon Bro va examiner cette demande.");
 });
 
 test("M05 offers the conversation when the branch may write first or the thread exists (part 6d, part 3)", () => {

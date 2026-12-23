@@ -15,6 +15,7 @@ import type {
 } from "../api/leads.ts";
 import type { OwnProduct } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
+import type { RequestReportWords } from "../requests/reportFlow.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import type {
   LeadCardView,
@@ -174,6 +175,32 @@ export const answerable = (lead: LeadDetail | null) => kindOf(lead) === "open";
  * (open, nothing sent yet: `openLeadThread`), or the thread exists (read, and written while open). An
  * answered lead without one opens it from its offer's page. */
 export const conversable = (lead: LeadDetail | null) => lead !== null && (lead.threadId !== null || answerable(lead));
+
+/** Whether M05 offers « Signaler cette demande »: while the request is open to the branch, answered or
+ * not, as the server admits a report (one that ended, expired or paused answers NOT_FOUND). */
+export const reportable = (lead: LeadDetail | null) =>
+  lead !== null && lead.state === "open" && !expiredAt(lead, lead.serverTime);
+
+/** Reporting a request (M05; spec §19): the reasons in a message's words, and one of its own; a request
+ * that isn't for the shop is counted, never reviewed, so its thanks promise nothing (FQ102). */
+export const leadReportWords = (): RequestReportWords => ({
+  label: tp("leads.report.action"),
+  done: tp("leads.report.done"),
+  thanks: (reason) => ({
+    title: tp("leads.report.done"),
+    body: tp(reason === "not_relevant" ? "leads.report.thanksNotRelevant" : "leads.report.thanks"),
+  }),
+  title: tp("leads.report.action"),
+  question: tp("leads.report.question"),
+  reason: (reason) =>
+    reason === "not_relevant" ? tp("leads.report.notRelevant") : tp(`thread.report.reasons.${reason}`),
+  noteLabel: tp("thread.report.note"),
+  noteHint: tp("thread.report.noteHint"),
+  privacy: tp("leads.report.private"),
+  send: tp("thread.report.send"),
+  sending: tp("thread.report.sending"),
+  cancel: tp("thread.report.cancel"),
+});
 
 const countWord = (one: Parameters<typeof tp>[0], many: Parameters<typeof tp>[0], count: number) =>
   tp(count <= 1 ? one : many, { count });

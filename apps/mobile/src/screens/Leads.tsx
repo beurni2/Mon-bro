@@ -26,6 +26,7 @@ import { HANG, Txt } from "../ui/Txt.tsx";
 import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
 import { CardHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
+import { useReportParts, type ReportItemView } from "./Report.tsx";
 
 /** A line as a screen shows it and as a screen reader hears it. */
 export type Said = { text: string; spoken: string };
@@ -362,6 +363,9 @@ export type LeadProps = {
   /** « Conversation avec l’acheteur », when the branch may write first or the thread exists: above
    * « Préparer une offre » in the dock (part 6's R01), else an outlined button under the page. */
   onThread?: (() => void) | undefined;
+  /** « Signaler cette demande », at the page's foot; left out where the branch may not report it. */
+  report?: ReportItemView | null | undefined;
+  offline?: boolean | undefined;
 };
 
 /** F17 to F21, part 6's F11 (« Demande en pause ») and F12 (a lead the branch may not read, whatever
@@ -391,8 +395,16 @@ export function Lead(props: LeadProps) {
         />
       </Dock>
     ) : undefined;
+  // The report's panel takes the dock's place while it's open, as in a conversation (part 6's F20): one
+  // main action at a time.
+  const reporting = view !== null && Boolean(props.report?.panel);
   return (
-    <Screen testID={view ? `lead-${view.kind}` : "lead-waiting"} tabbed header={props.header} dock={dock}>
+    <Screen
+      testID={view ? `lead-${view.kind}` : "lead-waiting"}
+      tabbed
+      header={props.header}
+      dock={reporting ? undefined : dock}
+    >
       <RoleLine role={props.role} />
       {view?.seenAt ? <TimeLine when={view.seenAt} testID="lead-seen" /> : null}
       {view ? (
@@ -403,8 +415,21 @@ export function Lead(props: LeadProps) {
       {props.stopped ? <Problems stopped={props.stopped} id="lead" /> : null}
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
-      {view && !preparing ? conversation : null}
+      {view && !preparing && !reporting ? conversation : null}
+      {view && props.report ? <LeadReport report={props.report} place={props.place} /> : null}
+      <Offline offline={props.offline && reporting} />
     </Screen>
+  );
+}
+
+/** « Signaler cette demande » and what follows it, as M06 draws a message's report (src/screens/Report.tsx). */
+function LeadReport({ report, place }: { report: ReportItemView; place: string }) {
+  const { action, after } = useReportParts(report, { name: "lead-report", pro: true, place });
+  return (
+    <View style={styles.block}>
+      {action}
+      {after}
+    </View>
   );
 }
 
