@@ -12,9 +12,9 @@
 // - refusals said where they apply, the draft kept; the offer's states (F25, F26 and those built from
 //   components); Offres lists the branch's offers, in memory only.
 import { dehydrate } from "@tanstack/react-query";
-import { formatAmount, formatDateTime } from "@monbro/domain/format";
+import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, waitFor, within } from "expo-router/testing-library";
 import { AccessibilityInfo, TextInput } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
@@ -23,6 +23,7 @@ import { tp } from "../src/copy/index.ts";
 import { draftKindsFor, forgetDrafts } from "../src/pro/drafts.ts";
 import { keepOffer } from "../src/pro/offerDrafts.ts";
 import { tooManyPro } from "../src/pro/ProductsFlow.tsx";
+import { spokenReference } from "../src/ui/reference.ts";
 import {
   addLead,
   addMerchant,
@@ -645,6 +646,83 @@ test("F25: a declined offer says so neutrally, with the way back to Demandes", a
   expect(screen.getByTestId("offer-leads").props.accessibilityRole).toBe("link");
   await fireEvent.press(screen.getByTestId("offer-leads"));
   expect(screen).toHavePathname("/pro/demandes");
+});
+
+test("F24: a revision the buyer reserved says which version is in force, and leads to the branch's reservations", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead, { state: "reserved", version: 2 });
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(await onPage().findByTestId("offer-taken-of")).toBeTruthy();
+  expect(onPage().getByRole("header", { name: tp("offers.page.titles.accepted") })).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.acceptedLine", { version: 2 }))).toBeTruthy();
+  expect(onPage().getByText(tp("offers.page.acceptedBody"))).toBeTruthy();
+  expect(within(screen.getByTestId("offer-history")).getByTestId("offer-line")).toBeTruthy();
+  // Nothing left to revise or withdraw; nothing says what the buyer could pay (T8).
+  expect(screen.queryByTestId("offer-revise")).toBeNull();
+  expect(screen.queryByTestId("offer-withdraw")).toBeNull();
+  expectNonePlanted(pageShown());
+  // Heard as shown: the reference letter by letter, the sending's date in full.
+  const of = screen.getByTestId("offer-taken-of");
+  expect(of.props.accessibilityLabel).toBe(
+    tp("offers.page.reservedOf", { reference: spokenReference(lead.reference), revision: 1, version: 2 }),
+  );
+  expect(screen.getByTestId("offer-line").props.accessibilityLabel).toContain(
+    formatFullDateTime(String(offer.sent_at)),
+  );
+  await fireEvent.press(screen.getByTestId("offer-reservations"));
+  expect(screen).toHavePathname("/pro/ventes/reservations");
+  const reads = () => sent("GET", `/v1/branches/${BRANCH}/reservations`).length;
+  await waitFor(() => {
+    expect(reads()).toBe(1);
+  });
+  // The reservation ended meanwhile: back on Offres, the page says what the offer is now.
+  world.offers.set(offer.id, { ...offer, state: "expired" });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(31_000);
+  });
+  await act(() => {
+    navigation.navigate(`/pro/offres/offre?id=${offer.id}`);
+  });
+  expect(await onPage().findByRole("header", { name: tp("offers.page.titles.expired") })).toBeTruthy();
+  expect(screen.queryByTestId("offer-history")).toBeNull();
+});
+
+test("the way from a reserved offer to the reservations reads them again each time, with Ventes beneath", async () => {
+  awa();
+  const offer = addOffer(addLead(BRANCH), { state: "reserved" });
+  const reads = () => sent("GET", `/v1/branches/${BRANCH}/reservations`).length;
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  await fireEvent.press(await screen.findByTestId("offer-reservations"));
+  await waitFor(() => {
+    expect(reads()).toBe(1);
+  });
+  // Again within the copy's half minute: read again, since the list may be from before this reservation.
+  await act(() => {
+    navigation.navigate(`/pro/offres/offre?id=${offer.id}`);
+  });
+  await fireEvent.press(screen.getByTestId("offer-reservations"));
+  await waitFor(() => {
+    expect(reads()).toBe(2);
+  });
+  await act(async () => {
+    void testRouter.back();
+    await Promise.resolve();
+  });
+  expect(screen).toHavePathname("/pro/ventes");
+});
+
+test("a reserved offer offers no way to the reservations to a role that can't hand them over (T20)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const offer = addOffer(lead, { state: "reserved" });
+  const access = world.pro.branches[0];
+  if (!access) throw new Error("no branch");
+  world.pro.branches[0] = { ...access, roles: ["sales_clerk"], capabilities: ["answer_requests", "confirm_prices"] };
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  expect(await onPage().findByText(tp("offers.page.reservedLine"))).toBeTruthy();
+  expect(screen.queryByTestId("offer-reservations")).toBeNull();
 });
 
 test("Offres lists the branch's offers, newest first, in memory only; none reads Aucune offre", async () => {

@@ -392,7 +392,14 @@ function statusOf(offer: OwnOffer, lead: LeadDetail | null): OfferStatus | null 
         body: lead?.state === "open" ? tp("offers.page.expiredBody") : undefined,
       };
     case "reserved":
-      return { icon: "check", title: tp("offers.page.reservedLine") };
+      // A revision the buyer reserved is the version in force (F24); a first version says so alone.
+      return offer.version > 1
+        ? {
+            icon: "check",
+            title: tp("offers.page.acceptedLine", { version: offer.version }),
+            body: tp("offers.page.acceptedBody"),
+          }
+        : { icon: "check", title: tp("offers.page.reservedLine") };
     case "ended":
       return { icon: "info", title: tp("leads.closedBody") };
     default:
@@ -447,9 +454,19 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null, place: str
           sameQuantity: lead.quantity === offer.quantity && open,
         }
       : null;
+  const taken = offer.state === "reserved";
+  const takenOf = (reference: string) =>
+    tp("offers.page.reservedOf", { reference, revision: offer.intentRevision, version: offer.version });
   return {
-    title: tp(`offers.page.titles.${offer.state}`),
+    title: tp(taken && offer.version > 1 ? "offers.page.titles.accepted" : `offers.page.titles.${offer.state}`),
     status: statusOf(offer, lead),
+    taken: taken
+      ? {
+          of: lead
+            ? { text: takenOf(shownReference(lead.reference)), spoken: takenOf(spokenReference(lead.reference)) }
+            : null,
+        }
+      : null,
     line: {
       text: `${line} · ${tp("offers.page.sentAt", { date: sent })}`,
       spoken: `${line} · ${tp("offers.page.sentAt", { date: formatFullDateTime(offer.sentAt) })}`,

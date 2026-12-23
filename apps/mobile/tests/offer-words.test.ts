@@ -21,6 +21,7 @@ import {
   warrantyChoices,
 } from "../src/pro/offerWords.ts";
 import type { OfferFields } from "../src/screens/Offers.tsx";
+import { shownReference, spokenReference } from "../src/ui/reference.ts";
 
 const NBSP = String.fromCharCode(0xa0);
 const NNBSP = String.fromCharCode(0x202f);
@@ -179,6 +180,32 @@ test("each state of the offer allows only its own actions", () => {
   // The lead unread: no revision offered, the offer still readable.
   expect(page({ state: "sent" }, null).revise).toBe(false);
   expect(page({ state: "sent" }, null).title).toBe(tp("offers.page.titles.sent"));
+});
+
+test("F24: a revision the buyer reserved is the version in force, a first version reserved says so alone", () => {
+  const page = (more: Partial<OwnOffer>, read: LeadDetail | null = lead()) =>
+    offerPageOf(offer({ state: "reserved", ...more }), read, "Maison Awa · Gounghin");
+  const second = page({ version: 2 });
+  expect(second.title).toBe("Version acceptée");
+  expect(second.status).toEqual({
+    icon: "check",
+    title: "La version 2 de votre offre est en vigueur",
+    body: "L’acheteur a accepté votre révision.",
+  });
+  expect(second.taken?.of?.text).toBe(`Recherche ${shownReference("RCH7-K4TX")} · version 1 · Offre version 2`);
+  expect(second.taken?.of?.spoken).toBe(`Recherche ${spokenReference("RCH7-K4TX")} · version 1 · Offre version 2`);
+  expect(second.line.text).toContain("Offre version 2 · Envoyée le");
+  // The server ends the lead of an offer the buyer reserved: the page still names the request.
+  expect(page({ version: 2 }, lead({ state: "ended" })).taken).toEqual(second.taken);
+  const first = page({ version: 1 });
+  expect(first.title).toBe("Offre réservée");
+  expect(first.status).toEqual({ icon: "check", title: "L’acheteur a réservé cette offre." });
+  expect(first.taken?.of?.text).toBe(`Recherche ${shownReference("RCH7-K4TX")} · version 1 · Offre version 1`);
+  // The request not read: its reference is left out, never guessed.
+  expect(page({ version: 2 }, null).taken).toEqual({ of: null });
+  // Any other state has none of it.
+  for (const state of ["sent", "to_reconfirm", "declined", "withdrawn", "expired", "ended"] as const)
+    expect(page({ state, version: 2 }).taken).toBeNull();
 });
 
 test("a revision stays on the offer's own registration: another one the lead matches is never taken for it", () => {
