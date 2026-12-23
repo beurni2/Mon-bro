@@ -2,7 +2,7 @@
 
 The map `docs/plans/studio-redesign.md` builds from, which the specification asks for before anything moves (studio §13, §19 phase 0, §20). Made on 23 December 2026 from `design/reference/INVENTORY.md`, `apps/studio/src/roles.ts` and Studio's browser tests, at `main` `bdf4513`. Each slice's pull request keeps its rows true.
 
-**Slices:** 1 the shell and À traiter; 2 a case and a reported message; 3 a proposal and a shop; then the founder looks; 4 the products; 5 the rest of Catalogue; 6 the rest of Assistance; 7 Réglages; 8 the last checks. **Families** FS-00 to FS-15 are studio §13's.
+**Slices:** 1 the shell and À traiter; 2 a case and a reported message; 3 a proposal and a shop; then the founder looks; 4 the products; 5 the rest of Catalogue; 6 the rest of Assistance; 7 Réglages; 8 the last checks; and "shops", between 4 and 5, every shop and one shop's page. **Families** FS-00 to FS-15 are studio §13's.
 
 ## 1. Every page
 
@@ -31,8 +31,9 @@ The old addresses lead to the new ones from slice 1, with their ids and their fi
 | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5 | `listStudioIndexingJobs` (administration) | `getStudioIndexingJob` (administration); `getStudioReindex` (administration); `retryStudioIndexingJob` (administration) |
 | `/marches/recherches-sans-resultat` | `/catalogue/recherches-sans-resultat` | FS-06 | 5 | `listStudioUnmetSearches` (administration, support) | none |
 | `/marches/catalogue-et-demande` | `/catalogue/demande` | FS-06 | 5 | `getStudioCatalogMeasures` (administration) | none |
-| `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | `listStudioVerifications` (administration, support) | none |
-| `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | `getStudioVerification` (administration, support) | `createDocumentReadUrl` (administration); `decideVerification` (administration) |
+| `/boutiques` | `/boutiques` | FS-02, FS-07 | 3, shops | `listStudioShops` (administration, support) | none |
+| `/boutiques/<a file's id>` | `/boutiques/<a shop's id>` | FS-07 | 3, shops | `getStudioShop`, `getStudioVerification` (administration, support) | `createDocumentReadUrl` (administration); `decideVerification` (administration) |
+| none | `/boutiques/<id>/produits/<branch's id>` | FS-07 | shops | `listStudioBranchProducts` (administration, support) | none |
 | `/litiges/dossiers` | `/assistance/dossiers` | FS-02, FS-08 | 2 | `listStudioSupportCases` (support, administration) | none |
 | `/litiges/dossiers/<id>` | `/assistance/dossiers/<id>` | FS-08 | 2 | `getStudioSupportCase` (support, administration) | `updateStudioSupportCase` (support, administration); `resolveStudioSupportCase` (administration) |
 | `/litiges/messages` | `/assistance/signalements/messages` | FS-02, FS-10 | 2 | `listStudioMessageReports` (support, administration) | none |
@@ -182,11 +183,13 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Indexation / Suspendue | `S02-indexation-suspendue` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5 | built | `indexing.spec.ts` |
 | S02 / Entrée / Indexation | `S02-entree-indexation` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>` | FS-04 | 4 | built | `indexing.spec.ts` |
 | S02 / Recherche et indexation | `S02-recherche-et-indexation` | none | `/catalogue/recherche` | FS-06 | 1 | built | `navigation.spec.ts` |
-| S03 / File | `S03-file` | `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | built | `verification.spec.ts` |
+| S03 / File | `S03-file` | `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | built | `shops.spec.ts` |
 | S03 / Dossier | `S03-dossier` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
+| S03 / Boutique vérifiée | `S03-boutique-verifiee` | none | `/boutiques/<id>` | FS-07 | shops | built | `shops.spec.ts` |
+| S03 / Produits d'une boutique | `S03-produits-boutique` | none | `/boutiques/<id>/produits/<branch's id>` | FS-07 | shops | built | `shops.spec.ts` |
 | S03 / Correction demandée | `S03-correction-demandee` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
 | S03 / Décision | `S03-decision` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
-| S03 / File filtrée | `S03-file-filtree` | `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | built | `verification.spec.ts` |
+| S03 / File filtrée | `S03-file-filtree` | `/boutiques` | `/boutiques` | FS-02, FS-07 | 3 | built | `shops.spec.ts` |
 | S03 / Motif d'ouverture | `S03-motif-d-ouverture` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
 | S03 / Document protégé | `S03-document-protege` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
 | S03 / Lien expiré | `S03-lien-expire` | `/boutiques/<id>` | `/boutiques/<id>` | FS-07 | 3 | built | `verification.spec.ts` |
@@ -295,7 +298,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 235 rows: S01 17, S02 106, S03 11, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 228, 205 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 237 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 230, 207 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5: 46, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

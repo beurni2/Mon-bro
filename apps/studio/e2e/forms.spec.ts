@@ -149,18 +149,27 @@ const PAGES: readonly Shown[] = [
   },
   { path: "/boutiques", heading: "Boutiques", forms: 2 },
   {
-    path: "/boutiques/ver_maison_awa",
+    path: "/boutiques/mer_maison_awa",
     heading: "Maison Awa",
     // The four answers, then the two documents' reasons, whose buttons wait for the scripts.
     forms: 6,
-    choices: { getStudioVerification: "example=web-awa" },
+    choices: { getStudioShop: "example=web-shop-awa", getStudioVerification: "example=web-awa" },
+  },
+  {
+    path: "/boutiques/mer_maison_awa/produits/br_maison_awa_gounghin",
+    heading: "Produits de Maison Awa\u00a0· Gounghin",
+    forms: 2,
+    choices: {
+      getStudioShop: "example=web-shop-awa-approved",
+      listStudioBranchProducts: "example=web-branch-products",
+    },
   },
   {
     path: "/reglages/fonctions?commerce=awa",
     heading: "Fonctions",
     // The switches' changes, the merchant search, the new switch, and from Stage 2A the AI workflows'.
     forms: 4,
-    choices: { listFeatureSwitches: "example=web-switches", listStudioMerchants: "example=awa" },
+    choices: { listFeatureSwitches: "example=web-switches", listStudioShops: "example=awa" },
   },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },

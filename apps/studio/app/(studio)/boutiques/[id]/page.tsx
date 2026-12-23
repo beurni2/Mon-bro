@@ -1,40 +1,46 @@
-// S03 / Dossier (studio §7.2; spec §18, §19; ux §19, §27): one shop's verification as Studio examines
-// it (./record.tsx), and Studio's decision on it (./flow.tsx). Support reads it without the actions
-// or the documents (spec §32). Categories are named from the catalog's list (the contract's
-// listCategories); when it can't be read, their ids show, said as such. The address carries where the
-// list was, for the way back (src/areas.ts).
+// S03 / Boutique (studio §7.2, §7.3; spec §18, §19; ux §19, §27): one shop's page, by the shop's id
+// (getStudioShop): what it says of itself, each of its branches with its public page, products and
+// team, its verification as Studio examines it (getStudioVerification; ./record.tsx), and Studio's
+// decision on it (./flow.tsx). Support reads it without the actions or the documents (spec §32).
+// Categories are named from the catalog's list (the contract's listCategories); when it can't be read,
+// their ids show, said as such. The address carries where the list was, for the way back (src/areas.ts).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
-// shows the refused state and keeps the session; a dossier the API doesn't show answers as missing
-// (T7). When the overview can't say what the viewer's roles are, the actions are offered and the API
+// shows the refused state and keeps the session; a shop the API doesn't show answers as missing (T7).
+// When the overview can't say what the viewer's roles are, the actions are offered and the API
 // decides (docs/plans/stage-1-web.md, "The rail").
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { call, type CategoryListBody, type VerificationBody } from "../../../../src/api.ts";
+import {
+  type ApiResult,
+  call,
+  type CategoryListBody,
+  type ShopBody,
+  type VerificationBody,
+} from "../../../../src/api.ts";
+import { siteUrl } from "../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
+import { placeInShops, shopHref } from "../../../../src/shops.ts";
 import { t } from "../../../../src/strings.ts";
-import { decidable, fileHref, placeInFiles } from "../../../../src/verification.ts";
+import { decidable } from "../../../../src/verification.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
+import { ShopBranches } from "./branches.tsx";
 import { VerificationFlow } from "./flow.tsx";
-import {
-  Answered,
-  dates,
-  isDecided,
-  scopeOf,
-  VerificationHead,
-  VerificationHistory,
-  VerificationRecord,
-} from "./record.tsx";
+import { Answered, dates, isDecided, scopeOf, ShopHead, ShopRecord, VerificationHistory } from "./record.tsx";
 import { idOf } from "./steps.ts";
 
-export const metadata: Metadata = { title: t("verification.dossier.pageTitle") };
+export const metadata: Metadata = { title: t("shops.page.title") };
 
-export default async function VerificationPage({
+/** The API shows nothing at that id. */
+const isMissing = (answer: ApiResult<unknown> | null): boolean =>
+  answer?.ok === false && answer.kind === "error" && answer.error.code === "NOT_FOUND";
+
+export default async function ShopPage({
   params,
   searchParams,
 }: {
@@ -44,21 +50,36 @@ export default async function VerificationPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const { id } = await params;
-  const at = placeInFiles(await searchParams);
-  const verificationId = idOf(id);
+  const at = placeInShops(await searchParams);
+  const shopId = idOf(id);
+  const token = session.access_token;
   const mock = await mockCookie();
-  const [result, categories, roles] = await Promise.all([
-    verificationId === null
+  const verificationOf = (verificationId: string) =>
+    call<VerificationBody>("getStudioVerification", {
+      method: "get",
+      path: `/v1/studio/verifications/${encodeURIComponent(verificationId)}`,
+      token,
+      mock,
+    });
+  const [shown, categories, roles] = await Promise.all([
+    shopId === null
       ? null
-      : call<VerificationBody>("getStudioVerification", {
+      : call<ShopBody>("getStudioShop", {
           method: "get",
-          path: `/v1/studio/verifications/${encodeURIComponent(verificationId)}`,
-          token: session.access_token,
+          path: `/v1/studio/shops/${encodeURIComponent(shopId)}`,
+          token,
           mock,
         }),
     call<CategoryListBody>("listCategories", { method: "get", path: "/v1/categories", mock }),
     viewerRoles(),
   ]);
+  // An address from before a shop had a page of its own named its verification: it opens the shop's.
+  const old = shopId !== null && isMissing(shown) ? await verificationOf(shopId) : null;
+  if (old?.ok === true && old.data.merchant.id !== shopId) redirect(shopHref(old.data.merchant.id, at));
+  // Neither a shop nor a verification: missing. A second read that failed otherwise says so.
+  const found = old === null || old.ok || isMissing(old) ? shown : old;
+  // Its verification, whose id the shop gives: read once the shop is, and only then.
+  const result = found?.ok === true ? await verificationOf(found.data.verification.id) : found;
 
   if (result !== null && !result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -66,34 +87,35 @@ export default async function VerificationPage({
       return (
         <>
           <PageHead title={t("refused.title")} />
-          <Refused operation="getStudioVerification" scope="page" roles={roles} reference={result.error.request_id} />
+          <Refused operation="getStudioShop" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
     }
   }
-  // An id Studio wouldn't send, or a dossier the API doesn't show: missing, whichever it is (T7).
-  if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
+  // An id Studio wouldn't send, or a shop the API doesn't show: missing, whichever it is (T7).
+  if (found === null || result === null || isMissing(found)) {
     return (
-      <PageHead title={t("verification.dossier.notFoundTitle")}>
-        <p>{t("verification.dossier.notFound")}</p>
+      <PageHead title={t("shops.page.notFoundTitle")}>
+        <p>{t("shops.page.notFound")}</p>
       </PageHead>
     );
   }
-  if (!result.ok) {
+  if (!found.ok || !result.ok) {
+    const failed = result.ok ? found : result;
     return (
       <>
-        <PageHead title={t("verification.dossier.pageTitle")} />
-        <StatusPanel tone="critical" title={t("verification.dossier.unavailableTitle")} role="alert">
-          {result.kind === "error" ? (
+        <PageHead title={t("shops.page.title")} />
+        <StatusPanel tone="critical" title={t("shops.page.unavailableTitle")} role="alert">
+          {!failed.ok && failed.kind === "error" ? (
             <>
               <p>{t("common.refusedRequest")}</p>
-              <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
+              <p className="secondary">{t("common.reference", { reference: failed.error.request_id })}</p>
             </>
           ) : (
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <Link className="link-button" href={fileHref(id, at)} prefetch={false}>
+          <Link className="link-button" href={shopHref(id, at)} prefetch={false}>
             {t("common.retry")}
           </Link>
         </StatusPanel>
@@ -101,8 +123,9 @@ export default async function VerificationPage({
     );
   }
 
+  const shop = found.data;
   const verification = result.data;
-  const when = dates(result.answeredAt ?? null, verification);
+  const when = dates(shop.server_time);
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;
   const names = verification.merchant.category_ids.map((categoryId) =>
     known === null
@@ -121,19 +144,25 @@ export default async function VerificationPage({
         several: verification.branches.length > 1,
         plansChecked: verification.campaign_eligibility.status === "eligible",
       }}
-      head={
-        <VerificationHead
-          verification={verification}
-          when={when}
-          refreshed={result.answeredAt === undefined ? null : when(result.answeredAt)}
-        />
-      }
-      goneHead={<PageHead title={t("verification.dossier.pageTitle")} />}
+      head={<ShopHead shop={shop} verification={verification} when={when} refreshed={when(shop.server_time)} />}
+      goneHead={<PageHead title={t("shops.page.title")} />}
       main={
-        <VerificationRecord
+        <ShopRecord
+          shop={shop}
           verification={verification}
           categories={names}
           canRead={roles === null || allows(roles, "createDocumentReadUrl")}
+          branches={
+            <ShopBranches
+              shop={shop.id}
+              letIn={shop.verification.status === "approved" || shop.verification.status === "restricted"}
+              branches={shop.branches}
+              at={at}
+              site={siteUrl()}
+              roles={roles}
+              when={when}
+            />
+          }
           when={when}
         />
       }

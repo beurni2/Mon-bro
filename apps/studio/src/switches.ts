@@ -152,7 +152,7 @@ export function paidJoinsOpen(list: FeatureSwitchListBody): string[] {
     .map((item) => item.scope_name);
 }
 
-/** The contract's search words for a merchant (listStudioMerchants' `q`): 1 to 80 characters. */
+/** The contract's search words for a merchant (listStudioShops' `q`): 1 to 80 characters. */
 const MERCHANT_QUERY_MAX = 80;
 
 /** The words a merchant is searched by, as the page's `?commerce=` sent them: trimmed, or null when

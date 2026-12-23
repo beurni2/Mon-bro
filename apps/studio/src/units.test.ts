@@ -5,7 +5,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import { describe, expect, it } from "vitest";
 
 import { call, mockPrefer, type ApiErrorBody } from "./api.ts";
-import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures, storageOrigin } from "./config.ts";
+import { apiUrl, ConfigError, mockMode, MOCK_API_URL, showsFixtures, siteUrl, storageOrigin } from "./config.ts";
 import { countdown, duration } from "./format.ts";
 import { contentSecurityPolicy, FIXED_HEADERS } from "./headers.ts";
 import { burkinaNumber, PHONE_LENGTH, sixDigits } from "./phone.ts";
@@ -224,6 +224,13 @@ describe("call", () => {
 });
 
 describe("the storage origin", () => {
+  it("is the public site's only as an HTTPS address of its own, and none when it isn't set", () => {
+    expect(siteUrl({ MONBRO_SITE_URL: "https://monbro.example/" })).toBe("https://monbro.example");
+    expect(siteUrl({ MONBRO_SITE_URL: "http://monbro.example" })).toBeNull();
+    expect(siteUrl({ MONBRO_SITE_URL: "https://monbro.example/boutique" })).toBeNull();
+    expect(siteUrl({})).toBeNull();
+  });
+
   it("is SUPABASE_URL's origin when it is an HTTPS address of its own", () => {
     expect(storageOrigin({ SUPABASE_URL: "https://ref.supabase.co" })).toBe("https://ref.supabase.co");
     expect(storageOrigin({ SUPABASE_URL: "https://ref.supabase.co/" })).toBe("https://ref.supabase.co");

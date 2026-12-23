@@ -1,7 +1,7 @@
-// S03's rules (src/verification.ts): the list's choice and its address, which dossiers wait for a
-// decision, the decision bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2),
-// the masked business phone (T13), opening hours and document sizes as the brand writes them. The
-// bodies are checked against the contract's VerificationDecision schema, so a change there fails here.
+// S03's rules (src/verification.ts): a dossier's states, which ones wait for a decision, the decision
+// bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2), the masked
+// business phone (T13), opening hours and document sizes as the brand writes them. The bodies are
+// checked against the contract's VerificationDecision schema, so a change there fails here.
 import { VerificationDecision } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 import Schema from "typebox/schema";
@@ -12,20 +12,15 @@ import {
   decidable,
   decisionBody,
   DECISIONS,
-  fileHref,
-  filesHref,
-  filesPath,
   hourWords,
   ITEMS,
   lastEvent,
   isHttps,
   maskedPhone,
-  placeInFiles,
   sizeWords,
   STATUSES,
   statusOf,
   submittedAt,
-  TO_EXAMINE,
   week,
   type Draft,
 } from "./verification.ts";
@@ -53,7 +48,7 @@ const missingOf = (fields: Partial<Draft>) => {
   return "missing" in result ? result.missing : [];
 };
 
-describe("the queue's filters", () => {
+describe("the states", () => {
   it("are the contract's six statuses, the ones waiting for Studio first", () => {
     expect(STATUSES[0]).toBe("submitted");
     expect([...STATUSES].sort()).toEqual(
@@ -66,37 +61,6 @@ describe("the queue's filters", () => {
     expect(statusOf("SUBMITTED")).toBeNull();
     expect(statusOf(["submitted"])).toBeNull();
     expect(statusOf(undefined)).toBeNull();
-  });
-
-  it("opens on what waits for Studio, and goes from an address to the choice and back, the cursor last", () => {
-    expect(placeInFiles({})).toEqual(TO_EXAMINE);
-    expect(filesHref(TO_EXAMINE)).toBe("/boutiques");
-    // The work list's own link.
-    expect(placeInFiles({ statut: "submitted" })).toEqual(TO_EXAMINE);
-    const at = placeInFiles({ statut: "needs_information", curseur: "c_2" });
-    expect(at).toEqual({ status: "needs_information", cursor: "c_2" });
-    expect(filesHref(at)).toBe("/boutiques?statut=needs_information&curseur=c_2");
-    const every = placeInFiles({ statut: "tous" });
-    expect(every).toEqual({ status: null, cursor: null });
-    expect(filesHref(every)).toBe("/boutiques?statut=tous");
-    expect(placeInFiles({ statut: ["rejected"], curseur: "" })).toEqual(TO_EXAMINE);
-  });
-
-  it("asks the API with the contract's names, never the address's", () => {
-    expect(filesPath(TO_EXAMINE)).toBe("/v1/studio/verifications?status=submitted");
-    expect(filesPath({ status: null, cursor: null })).toBe("/v1/studio/verifications");
-    expect(filesPath({ status: "approved", cursor: "abc" })).toBe(
-      "/v1/studio/verifications?status=approved&cursor=abc",
-    );
-  });
-
-  it("goes with a dossier, whose address says where the list was as the list's own does", () => {
-    expect(fileHref("ver_maison_awa", TO_EXAMINE)).toBe("/boutiques/ver_maison_awa");
-    const at = { status: "rejected", cursor: "c_2" } as const;
-    const href = fileHref("ver_maison_awa", at);
-    expect(href).toBe("/boutiques/ver_maison_awa?statut=rejected&curseur=c_2");
-    expect(placeInFiles(Object.fromEntries(new URL(href, "https://studio.test").searchParams))).toEqual(at);
-    expect(fileHref("a/b", TO_EXAMINE)).toBe("/boutiques/a%2Fb");
   });
 });
 

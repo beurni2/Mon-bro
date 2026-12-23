@@ -337,6 +337,8 @@ export function foldPhrase(phrase: string): string {
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLocaleLowerCase("fr")
+    .replaceAll("œ", "oe")
+    .replaceAll("æ", "ae")
     .replace(/\p{P}/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();

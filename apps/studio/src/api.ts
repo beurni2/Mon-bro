@@ -5,6 +5,7 @@
 import type { Static, TSchema } from "typebox";
 import type {
   ApiError,
+  BranchProductPage,
   CatalogArchive,
   CatalogArchivePreview,
   CatalogPublishPreview,
@@ -42,13 +43,14 @@ import type {
   StudioCatalogSubmissionPage,
   StudioCatalogSuggestion,
   StudioCategoryList,
+  StudioShop,
+  StudioShopPage,
   StudioShopType,
   StudioShopTypeList,
   ShopTypePreview,
   StudioVocabularyPage,
   StudioVocabularyTerm,
   StudioVocabularyTermDetail,
-  StudioMerchantPage,
   StudioStaffList,
   StudioSupportCase,
   StudioSupportCasePage,
@@ -66,7 +68,6 @@ import type {
   CatalogImageUpload,
   ImageReadUrl,
   StudioVerification,
-  StudioVerificationPage,
   Variant,
   VariantMerge,
   VariantMergePreview,
@@ -90,7 +91,9 @@ export type LocalityListBody = Answer<typeof StudioLocalityList>;
 export type GeographyPreviewBody = Answer<typeof GeographyPreview>;
 export type GeographyChangeBody = Answer<typeof GeographyChange>;
 export type GeographyChangePageBody = Answer<typeof GeographyChangePage>;
-export type VerificationPageBody = Answer<typeof StudioVerificationPage>;
+export type ShopPageBody = Answer<typeof StudioShopPage>;
+export type ShopBody = Answer<typeof StudioShop>;
+export type BranchProductPageBody = Answer<typeof BranchProductPage>;
 export type VerificationBody = Answer<typeof StudioVerification>;
 export type DocumentReadUrlBody = Answer<typeof DocumentReadUrl>;
 export type CategoryListBody = Answer<typeof CategoryList>;
@@ -107,7 +110,6 @@ export type FeatureSwitchPreviewBody = Answer<typeof FeatureSwitchPreview>;
 export type FeatureSwitchChangeBody = Answer<typeof FeatureSwitchChange>;
 export type FeatureSwitchChangePageBody = Answer<typeof FeatureSwitchChangePage>;
 export type StaffListBody = Answer<typeof StudioStaffList>;
-export type MerchantPageBody = Answer<typeof StudioMerchantPage>;
 export type StudioCategoryListBody = Answer<typeof StudioCategoryList>;
 export type StudioShopTypeBody = Answer<typeof StudioShopType>;
 export type StudioShopTypeListBody = Answer<typeof StudioShopTypeList>;
@@ -160,7 +162,9 @@ export type OperationId =
   | "previewGeographyChange"
   | "applyGeographyChange"
   | "listGeographyChanges"
-  | "listStudioVerifications"
+  | "listStudioShops"
+  | "getStudioShop"
+  | "listStudioBranchProducts"
   | "getStudioVerification"
   | "createDocumentReadUrl"
   | "decideVerification"
@@ -178,7 +182,6 @@ export type OperationId =
   | "previewFeatureSwitch"
   | "applyFeatureSwitch"
   | "listFeatureSwitchChanges"
-  | "listStudioMerchants"
   | "listStudioStaff"
   | "listStudioCategories"
   | "listStudioCatalog"

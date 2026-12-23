@@ -1,12 +1,15 @@
-// A shop's verification as Studio reads it (studio §7.2; spec §18, §19; ux §19, §27; FQ19; T9, T13,
-// T14), on the server: the shop or its one branch by name, its state and when its dossier arrived;
-// what the shop says of itself, its phone by its last two digits (T13) and the Plans d'offre, which
-// are checked apart; where each branch is and when it's open; the façade's photos and the documents'
-// facts, whose contents open only through ./document-read.tsx; the history; and the decision, once
-// there is one. A text the decision already shows isn't repeated in the history.
+// A shop as Studio reads it (studio §7.2, §7.3; spec §18, §19; ux §19, §27; FQ19; T9, T13, T14), on the
+// server: the shop or its one branch by name, its state, and since when it waits for a decision; what
+// the shop says of itself, its phone and its owner's by their last two digits (T13), what it may do and
+// the Plans d'offre, which are checked apart; each of its branches (./branches.tsx); the façade's photos
+// and the documents' facts, whose contents open only through ./document-read.tsx, closed under one line
+// once Studio has decided; the history; and the decision, once there is one. A text the decision already
+// shows isn't repeated in the history.
 import { formatDateTime } from "@monbro/domain/format";
+import type { ReactNode } from "react";
 
 import type { VerificationBody } from "../../../../src/api.ts";
+import { branchName, type Shop } from "../../../../src/shops.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
   isHttps,
@@ -14,10 +17,8 @@ import {
   maskedPhone,
   sizeWords,
   submittedAt,
-  week,
   type Eligibility,
   type HistoryEvent,
-  type SameDays,
   type VerificationStatus,
 } from "../../../../src/verification.ts";
 import { Icon } from "../../../icons.tsx";
@@ -27,88 +28,103 @@ import { activityWords } from "./activities.ts";
 import { DocumentRead } from "./document-read.tsx";
 
 type When = (at: string) => string;
-type Branch = VerificationBody["branches"][number];
 
 const LIST = new Intl.ListFormat("fr-FR", { style: "long", type: "conjunction" });
 
 /** Words inside a sentence keep no capital of their own. */
 const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
-const branchWords = (branch: Pick<Branch, "name" | "zone">) =>
-  t("verification.dossier.branch", { name: branch.name, zone: branch.zone.name });
-
-/** "Maison Awa · Gounghin" for a dossier of one branch; the shop's name alone for any other. */
-function titleOf(verification: VerificationBody): string {
-  const [branch, ...others] = verification.branches;
-  return branch === undefined || others.length > 0 ? verification.merchant.business_name : branchWords(branch);
+/** "Maison Awa · Gounghin" for a shop of one branch; the shop's name alone for any other. */
+function titleOf(name: string, [branch, ...others]: readonly Parameters<typeof branchName>[0][]): string {
+  return branch === undefined || others.length > 0 ? name : branchName(branch);
 }
 
 /** What a decision covers: the one branch, or the shop with its branches named. */
 export function scopeOf(verification: VerificationBody): string {
   const { branches, merchant } = verification;
   return branches.length < 2
-    ? titleOf(verification)
+    ? titleOf(merchant.business_name, branches)
     : t("verification.dossier.branches", {
         name: merchant.business_name,
         count: branches.length,
-        list: LIST.format(branches.map(branchWords)),
+        list: LIST.format(branches.map(branchName)),
       });
 }
 
-export function VerificationHead({
+export function ShopHead({
+  shop,
   verification,
   when,
   refreshed,
 }: {
+  readonly shop: Shop;
   readonly verification: VerificationBody;
   readonly when: When;
-  readonly refreshed: string | null;
+  readonly refreshed: string;
 }) {
   const received = submittedAt(verification.history);
-  const { length } = verification.branches;
+  const branches = shop.branches.map(({ branch }) => branch);
+  const { length } = branches;
   return (
-    <PageHead title={titleOf(verification)}>
+    <PageHead title={titleOf(shop.business_name, branches)}>
       <div className="head-line">
         <p className="badge">{t(`verification.status.${verification.status}`)}</p>
         {length < 2 ? null : <p>{t("verification.dossier.branchCount", { count: length })}</p>}
       </div>
-      <p>
-        {received === null
-          ? t("verification.dossier.notSent")
-          : t("verification.dossier.receivedOn", { time: when(received) })}
-      </p>
-      {refreshed === null ? null : <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>}
+      {isDecided(verification.status) ? null : (
+        <p>
+          {received === null
+            ? t("verification.dossier.notSent")
+            : t("verification.dossier.receivedOn", { time: when(received) })}
+        </p>
+      )}
+      <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>
     </PageHead>
   );
 }
 
-export function VerificationRecord({
+export function ShopRecord({
+  shop,
   verification,
   categories,
   canRead,
+  branches: places,
   when,
 }: {
+  readonly shop: Shop;
   readonly verification: VerificationBody;
   /** The shop's categories, by name. */
   readonly categories: readonly string[];
   /** The viewer may open the documents. */
   readonly canRead: boolean;
+  /** Its branches (./branches.tsx). */
+  readonly branches: ReactNode;
   readonly when: When;
 }) {
-  const { merchant, branches, note } = verification;
+  const { merchant, note, status } = verification;
+  const [first, ...others] = shop.branches;
+  const permitted = status === "approved" || status === "restricted" ? verification.permitted_activities : null;
   return (
     <>
       <section className="stack" aria-labelledby="info-title">
         <h2 id="info-title">{t("verification.dossier.infoTitle")}</h2>
         <Facts
           facts={[
-            { label: t("verification.dossier.name"), value: merchant.business_name },
+            // Said by the title already, unless its one branch has a name of its own there.
+            first === undefined || others.length > 0 || first.branch.name === merchant.business_name
+              ? null
+              : { label: t("verification.dossier.name"), value: merchant.business_name },
             { label: t("verification.dossier.phone"), value: maskedPhone(merchant.business_phone_suffix) },
+            shop.owner.phone_suffix === undefined
+              ? null
+              : { label: t("shops.page.owner"), value: maskedPhone(shop.owner.phone_suffix) },
             {
               label: t("verification.dossier.categories"),
               value: categories.length === 0 ? t("verification.dossier.noCategory") : categories.join(", "),
             },
-            { label: t("verification.dossier.registered"), value: when(merchant.created_at) },
+            permitted === null
+              ? null
+              : { label: t("verification.decide.activities"), value: <Lines lines={activityWords(permitted)} /> },
             {
               label: t("verification.dossier.plans"),
               value: <Plans eligibility={verification.campaign_eligibility} />,
@@ -120,32 +136,27 @@ export function VerificationRecord({
                   value: <span className="kept-text">{note}</span>,
                   long: true,
                 },
+            { label: t("shops.page.registered"), value: when(shop.created_at) },
+            { label: t("shops.page.changed"), value: when(shop.updated_at) },
+            { label: t("shops.page.id"), value: <span className="reference">{shop.id}</span> },
           ]}
         />
       </section>
-      <section className="stack" aria-labelledby="address-title">
-        <h2 id="address-title">{t("verification.dossier.addressTitle")}</h2>
-        {branches.length === 0 ? <p>{t("verification.dossier.noBranch")}</p> : null}
-        {branches.map((branch) => (
-          <div key={branch.id} className="stack">
-            {branches.length < 2 ? null : <h3>{branchWords(branch)}</h3>}
-            <Facts
-              facts={[
-                {
-                  label: t("verification.dossier.zone"),
-                  value: `${branch.zone.name}, ${branch.locality.name}`,
-                },
-                { label: t("verification.dossier.address"), value: branch.address },
-                branch.landmark === undefined
-                  ? null
-                  : { label: t("verification.dossier.landmark"), value: branch.landmark },
-                { label: t("verification.dossier.hours"), value: <Hours branch={branch} /> },
-              ]}
-            />
-          </div>
-        ))}
-      </section>
-      <Checks verification={verification} canRead={canRead} when={when} />
+      {places}
+      {isDecided(verification.status) ? (
+        <details className="action">
+          <summary>
+            <h2>{t("verification.dossier.checkedTitle")}</h2>
+            <Icon name="chevron" />
+          </summary>
+          <Checks verification={verification} canRead={canRead} when={when} />
+        </details>
+      ) : (
+        <section className="stack" aria-labelledby="checks-title">
+          <h2 id="checks-title">{t("verification.dossier.checksTitle")}</h2>
+          <Checks verification={verification} canRead={canRead} when={when} />
+        </section>
+      )}
     </>
   );
 }
@@ -162,33 +173,6 @@ function Plans({ eligibility }: { readonly eligibility: Eligibility }) {
         </span>
       )}
     </>
-  );
-}
-
-/** "Dimanche", "Samedi et dimanche", "Lundi au samedi". */
-function daysWords([first, ...others]: SameDays["days"]): string {
-  const from = t(`verification.day.${first}`);
-  const last = others.at(-1);
-  if (last === undefined) return from;
-  const to = lower(t(`verification.day.${last}`));
-  return t(others.length === 1 ? "verification.dossier.twoDays" : "verification.dossier.days", { from, to });
-}
-
-/** "Lundi au samedi · 8 h – 18 h", then "Dimanche · Fermé". */
-function Hours({ branch }: { readonly branch: Branch }) {
-  if (branch.hours.length === 0) return t("verification.dossier.noHours");
-  return (
-    <Lines
-      lines={week(branch.hours).map(({ days, periods }) =>
-        t("verification.dossier.dayHours", {
-          days: daysWords(days),
-          hours:
-            periods.length === 0
-              ? t("verification.dossier.closed")
-              : periods.map(([opens, closes]) => t("verification.dossier.period", { opens, closes })).join(", "),
-        }),
-      )}
-    />
   );
 }
 
@@ -210,15 +194,14 @@ function Checks({
   const { branches, documents } = verification;
   const several = branches.length > 1;
   return (
-    <section className="stack" aria-labelledby="checks-title">
-      <h2 id="checks-title">{t("verification.dossier.checksTitle")}</h2>
+    <div className="stack">
       <ul className="checks">
         {branches.map((branch) => {
           const photos = branch.photos.filter((photo) => isHttps(photo.url));
           return (
             <li key={branch.id}>
               <h3>{t("verification.item.branch_photo")}</h3>
-              {several ? <p className="secondary">{branchWords(branch)}</p> : null}
+              {several ? <p className="secondary">{branchName(branch)}</p> : null}
               {photos.length === 0 ? (
                 <p>{t("verification.dossier.photoMissing")}</p>
               ) : (
@@ -230,7 +213,7 @@ function Checks({
                         <span>
                           {t("verification.dossier.photoOpen", { n: index + 1 })}
                           <span className="visually-hidden">
-                            {several ? `, ${branchWords(branch)}` : ""} {t("verification.dossier.newWindow")}
+                            {several ? `, ${branchName(branch)}` : ""} {t("verification.dossier.newWindow")}
                           </span>
                         </span>
                       </a>
@@ -244,7 +227,7 @@ function Checks({
         {documents.map((doc) => (
           <li key={doc.id}>
             <h3>{t(`verification.item.${doc.kind}`)}</h3>
-            {doc.branch === undefined || !several ? null : <p className="secondary">{branchWords(doc.branch)}</p>}
+            {doc.branch === undefined || !several ? null : <p className="secondary">{branchName(doc.branch)}</p>}
             <p className="secondary">
               {t("verification.dossier.docFacts", {
                 type: t(`verification.type.${TYPE_KEY[doc.content_type]}`),
@@ -257,7 +240,7 @@ function Checks({
                 id={doc.id}
                 name={[
                   t(`verification.item.${doc.kind}`),
-                  ...(doc.branch === undefined || !several ? [] : [branchWords(doc.branch)]),
+                  ...(doc.branch === undefined || !several ? [] : [branchName(doc.branch)]),
                 ].join(", ")}
               />
             ) : null}
@@ -269,7 +252,7 @@ function Checks({
       ) : canRead ? null : (
         <p>{t("verification.dossier.docsReadOnly")}</p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -329,24 +312,22 @@ export function VerificationHistory({
 /** In the actions' place once Studio has answered: the decision recorded, or the question the shop has
  * to answer first; and why nothing can be decided yet for a dossier not sent. */
 export function Answered({ verification, when }: { readonly verification: VerificationBody; readonly when: When }) {
-  const { status, permitted_activities: activities, requested_items: items } = verification;
+  const { status, requested_items: items } = verification;
   const last = answered(verification);
   if (status === "submitted") return <p>{t("verification.decide.adminOnly")}</p>;
   if (status === "draft") return <p>{t("verification.decide.draft")}</p>;
   const asking = status === "needs_information";
   return (
     <>
-      {asking ? <p>{t("verification.decide.waiting")}</p> : null}
+      <p className={asking ? undefined : "strong"}>
+        {t(asking ? "verification.decide.waiting" : `verification.dossier.step.${status}`)}
+      </p>
       <Facts
         stacked
         facts={[
-          asking ? null : { label: t("review.decision"), value: t(`verification.dossier.step.${status}`) },
           last === null
             ? null
             : { label: t(asking ? "verification.decide.askedAt" : "review.at"), value: when(last.at) },
-          status === "approved" || status === "restricted"
-            ? { label: t("verification.decide.activities"), value: <Lines lines={activityWords(activities)} /> }
-            : null,
           asking && items.length > 0
             ? {
                 label: t("verification.decide.asked"),
@@ -362,8 +343,8 @@ export function Answered({ verification, when }: { readonly verification: Verifi
   );
 }
 
-/** Dates are written against the instant the API answered, or the dossier's own last step. */
-export function dates(now: string | null, verification: VerificationBody): When {
-  const against = now ?? lastEvent(verification.history)?.at ?? verification.merchant.created_at;
-  return (at) => formatDateTime(at, { now: against });
-}
+/** Dates are written against the instant the API answered. */
+export const dates =
+  (now: string): When =>
+  (at) =>
+    formatDateTime(at, { now });

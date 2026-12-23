@@ -63,8 +63,9 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/signalements/demandes/x": "assistance/reports/requests",
   "/assistance/signalements/messages": "assistance/reports/messages",
   "/assistance/signalements/messages/x": "assistance/reports/messages",
-  "/boutiques": "shops/files",
-  "/boutiques/x": "shops/files",
+  "/boutiques": "shops/shops",
+  "/boutiques/x": "shops/shops",
+  "/boutiques/x/produits/x": "shops/shops",
   "/catalogue": "catalog/proposals",
   "/catalogue/demande": "catalog/search/measures",
   "/catalogue/fusion": "catalog/products",
@@ -228,10 +229,20 @@ describe("where a page stands", () => {
     expect(way("/catalogue/suggestions/csg_1")).toBe("← Propositions /catalogue");
     expect(way("/catalogue/fusion")).toBe("← Produits /catalogue/produits");
     expect(way("/catalogue/vocabulaire/voc_1/modifier")).toBe("← Vocabulaire /catalogue/vocabulaire");
-    expect(way("/boutiques/ver_1")).toBe("← Boutiques /boutiques");
+    expect(way("/boutiques/mer_1")).toBe("← Boutiques /boutiques");
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
     expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
+  });
+
+  it("leads back from a page of a shop's own to the shop, with where the list was", () => {
+    const products = "/boutiques/mer_1/produits/br_1";
+    expect(way(products)).toBe("← Boutique /boutiques/mer_1");
+    const found = wayfinding(products, ["support"]);
+    const query = new URLSearchParams("q=awa&statut=approved&zone=zone_1&curseur=2&etat=paused&page=3");
+    expect(found?.kind === "back" ? backTo(found, query) : null).toBe(
+      "/boutiques/mer_1?curseur=2&q=awa&statut=approved&zone=zone_1",
+    );
   });
 
   it("finds the list as it was: its choices and its page, and nothing else of the record's address", () => {

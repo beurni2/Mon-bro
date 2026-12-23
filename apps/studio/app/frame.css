@@ -620,6 +620,26 @@ html:has(.drawer[open]) {
   gap: 0 var(--mon_bro-space-5);
 }
 
+/* One branch of a shop's page: its name when there are several, its facts, the ways to more. */
+.branch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mon_bro-space-2);
+}
+
+.branch + .branch {
+  margin-top: var(--mon_bro-space-4);
+}
+
+/* One after another, each with what the role lets them do. */
+.member {
+  display: block;
+}
+
+.member + .member {
+  margin-top: var(--mon_bro-space-2);
+}
+
 /* The photos joined to a case: a link each, and until when it works. */
 .evidence {
   list-style: none;

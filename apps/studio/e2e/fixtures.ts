@@ -122,7 +122,6 @@ const sixQueues = [
 // S03's verification (handoff 2's F38 to F44; handoff 1's F52 to F54): Maison Awa's dossier, sent
 // again after a request for information, with two branches, two documents and a category the
 // catalog no longer lists. Photos are links to public derivatives, never drawn (FQ19).
-const maisonAwa = { id: "mer_maison_awa", business_name: "Maison Awa" };
 const gounghin = { id: "zone_gounghin", name: "Gounghin" };
 const ouagadougou = { id: "loc_ouagadougou", name: "Ouagadougou" };
 const awaGounghin = branch("br_maison_awa_gounghin", "mer_maison_awa", "Maison Awa", "zone_gounghin", "Gounghin");
@@ -142,7 +141,6 @@ const photo = (id: string) => ({
   height: 900,
 });
 const awaHistory = [
-  { status: "draft", at: "2026-11-28T09:00:00Z", by: "merchant" },
   { status: "submitted", at: "2026-12-01T10:00:00Z", by: "merchant" },
   {
     status: "needs_information",
@@ -164,6 +162,17 @@ const awaDossier = {
   },
   branches: [
     {
+      id: "br_boutique_awa_pissy",
+      merchant_id: "mer_maison_awa",
+      name: "Boutique Awa",
+      locality: ouagadougou,
+      zone: { id: "zone_pissy", name: "Pissy" },
+      address: "Adresse fictive, Pissy",
+      hours: [],
+      photos: [],
+      version: 1,
+    },
+    {
       id: "br_maison_awa_gounghin",
       merchant_id: "mer_maison_awa",
       name: "Maison Awa",
@@ -174,17 +183,6 @@ const awaDossier = {
       hours: week,
       photos: [photo("pho_awa_facade"), photo("pho_awa_rayons")],
       version: 2,
-    },
-    {
-      id: "br_boutique_awa_pissy",
-      merchant_id: "mer_maison_awa",
-      name: "Boutique Awa",
-      locality: ouagadougou,
-      zone: { id: "zone_pissy", name: "Pissy" },
-      address: "Adresse fictive, Pissy",
-      hours: [],
-      photos: [],
-      version: 1,
     },
   ],
   documents: [
@@ -262,14 +260,100 @@ const decided = {
   path: "/v1/studio/verifications/{verification_id}/decisions",
   status: 201,
 } as const;
-const summary = (
+
+// Boutiques (studio §7.1, §7.3): the list, and Maison Awa's own page, whose verification is the
+// dossier above. Its team and products show once Studio has let it in.
+const pissy = { id: "zone_pissy", name: "Pissy" };
+const awaPissy = branch("br_boutique_awa_pissy", "mer_maison_awa", "Boutique Awa", "zone_pissy", "Pissy");
+const listed = (
   id: string,
-  merchant: { id: string; business_name: string },
+  business_name: string,
+  branches: readonly ReturnType<typeof branch>[],
   status: string,
-  branch_count: number,
-  document_count: number,
   submitted_at?: string,
-) => ({ id, merchant, status, branch_count, document_count, ...(submitted_at === undefined ? {} : { submitted_at }) });
+) => ({
+  id: `mer_${id}`,
+  business_name,
+  branches,
+  localities: branches.length === 0 ? [] : [ouagadougou],
+  verification: { id: `ver_${id}`, status, ...(submitted_at === undefined ? {} : { submitted_at }) },
+  updated_at: submitted_at ?? "2026-12-01T08:00:00Z",
+});
+const menage = (n: number, place: { id: string; name: string }) =>
+  branch(`br_faso_menage_${String(n)}`, "mer_faso_menage", `Faso Ménage ${String(n)}`, place.id, place.name);
+const awaListed = listed("maison_awa", "Maison Awa", [awaPissy, awaGounghin], "submitted", "2026-12-02T08:05:00Z");
+const shopPage = {
+  operation: "listStudioShops",
+  method: "GET",
+  path: "/v1/studio/shops",
+  status: 200,
+} as const;
+/** Maison Awa's page as it reads at an instant, its last change just before. */
+const awaShop = (
+  verification: Record<string, unknown>,
+  branches: readonly Record<string, unknown>[],
+  [changed, read]: readonly [string, string] = ["2026-12-02T08:30:00Z", SERVER_TIME],
+) => ({
+  ...awaDossier.merchant,
+  updated_at: changed,
+  owner: { phone_suffix: "14" },
+  verification: {
+    id: "ver_maison_awa",
+    status: "submitted",
+    submitted_at: "2026-12-02T08:05:00Z",
+    permitted_activities: [],
+    requested_items: [],
+    campaign_eligibility: awaDossier.campaign_eligibility,
+    ...verification,
+  },
+  branches,
+  server_time: read,
+});
+const [awaPissyDetails, awaGounghinDetails] = awaDossier.branches;
+const nothingYet = { published: false, products: { active: 0, paused: 0 }, team: [] };
+const awaWaiting = [
+  { branch: awaPissyDetails, ...nothingYet },
+  { branch: awaGounghinDetails, ...nothingYet },
+];
+/** Both boutiques as a decision that lets the shop in publishes them, before anything is sold there. */
+const awaOpened = (standing: string) => [
+  { ...awaWaiting[0], published: true, public_id: "pub_boutique_awa", standing },
+  { ...awaWaiting[1], published: true, public_id: "pub_maison_awa", standing },
+];
+/** Read just after Studio's answer. */
+const ONCE_DECIDED = [DECIDED_AT, "2026-12-02T09:10:00Z"] as const;
+const oneShop = {
+  operation: "getStudioShop",
+  method: "GET",
+  path: "/v1/studio/shops/{merchant_id}",
+  status: 200,
+} as const;
+const registered = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
+  id: `bpr_${id}`,
+  branch: awaGounghin,
+  variant: {
+    id: `var_${id}`,
+    title,
+    attributes: [],
+    generic: false,
+    pack: { count: 1 },
+  },
+  variant_status: "published",
+  condition: "new",
+  state: "active",
+  availability: "available",
+  confirmed_at: "2026-12-02T07:30:00Z",
+  version: 1,
+  registered_at: "2026-11-29T09:00:00Z",
+  updated_at: "2026-12-02T07:30:00Z",
+  ...fields,
+});
+const branchProducts = {
+  operation: "listStudioBranchProducts",
+  method: "GET",
+  path: "/v1/studio/branches/{branch_id}/products",
+  status: 200,
+} as const;
 
 // S02's catalogue (handoff 2's F32 to F37 and F50; handoff 1's F51): a television Wend Électronique
 // proposed that the catalog already has, and the merge of a duplicate television. Photos are links
@@ -1001,44 +1085,193 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       next_cursor: "page-2",
     },
   },
-  // F38's queue, oldest waiting first, with another page behind it.
-  "web-queue": {
-    operation: "listStudioVerifications",
-    method: "GET",
-    path: "/v1/studio/verifications",
-    status: 200,
+  // Every shop, by name, one in each state, with another page behind it.
+  "web-shops": {
+    ...shopPage,
     body: {
       items: [
-        summary(
-          "ver_boutique_issa",
-          { id: "mer_boutique_issa", business_name: "Boutique Issa" },
+        listed(
+          "boutique_issa",
+          "Boutique Issa",
+          [branch("br_boutique_issa", "mer_boutique_issa", "Boutique Issa", "zone_pissy", "Pissy")],
           "needs_information",
-          1,
-          0,
           "2026-11-30T16:00:00Z",
         ),
-        summary(
-          "ver_comptoir_issa",
-          { id: "mer_comptoir_issa", business_name: "Comptoir Issa" },
-          "submitted",
-          1,
-          1,
-          "2026-12-01T10:05:00Z",
+        listed(
+          "faso_menage",
+          "Faso Ménage",
+          [menage(1, gounghin), menage(2, pissy), menage(3, pissy), menage(4, gounghin), menage(5, pissy)],
+          "approved",
+          "2026-11-20T09:00:00Z",
         ),
-        summary("ver_maison_awa", maisonAwa, "submitted", 2, 2, "2026-12-02T08:05:00Z"),
-        summary(
-          "ver_wend_electronique",
-          { id: "mer_wend_electronique", business_name: "Wend Électronique" },
-          "draft",
-          1,
-          0,
+        awaListed,
+        listed("sans_adresse", "Savonnerie Yam", [], "draft"),
+        listed(
+          "wend_electronique",
+          "Wend Électronique",
+          [branch("br_wend_dassasgho", "mer_wend_electronique", "Wend Dassasgho", "zone_dassasgho", "Dassasgho")],
+          "restricted",
+          "2026-11-22T11:15:00Z",
         ),
+      ],
+      next_cursor: "page-2",
+      server_time: SERVER_TIME,
+    },
+  },
+  // A cursor the API doesn't take: an old one, or the other order's.
+  "web-shops-bad-cursor": { ...shopPage, status: 422, body: invalidRequest("req_web_shops_cursor", "cursor") },
+  // One shop, and no more behind it.
+  "web-shops-awa": { ...shopPage, body: { items: [awaListed], server_time: SERVER_TIME } },
+  // Maison Awa's page while its dossier waits: no public page, nobody else and no product yet.
+  "web-shop-awa": {
+    ...oneShop,
+    body: awaShop({}, awaWaiting),
+  },
+  // The same shop with one boutique, of another name, which already registers products and has invited
+  // somebody: nothing waits for Studio's answer to do so.
+  "web-shop-awa-one-branch": {
+    ...oneShop,
+    body: awaShop({}, [
+      {
+        ...awaWaiting[0],
+        products: { active: 3, paused: 0 },
+        team: [
+          {
+            grant_id: "grt_awa_vente",
+            role: "sales_clerk",
+            capabilities: ["answer_requests"],
+            status: "invited",
+            phone_suffix: "52",
+          },
+        ],
+      },
+    ]),
+  },
+  // The same page once Studio has answered: asked for more, refused, then let in, whole or in part;
+  // and once the shop has sent its file again.
+  "web-shop-awa-asked": {
+    ...oneShop,
+    body: awaShop(
+      { status: "needs_information", requested_items: ["branch_photo", "branch_address"] },
+      awaWaiting,
+      ONCE_DECIDED,
+    ),
+  },
+  "web-shop-awa-rejected": { ...oneShop, body: awaShop({ status: "rejected" }, awaWaiting, ONCE_DECIDED) },
+  "web-shop-awa-let-in": {
+    ...oneShop,
+    body: awaShop(
+      { status: "approved", permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
+      awaOpened("verified"),
+      ONCE_DECIDED,
+    ),
+  },
+  "web-shop-awa-restricted": {
+    ...oneShop,
+    body: awaShop(
+      { status: "restricted", permitted_activities: ["answer_requests"] },
+      awaOpened("restricted"),
+      ONCE_DECIDED,
+    ),
+  },
+  "web-shop-awa-again": {
+    ...oneShop,
+    body: awaShop({ submitted_at: "2026-12-02T09:30:00Z" }, awaWaiting, [
+      "2026-12-02T09:30:00Z",
+      "2026-12-02T09:35:00Z",
+    ]),
+  },
+  // The same shop the next day: one branch guests can open, with a team and products; one closed to
+  // buyers, with neither; one added since, which guests can't open (FQ88).
+  "web-shop-awa-approved": {
+    ...oneShop,
+    body: awaShop(
+      { status: "approved", permitted_activities: ["answer_requests", "confirm_daily_prices"] },
+      [
+        {
+          ...nothingYet,
+          branch: {
+            ...awaPissyDetails,
+            id: "br_awa_dassasgho",
+            name: "Awa Dassasgho",
+            zone: { id: "zone_dassasgho", name: "Dassasgho" },
+            address: "Adresse fictive, Dassasgho",
+          },
+        },
+        {
+          branch: awaPissyDetails,
+          published: true,
+          public_id: "pub_boutique_awa",
+          standing: "closed",
+          products: { active: 0, paused: 0 },
+          team: [],
+        },
+        {
+          branch: awaGounghinDetails,
+          published: true,
+          public_id: "pub_maison_awa",
+          standing: "verified",
+          products: { active: 14, paused: 2 },
+          team: [
+            {
+              grant_id: "grt_awa_responsable",
+              role: "manager",
+              capabilities: ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"],
+              status: "active",
+              phone_suffix: "31",
+            },
+            {
+              grant_id: "grt_awa_caisse",
+              role: "cashier",
+              capabilities: ["confirm_pickups"],
+              status: "invited",
+              phone_suffix: "52",
+              expires_at: "2027-01-31T18:00:00Z",
+            },
+          ],
+        },
+      ],
+      ["2026-12-03T10:00:00Z", "2026-12-03T10:20:00Z"],
+    ),
+  },
+  // What Maison Awa sells at Gounghin: one of each state, one archived in the catalog, another page.
+  "web-branch-products": {
+    ...branchProducts,
+    body: {
+      items: [
+        registered("ecranor_43", "Écranor 43EX1 · 43 pouces"),
+        registered("radio_retiree", "Radio Tamani R2", {
+          state: "removed",
+          variant_status: "archived",
+          availability: "unknown",
+          confirmed_at: "2026-11-29T09:00:00Z",
+        }),
+        registered("frigo_faso", "Réfrigérateur FroidFaso F120 · 120 litres", {
+          state: "paused",
+          availability: "unavailable",
+          confirmed_at: "2026-11-30T10:00:00Z",
+        }),
+        registered("telesahel_32", "Télésahel 32TS2 · 32 pouces", { condition: "used", availability: "unknown" }),
       ],
       next_cursor: "page-2",
     },
   },
+  "web-branch-products-bad-cursor": {
+    ...branchProducts,
+    status: 422,
+    body: invalidRequest("req_web_products_cursor", "cursor"),
+  },
   // F52: Maison Awa's dossier, waiting for a decision.
   "web-awa": { ...dossier, body: awaDossier },
+  // The same dossier for a shop of one boutique, whose name isn't the shop's.
+  "web-awa-one-branch": {
+    ...dossier,
+    body: {
+      ...awaDossier,
+      branches: awaDossier.branches.slice(0, 1),
+      documents: awaDossier.documents.filter((one) => one.branch === undefined),
+    },
+  },
   // The same dossier waiting for the shop, then decided: no decision to take.
   "web-awa-needs-information": {
     ...dossier,
@@ -1353,33 +1586,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // A merchant search with more behind its first page: the page says to narrow the name.
   "web-merchants-more": {
-    operation: "listStudioMerchants",
-    method: "GET",
-    path: "/v1/studio/merchants",
-    status: 200,
-    body: {
-      items: [
-        {
-          id: "mer_maison_awa",
-          business_name: "Maison Awa",
-          branches: [
-            {
-              id: "br_maison_awa_gounghin",
-              merchant_id: "mer_maison_awa",
-              name: "Maison Awa",
-              zone: { id: "zone_gounghin", name: "Gounghin" },
-            },
-            {
-              id: "br_boutique_awa_pissy",
-              merchant_id: "mer_maison_awa",
-              name: "Boutique Awa",
-              zone: { id: "zone_pissy", name: "Pissy" },
-            },
-          ],
-        },
-      ],
-      next_cursor: "page-2",
-    },
+    ...shopPage,
+    body: { items: [awaListed], next_cursor: "page-2", server_time: SERVER_TIME },
   },
   // A switch asked for that's what no switch there already means (a narrower scope turned on): the
   // API's INVALID_REQUEST naming `enabled`, nothing previewed.

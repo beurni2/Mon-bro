@@ -269,6 +269,7 @@ describe("a phrase another term holds", () => {
   it("folds accents, case and punctuation, as the contract compares phrases, keeping words apart", () => {
     expect(foldPhrase(" Ventilo ! ")).toBe("ventilo");
     expect(foldPhrase("Glacière")).toBe(foldPhrase("glaciere"));
+    expect(foldPhrase("Cœur")).toBe(foldPhrase("coeur"));
     expect(foldPhrase("porte-monnaie")).toBe(foldPhrase("porte monnaie"));
     expect(foldPhrase("tv 43")).not.toBe(foldPhrase("tv43"));
     expect(foldPhrase("…")).toBe("");
