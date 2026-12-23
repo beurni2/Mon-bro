@@ -38,7 +38,6 @@ import {
   type RequestStopped,
 } from "../screens/Request.tsx";
 import { Searches, type SearchesProps, type SearchesTab } from "../screens/Searches.tsx";
-import { openSite } from "../session/site.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
 import { useFindDraft, waitsOn } from "./draft.ts";
 import { useManage } from "./ManageFlow.tsx";
@@ -322,7 +321,7 @@ export function MineDetailScreen() {
         stopped={stopped}
         onBack={back}
         onHelp={() => {
-          openSite("aide");
+          router.push({ pathname: "/assistance/nouveau", params: { recherche: found.id } });
         }}
         manage={commands}
         openerRef={opener}

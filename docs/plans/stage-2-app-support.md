@@ -67,11 +67,26 @@ For the founder's reading in the PR; everything else is the frames'.
 - **The case:** « Précision envoyée »; « Message de l'assistance »; « Réponse à ton recours »; « Réponse du {date} »; « {n} photos jointes au dossier. »; « Ta précision »; « Envoyer ma précision »; « Envoi de ta précision… »; « Ta précision est envoyée »; « Annuler »; « Ton retrait peut reprendre »; « Ton dossier est clos »; « Ta précision n'a pas été envoyée : ton dossier a changé entre-temps. Voici son état actuel. » (« Ton recours n'a pas été envoyé : … »); « Ta photo n'est pas dans ton dossier. » (« Tu peux l'ajouter avec une précision. »); « Chargement de ton dossier… »; « Impossible de charger ton dossier »; « Ce dossier n'existe pas ou n'est plus disponible. »
 - **The appeal:** « Pourquoi contestes-tu cette décision ? »; « Tu peux contester cette décision une seule fois. »; « Envoyer mon recours »; « Envoi de ton recours… »
 - **Heard only:** « Étape terminée », « Étape en cours ».
-- **For 10b:** « Recherche {reference} ».
 
-## What waits for 10b
+## Part 10b: « Mes dossiers » and « Contacter l'assistance » (`app/st2-my-cases`)
 
-After a hold is lifted, or once a case about a purchase is closed, no screen of this slice leads back to the decided case: B22 and B23 read as any pickup again, and B24's « Obtenir de l'aide pour cet achat » opens a new case. The decision's words and the one appeal are then only on the case's page while it's open. Moi's list of cases (10b) is the way back to every case.
+After a hold is lifted, or once a case about a purchase is closed, no screen of part 10a leads back to the decided case: B22 and B23 read as any pickup again, and B24's « Obtenir de l'aide pour cet achat » opens a new case. The decision's words and the one appeal were then only on the case's page while it was open. Part 10b is the way back to every case, and the way to ask about anything else.
+
+**Sources:** ux §15 (Moi holds support), §25; spec §17; FQ72 (the appeal), FQ74 (a removed request says no reason, and leads to help). The contract: `listMySupportCases`, `createSupportCase` with the kind `other`, about a request (`subject` of type `intent`) or with no subject. No frame draws any of it: every state is built from components.
+
+**Where it lives.** `app/(acheteur)/moi/dossiers.tsx`, `src/requests/MyCasesFlow.tsx`, `src/screens/MyCases.tsx`; `src/requests/supportWords.ts` `caseListOf`, `intentAbout`; the form of part 10a (`src/requests/CaseFormFlow.tsx`), which takes `?recherche=` or nothing.
+
+**Moi › « Assistance ».** The last card of the account's pages, on Mes préférences' card, opens **B30 / Mes dossiers**: « En cours » then « Résolus », each in the server's order (the last changed first); a card says the case's state, « Retrait suspendu » while it holds a pickup, its reference, what it's about and its branch, when it was opened, and « Voir mon dossier », whose name for a screen reader carries the reference. « Contacter l'assistance » in the dock. The list is read again each time the screen shows anew, since the assistance answers there; in memory only (T14), so offline it's what was last read since the app opened, with when (T49), and a failed read says so apart from being offline.
+
+**B30 / Contacter l'assistance.** Part 10a's form with its own title, since nothing is wrong with an order: where the answer will be, « Ton message », a photo, « Envoyer mon dossier ». From Moi it's about nothing in particular: no card, and any number of such cases can stand. The server then stops no second one, so a question whose answer didn't come back is kept in memory with its key until it's settled: the form opened again holds it as it was sent, photo included, and sends the same command (T54). From B08 / Retirée (« Contacter l'aide », which opened the site's help page) it's about that request, by its reference and its product's title alone: never its budget or its words (T8). A request with a case that stands leads to it (« Un dossier est déjà ouvert pour cette recherche »). The case's page leads back to the request (« Voir ma recherche »). A guest who follows a link to either goes to Moi, whatever the form is about, and nothing is asked of the server for them; another's request reads as gone (T7).
+
+**Back** from a case or the form with nothing behind it now leads to Mes dossiers, over Moi, where it led to Mes réservations. « Voir ma recherche », opened from Mes dossiers, has Mes recherches beneath it.
+
+**Tests.** `tests/support.test.tsx` "part 10b · Contacter l'assistance, Mes dossiers" (9); `tests/support-words.test.ts` "a request, by its reference and product alone (T8), and Moi's list…"; `tests/mine.test.tsx` (B08's way in); `tests/lab.test.ts`.
+
+**New states** (`design/reference/INVENTORY.md`, for the next handoff): B30 / Mes dossiers, Aucun dossier, Mes dossiers · hors connexion, Mes dossiers · chargement, Mes dossiers · erreur, Contacter l'assistance, Contacter l'assistance · recherche.
+
+**New words (D6).** « Assistance » and « Tes dossiers et leurs réponses » (Moi); « Mes dossiers »; « Résolus »; « Dossier {reference} »; « Aucun dossier pour le moment »; « Un problème signalé ou une question à l'assistance apparaîtra ici, avec sa réponse. »; « Chargement de tes dossiers… »; « Impossible de charger tes dossiers »; « Contacter l'assistance »; « Pose ta question ou explique ton problème. La réponse arrivera dans ton dossier, que tu retrouves dans Moi. »; « Ton message »; « Recherche {reference} »; « Un dossier est déjà ouvert pour cette recherche »; « Cette recherche n'est pas disponible. » « En cours », « Retrait suspendu », « Voir mon dossier » and « Voir ma recherche » are the app's.
 
 ## The review
 
@@ -87,3 +102,16 @@ A fresh reviewer read the slice with the server's code and proved its findings w
 - a precision refused because the case was decided didn't say it wasn't sent: it does, and its words wait in the appeal's field;
 - an answer that came back after signing out wrote the case into memory again: `useHere` (`src/session/here.ts`) stops it;
 - a failed read while online said « Hors connexion »; an online payment would have shown as an amount with no label; the reader's focus was lost when a field opened or closed; two boxes were only as wide as their words.
+
+## Part 10b's review
+
+A fresh reviewer read part 10b with the server's code: no privacy leak; 1 must-fix, 4 should-fix and 7 nits, all fixed, each with its test in `tests/support.test.tsx` or `tests/support-words.test.ts`:
+
+- **must fix:** a question about nothing in particular could open two cases, after a lost answer, Back and the form opened again: its try is kept, as above (`src/requests/CaseFormFlow.tsx` `Draft.unanswered`, `src/api/commands.ts` `useCommand(kept)`);
+- F52 about nothing in particular counted its clock from no reading, so its date carried a year: it counts from the case's own answer;
+- « Voir ma recherche » from Mes dossiers put nothing beneath the request, so its Back led to Accueil;
+- the way back to Mes dossiers put nothing beneath it, so its Back left the app;
+- a guest who followed a link to the form about a request stayed on a form that couldn't be sent;
+- the form's loading and failed words named a case when it was the request that didn't load; each card of Mes dossiers was read line by line, where Mes réservations' are heard as one; the fake server now takes a page's size, orders by the last change and refuses a photo before a kind, as the server does; a failed read that keeps a copy had no test; three comments said less than the code does.
+
+Found while fixing: a refused photo's answer that came back after signing out wrote the form's words into memory again, where the next account's form about nothing in particular would have shown them. The draft is now changed only where it still stands.

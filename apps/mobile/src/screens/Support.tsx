@@ -193,12 +193,24 @@ function SendLines({ notice, offline, id }: { notice: SendNotice | null; offline
   );
 }
 
-/** The screen before there's anything to show: loading, not there, offline or a failed read. */
-function Stopped({ stopped, gone, id }: { stopped: CaseStop; gone: string; id: string }) {
+/** What a page says while there's nothing to show: a case's, the form's, or Moi's list's. */
+export function Stopped({
+  stopped,
+  loading = tb("support.loading"),
+  failed = tb("support.failed"),
+  gone = tb("support.gone"),
+  id,
+}: {
+  stopped: CaseStop;
+  loading?: string;
+  failed?: string;
+  gone?: string;
+  id: string;
+}) {
   if (stopped.kind === "loading")
     return (
       <Txt variant="sub" accessibilityLiveRegion="polite" testID={`${id}-loading`}>
-        {tb("support.loading")}
+        {loading}
       </Txt>
     );
   if (stopped.kind === "gone") return <Notice testID={`${id}-gone`}>{gone}</Notice>;
@@ -207,7 +219,7 @@ function Stopped({ stopped, gone, id }: { stopped: CaseStop; gone: string; id: s
       look="notice"
       tone="stopped"
       icon={stopped.kind === "offline" ? "offline" : "warning"}
-      title={tb("support.failed")}
+      title={failed}
       retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: `${id}-${stopped.kind}-retry` }}
       testID={`${id}-${stopped.kind}`}
     >
@@ -216,9 +228,31 @@ function Stopped({ stopped, gone, id }: { stopped: CaseStop; gone: string; id: s
   );
 }
 
+/** What was last read, offline or after a read that failed, with when (T49). */
+export type StaleCase = { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void };
+
+export function StaleNotice({ stale, failed, id }: { stale: StaleCase; failed: string; id: string }) {
+  return (
+    <FailurePanel
+      look="notice"
+      tone="wait"
+      icon={stale.reason === "offline" ? "offline" : "warning"}
+      title={stale.reason === "offline" ? tb("home.offlineTitle") : failed}
+      when={stale.refreshedAt ?? undefined}
+      retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: `${id}-retry` }}
+      testID={id}
+    >
+      {tb("receipt.staleBody")}
+    </FailurePanel>
+  );
+}
+
 export type CaseFormProps = {
   onBack: () => void;
   about: AboutView | null;
+  /** « Contacter l’assistance » about a request or nothing in particular, not a problem to report: its own
+   * title, and where the answer will be. */
+  contact: boolean;
   /** A pickup's case stops its handover: said before « Envoyer mon dossier ». */
   holds: boolean;
   stopped: CaseStop | null;
@@ -235,18 +269,19 @@ export type CaseFormProps = {
   refused: { title: string; body: string | null; onFollow: (() => void) | null } | null;
 };
 
-/** B30 / Joindre une preuve (F51). */
+/** B30 / Joindre une preuve (F51), and B30 / Contacter l’assistance, on its components. */
 export function CaseForm(props: CaseFormProps) {
-  const { onBack, about, stopped, refused, text, busy, held, offline } = props;
+  const { onBack, about, contact, stopped, refused, text, busy, held, offline } = props;
+  const shown = stopped === null;
   const follow = refused?.onFollow ?? null;
   return (
     <Screen
       title={tb("support.pageTitle")}
       onBack={onBack}
       backLabel={tb("support.pageTitle")}
-      testID={about ? "support-form" : "support-form-waiting"}
+      testID={shown ? "support-form" : "support-form-waiting"}
       dock={
-        !about ? undefined : refused ? (
+        !shown ? undefined : refused ? (
           follow ? (
             <Button label={tb("support.follow")} onPress={follow} testID="support-follow" />
           ) : undefined
@@ -262,29 +297,40 @@ export function CaseForm(props: CaseFormProps) {
         )
       }
     >
-      {stopped ? <Stopped stopped={stopped} gone={tb("support.formGone")} id="support-form" /> : null}
-      {about ? (
+      {stopped ? (
+        <Stopped
+          stopped={stopped}
+          loading={contact ? tb("edit.loading") : tb("support.loading")}
+          failed={contact ? tb("mine.failedTitle") : tb("support.failed")}
+          gone={contact ? tb("support.requestGone") : tb("support.formGone")}
+          id="support-form"
+        />
+      ) : null}
+      {shown ? (
         <>
-          <Txt variant="title">{tb("support.formTitle")}</Txt>
-          <Card testID="support-about">
-            <Txt variant="strong" accessibilityLabel={about.reference.spoken}>
-              {about.reference.text}
-            </Txt>
-            <Txt variant="sub">{about.line}</Txt>
-            <Money rows={about.money} testID="support-about-money" />
-            {about.note ? (
-              <View style={styles.ruled}>
-                <Txt variant="sub">{about.note}</Txt>
-              </View>
-            ) : null}
-          </Card>
+          <Txt variant="title">{contact ? tb("support.contactTitle") : tb("support.formTitle")}</Txt>
+          {contact ? <Txt testID="support-contact-note">{tb("support.contactNote")}</Txt> : null}
+          {about ? (
+            <Card testID="support-about">
+              <Txt variant="strong" accessibilityLabel={about.reference.spoken}>
+                {about.reference.text}
+              </Txt>
+              <Txt variant="sub">{about.line}</Txt>
+              {about.money.length > 0 ? <Money rows={about.money} testID="support-about-money" /> : null}
+              {about.note ? (
+                <View style={styles.ruled}>
+                  <Txt variant="sub">{about.note}</Txt>
+                </View>
+              ) : null}
+            </Card>
+          ) : null}
           {refused ? (
             <StatusCard icon="info" title={refused.title} testID="support-refused">
               {refused.body ? <Txt>{refused.body}</Txt> : null}
             </StatusCard>
           ) : null}
           <TextField
-            label={tb("support.what")}
+            label={contact ? tb("support.message") : tb("support.what")}
             value={text}
             onChange={props.onText}
             multiline
@@ -433,7 +479,7 @@ export type CasePageProps = {
   view: CaseView | null;
   stopped: CaseStop | null;
   /** The case as last read, with when (T49). */
-  stale: { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void } | null;
+  stale: StaleCase | null;
   /** What just happened, or why a send changed nothing. */
   notice: string | null;
   adding: AddingProps | null;
@@ -455,20 +501,8 @@ export function CasePage(props: CasePageProps) {
       backLabel={tb("support.pageTitle")}
       testID={view ? "case" : "case-waiting"}
     >
-      {stale ? (
-        <FailurePanel
-          look="notice"
-          tone="wait"
-          icon={stale.reason === "offline" ? "offline" : "warning"}
-          title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("support.failed")}
-          when={stale.refreshedAt ?? undefined}
-          retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "case-stale-retry" }}
-          testID="case-stale"
-        >
-          {tb("receipt.staleBody")}
-        </FailurePanel>
-      ) : null}
-      {stopped ? <Stopped stopped={stopped} gone={tb("support.gone")} id="case" /> : null}
+      {stale ? <StaleNotice stale={stale} failed={tb("support.failed")} id="case-stale" /> : null}
+      {stopped ? <Stopped stopped={stopped} id="case" /> : null}
       {view ? (
         <>
           <Txt variant="title" accessibilityLabel={view.title.spoken} testID="case-title">

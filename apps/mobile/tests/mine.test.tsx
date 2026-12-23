@@ -14,7 +14,6 @@
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { Linking } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -153,13 +152,13 @@ test("a request's detail: the budget for the buyer alone, and each state's card"
   queryClient.clear();
   await open("/recherches/int_6");
   expect(await screen.findByTestId("request-archived")).toBeTruthy();
-  // Removed by Mon Bro: no reason, and the way to the help pages (FQ74).
+  // Removed by Mon Bro: no reason, and the way to the assistance, about that request (FQ74; B30).
   queryClient.clear();
-  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   await open("/recherches/int_5");
   expect(screen.getByText(tb("mine.removedBody"))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("request-help"));
-  expect(opened).toHaveBeenCalledWith("https://monbro-site-dev.fly.dev/aide");
+  await settle();
+  expect(screen).toHavePathnameWithParams("/assistance/nouveau?recherche=int_5");
 });
 
 test("a request not there, or not the buyer's, reads as gone; offline, it says so and reads again", async () => {
