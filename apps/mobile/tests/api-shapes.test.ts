@@ -870,6 +870,10 @@ test("the buyer's reservations are read as the contract gives them; one missing 
     expect([field, one({ [field]: undefined })]).toEqual([field, false]);
   expect(isReservationPage({ ...page, server_time: undefined })).toBe(false);
   expect(one({ state: "held" })).toBe(false);
+  // When it ended, absent while it's reserved: an instant or nothing.
+  expect(one({ state: "collected", ended_at: "2026-12-03T09:12:00Z" })).toBe(true);
+  expect(one({ state: "collected", ended_at: "hier" })).toBe(false);
+  expect(one({ state: "collected", ended_at: null })).toBe(false);
   // The reserved product (the api lane's PR #184), its photo and condition on the card (F38, F01).
   const product = summary.product as Record<string, unknown>;
   expect(one({ product: { ...product, condition: "refurbished" } })).toBe(false);

@@ -164,10 +164,13 @@ export const dueToday = (reservation: OwnReservation, now: number) =>
   branchDay(reservation.deadline) === branchDay(new Date(now).toISOString());
 
 /** Mes réservations' two parts: À retirer in the server's order (the nearest deadline first), then
- * the history, the newest first; one that lapsed since the read ended last, so it heads the history. */
+ * the history, the last ended first. Those that lapsed since the read ended last, each at its deadline,
+ * so they head the history, in the order the next read gives. */
 export function splitReservations(items: readonly OwnReservation[], now: number) {
   const due = items.filter((one) => toCollect(one, now));
-  const lapsed = items.filter((one) => one.state === "reserved" && !toCollect(one, now));
+  const lapsed = items
+    .filter((one) => one.state === "reserved" && !toCollect(one, now))
+    .sort((a, b) => Date.parse(b.deadline) - Date.parse(a.deadline));
   const past = items.filter((one) => one.state !== "reserved");
   return { due, history: [...lapsed, ...past] };
 }
@@ -188,8 +191,7 @@ export type ReservationCardView = {
   deadline: Said | null;
   /** A case holds it: the counter can't hand it over until the case is decided. */
   held: string | null;
-  /** « Terminée le 3 décembre à 14 h » once expired; none for one collected, cancelled or resolved, since
-   * the list doesn't say when (docs/plans/simple-labels.md asks for it). */
+  /** « Terminée le 3 décembre à 14 h » once it ended, whatever ended it: the badge says how. */
   ended: Said | null;
   /** What a screen reader hears for the whole card, which opens the reservation. */
   spoken: string;
@@ -221,13 +223,15 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
         }
       : null;
   const held = live && reservation.onHold ? tb("reserve.onHoldBody") : null;
-  const ended =
-    state === "expired"
-      ? {
-          text: tb("reserve.endedAt", { date: at(reservation.deadline, now) }),
-          spoken: tb("reserve.endedAt", { date: formatFullDateTime(reservation.deadline) }),
-        }
-      : null;
+  // As the server says it. One that lapsed since the read ended at its deadline (T1); on a copy kept from
+  // before the list said when, another says no time rather than its deadline.
+  const endedAt = live ? undefined : (reservation.endedAt ?? (state === "expired" ? reservation.deadline : undefined));
+  const ended = endedAt
+    ? {
+        text: tb("reserve.endedAt", { date: at(endedAt, now) }),
+        spoken: tb("reserve.endedAt", { date: formatFullDateTime(endedAt) }),
+      }
+    : null;
   const shownPlace = place(reservation);
   const facts = [shownPlace, line, pay?.spoken, deadline?.spoken, held, ended?.spoken];
   return {

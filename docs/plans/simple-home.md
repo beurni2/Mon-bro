@@ -46,6 +46,19 @@ The cards Accueil shows are this list's too. Under « À retirer » each repeate
 
 Now the heading says it once, and « Historique » comes when there's something in it. With no reservation at all, one card says so.
 
+### When each ended (`app/st2-ended-dates`)
+
+F05 of handoff 4's part 5 says « terminée le … » on every past reservation. Only an expired one could: the list gave no other date. `ReservationSummary.ended_at` does since the api lane's `api/st2-reservation-dates` (`docs/plans/stage-2-reservation-dates.md`).
+
+- **« Terminée le 1er décembre à 16:20 »** on each, whatever ended it: its badge says how (« Retirée », « Annulée », « Clôturée », « Réservation expirée »). No new word.
+- **The last ended first,** as the server's list now gives them, so the dates read in order.
+- **One that lapses while the page is open** says its deadline, as before (T1), and heads the history; two of them keep the order the next read gives.
+- **A copy kept offline from before** says no time for one collected, cancelled or closed, never its deadline in its place; an expired one's deadline is when it ended. The phone keeps this one more field of the buyer's own reservation, and `tests/my-reservations.test.tsx` still names what it never keeps.
+
+**Tests:** `tests/reservation-words.test.ts` "a card to collect says what the counter collects and until when; an expired one when it ended; none its reference"; `tests/my-reservations.test.tsx` "Moi's Mes réservations lists À retirer apart from the history; each card says what F38 draws"; `tests/api-shapes.test.ts` "the buyer's reservations are read as the contract gives them…".
+
+**The fresh review** (23 December 2026: no must-fix, 2 should-fix and 5 nits, all fixed or answered): a test gave an expired one the same instant twice, so it couldn't fail; this section said an old copy never uses the deadline, which an expired one does, rightly; the cancellation and the lapse on screen now check the date they say; the history's order by `created_at` could show the new dates out of order, so the api lane gives it by `ended_at`. Its own review saw two that lapsed on screen swap at the next read: sorted by their deadlines now.
+
 ## What doesn't change
 
 - **T20:** a line only for a right held now, only above zero; a count not read is never a zero; Finance reads that nothing waits, and nothing is asked of the server. The cashier keeps five tabs until FQ104 is answered.

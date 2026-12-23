@@ -274,6 +274,9 @@ export type OwnReservation = {
   deadline: string;
   /** A support case holds it (spec §14, §17): not handed over, and not lapsing, until it resolves. */
   onHold: boolean;
+  /** When it ended, as the server says it; absent while it's reserved, and on a copy kept offline from
+   * before the list said it. */
+  endedAt?: string;
 };
 
 /** The buyer's reservations, with the server's time of the answer (T1: a deadline is read against
@@ -306,6 +309,7 @@ export const ownReservation = (summary: SummaryBody): OwnReservation => ({
   amountDue: summary.amount_due_xof,
   deadline: summary.deadline,
   onHold: summary.on_hold,
+  ...(summary.ended_at ? { endedAt: summary.ended_at } : {}),
 });
 
 /** The most reservations the list reads at once: the contract's largest page. À retirer comes first
@@ -313,7 +317,7 @@ export const ownReservation = (summary: SummaryBody): OwnReservation => ({
 export const MY_RESERVATIONS_AT_MOST = 100;
 
 /** `GET /v1/me/reservations`: the buyer's reservations, À retirer first (the nearest deadline
- * first), then the history, the newest first. */
+ * first), then the history, the last ended first. */
 export const myReservationsQuery = (send: Send) => async (): Promise<Fetched<MyReservations>> => {
   const answer = await fetched(
     send,

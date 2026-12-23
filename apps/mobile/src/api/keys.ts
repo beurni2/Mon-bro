@@ -173,9 +173,9 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, read offline
   // with the time of their last refresh, so a pickup due today shows without a connection; their
   // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
-  // title, quantity, amount due and deadline, and since the api lane's PR #184 the product's
-  // condition and catalog photo (the variant's id, title and public image, ADR-046), never a code
-  // (T13). One reservation read alone
+  // title, quantity, amount due, deadline and when it ended, and since the api lane's PR #184 the
+  // product's condition and catalog photo (the variant's id, title and public image, ADR-046), never
+  // a code (T13). One reservation read alone
   // (`["reservation", id]`) stays in memory.
   ["my-reservations"],
   // Slice 7c (M12): the branch's reservations, so the counter reads them offline with the time of

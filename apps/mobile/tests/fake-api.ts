@@ -2152,6 +2152,8 @@ export type FakeReservation = Record<string, unknown> & {
   quantity: number;
   deadline: string;
   on_hold: boolean;
+  /** When it was cancelled, handed over or resolved: said in the buyer's list alone. */
+  ended_at?: string;
 };
 
 /** Where Wend Électronique · Pissy hands over, as a reservation and its review name it. */
@@ -2179,6 +2181,8 @@ const deadlineNow = () => world.holdUntil ?? new Date(Date.parse(world.intentTim
  * unless a case holds it (T1). */
 const servedReservation = (one: FakeReservation) => ({
   ...one,
+  // Its own page's answer doesn't say it; the list does.
+  ended_at: undefined,
   ...(one.state === "reserved" && !one.on_hold && Date.parse(one.deadline) <= Date.parse(world.intentTime)
     ? { state: "expired" }
     : {}),
@@ -2278,6 +2282,9 @@ const summaryOfReservation = (one: FakeReservation) => ({
   deadline: one.deadline,
   on_hold: one.on_hold,
   stock_exception: one.stock_exception,
+  ...(servedReservation(one).state === "reserved"
+    ? {}
+    : { ended_at: servedReservation(one).state === "expired" ? one.deadline : one.ended_at }),
   purchase_id: RESERVATION_SENTINELS.purchase,
 });
 
@@ -2299,19 +2306,22 @@ const branchReservationOf = (one: FakeReservation) => ({
   created_at: one.created_at,
 });
 
-/** Reserved as of this read first, the nearest deadline first; then the rest, the newest first; then
- * id (the api lane's order, for the buyer's list and the branch's). */
-function inServerOrder<T extends { id: string; state: string; deadline: string }>(items: readonly T[]): T[] {
+/** Reserved as of this read first, the nearest deadline first; then the rest, the last ended first in
+ * the buyer's list, the last reserved first in the branch's; then id (the api lane's orders). */
+function inServerOrder<T extends { id: string; state: string; deadline: string; ended_at?: string }>(
+  items: readonly T[],
+  by: "ended" | "created",
+): T[] {
   const due = items
     .filter((one) => one.state === "reserved")
     .sort((a, b) => a.deadline.localeCompare(b.deadline) || a.id.localeCompare(b.id));
-  const createdOf = (id: string) => {
-    const created = world.reservations.find((one) => one.id === id)?.created_at;
-    return typeof created === "string" ? created : "";
+  const at = (item: T) => {
+    const value = by === "ended" ? item.ended_at : world.reservations.find((one) => one.id === item.id)?.created_at;
+    return typeof value === "string" ? Date.parse(value) : 0;
   };
   const rest = items
     .filter((one) => one.state !== "reserved")
-    .sort((a, b) => createdOf(b.id).localeCompare(createdOf(a.id)) || a.id.localeCompare(b.id));
+    .sort((a, b) => at(b) - at(a) || a.id.localeCompare(b.id));
   return [...due, ...rest];
 }
 
@@ -2324,7 +2334,7 @@ function reservationsAnswer(
 ): Response | null {
   if (method === "GET" && path === "/v1/me/reservations")
     return json(200, {
-      ...paged(inServerOrder(world.reservations.map(summaryOfReservation)), query),
+      ...paged(inServerOrder(world.reservations.map(summaryOfReservation), "ended"), query),
       server_time: world.intentTime,
     });
   // `listBranchReservations` (M12): staff of the branch holding `confirm_pickups`; anyone else there
@@ -2339,7 +2349,7 @@ function reservationsAnswer(
       .filter((one) => (one.branch as { id: string }).id === access.branch.id)
       .map(branchReservationOf)
       .filter((one) => state === null || one.state === state);
-    return json(200, { ...paged(inServerOrder(items), query), server_time: world.intentTime });
+    return json(200, { ...paged(inServerOrder(items, "created"), query), server_time: world.intentTime });
   }
   if (method === "POST" && (path === "/v1/reservation-previews" || path === "/v1/reservations")) {
     const checked = reserveRefusal((body ?? {}) as Record<string, unknown>);
@@ -2375,6 +2385,7 @@ function reservationsAnswer(
       return refusal(409, "VERSION_CONFLICT", { current_version: found.version });
     if (servedReservation(found).state !== "reserved") return refusal(409, "STATE_CONFLICT");
     found.state = "cancelled";
+    found.ended_at = world.intentTime;
     found.version += 1;
     // The units go back once, and the request is active again while it's still valid (spec §14).
     const offer = world.theirOffers.find((it) => it.id === found.offer_id);
@@ -2512,6 +2523,7 @@ function counterAnswer(method: string, path: string, query: URLSearchParams, bod
     if (sent.code !== (world.pickupCodes[found.id] ?? PICKUP_CODE)) return refusal(422, "PICKUP_CODE_REFUSED");
     const id = found.purchase_id as string;
     found.state = "collected";
+    found.ended_at = world.intentTime;
     world.handedOver[id] = world.intentTime;
     if (sent.counter_receipt_reference) world.counterReceipts[id] = sent.counter_receipt_reference;
     return json(201, branchPurchaseOf(found));

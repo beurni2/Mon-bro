@@ -102,7 +102,11 @@ function reserved(more: Parameters<typeof reservation>[1] = {}) {
 test("Moi's Mes réservations lists À retirer apart from the history; each card says what F38 draws", async () => {
   signIn();
   const due = reserved({ deadline: TODAY_14H });
-  const cancelled = reserved({ state: "cancelled", created_at: "2026-12-08T10:00:00.000Z" });
+  const cancelled = reserved({
+    state: "cancelled",
+    created_at: "2026-12-08T10:00:00.000Z",
+    ended_at: "2026-12-08T11:16:00.000Z",
+  });
   // Its deadline passed before the answer's time: the server reads it expired (T1).
   const lapsed = reserved({ deadline: "2026-12-09T07:00:00.000Z", created_at: "2026-12-08T07:00:00.000Z" });
   await open("/moi");
@@ -135,8 +139,8 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   // Its reference is on its own page, for the counter (ADR-067).
   expect(screen.queryByText(new RegExp(due.reference.slice(0, 4), "u"))).toBeNull();
 
-  // The history: the one that lapsed reads expired with when it ended; neither says what the counter
-  // collects.
+  // The history: each says when it ended, the one that lapsed at its deadline; neither says what the
+  // counter collects.
   expect(badge(`reservation-card-${lapsed.id}-state`)).toBe(tb("reserve.badges.expired"));
   expect(badge(`reservation-card-${cancelled.id}-state`)).toBe(tb("reserve.badges.cancelled"));
   expect(screen.queryByTestId(`reservation-card-${lapsed.id}-pay`)).toBeNull();
@@ -144,13 +148,15 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(text(`reservation-card-${lapsed.id}-ended`)).toBe(
     tb("reserve.endedAt", { date: "9\u00A0décembre à 7\u00A0h" }),
   );
-  expect(screen.queryByTestId(`reservation-card-${cancelled.id}-ended`)).toBeNull();
-  // In the server's order: À retirer, then the history, the newest first (the one past its deadline
-  // already there, read expired by the server).
+  expect(text(`reservation-card-${cancelled.id}-ended`)).toBe(
+    tb("reserve.endedAt", { date: "8\u00A0décembre à 11:16" }),
+  );
+  // In the server's order: À retirer, then the history, the last ended first, whichever was made
+  // first (the one past its deadline already there, read expired by the server).
   expect(cardOrder()).toEqual([
     `reservation-card-${due.id}`,
-    `reservation-card-${cancelled.id}`,
     `reservation-card-${lapsed.id}`,
+    `reservation-card-${cancelled.id}`,
   ]);
 });
 
@@ -171,6 +177,7 @@ test("a card to collect opens « Ma réservation »; cancelled there, the list r
   expect(await screen.findByTestId("my-reservations")).toBeTruthy();
   expect(sent("GET", "/v1/me/reservations").length).toBeGreaterThan(reads);
   expect(badge(`reservation-card-${due.id}-state`)).toBe(tb("reserve.badges.cancelled"));
+  expect(text(`reservation-card-${due.id}-ended`)).toBe(tb("reserve.endedAt", { date: "9\u00A0décembre à 8\u00A0h" }));
   expect(screen.getByTestId("my-reservations-none-due")).toBeTruthy();
 });
 
@@ -188,6 +195,10 @@ test("a reservation whose deadline passes while the list is shown moves to the h
     await jest.advanceTimersByTimeAsync(1_000);
   });
   expect(badge(`reservation-card-${lapsing.id}-state`)).toBe(tb("reserve.badges.expired"));
+  // It ended at its deadline: nothing was read since.
+  expect(text(`reservation-card-${lapsing.id}-ended`)).toBe(
+    tb("reserve.endedAt", { date: "9\u00A0décembre à 8\u00A0h" }),
+  );
   expect(screen.queryByTestId(`reservation-card-${lapsing.id}-pay`)).toBeNull();
   expect(screen.getByTestId("my-reservations-none-due")).toBeTruthy();
   expect(cardOrder()).toEqual([`reservation-card-${lapsing.id}`, "reservation-card-res_2"]);

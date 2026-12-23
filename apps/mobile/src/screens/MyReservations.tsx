@@ -7,7 +7,8 @@
 //   retrait » with the amount and « Avant le 3 décembre à 14 h »; then « Voir ma réservation », its one
 //   page, whatever its state (docs/plans/simple-reservation.md).
 // - « À retirer », then « Historique », each only when it has something; the first's cards without
-//   the badge its heading already is (docs/plans/simple-home.md). None to collect, one card says so.
+//   the badge its heading already is, the second's saying when each ended (docs/plans/simple-home.md).
+//   None to collect, one card says so.
 // - Offline with the list kept: « Hors connexion » and the time of its last refresh (T52), the copy
 //   under it; with nothing kept, offline or after a read that failed, the panel and « Réessayer ».
 //   Both built from components.
