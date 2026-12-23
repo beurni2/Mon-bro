@@ -46,3 +46,13 @@ Both PDFs must report `OK`.
 | `docs/mon-bro-catalog-ai-spec-v1.md` | The same | On 10 December 2026, in the founder's chat: the same words as the PDF's text (4,827), on the same terms. Again by the rulebook PR's thread, the same way: only the 16 running heads, line-break hyphens and `text` labels differ |
 
 How they rank against the V1 sources: `CLAUDE.md`, "Sources of truth", and ADR-043. How they're applied: `docs/plans/ai-catalog-r1.md`.
+
+## The Studio redesign specification (`studio-redesign-v1/`)
+
+`studio-redesign-v1/` holds the founder's "Founder Studio redesign specification", V1.0 of 22 December 2026, received in the project's chat on 23 December 2026 at 01:25 UTC as one Markdown file, the canonical edition. Its hash is in `MANIFEST-studio-redesign-v1.sha256`:
+
+```bash
+(cd docs/reference/studio-redesign-v1 && sha256sum -c ../MANIFEST-studio-redesign-v1.sha256)
+```
+
+`docs/mon-bro-studio-redesign-spec-v1.md`, the working edition, is the same file, byte for byte (`cmp` says so). How it ranks: `CLAUDE.md`, "Sources of truth", and ADR-066. How it's applied: `docs/plans/studio-redesign.md`.

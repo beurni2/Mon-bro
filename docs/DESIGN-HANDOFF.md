@@ -21,6 +21,11 @@ This document is the protocol.
 
 You never design a screen, an icon or an illustration yourself. You never use stock, placeholder or generated imagery in the product (T50). When you need a design you don't have, you write a handoff.
 
+**Founder Studio is the one exception** (ADR-066). The founder's redesign specification of 22 December 2026 (`docs/mon-bro-studio-redesign-spec-v1.md`) is its design, and the web lane builds from it, the brand's tokens and the components, without a handoff. The Studio frames of handoffs 0 to 4 stay as the record of each state's words and content; their layout no longer governs. No later handoff asks for a Studio frame unless the founder says so.
+- In the inventory, a Studio state built in the new layout reads `built`, and its Final frame column names the section of the redesign it follows ("studio §8.2") before the older frame.
+- Its contact sheet still puts the older frame on the left: the state before, and its words.
+- Its review compares the snapshot with the redesign specification, not with that frame.
+
 ## What a render is
 
 - **A reference** for layout, hierarchy, copy and order, drawn 390 points wide (780 pixels), without the phone's status bar. S10 is drawn at desktop width.
@@ -102,7 +107,7 @@ Below the code block, outside it, tell the founder where the result goes: the br
     - `built from render`: built from the render in the brand's components, the render's known differences corrected;
     - `built from components`: a variant built from the component sheet, with no frame of its own;
     - `built from spec`: built from the sources while its frame is still to come;
-    - `built`: built from its final frame;
+    - `built`: built from its final frame, or, for a Studio state, from the redesign specification (ADR-066);
     - `approved`: the founder passed it at a gate.
 - Keep it current in the same commit as the change. Its counts aren't written in it: `python3 tools/ci/inventory_counts.py` prints them, and the app lane's journal file quotes them (ADR-037).
 - Each lane edits only its own families' rows (the lane each family names), except the app lane's design PR for a handoff, which writes every delivered state's final frame and status, the web lane's included (`docs/MILESTONES.md`, "Lanes"). A new known difference (KD) is the app lane's to add; the web lane asks under "Needs from the other lanes".

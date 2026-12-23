@@ -21,7 +21,7 @@ This is how Mon Bro is built. It follows the build specification's architecture 
 | Search | Postgres full-text search with `unaccent`, a French configuration, synonyms and catalog attributes, as spec §25 proposes for the pilot. Benchmark before adding anything else | ADR-023 |
 | Time | Decisions use the database's clock, read through the time module after the locks; `dev` alone can offset it. Display uses Africa/Ouagadougou | ADR-011; T1 to T5 |
 | Analytics | First-party events from server transitions (spec §39), with pseudonymous actors. No third-party analytics or crash SDK | ADR-022; FQ13 |
-| Design | The founder's brand files (`design/reference/brand/`) and Claude Design's frames, through handoffs. Claude Code never designs | ADR-006; T50 |
+| Design | The founder's brand files (`design/reference/brand/`) and Claude Design's frames, through handoffs. Claude Code never designs, except that Founder Studio is built straight from the founder's redesign specification | ADR-006, ADR-066; T50 |
 
 ## 2. Building and seeing the app without a Mac
 
@@ -85,9 +85,9 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - No writes: "Continuer dans Mon Bro" opens the app, and from Stage 5 the store link when the app isn't installed.
     - No third-party scripts, a strict content security policy, WCAG 2.2 AA and a low-data first view.
     - The legal and support pages take counsel's texts (FQ22). The app-linking files under `.well-known/` come in Stage 5.
-- **`apps/studio`, Founder Studio (spec §19, §24; ux §19, §20; S01 to S14).**
+- **`apps/studio`, Founder Studio (spec §19, §24; ux §19, §20; studio; S01 to S14).**
     - Staff sign in with their phone code and a TOTP second factor.
-    - Every queue works as one path: list → record → evidence → reasoned action → result. At 960 points and wider: a rail, a list and a record with its evidence panel. At narrow widths the record comes first and the evidence stacks beneath.
+    - Every queue works as one path: list → record → evidence → reasoned action → result. Laid out as the founder's redesign specification says (studio §4; ADR-066): a menu from 768 points, narrower under 1024, and a drawer below; the list and the record are pages of their own, the record's actions beside it from 1024 points and after it on narrower screens.
     - Keyboard-only workflows; masked references that can be copied; a review screen before every consequential action, stating who and what changes.
     - It calls the API's `/v1/studio/` routes with the staff session, on its own host, kept out of search engines.
 - **Both** use the tokens as CSS variables and a self-hosted Source Sans 3, and are tested with Playwright, including axe's accessibility checks.

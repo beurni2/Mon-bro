@@ -1,10 +1,11 @@
 # Mon Bro invariants
 
-Every pull request keeps these rules. They come from the founder's decisions and from five sources:
+Every pull request keeps these rules. They come from the founder's decisions and from six sources:
 - the marketplace build specification V1 (`docs/mon-bro-build-spec-v1.md`);
 - the UI/UX design specification V1 (`docs/mon-bro-uiux-spec-v1.md`);
 - the brand guide V1 (`docs/mon-bro-brand-guide-v1.md`) and the brand files in `design/reference/brand/`;
-- the founder's two specifications of 10 December 2026: "Founder-managed product catalog & AI integration" V1.0 (`docs/mon-bro-catalog-ai-spec-v1.md`) and "AI Shopping Intelligence" V1.1 (`docs/mon-bro-ai-shopping-spec-v1.1.md`).
+- the founder's two specifications of 10 December 2026: "Founder-managed product catalog & AI integration" V1.0 (`docs/mon-bro-catalog-ai-spec-v1.md`) and "AI Shopping Intelligence" V1.1 (`docs/mon-bro-ai-shopping-spec-v1.1.md`);
+- the founder's specification of 22 December 2026, "Founder Studio redesign specification" V1.0 (`docs/mon-bro-studio-redesign-spec-v1.md`).
 
 A change that breaks one of these rules is wrong even if it works. Every PR lists the invariants it touches, and its independent review checks them (`docs/GITHUB.md`).
 
@@ -14,9 +15,10 @@ How sources are cited:
 - **brand p3**: page 3 of the brand guide.
 - **cat §8.1**: subsection 8.1 of the catalog specification; **CAT-03**: its regression test (cat §15.1); **cat p8**: a page of its PDF.
 - **ai §7.2**: subsection 7.2 of the AI specification; **AI-04**: its requirement (ai §1.1); **ai p8**: a page of its PDF (section N starts on page N + 1).
+- **studio §8.2**: subsection 8.2 of the Studio redesign specification; **FS-08**: a screen family of its §13; **studio §18, 9**: its acceptance scenario 9.
 - **FQ7** and **ADR-006**: entries in `docs/QUESTIONS.md` and `docs/DECISIONS.md`.
 
-Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit founder decision wins; the two December 10 specifications win on what they explicitly decide (the catalog's identity and photographs, product registration and missing products, who may see and answer demand, the three features' isolation, AI guidance, voice and models, and Studio's catalog and AI modules), the catalog spec for the catalog and eligibility and the AI spec for guidance and AI operations; otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders. Where they're silent, the default in `docs/QUESTIONS.md` stands. Words the spec marks as a proposed default or a test default are build defaults: they hold until the founder changes them (spec §1; FQ25). What the December 10 specifications marked "proposed" became FQ51 to FQ68, whose defaults the founder accepted on 11 December 2026.
+Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 give the order: a later explicit founder decision wins; the two December 10 specifications win on what they explicitly decide (the catalog's identity and photographs, product registration and missing products, who may see and answer demand, the three features' isolation, AI guidance, voice and models, and Studio's catalog and AI modules), the catalog spec for the catalog and eligibility and the AI spec for guidance and AI operations; the Studio redesign specification wins on how Founder Studio is laid out, named and navigated, and on nothing else; otherwise the build spec governs behaviour; the UI/UX spec governs screens, copy and accessibility where it agrees with the build spec; the brand guide governs the brand; a spec's text beats its renders. Where they're silent, the default in `docs/QUESTIONS.md` stands. Words the spec marks as a proposed default or a test default are build defaults: they hold until the founder changes them (spec §1; FQ25). What the December 10 specifications marked "proposed" became FQ51 to FQ68, whose defaults the founder accepted on 11 December 2026.
 
 ## Time
 
@@ -375,10 +377,11 @@ Where the sources disagree, ADR-017 and ADR-043 give the order: a later explicit
     (spec §22; ux §02, §22; brand p3; FQ9)
 - **T50. Native first; Claude Code never designs.**
     - Platform controls and the brand's tokens only.
-    - The founder's brand files and Claude Design's frames are the design. The UI/UX spec's renders are references for layout, hierarchy and copy, built in the brand's components.
+    - **One exception, Founder Studio** (the founder, 23 December 2026; ADR-066): the web lane builds it straight from the Studio redesign specification, the brand's tokens and its components, and settles the small visual details. No token, pictogram or picture is made for it.
+    - Everywhere else, the founder's brand files and Claude Design's frames are the design. The UI/UX spec's renders are references for layout, hierarchy and copy, built in the brand's components.
     - Nothing in the product is drawn, generated or stock. The renders and their example photograph are never shipped. Catalog photographs are Studio-approved, with their rights recorded (T71); offer photographs of the actual item come from shops (ADR-006, ADR-046).
 
-    (ux §02, §29; brand p5, p6; cat §4)
+    (ux §02, §29; brand p5, p6; cat §4; studio §4)
 - **T51. Usable by everyone.**
     - Touch targets of at least 48 × 48 points.
     - Text up to 200%: label and value pairs stack, buttons wrap, and numbers stay with their units. Branch names are never clipped.

@@ -58,7 +58,7 @@ Branch protection on `main`, which he sets from his guide:
     Then add the specialist reviews that apply:
     - **Privacy and security.** For anything that touches authorization, identity, the database, time, idempotency, files, caches, tokens, notifications, public pages or share images, run a second reviewer that looks only at privacy and security. Give it spec §5, §21 and §32, T6 to T16, and the privacy matrix's roles and states (`docs/TECH-DESIGN.md` section 9).
     - **Money and stock.** For anything that touches payments, refunds, the journal, settlement, campaigns, holds, the close or stock, run a reviewer that looks only at money and concurrency. Give it spec §9 to §17 and §27, T22 to T45, and the acceptance tests the slice touches (A08, A09, F01 to F16).
-    - **Screens.** The reviewer compares the snapshot PNGs with their final frames in `design/reference/screens/`, or the renders in `design/reference/ux-v1/` where none has arrived, and with the UI/UX spec's contracts (ux §02, §03, §22, §23). It checks:
+    - **Screens.** The reviewer compares the snapshot PNGs with their final frames in `design/reference/screens/`, or the renders in `design/reference/ux-v1/` where none has arrived, and with the UI/UX spec's contracts (ux §02, §03, §22, §23). For Founder Studio, it compares them with the redesign specification instead (ADR-066; `docs/plans/studio-redesign.md`), the older frame serving for the words. It checks:
         - tokens only, and platform controls (T50);
         - every state present;
         - accessibility (T51);
