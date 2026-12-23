@@ -160,6 +160,9 @@ test("À retirer keeps the server's order; one that lapsed since the read heads 
   const after = splitReservations([lapsing, due, held, cancelled], at("2026-12-09T09:00:00.000Z"));
   expect(after.due.map((one) => one.id)).toEqual(["res_due", "res_held"]);
   expect(after.history.map((one) => one.id)).toEqual(["res_lapsing", "res_cancelled"]);
+  // Two that lapsed since the read: the last ended first, as the next read gives them.
+  const later = splitReservations([lapsing, due, held, cancelled], at("2026-12-09T14:00:00.000Z"));
+  expect(later.history.map((one) => one.id)).toEqual(["res_due", "res_lapsing", "res_cancelled"]);
 });
 
 test("a card to collect says what the counter collects and until when; an expired one when it ended; none its reference", () => {
@@ -196,13 +199,22 @@ test("a card to collect says what the counter collects and until when; an expire
   expect(lapsed.ended?.spoken).toBe(tb("reserve.endedAt", { date: "mercredi 9\u00A0décembre\u00A02026 à 7\u00A0h" }));
   expect(lapsed.spoken).toContain(lapsed.ended?.spoken);
   for (const state of ["cancelled", "collected", "resolved"] as const) {
-    const card = reservationCardOf(own({ state, amountDue: 0 }), now);
+    const card = reservationCardOf(own({ state, amountDue: 0, endedAt: "2026-12-08T11:16:00.000Z" }), now);
     expect(card.badge).toBe(badgeOf(state));
     expect(card.pay).toBeNull();
     expect(card.deadline).toBeNull();
-    expect(card.ended).toBeNull();
+    expect(card.ended?.text).toBe(tb("reserve.endedAt", { date: "8\u00A0décembre à 11:16" }));
+    expect(card.spoken).toContain(card.ended?.spoken);
     expect(card.spoken).not.toContain("0 franc");
+    // A copy kept before the list said when: no time, never its deadline in its place.
+    expect(reservationCardOf(own({ state, amountDue: 0 }), now).ended).toBeNull();
   }
+  // One the server read expired ended when the server says; on a copy from before, at its deadline.
+  const expired = { state: "expired", deadline: "2026-12-09T07:00:00.000Z" } as const;
+  expect(reservationCardOf(own({ ...expired, endedAt: "2026-12-09T07:30:00.000Z" }), now).ended?.text).toBe(
+    tb("reserve.endedAt", { date: "9\u00A0décembre à 07:30" }),
+  );
+  expect(reservationCardOf(own(expired), now).ended).toEqual(lapsed.ended);
 });
 
 // Slice 7c: M12's words for the branch's staff (src/pro/reservationWords.ts).

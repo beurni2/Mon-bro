@@ -1630,6 +1630,7 @@ export const labMyReservations = {
       photo: listPhoto(tclModel),
       amountDue: 119_000,
       deadline: "2026-12-02T10:00:00.000Z",
+      endedAt: "2026-12-01T16:20:00.000Z",
     },
     {
       ...benDue,
@@ -1642,6 +1643,7 @@ export const labMyReservations = {
       quantity: 2,
       amountDue: 0,
       deadline: "2026-11-29T18:00:00.000Z",
+      endedAt: "2026-11-28T10:16:00.000Z",
     },
   ],
   /** Kept offline: the list read on 3 December at 8 h, shown at 9 h with no connection. */

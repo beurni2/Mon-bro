@@ -109,7 +109,7 @@ From the frames: `B04-retrait-du-jour` (F01), `B22-mes-reservations` (F38). Buil
 - **A read when the app comes back to the foreground.** The list is read again when its screen or Accueil is shown anew with a copy older than 30 seconds; nothing in the app wires React Native's `AppState` to TanStack's `focusManager` yet, for any screen. A follow-up in its own branch, for every query at once.
 - **Past 100 reservations.** The list reads the first 100 in the server's order, À retirer first (nearest deadline, then id; the api lane confirmed it on dev), so none to collect is ever hidden; the history stops at 100 without saying so. A pilot buyer won't reach it; « Voir plus » comes with paging for the other lists (the next design handoff).
 - **A cold start reads 100 on Accueil.** A hundred summaries at most, read at most once per 30 seconds shown; Accueil needs only today's, which no endpoint filters. Kept.
-- **The history's order after a lapse.** One that lapsed while shown goes first in the history until the next read, which puts it in the server's order (newest created first). Kept: the next read is the truth.
+- **The history's order after a lapse.** One that lapsed while shown goes first in the history until the next read, which puts it in the server's order (the last ended first since `app/st2-ended-dates`, those that lapsed while shown too, by their deadline). Kept: the next read is the truth.
 - **A read that fails while a copy is kept** is quiet, as on B09 and B08: the copy stays, and offline F20's panel says so.
 
 ## 7b: what the independent review changed

@@ -1476,7 +1476,8 @@ const isReservationSummary = (value: unknown) =>
   isWhole(value.quantity, 1) &&
   isWhole(value.amount_due_xof, 0) &&
   isInstant(value.deadline) &&
-  typeof value.on_hold === "boolean";
+  typeof value.on_hold === "boolean" &&
+  isOptional(value.ended_at, isInstant);
 
 /** `GET /v1/me/reservations` (B22 / Mes réservations; B04 / Retrait du jour): the buyer's
  * reservations, each state as of the read, with the server's time of the read (T1). */
