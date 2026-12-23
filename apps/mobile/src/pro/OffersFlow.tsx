@@ -1,16 +1,16 @@
 // M06 · the branch's private offer as a person uses it (spec §5, §18; cat §4.1, §7; T1, T7, T8, T14,
 // T20, T26, T27, T52, T54, T65, T71; docs/plans/stage-2-app-offers.md, part 6a):
-// - `ComposeOfferFlow` (F22, F23), for a role holding `answer_requests` at the active branch, opened
-//   from M05's "Préparer une offre" (`?demande=`), or to revise the branch's offer (`&offre=`): the
-//   lead read for that branch, the form from its kept draft, the offer's terms or a fresh one (a
-//   revision on the offer's own registration, from the version read afresh: one that moves on
+// - `AnswerForm`, a new offer on the lead's own page (src/pro/LeadsFlow.tsx), and `ComposeOfferFlow`, the
+//   revision of the branch's offer (`?demande=&offre=`), for a role holding `answer_requests` at the
+//   active branch: what the buyer wants, then the form from its kept draft, the offer's terms or a fresh
+//   one (a revision on the offer's own registration, from the version read afresh: one that moves on
 //   meanwhile starts the form again from it, and its draft for the older version is dropped); the
 //   stock of the chosen registration; the photos of the actual item, each sent to the signed URL for
 //   the branch's merchant (T14, T15) only when the offer goes, never twice; one key for every retry
 //   of one send (T54): while nobody knows the end of a try, the preview holds what it sent and
 //   "Réessayer" sends exactly that. The draft is kept on the phone once something is typed
-//   (src/pro/offerDrafts.ts) and deleted once the offer is sent, reconfirmed or withdrawn. A lead
-//   already answered opens its offer instead.
+//   (src/pro/offerDrafts.ts) and deleted once the offer is sent, reconfirmed or withdrawn. On two
+//   pages: the form, then what the buyer will read (ADR-067, docs/plans/simple-answer.md).
 // - `OfferPageFlow`: the branch's offer by its id, read afresh, with its lead for the reference and
 //   the current revision; "Reconfirmer sans modification" and the withdrawal, each under its own key
 //   with the version read (T54).
@@ -19,7 +19,7 @@
 // Every answer reads the same whatever the buyer's budget (T8): an offer above it is sent, shown and
 // listed like any other.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -47,13 +47,13 @@ import {
 } from "../screens/Offers.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
+import type { ReportItemView } from "../screens/Report.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { scopeOf, useProHeader } from "./header.tsx";
-import { currentOffer } from "./leadWords.ts";
-import { COMPOSE_FROM_LEAD, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./LeadsFlow.tsx";
+import { LEAD, LEADS, OFFER_FROM_LEAD, REVISE_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import { dropOffer, keepOffer, keptOffer, type DraftBase } from "./offerDrafts.ts";
 import { useOfferGuide } from "./offerGuide.ts";
 import {
@@ -76,6 +76,7 @@ import {
   photoItem,
   previewCardOf,
   reconfirmTermsOf,
+  registrationOf,
   serverNowOf,
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
@@ -88,7 +89,7 @@ export const OFFERS = "/pro/offres";
 /** Each tab keeps its own way through an offer: from Demandes, the lead it answers; from Offres,
  * the list. Back always returns where the person came from. */
 const ROUTES = {
-  demandes: { page: OFFER_FROM_LEAD, compose: COMPOSE_FROM_LEAD, thread: THREAD_FROM_LEAD },
+  demandes: { page: OFFER_FROM_LEAD, compose: REVISE_FROM_LEAD, thread: THREAD_FROM_LEAD },
   offres: { page: "/pro/offres/offre", compose: "/pro/offres/reviser", thread: "/pro/offres/conversation" },
 } as const;
 const OFFER = ROUTES.offres.page;
@@ -166,19 +167,82 @@ export function useOffer(branchId: string, offerId: string, enabled: boolean) {
   return offer;
 }
 
-/** F22 and F23, for the active branch; another branch chosen meanwhile closes them (T20). */
+/** The form's first values: the draft kept for this lead (and this version of the offer), else the
+ * offer's own terms, or a fresh form's; `stale`, a draft kept for another version, to drop. */
+function openingOf(branchId: string, intentId: string, sent: OwnOffer | null, matches: readonly OwnMatch[]) {
+  const base: DraftBase = sent ? { offer: sent.id, version: sent.version } : null;
+  const kept = keptOffer(branchId, intentId, base);
+  const fits =
+    kept &&
+    kept !== "stale" &&
+    (kept.registration === null || matches.some((one) => one.registration === kept.registration));
+  return {
+    base,
+    initial: fits ? kept : sent ? fieldsFromOffer(sent, matches) : newFields(matches),
+    staleDraft: kept === "stale",
+  };
+}
+
+/** The lead a form is held on, and when it was read, on the phone's clock. */
+export type HeldLead = { lead: LeadDetail; at: number };
+
+/** A new offer, on the page of a lead the branch may answer (src/pro/LeadsFlow.tsx), whose conversation
+ * and report stand at the form's foot. */
+export function AnswerForm({
+  branchId,
+  merchantId,
+  lead,
+  leadAt,
+  refreshLead,
+  onHold,
+  onClosed,
+  onThread,
+  report,
+}: {
+  branchId: string;
+  merchantId: string;
+  lead: LeadDetail;
+  leadAt: number;
+  refreshLead: () => void;
+  /** A send on its way, or of unknown end, on this lead: its page keeps the form until it's settled
+   * (T54), whatever the lead reads meanwhile. */
+  onHold: (held: HeldLead | null) => void;
+  /** The lead takes no offer any more: the words its page says in the form's place. */
+  onClosed: (words: string | undefined) => void;
+  onThread: (() => void) | undefined;
+  report: ReportItemView | null;
+}) {
+  return (
+    <ComposeForm
+      branchId={branchId}
+      merchantId={merchantId}
+      lead={lead}
+      leadAt={leadAt}
+      offer={null}
+      {...openingOf(branchId, lead.id, null, lead.matches)}
+      refreshLead={refreshLead}
+      refreshOffer={() => undefined}
+      onHold={onHold}
+      onClosed={onClosed}
+      onThread={onThread}
+      report={report}
+    />
+  );
+}
+
+/** The revision of the branch's offer, for the active branch; another branch chosen meanwhile closes it
+ * (T20). Without an offer to revise, the lead's own page. */
 export function ComposeOfferFlow() {
   const { context, active, branchId, allowed } = useAnswering();
   const header = useProHeader(context);
   const routes = useRoutes();
   const { demande = "", offre = "" } = useLocalSearchParams<{ demande?: string; offre?: string }>();
   const opened = useOpenedFor(branchId);
-  const here = allowed && opened === branchId && demande !== "";
+  const here = allowed && opened === branchId && demande !== "" && offre !== "";
   const lead = useLead(branchId, demande, here);
   const offer = useOffer(branchId, offre, here);
-  const revising = offre !== "";
   // The offer revised: undefined until it's read afresh, null when the branch can't read it.
-  const sent = revising ? (offer.isFetchedAfterMount ? offer.data?.data : undefined) : null;
+  const sent = offer.isFetchedAfterMount ? offer.data?.data : undefined;
   // The version the form was opened on: another read meanwhile starts the form again, and says why.
   const [seen, setSeen] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -189,48 +253,29 @@ export function ComposeOfferFlow() {
   const gate = useGate(context, "offer-waiting");
   if (gate || !active) return gate;
   if (context.reading) return <ProWaiting header={header} testID="offer-waiting" />;
+  if (allowed && opened === branchId && demande !== "" && offre === "")
+    return <ReturnTo href={{ pathname: LEAD, params: { id: demande } }} />;
   if (!here) return <Redirect href={routes.home} />;
   const found = lead.data?.data;
-  // A lead or an offer the branch can't read: back to where it came from, which says so (T7).
-  if (found === null || (revising && sent === null) || (sent && sent.intentId !== demande))
-    return (
-      <ReturnTo
-        href={revising ? { pathname: routes.page, params: { id: offre } } : { pathname: LEAD, params: { id: demande } }}
-      />
-    );
+  // A lead or an offer the branch can't read: back to the offer's page, which says so (T7).
+  if (found === null || sent === null || (sent && sent.intentId !== demande))
+    return <ReturnTo href={{ pathname: routes.page, params: { id: offre } }} />;
   if (!found || sent === undefined) {
     const stopped = stopOf(lead, () => void lead.refetch()) ?? stopOf(offer, () => void offer.refetch());
     return <ProWaiting header={header} testID="offer-waiting" stopped={stopped} />;
   }
-  // A lead answered already opens its offer: M05 offers one per lead (spec §5).
-  const answered = sent ? null : currentOffer(found.offers);
-  if (answered) return <ReturnTo href={{ pathname: routes.page, params: { id: answered.id } }} />;
   // A revision restates every term but its registration (OfferRevise): only the offer's own.
-  const matches = sent ? found.matches.filter((one) => isOffersMatch(sent, one)) : found.matches;
-  if (sent && matches.length === 0) return <ReturnTo href={{ pathname: routes.page, params: { id: sent.id } }} />;
-  const base: DraftBase = sent ? { offer: sent.id, version: sent.version } : null;
-  const kept = keptOffer(branchId, demande, base);
-  const fresh = sent ? fieldsFromOffer(sent, matches) : newFields(matches);
-  const initial =
-    kept &&
-    kept !== "stale" &&
-    (kept.registration === null || matches.some((one) => one.registration === kept.registration))
-      ? kept
-      : fresh;
-  // Slice 6: a new offer with nothing kept for its lead may start from the shop's words.
-  const guided = !sent && initial === fresh;
+  const matches = found.matches.filter((one) => isOffersMatch(sent, one));
+  if (matches.length === 0) return <ReturnTo href={{ pathname: routes.page, params: { id: sent.id } }} />;
   return (
     <ComposeForm
-      key={`${branchId} ${demande} ${offre} ${String(sent?.version ?? "")}`}
+      key={`${branchId} ${demande} ${offre} ${String(sent.version)}`}
       branchId={branchId}
       merchantId={active.branch.merchant_id}
       lead={{ ...found, matches }}
       leadAt={lead.dataUpdatedAt}
       offer={sent}
-      base={base}
-      initial={initial}
-      guided={guided}
-      staleDraft={kept === "stale"}
+      {...openingOf(branchId, demande, sent, matches)}
       notice={notice}
       refreshLead={() => void lead.refetch()}
       refreshOffer={() => void offer.refetch()}
@@ -252,11 +297,14 @@ function ComposeForm({
   offer,
   base,
   initial,
-  guided,
   staleDraft,
   notice,
   refreshLead,
   refreshOffer,
+  onHold,
+  onClosed,
+  onThread,
+  report,
 }: {
   branchId: string;
   merchantId: string;
@@ -269,14 +317,17 @@ function ComposeForm({
   /** What the draft is kept for: the offer revised at that version, or null. */
   base: DraftBase;
   initial: OfferFields;
-  /** A new offer with no draft kept: the guidance opens (slice 6). */
-  guided: boolean;
   /** A draft kept for another version of the offer, or for a new one: dropped at once. */
   staleDraft: boolean;
   /** Why the form starts again (the offer moved on meanwhile), said until something is sent. */
   notice?: string | undefined;
   refreshLead: () => void;
   refreshOffer: () => void;
+  onHold?: ((held: HeldLead | null) => void) | undefined;
+  onClosed?: ((words: string | undefined) => void) | undefined;
+  /** The conversation with the buyer and the request's report, at the foot of a new offer's form. */
+  onThread?: (() => void) | undefined;
+  report?: ReportItemView | null | undefined;
 }) {
   const context = useProContext();
   const header = useProHeader(context);
@@ -369,7 +420,6 @@ function ComposeForm({
   const guide = useOfferGuide({
     send,
     at: { branchId, intentId: lead.id },
-    enabled: guided,
     online,
     lead,
     now: () => serverNowOf(lead.serverTime, leadAt, Date.now()),
@@ -379,15 +429,49 @@ function ComposeForm({
   const guideView = guide.guide.view;
   const [words, setWords] = useState("");
   const [decided, setDecided] = useState<Partial<Record<GuidedField, "confirmed" | "gone">>>({});
+  /** The form as the shop left it for the guidance: what « Retirer » gives back (T67). */
+  const [typed, setTyped] = useState(initial);
   const proposals =
     guideView.kind === "form" && guide.guide.session ? proposalsOf(guide.guide.session.draft, lead, clock) : [];
   const proposed = (field: GuidedField) => proposals.find((one) => one.field === field)?.value ?? null;
-  useAndroidBack(guideView.kind === "explain" ? guide.back : null);
+  // Back from a page over the form is back to the form: Android's key here, and no swipe off the
+  // screen on an iPhone. A send on its way or of unknown end isn't reopened (T54).
+  const over = guideView.kind !== "form" || checked !== null;
+  const held = busy || stopped !== null;
+  useEffect(() => {
+    onHold?.(held ? { lead, at: leadAt } : null);
+  }, [held, lead, leadAt, onHold]);
+  // The lead read again under the form: a request the buyer revised, or a product chosen that matches it
+  // no more, is looked at again, its availability ticked afresh (T22, T65), and said once something is
+  // typed. A send on its way or of unknown end keeps what it sent (T54).
+  const [asked, setAsked] = useState(lead.revision);
+  const registration = registrationOf(lead.matches, fields.registration);
+  if (!held && (lead.revision !== asked || registration !== fields.registration)) {
+    setAsked(lead.revision);
+    setFields({ ...fields, registration, confirmed: false });
+    setChecked(null);
+    if (fields.unitPrice !== "" || fields.confirmed) {
+      setRefusal(tp(lead.revision !== asked ? "offers.refusals.stale" : "offers.compose.productChanged"));
+      setAttempt(attempt + 1);
+    }
+  }
+  useAndroidBack(
+    guideView.kind === "explain"
+      ? guide.back
+      : guideView.kind === "describe"
+        ? guide.manual
+        : checked && !held
+          ? () => {
+              setChecked(null);
+            }
+          : null,
+  );
+  const options = <Stack.Screen options={{ gestureEnabled: !over }} />;
 
   const place = active ? placeOf(context, active) : "";
   const items = photos.map((photo, index) => photoItem(photo.key, index, photo.kept !== null));
   const stock = line.data ? line.data.data : line.isError ? ("unread" as const) : undefined;
-  const view = composeOf(lead, registrations.data?.data.items ?? null, stock, fields, items, clock);
+  const view = composeOf(lead, registrations.data?.data.items ?? null, stock, fields, items, clock, offer !== null);
   const nowOnServer = () => serverNowOf(lead.serverTime, leadAt, Date.now());
   const against = { lead, photos: photos.length, revised: offer };
   const unmet = checking ? checkOffer(fields, { ...against, now: clock }).errors : {};
@@ -430,8 +514,7 @@ function ComposeForm({
     const now = nowOnServer();
     setClock(now);
     if (now >= Date.parse(lead.expiresAt)) {
-      refreshLead();
-      backToForm({}, tp("offers.refusals.closed"));
+      closed();
       return;
     }
     const result = checkOffer(fields, { ...against, now });
@@ -455,9 +538,9 @@ function ComposeForm({
   }
 
   /** A proposal confirmed (its value into the form), changed (the field's own control, holding it, to
-   * type over or open) or removed (the field as a new form has it). */
+   * type over or open) or removed (the field as the shop left it). */
   function decide(field: GuidedField, how: "confirm" | "modify" | "remove") {
-    const value = how === "remove" ? newFields(lead.matches)[field] : proposed(field);
+    const value = how === "remove" ? typed[field] : proposed(field);
     // Only « Retirer » may leave a field empty (a registration to choose); a proposal gone meanwhile
     // (the lead read again) changes nothing.
     if (value === null && !(how === "remove" && field === "registration")) return;
@@ -501,9 +584,25 @@ function ComposeForm({
     setRefusal(words);
   }
 
+  /** The lead takes no offer any more (it's paused, ended, expired or gone): said here, and on its page
+   * once it's read again. */
+  function closed() {
+    refreshLead();
+    backToForm({}, tp("offers.refusals.closed"));
+    onClosed?.(tp("offers.refusals.closed"));
+  }
+
+  /** The request was revised under the offer: read again, the availability ticked afresh. */
+  function revised() {
+    refreshLead();
+    setFields((now) => ({ ...now, confirmed: false }));
+    backToForm({}, tp("offers.refusals.stale"));
+  }
+
   async function sendOffer() {
     if (flying.current || !checked) return;
     flying.current = true;
+    onClosed?.(undefined);
     setBusy(true);
     setStopped(null);
     setRefusal(undefined);
@@ -556,13 +655,11 @@ function ComposeForm({
       return;
     }
     if (failure.kind === "rule" && failure.code === "OFFER_STALE") {
-      refreshLead();
-      backToForm({}, tp("offers.refusals.stale"));
+      revised();
       return;
     }
     if (failure.kind === "stateConflict") {
-      refreshLead();
-      backToForm({}, tp("offers.refusals.closed"));
+      closed();
       return;
     }
     if (failure.kind === "versionConflict") {
@@ -594,16 +691,13 @@ function ComposeForm({
           refreshLead();
           backToForm({ validity: tp("offers.refusals.validity") });
         } else if (field) backToForm({ [field]: tp("offers.refusals.field") });
-        else if (param === "quantity" || param === "intent_revision") {
-          refreshLead();
-          backToForm({}, tp("offers.refusals.stale"));
-        } else backToForm({}, tp("offers.refusals.failed"));
+        else if (param === "quantity" || param === "intent_revision") revised();
+        else backToForm({}, tp("offers.refusals.failed"));
         return;
       }
       // NOT_FOUND: the lead (or the offer) is no longer this branch's to answer (T7).
       void client.invalidateQueries({ queryKey: keys.branch(branchId, "leads"), exact: true });
-      refreshLead();
-      backToForm({}, tp("offers.refusals.closed"));
+      closed();
       return;
     }
     if (failure.kind === "forbidden") {
@@ -617,35 +711,39 @@ function ComposeForm({
   if (!active) return null;
   if (guideView.kind === "describe")
     return (
-      <OfferDescribe
-        header={header}
-        role={rolesLine(active.roles)}
-        place={place}
-        card={describeCardOf(lead)}
-        words={words}
-        onWords={setWords}
-        busy={guideView.busy}
-        line={guideView.line}
-        limited={guideView.line?.kind === "limited" ? tooManyPro(guideView.line.wait) : undefined}
-        onPrefill={() => {
-          guide.describe(words);
-        }}
-        onManual={guide.manual}
-        offline={!online}
-      />
+      <>
+        {options}
+        <OfferDescribe
+          header={header}
+          role={rolesLine(active.roles)}
+          card={describeCardOf(lead)}
+          words={words}
+          onWords={setWords}
+          busy={guideView.busy}
+          line={guideView.line}
+          limited={guideView.line?.kind === "limited" ? tooManyPro(guideView.line.wait) : undefined}
+          onPrefill={() => {
+            guide.describe(words);
+          }}
+          onManual={guide.manual}
+          offline={!online}
+        />
+      </>
     );
   const explained =
     guideView.kind === "explain" ? lead.requirements.find((one) => one.key === guideView.key) : undefined;
   if (explained)
     return (
-      <OfferExplain
-        header={header}
-        role={rolesLine(active.roles)}
-        place={place}
-        view={explainOf(explained, lead.reference)}
-        onBack={guide.back}
-        offline={!online}
-      />
+      <>
+        {options}
+        <OfferExplain
+          header={header}
+          role={rolesLine(active.roles)}
+          view={explainOf(explained, lead.reference)}
+          onBack={guide.back}
+          offline={!online}
+        />
+      </>
     );
   const shownProposals = proposals
     .filter((one) => decided[one.field] !== "gone")
@@ -653,6 +751,7 @@ function ComposeForm({
       proposedViewOf(one, decided[one.field] === "confirmed", {
         matches: view.matches,
         conditions: Object.fromEntries(lead.matches.map((match) => [match.registration, match.condition])),
+        priceLabel: view.priceLabel,
         serverTime: lead.serverTime,
       }),
     );
@@ -680,48 +779,64 @@ function ComposeForm({
       : undefined;
   if (checked)
     return (
-      <OfferPreview
+      <>
+        {options}
+        <OfferPreview
+          header={header}
+          role={rolesLine(active.roles)}
+          card={checked.card}
+          photos={photos.length}
+          busy={busy}
+          locked={stopped !== null}
+          stopped={stopped ? { kind: stopped, retry: () => void sendOffer() } : null}
+          refusal={refusal}
+          onSend={() => void sendOffer()}
+          onEdit={() => {
+            setChecked(null);
+          }}
+          offline={!online}
+        />
+      </>
+    );
+  return (
+    <>
+      {options}
+      <OfferCompose
         header={header}
         role={rolesLine(active.roles)}
         place={place}
-        card={checked.card}
-        photos={items.map((one) => one.label)}
-        busy={busy}
-        locked={stopped !== null}
-        stopped={stopped ? { kind: stopped, retry: () => void sendOffer() } : null}
-        refusal={refusal}
-        onSend={() => void sendOffer()}
-        onEdit={() => {
-          setChecked(null);
+        view={view}
+        fields={fields}
+        // What the server or the photos' own checks said stands before the form's own check of the field.
+        errors={{ ...unmet, ...errors }}
+        refused={Object.keys(unmet).length > 0}
+        attempt={attempt}
+        open={open}
+        onOpen={(which) => {
+          if (which === "validity") setClock(nowOnServer());
+          setOpen(which);
         }}
+        onChange={change}
+        onGallery={() => void pick(() => pickPhoto("gallery"))}
+        onCamera={() => void pick(() => pickPhoto("camera"))}
+        onRemovePhoto={removePhoto}
+        onPreview={preview}
+        refusal={refusal}
         offline={!online}
+        guide={composeGuide}
+        onDescribe={
+          offer || composeGuide
+            ? undefined
+            : () => {
+                setDecided({});
+                setTyped(fields);
+                guide.begin();
+              }
+        }
+        onThread={onThread}
+        report={report}
       />
-    );
-  return (
-    <OfferCompose
-      header={header}
-      role={rolesLine(active.roles)}
-      place={place}
-      view={view}
-      fields={fields}
-      // What the server or the photos' own checks said stands before the form's own check of the field.
-      errors={{ ...unmet, ...errors }}
-      refused={Object.keys(unmet).length > 0}
-      attempt={attempt}
-      open={open}
-      onOpen={(which) => {
-        if (which === "validity") setClock(nowOnServer());
-        setOpen(which);
-      }}
-      onChange={change}
-      onGallery={() => void pick(() => pickPhoto("gallery"))}
-      onCamera={() => void pick(() => pickPhoto("camera"))}
-      onRemovePhoto={removePhoto}
-      onPreview={preview}
-      refusal={refusal}
-      offline={!online}
-      guide={composeGuide}
-    />
+    </>
   );
 }
 

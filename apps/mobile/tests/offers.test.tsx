@@ -19,6 +19,7 @@ import { AccessibilityInfo, TextInput } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { draftKindsFor, forgetDrafts } from "../src/pro/drafts.ts";
 import { keepOffer } from "../src/pro/offerDrafts.ts";
@@ -37,6 +38,7 @@ import {
   LEAD_SENTINELS,
   LEAD_TIME,
   pissy,
+  pressBack,
   refusal,
   registered,
   removeFakeApi,
@@ -99,10 +101,9 @@ const expectNonePlanted = (text: string) => {
   for (const one of planted) expect(text).not.toContain(one);
 };
 
-/** The composer for a new lead, opened from its "Préparer une offre". */
+/** The answer page of a new lead: M06's form under what the buyer wants. */
 async function compose(lead: { id: string }) {
   await open(`/pro/demandes/demande?id=${lead.id}`);
-  await fireEvent.press(await screen.findByTestId("lead-prepare"));
   expect(await screen.findByTestId("offer-compose")).toBeTruthy();
 }
 
@@ -130,12 +131,6 @@ async function toPissy() {
   await fireEvent.press(screen.getByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
   await fireEvent.press(screen.getByTestId("switch-open"));
-}
-
-/** The composer opened at its own address: after a first render, a push from it isn't followed. */
-async function composeAt(lead: { id: string }) {
-  await open(`/pro/demandes/offre?demande=${lead.id}`);
-  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
 }
 
 /** The offer's page, apart from Offres's list it was opened over. */
@@ -173,10 +168,22 @@ async function fill(price = "135000") {
   await fireEvent.press(screen.getByTestId("offer-warranty-12"));
 }
 
+/** Whether an iPhone's swipe leaves the screen shown (React Navigation's `gestureEnabled`). */
+function swipes(): boolean {
+  let enabled = true;
+  const walk = (node: Node | string) => {
+    if (typeof node === "string") return;
+    if (typeof node.props.gestureEnabled === "boolean") enabled = node.props.gestureEnabled;
+    node.children.forEach(walk);
+  };
+  walk(screen.root as unknown as Node);
+  return enabled;
+}
+
 /** 24 hours after the leads' server time, rounded up to the hour. */
 const DAY_AFTER = "2026-12-10T08:00:00.000Z";
 
-test("an offer goes from the lead's matched product, its stock confirmed, for the requested quantity; the preview shows what the buyer will see", async () => {
+test("an offer goes from the lead's own page: what the buyer wants, the matched product with its free units, the price; then what the buyer will read", async () => {
   awa();
   stockAt(BRANCH, { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" } as Variant, {
     on_hand: 50,
@@ -186,11 +193,13 @@ test("an offer goes from the lead's matched product, its stock confirmed, for th
   });
   const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
   await compose(lead);
-  expect(screen.getByText(tp("offers.compose.title"))).toBeTruthy();
-  expect(screen.getByTestId("offer-quantity").props.accessibilityLabel).toBe("Quantité proposée, 1");
-  expect(screen.getByTestId("offer-condition").props.accessibilityLabel).toBe("État, Neuf");
-  expect((await screen.findByTestId("offer-stock-free")).props.accessibilityLabel).toBe("Stock libre, 15");
-  expect(screen.getByTestId("offer-stock-pooled").props.accessibilityLabel).toBe("Alloué au Plan d’offre, 30");
+  expect(screen.getByText(tp("leads.titles.open"))).toBeTruthy();
+  expect(screen.getByTestId("lead-terms")).toHaveTextContent("1 article · Neuf");
+  // The units free, never those held for a reservation or a campaign (T22).
+  await waitFor(() => {
+    expect(screen.getByTestId("offer-product-says")).toHaveTextContent("Neuf · 15 disponibles");
+  });
+  expect(screen.queryByTestId("offer-stock-note")).toBeNull();
 
   // Nothing is previewed before the stock is confirmed, a price typed and a warranty chosen.
   await fireEvent.press(screen.getByTestId("offer-preview"));
@@ -199,18 +208,22 @@ test("an offer goes from the lead's matched product, its stock confirmed, for th
   expect(screen.queryByTestId("offer-preview-screen")).toBeNull();
 
   await fill();
-  expect(screen.getByTestId("offer-total-amount").props.children).toBe(formatAmount(135_000));
+  // One article and no fees: the total would only say the price again.
+  expect(screen.queryByTestId("offer-total")).toBeNull();
   await fireEvent.press(screen.getByTestId("offer-preview"));
   expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
   expect(screen.getByText(tp("offers.preview.line"))).toBeTruthy();
+  for (const id of ["offer-card-unit-price", "offer-card-fees", "offer-preview-photos"])
+    expect(screen.queryByTestId(id)).toBeNull();
   expect(screen.getByTestId("offer-card-total").props.accessibilityLabel).toBe(
     "Total pour 1 article, 135000 francs CFA",
   );
   expect(screen.getByTestId("offer-card-warranty").props.accessibilityLabel).toBe("Garantie, 12 mois");
+  // As the buyer reads it: what the shop has just confirmed.
+  expect(screen.getByTestId("offer-card-condition").props.accessibilityLabel).toBe("État, Neuf · en stock");
   expect(screen.getByTestId("offer-card-validity").props.accessibilityLabel).toBe(
     `Validité, ${formatDateTime(DAY_AFTER, { now: LEAD_TIME })}`,
   );
-  expect(screen.getByText(tp("offers.preview.apart"))).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId("offer-send"));
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
@@ -240,13 +253,124 @@ test("an offer goes from the lead's matched product, its stock confirmed, for th
   expect(SecureStore.__items.get(DRAFTS)).toBeUndefined();
 });
 
+test("several articles and fees: the price for one, the total under it, and both on the check page and in the offer", async () => {
+  awa();
+  const lead = addLead(BRANCH, { quantity: 2 });
+  await compose(lead);
+  expect(screen.getByTestId("lead-terms")).toHaveTextContent("2 articles · Neuf");
+  expect(screen.getByText(tp("offers.compose.unitPriceEach"))).toBeTruthy();
+  expect(screen.getByText(tp("offers.compose.confirmMany", { count: 2 }))).toBeTruthy();
+  await fill();
+  expect(screen.getByTestId("offer-total").props.accessibilityLabel).toBe(
+    `Total pour 2 articles, ${formatAmount(270_000)}`,
+  );
+  // The photos and the fees wait behind one line.
+  expect(screen.queryByTestId("offer-fees")).toBeNull();
+  expect(screen.getByTestId("offer-options-open").props.accessibilityState).toMatchObject({ expanded: false });
+  await fireEvent.press(screen.getByTestId("offer-options-open"));
+  await fireEvent.changeText(screen.getByTestId("offer-fees"), "2500");
+  expect(screen.getByTestId("offer-total").props.accessibilityLabel).toBe(
+    `Total pour 2 articles, ${formatAmount(272_500)}`,
+  );
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect((await screen.findByTestId("offer-card-unit-price")).props.accessibilityLabel).toBe(
+    `Prix unitaire, ${formatAmount(135_000)}`,
+  );
+  expect(screen.getByTestId("offer-card-fees").props.accessibilityLabel).toBe(
+    `Frais obligatoires, ${formatAmount(2500)}`,
+  );
+  expect(screen.getByTestId("offer-card-total").props.accessibilityLabel).toBe(
+    "Total pour 2 articles, 272500 francs CFA",
+  );
+  await fireEvent.press(screen.getByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(sent("POST", `/v1/intents/${lead.id}/offers`)[0]?.body).toMatchObject({
+    quantity: 2,
+    unit_price_xof: 135_000,
+    fees: [{ label: "Frais obligatoires", amount_xof: 2500 }],
+  });
+});
+
+test("a product not marked available in Mes produits says so under it: no offer leaves without it (T22)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TCL, { condition: "new", availability: "unknown" });
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await waitFor(() => {
+    expect(screen.getByTestId("offer-stock-note")).toHaveTextContent(tp("offers.compose.notAvailable"));
+  });
+});
+
+test("a product with no stock counted here says so under it", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await waitFor(() => {
+    expect(screen.getByTestId("offer-stock-note")).toHaveTextContent(tp("offers.compose.stockNone"));
+  });
+  expect(screen.getByTestId("offer-product-says")).toHaveTextContent("Neuf");
+});
+
+test("several of the branch's products match: a choice, asked for when the offer has none, and the stock of the one chosen", async () => {
+  awa();
+  stockAt(BRANCH, { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" } as Variant, { on_hand: 1, free: 1 });
+  const lead = addLead(BRANCH);
+  const [first] = lead.matches;
+  if (!first) throw new Error("a match");
+  lead.matches.push({ ...first, registration_id: "bpr_second", alternative: true });
+  await compose(lead);
+  const chosen = screen.getByTestId(`offer-choose-${first.registration_id}`);
+  expect(chosen.props.accessibilityState).toMatchObject({ checked: false });
+  // One that isn't what was asked for says so, and that the buyer has to agree.
+  expect(within(screen.getByTestId("offer-match-bpr_second")).getByText(tp("leads.alternativeNote"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByTestId("offer-error-registration")).toHaveTextContent(tp("offers.compose.errors.registration"));
+  await fireEvent.press(chosen);
+  await waitFor(() => {
+    expect(screen.getByTestId(`offer-choose-${first.registration_id}`).props.accessibilityLabel).toContain(
+      "Neuf · 1 disponible",
+    );
+  });
+  expect(screen.queryByTestId("offer-error-registration")).toBeNull();
+});
+
+test("Back from the check page is the form with what was typed; while the offer is on its way, Back leaves for the list and nothing opens there", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+  expect(await pressBack()).toBe(true);
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  const hold = held();
+  reply(`POST /v1/intents/${lead.id}/offers`, hold.reply);
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  await pressBack();
+  expect(screen).toHavePathname("/pro/demandes");
+  await hold.release();
+  await rest();
+  expect(screen).toHavePathname("/pro/demandes");
+  expect(world.offers.size).toBe(1);
+});
+
+test("an address with no offer to revise is the lead's own page", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/demande");
+});
+
 test("an offer above the buyer's budget reads exactly like one within it, sent and afterwards (T8)", async () => {
   awa();
   const inside = addLead(BRANCH, { id: "int_inside", reference: "P3VN-8JRC" });
   const above = addLead(BRANCH, { id: "int_above", reference: "P3VN-8JRC" });
   const pages: string[] = [];
   for (const lead of [inside, above]) {
-    await composeAt(lead);
+    await compose(lead);
     await fill(lead === above ? "999000" : "135000");
     await fireEvent.press(screen.getByTestId("offer-preview"));
     await fireEvent.press(await screen.findByTestId("offer-send"));
@@ -293,7 +417,7 @@ test("the draft is kept on the phone as it's typed, without the stock's confirma
   expect(note).not.toContain("confirmed");
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("answer");
   await screen.unmount();
-  await composeAt(lead);
+  await compose(lead);
   expect(screen.getByTestId("offer-unit-price").props.value).toBe("120000");
   expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
 });
@@ -329,6 +453,9 @@ test("refusals are said where they apply and keep the draft: an older revision, 
   await fireEvent.press(await screen.findByTestId("offer-send"));
   expect(await screen.findByText(tp("offers.refusals.stale"))).toBeTruthy();
   expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+  // Another request than the one it was ticked for: the availability is ticked afresh.
+  expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
 
   await fireEvent.press(screen.getByTestId("offer-preview"));
   reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STOCK_CONFLICT", { available: 0 }));
@@ -357,14 +484,19 @@ test("F13: a preview the phone refuses says why at each field, moves the reader 
     (screen.getByTestId("offer-preview").props.accessibilityState as { disabled?: boolean } | undefined)?.disabled ===
     true;
   const at = () => (focus.mock.calls.at(-1)?.[0] as { props?: { testID?: string } } | undefined)?.props?.testID;
+  const typing = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
+  typing.mockClear();
   expect(isHeld()).toBe(false);
   await fireEvent.press(screen.getByTestId("offer-preview"));
   expect(screen.getByText("Confirmez la disponibilité de ce produit.")).toBeTruthy();
   expect(screen.getByText("Saisissez un prix entier en F CFA.")).toBeTruthy();
   expect(screen.getByText("Choisissez une garantie.")).toBeTruthy();
   expect(isHeld()).toBe(true);
-  expect(focus).toHaveBeenCalledTimes(1);
-  expect(at()).toBe("offer-confirm");
+  // The first one is the price, which takes the keyboard; nothing else takes the focus.
+  expect(typing.mock.contexts.map((input) => (input as { props: { testID?: string } }).props.testID)).toEqual([
+    "offer-unit-price",
+  ]);
+  expect(focus).not.toHaveBeenCalled();
 
   // Each reason goes as its field is put right, and comes back if it's undone; the focus stays.
   await fireEvent.press(screen.getByTestId("offer-confirm"));
@@ -381,6 +513,15 @@ test("F13: a preview the phone refuses says why at each field, moves the reader 
   expect(isHeld()).toBe(false);
   await fireEvent.press(screen.getByTestId("offer-preview"));
   expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+
+  // The availability alone refused: its box takes the focus.
+  await fireEvent.press(screen.getByTestId("offer-edit"));
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  focus.mockClear();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByTestId("offer-confirm-error")).toBeTruthy();
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect(at()).toBe("offer-confirm");
 });
 
 test("a field the server refused takes the focus as the form reopens, says so until it changes, and never holds the preview", async () => {
@@ -427,6 +568,7 @@ test("a price the server refused takes the keyboard as the form reopens; a total
   await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "999999999");
   await fireEvent.press(screen.getByTestId("offer-confirm"));
   await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(screen.getByTestId("offer-options-open"));
   focus.mockClear();
   await fireEvent.changeText(screen.getByTestId("offer-fees"), "999999999");
   expect(screen.getByText(/^Le total ne peut pas dépasser/u)).toBeTruthy();
@@ -843,7 +985,7 @@ test("a new offer refused on its merits says why and keeps the form: closed, a p
   expect(world.offers.size).toBe(0);
 });
 
-test("a lead a colleague answered meanwhile opens their offer: the composer gives its place to it", async () => {
+test("a lead a colleague answered meanwhile says so on its page, with the way to their offer; the form is gone", async () => {
   awa();
   const lead = addLead(BRANCH);
   await compose(lead);
@@ -852,20 +994,143 @@ test("a lead a colleague answered meanwhile opens their offer: the composer give
   const theirs = addOffer(lead);
   reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STATE_CONFLICT"));
   await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("lead-answered")).toBeTruthy();
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  await fireEvent.press(screen.getByTestId("lead-offer-open"));
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(screen).toHavePathname("/pro/demandes/mon-offre");
-  expect(screen.queryByTestId("offer-compose")).toBeNull();
   expect(sent("GET", `/v1/branches/${BRANCH}/offers/${theirs.id}`).length).toBeGreaterThan(0);
 });
 
-test("a lead already answered opens its offer, never a second composer", async () => {
+/** The lead read again, as on the way back to the app. */
+const readAgain = async (lead: { id: string }) => {
+  await act(() => queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "lead", lead.id), exact: true }));
+  await rest();
+};
+
+test("a request the buyer revises under the form, or its check page, is confirmed afresh: the box unticked, the price kept, the change said (T22)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+  Object.assign(lead, { revision: 2, quantity: 3 });
+  await readAgain(lead);
+  expect(screen.getByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByTestId("offer-refusal")).toHaveTextContent(tp("offers.refusals.stale"));
+  expect(screen.getByText(tp("offers.compose.confirmMany", { count: 3 }))).toBeTruthy();
+  expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.getByTestId("offer-unit-price").props.value).toBe("135000");
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(screen.getByTestId("offer-confirm-error")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-page")).toBeTruthy();
+  expect(sent("POST", `/v1/intents/${lead.id}/offers`)[0]?.body).toMatchObject({ intent_revision: 2, quantity: 3 });
+});
+
+test("a product that no longer matches gives way to the one that does, said once a price is typed (T65)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  const [first] = lead.matches;
+  if (!first) throw new Error("a match");
+  await compose(lead);
+  // Nothing typed yet: the product changes, and nothing else needs saying.
+  lead.matches = [{ ...first, registration_id: "bpr_second" }];
+  await readAgain(lead);
+  expect(screen.getByTestId("offer-match-bpr_second")).toBeTruthy();
+  expect(screen.queryByTestId("offer-refusal")).toBeNull();
+  await fill();
+  lead.matches = [first];
+  await readAgain(lead);
+  expect(screen.getByTestId("offer-refusal")).toHaveTextContent(tp("offers.compose.productChanged"));
+  expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
+  await fireEvent.press(screen.getByTestId("offer-confirm"));
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  // The one that matches is chosen: nothing asks for a product the page doesn't offer to choose.
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+});
+
+test("an offer refused because the request paused says so on the page that takes the form's place, the draft kept; an iPhone's swipe leaves it", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await rest();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+  expect(swipes()).toBe(false);
+  lead.state = "paused";
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(screen.getByTestId("offer-send"));
+  expect(await screen.findByTestId("lead-paused")).toBeTruthy();
+  expect(screen.getByTestId("lead-refusal")).toHaveTextContent(tp("offers.refusals.closed"));
+  expect(swipes()).toBe(true);
+  expect(Object.values(draftsNote()?.drafts ?? {})).toHaveLength(1);
+});
+
+test("a send nobody knows the end of keeps its page while the request pauses: « Réessayer » goes with its first key (T54)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  reply(`POST /v1/intents/${lead.id}/offers`, new TypeError("Network request failed"));
+  await fireEvent.press(await screen.findByTestId("offer-send"));
+  expect(await screen.findByTestId("offer-send-stopped")).toBeTruthy();
+  lead.state = "paused";
+  await readAgain(lead);
+  expect(screen.getByTestId("offer-preview-screen")).toBeTruthy();
+  reply(`POST /v1/intents/${lead.id}/offers`, refusal(409, "STATE_CONFLICT"));
+  await fireEvent.press(screen.getByTestId("offer-send-retry"));
+  expect(await screen.findByTestId("lead-paused")).toBeTruthy();
+  expect(screen.getByTestId("lead-refusal")).toHaveTextContent(tp("offers.refusals.closed"));
+  const sends = sent("POST", `/v1/intents/${lead.id}/offers`);
+  expect(sends).toHaveLength(2);
+  expect(sends[1]?.key).toBe(sends[0]?.key);
+});
+
+test("fewer units free than the request asks for says so under the product; the shop still decides (T22)", async () => {
+  awa();
+  stockAt(BRANCH, { id: "var_tcl_43", label: "TCL 43″ Smart TV Wi-Fi" } as Variant, {
+    on_hand: 3,
+    reserved: 2,
+    free: 1,
+  });
+  const lead = addLead(BRANCH, { quantity: 2 });
+  await compose(lead);
+  await waitFor(() => {
+    expect(screen.getByTestId("offer-product-says")).toHaveTextContent("Neuf · 1 disponible");
+  });
+  expect(screen.getByTestId("offer-stock-note")).toHaveTextContent(tp("offers.compose.stockShort"));
+  await fill();
+  await fireEvent.press(screen.getByTestId("offer-preview"));
+  expect(await screen.findByTestId("offer-preview-screen")).toBeTruthy();
+});
+
+test("the optional part opens with the reader on its title, where its button was (T51)", async () => {
+  awa();
+  const lead = addLead(BRANCH);
+  await compose(lead);
+  expect(screen.getByText(tp("offers.compose.optionsHint"))).toBeTruthy();
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  focus.mockClear();
+  await fireEvent.press(screen.getByTestId("offer-options-open"));
+  expect(screen.queryByTestId("offer-options-open")).toBeNull();
+  expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
+});
+
+test("a lead already answered shows its offer, never a form", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
   await open(`/pro/demandes/offre?demande=${lead.id}`);
-  expect(await screen.findByTestId("offer-page")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/mon-offre");
-  expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
+  expect(await screen.findByTestId("lead-answered")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(await screen.findByTestId("lead-offer")).toBeTruthy();
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
   expect(sent("GET", `/v1/branches/${BRANCH}/offers/${offer.id}`).length).toBeGreaterThan(0);
 });
 
@@ -943,7 +1208,7 @@ test("the page's refusals are its own: an offer that can't be withdrawn any more
 test("another branch chosen closes the composer; its answer arriving afterwards opens nothing there (T20)", async () => {
   awaTwo();
   const lead = addLead(BRANCH);
-  await composeAt(lead);
+  await compose(lead);
   await fill();
   await rest();
   await fireEvent.press(screen.getByTestId("offer-preview"));
@@ -965,13 +1230,13 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
   const one = addLead(BRANCH, { id: "int_one" });
   const two = addLead(BRANCH, { id: "int_two" });
   for (const lead of [one, two]) {
-    await composeAt(lead);
+    await compose(lead);
     await fill();
     await rest();
     await screen.unmount();
   }
   expect(Object.keys(draftsNote()?.drafts ?? {}).sort()).toEqual([`${BRANCH} int_one`, `${BRANCH} int_two`]);
-  await composeAt(one);
+  await compose(one);
   await toPissy();
   expect(await screen.findByText(tp("branches.keepTitleMany", { zone: "Gounghin" }))).toBeTruthy();
   expect(
@@ -986,7 +1251,7 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
 
   // Kept again, then signed out: gone, and nothing typed before writes it back.
   SecureStore.__items.delete("mb.pro.branch.v1");
-  await composeAt(two);
+  await compose(two);
   await fireEvent.press(screen.getByTestId("offer-confirm"));
   await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "131000");
   await rest();

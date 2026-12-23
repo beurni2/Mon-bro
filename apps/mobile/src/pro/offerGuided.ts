@@ -117,7 +117,13 @@ export type ProposalView = {
 export function proposedViewOf(
   proposal: Proposal,
   confirmed: boolean,
-  context: { matches: readonly MatchView[]; conditions: Readonly<Record<string, "new" | "used">>; serverTime: string },
+  context: {
+    matches: readonly MatchView[];
+    conditions: Readonly<Record<string, "new" | "used">>;
+    /** The price's own label on the form: « Votre prix pour un article » when several are asked. */
+    priceLabel: string;
+    serverTime: string;
+  },
 ): ProposalView {
   const fromWords = tp("offers.guide.fromWords");
   switch (proposal.field) {
@@ -136,7 +142,7 @@ export function proposedViewOf(
     case "unitPrice":
       return {
         field: "unitPrice",
-        title: tp("offers.compose.unitPrice"),
+        title: context.priceLabel,
         value: formatAmount(Number(proposal.value)),
         origin: fromWords,
         confirmed,

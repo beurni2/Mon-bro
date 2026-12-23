@@ -25,7 +25,7 @@ import { color } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import type { Said } from "./Leads.tsx";
 import { Dock, RoleLine } from "./Pro.tsx";
-import { CardHead } from "./Products.tsx";
+import { PlainHead } from "./Products.tsx";
 import { Offline } from "./Register.tsx";
 
 /** F26's card of the request: its reference, the product with its condition and quantity, and what
@@ -35,7 +35,6 @@ export type DescribeCard = { reference: Said; product: string; required: string 
 export type DescribeProps = {
   header: ReactNode;
   role?: string | undefined;
-  place: string;
   card: DescribeCard;
   words: string;
   onWords: (words: string) => void;
@@ -65,7 +64,7 @@ export function OfferDescribe(props: DescribeProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
+        <Dock>
           <Button
             label={tp("offers.guide.prefill")}
             busy={props.busy}
@@ -133,7 +132,7 @@ export function ProposalCard({
       <Txt variant="strong" accessibilityRole="header">
         {view.title}
       </Txt>
-      {view.match ? <CardHead card={view.match} /> : null}
+      {view.match ? <PlainHead card={view.match} /> : null}
       <Txt variant={view.match ? "sub" : "section"} testID={`offer-proposal-value-${id}`}>
         {view.value}
       </Txt>
@@ -189,14 +188,12 @@ export function ProposalCard({
 export function OfferExplain({
   header,
   role,
-  place,
   view,
   onBack,
   offline,
 }: {
   header: ReactNode;
   role?: string | undefined;
-  place: string;
   view: ExplainView;
   onBack: () => void;
   offline: boolean;
@@ -207,7 +204,7 @@ export function OfferExplain({
       tabbed
       header={header}
       dock={
-        <Dock place={place}>
+        <Dock>
           <Button label={tp("offers.guide.back")} onPress={onBack} testID="offer-explain-back" />
         </Dock>
       }

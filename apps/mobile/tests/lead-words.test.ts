@@ -1,17 +1,18 @@
 // Demandes in words (src/pro/leadWords.ts): which of F17 to F21 a lead reads as, whether it may be
 // answered (slice 6's "Préparer une offre"), which offer shows, and the requirements' line.
 import openapi from "@monbro/contracts/openapi.json";
+import { formatDateTime } from "@monbro/domain/format";
 
 import type { LeadDetail, OwnRequirement } from "../src/api/leads.ts";
 import { tp } from "../src/copy/index.ts";
 import { INTENT_REPORT_REASONS } from "../src/api/leads.ts";
 import {
   answerable,
+  askOf,
   badgeOf,
   conversable,
   currentOffer,
   kindOf,
-  leadPageOf,
   leadReportWords,
   reportable,
   requiredLine,
@@ -112,10 +113,44 @@ test("M05 offers the conversation when the branch may write first or the thread 
 });
 
 test("the buyer's words show as theirs; a request sent with its product's title alone has none (FQ106)", () => {
-  const words = (description: string) => leadPageOf(lead({ description }), null, null).description;
+  const words = (description: string) => askOf(lead({ description })).words;
   expect(words(" Pour le salon. ")).toBe("Pour le salon.");
   expect(words("Téléviseur 43 pouces")).toBeNull();
   expect(words("")).toBeNull();
+});
+
+test("what the buyer wants, each thing once: the title's own words aren't said again, and nothing asked has no line", () => {
+  const asked = [
+    { key: "ecran", label: "Écran", display: "43 pouces", importance: "required" as const },
+    { key: "smart_tv", label: "Smart TV", display: "Oui", importance: "required" as const, yes: true },
+    { key: "wifi", label: "Wi-Fi", display: "Oui", importance: "required" as const, yes: true },
+    { key: "resolution", label: "Résolution", display: "4K", importance: "preferred" as const },
+  ];
+  const plain = askOf(lead({ requirements: asked, acceptsAlternatives: true }));
+  expect(plain.card).toMatchObject({ title: "Téléviseur 43 pouces", line: "Toutes marques · Smart TV · Wi-Fi" });
+  expect(plain.terms).toBe("1 article · Neuf");
+  expect(plain.wishes).toBe(tp("leads.wishes", { values: "4K" }));
+  // What the buyer asks of the shop beyond the product is said; an accepted alternative asks nothing.
+  const strict = askOf(lead({ quantity: 3, condition: "either", warranty: "required", acceptsAlternatives: false }));
+  expect(strict.card.line).toBe("Toutes marques");
+  expect(strict.terms).toBe("3 articles · Neuf ou d’occasion · Garantie obligatoire · Uniquement ce produit");
+  expect(strict.wishes).toBeNull();
+  expect(askOf(lead({ warranty: "preferred" })).wishes).toBe("Souhaité\u00a0: Garantie");
+  // An exact model: its brand unless the title says it.
+  const model = (title: string) => askOf(lead({ product: { kind: "variant", title, brand: "TCL" } })).card.line;
+  expect(model("TCL 43″ Smart TV Wi-Fi")).toBe("");
+  expect(model("43″ Smart TV Wi-Fi")).toBe("TCL");
+  // A number with no word of its own keeps its attribute's name.
+  const ports = { key: "hdmi", label: "Ports HDMI", display: "2", importance: "required" as const };
+  expect(askOf(lead({ requirements: [{ ...ports, comparison: "at_least" }] })).card.line).toBe(
+    "Toutes marques · Ports HDMI au moins 2",
+  );
+});
+
+test("a request says when it expires, or when it did, by the server's time (T1)", () => {
+  const date = formatDateTime(lead().expiresAt, { now: lead().serverTime });
+  expect(askOf(lead()).expires.text).toBe(tp("leads.expires", { date }));
+  expect(askOf(lead({ serverTime: "2026-12-09T10:00:00.000Z" })).expires.text).toBe(tp("leads.expired", { date }));
 });
 
 test("the offer shown: one to reconfirm, then one sent or reserved, else the last", () => {

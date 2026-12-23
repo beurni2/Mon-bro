@@ -1,30 +1,28 @@
 // M05 · Demandes, Espace Pro's second tab (spec §5, §18; cat §7, §8.1; ai §7.2; ux §16, M05;
-// docs/plans/stage-2-app-pro-demandes.md), as handoff 3's part 2 draws it:
-// - F16 · Liste: the role under the header, the branch's zone with its pin, F16's line, and one card
-//   per lead: the product, the quantity, the condition, the required attributes and the expiry, then
-//   the branch's registered product it matched, its catalog photo labelled (or the labelled
-//   placeholder, FQ56), then "Voir cette demande". No budget, buyer name or phone exists here (T8);
-//   the request's short reference badge comes first, as F16's « Recherche RCH-4827 » (FQ48).
-// - F17 · Détail, F18 · À reconfirmer, F19 · Expirée, F20 · Déjà répondu and F21 · Demande close,
-//   by the state the flow gives (src/pro/leadWords.ts `leadPageOf`).
-// Handoff 4's part 6 draws the list again (F09, F10): each card whole, its button in it; what isn't a
-// plain open lead (the branch's offer, a pause, a lead that ended, FQ69) says so on the badge, the
-// reference then a line under it. It draws a request in pause (F11) and one the branch may not read
-// (F12), and the detail's two actions together in the dock (R01).
+// docs/plans/stage-2-app-pro-demandes.md), simplified on the founder's word (ADR-067,
+// docs/plans/simple-answer.md) from handoff 3's part 2 and handoff 4's part 6:
+// - the list: one touchable card a lead, saying the product, what's required beyond its name, how many,
+//   in what condition and until when; what isn't a plain open lead (the branch's offer, a pause, a lead
+//   that ended, FQ69) on its badge. No budget, buyer name or phone exists here (T8);
+// - `AskCard`: what the buyer wants, each thing once, at the head of a request's pages; an open
+//   request's own page is M06's form under it (src/screens/Offers.tsx `OfferCompose`);
+// - `Lead`: a request that takes no new answer from the branch: À reconfirmer (F18), Expirée (F19), Déjà
+//   répondu (F20), Demande close (F21), En pause (F11) and one the branch may not read (F12), by the
+//   state the flow gives (src/pro/leadWords.ts `leadPageOf`).
 // Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
 import type { ReactNode } from "react";
 import { Image } from "expo-image";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
-import { HANG, Txt } from "../ui/Txt.tsx";
+import { Txt } from "../ui/Txt.tsx";
 import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
-import { CardHead, type CardView } from "./Products.tsx";
+import { PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import { useReportParts, type ReportItemView } from "./Report.tsx";
 
@@ -36,34 +34,41 @@ export type When = Said;
 
 export type Row = { label: string; value: string; testID?: string };
 
-/** One of the branch's registrations a lead matched: its variant's card, and what Mes produits says
- * of the registration when it's known. */
+/** One of the branch's products a lead matched. */
 export type MatchView = CardView & {
   registration: string;
+  /** « Neuf ». */
+  condition: string;
   alternative: boolean;
-  rows: Row[];
 };
 
-/** A lead as F16's card shows it. */
+/** A lead as the list's card shows it. */
 export type LeadCardView = {
   id: string;
-  /** F16's « Recherche RCH7-K4TX » (FQ48). */
-  reference: Said;
   title: string;
   /** What isn't a plain open lead: the branch's offer, a pause, a lead that ended. */
   badge: string | null;
-  rows: Row[];
+  /** « Smart TV · Wi-Fi »: what's required that the title doesn't say. */
+  needs: string | null;
+  /** « 1 article · Neuf ». */
+  terms: string;
   expires: When;
-  matches: MatchView[];
 };
 
-/** The request as the detail's first card shows it. */
-export type RequestView = {
+/** What the buyer wants, as a request's pages say it, each thing once. */
+export type AskView = {
+  /** The product as the request names it; its line, « Toutes marques · Smart TV · Wi-Fi ». */
   card: CardView;
-  /** « Recherche RCH7-K4TX · version 1 ». */
-  version: Said;
-  rows: Row[];
+  /** « 1 article · Neuf · Garantie obligatoire ». */
+  terms: string;
+  /** « Souhaité : 4K », what they'd rather have without requiring it; null when nothing. */
+  wishes: string | null;
+  /** Their own words; null when they wrote none. */
+  words: string | null;
+  photos: readonly { id: string; url: string }[];
   expires: When;
+  /** « Recherche RCH7-K4TX » (FQ48). */
+  reference: Said;
 };
 
 /** The branch's own offer, as F18, F20 and F21 show it. */
@@ -84,21 +89,12 @@ export type LeadKind = "open" | "paused" | "answered" | "reconfirm" | "expired" 
 export type LeadPageView = {
   kind: LeadKind;
   title: string;
-  /** None for a lead gone (NOT_FOUND). */
-  request: RequestView | null;
-  /** F21's « Recherche RCH7-K4TX » under the neutral line; none for a lead gone. */
-  reference: Said | null;
-  description: string | null;
-  photos: readonly { id: string; url: string }[];
-  matches: MatchView[];
+  /** What the buyer wants; null for a lead gone (NOT_FOUND). */
+  ask: AskView | null;
   /** The branch's offer, once read; null when it has none or it isn't read yet. */
   offer: OfferView | null;
   /** The lead names an offer of the branch's that isn't read yet. */
   awaitsOffer: boolean;
-  /** F18's line: "Votre offre pour 1 article concernait la version 1. …". */
-  suspended: string | null;
-  /** F19: the server's time it was seen expired, above the title. */
-  seenAt: When | null;
 };
 
 /** A clock and its time: "Expire le 9 décembre à 10 h", "Valable jusqu’au 4 décembre à 18 h". `bare`
@@ -119,66 +115,33 @@ export function TimeLine({ when, testID, bare = false }: { when: When; testID?: 
   );
 }
 
-function MatchBlock({ match }: { match: MatchView }) {
-  return (
-    <View style={styles.block} testID={`leads-match-${match.registration}`}>
-      <CardHead card={match} />
-      {match.alternative ? (
-        <View style={styles.badges}>
-          <Badge label={tp("leads.alternative")} />
-        </View>
-      ) : null}
-      {match.rows.length > 0 ? <Rows bare rows={match.rows} /> : null}
-    </View>
-  );
-}
-
-/** "Votre produit correspondant", then each match. */
-function Matches({ matches, testID }: { matches: readonly MatchView[]; testID?: string }) {
-  if (matches.length === 0) return null;
-  return (
-    <View style={styles.block} testID={testID}>
-      <View style={styles.badges}>
-        <Badge label={tp("leads.yours")} />
-      </View>
-      {matches.map((match) => (
-        <MatchBlock key={match.registration} match={match} />
-      ))}
-    </View>
-  );
-}
-
-/** One of the list's cards (F16; part 6's F09, F10): what the lead is now on the badge, the request's
- * reference a line under it, or the reference on the badge when there's nothing to say; its terms, the
- * branch's product it matched, and "Voir cette demande". */
+/** One of the list's cards: the whole card opens the lead, and is heard as one. */
 function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) {
-  const reference = `leads-reference-${lead.id}`;
   return (
-    <Card testID={`leads-item-${lead.id}`}>
-      <View style={styles.badges}>
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={[lead.title, lead.badge, lead.needs, lead.terms, lead.expires.spoken]
+        .filter(Boolean)
+        .join(". ")}
+      testID={`leads-item-${lead.id}`}
+      style={({ pressed }) => [styles.lead, pressed && styles.pressed]}
+    >
+      <View style={[styles.grow, styles.lines]}>
+        <Txt variant="section">{lead.title}</Txt>
         {lead.badge ? (
-          <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
-        ) : (
-          <Badge label={lead.reference.text} spoken={lead.reference.spoken} testID={reference} />
-        )}
-      </View>
-      {lead.badge ? (
-        <Txt variant="sub" accessibilityLabel={lead.reference.spoken} testID={reference}>
-          {lead.reference.text}
+          <View style={styles.badges}>
+            <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
+          </View>
+        ) : null}
+        {lead.needs ? <Txt testID={`leads-needs-${lead.id}`}>{lead.needs}</Txt> : null}
+        <Txt testID={`leads-terms-${lead.id}`}>{lead.terms}</Txt>
+        <Txt variant="sub" testID={`leads-expires-${lead.id}`}>
+          {lead.expires.text}
         </Txt>
-      ) : null}
-      <Txt variant="section">{lead.title}</Txt>
-      <Rows bare wideValues rows={lead.rows} />
-      <TimeLine when={lead.expires} testID={`leads-expires-${lead.id}`} />
-      <Matches matches={lead.matches} />
-      <Button
-        kind="secondary"
-        label={tp("leads.open")}
-        spoken={tp("leads.openOn", { title: lead.title })}
-        onPress={onOpen}
-        testID={`leads-open-${lead.id}`}
-      />
-    </Card>
+      </View>
+      <Icon name="forward" color={color.ink} />
+    </Pressable>
   );
 }
 
@@ -186,8 +149,6 @@ export type LeadsProps = {
   header: ReactNode;
   /** The person's roles at the branch ("Vente"). */
   role?: string | undefined;
-  /** The branch's zone, with its pin under the title. */
-  zone: string;
   /** The leads; null while they're read. */
   items: readonly LeadCardView[] | null;
   stopped?: Stopped | null | undefined;
@@ -196,20 +157,16 @@ export type LeadsProps = {
   offline: boolean;
 };
 
-/** What stands over the requests: the role, the title, the branch's zone and which requests it reads;
- * over M05 / Aucune demande too (handoff 4's part 6, R03). */
-export function LeadsHead({ role, zone }: Pick<LeadsProps, "role" | "zone">) {
+/** What stands over the requests: the role and the title, and over a list, what to do with it. The
+ * branch and its zone are in the header (T20). */
+export function LeadsHead({ role, children }: { role?: string | undefined; children?: ReactNode }) {
   return (
     <>
       <RoleLine role={role} />
-      <Txt variant="title">{tp("leads.title")}</Txt>
-      <View style={styles.zone}>
-        <Icon name="pin" color={color.forest} />
-        <Txt variant="strong" tone="forest" style={styles.grow}>
-          {zone + HANG}
-        </Txt>
-      </View>
-      <Txt variant="sub">{tp("leads.only")}</Txt>
+      <Txt variant="title" accessibilityRole="header">
+        {tp("leads.title")}
+      </Txt>
+      {children}
     </>
   );
 }
@@ -218,7 +175,9 @@ export function LeadsHead({ role, zone }: Pick<LeadsProps, "role" | "zone">) {
 export function Leads(props: LeadsProps) {
   return (
     <Screen testID="leads" tabbed header={props.header}>
-      <LeadsHead role={props.role} zone={props.zone} />
+      <LeadsHead role={props.role}>
+        {props.items?.some((lead) => lead.badge === null) ? <Txt variant="sub">{tp("leads.line")}</Txt> : null}
+      </LeadsHead>
       {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
       {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
@@ -236,16 +195,24 @@ export function Leads(props: LeadsProps) {
   );
 }
 
-/** The detail's first card: the request as the buyer shared it. */
-function RequestCard({ request }: { request: RequestView }) {
+/** What the buyer wants (`AskView`), the head of a request's pages; their own words and private photo only
+ * where the branch answers (`answering`, T14). */
+export function AskCard({ ask, answering = false }: { ask: AskView; answering?: boolean }) {
   return (
-    <Card testID="lead-request">
-      <CardHead card={request.card} />
-      <Txt variant="sub" accessibilityLabel={request.version.spoken} testID="lead-version">
-        {request.version.text}
+    <Card testID="lead-ask">
+      <PlainHead card={ask.card} />
+      <Txt testID="lead-terms">{ask.terms}</Txt>
+      {ask.wishes ? <Txt testID="lead-wishes">{ask.wishes}</Txt> : null}
+      {answering && ask.words ? (
+        <Txt accessibilityLabel={tp("leads.wordsSpoken", { words: ask.words })} testID="lead-description">
+          {tp("leads.words", { words: ask.words })}
+        </Txt>
+      ) : null}
+      {answering ? ask.photos.map((photo) => <BuyerPhoto key={photo.id} photo={photo} />) : null}
+      <TimeLine when={ask.expires} testID="lead-expires" />
+      <Txt variant="sub" accessibilityLabel={ask.reference.spoken} testID="lead-reference">
+        {ask.reference.text}
       </Txt>
-      <Rows bare rows={request.rows} />
-      <TimeLine when={request.expires} testID="lead-expires" />
     </Card>
   );
 }
@@ -273,34 +240,6 @@ function BuyerPhoto({ photo }: { photo: { id: string; url: string } }) {
   );
 }
 
-/** "Description de l’acheteur" and "Photo de référence de l’acheteur" (F17). */
-function Shared({ description, photos }: { description: string | null; photos: LeadPageView["photos"] }) {
-  if (!description && photos.length === 0) return null;
-  return (
-    <Card testID="lead-shared">
-      {description ? (
-        <>
-          <Txt variant="section" accessibilityRole="header">
-            {tp("leads.description")}
-          </Txt>
-          <Txt testID="lead-description">{description}</Txt>
-        </>
-      ) : null}
-      {photos.length > 0 ? (
-        <>
-          <Txt variant="section" accessibilityRole="header">
-            {tp("leads.photo")}
-          </Txt>
-          {photos.map((photo) => (
-            <BuyerPhoto key={photo.id} photo={photo} />
-          ))}
-          <Txt variant="sub">{tp("leads.photoNote")}</Txt>
-        </>
-      ) : null}
-    </Card>
-  );
-}
-
 /** F20's card: the offer's state, its product, its total, warranty and validity. */
 function OfferCard({ offer }: { offer: OfferView }) {
   return (
@@ -308,7 +247,7 @@ function OfferCard({ offer }: { offer: OfferView }) {
       <View style={styles.badges}>
         <Badge label={offer.badge} testID="lead-offer-badge" />
       </View>
-      <CardHead card={offer.card} />
+      <PlainHead card={offer.card} />
       <Rows bare rows={offer.rows} />
       <TimeLine when={offer.validUntil} testID="lead-offer-valid" />
     </Card>
@@ -322,7 +261,7 @@ function PreviousOffer({ offer }: { offer: OfferView }) {
       <Txt variant="section" accessibilityRole="header">
         {tp("leads.previous")}
       </Txt>
-      <CardHead card={offer.card} />
+      <PlainHead card={offer.card} />
       <Rows bare rows={[offer.oldTotal]} />
       <View style={styles.badges}>
         <Badge label={offer.badge} testID="lead-offer-badge" />
@@ -338,7 +277,7 @@ function OfferHistory({ offer }: { offer: OfferView }) {
       <View style={styles.badges}>
         <Badge label={tp("leads.badges.ended")} testID="lead-offer-badge" />
       </View>
-      <CardHead card={offer.card} />
+      <PlainHead card={offer.card} />
       <Rows bare rows={offer.history} />
     </Card>
   );
@@ -352,42 +291,35 @@ export type LeadProps = {
   /** The lead; null while it's read. */
   view: LeadPageView | null;
   stopped?: Stopped | null | undefined;
+  /** Why an offer under way stopped here: the request takes none any more. */
+  refusal?: string | undefined;
   /** The branch's offer couldn't be read: its own panel, with "Réessayer". */
   offerStopped?: Stopped | null | undefined;
   /** Back to the list, read again (F19, part 6's F12). */
   onList: () => void;
-  /** F17's "Préparer une offre": only for a lead the branch may answer now. */
-  onPrepare?: (() => void) | undefined;
   /** F20's "Voir mon offre", F18's "Ouvrir mon offre": the branch's offer, once known. */
   onOffer?: (() => void) | undefined;
-  /** « Conversation avec l’acheteur », when the branch may write first or the thread exists: above
-   * « Préparer une offre » in the dock (part 6's R01), else an outlined button under the page. */
+  /** « Conversation avec l’acheteur », once the thread exists. */
   onThread?: (() => void) | undefined;
   /** « Signaler cette demande », at the page's foot; left out where the branch may not report it. */
   report?: ReportItemView | null | undefined;
   offline?: boolean | undefined;
 };
 
-/** F17 to F21, part 6's F11 (« Demande en pause ») and F12 (a lead the branch may not read, whatever
- * the reason: T7). */
+/** A request that takes no new answer from the branch (F18 to F21, part 6's F11 and F12: a lead the
+ * branch may not read reads the same whatever the reason, T7), or the lead while it's read. */
 export function Lead(props: LeadProps) {
   const { view } = props;
   const conversation = props.onThread ? (
     <Button kind="secondary" label={tp("thread.open")} onPress={props.onThread} testID="lead-thread" />
   ) : null;
-  const preparing = view?.kind === "open" && props.onPrepare !== undefined;
   const dock =
     view?.kind === "expired" || view?.kind === "gone" ? (
-      <Dock place={props.place}>
+      <Dock>
         <Button label={tp("leads.back")} onPress={props.onList} testID="lead-back-list" />
       </Dock>
-    ) : preparing && props.onPrepare ? (
-      <Dock place={props.place}>
-        {conversation}
-        <Button label={tp("leads.prepare")} onPress={props.onPrepare} testID="lead-prepare" />
-      </Dock>
     ) : (view?.kind === "answered" || view?.kind === "reconfirm") && props.onOffer ? (
-      <Dock place={props.place}>
+      <Dock>
         <Button
           label={tp(view.kind === "reconfirm" ? "leads.openOffer" : "leads.seeOffer")}
           onPress={props.onOffer}
@@ -406,16 +338,15 @@ export function Lead(props: LeadProps) {
       dock={reporting ? undefined : dock}
     >
       <RoleLine role={props.role} />
-      {view?.seenAt ? <TimeLine when={view.seenAt} testID="lead-seen" /> : null}
       {view ? (
         <Txt variant="title" accessibilityRole="header">
           {view.title}
         </Txt>
       ) : null}
-      {props.stopped ? <Problems stopped={props.stopped} id="lead" /> : null}
+      <Problems stopped={props.stopped} refusal={props.refusal} id="lead" />
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
-      {view && !preparing && !reporting ? conversation : null}
+      {view && !reporting ? conversation : null}
       {view && props.report ? <LeadReport report={props.report} place={props.place} /> : null}
       <Offline offline={props.offline && reporting} />
     </Screen>
@@ -423,7 +354,7 @@ export function Lead(props: LeadProps) {
 }
 
 /** « Signaler cette demande » and what follows it, as M06 draws a message's report (src/screens/Report.tsx). */
-function LeadReport({ report, place }: { report: ReportItemView; place: string }) {
+export function LeadReport({ report, place }: { report: ReportItemView; place: string }) {
   const { action, after } = useReportParts(report, { name: "lead-report", pro: true, place });
   return (
     <View style={styles.block}>
@@ -452,9 +383,9 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
     return (
       <>
         <Txt testID="lead-closed-line">{tp("leads.closedBody")}</Txt>
-        {view.reference ? (
-          <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="lead-reference">
-            {view.reference.text}
+        {view.ask ? (
+          <Txt variant="sub" accessibilityLabel={view.ask.reference.spoken} testID="lead-reference">
+            {view.ask.reference.text}
           </Txt>
         ) : null}
         {view.offer ? <OfferHistory offer={view.offer} /> : offerProblem}
@@ -463,40 +394,25 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
     );
   return (
     <>
-      {view.request ? <RequestCard request={view.request} /> : null}
+      {view.ask ? <AskCard ask={view.ask} /> : null}
       {view.kind === "expired" ? (
-        <StatusCard icon="clock" title={tp("leads.expiredTitle")} testID="lead-expired-panel">
-          <Txt>{tp("leads.expiredBody")}</Txt>
-        </StatusCard>
+        <Notice icon="clock" testID="lead-expired-panel">
+          {tp("leads.expiredBody")}
+        </Notice>
       ) : null}
       {view.kind === "paused" ? (
-        <StatusCard icon="clock" title={tp("leads.titles.paused")} testID="lead-paused-panel">
-          <Txt>{tp("leads.pausedBody")}</Txt>
-        </StatusCard>
-      ) : null}
-      {/* Held, not left out: the panel above it says why (F19, part 6's F11). */}
-      {view.kind === "expired" || view.kind === "paused" ? (
-        <Button kind="secondary" label={tp("leads.prepare")} disabled testID="lead-prepare-held" />
+        <Notice icon="clock" testID="lead-paused-panel">
+          {tp("leads.pausedBody")}
+        </Notice>
       ) : null}
       {view.kind === "reconfirm" ? (
         <StatusCard icon="refresh" title={tp("leads.suspendedTitle")} testID="lead-suspended-panel">
-          {view.suspended ? <Txt>{view.suspended}</Txt> : null}
+          <Txt>{tp("leads.suspendedBody")}</Txt>
         </StatusCard>
       ) : null}
       {view.kind === "reconfirm" && view.offer ? <PreviousOffer offer={view.offer} /> : null}
       {view.kind === "answered" && view.offer ? <OfferCard offer={view.offer} /> : null}
       {view.kind === "reconfirm" || view.kind === "answered" ? offerProblem : null}
-      {view.kind === "open" ? (
-        <>
-          <Shared description={view.description} photos={view.photos} />
-          {view.matches.length > 0 ? (
-            <Card testID="lead-matches">
-              <Matches matches={view.matches} />
-            </Card>
-          ) : null}
-          <Txt variant="sub">{tp("leads.prepareNote")}</Txt>
-        </>
-      ) : null}
     </>
   );
 }
@@ -505,7 +421,18 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   block: { gap: 8 },
-  zone: { flexDirection: "row", alignItems: "center", gap: 8 },
+  lines: { gap: 4 },
+  lead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: hairline.card,
+    borderRadius: radius.card,
+    padding: 16,
+  },
+  pressed: { opacity: 0.7 },
   timeLine: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   // The labelled private placeholder (F17's dashed box) under the photo: shown until it loads, and if
   // it can't.

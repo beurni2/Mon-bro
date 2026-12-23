@@ -1,12 +1,13 @@
 // M06 · the branch's private offer (spec §5, §18; cat §4.1, §7; T8, T20, T26, T27, T71, T72; ux §16,
-// M06; docs/plans/stage-2-app-offers.md, part 6a), as handoff 3's part 2 draws it:
-// - F22 · Rédaction (`OfferCompose`): the lead's matched registration (a choice when several matched),
-//   the branch's stock of it, the availability confirmed, the quantity the request asks, the unit
-//   price and the mandatory fees, the total for that quantity, the condition, the warranty, the
-//   validity and the photos of the actual item, apart from the catalog photo; the branch named above
-//   "Prévisualiser mon offre".
-// - F23 · Aperçu acheteur (`OfferPreview`): the offer as the buyer's card shows it, the catalog
-//   visual and the shop's photos apart, each labelled (T71); "Envoyer mon offre", "Modifier mon offre".
+// M06; docs/plans/stage-2-app-offers.md, part 6a), the answer on two pages on the founder's word
+// (ADR-067, docs/plans/simple-answer.md) from handoff 3's part 2 (F22, F23) and handoff 4's part 6 (F13):
+// - `OfferCompose`: what the buyer wants (`AskCard`), then the shop's offer: its matched product (a
+//   choice when several matched) with the units free here, the price, the warranty, how long it holds,
+//   the availability confirmed. The photos of the actual item and the fees wait behind « Ajouter une
+//   photo ou des frais », open for a used item, whose photo is part of the offer. The total shows when
+//   it isn't the price said twice. Refused, each field says why and the first takes the focus (F13).
+// - `OfferPreview`: the offer as the buyer will read it (F23); « Envoyer mon offre », « Modifier mon
+//   offre ». The catalog's photo keeps its label and stays apart from the shop's own (T71).
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
 //   F25 · Offre refusée, F24 · Révision acceptée for one the buyer reserved, and, built from
 //   components, sent, withdrawn, expired and ended.
@@ -19,7 +20,7 @@
 // reads exactly like any other. Every word and state comes from the flow (src/pro/OffersFlow.tsx) and
 // src/pro/offerWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
-import { useRef, type ComponentRef, type ReactNode } from "react";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View, type Pressable } from "react-native";
 
 import { tp } from "../copy/index.ts";
@@ -33,14 +34,24 @@ import { Picker } from "../ui/Picker.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { TextField } from "../ui/TextField.tsx";
-import { color, radius, type } from "../ui/theme.ts";
+import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import type { GuidedField, ProposalView } from "../pro/offerGuided.ts";
-import { TimeLine, type MatchView, type Row, type Said, type When } from "./Leads.tsx";
+import {
+  AskCard,
+  LeadReport,
+  TimeLine,
+  type AskView,
+  type MatchView,
+  type Row,
+  type Said,
+  type When,
+} from "./Leads.tsx";
 import { ProposalCard } from "./OfferGuide.tsx";
 import { Dock, ProStalePanel, RoleLine, type ProStale } from "./Pro.tsx";
-import { CardHead, type CardView } from "./Products.tsx";
+import { CardHead, PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
+import type { ReportItemView } from "./Report.tsx";
 
 /** The composer's form, as typed: kept as a draft, never the photos nor the stock's confirmation. */
 export type OfferFields = {
@@ -70,31 +81,34 @@ export type OfferCardView = {
   alternative: boolean;
   /** "Maison Awa · Gounghin". */
   place: string;
-  /** Quantité proposée, État, Prix unitaire, Frais obligatoires. */
-  rows: Row[];
   /** "Total pour 1 article", in its box. */
   total: Row & { spoken: string };
-  /** Garantie, Validité. */
-  after: Row[];
+  /** Prix unitaire and Frais obligatoires when they aren't the total said twice, État, Garantie, Validité. */
+  rows: Row[];
 };
 
-/** What F22 shows of the lead, the branch's stock and the choices. */
+/** What the form shows of the request, the branch's product and stock, and the choices. */
 export type ComposeView = {
-  /** « Recherche RCH7-K4TX · version 2 · quantité demandée 1 ». */
-  reference: Said;
-  /** The lead's matches, each with what Mes produits says of it; a choice when several. */
-  matches: MatchView[];
-  /** The chosen registration's stock: its rows, "none" when the branch counts none, "unread", or
-   * null while it's read (or nothing is chosen). */
-  stock: Row[] | "none" | "unread" | null;
-  quantity: string;
-  /** The chosen registration's condition, "" until one is chosen. */
-  condition: string;
-  /** The total for the requested quantity, once the price reads as one. */
-  total: string | null;
+  /** « Répondre à une demande », « Réviser votre offre ». */
+  title: string;
+  /** What the buyer wants. */
+  ask: AskView;
+  /** The branch's products that match, a choice when several; `says`, « Neuf · 15 disponibles »: the
+   * condition, and the units free here for the one chosen, once counted and read. */
+  matches: (MatchView & { says: string })[];
+  /** What the chosen product's stock asks first: none counted, none read, or a product that isn't marked
+   * available in Mes produits, which no offer leaves without (T22). */
+  stockNote: string | null;
+  /** « Votre prix », « Votre prix pour un article » when several are asked. */
+  priceLabel: string;
+  /** The total for the requested quantity, when it isn't the price typed: several articles, or fees. */
+  total: Row | null;
+  /** « Ce produit est disponible dans cette boutique. » */
+  confirm: string;
   warranties: { value: string; label: string }[];
-  warrantyRequired: boolean;
   validities: { value: string; label: string }[];
+  /** A used item: its photo is part of the offer (T71). */
+  used: boolean;
   photos: OfferPhotoItem[];
   /** Six photos already: no more can be added. */
   photosFull: boolean;
@@ -134,37 +148,14 @@ export type ComposeProps = {
   onPreview: () => void;
   refusal?: string | undefined;
   offline: boolean;
+  /** « Décrire mon offre avec mes mots »: the guidance, only when asked for (ADR-067). */
+  onDescribe?: (() => void) | undefined;
   guide?: ComposeGuide | undefined;
+  /** « Conversation avec l’acheteur »: the branch may write first, or the thread exists. */
+  onThread?: (() => void) | undefined;
+  /** « Signaler cette demande », at the page's foot. */
+  report?: ReportItemView | null | undefined;
 };
-
-/** A field the shop doesn't type: the request's quantity, the registration's condition (F22 draws
- * them as fields; F13 dashes what can't be typed over). */
-function Fixed({ label, value, note, testID }: { label: string; value: string; note?: string; testID: string }) {
-  return (
-    <View style={styles.stack} accessible accessibilityLabel={`${label}, ${value}`} testID={testID}>
-      <Txt variant="strong">{label}</Txt>
-      <View style={styles.fixed}>
-        <Txt>{value}</Txt>
-      </View>
-      {note ? <Txt variant="sub">{note}</Txt> : null}
-    </View>
-  );
-}
-
-/** The labelled placeholder of a photo of the actual item: private, never the catalog's (T71). */
-function ItemPhoto({ label, wide }: { label: string; wide?: boolean }) {
-  return (
-    <View style={[styles.itemPhoto, wide && styles.itemPhotoWide]} accessible accessibilityLabel={label}>
-      <Icon name="image" color={color.secondary} size={wide ? 28 : 24} />
-      <Txt variant="fine" style={styles.centred}>
-        {tp("offers.compose.photo")}
-      </Txt>
-      <Txt variant="sub" style={[styles.centred, styles.missing]}>
-        {tp("offers.compose.photoMissing")}
-      </Txt>
-    </View>
-  );
-}
 
 /** A group's title, which takes the focus and comes into view when its group is the first refused,
  * heard with the reason (ux §03). */
@@ -174,15 +165,19 @@ function GroupTitle({
   error,
   first,
   attempt,
+  asked = 0,
 }: {
   children: string;
   variant: "strong" | "section";
   error: string | undefined;
   first: boolean;
   attempt: number;
+  /** How many times its group was asked for: it takes the focus of the button that opened it. */
+  asked?: number;
 }) {
   const title = useRef<Focusable>(null);
   useFocusOnAttempt(attempt, first, title);
+  useFocusOnAttempt(asked, true, title);
   return (
     <View
       ref={title}
@@ -220,7 +215,7 @@ function RefusedProposal({
   ) : null;
 }
 
-/** "Votre produit correspondant", then each match; a choice when several matched. */
+/** The branch's product the offer is for; a choice when several matched. */
 function MatchChoice({
   matches,
   chosen,
@@ -229,7 +224,7 @@ function MatchChoice({
   first,
   attempt,
 }: {
-  matches: readonly MatchView[];
+  matches: ComposeView["matches"];
   chosen: string | null;
   onChoose: (registration: string) => void;
   error?: string | undefined;
@@ -238,35 +233,32 @@ function MatchChoice({
 }) {
   const several = matches.length > 1;
   return (
-    <Card testID="offer-matches">
-      <View style={styles.badges}>
-        <Badge label={tp("leads.yours")} />
-      </View>
+    <View style={styles.product} testID="offer-matches">
       {several ? (
         <GroupTitle variant="strong" error={error} first={first} attempt={attempt}>
           {tp("offers.compose.choose")}
         </GroupTitle>
       ) : null}
       {matches.map((match) => (
-        <View key={match.registration} style={styles.stack} testID={`offer-match-${match.registration}`}>
-          <CardHead card={match} />
-          {match.alternative ? (
-            <View style={styles.badges}>
-              <Badge label={tp("leads.alternative")} />
-            </View>
-          ) : null}
-          {match.rows.length > 0 ? <Rows bare rows={match.rows} /> : null}
+        <View key={match.registration} style={styles.product} testID={`offer-match-${match.registration}`}>
           {several ? (
             <RadioRow
               label={match.title}
-              spoken={match.named}
+              line={[match.line, match.says].filter(Boolean).join(" · ")}
               checked={chosen === match.registration}
               onPress={() => {
                 onChoose(match.registration);
               }}
               testID={`offer-choose-${match.registration}`}
             />
-          ) : null}
+          ) : (
+            <>
+              <Txt variant="strong">{match.title}</Txt>
+              {match.line ? <Txt variant="sub">{match.line}</Txt> : null}
+              <Txt testID="offer-product-says">{match.says}</Txt>
+            </>
+          )}
+          {match.alternative ? <Txt variant="sub">{tp("leads.alternativeNote")}</Txt> : null}
         </View>
       ))}
       {error ? (
@@ -274,23 +266,115 @@ function MatchChoice({
           {error}
         </Txt>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
 /** The form's fields from its top, for the first refused one's focus. */
 const FORM_ORDER: readonly OfferField[] = [
   "registration",
-  "confirm",
   "unitPrice",
   "total",
-  "fees",
   "warranty",
   "validity",
+  "confirm",
   "photos",
+  "fees",
 ];
 
-/** F22 · Rédaction, and part 6's F13 with what's refused. */
+/** The photos of the actual item and the fees: what most offers don't need. */
+function Options({
+  view,
+  fields,
+  errors,
+  first,
+  attempt,
+  onChange,
+  onGallery,
+  onCamera,
+  onRemovePhoto,
+  offline,
+  asked,
+}: Pick<
+  ComposeProps,
+  "view" | "fields" | "errors" | "attempt" | "onChange" | "onGallery" | "onCamera" | "onRemovePhoto" | "offline"
+> & {
+  first: OfferField | undefined;
+  /** 1 once the shop opened it, whose button is gone: the reader's focus goes to its title; 0 when
+   * something else did. */
+  asked: number;
+}) {
+  return (
+    <View style={styles.options} testID="offer-options">
+      <GroupTitle variant="section" error={errors.photos} first={first === "photos"} attempt={attempt} asked={asked}>
+        {tp("offers.compose.photos")}
+      </GroupTitle>
+      {view.photos.map((photo) => (
+        <View key={photo.key} style={styles.photo} testID={`offer-photo-${photo.key}`}>
+          {/* The button under the line, not in it: in the row, Android gave it the whole width and the
+              line none, and neither showed. */}
+          <View style={styles.photoRow}>
+            <Icon name="image" color={color.forest} />
+            <Txt style={styles.grow}>{photo.label}</Txt>
+          </View>
+          <Button
+            kind="text"
+            label={tp("offers.compose.photoRemove")}
+            spoken={photo.removeLabel}
+            onPress={() => {
+              onRemovePhoto(photo.key);
+            }}
+            testID={`offer-photo-remove-${photo.key}`}
+          />
+        </View>
+      ))}
+      {errors.photos ? (
+        <Txt variant="sub" tone="critical" testID="offer-error-photos">
+          {errors.photos}
+        </Txt>
+      ) : null}
+      <Txt variant="sub">{tp(view.photosFull ? "offers.compose.photosFull" : "offers.compose.photoNote")}</Txt>
+      {view.photosFull ? null : (
+        <>
+          <Button
+            kind="secondary"
+            icon="image"
+            label={tp("offers.compose.addPhoto")}
+            onPress={onGallery}
+            disabled={offline}
+            testID="offer-add-photo"
+          />
+          <Button kind="text" label={tp("attach.camera")} onPress={onCamera} disabled={offline} testID="offer-camera" />
+        </>
+      )}
+      <TextField
+        label={tp("offers.compose.fees")}
+        value={fields.fees}
+        onChange={(fees) => {
+          onChange({ fees });
+        }}
+        keyboardType="number-pad"
+        suffix={CURRENCY}
+        maxLength={13}
+        hint={tp("offers.compose.feesHint")}
+        error={errors.fees}
+        focusOnError={first === "fees"}
+        attempt={attempt}
+        testID="offer-fees"
+      />
+    </View>
+  );
+}
+
+/** Whether the optional part has something to show: a used item's photo, a photo, fees, or a refusal. */
+const optionsNeeded = ({ view, fields, errors }: Pick<ComposeProps, "view" | "fields" | "errors">) =>
+  view.used ||
+  view.photos.length > 0 ||
+  !/^0?$/u.test(fields.fees.trim()) ||
+  errors.photos !== undefined ||
+  errors.fees !== undefined;
+
+/** What the buyer wants, then the shop's offer. */
 export function OfferCompose(props: ComposeProps) {
   const { view, fields, errors, guide, attempt } = props;
   const first = FORM_ORDER.find((field) => errors[field] !== undefined);
@@ -317,8 +401,14 @@ export function OfferCompose(props: ComposeProps) {
     );
   };
   const waiting = guide?.waiting ?? null;
-  const dock = (
-    <Dock place={props.place}>
+  // The optional part, closed until asked for; opened by what needs it, it stays open.
+  const [options, setOptions] = useState(false);
+  const [optionsAsked, setOptionsAsked] = useState(0);
+  if (!options && optionsNeeded(props)) setOptions(true);
+  // The report's panel takes the dock's place while it's open (part 6's F20): one main action at a time.
+  const reporting = Boolean(props.report?.panel);
+  const dock = reporting ? undefined : (
+    <Dock>
       {waiting ? (
         <Txt variant="strong" style={styles.centred} testID="offer-guide-waiting">
           {waiting}
@@ -333,6 +423,8 @@ export function OfferCompose(props: ComposeProps) {
     </Dock>
   );
   const registrationCard = proposal("registration");
+  const matched = guide?.proposals.find((one) => one.field === "registration")?.match;
+  const proposed = view.matches.find((one) => one.registration === matched?.registration);
   const priceCard = proposal("unitPrice");
   const warrantyCard = proposal("warranty");
   const validityCard = proposal("validity");
@@ -345,10 +437,11 @@ export function OfferCompose(props: ComposeProps) {
       ) : null}
       <RoleLine role={props.role} />
       <Txt variant="title" accessibilityRole="header">
-        {tp("offers.compose.title")}
+        {view.title}
       </Txt>
-      <Txt variant="sub" accessibilityLabel={view.reference.spoken} testID="offer-reference">
-        {view.reference.text}
+      <AskCard ask={view.ask} answering />
+      <Txt variant="section" accessibilityRole="header">
+        {tp("offers.compose.yours")}
       </Txt>
       {guide && guide.proposals.length > 0 ? <Txt variant="sub">{tp("offers.guide.confirmEach")}</Txt> : null}
       {registrationCard ?? (
@@ -363,6 +456,7 @@ export function OfferCompose(props: ComposeProps) {
           attempt={attempt}
         />
       )}
+      {registrationCard && proposed ? <Txt testID="offer-product-says">{proposed.says}</Txt> : null}
       {registrationCard ? (
         <RefusedProposal
           error={errors.registration}
@@ -371,44 +465,24 @@ export function OfferCompose(props: ComposeProps) {
           attempt={attempt}
         />
       ) : null}
-      {view.stock !== null ? (
-        <Card testID="offer-stock">
-          <Txt variant="section" accessibilityRole="header">
-            {tp("offers.compose.stock")}
-          </Txt>
-          {view.stock === "none" ? (
-            <Txt variant="sub" testID="offer-stock-none">
-              {tp("offers.compose.stockNone")}
-            </Txt>
-          ) : view.stock === "unread" ? (
-            <Txt variant="sub" testID="offer-stock-unread">
-              {tp("offers.compose.stockUnread")}
-            </Txt>
-          ) : (
-            <Rows bare rows={view.stock} />
-          )}
-        </Card>
+      {view.stockNote ? (
+        <Txt variant="sub" testID="offer-stock-note">
+          {view.stockNote}
+        </Txt>
       ) : null}
-      <CheckRow
-        label={tp("offers.compose.confirm")}
-        checked={fields.confirmed}
-        onPress={() => {
-          props.onChange({ confirmed: !fields.confirmed });
-        }}
-        error={errors.confirm}
-        attempt={attempt}
-        focusOnError={first === "confirm"}
-        testID="offer-confirm"
-      />
-      <Fixed
-        label={tp("offers.compose.quantity")}
-        value={view.quantity}
-        note={tp("offers.compose.quantityNote")}
-        testID="offer-quantity"
-      />
+      {props.onDescribe ? (
+        <Link
+          label={tp("offers.guide.open")}
+          onPress={props.onDescribe}
+          disabled={props.offline}
+          role="button"
+          chevron
+          testID="offer-guide-open"
+        />
+      ) : null}
       {priceCard ?? (
         <TextField
-          label={tp("offers.compose.unitPrice")}
+          label={view.priceLabel}
           value={fields.unitPrice}
           onChange={(unitPrice) => {
             props.onChange({ unitPrice });
@@ -430,29 +504,7 @@ export function OfferCompose(props: ComposeProps) {
           attempt={attempt}
         />
       ) : null}
-      <TextField
-        label={tp("offers.compose.fees")}
-        value={fields.fees}
-        onChange={(fees) => {
-          props.onChange({ fees });
-        }}
-        keyboardType="number-pad"
-        suffix={CURRENCY}
-        maxLength={13}
-        error={errors.fees}
-        focusOnError={first === "fees"}
-        attempt={attempt}
-        testID="offer-fees"
-      />
-      <Card testID="offer-total">
-        <Txt variant="sub">{tp("offers.compose.total")}</Txt>
-        <Txt variant="amount" tone="ink" testID="offer-total-amount">
-          {view.total ?? tp("offers.compose.totalPending")}
-        </Txt>
-      </Card>
-      {view.condition ? (
-        <Fixed label={tp("offers.compose.condition")} value={view.condition} testID="offer-condition" />
-      ) : null}
+      {view.total ? <Rows bare rows={[view.total]} /> : null}
       {warrantyCard ?? (
         <Picker
           label={tp("offers.compose.warranty")}
@@ -473,7 +525,6 @@ export function OfferCompose(props: ComposeProps) {
           id="offer-warranty"
         />
       )}
-      {view.warrantyRequired ? <Txt variant="sub">{tp("offers.compose.warrantyRequired")}</Txt> : null}
       {warrantyCard ? (
         <RefusedProposal error={errors.warranty} field="warranty" first={first === "warranty"} attempt={attempt} />
       ) : null}
@@ -500,57 +551,42 @@ export function OfferCompose(props: ComposeProps) {
       {validityCard ? (
         <RefusedProposal error={errors.validity} field="validity" first={first === "validity"} attempt={attempt} />
       ) : null}
-      <GroupTitle variant="section" error={errors.photos} first={first === "photos"} attempt={attempt}>
-        {tp("offers.compose.photos")}
-      </GroupTitle>
-      {view.photos.length === 0 ? <ItemPhoto label={tp("offers.compose.photo")} wide /> : null}
-      {view.photos.map((photo) => (
-        <View key={photo.key} style={styles.photoRow} testID={`offer-photo-${photo.key}`}>
-          <ItemPhoto label={photo.label} />
-          <View style={styles.grow}>
-            <Txt>{photo.label}</Txt>
-            <Button
-              kind="text"
-              label={tp("offers.compose.photoRemove")}
-              spoken={photo.removeLabel}
-              onPress={() => {
-                props.onRemovePhoto(photo.key);
-              }}
-              testID={`offer-photo-remove-${photo.key}`}
-            />
-          </View>
-        </View>
-      ))}
-      {view.photosFull ? (
-        <Txt variant="sub">{tp("offers.compose.photosFull")}</Txt>
+      <CheckRow
+        label={view.confirm}
+        checked={fields.confirmed}
+        onPress={() => {
+          props.onChange({ confirmed: !fields.confirmed });
+        }}
+        error={errors.confirm}
+        attempt={attempt}
+        focusOnError={first === "confirm"}
+        testID="offer-confirm"
+      />
+      {options ? (
+        <Options {...props} first={first} asked={optionsAsked} />
       ) : (
         <>
           <Button
             kind="secondary"
-            icon="image"
-            label={tp("offers.compose.addPhoto")}
-            onPress={props.onGallery}
-            disabled={props.offline}
-            testID="offer-add-photo"
+            icon="plus"
+            label={tp("offers.compose.options")}
+            expanded={false}
+            onPress={() => {
+              setOptions(true);
+              setOptionsAsked(1);
+            }}
+            testID="offer-options-open"
           />
-          <Button
-            kind="text"
-            label={tp("attach.camera")}
-            onPress={props.onCamera}
-            disabled={props.offline}
-            testID="offer-camera"
-          />
+          <Txt variant="sub">{tp("offers.compose.optionsHint")}</Txt>
         </>
       )}
-      <Txt variant="sub">{tp("offers.compose.photoNote")}</Txt>
-      {errors.photos ? (
-        <Txt variant="sub" tone="critical" testID="offer-error-photos">
-          {errors.photos}
-        </Txt>
-      ) : null}
       <View ref={refusal}>
         <Problems refusal={props.refusal} id="offer" />
       </View>
+      {props.onThread && !reporting ? (
+        <Button kind="text" label={tp("thread.open")} onPress={props.onThread} testID="lead-thread" />
+      ) : null}
+      {props.report ? <LeadReport report={props.report} place={props.place} /> : null}
       <Offline offline={props.offline} />
     </Screen>
   );
@@ -560,16 +596,16 @@ export function OfferCompose(props: ComposeProps) {
 export const CURRENCY = formatAmount(0).replace(/^0\s/u, "");
 
 /** The offer's card, as the buyer's shows it (F23) and M06's states show it (F24 to F26). */
-export function OfferCardBlock({ view, badge, testID }: { view: OfferCardView; badge?: string; testID: string }) {
+export function OfferCardBlock({ view, testID }: { view: OfferCardView; testID: string }) {
   return (
     <Card testID={testID}>
-      <View style={styles.badges}>
-        <Badge label={badge ?? tp("offers.preview.private")} testID={`${testID}-badge`} />
-        {view.alternative ? <Badge label={tp("leads.alternative")} testID={`${testID}-alternative`} /> : null}
-      </View>
-      <CardHead card={view.card} />
+      <PlainHead card={view.card} />
+      {view.alternative ? (
+        <View style={styles.badges}>
+          <Badge label={tp("leads.alternative")} testID={`${testID}-alternative`} />
+        </View>
+      ) : null}
       <Txt variant="sub">{view.place}</Txt>
-      <Rows bare rows={view.rows} />
       <View style={styles.totalBox} accessible accessibilityLabel={view.total.spoken} testID={view.total.testID}>
         <Txt variant="strong" style={styles.grow}>
           {view.total.label}
@@ -578,7 +614,7 @@ export function OfferCardBlock({ view, badge, testID }: { view: OfferCardView; b
           {view.total.value}
         </Txt>
       </View>
-      <Rows bare rows={view.after} />
+      <Rows bare rows={view.rows} />
     </Card>
   );
 }
@@ -586,10 +622,9 @@ export function OfferCardBlock({ view, badge, testID }: { view: OfferCardView; b
 export type PreviewProps = {
   header: ReactNode;
   role?: string | undefined;
-  place: string;
   card: OfferCardView;
-  /** The photos of the actual item to send, by their labels. */
-  photos: readonly string[];
+  /** How many photos of the actual item go with it. */
+  photos: number;
   busy: boolean;
   stopped?: Stopped | null | undefined;
   refusal?: string | undefined;
@@ -600,10 +635,10 @@ export type PreviewProps = {
   offline: boolean;
 };
 
-/** F23 · Aperçu acheteur. */
+/** What the buyer will read (F23), then « Envoyer mon offre ». */
 export function OfferPreview(props: PreviewProps) {
   const dock = (
-    <Dock place={props.place}>
+    <Dock>
       <Button
         label={tp("offers.preview.send")}
         onPress={props.onSend}
@@ -629,15 +664,12 @@ export function OfferPreview(props: PreviewProps) {
       </Txt>
       <Txt variant="sub">{tp("offers.preview.line")}</Txt>
       <OfferCardBlock view={props.card} testID="offer-preview-card" />
-      <Rows rows={[{ label: tp("offers.preview.availability"), value: tp("offers.preview.inStock") }]} bare />
-      <Txt variant="section" accessibilityRole="header">
-        {tp("offers.preview.photos")}
-      </Txt>
-      {props.photos.length === 0 ? <ItemPhoto label={tp("offers.compose.photo")} wide /> : null}
-      {props.photos.map((label) => (
-        <ItemPhoto key={label} label={label} wide />
-      ))}
-      <Txt variant="sub">{tp("offers.preview.apart")}</Txt>
+      {props.photos > 0 ? (
+        <Rows
+          bare
+          rows={[{ label: tp("offers.preview.photos"), value: String(props.photos), testID: "offer-preview-photos" }]}
+        />
+      ) : null}
       <Problems stopped={props.stopped} refusal={props.refusal} id="offer-send" />
       <Offline offline={props.offline} />
     </Screen>
@@ -927,16 +959,6 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   centred: { textAlign: "center" },
-  fixed: {
-    minHeight: 48,
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: color.control,
-    borderRadius: radius.control,
-    backgroundColor: color.cream,
-  },
   totalBox: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -946,23 +968,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
     backgroundColor: color.cream,
   },
+  photo: { gap: 4 },
   photoRow: { flexDirection: "row", gap: 12, alignItems: "center" },
-  // The dashed box (part 6's `.actualphoto`): the actual item's photo, private, labelled apart from
-  // the catalog's (T71).
-  itemPhoto: {
-    width: 96,
-    minHeight: 96,
-    padding: 8,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderColor: color.control,
-    backgroundColor: color.cream,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-  },
-  itemPhotoWide: { width: "100%", minHeight: 152 },
-  // Its caption is 12 points, as the catalog's (src/ui/CatalogPhoto.tsx).
-  missing: { ...type.tab },
+  product: { gap: 4 },
+  options: { gap: 16, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 16 },
 });

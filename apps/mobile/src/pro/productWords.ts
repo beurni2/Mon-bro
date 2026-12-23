@@ -15,11 +15,10 @@ function cardWord(attribute: OwnAttribute): string {
 
 /** A card's line: the attributes the catalog's cards show, in the schema's order (F02: "43 pouces ·
  * Smart TV · Wi-Fi"). */
-export const cardLine = (card: OwnCard): string =>
-  card.attributes
-    .filter((one) => one.on_card)
-    .map(cardWord)
-    .join(" · ");
+export const cardLine = (card: OwnCard): string => cardWords(card).join(" · ");
+
+/** The same, one by one. */
+export const cardWords = (card: OwnCard): string[] => card.attributes.filter((one) => one.on_card).map(cardWord);
 
 /** Every attribute the variant states, each with its label (F06: "Écran 43 pouces · Wi-Fi"). */
 export const exactLine = (card: OwnCard): string =>

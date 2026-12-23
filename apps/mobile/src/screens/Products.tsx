@@ -136,6 +136,18 @@ export function CardHead({ card }: { card: CardView }) {
   );
 }
 
+/** The same head on a request's or an offer's page (docs/plans/simple-answer.md): the photo only when
+ * the catalog has one, with its label (T71); the name alone otherwise, never an empty frame. */
+export function PlainHead({ card }: { card: CardView }) {
+  if (card.photo) return <CardHead card={card} />;
+  return (
+    <View style={styles.named} testID={`products-head-${card.id}`}>
+      <Txt variant="section">{card.title}</Txt>
+      {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
+    </View>
+  );
+}
+
 const availabilityOptions = () =>
   AVAILABILITIES.map((value) => ({ value, label: tp(`products.availability.${value}`) }));
 
@@ -1262,6 +1274,7 @@ export function ProductChanges(props: ProductChangesProps) {
 }
 
 const styles = StyleSheet.create({
+  named: { gap: 4 },
   stack: { gap: 6 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },

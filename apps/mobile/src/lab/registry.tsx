@@ -228,7 +228,7 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { answerable, conversable, leadCardOf, leadPageOf, leadReportWords, reportable } from "../pro/leadWords.ts";
+import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable } from "../pro/leadWords.ts";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
@@ -243,7 +243,15 @@ import {
 } from "../screens/Offers.tsx";
 import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
 import { describeCardOf, explainOf, proposalsOf, proposedViewOf, waitingWords } from "../pro/offerGuided.ts";
-import { checkOffer, composeOf, newFields, offerListCardOf, offerPageOf, previewCardOf } from "../pro/offerWords.ts";
+import {
+  checkOffer,
+  composeOf,
+  newFields,
+  offerListCardOf,
+  offerPageOf,
+  photoItem,
+  previewCardOf,
+} from "../pro/offerWords.ts";
 import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
 import { pagesOf } from "../api/products.ts";
 import { isLocal } from "../session/address.ts";
@@ -498,8 +506,8 @@ const labReportFlow = <R extends ReportReason | IntentReportReason>(state: LabRe
 });
 const labReport = (words: ReportWords, state: LabReport = {}) =>
   reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
-/** M05 · Demandes for Maison Awa · Gounghin (slice 5), as handoff 3's part 2 F16 to F21 draw it,
- * seen by a sales clerk ("Rôle · Vente"). */
+/** M05 · Demandes for Maison Awa · Gounghin (slice 5; docs/plans/simple-answer.md), from handoff 3's part
+ * 2 F16 to F21, seen by a sales clerk ("Rôle · Vente"). */
 const vente = rolesLine(["sales_clerk"]);
 const requests = (children: ReactNode) => (
   <WithTabs active="demandes" pro>
@@ -511,55 +519,67 @@ const leadsList = (items: readonly OwnLead[], offline = false) =>
     <Leads
       header={awaHeader}
       role={vente}
-      zone={fixtures.pro.branch}
       items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
       stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
       onOpen={noop}
       offline={offline}
     />,
   );
-const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null, report: LabReport<IntentReportReason> = {}) =>
+const leadReport = (lead: LeadDetail | null, report: LabReport<IntentReportReason> = {}) =>
+  lead && reportable(lead)
+    ? requestReportView(labReportFlow(report), lead.id, leadReportWords(), true, report.failures ?? {}, noop, noop)
+    : null;
+/** An open request: M06's form on it, nothing typed yet. */
+const answerPage = (report: LabReport<IntentReportReason> = {}) =>
+  offerCompose(newFields(labLeads.open.matches), {}, undefined, { report });
+const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
   requests(
     <Lead
-      report={
-        lead && reportable(lead)
-          ? requestReportView(
-              labReportFlow(report),
-              lead.id,
-              leadReportWords(),
-              true,
-              report.failures ?? {},
-              noop,
-              noop,
-            )
-          : null
-      }
+      report={leadReport(lead)}
       header={awaHeader}
       role={vente}
       place={awaPlace}
-      view={leadPageOf(lead, offer, labLeads.registrations)}
+      view={leadPageOf(lead, offer)}
       onList={noop}
       // The dock and the link as LeadPage gives them (src/pro/LeadsFlow.tsx).
-      onPrepare={answerable(lead) ? noop : undefined}
       onOffer={offer ? noop : undefined}
       onThread={conversable(lead) ? noop : undefined}
     />,
   );
-/** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), as handoff 3's part 2 F22, F23,
- * F25 and F26 draw it, seen by a sales clerk; its other states built from components. */
+/** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), from handoff 3's part 2 F22, F23,
+ * F25 and F26, seen by a sales clerk; its other states built from components. The answer on two pages
+ * (docs/plans/simple-answer.md): the form under what the buyer wants, then what they will read. */
 const offersTab = (children: ReactNode) => (
   <WithTabs active="offres" pro>
     {children}
   </WithTabs>
 );
 const labNow = Date.parse(labLeads.open.serverTime);
-const offerCompose = (fields: OfferFields, errors: OfferErrors = {}, guide?: ComposeGuide) =>
+const offerCompose = (
+  fields: OfferFields,
+  errors: OfferErrors = {},
+  guide?: ComposeGuide,
+  {
+    lead = labLeads.open,
+    revising = false,
+    photos = 0,
+    report,
+  }: { lead?: LeadDetail; revising?: boolean; photos?: number; report?: LabReport<IntentReportReason> } = {},
+) =>
   requests(
     <OfferCompose
       header={awaHeader}
       role={vente}
       place={awaPlace}
-      view={composeOf(labLeads.open, labLeads.registrations, labOffers.stock, fields, [], labNow)}
+      view={composeOf(
+        lead,
+        labLeads.registrations,
+        labOffers.stock,
+        fields,
+        Array.from({ length: photos }, (_, index) => photoItem(`photo-${String(index)}`, index, false)),
+        labNow,
+        revising,
+      )}
       fields={fields}
       errors={errors}
       refused={Object.keys(errors).length > 0}
@@ -573,6 +593,10 @@ const offerCompose = (fields: OfferFields, errors: OfferErrors = {}, guide?: Com
       onPreview={noop}
       offline={false}
       guide={guide}
+      // As ComposeForm gives them (src/pro/OffersFlow.tsx): nothing of them on a revision.
+      onDescribe={guide || revising ? undefined : noop}
+      onThread={revising ? undefined : noop}
+      report={revising ? null : leadReport(lead, report)}
     />,
   );
 /** F22 sent as typed, its fields left empty: each says what it needs. */
@@ -585,9 +609,8 @@ function offerPreview() {
     <OfferPreview
       header={awaHeader}
       role={vente}
-      place={awaPlace}
       card={previewCardOf(match, terms, awaPlace, labLeads.open.serverTime)}
-      photos={[]}
+      photos={0}
       busy={false}
       locked={false}
       onSend={noop}
@@ -604,7 +627,6 @@ const offerDescribe = () =>
     <OfferDescribe
       header={awaHeader}
       role={vente}
-      place={awaPlace}
       card={describeCardOf(labLeads.open)}
       words={labOfferGuide.words}
       onWords={noop}
@@ -617,7 +639,7 @@ const offerDescribe = () =>
   );
 const guidedViews = proposalsOf(labOfferGuide.draft, labLeads.open, labNow).map((one) =>
   proposedViewOf(one, false, {
-    matches: composeOf(labLeads.open, labLeads.registrations, labOffers.stock, unfilled, [], labNow).matches,
+    ...composeOf(labLeads.open, labLeads.registrations, labOffers.stock, unfilled, [], labNow),
     conditions: Object.fromEntries(labLeads.open.matches.map((one) => [one.registration, one.condition])),
     serverTime: labLeads.open.serverTime,
   }),
@@ -654,7 +676,6 @@ function offerExplain() {
     <OfferExplain
       header={awaHeader}
       role={vente}
-      place={awaPlace}
       view={explainOf(wifi, labLeads.open.reference)}
       onBack={noop}
       offline={false}
@@ -2764,7 +2785,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <ProEmpty
         tab="requests"
         scope={fixtures.pro}
-        head={<LeadsHead role={vente} zone={fixtures.pro.branch} />}
+        head={<LeadsHead role={vente} />}
         onBack={noop}
         onRequests={noop}
         onProducts={noop}
@@ -2775,8 +2796,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-liste-etats": () => leadsList(labLeads.states),
   "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
   "M05-liste-hors-ligne": () => leadsList(labLeads.states.slice(0, 1), true),
-  "M05-detail": () => leadPage(labLeads.open, null),
-  "M05-detail-bas": () => atEnd(leadPage(labLeads.open, null)),
+  "M05-detail": () => answerPage(),
+  "M05-detail-bas": () => atEnd(answerPage()),
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
   "M05-a-reconfirmer-bas": () => atEnd(leadPage(labLeads.reconfirm, labLeads.offerToReconfirm)),
   "M05-expiree": () => leadPage(labLeads.expired, null),
@@ -2785,14 +2806,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M05-demande-close": () => leadPage(labLeads.closed, labLeads.offerEnded),
   "M05-en-pause": () => leadPage(labLeads.paused, null),
   "M05-demande-introuvable": () => leadPage(null, null),
-  "M05-signaler": () => atAnchor(leadPage(labLeads.open, null, labLeads.reporting)),
-  "M05-signaler-bas": () => atEnd(leadPage(labLeads.open, null, labLeads.reporting)),
-  "M05-signaler-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportingNotRelevant)),
-  "M05-signalement-envoye": () => atEnd(leadPage(labLeads.open, null, labLeads.reported)),
-  "M05-sans-rapport": () => atEnd(leadPage(labLeads.open, null, labLeads.reportedNotRelevant)),
+  "M05-signaler": () => atAnchor(answerPage(labLeads.reporting)),
+  "M05-signaler-bas": () => atEnd(answerPage(labLeads.reporting)),
+  "M05-signaler-sans-rapport": () => atEnd(answerPage(labLeads.reportingNotRelevant)),
+  "M05-signalement-envoye": () => atEnd(answerPage(labLeads.reported)),
+  "M05-sans-rapport": () => atEnd(answerPage(labLeads.reportedNotRelevant)),
   "M05-signalement-non-confirme": () =>
     atEnd(
-      leadPage(labLeads.open, null, {
+      answerPage({
         ...labLeads.reporting,
         doubt: true,
         failures: { proStopped: { kind: "unavailable", retry: noop } },
@@ -2805,6 +2826,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
   "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
+  "M06-photo-ou-frais": () => atEnd(offerCompose({ ...labOffers.fields, fees: "2500" }, {}, undefined, { photos: 1 })),
+  "M06-reviser": () => offerCompose(labOffers.fields, {}, undefined, { lead: labLeads.answered, revising: true }),
   "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
   "M06-redaction-erreurs-bas": () => atEnd(offerCompose(unfilled, unfilledErrors)),
   "M06-apercu-acheteur": () => offerPreview(),

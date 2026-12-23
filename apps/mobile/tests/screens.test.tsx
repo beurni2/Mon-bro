@@ -100,6 +100,27 @@ function controls(node: TestInstance | null): TestInstance[] {
   return [...own, ...node.children.flatMap((c) => (typeof c === "string" ? [] : controls(c)))];
 }
 
+/** The buttons that stand straight in a row with something else. A button's words grow to its width, so
+ * React Native's layout gives it the row's whole width there and its neighbour none (M06's photo line,
+ * undrawn on Android): each goes under its line, or in a view with its own share of the row. */
+function squeezing(node: TestInstance | null): string[] {
+  if (!node) return [];
+  const row = StyleSheet.flatten(node.props.style as StyleProp<ViewStyle>) ?? {};
+  const inside = node.children.filter((c) => typeof c !== "string");
+  const own = inside.flatMap((c) => {
+    const { flex, flexBasis, width } = StyleSheet.flatten(c.props.style as StyleProp<ViewStyle>) ?? {};
+    const shared = flex !== undefined || flexBasis !== undefined || width !== undefined;
+    const grows = c.children.some(
+      (w) => typeof w !== "string" && (StyleSheet.flatten(w.props.style as StyleProp<ViewStyle>)?.flexGrow ?? 0) > 0,
+    );
+    const button = c.props.accessibilityRole === "button";
+    return row.flexDirection === "row" && inside.length > 1 && button && grows && !shared
+      ? [String(c.props.testID ?? c.props.accessibilityLabel)]
+      : [];
+  });
+  return [...own, ...inside.flatMap(squeezing)];
+}
+
 async function show(id: string): Promise<RenderResult> {
   const draw = REGISTRY[id];
   if (!draw) throw new Error(`no state ${id}`);
@@ -116,6 +137,8 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
 
   test("names every control for a screen reader: buttons, links, tabs, boxes, choices and fields", async () => {
     const { root } = await show(id);
+    // And none takes its neighbour's place: a line beside a button that fills the row isn't drawn.
+    expect(squeezing(root)).toEqual([]);
     for (const control of controls(root)) {
       const label = control.props.accessibilityLabel as string | undefined;
       const name = label ?? texts(control).join(" ").trim();
@@ -1591,9 +1614,9 @@ describe("M07 and M11 (slice 6)", () => {
         .slice(-2)
         .map((one) => one.trim()),
     ).toEqual([tp("leads.toProducts"), tp("back")]);
-    // As over the list: the role, the zone and which requests come (R03); the panel names no place.
+    // As over the list: the role and the title (R03); the panel names no place, the header does.
     expect(screen.getByText("Rôle · Vente")).toBeTruthy();
-    expect(screen.getByText(tp("leads.only"))).toBeTruthy();
+    expect(screen.getByRole("header", { name: tp("leads.title") })).toBeTruthy();
     expect(screen.queryByText(awaPlace)).toBeNull();
   });
 
@@ -3189,7 +3212,7 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
   const primary = { backgroundColor: color.forest };
   const bare = { borderColor: "transparent", backgroundColor: "transparent" };
 
-  test("F09: each lead's badge above its reference, its terms, and the product it matched without its registration's rows", async () => {
+  test("F09, simplified (ADR-067): each lead's badge under its product, its terms and its expiry, the whole card its way in", async () => {
     await show("M05-liste-etats");
     const cards = screen.getAllByTestId(/^leads-item-/u);
     expect(cards.map((card) => plain(within(card).getByTestId(/^leads-badge-/u)))).toEqual([
@@ -3200,12 +3223,15 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     ]);
     const [first, second] = cards;
     if (!first || !second) throw new Error("two leads");
-    expect(within(first).getByTestId(/^leads-reference-/u).props.accessibilityLabel).toContain("R C H 7");
-    expect(within(first).getByText(tp("leads.yours"))).toBeTruthy();
-    expect(within(first).getByTestId(/^leads-match-/u)).toBeTruthy();
-    expect(within(first).queryByText(tp("leads.registration"))).toBeNull();
-    expect(within(second).queryByText(tp("leads.yours"))).toBeNull();
-    for (const open of screen.getAllByTestId(/^leads-open-/u)) expect(flat(open)).toMatchObject(outlined);
+    expect(plain(first)).toEqual([
+      "Téléviseur 43 pouces",
+      "Offre envoyée",
+      "Smart TV · Wi-Fi",
+      "1 article · Neuf",
+      "Expire le 9 décembre à 10 h",
+    ]);
+    expect(plain(second)).toContain("2 articles · Neuf");
+    for (const card of cards) expect(card.props.accessibilityRole).toBe("button");
   });
 
   test("F10: the list kept on the phone, on the panel's own edge with the last refresh in plain words", async () => {
@@ -3216,31 +3242,48 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
   });
 
-  test("F11: a paused lead holds « Préparer une offre » under the reason, and nothing is docked", async () => {
+  test("F11: a paused lead says what the buyer wants and why no offer is taken, with no form", async () => {
     const { root } = await show("M05-en-pause");
-    expect(order(root, ["lead-paused-panel", "lead-prepare-held", "lead-thread"])).toEqual([
-      "lead-paused-panel",
-      "lead-prepare-held",
-    ]);
-    expect(held("lead-prepare-held")).toBe(true);
-    expect(screen.queryByTestId("lead-prepare")).toBeNull();
+    expect(order(root, ["lead-ask", "lead-paused-panel", "offer-preview"])).toEqual(["lead-ask", "lead-paused-panel"]);
+    expect(plain(screen.getByTestId("lead-paused-panel"))).toEqual([tp("leads.pausedBody")]);
   });
 
-  test("F12, R01: the way back to Demandes, and the conversation above « Préparer une offre », in the dock under the branch's name", async () => {
+  test("F12: the way back to Demandes in the dock", async () => {
     await show("M05-demande-introuvable");
-    expect(screen.getByText("Maison Awa · Gounghin")).toBeTruthy();
     expect(style("lead-back-list")).toMatchObject(primary);
-    const { root } = await show("M05-detail");
-    expect(order(root, ["lead-matches", "lead-thread", "lead-prepare"])).toEqual([
-      "lead-matches",
-      "lead-thread",
-      "lead-prepare",
-    ]);
-    expect(style("lead-thread")).toMatchObject(outlined);
-    expect(style("lead-prepare")).toMatchObject(primary);
   });
 
-  test("F13: each refused field on the critical edge with its reason, the check's inside its group, and « Prévisualiser » held", async () => {
+  test("the answer page (ADR-067): what the buyer wants, then the price, the warranty, how long and the availability; the rest closed, the conversation at the foot", async () => {
+    const { root } = await show("M05-detail");
+    const parts = [
+      "lead-ask",
+      "offer-matches",
+      "offer-guide-open",
+      "offer-unit-price",
+      "offer-warranty",
+      "offer-validity",
+      "offer-confirm",
+      "offer-options-open",
+      "lead-thread",
+      "lead-report",
+      "offer-preview",
+    ];
+    expect(order(root, parts)).toEqual(parts);
+    expect(style("offer-preview")).toMatchObject(primary);
+    // The shop's name is in the header, not above the button: nothing here moves stock (T20).
+    expect(screen.queryByText("Maison Awa · Gounghin")).toBeNull();
+    // Open, the photos and the fees; a photo picked says so on its line, never in an empty frame.
+    await show("M06-photo-ou-frais");
+    expect(screen.getByTestId("offer-options")).toBeTruthy();
+    expect(screen.getByText(tp("offers.compose.photoPicked", { n: 1 }))).toBeTruthy();
+    expect(screen.getByTestId("offer-total").props.accessibilityLabel).toContain("Total pour 1 article");
+    // A revision: the same page without the conversation or the report, which its offer's page has.
+    await show("M06-reviser");
+    expect(screen.getByText(tp("offers.compose.reviseTitle"))).toBeTruthy();
+    for (const id of ["lead-thread", "lead-report", "offer-guide-open"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  test("F13: each refused field on the critical edge with its reason, the check's inside its group, and « Vérifier mon offre » held", async () => {
     await show("M06-redaction-erreurs");
     const reason = screen.getByTestId("offer-confirm-error");
     expect(texts(reason)).toEqual(["Confirmez la disponibilité de ce produit."]);
