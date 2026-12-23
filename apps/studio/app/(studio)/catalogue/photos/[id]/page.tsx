@@ -46,7 +46,7 @@ import {
 } from "../../../../../src/photos.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -74,7 +74,7 @@ export default async function PhotoPage({
   const words = variantWordsOf(query["variante"]);
   const token = session.access_token;
   const mock = await mockCookie();
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     imageId === null
       ? null
       : call<CatalogImageBody>("getStudioCatalogImage", {
@@ -84,9 +84,7 @@ export default async function PhotoPage({
           mock,
         }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const backLink = (
     <Link className="link-button" href={BACK} prefetch={false}>
       {t("photos.image.back")}
@@ -97,7 +95,7 @@ export default async function PhotoPage({
     if (result.error.code === "FORBIDDEN") {
       return (
         <>
-          <PageHead section={section} badge={badge} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="getStudioCatalogImage" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
@@ -110,7 +108,7 @@ export default async function PhotoPage({
   ) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("photos.image.notFoundTitle")} />
+        <PageHead title={t("photos.image.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("photos.image.notFoundTitle")}>
           <p>{t("photos.image.notFound")}</p>
           {backLink}
@@ -126,7 +124,7 @@ export default async function PhotoPage({
   if (photo === null) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("photos.image.unavailableTitle")} />
+        <PageHead title={t("photos.image.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("photos.image.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -194,11 +192,7 @@ export default async function PhotoPage({
   const decided = photo.state === "approved" || photo.state === "rejected" || photo.state === "revoked";
   return (
     <>
-      <PageHead
-        section={section}
-        badge={badge}
-        title={review ? t("photos.image.reviewTitle") : t("photos.image.title", { id: photo.id })}
-      >
+      <PageHead title={review ? t("photos.image.reviewTitle") : t("photos.image.title", { id: photo.id })}>
         <p className="secondary">
           {review
             ? t("photos.image.line", { id: photo.id, number: photo.version })

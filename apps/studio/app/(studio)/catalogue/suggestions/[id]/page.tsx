@@ -21,7 +21,7 @@ import { allows } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { filtersOf, queueHref, submissionHref } from "../../../../../src/submissions.ts";
 import { pickSuggestion } from "../../../../../src/suggestion-pick.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -41,10 +41,9 @@ export default async function SuggestionPage({
   const { id } = await params;
   const filters = filtersOf(await searchParams, "file");
   const back = queueHref(filters);
-  const section = t("catalog.section");
   const suggestionId = idOf(id);
   const mock = await mockCookie();
-  const [result, categories, roles, badge] = await Promise.all([
+  const [result, categories, roles] = await Promise.all([
     suggestionId === null
       ? null
       : call<SuggestionBody>("getStudioCatalogSuggestion", {
@@ -55,7 +54,6 @@ export default async function SuggestionPage({
         }),
     call<CategoryListBody>("listCategories", { method: "get", path: "/v1/categories", mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
 
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -64,7 +62,7 @@ export default async function SuggestionPage({
   if (result !== null && !result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="getStudioCatalogSuggestion"
           scope="page"
@@ -78,7 +76,7 @@ export default async function SuggestionPage({
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.suggestion.notFoundTitle")} />
+        <PageHead title={t("catalog.suggestion.notFoundTitle")} />
         <StatusPanel tone="neutral" title={t("catalog.suggestion.notFoundTitle")}>
           <p>{t("catalog.suggestion.notFound")}</p>
           <Link className="link-button" href={back} prefetch={false}>
@@ -91,7 +89,7 @@ export default async function SuggestionPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("catalog.suggestion.unavailableTitle")} />
+        <PageHead title={t("catalog.suggestion.unavailableTitle")} />
         <StatusPanel tone="critical" title={t("catalog.suggestion.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -131,7 +129,6 @@ export default async function SuggestionPage({
       suggestion={suggestion}
       category={category}
       categoriesAvailable={known !== null}
-      badge={badge}
       now={result.answeredAt ?? null}
       back={back}
       filters={filters}

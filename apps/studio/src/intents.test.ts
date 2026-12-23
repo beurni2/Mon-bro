@@ -196,11 +196,13 @@ describe("the queue (S05 / Demandes)", () => {
     expect(fileQuery({ state: "all", zone: "zone_pissy" }).toString()).toBe("etat=tous&zone=zone_pissy");
     expect(apiQuery(DEFAULT_FILTER, null).toString()).toBe("state=open");
     expect(apiQuery({ state: "all", zone: "zone_pissy" }, "c_2").toString()).toBe("zone_id=zone_pissy&cursor=c_2");
-    expect(queueHref(DEFAULT_FILTER)).toBe("/demandes");
-    expect(queueHref({ state: "decided", zone: null }, "c 2")).toBe("/demandes?etat=decided&curseur=c+2");
-    expect(intentHref("int_tv43_r", DEFAULT_FILTER)).toBe("/demandes/int_tv43_r");
+    expect(queueHref(DEFAULT_FILTER)).toBe("/assistance/signalements/demandes");
+    expect(queueHref({ state: "decided", zone: null }, "c 2")).toBe(
+      "/assistance/signalements/demandes?etat=decided&curseur=c+2",
+    );
+    expect(intentHref("int_tv43_r", DEFAULT_FILTER)).toBe("/assistance/signalements/demandes/int_tv43_r");
     expect(intentHref("int_tv43_r", { state: "open", zone: "zone_pissy" })).toBe(
-      "/demandes/int_tv43_r?zone=zone_pissy",
+      "/assistance/signalements/demandes/int_tv43_r?zone=zone_pissy",
     );
   });
 

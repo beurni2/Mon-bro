@@ -27,7 +27,7 @@ import {
   type StudioCategory,
 } from "../../../../../src/schemas.ts";
 import { t } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -57,7 +57,7 @@ export default async function CategoryPage({
   const categoryId = categoryIdOf(id);
   const mock = await mockCookie();
   const token = session.access_token;
-  const [read, list, roles, badge] = await Promise.all([
+  const [read, list, roles] = await Promise.all([
     categoryId === null
       ? null
       : call<StudioCategory>("getStudioCategory", {
@@ -68,9 +68,7 @@ export default async function CategoryPage({
         }),
     call<StudioCategoryListBody>("listStudioCategories", { method: "get", path: "/v1/studio/categories", token, mock }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.schemas.title");
 
   if (read !== null && !read.ok && read.kind === "error" && read.error.code === "UNAUTHENTICATED") {
@@ -79,14 +77,14 @@ export default async function CategoryPage({
   if (read !== null && !read.ok && read.kind === "error" && read.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="getStudioCategory" scope="page" roles={roles} reference={read.error.request_id} />
       </>
     );
   }
   // "Dernière actualisation" from the answer read (T52), once there's one to show.
   const head = (answeredAt?: string) => (
-    <PageHead section={section} badge={badge} title={title}>
+    <PageHead title={title}>
       <p className="secondary">{t("catalog.schemas.sub")}</p>
       {answeredAt === undefined ? null : (
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}</p>

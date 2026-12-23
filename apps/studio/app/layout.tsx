@@ -6,6 +6,7 @@ import "@fontsource/source-sans-3/latin-400.css";
 import "@fontsource/source-sans-3/latin-600.css";
 import "@fontsource/source-sans-3/latin-700.css";
 import "@monbro/design-tokens/tokens.css";
+import "./frame.css";
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";

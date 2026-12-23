@@ -1,4 +1,4 @@
-// S13's pages under Marchés: the units in French and exactly, the contract's examples picked field by
+// S13's pages: the units in French and exactly, the contract's examples picked field by
 // field (T9), an answer the contract doesn't allow, or one for another period than asked, refused
 // rather than guessed, and nothing summed or divided by Studio (T67).
 import { describe, expect, it } from "vitest";
@@ -335,8 +335,8 @@ describe("Recherches sans résultat (listStudioUnmetSearches)", () => {
   it("follows the API's cursor, opaque to Studio", () => {
     const page = picked(pickUnmetPage({ ...unmet("month"), next_cursor: "c2/+=" }));
     expect(page.next).toBe("c2/+=");
-    expect(unmetHref(page.next)).toBe("/marches/recherches-sans-resultat?curseur=c2%2F%2B%3D");
-    expect(unmetHref()).toBe("/marches/recherches-sans-resultat");
+    expect(unmetHref(page.next)).toBe("/catalogue/recherches-sans-resultat?curseur=c2%2F%2B%3D");
+    expect(unmetHref()).toBe("/catalogue/recherches-sans-resultat");
     expect(unmetPath("c2/+=")).toBe("/v1/studio/ai/unmet-searches?cursor=c2%2F%2B%3D");
     expect(unmetPath(null)).toBe("/v1/studio/ai/unmet-searches");
     expect(cursorOf("c2")).toBe("c2");

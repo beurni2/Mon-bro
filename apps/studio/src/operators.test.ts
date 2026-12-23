@@ -60,7 +60,7 @@ describe("an operator in an answer", () => {
   it("keeps a field of the same name that isn't an object, and an id outside those fields", () => {
     // S03's VerificationEvent says who acted by a word.
     expect(withoutOperatorIds({ by: "studio", assignee: null })).toEqual({ by: "studio", assignee: null });
-    // S14 / Droits: the operators' own rows, which the page sends none of on (app/(studio)/parametres/droits).
+    // S14 / Droits: the operators' own rows, which the page sends none of on (app/(studio)/reglages/equipe).
     const staff = { items: [{ user_id: "usr_debby", display_name: "Debby" }] };
     expect(withoutOperatorIds(staff)).toEqual(staff);
     for (const value of [null, 3, "texte", true, undefined]) expect(withoutOperatorIds(value)).toBe(value);

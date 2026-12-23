@@ -61,7 +61,6 @@ type Act = (form: FormData) => void;
 interface Shared {
   readonly verification: VerificationBody;
   readonly categories: CategoryNames;
-  readonly badge: string | null;
   readonly roles: readonly StudioRole[] | null;
   /** The instant dates are written against ("aujourd’hui" has no year). */
   readonly today: string;
@@ -79,7 +78,6 @@ const START: VerificationState = { view: "dossier", kept: null };
 export function VerificationFlow({
   verification,
   categories,
-  badge,
   roles,
   now,
   back,
@@ -88,7 +86,6 @@ export function VerificationFlow({
 }: {
   readonly verification: VerificationBody;
   readonly categories: CategoryNames;
-  readonly badge: string | null;
   readonly roles: readonly StudioRole[] | null;
   /** When the API answered (its Date header), or null. */
   readonly now: string | null;
@@ -122,7 +119,6 @@ export function VerificationFlow({
   const shared: Shared = {
     verification,
     categories,
-    badge,
     roles,
     today,
     back,
@@ -138,7 +134,6 @@ export function VerificationFlow({
       <DocumentReader
         verification={verification}
         document={reader}
-        badge={badge}
         today={today}
         onBack={() => {
           returnTo.current = reader.id;
@@ -171,7 +166,7 @@ export function VerificationFlow({
     case "refused":
       return (
         <>
-          <PageHead section={t("verification.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation="decideVerification" scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="back" className="secondary-button">
@@ -337,12 +332,7 @@ function DossierView({ onRead, ...shared }: Shared & { readonly onRead: (documen
   const waiting = decidable(verification.status);
   return (
     <>
-      <PageHead
-        section={t("verification.section")}
-        badge={shared.badge}
-        title={t("verification.dossier.title", { name: merchant.business_name })}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("verification.dossier.title", { name: merchant.business_name })} titleRef={shared.titleRef}>
         <p className="secondary">{subtitle}</p>
       </PageHead>
       {shared.canDecide ? null : <p className="notice">{t("verification.dossier.readOnly")}</p>}
@@ -674,7 +664,7 @@ function StepHead({
 }) {
   const where = placeOf(shared.verification);
   return (
-    <PageHead section={t("verification.section")} badge={shared.badge} title={title} titleRef={shared.titleRef}>
+    <PageHead title={title} titleRef={shared.titleRef}>
       <p className="secondary">{note === undefined ? where : `${where}\u00A0· ${note}`}</p>
     </PageHead>
   );
@@ -969,12 +959,7 @@ function RecordedView({ record, at, ...shared }: Shared & { readonly record: Ver
         : "verification.recorded.followReason";
   return (
     <>
-      <PageHead
-        section={t("verification.section")}
-        badge={shared.badge}
-        title={t("verification.recorded.title")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("verification.recorded.title")} titleRef={shared.titleRef}>
         <p className="secondary">{at === "" ? placeOf(record) : `${placeOf(record)}\u00A0· ${at}`}</p>
       </PageHead>
       <div className="recordgrid">

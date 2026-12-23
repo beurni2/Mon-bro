@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   allows,
   knownRoles,
+  operationRoles,
   operatorWords,
   roleNames,
   OPERATION_ROLES,
@@ -37,6 +38,11 @@ describe("Studio's role map", () => {
   it("keeps only the roles its map names, for the browser", () => {
     expect(knownRoles(["admin", "finance"])).toEqual(["admin", "finance"]);
     expect(knownRoles(["support", "owner" as StudioRole])).toEqual(["support"]);
+  });
+
+  it("gives every role that may call one of several operations, each once", () => {
+    expect(operationRoles(["getStudioAiModels", "getStudioAiBudget"])).toEqual(["admin", "finance"]);
+    expect(operationRoles(["listStudioIndexingJobs"])).toEqual(["admin"]);
   });
 
   it("names the roles in French, all of them or either", () => {

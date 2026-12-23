@@ -1,4 +1,4 @@
-// S04 / Recherche masquée and Motif d'accès on Studio's server (app/(studio)/litiges/steps.ts), with
+// S04 / Recherche masquée and Motif d'accès on Studio's server (app/(studio)/assistance/comptes/steps.ts), with
 // the API client and the viewer's roles replaced: the search's body and what comes back to the page
 // (never what was typed, T13), the access's and a new case's bodies and Idempotency-Keys (T54), what
 // each answer the contract allows does to the page's state, and the state the browser sends back,
@@ -17,7 +17,7 @@ import {
   type SearchState,
   type Sent,
   type SupportState,
-} from "../app/(studio)/litiges/steps.ts";
+} from "../app/(studio)/assistance/comptes/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { casesOf } from "./support.ts";
 import { contractExample } from "./contract-examples.ts";

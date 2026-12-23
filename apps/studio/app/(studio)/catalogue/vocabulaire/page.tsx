@@ -34,7 +34,7 @@ import {
   vocabularyPath,
   type VocabularyFilters,
 } from "../../../../src/vocabulary.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
 import { CircleCard } from "../../circle-card.tsx";
 import { PageHead } from "../../head.tsx";
@@ -56,7 +56,7 @@ export default async function VocabularyPage({
   const filters = filtersOf(params);
   const cursor = cursorOf(params["curseur"]);
   const mock = await mockCookie();
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<VocabularyPageBody>("listStudioVocabulary", {
       method: "get",
       path: vocabularyPath(filters, cursor),
@@ -64,9 +64,7 @@ export default async function VocabularyPage({
       mock,
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const head = { section: t("catalog.section"), badge };
 
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -77,7 +75,7 @@ export default async function VocabularyPage({
     if (result.error.code === "FORBIDDEN") {
       return (
         <>
-          <PageHead {...head} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="listStudioVocabulary" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
@@ -87,7 +85,7 @@ export default async function VocabularyPage({
   if (page === null) {
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.title")} />
+        <PageHead title={t("vocabulary.title")} />
         <StatusPanel tone="critical" title={t("vocabulary.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -116,7 +114,7 @@ export default async function VocabularyPage({
   const any = filters.kind !== null || filters.q !== null;
   return (
     <>
-      <PageHead {...head} title={t("vocabulary.title")}>
+      <PageHead title={t("vocabulary.title")}>
         {answeredAt === undefined ? null : (
           <p className="secondary">
             {t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}
@@ -132,10 +130,10 @@ export default async function VocabularyPage({
       {page.items.length === 0 ? (
         <Empty any={any} later={cursor !== null} />
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
+        // The roles keep the table's meaning for assistive technology when it stacks below 1024
         // points (globals.css): F19's cards, the kind as a pair, what it stands for as a line, the
-        // button the whole width; from 960, F18's "Ouvrir" fills its column.
-        <table className="datatable cards pairs fill-change vocabulary" role="table">
+        // button the whole width; from 1024, F18's "Ouvrir" fills its column.
+        <table className="datatable cards pairs vocabulary" role="table">
           <caption className="visually-hidden">{t("vocabulary.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">

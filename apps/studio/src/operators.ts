@@ -7,7 +7,7 @@
 // name that isn't an object (S03's VerificationEvent `by: "merchant" | "studio"`) is kept as it is.
 // S14 / Droits' list of operators (StudioStaffMember) is the operators themselves, not a change's
 // author: each row keeps its `user_id` on Studio's server, and the page sends none of them on
-// (app/(studio)/parametres/droits/page.tsx). The smoke tests check every answer Studio sends for an
+// (app/(studio)/reglages/equipe/page.tsx). The smoke tests check every answer Studio sends for an
 // operator's id (e2e/operator-ids.ts). src/operators.test.ts tests this.
 
 const FIELDS = ["assignee", "by", "decided_by", "opened_by", "published_by", "saved_by", "uploaded_by"] as const;

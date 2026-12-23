@@ -205,7 +205,7 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
 
   await page.getByLabel(TOTP_LABEL).fill("654321");
   await page.getByRole("button", { name: "Vérifier et ouvrir Studio" }).click();
-  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "À traiter" })).toBeVisible();
   // Every sign-in call names this browser's installation, the one in its cookie (PR #9).
   const installation = await installationCookie(context);
   expect(installation).toMatch(/^[0-9a-f-]{36}$/u);
@@ -574,7 +574,7 @@ test("an account without a second factor enrols, with its key shown once", async
   // The first code of the application finishes the enrolment and opens Studio.
   await page.getByLabel("Code de votre application").fill("654321");
   await page.getByRole("button", { name: "Vérifier et activer le second facteur" }).click();
-  await expect(page.getByRole("heading", { name: "Vue d’ensemble" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "À traiter" })).toBeVisible();
 });
 
 test("an enrolment that isn't open says an administrator must open it", async ({ page, context }) => {

@@ -6,7 +6,18 @@
 // each query, each publication's body, Idempotency-Key and If-Match.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, box, mock, plant, refusedInDoubt, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  box,
+  mock,
+  plant,
+  refusedInDoubt,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -41,12 +52,9 @@ test("the catalog lists each entry with its photograph's label, kind, version an
 }) => {
   await signIn(context);
   await page.goto("/catalogue/produits");
-  await expect(title(page)).toHaveText("Catalogue Mon Bro");
-  await expect(page.getByText(/^Familles et variantes · dernière actualisation le .+ à /u)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Familles et variantes", exact: true })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(title(page)).toHaveText("Produits");
+  await expect(page.getByText(/^Dernière actualisation · .+ à /u)).toBeVisible();
+  await standsIn(page, "Catalogue", { tab: "Produits" });
   const search = page.getByRole("search", { name: "Rechercher dans le catalogue" });
   await expect(search.getByRole("searchbox", { name: "Rechercher dans le catalogue" })).toBeVisible();
   await expect(search.getByRole("combobox", { name: "Catégorie" }).getByRole("option")).toHaveText([
@@ -138,12 +146,7 @@ test("a variant opens in its editor as F18 draws it, with what its draft changes
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(page.locator(".page-head .badge")).toHaveText([
-    "Environnement dev",
-    "Accès Administration",
-    "Publié",
-    "En revue",
-  ]);
+  await expect(page.locator(".page-head .badge")).toHaveText(["Publié", "En revue"]);
   const fields = page.getByRole("region", { name: "Champs de la version 2" });
   await expect(fields.getByRole("textbox", { name: "Titre" })).toHaveValue("Télésahel 43TS · 43 pouces");
   // What the published version fixes reads as a box that can't be typed in (CAT-07).
@@ -634,11 +637,7 @@ test("a draft never published is archived as such when discarded; nothing is del
   });
   await page.goto("/catalogue/produits/var_telesahel_32ts");
   await expect(title(page)).toHaveText("Éditer la variante exacte");
-  await expect(page.locator(".page-head .badge")).toHaveText([
-    "Environnement dev",
-    "Accès Administration",
-    "Brouillon",
-  ]);
+  await expect(page.locator(".page-head .badge")).toHaveText(["Brouillon"]);
   await expect(page.getByText(/^Jamais publiée/u)).toBeVisible();
   await expect(page.getByRole("group", { name: "Choisir l’image principale" })).toContainText("Aucune photo approuvée");
   await expect(page.getByRole("region", { name: "Changements du brouillon" })).toHaveCount(0);

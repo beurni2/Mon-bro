@@ -39,7 +39,7 @@ import {
   type SubmissionRow,
   type SubmissionStatus,
 } from "../../../src/submissions.ts";
-import { environmentBadge, viewerRoles } from "../../../src/viewer.ts";
+import { viewerRoles } from "../../../src/viewer.ts";
 import { Icon } from "../../icons.tsx";
 import { PageHead } from "../head.tsx";
 import { Refused } from "../refused.tsx";
@@ -79,7 +79,7 @@ export default async function SubmissionQueuePage({
   const params = await searchParams;
   const filters = filtersOf(params);
   const cursor = cursorOf(params["curseur"]);
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<SubmissionPageBody>("listStudioCatalogSubmissions", {
       method: "get",
       path: queuePath(filters, cursor),
@@ -87,9 +87,7 @@ export default async function SubmissionQueuePage({
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.queue.title");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -98,7 +96,7 @@ export default async function SubmissionQueuePage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="listStudioCatalogSubmissions"
           scope="page"
@@ -111,7 +109,7 @@ export default async function SubmissionQueuePage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={title} />
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("catalog.queue.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -158,7 +156,7 @@ export default async function SubmissionQueuePage({
   );
   return (
     <>
-      <PageHead section={section} badge={badge} title={title}>
+      <PageHead title={title}>
         <p className="secondary">{t("catalog.queue.lead")}</p>
         {refreshed === null || items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
@@ -230,7 +228,7 @@ export default async function SubmissionQueuePage({
           </section>
         )
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
+        // The roles keep the table's meaning for assistive technology when it stacks below 1024
         // points (globals.css).
         <table className="datatable submission-queue" role="table">
           <caption className="visually-hidden">

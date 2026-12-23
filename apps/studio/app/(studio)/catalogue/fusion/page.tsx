@@ -14,7 +14,7 @@ import { idOf } from "../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { MergeFlow, type Found, type Loaded } from "./flow.tsx";
@@ -61,9 +61,8 @@ export default async function MergePage({
   const targetId = idOf(params["cible"]);
   const q = queryOf(params["q"]);
   const mock = await mockCookie();
-  const [roles, badge, source, target, found] = await Promise.all([
+  const [roles, source, target, found] = await Promise.all([
     viewerRoles(),
-    environmentBadge(),
     load(sourceId, mock),
     load(targetId, mock),
     find(q, mock),
@@ -71,10 +70,10 @@ export default async function MergePage({
   if (roles !== null && !allows(roles, "previewVariantMerge")) {
     return (
       <>
-        <PageHead section={t("catalog.section")} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="previewVariantMerge" scope="page" roles={roles} />
       </>
     );
   }
-  return <MergeFlow badge={badge} source={source} target={target} found={found} />;
+  return <MergeFlow source={source} target={target} found={found} />;
 }

@@ -175,7 +175,7 @@ export async function verifySecondFactor(_previous: StepResult, form: FormData):
   // A session this browser already held is revoked, not just overwritten.
   await endSession();
   await keepSession(result.data.session);
-  redirect("/");
+  redirect("/a-traiter");
 }
 
 /** A step whose cookie has expired: back to the number, saying why. */

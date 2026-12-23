@@ -1,4 +1,4 @@
-// S04 / Récupération ou suppression on Studio's server (app/(studio)/litiges/comptes/[access]/steps.ts),
+// S04 / Récupération ou suppression on Studio's server (app/(studio)/assistance/comptes/[access]/steps.ts),
 // with the API client and the viewer's roles replaced: each action's path, body and Idempotency-Key
 // (T54), the doubt kept until its own key answers, what each answer the contract allows does to the
 // page's state, and the state the browser sends back, checked before it's used.
@@ -13,7 +13,7 @@ import {
   type FormState,
   type RequestOutcome,
   type RequestState,
-} from "../app/(studio)/litiges/comptes/[access]/steps.ts";
+} from "../app/(studio)/assistance/comptes/[access]/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import { contractExample } from "./contract-examples.ts";
 

@@ -48,12 +48,6 @@ import { OperatorLine } from "../../viewer-access.tsx";
 
 const LIST = "/catalogue/vocabulaire";
 
-/** The page's head, from its server: where it is and the environment's badge. */
-export interface Head {
-  readonly section: string;
-  readonly badge: string | null;
-}
-
 /** A category the term names that the form's list doesn't hold (inactive, or gone), kept by its name so
  * the form never drops it unseen. */
 type NamedCategory = TermStart["categories"][number];
@@ -617,7 +611,6 @@ function ProblemPanel({
 /** The form both pages share: the term's fields in one card, the reason and the send beside them. */
 function TermFields({
   mode,
-  head,
   title,
   categories,
   edited,
@@ -626,7 +619,6 @@ function TermFields({
   pending,
 }: {
   readonly mode: "create" | "save";
-  readonly head: Head;
   readonly title: string;
   readonly categories: readonly FormCategory[];
   readonly edited: EditedTerm | null;
@@ -668,7 +660,7 @@ function TermFields({
     start === null ? null : t("vocabulary.form.save.sub", { phrase: start.phrase, version: String(start.version) });
   return (
     <>
-      <PageHead {...head} title={anyRefused ? t("vocabulary.form.fixTitle") : title}>
+      <PageHead title={anyRefused ? t("vocabulary.form.fixTitle") : title}>
         {anyRefused ? (
           <p className="secondary">{refusedWords(FIELDS.filter((field) => refused[field] !== undefined).length)}</p>
         ) : sub === null ? null : (
@@ -856,11 +848,9 @@ function TermFields({
 
 /** F20: a new term. */
 export function NewTermForm({
-  head,
   categories,
   initial,
 }: {
-  readonly head: Head;
   readonly categories: readonly FormCategory[];
   readonly initial: CreateState;
 }) {
@@ -873,7 +863,7 @@ export function NewTermForm({
   if (state.view === "refused") {
     return (
       <>
-        <PageHead {...head} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="createStudioVocabularyTerm"
           scope="action"
@@ -891,7 +881,7 @@ export function NewTermForm({
   return (
     <TermFields
       mode="create"
-      head={head}
+
       title={t("vocabulary.form.create.title")}
       categories={categories}
       edited={null}
@@ -904,12 +894,10 @@ export function NewTermForm({
 
 /** A term changed: the same fields, its kind kept. */
 export function EditTermForm({
-  head,
   term,
   categories,
   initial,
 }: {
-  readonly head: Head;
   readonly term: EditedTerm;
   readonly categories: readonly FormCategory[];
   readonly initial: SaveState;
@@ -925,7 +913,7 @@ export function EditTermForm({
   if (state.view === "refused") {
     return (
       <>
-        <PageHead {...head} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="updateStudioVocabularyTerm"
           scope="action"
@@ -943,7 +931,7 @@ export function EditTermForm({
   if (state.view === "retired") {
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.form.save.title")} />
+        <PageHead title={t("vocabulary.form.save.title")} />
         <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("vocabulary.term.retiredTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
           <Link className="link-button" href={termHref(term.id)} prefetch={false}>
@@ -957,7 +945,7 @@ export function EditTermForm({
   return (
     <TermFields
       mode="save"
-      head={head}
+
       title={t("vocabulary.form.save.title")}
       categories={categories}
       edited={term}

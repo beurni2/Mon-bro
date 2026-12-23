@@ -38,7 +38,7 @@ import {
 } from "../../../../src/entries.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../src/viewer.ts";
 import { Icon } from "../../../icons.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
@@ -58,7 +58,7 @@ export default async function CatalogListPage({
   const filters = filtersOf(params);
   const cursor = cursorOf(params["curseur"]);
   const mock = await mockCookie();
-  const [result, categories, roles, badge] = await Promise.all([
+  const [result, categories, roles] = await Promise.all([
     call<CatalogPageBody>("listStudioCatalog", {
       method: "get",
       path: `/v1/studio/catalog-entries${catalogQuery(filters, cursor)}`,
@@ -72,9 +72,7 @@ export default async function CatalogListPage({
       mock,
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("catalog.section");
   const title = t("catalog.entries.listTitle");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -83,7 +81,7 @@ export default async function CatalogListPage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioCatalog" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -91,7 +89,7 @@ export default async function CatalogListPage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={title} />
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("catalog.entries.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -121,7 +119,7 @@ export default async function CatalogListPage({
   const any = filtered(filters);
   return (
     <>
-      <PageHead section={section} badge={badge} title={title}>
+      <PageHead title={title}>
         <p className="secondary">{sub}</p>
       </PageHead>
       {roles === null || allows(roles, "createCatalogFamily") ? (
@@ -203,7 +201,7 @@ export default async function CatalogListPage({
           </CircleCard>
         )
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
+        // The roles keep the table's meaning for assistive technology when it stacks below 1024
         // points (globals.css).
         <table className="datatable entries" role="table">
           <caption className="visually-hidden">

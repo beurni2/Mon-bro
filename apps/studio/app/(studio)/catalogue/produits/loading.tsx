@@ -2,15 +2,12 @@
 // can be pressed in (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words for
 // assistive technology.
 import { t } from "../../../../src/strings.ts";
-import { TabsBone } from "../../tabs-bone.tsx";
 
 export default function Loading() {
   return (
     <div className="loading" role="status">
       <p className="visually-hidden">{t("catalog.entries.loading")}</p>
       <div className="page-head" aria-hidden="true">
-        <span className="bone short" />
-        <TabsBone />
         <span className="bone title" />
         <span className="bone third" />
       </div>

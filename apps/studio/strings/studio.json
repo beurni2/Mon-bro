@@ -7,27 +7,52 @@
   },
   "nav": {
     "label": "Navigation de Founder Studio",
-    "overview": "Vue d’ensemble",
-    "markets": "Marchés",
+    "menu": "Menu",
+    "close": "Fermer",
+    "signOut": "Se déconnecter",
+    "work": "À traiter",
     "catalog": "Catalogue",
     "shops": "Boutiques",
-    "requests": "Demandes et offres",
-    "finance": "Finances",
-    "disputes": "Litiges",
-    "settings": "Paramètres",
-    "signOut": "Se déconnecter",
-    "laterTitle": "Pas encore disponibles",
-    "menu": "Menu",
-    "geography": "Géographie",
-    "switches": "Interrupteurs",
-    "team": "Accès de l’équipe",
+    "assistance": "Assistance",
+    "settings": "Réglages",
+    "pages": "Pages · {area}",
+    "back": "Retour : ",
+    "proposals": "Propositions",
+    "products": "Produits",
+    "schemas": "Catégories et attributs",
+    "types": "Types de boutique",
+    "photos": "Photothèque",
+    "search": "Recherche et indexation",
+    "indexing": "Indexation",
+    "vocabulary": "Vocabulaire",
+    "unmet": "Recherches sans résultat",
+    "measures": "Catalogue et demande",
+    "cases": "Dossiers",
+    "reports": "Signalements",
+    "accounts": "Comptes",
+    "reported": {
+      "label": "Type de signalement",
+      "requests": "Demandes",
+      "reviews": "Avis",
+      "messages": "Messages"
+    },
+    "geography": "Localités et zones",
+    "team": "Équipe et accès",
+    "switches": "Fonctions",
+    "ai": "IA et opérations",
     "aiModels": "Modèles et consignes",
     "aiBudget": "Budget IA",
     "aiUsage": "Usage IA",
-    "unmet": "Recherches sans résultat",
-    "measures": "Catalogue et demande",
-    "pages": "Rubriques de {destination}",
-    "show": "Afficher"
+    "about": {
+      "indexing": "Les traitements qui rendent les produits publiés trouvables, et ceux qui ont échoué.",
+      "vocabulary": "Les mots d’ici pour chercher un produit, et ce qu’ils désignent dans le catalogue.",
+      "unmet": "Les termes du mois cherchés par au moins 3 comptes sans rien trouver de publié.",
+      "measures": "Les comptes du catalogue : entrées publiées, variantes enregistrées, propositions en attente.",
+      "aiModels": "Le modèle actif pour chaque rôle, et les versions de consigne.",
+      "aiBudget": "Les dépenses d’IA du mois, la limite et les seuils d’alerte.",
+      "aiUsage": "Les requêtes, les erreurs et le coût par mode, sur une période."
+    },
+    "inArea": "{area} · "
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -112,16 +137,19 @@
     "checking": "Vérification…"
   },
   "overview": {
-    "section": "Founder Studio · Marchés",
-    "title": "Vue d’ensemble",
-    "roles": "Vos rôles : {roles}",
+    "title": "À traiter",
+    "about": "Les éléments qui demandent votre attention.",
+    "refreshed": "Dernière actualisation · {time}",
+    "refresh": "Actualiser",
     "role": {
       "admin": "Administration",
       "support": "Support",
       "finance": "Finances"
     },
-    "refreshed": "Dernière actualisation · {time}",
-    "queues": "Files de travail",
+    "group": {
+      "catalog": "Boutiques et catalogue",
+      "assistance": "Assistance"
+    },
     "queue": {
       "verifications": "Boutiques à examiner",
       "catalog_proposals": "Catalogue à compléter",
@@ -130,41 +158,24 @@
       "review_reports": "Avis signalés",
       "message_reports": "Messages signalés"
     },
+    "waiting": "{count} à traiter",
     "nothing": "Aucun dossier à traiter",
-    "adminOnly": "Accès réservé à l’Administration",
-    "supportOnly": "Accès réservé à l’Administration et au Support",
-    "market": "Le marché",
-    "localitiesOpen": "Localités ouvertes",
-    "localitiesClosed": "Localités pas encore ouvertes",
-    "branches": "Boutiques actives",
-    "loading": "Chargement de la vue d’ensemble…",
+    "examine": "Examiner",
+    "open": "Ouvrir",
+    "empty": "Rien à traiter pour le moment.",
+    "noQueue": "Aucune file disponible pour votre rôle.",
+    "loading": "Chargement des files…",
     "error": {
-      "title": "Vue d’ensemble indisponible",
-      "body": "Le service ne répond pas. Aucune donnée n’est affichée.",
-      "refused": "La demande n’a pas abouti. Aucune donnée n’est affichée.",
+      "title": "Impossible d’actualiser les files. Réessayez.",
       "reference": "Référence {reference}",
       "help": "Si le problème continue, prévenez un administrateur.",
       "retry": "Réessayer"
     },
-    "reviewShops": "Examiner les dossiers",
-    "reviewCatalog": "Examiner les propositions",
-    "reviewCases": "Traiter les dossiers d’assistance",
-    "reviewReviews": "Examiner les avis",
-    "paid": {
-      "off": "Participations payantes désactivées",
-      "on": "Participations payantes activées · {places}",
-      "devOff": "Participations payantes simulées désactivées",
-      "devOn": "Participations payantes simulées activées · {places}",
-      "body": "Les environnements hors dev restent fermés aux participations payantes.",
-      "devBody": "Partenaire simulé · transactions de test uniquement.",
-      "link": "Voir les interrupteurs"
-    },
-    "reviewMessages": "Examiner les messages",
-    "reviewRequests": "Examiner les demandes"
+    "actionFor": " : {queue}"
   },
   "notFound": {
     "title": "Page introuvable",
-    "back": "Retour à la vue d’ensemble"
+    "back": "Revenir à la page À traiter"
   },
   "duration": {
     "seconds": "{s} s",
@@ -202,10 +213,9 @@
     "how": "Un administrateur peut attribuer les droits nécessaires.",
     "otherHowTitle": "Si le refus continue",
     "otherHow": "Prévenez un administrateur en lui donnant la référence.",
-    "back": "Revenir à la vue d’ensemble"
+    "back": "Revenir à la page À traiter"
   },
   "geography": {
-    "section": "Founder Studio · Marchés",
     "title": "Localités et zones",
     "loading": "Chargement des localités et zones…",
     "unavailableTitle": "Localités et zones indisponibles",
@@ -349,10 +359,14 @@
       "older": "Changements plus anciens",
       "newest": "Revenir aux plus récents",
       "pages": "Pages de l’historique"
+    },
+    "figures": {
+      "open": "Localités ouvertes",
+      "closed": "Localités pas encore ouvertes",
+      "branches": "Boutiques actives"
     }
   },
   "verification": {
-    "section": "Founder Studio · Boutiques",
     "queue": {
       "title": "Vérification des boutiques",
       "loading": "Chargement de la file de vérification…",
@@ -624,7 +638,6 @@
     "saving": "Enregistrement…"
   },
   "catalog": {
-    "section": "Founder Studio · Catalogue",
     "status": {
       "submitted": "En revue",
       "needs_information": "Informations demandées",
@@ -937,16 +950,10 @@
       "reasonKept": "Motif conservé"
     },
     "entries": {
-      "proposals": "Propositions",
-      "references": "Familles et variantes",
-      "schemasLink": "Schémas de catégorie",
-      "typesLink": "Types de boutique",
-      "vocabularyLink": "Vocabulaire",
-      "listTitle": "Catalogue Mon Bro",
-      "listSub": "Familles et variantes · dernière actualisation le {time}",
+      "listTitle": "Produits",
+      "listSub": "Dernière actualisation · {time}",
       "listSubPlain": "Familles et variantes",
       "loading": "Chargement du catalogue…",
-      "indexingLink": "Indexation",
       "search": "Rechercher dans le catalogue",
       "q": "Titre, marque, modèle, code-barres ou alias",
       "state": "État",
@@ -1440,8 +1447,8 @@
       }
     },
     "schemas": {
-      "pageTitle": "Schémas de catégorie",
-      "title": "Schémas de catégorie",
+      "pageTitle": "Catégories et attributs",
+      "title": "Catégories et attributs",
       "sub": "Une modification crée une nouvelle version du schéma",
       "loading": "Chargement des schémas…",
       "tree": "Arbre des catégories",
@@ -1865,7 +1872,6 @@
     "dev": "Environnement dev"
   },
   "access": {
-    "badge": "Accès {roles}",
     "operator": "{name} · {roles}",
     "confirms": "{operator} · à la confirmation",
     "takesEffect": "{operator} · prise d’effet à la confirmation",
@@ -1875,12 +1881,11 @@
     "kept": "Chaque décision conserve le motif, l’auteur et l’heure."
   },
   "switches": {
-    "section": "Founder Studio · Paramètres",
-    "title": "Interrupteurs de fonctionnalités",
+    "title": "Fonctions",
     "subtitle": "Aperçu de portée et motif avant toute modification",
     "loading": "Chargement des interrupteurs…",
-    "unavailableTitle": "Interrupteurs indisponibles",
-    "back": "Revenir aux interrupteurs",
+    "unavailableTitle": "Fonctions indisponibles",
+    "back": "Revenir aux fonctions",
     "previewing": "Préparation de l’aperçu…",
     "rule": "Une portée plus étroite ne peut que fermer ce qu’une portée plus large a ouvert. Une fonctionnalité est ouverte dans une boutique quand sa localité l’ouvre et qu’aucune zone, aucun commerce ni aucune boutique ne la ferme.",
     "noSwitch": "Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout.",
@@ -1998,7 +2003,7 @@
       "aiNote": "Une activation reste sans effet sur les appels tant que le budget IA du mois est atteint. Hors dev, une activation est refusée.",
       "backOn": "Pour le réactiver",
       "backOff": "Pour le désactiver",
-      "backBody": "Revenez aux interrupteurs, prévisualisez le changement inverse, puis confirmez-le avec un motif.",
+      "backBody": "Revenez aux fonctions, prévisualisez le changement inverse, puis confirmez-le avec un motif.",
       "narrowOn": "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
       "simulated": "Sur dev, seules des participations simulées sont possibles, avec le partenaire simulé.",
       "review": "Étape suivante",
@@ -2138,11 +2143,10 @@
     }
   },
   "team": {
-    "section": "Founder Studio · Paramètres",
-    "title": "Accès de l’équipe",
+    "title": "Équipe et accès",
     "subtitle": "Les permissions portent sur les activités et les dossiers autorisés.",
     "loading": "Chargement de l’équipe…",
-    "unavailableTitle": "Accès de l’équipe indisponible",
+    "unavailableTitle": "Équipe et accès indisponible",
     "empty": "Aucun opérateur enregistré.",
     "caption": "Opérateurs de Founder Studio",
     "person": "Personne",
@@ -2159,7 +2163,6 @@
     "masked": "Les numéros restent masqués : seuls les deux derniers chiffres s’affichent."
   },
   "support": {
-    "section": "Founder Studio · Litiges",
     "phoneSpoken": "Numéro masqué, se terminant par {suffix}",
     "caseLine": "{reference} · {kind} · {state}",
     "caseKind": {
@@ -2353,8 +2356,6 @@
     }
   },
   "cases": {
-    "accounts": "Comptes acheteurs",
-    "cases": "Dossiers",
     "queue": {
       "title": "Dossiers d’assistance",
       "sub": "Les dossiers qui suspendent un retrait d’abord, puis les plus anciens.",
@@ -2394,7 +2395,7 @@
       "reference": "Référence",
       "phone": "Téléphone",
       "accountNoteTitle": "Compte masqué",
-      "accountNote": "Le compte reste masqué. Pour l’ouvrir, recherchez-le dans Comptes acheteurs, puis choisissez ce dossier et indiquez un motif.",
+      "accountNote": "Le compte reste masqué. Pour l’ouvrir, recherchez-le dans Comptes, puis choisissez ce dossier et indiquez un motif.",
       "subjectTitle": "Objet du dossier",
       "subjectAccount": "Ce dossier concerne le compte, sans réservation ni achat.",
       "product": "Produit",
@@ -2525,9 +2526,7 @@
       "appeal_answered": "Recours répondu",
       "note": "Note interne",
       "account_action": "Action sur le compte"
-    },
-    "reviews": "Avis signalés",
-    "messages": "Messages signalés"
+    }
   },
   "reviews": {
     "queue": {
@@ -2649,8 +2648,6 @@
     }
   },
   "photos": {
-    "section": "Photothèque",
-    "link": "Photothèque",
     "states": {
       "uploading": "Envoi en cours",
       "checking": "Vérification en cours",
@@ -2982,7 +2979,7 @@
       "decided": "Ce terme est déjà retiré : son historique garde le motif et la date du retrait.",
       "maybeYours": "Votre tentative restée sans réponse l’a peut-être retiré.",
       "doneTitle": "Terme retiré",
-      "done": "«\u00a0{phrase}\u00a0» ne sert plus aux nouvelles interprétations. Le terme et son historique restent consultables.",
+      "done": "« {phrase} » ne sert plus aux nouvelles interprétations. Le terme et son historique restent consultables.",
       "recorded": "{who} · {when}"
     },
     "form": {
@@ -3150,7 +3147,6 @@
     }
   },
   "moderation": {
-    "section": "Founder Studio · Demandes et offres",
     "queue": {
       "title": "Demandes signalées",
       "byState": "Filtrer par état",
@@ -3392,7 +3388,6 @@
       "merchant_private_offer": "Offre privée"
     },
     "models": {
-      "section": "Founder Studio · Paramètres",
       "title": "Modèles et consignes",
       "subtitle": "Le modèle actif pour chaque rôle, et les versions de consigne et de schéma de réponse pour chaque mode.",
       "loading": "Chargement des modèles et des consignes…",
@@ -3415,7 +3410,6 @@
       "readOnly": "Lecture seule : un changement de modèle ou de consigne passe par une modification du dépôt, évaluée puis approuvée. Aucun identifiant de compte, jeton ou adresse de fournisseur ne s’affiche ici."
     },
     "budget": {
-      "section": "Founder Studio · Paramètres",
       "title": "Budget IA",
       "subtitle": "Les dépenses d’IA du mois, comptées par l’API aux prix du fournisseur. Elles restent en dollars US, sans conversion.",
       "loading": "Chargement du budget IA…",
@@ -3442,7 +3436,7 @@
       "kept": "Le formulaire, la recherche par mots-clés du catalogue et toutes les transactions continuent. Les indexations attendent la reprise.",
       "resumesTitle": "Reprise des appels",
       "resumesNote": "La remise à zéro du mois est déterminée par le serveur.",
-      "alerts": "Les alertes à 50, 80 et 100 % n’arrivent que dans Founder Studio : sur la vue d’ensemble et sur cette page. Aucun SMS, e-mail ou notification n’est envoyé.",
+      "alerts": "Les alertes à 50, 80 et 100 % n’arrivent que dans Founder Studio : sur la page À traiter et sur cette page. Aucun SMS, e-mail ou notification n’est envoyé.",
       "setting": "Le montant est un réglage du serveur : il change par une modification du dépôt approuvée."
     },
     "line": {
@@ -3454,7 +3448,6 @@
     }
   },
   "usage": {
-    "section": "Founder Studio · Marchés",
     "period": {
       "label": "Période",
       "show": "Afficher",
@@ -3649,7 +3642,7 @@
         "running": "Réindexation en cours",
         "suspended": "Réindexation suspendue"
       },
-      "count": "{done}\u00a0/\u00a0{total}",
+      "count": "{done} / {total}",
       "progressLabel": "{done} versions indexées sur {total}",
       "progressLabelOne": "{done} version indexée sur {total}",
       "model": "Modèle · {model}",
@@ -3672,7 +3665,7 @@
       "switch": "L’interrupteur « Indexation sémantique du catalogue » est désactivé. Les jobs attendent sa réactivation.",
       "switchSince": "Désactivée depuis le {when}",
       "switchNever": "Jamais activée",
-      "switchLink": "Voir les interrupteurs",
+      "switchLink": "Voir les fonctions",
       "unknownTitle": "Inférence arrêtée",
       "unknown": "Les nouveaux calculs d’embedding sont arrêtés. Les jobs sont conservés jusqu’à la reprise.",
       "countsTitle": "Les jobs",

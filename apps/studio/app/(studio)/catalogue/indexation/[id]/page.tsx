@@ -30,7 +30,7 @@ import {
 } from "../../../../../src/indexing.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
-import { environmentBadge, viewerRoles } from "../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Icon } from "../../../../icons.tsx";
 import { CircleCard } from "../../../circle-card.tsx";
 import { PageHead } from "../../../head.tsx";
@@ -47,10 +47,8 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const id = jobIdOf((await params).id);
-  const environment = await environmentBadge();
-  const head = { section: t("catalog.section"), badge: environment };
   // An address no job can have reads as a job the API doesn't find (T7).
-  if (id === null) return <JobNotFound head={head} />;
+  if (id === null) return <JobNotFound />;
   const mock = await mockCookie();
   const [result, models, roles] = await Promise.all([
     call<IndexingJobBody>("getStudioIndexingJob", {
@@ -73,19 +71,19 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
     if (result.error.code === "FORBIDDEN") {
       return (
         <>
-          <PageHead {...head} title={t("refused.title")} />
+          <PageHead title={t("refused.title")} />
           <Refused operation="getStudioIndexingJob" scope="page" roles={roles} reference={result.error.request_id} />
         </>
       );
     }
-    if (result.error.code === "NOT_FOUND") return <JobNotFound head={head} />;
+    if (result.error.code === "NOT_FOUND") return <JobNotFound />;
   }
   const job = result.ok ? pickJob(result.data) : null;
   // A job read for another id isn't this one: the page says it can't show it.
   if (job === null || job.id !== id) {
     return (
       <>
-        <PageHead {...head} title={t("indexing.job.pageTitle")} />
+        <PageHead title={t("indexing.job.pageTitle")} />
         <StatusPanel tone="critical" title={t("indexing.job.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
             <>
@@ -131,7 +129,7 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
   const retrier = roles === null || allows(roles, "retryStudioIndexingJob");
   return (
     <>
-      <PageHead {...head} title={t(failed ? "indexing.job.failedTitle" : "indexing.job.title")}>
+      <PageHead title={t(failed ? "indexing.job.failedTitle" : "indexing.job.title")}>
         <p className="secondary">
           {t("indexing.job.line", { title: job.entry.title, version: versionWords(job.catalogVersion) })}
         </p>
@@ -246,10 +244,10 @@ function StateCard({ job, when }: { readonly job: PickedJob; readonly when: (at:
 }
 
 /** A job the API doesn't find, or an address no job can have: one page for both (T7). */
-function JobNotFound({ head }: { readonly head: { readonly section: string; readonly badge: string | null } }) {
+function JobNotFound() {
   return (
     <>
-      <PageHead {...head} title={t("indexing.job.notFoundTitle")} />
+      <PageHead title={t("indexing.job.notFoundTitle")} />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("indexing.job.notFoundTitle")}>
         <p>{t("indexing.job.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

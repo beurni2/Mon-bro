@@ -24,7 +24,7 @@ import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { formCategories, startOf } from "../../../../../../src/term-form.ts";
 import { pickTermDetail, termHref, termIdOf, termPath } from "../../../../../../src/vocabulary.ts";
-import { environmentBadge, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { Icon } from "../../../../../icons.tsx";
 import { CircleCard } from "../../../../circle-card.tsx";
 import { PageHead } from "../../../../head.tsx";
@@ -42,10 +42,8 @@ export default async function EditTermPage({ params }: { readonly params: Promis
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const id = termIdOf((await params).id);
-  const badge = await environmentBadge();
-  const head = { section: t("catalog.section"), badge };
   // An address no term can have reads as a term the API doesn't find (T7).
-  if (id === null) return <NotFound head={head} />;
+  if (id === null) return <NotFound />;
   const mock = await mockCookie();
   const [read, categories, roles] = await Promise.all([
     call<VocabularyTermDetailBody>("getStudioVocabularyTerm", {
@@ -71,7 +69,7 @@ export default async function EditTermPage({ params }: { readonly params: Promis
   if (forbidden !== undefined || (roles !== null && !allows(roles, "updateStudioVocabularyTerm"))) {
     return (
       <>
-        <PageHead {...head} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused
           operation="updateStudioVocabularyTerm"
           scope="page"
@@ -81,13 +79,13 @@ export default async function EditTermPage({ params }: { readonly params: Promis
       </>
     );
   }
-  if (!read.ok && read.kind === "error" && read.error.code === "NOT_FOUND") return <NotFound head={head} />;
+  if (!read.ok && read.kind === "error" && read.error.code === "NOT_FOUND") return <NotFound />;
   const detail = read.ok ? pickTermDetail(read.data) : null;
   if (detail === null || detail.term.id !== id || !categories.ok) {
     const first = failed[0];
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.form.save.title")} />
+        <PageHead title={t("vocabulary.form.save.title")} />
         <StatusPanel tone="critical" title={t("vocabulary.form.unavailableTitle")} role="alert">
           {first !== undefined && first.kind === "error" ? (
             <>
@@ -109,7 +107,7 @@ export default async function EditTermPage({ params }: { readonly params: Promis
   if (term.status === "retired") {
     return (
       <>
-        <PageHead {...head} title={t("vocabulary.form.save.title")} />
+        <PageHead title={t("vocabulary.form.save.title")} />
         <CircleCard id="retired" icon="info" tone="neutral" title={t("vocabulary.term.retiredTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
           <Link className="link-button" href={termHref(term.id)} prefetch={false}>
@@ -124,7 +122,7 @@ export default async function EditTermPage({ params }: { readonly params: Promis
     <EditTermForm
       // A term read at another version starts the form again from it.
       key={`${term.id}@${String(term.version)}`}
-      head={head}
+
       term={{ id: term.id, kind: term.kind, ...startOf(term) }}
       categories={formCategories(categories.data.items)}
       initial={{ view: "form" }}
@@ -133,10 +131,10 @@ export default async function EditTermPage({ params }: { readonly params: Promis
 }
 
 /** A term the API doesn't find, or an address no term can have: one page for both (T7). */
-function NotFound({ head }: { readonly head: { readonly section: string; readonly badge: string | null } }) {
+function NotFound() {
   return (
     <>
-      <PageHead {...head} title={t("vocabulary.term.notFoundTitle")} />
+      <PageHead title={t("vocabulary.term.notFoundTitle")} />
       <CircleCard id="not-found" icon="info" tone="neutral" title={t("vocabulary.term.notFoundTitle")}>
         <p>{t("vocabulary.term.notFound")}</p>
         <Link className="link-button" href={LIST} prefetch={false}>

@@ -47,7 +47,6 @@ export interface Found {
 type Act = (form: FormData) => void;
 
 interface Shared {
-  readonly badge: string | null;
   readonly act: Act;
   readonly pending: boolean;
   readonly titleRef: RefObject<HTMLHeadingElement | null>;
@@ -60,12 +59,10 @@ const usable = (loaded: Loaded | null) =>
   loaded?.kind === "ok" && loaded.variant.status === "active" ? loaded.variant : null;
 
 export function MergeFlow({
-  badge,
   source,
   target,
   found,
 }: {
-  readonly badge: string | null;
   /** The duplicate named in the address (`?doublon=`), or null. */
   readonly source: Loaded | null;
   /** The variant kept named in the address (`?cible=`), or null. */
@@ -87,7 +84,7 @@ export function MergeFlow({
     else if (moved) title.current?.focus();
   }, [state, step]);
 
-  const shared: Shared = { badge, act, pending, titleRef: title };
+  const shared: Shared = { act, pending, titleRef: title };
   switch (state.view) {
     case "choose":
       return <ChooseView {...shared} source={source} target={target} found={found} problem={state.problem} />;
@@ -102,7 +99,7 @@ export function MergeFlow({
     case "refused":
       return (
         <>
-          <PageHead section={t("catalog.section")} badge={badge} title={t("refused.title")} titleRef={title} />
+          <PageHead title={t("refused.title")} titleRef={title} />
           <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
             <form action={act}>
               <button type="submit" name="intent" value="cancel" className="secondary-button">
@@ -298,8 +295,6 @@ function ChooseView({
   return (
     <>
       <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
         title={t(duplicate === null ? "catalog.merge.sourceTitle" : "catalog.merge.targetTitle")}
         titleRef={shared.titleRef}
       >
@@ -483,12 +478,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
   }
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.merge.title")}
-        titleRef={titleRef}
-      >
+      <PageHead title={t("catalog.merge.title")} titleRef={titleRef}>
         <p className="secondary">{t("catalog.merge.previewSubtitle")}</p>
       </PageHead>
       <form
@@ -586,12 +576,7 @@ function StaleView({
   const { preview } = state;
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.merge.staleTitle")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("catalog.merge.staleTitle")} titleRef={shared.titleRef}>
         <p className="secondary">
           {preview === null
             ? t("catalog.merge.subtitle")
@@ -672,12 +657,7 @@ function BlockedView({
   const duplicate = source?.kind === "ok" ? source.variant : null;
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.merge.blockedTitle")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("catalog.merge.blockedTitle")} titleRef={shared.titleRef}>
         {duplicate === null ? null : <p className="secondary">{duplicate.label}</p>}
       </PageHead>
       <div className="recordgrid">
@@ -714,12 +694,7 @@ function MergedView({ state, ...shared }: Shared & { readonly state: Extract<Mer
   const name = merge.by.display_name;
   return (
     <>
-      <PageHead
-        section={t("catalog.section")}
-        badge={shared.badge}
-        title={t("catalog.merge.mergedTitle")}
-        titleRef={shared.titleRef}
-      >
+      <PageHead title={t("catalog.merge.mergedTitle")} titleRef={shared.titleRef}>
         <p className="secondary">{name === undefined ? at : t("catalog.merge.by", { time: at, name })}</p>
       </PageHead>
       <div className="recordgrid">

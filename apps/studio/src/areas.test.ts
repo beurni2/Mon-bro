@@ -1,0 +1,299 @@
+// Studio's areas (src/areas.ts; studio §3; docs/plans/studio-redesign.md, section 3): each address
+// belongs to one page, so a record keeps its place in the menu; each page shows only to the roles that
+// can read it, and nothing leads a role to a page that would refuse it; and every address Studio had
+// before leads to a page it has now.
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  areaAt,
+  areaHref,
+  areaOf,
+  areaPages,
+  AREAS,
+  AI_PAGES,
+  groupPages,
+  placeOf,
+  REPORT_PAGES,
+  SEARCH_PAGES,
+  wayfinding,
+  type AreaKey,
+} from "./areas.ts";
+import { OLD_ADDRESSES } from "./old-addresses.ts";
+import type { StudioRole } from "./roles.ts";
+import { t } from "./strings.ts";
+
+type Roles = readonly StudioRole[] | null;
+
+const place = (path: string) => {
+  const found = placeOf(path);
+  if (found === null) return null;
+  const { area, page, leaf } = found;
+  return [area.key, page.key, ...(leaf === null ? [] : [leaf.key])].join("/");
+};
+
+/** Every signed-in page Studio has, as an address, its dynamic segments filled in. */
+function studioAddresses(): string[] {
+  const root = fileURLToPath(new URL("../app/(studio)/", import.meta.url));
+  return readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((file) => file === "page.tsx" || file.endsWith("/page.tsx"))
+    .map((file) => `/${file.replace(/\/?page\.tsx$/u, "")}`.replace(/\[[^\]]+\]/gu, "x"))
+    .sort();
+}
+
+/** Where each of Studio's pages belongs: a new page fails here until it's placed. */
+const PLACES: Readonly<Record<string, string | null>> = {
+  "/a-traiter": "work/work",
+  // Assistance's and Réglages' own addresses only lead to their first page.
+  "/assistance": null,
+  "/assistance/comptes": "assistance/accounts",
+  "/assistance/comptes/x": "assistance/accounts",
+  "/assistance/comptes/x/recuperation": "assistance/accounts",
+  "/assistance/comptes/x/suppression": "assistance/accounts",
+  "/assistance/dossiers": "assistance/cases",
+  "/assistance/dossiers/x": "assistance/cases",
+  "/assistance/signalements": "assistance/reports",
+  "/assistance/signalements/avis": "assistance/reports/reviews",
+  "/assistance/signalements/avis/x": "assistance/reports/reviews",
+  "/assistance/signalements/demandes": "assistance/reports/requests",
+  "/assistance/signalements/demandes/x": "assistance/reports/requests",
+  "/assistance/signalements/messages": "assistance/reports/messages",
+  "/assistance/signalements/messages/x": "assistance/reports/messages",
+  "/boutiques": "shops/files",
+  "/boutiques/x": "shops/files",
+  "/catalogue": "catalog/proposals",
+  "/catalogue/demande": "catalog/search/measures",
+  "/catalogue/fusion": "catalog/products",
+  "/catalogue/indexation": "catalog/search/indexing",
+  "/catalogue/indexation/x": "catalog/search/indexing",
+  "/catalogue/photos": "catalog/photos",
+  "/catalogue/photos/nouvelle": "catalog/photos",
+  "/catalogue/photos/x": "catalog/photos",
+  "/catalogue/photos/x/retirer": "catalog/photos",
+  "/catalogue/produits": "catalog/products",
+  "/catalogue/produits/nouvelle-famille": "catalog/products",
+  "/catalogue/produits/nouvelle-variante": "catalog/products",
+  "/catalogue/produits/x": "catalog/products",
+  "/catalogue/produits/x/archiver": "catalog/products",
+  "/catalogue/recherche": "catalog/search",
+  "/catalogue/recherches-sans-resultat": "catalog/search/unmet",
+  "/catalogue/schemas": "catalog/schemas",
+  "/catalogue/schemas/nouvelle": "catalog/schemas",
+  "/catalogue/schemas/x": "catalog/schemas",
+  "/catalogue/schemas/x/brouillon": "catalog/schemas",
+  "/catalogue/suggestions/x": "catalog/proposals",
+  "/catalogue/types": "catalog/types",
+  "/catalogue/types/nouveau": "catalog/types",
+  "/catalogue/vocabulaire": "catalog/search/vocabulary",
+  "/catalogue/vocabulaire/nouveau": "catalog/search/vocabulary",
+  "/catalogue/vocabulaire/x": "catalog/search/vocabulary",
+  "/catalogue/vocabulaire/x/modifier": "catalog/search/vocabulary",
+  "/catalogue/x": "catalog/proposals",
+  "/reglages": null,
+  "/reglages/equipe": "settings/team",
+  "/reglages/fonctions": "settings/switches",
+  "/reglages/fonctions/historique": "settings/switches",
+  "/reglages/ia": "settings/ai",
+  "/reglages/ia/budget": "settings/ai/aiBudget",
+  "/reglages/ia/modeles": "settings/ai/aiModels",
+  "/reglages/ia/usage": "settings/ai/aiUsage",
+  "/reglages/localites": "settings/geography",
+  "/reglages/localites/historique": "settings/geography",
+};
+
+const labels = (key: AreaKey, roles: Roles) => areaPages(areaOf(key), roles).map((page) => t(page.label));
+
+describe("Studio's areas", () => {
+  it("are the specification's, with its words, and Finances waits for its first page", () => {
+    expect(AREAS.map((area) => t(area.name))).toEqual([
+      "À traiter",
+      "Catalogue",
+      "Boutiques",
+      "Assistance",
+      "Réglages",
+    ]);
+  });
+
+  it("give an administrator every page, in the plan's order", () => {
+    expect(labels("catalog", ["admin"])).toEqual([
+      "Propositions",
+      "Produits",
+      "Catégories et attributs",
+      "Types de boutique",
+      "Photothèque",
+      "Recherche et indexation",
+    ]);
+    expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes"]);
+    expect(labels("settings", ["admin"])).toEqual([
+      "Localités et zones",
+      "Équipe et accès",
+      "Fonctions",
+      "IA et opérations",
+    ]);
+    expect(groupPages(SEARCH_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
+      "Indexation",
+      "Vocabulaire",
+      "Recherches sans résultat",
+      "Catalogue et demande",
+    ]);
+    expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual(["Demandes", "Avis", "Messages"]);
+    expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
+      "Modèles et consignes",
+      "Budget IA",
+      "Usage IA",
+    ]);
+  });
+
+  it("place every page Studio has, each page's own address on itself", () => {
+    expect(studioAddresses()).toEqual(Object.keys(PLACES).sort());
+    for (const [address, expected] of Object.entries(PLACES)) expect(place(address), address).toBe(expected);
+  });
+
+  it("place no near address", () => {
+    for (const address of ["/catalogues", "/assistancex", "/reglagesx", "/litiges", "/catalogue/x/y/z", "/connexion"]) {
+      expect(place(address), address).toBeNull();
+      expect(areaAt(address), address).toBeNull();
+    }
+  });
+
+  it("know an area's own address, for the menu's mark", () => {
+    for (const area of AREAS) expect(areaAt(area.href)).toBe(area);
+  });
+
+  it("open on the first page the roles can read, and aren't shown to a role that reads none", () => {
+    const opens = (roles: Roles) => Object.fromEntries(AREAS.map((area) => [area.key, areaHref(area, roles)]));
+    expect(opens(["admin"])).toEqual({
+      work: "/a-traiter",
+      catalog: "/catalogue",
+      shops: "/boutiques",
+      assistance: "/assistance/dossiers",
+      settings: "/reglages/localites",
+    });
+    // Support reads one page of Catalogue, the searches without results: the area opens on it.
+    expect(opens(["support"])).toEqual({
+      work: "/a-traiter",
+      catalog: "/catalogue/recherches-sans-resultat",
+      shops: "/boutiques",
+      assistance: "/assistance/dossiers",
+      settings: "/reglages/localites",
+    });
+    expect(opens(["finance"])).toEqual({
+      work: "/a-traiter",
+      catalog: null,
+      shops: null,
+      assistance: null,
+      settings: "/reglages/ia",
+    });
+    expect(opens([])).toEqual({ work: null, catalog: null, shops: null, assistance: null, settings: null });
+    // Roles the overview couldn't give: every area, and each page's own answer decides (T6).
+    expect(opens(null)).toEqual(opens(["admin"]));
+  });
+
+  it("lead each role only to pages it can read", () => {
+    for (const role of ["admin", "support", "finance"] as const) {
+      for (const area of AREAS) {
+        for (const page of areaPages(area, [role])) {
+          const way = wayfinding(page.href, [role]);
+          // An area with one page shows none above its title; any other shows itself among them.
+          if (areaPages(area, [role]).length < 2) expect(way, `${role} ${page.href}`).toBeNull();
+          else expect(way, `${role} ${page.href}`).toMatchObject({ kind: "pages", shown: page.key });
+        }
+      }
+    }
+  });
+});
+
+describe("where a page stands", () => {
+  const way = (path: string, roles: Roles = ["admin"]) => {
+    const found = wayfinding(path, roles);
+    if (found === null) return null;
+    return found.kind === "back" ? `← ${t(found.label)} ${found.href}` : `${found.shown} of ${t(found.area.name)}`;
+  };
+
+  it("shows an area's pages above its lists", () => {
+    expect(way("/catalogue")).toBe("proposals of Catalogue");
+    expect(way("/catalogue/recherche")).toBe("search of Catalogue");
+    expect(way("/assistance/signalements/avis")).toBe("reports of Assistance");
+    expect(way("/reglages/ia")).toBe("ai of Réglages");
+  });
+
+  it("leads back from a page below a list, to its list", () => {
+    expect(way("/catalogue/cpr_1")).toBe("← Propositions /catalogue");
+    expect(way("/catalogue/suggestions/csg_1")).toBe("← Propositions /catalogue");
+    expect(way("/catalogue/fusion")).toBe("← Produits /catalogue/produits");
+    expect(way("/catalogue/vocabulaire/voc_1/modifier")).toBe("← Vocabulaire /catalogue/vocabulaire");
+    expect(way("/boutiques/ver_1")).toBe("← Boutiques /boutiques");
+    expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
+    expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
+    expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
+  });
+
+  it("leads back from a short list's page to the list, unless it's the only one the roles read", () => {
+    expect(way("/catalogue/indexation")).toBe("← Recherche et indexation /catalogue/recherche");
+    expect(way("/reglages/ia/budget", ["finance"])).toBe("← IA et opérations /reglages/ia");
+    expect(way("/catalogue/recherches-sans-resultat")).toBe("← Recherche et indexation /catalogue/recherche");
+    // Support's only page of Catalogue stands alone in its area.
+    expect(way("/catalogue/recherches-sans-resultat", ["support"])).toBeNull();
+  });
+
+  it("says nothing on an area's only page, a page the roles can't read, or outside the areas", () => {
+    expect(way("/a-traiter")).toBeNull();
+    expect(way("/boutiques")).toBeNull();
+    expect(way("/catalogue/produits", ["support"])).toBeNull();
+    expect(way("/reglages/equipe", ["finance"])).toBeNull();
+    expect(way("/connexion")).toBeNull();
+  });
+});
+
+describe("the addresses Studio had before", () => {
+  /** Every address of the Studio of PR #289, its dynamic segments filled in, and where it leads. */
+  const BEFORE: Readonly<Record<string, string>> = {
+    "/": "/a-traiter",
+    "/demandes": "/assistance/signalements/demandes",
+    "/demandes/x": "/assistance/signalements/demandes/x",
+    "/geographie": "/reglages/localites",
+    "/geographie/historique": "/reglages/localites/historique",
+    "/litiges": "/assistance/comptes",
+    "/litiges/avis": "/assistance/signalements/avis",
+    "/litiges/avis/x": "/assistance/signalements/avis/x",
+    "/litiges/comptes/x": "/assistance/comptes/x",
+    "/litiges/comptes/x/recuperation": "/assistance/comptes/x/recuperation",
+    "/litiges/comptes/x/suppression": "/assistance/comptes/x/suppression",
+    "/litiges/dossiers": "/assistance/dossiers",
+    "/litiges/dossiers/x": "/assistance/dossiers/x",
+    "/litiges/messages": "/assistance/signalements/messages",
+    "/litiges/messages/x": "/assistance/signalements/messages/x",
+    "/marches/catalogue-et-demande": "/catalogue/demande",
+    "/marches/recherches-sans-resultat": "/catalogue/recherches-sans-resultat",
+    "/marches/usage-ia": "/reglages/ia/usage",
+    "/parametres": "/reglages",
+    "/parametres/droits": "/reglages/equipe",
+    "/parametres/ia/budget": "/reglages/ia/budget",
+    "/parametres/ia/modeles": "/reglages/ia/modeles",
+    "/parametres/interrupteurs": "/reglages/fonctions",
+    "/parametres/interrupteurs/historique": "/reglages/fonctions/historique",
+  };
+
+  /** Next's reading of a rule: `:path*` is zero segments or more. */
+  const leads = (address: string) => {
+    for (const { source, destination } of OLD_ADDRESSES) {
+      const base = source.replace("/:path*", "");
+      if (address === base) return destination.replace("/:path*", "");
+      if (source.endsWith("/:path*") && address.startsWith(`${base}/`)) {
+        return destination.replace(":path*", address.slice(base.length + 1));
+      }
+    }
+    return null;
+  };
+
+  it("each lead to a page Studio has, and none is still a page", () => {
+    const pages = studioAddresses();
+    for (const [before, after] of Object.entries(BEFORE)) {
+      expect(leads(before), before).toBe(after);
+      expect(pages, before).toContain(after);
+      expect(pages, before).not.toContain(before);
+    }
+  });
+});

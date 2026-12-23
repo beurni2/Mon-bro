@@ -1,0 +1,70 @@
+// À traiter's queues (src/work.ts; studio §5): the specification's groups, order and words; a queue
+// and its count only for the roles that can list it; an action only while something waits; a queue
+// Studio has no words for left out.
+import { describe, expect, it } from "vitest";
+
+import { t } from "./strings.ts";
+import { workGroups } from "./work.ts";
+
+const ALL = [
+  "verifications",
+  "catalog_proposals",
+  "support_cases",
+  "intent_reports",
+  "review_reports",
+  "message_reports",
+] as const;
+const all = (open: number) => ALL.map((queue) => ({ queue, open }));
+
+describe("workGroups", () => {
+  it("groups the queues as the specification does, whatever the API's order, with its words", () => {
+    const groups = workGroups([...all(1)].reverse(), ["admin"]);
+    expect(groups.map((group) => [t(group.title), group.rows.map((row) => t(row.title))])).toEqual([
+      ["Boutiques et catalogue", ["Boutiques à examiner", "Catalogue à compléter"]],
+      ["Assistance", ["Dossiers à résoudre", "Demandes signalées", "Avis signalés", "Messages signalés"]],
+    ]);
+  });
+
+  it("offers one action per queue while something waits, and none otherwise", () => {
+    const links = (open: number) =>
+      workGroups(all(open), ["admin"]).flatMap((group) =>
+        group.rows.map((row) => (row.link === null ? null : `${t(row.link.label)} ${row.link.href}`)),
+      );
+    expect(links(2)).toEqual([
+      "Examiner /boutiques?statut=submitted",
+      "Examiner /catalogue?statut=submitted",
+      "Ouvrir /assistance/dossiers",
+      "Examiner /assistance/signalements/demandes",
+      "Examiner /assistance/signalements/avis",
+      "Examiner /assistance/signalements/messages",
+    ]);
+    expect(links(0)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it("hides a queue and its count from the roles that can't list it", () => {
+    const seen = (roles: Parameters<typeof workGroups>[1]) =>
+      workGroups(all(7), roles).flatMap((group) => group.rows.map((row) => row.queue));
+    // The catalog's submissions are Administration's alone (src/roles.ts).
+    expect(seen(["support"])).toEqual([
+      "verifications",
+      "support_cases",
+      "intent_reports",
+      "review_reports",
+      "message_reports",
+    ]);
+    expect(seen(["finance"])).toEqual([]);
+    expect(seen([])).toEqual([]);
+    expect(seen(["finance", "admin"])).toEqual([...ALL]);
+  });
+
+  it("leaves out a queue the API didn't count, one Studio has no words for, and an empty group", () => {
+    const groups = workGroups(
+      [
+        { queue: "support_cases", open: 3 },
+        { queue: "refunds", open: 4 },
+      ],
+      ["admin"],
+    );
+    expect(groups.map((group) => group.rows.map((row) => [row.queue, row.waiting]))).toEqual([[["support_cases", 3]]]);
+  });
+});

@@ -1,5 +1,5 @@
 // S05 against the contract's mock (handoff 3's F09 and F11, handoff 4's part 8; spec §19; ux §19; T1, T6, T7, T8, T9, T13,
-// T14, T54): the reported requests' queue under the rail's Demandes et offres, on "À examiner",
+// T14, T54): the reported requests' queue under Signalements, on "À examiner",
 // "Décidées" and "Toutes" and one zone's, paged by the API's cursor (one it no longer takes reads the
 // first page), with its two empty states; one request, never a budget, the buyer by a masked
 // reference, the reference photos as links signed for the operator; an admin removes it after the
@@ -10,7 +10,18 @@
 // Administration decides.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, BASE, confirmedBy, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  BASE,
+  confirmedBy,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -40,7 +51,7 @@ const review = (page: Page) => page.getByRole("region", { name: "Décision propo
  * streamed answer's body once the page has moved on, as "Relire la demande" does (decisions.spec.ts
  * `actionAnswer`). */
 async function press(page: Page, name: string): Promise<string> {
-  const path = (url: URL) => url.pathname.startsWith("/demandes/");
+  const path = (url: URL) => url.pathname.startsWith("/assistance/signalements/demandes/");
   let answer: string | undefined;
   await page.route(path, async (route) => {
     if (route.request().method() !== "POST" || answer !== undefined) {
@@ -90,18 +101,14 @@ async function nothingUnshown(page: Page, zones: readonly string[], answers: rea
 /** The request's zones but the one the queue was filtered on (zone_pissy). */
 const OTHER_ZONES = ["zone_gounghin", "zone_patte_doie"];
 
-test("S05 / Demandes: the requests to examine, the oldest first, under Demandes et offres, then decided ones and one zone's", async ({
+test("S05 / Demandes: the requests to examine, the oldest first, under Signalements, then decided ones and one zone's", async ({
   page,
   context,
 }) => {
   await signedIn(context, { listStudioIntentReports: "example=web-intents-queue" });
-  await page.goto("/demandes");
+  await page.goto("/assistance/signalements/demandes");
   await expect(title(page)).toHaveText("Demandes signalées");
-  await expect(page.getByText("Founder Studio · Demandes et offres")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Demandes et offres" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("list", { name: "Pas encore disponibles" }).getByRole("listitem")).toHaveText([
-    "Finances",
-  ]);
+  await standsIn(page, "Assistance", { tab: "Signalements" });
   await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
   await expect(byState(page).getByRole("link", { name: "À examiner" })).toHaveAttribute("aria-current", "page");
   const [listed] = await sent(REPORTS);
@@ -117,11 +124,11 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Demandes 
   );
   await expect(page.getByRole("link", { name: "Examiner la demande int_tv43_r" })).toHaveAttribute(
     "href",
-    "/demandes/int_tv43_r",
+    "/assistance/signalements/demandes/int_tv43_r",
   );
   await expect(
     page.getByRole("navigation", { name: "Pages de la file" }).getByRole("link", { name: "Page suivante" }),
-  ).toHaveAttribute("href", "/demandes?curseur=page-2");
+  ).toHaveAttribute("href", "/assistance/signalements/demandes?curseur=page-2");
   await nothingUnshown(page, []);
   await accessible(page);
   await shoot(page, "S05-demandes");
@@ -137,23 +144,23 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Demandes 
   ]);
   await zone.selectOption({ label: "Pissy" });
   await page.getByRole("button", { name: "Filtrer" }).click();
-  await expect(page).toHaveURL(`${BASE}/demandes?zone=zone_pissy`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "open", zone_id: "zone_pissy" });
   await expect(page.getByRole("combobox", { name: "Zone" })).toHaveValue("zone_pissy");
   // The state's chips keep the zone; a request's link carries both.
   await expect(byState(page).getByRole("link", { name: "Décidées" })).toHaveAttribute(
     "href",
-    "/demandes?etat=decided&zone=zone_pissy",
+    "/assistance/signalements/demandes?etat=decided&zone=zone_pissy",
   );
   await expect(page.getByRole("link", { name: "Examiner la demande int_tv43_r" })).toHaveAttribute(
     "href",
-    "/demandes/int_tv43_r?zone=zone_pissy",
+    "/assistance/signalements/demandes/int_tv43_r?zone=zone_pissy",
   );
 
   // Decided: each with its decision.
   await mock(context, { listStudioIntentReports: "example=web-intents-decided" });
   await byState(page).getByRole("link", { name: "Décidées" }).click();
-  await expect(page).toHaveURL(`${BASE}/demandes?etat=decided&zone=zone_pissy`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=decided&zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "decided", zone_id: "zone_pissy" });
   const decided = queue(page, "Demandes signalées filtrées").getByRole("row");
   await expect(decided).toHaveCount(2);
@@ -162,18 +169,21 @@ test("S05 / Demandes: the requests to examine, the oldest first, under Demandes 
 
   // Every request: no state in the API's query.
   await byState(page).getByRole("link", { name: "Toutes" }).click();
-  await expect(page).toHaveURL(`${BASE}/demandes?etat=tous&zone=zone_pissy`);
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=tous&zone=zone_pissy`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ zone_id: "zone_pissy" });
   await expect(page.getByText(/Une zone filtre cette file/u)).toHaveCount(0);
 
   // A zone the list of zones can't name, here since that list isn't answered, still filters: said,
   // with the way to clear it.
   await mock(context, { listStudioIntentReports: "example=web-intents-queue", listStudioLocalities: "code=502" });
-  await page.goto("/demandes?zone=zone_pissy");
+  await page.goto("/assistance/signalements/demandes?zone=zone_pissy");
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({ state: "open", zone_id: "zone_pissy" });
   await expect(page.getByRole("combobox", { name: "Zone" })).toHaveCount(0);
   await expect(page.getByText("Une zone filtre cette file, mais la liste des zones ne la nomme pas.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/demandes");
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/demandes",
+  );
   await accessible(page);
 });
 
@@ -182,7 +192,7 @@ test("S05 / Demandes / vide, aucun résultat and an old page: nothing to examine
   context,
 }) => {
   await signedIn(context, { listStudioIntentReports: "example=empty" });
-  await page.goto("/demandes");
+  await page.goto("/assistance/signalements/demandes");
   await expect(page.getByRole("heading", { name: "Aucun dossier à traiter" })).toBeVisible();
   await expect(page.getByText("Les nouveaux dossiers apparaîtront ici.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveCount(0);
@@ -190,24 +200,30 @@ test("S05 / Demandes / vide, aucun résultat and an old page: nothing to examine
   await accessible(page);
   await shoot(page, "S05-demandes-vide", ["390", "1280"]);
 
-  await page.goto("/demandes?zone=zone_pissy");
+  await page.goto("/assistance/signalements/demandes?zone=zone_pissy");
   await expect(page.getByRole("heading", { name: "Aucun résultat pour ces filtres" })).toBeVisible();
   await expect(page.getByText("Modifiez ou effacez les filtres.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/demandes");
+  await expect(page.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/demandes",
+  );
   await accessible(page);
   await shoot(page, "S05-demandes-aucun-resultat", ["390", "1280"]);
 
   // A page's cursor the API no longer takes: the first page, with the same filters.
   await mock(context, { listStudioIntentReports: "example=web-intents-bad-cursor" });
   await resetSeen();
-  await page.goto("/demandes?etat=decided&curseur=old-page");
-  await expect(page).toHaveURL(`${BASE}/demandes?etat=decided`);
+  await page.goto("/assistance/signalements/demandes?etat=decided&curseur=old-page");
+  await expect(page).toHaveURL(`${BASE}/assistance/signalements/demandes?etat=decided`);
   const asked = (await sent(REPORTS)).map((r) => queryOf(r.path));
   expect(asked[0]).toEqual({ state: "decided", cursor: "old-page" });
   expect(asked.at(-1)).toEqual({ state: "decided" });
   // Refused without a cursor, the queue is unavailable, with a retry that keeps the filter.
   await expect(page.getByRole("heading", { name: "Demandes signalées indisponibles" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", "/demandes?etat=decided");
+  await expect(page.getByRole("link", { name: "Réessayer" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/demandes?etat=decided",
+  );
 });
 
 test("S05 / Demandes and S05 / Demande while they load: a skeleton, with nothing to press", async ({
@@ -215,11 +231,11 @@ test("S05 / Demandes and S05 / Demande while they load: a skeleton, with nothing
   context,
 }) => {
   await signedIn(context, { listStudioIntentReports: "wait=5", getStudioIntent: "wait=5" });
-  await page.goto("/demandes", { waitUntil: "commit" });
+  await page.goto("/assistance/signalements/demandes", { waitUntil: "commit" });
   await expect(page.getByRole("status").filter({ hasText: "Chargement des demandes signalées…" })).toBeAttached();
   await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
   await expect(title(page)).toHaveText("Demandes signalées", { timeout: 10_000 });
-  await page.goto("/demandes/int_tv43_r", { waitUntil: "commit" });
+  await page.goto("/assistance/signalements/demandes/int_tv43_r", { waitUntil: "commit" });
   await expect(page.getByRole("status").filter({ hasText: "Chargement de la demande…" })).toBeAttached();
   await expect(page.locator(".loading").getByRole("button")).toHaveCount(0);
   await expect(title(page)).toHaveText("Revoir la modération de la demande", { timeout: 10_000 });
@@ -234,7 +250,7 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
     previewStudioIntentRemoval: "example=web-intent-preview",
     removeStudioIntent: "example=web-intent-removed-now",
   });
-  await page.goto("/demandes/int_tv43_r?zone=zone_pissy");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r?zone=zone_pissy");
   await expect(title(page)).toHaveText("Revoir la modération de la demande");
   await expect(page).toHaveTitle(/Demande signalée/u);
   await expect(page.getByText("int_tv43_r · En cours", { exact: true })).toBeVisible();
@@ -290,7 +306,7 @@ test("S05 / Demande: the request without its budget, the buyer masked, its repor
   await expect(page.getByRole("main").locator("img")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
     "href",
-    "/demandes?zone=zone_pissy",
+    "/assistance/signalements/demandes?zone=zone_pissy",
   );
   await nothingUnshown(page, OTHER_ZONES);
   await accessible(page);
@@ -377,7 +393,7 @@ test("S05 / Demande / retrait peut-être fait: the same words keep their key unt
     previewStudioIntentRemoval: "example=web-intent-preview",
     removeStudioIntent: "code=502",
   });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Préparer le retrait");
   await page.getByRole("textbox", { name: "Motif" }).fill(REASON);
   await press(page, "Confirmer le retrait");
@@ -409,7 +425,7 @@ test("S05 / Demande / aperçu périmé: the preview's time runs out in the page,
     getStudioIntent: "example=web-intent",
     previewStudioIntentRemoval: "example=web-intent-preview-short",
   });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Préparer le retrait");
   await page.getByRole("textbox", { name: "Motif" }).fill(REASON);
   // Five seconds on the API's clock, counted with the browser's own.
@@ -454,7 +470,7 @@ test("S05 / Demande / aperçu périmé: the preview's time runs out in the page,
     previewStudioIntentRemoval: "example=web-intent-preview",
     removeStudioIntent: "code=502",
   });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Préparer le retrait");
   await page.getByRole("textbox", { name: "Motif" }).fill(REASON);
   await press(page, "Confirmer le retrait");
@@ -483,7 +499,7 @@ test("S05 / Demande / classement: an admin dismisses the open reports the page r
     getStudioIntent: "example=web-intent-then-dismissed",
     dismissStudioIntentReports: "example=web-intent-dismissed-now",
   });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Classer les signalements");
   await expect(review(page)).toContainText(
     /Personnes concernées\s*Acheteur A8HV-2NZE\s*Boutique Awa · Pissy\s*Wend Électronique · Pissy.*Résultat · Classer les signalements\s*La demande reste telle quelle\..*Signalements classés\s*2.*Administration · à la confirmation/su,
@@ -541,7 +557,7 @@ test("S05 / Demande / changée: a report came meanwhile, or the request closed: 
     dismissStudioIntentReports: "example=web-intent-dismissal-conflict",
     previewStudioIntentRemoval: "example=web-intent-preview-conflict",
   });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Classer les signalements");
   await page.getByRole("textbox", { name: "Motif" }).fill("Non fondé.");
   await press(page, "Confirmer le classement");
@@ -566,7 +582,7 @@ test("S05 / Demande / changée: a report came meanwhile, or the request closed: 
   // An earlier dismissal got no answer, then other words found the request changed: that change may
   // be the earlier dismissal's own, so the page never says nothing was dismissed (T54).
   await mock(context, { getStudioIntent: "example=web-intent", dismissStudioIntentReports: "code=502" });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await press(page, "Classer les signalements");
   await page.getByRole("textbox", { name: "Motif" }).fill("Non fondé.");
   await press(page, "Confirmer le classement");
@@ -593,13 +609,16 @@ test("S05 / Demande: a role the API refuses ends the step; support reads that th
     getStudioIntent: "example=web-intent",
     dismissStudioIntentReports: "example=web-intent-dismissal-forbidden",
   });
-  await page.goto("/demandes/int_tv43_r?etat=tous");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r?etat=tous");
   await press(page, "Classer les signalements");
   await page.getByRole("textbox", { name: "Motif" }).fill("Non fondé.");
   await press(page, "Confirmer le classement");
   await expect(page.getByText("Référence req_web_intent_forbidden")).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirmer le classement" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/demandes?etat=tous");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/demandes?etat=tous",
+  );
 
   await mock(context, { getStudioOverview: "example=web-support", getStudioIntent: "example=web-intent" });
   await page.reload();
@@ -617,17 +636,20 @@ test("S05 / Demande / introuvable and rien à décider: a request no one reporte
   context,
 }) => {
   await signedIn(context, { getStudioIntent: "example=web-intent-missing" });
-  await page.goto("/demandes/int_inconnue?etat=decided");
+  await page.goto("/assistance/signalements/demandes/int_inconnue?etat=decided");
   await expect(title(page)).toHaveText("Demande introuvable");
-  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute("href", "/demandes?etat=decided");
+  await expect(page.getByRole("link", { name: "Revenir à la file" })).toHaveAttribute(
+    "href",
+    "/assistance/signalements/demandes?etat=decided",
+  );
   await accessible(page);
   await resetSeen();
-  await page.goto("/demandes/..%2Fx");
+  await page.goto("/assistance/signalements/demandes/..%2Fx");
   await expect(title(page)).toHaveText("Demande introuvable");
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/intents"))).toHaveLength(0);
 
   await mock(context, { getStudioIntent: "example=web-intent-closed" });
-  await page.goto("/demandes/int_tv43_r");
+  await page.goto("/assistance/signalements/demandes/int_tv43_r");
   await expect(page.getByText("int_tv43_r · Fermée par l’acheteur", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Rien à décider" })).toContainText(
     "Aucun signalement n’est à examiner, et la demande ne peut plus être retirée.",

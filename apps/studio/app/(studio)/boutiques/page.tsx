@@ -17,7 +17,7 @@ import { call, type VerificationPageBody } from "../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../src/cookies.ts";
 import { t } from "../../../src/strings.ts";
 import { STATUSES, statusOf, type VerificationStatus } from "../../../src/verification.ts";
-import { environmentBadge, viewerRoles } from "../../../src/viewer.ts";
+import { viewerRoles } from "../../../src/viewer.ts";
 import { Icon } from "../../icons.tsx";
 import { PageHead } from "../head.tsx";
 import { Refused } from "../refused.tsx";
@@ -52,7 +52,7 @@ export default async function VerificationQueuePage({
   const query = new URLSearchParams();
   if (status !== null) query.set("status", status);
   if (cursor !== null) query.set("cursor", cursor);
-  const [result, roles, badge] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<VerificationPageBody>("listStudioVerifications", {
       method: "get",
       path: `/v1/studio/verifications${query.size === 0 ? "" : `?${query.toString()}`}`,
@@ -60,9 +60,7 @@ export default async function VerificationQueuePage({
       mock: await mockCookie(),
     }),
     viewerRoles(),
-    environmentBadge(),
   ]);
-  const section = t("verification.section");
   const title = t("verification.queue.title");
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
@@ -71,7 +69,7 @@ export default async function VerificationQueuePage({
   if (!result.ok && result.kind === "error" && result.error.code === "FORBIDDEN") {
     return (
       <>
-        <PageHead section={section} badge={badge} title={t("refused.title")} />
+        <PageHead title={t("refused.title")} />
         <Refused operation="listStudioVerifications" scope="page" roles={roles} reference={result.error.request_id} />
       </>
     );
@@ -79,7 +77,7 @@ export default async function VerificationQueuePage({
   if (!result.ok) {
     return (
       <>
-        <PageHead section={section} badge={badge} title={title} />
+        <PageHead title={title} />
         <StatusPanel tone="critical" title={t("verification.queue.unavailableTitle")} role="alert">
           {result.kind === "error" ? (
             <>
@@ -106,7 +104,7 @@ export default async function VerificationQueuePage({
   const statusWord = (s: VerificationStatus) => t(`verification.status.${s}`);
   return (
     <>
-      <PageHead section={section} badge={badge} title={title}>
+      <PageHead title={title}>
         {refreshed === null || items.length === 0 ? null : <p className="secondary">{refreshed}</p>}
       </PageHead>
       <nav aria-label={t("verification.queue.filters")}>
@@ -157,7 +155,7 @@ export default async function VerificationQueuePage({
           </section>
         )
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 960
+        // The roles keep the table's meaning for assistive technology when it stacks below 1024
         // points (globals.css).
         <>
           <table className="datatable verification-queue" role="table">
