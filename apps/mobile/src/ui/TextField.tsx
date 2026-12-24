@@ -288,6 +288,7 @@ const styles = StyleSheet.create({
   field: {
     minHeight: touch,
     borderWidth: 1,
+    borderStyle: "solid",
     borderColor: color.control,
     borderRadius: radius.control,
     backgroundColor: color.surface,

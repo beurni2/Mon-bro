@@ -478,6 +478,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     borderRadius: 999,
     borderWidth: 1,
+    borderStyle: "solid",
     borderColor: hairline.card,
     backgroundColor: color.cream,
     paddingHorizontal: 10,

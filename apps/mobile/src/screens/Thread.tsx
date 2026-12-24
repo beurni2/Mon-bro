@@ -432,6 +432,7 @@ const styles = StyleSheet.create({
   message: {
     backgroundColor: color.surface,
     borderWidth: 1,
+    borderStyle: "solid",
     borderRadius: 16,
     padding: 16,
     gap: 6,

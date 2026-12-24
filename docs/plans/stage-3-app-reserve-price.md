@@ -63,3 +63,7 @@ A second fresh reviewer read that part alone, with 13 mutations, and found three
 3. From React Native's source, Android can run a scroll before the body has grown by the notice, and stop short under the bar: it's asked 100 ms later. The Lab's `B22-non-confirmee` is now drawn as a press leaves it (`src/lab/AfterPress.tsx`), on its way then answered, so the emulator's shots show whether it's reached.
 
 Two gaps in the shop's tests were closed with them. Ten faults put back on purpose, one at a time: nine are caught, and the tenth changes nothing (`tests/{reserve,reserve-price,answer}.test.tsx`).
+
+## Read on the shots
+
+The `app` run 51666469085 (`dcbbeb92b`), 1,644 shots: the 30 new ones read at 390, 320 and 200 %, the others compared with the run before (15 differ: B11 and B12, which gain « Réserver », B22-non-confirmee, and one status bar's icon). The notice stands above the bar at every size, so the scroll waits long enough. One fault, older than this slice and on every page: React Native on Android keeps the dashed edge of a held button once it can be pressed, so « Réessayer » still looked held. The edge is now said solid wherever a dashed one can go (`docs/LIMITATIONS.md`, `tests/edges.test.tsx`).

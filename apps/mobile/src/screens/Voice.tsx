@@ -457,6 +457,7 @@ const styles = StyleSheet.create({
     minHeight: touch,
     borderRadius: radius.control,
     borderWidth: 1,
+    borderStyle: "solid",
     borderColor: color.forest,
     backgroundColor: color.surface,
     alignItems: "center",
