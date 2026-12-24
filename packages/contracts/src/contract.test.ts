@@ -37,7 +37,9 @@ import {
   OfferRevise,
   ThreadMessageCreate,
 } from "./schemas/intents.ts";
+import { PriceAnswerCreate, PriceInquiryCountRequest, PriceInquiryCreate } from "./schemas/price-inquiries.ts";
 import { BranchPriceConfirmation } from "./schemas/prices.ts";
+import { FavouriteCreate, PriceAlertCreate, PriceAlertUpdate } from "./schemas/saved.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
 import {
   CatalogImageDecision,
@@ -45,6 +47,7 @@ import {
   CatalogVersionChange,
   CategorySchemaDraft,
 } from "./schemas/studio-catalog.ts";
+import { PriceCheckRecord } from "./schemas/studio-prices.ts";
 import { StudioRole } from "./schemas/studio.ts";
 import {
   StudioAccountAccessCreate,
@@ -121,7 +124,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(217);
+    expect(OPERATIONS.length).toBe(235);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -171,6 +174,8 @@ describe("every operation", () => {
         // issues something nothing keeps (a document's read URL) answers 200, without one.
         expect(op.ok.status === 201).toBe(op.idempotent === true);
         if (op.idempotent) expect(op.method).toBe("post");
+        // A DELETE answers nothing, and sent again it finds nothing: it needs no key.
+        if (op.method === "delete") expect(op.ok.status).toBe(204);
         // PATCH and PUT change a versioned record.
         if (op.method === "patch" || op.method === "put") expect(op.versioned).toBe(true);
         if (op.method === "get") expect(op.idempotent ?? op.versioned).toBeUndefined();
@@ -782,7 +787,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     const pinned: Record<string, string[]> = {
       DailyProductPage: [
         ...of("DailyProductPage", ["items", "next_cursor", "server_time"]),
-        ...of("DailyProduct", ["variant", "shops", "lowest"]),
+        ...of("DailyProduct", ["variant", "shops", "lowest", "counted_until"]),
         ...card,
         ...price,
       ],
@@ -875,6 +880,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     const comparisons = Object.values(SUCCESS_EXAMPLES["compareDailyPrices"] ?? {}).map(
       (example) =>
         example.value as {
+          variant: { id: string };
           shops: number;
           followed: boolean;
           range?: { lowest_xof: number; highest_xof: number };
@@ -903,15 +909,30 @@ describe("the projection rules (T9, T13, T14)", () => {
     }
     // B10's list: a lowest price exactly when a shop has one, each counting now, the packs with a
     // price first, then by title.
-    type Product = { variant: { title: string }; shops: number; lowest?: ShopPrice };
+    type Product = {
+      variant: { id: string; title: string };
+      shops: number;
+      lowest?: ShopPrice;
+      counted_until?: string;
+    };
     const products = Object.values(SUCCESS_EXAMPLES["listDailyProducts"] ?? {}).map(
       (example) => example.value as { items: Product[]; server_time: string },
     );
     expect(products.some((list) => list.items.some((product) => product.shops > 1))).toBe(true);
+    let matched = 0;
     for (const { items, server_time } of products) {
-      for (const { shops, lowest } of items) {
+      for (const { variant, shops, lowest, counted_until } of items) {
         expect(lowest === undefined).toBe(shops === 0);
         if (lowest) expect(counts(lowest, server_time)).toBe(true);
+        // The count holds until the first of its prices ends (T2): never after the lowest's own end, and
+        // the soonest end of the same prices in the comparison.
+        expect(counted_until === undefined).toBe(shops === 0);
+        if (lowest) expect(Date.parse(counted_until ?? "")).toBeLessThanOrEqual(Date.parse(lowest.expires_at));
+        const compared = comparisons.find((one) => one.variant.id === variant.id && one.prices.length === shops);
+        if (shops > 0 && compared) {
+          matched += 1;
+          expect(counted_until).toBe(compared.prices.map((price) => price.expires_at).sort()[0]);
+        }
       }
       expect(items).toEqual(
         [...items].sort(
@@ -920,6 +941,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         ),
       );
     }
+    expect(matched).toBeGreaterThan(0);
     // A shop's page: its own prices, all counting now, the latest confirmed first, then by title.
     type Page = {
       storefront: { public_id: string };
@@ -992,6 +1014,298 @@ describe("the projection rules (T9, T13, T14)", () => {
       if (item.not_current_reason === "withdrawn") expect(item.withdrawal).toBeDefined();
       if (item.current) expect(item.withdrawal).toBeUndefined();
     }
+  });
+
+  it("shows a private answer to its buyer and its shop, an alert, a favourite and a saving to their buyer, and a check to Studio, only through their own fields, at every depth (spec §6, §20, §35; T8, T9, T10, T11; FQ48)", () => {
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const at = (schema: string) => properties({ $ref: `#/components/schemas/${schema}` });
+    const card = at("CatalogVariantSummary");
+    const zone = of("ZoneRef", ["id", "name"]);
+    const price = at("DailyPrice");
+    const shop = [...of("DailyPriceShop", ["public_id", "name", "zone"]), ...zone];
+    const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...zone];
+    const inquiry = ["id", "variant", "state", "asked_at", "expires_at", "answered", "zones", "shops", "counted_until"];
+    const answer = of("BranchPriceAnswer", ["id", "version", "state", "amount_xof", "answered_at", "expires_at"]);
+    const drawn = ["id", "variant", "shop", "amount_xof", "confirmed_at", "expires_at"];
+    const pinned: Record<string, string[]> = {
+      PriceInquiryCount: of("PriceInquiryCount", ["shops", "server_time"]),
+      PriceInquiry: [
+        ...of("PriceInquiry", [...inquiry, "answers", "lowest", "server_time"]),
+        ...of("PriceAnswer", ["id", "version", "shop", "amount_xof", "answered_at", "expires_at", "reservable"]),
+        ...of("PriceAnswerShop", ["name", "zone", "public_id"]),
+        ...card,
+        ...shop,
+        ...price,
+      ],
+      PriceInquiryPage: [
+        ...of("PriceInquiryPage", ["items", "answers", "answers_until", "next_cursor", "server_time"]),
+        ...of("PriceInquirySummary", [...inquiry, "answers", "answers_until"]),
+        ...zone,
+        ...card,
+      ],
+      // The shop reads when each buyer asked: no name, phone, zone, or other shop.
+      BranchPriceInquiryPage: [
+        ...of("BranchPriceInquiryPage", ["branch", "items", "next_cursor", "server_time"]),
+        ...of("BranchPriceInquiry", ["variant", "waiting", "askers", "asker_count", "price"]),
+        ...of("BranchPriceAsker", ["inquiry_id", "asked_at", "expires_at", "answer"]),
+        ...answer,
+        ...at("BranchPrice"),
+        ...branch,
+        ...card,
+      ],
+      PriceAnswerResult: [...of("PriceAnswerResult", ["answer", "server_time"]), ...answer],
+      PriceAlertList: [
+        ...of("PriceAlertList", ["items", "limit", "server_time"]),
+        ...of("PriceAlert", ["id", "version", "variant", "target_xof", "zones", "state", "expires_at", "reached"]),
+        ...card,
+        ...price,
+      ],
+      FavouritePage: [
+        ...of("FavouritePage", ["items", "next_cursor", "server_time"]),
+        ...of("FavouritePack", ["type", "id", "saved_at", "variant", "followed", "shops", "lowest", "counted_until"]),
+        ...of("FavouriteShop", ["type", "id", "saved_at", "shop", "standing"]),
+        ...card,
+        ...price,
+      ],
+      Savings: [
+        ...of("Savings", ["total_xof", "items", "next_cursor", "server_time"]),
+        ...of("Saving", [
+          "purchase_id",
+          "product",
+          "quantity",
+          "branch",
+          "paid_xof",
+          "collected_at",
+          "reference",
+          "saved_xof",
+        ]),
+        ...of("SavingReference", ["shop", "amount_xof", "total_xof", "confirmed_at"]),
+        ...at("OfferProduct"),
+        ...branch,
+        ...shop,
+      ],
+      StudioPriceCheckPage: [
+        ...of("StudioPriceCheckPage", [
+          "items",
+          "honoured",
+          "different_amount",
+          "unavailable",
+          "next_cursor",
+          "server_time",
+        ]),
+        ...of("StudioPriceCheckSummary", [...drawn, "outcome", "recorded_at"]),
+        ...of("StudioCheckedShop", ["branch_id", "name", "zone"]),
+        ...zone,
+        ...card,
+      ],
+      StudioPriceCheck: [
+        ...of("StudioPriceCheck", [...drawn, "place", "current", "result", "server_time"]),
+        ...of("StudioPriceCheckResult", ["outcome", "note", "price_withdrawn", "by", "recorded_at"]),
+        ...of("StudioCheckedShop", ["branch_id", "name", "zone"]),
+        ...at("PickupPlace"),
+        ...at("Operator"),
+        ...zone,
+        ...card,
+      ],
+    };
+    for (const [schema, fields] of Object.entries(pinned))
+      expect(at(schema).sort(), schema).toEqual([...new Set(fields)].sort());
+    // Each operation of the stage's second part answers one of them; a guest reads none (T19), and
+    // support reads a check that only an administrator records (FQ121).
+    const answers: Record<string, string> = {
+      countPriceInquiryShops: "PriceInquiryCount",
+      createPriceInquiry: "PriceInquiry",
+      listMyPriceInquiries: "PriceInquiryPage",
+      getPriceInquiry: "PriceInquiry",
+      listBranchPriceInquiries: "BranchPriceInquiryPage",
+      answerPriceInquiry: "PriceAnswerResult",
+      withdrawPriceAnswer: "PriceAnswerResult",
+      listMyPriceAlerts: "PriceAlertList",
+      createPriceAlert: "PriceAlertResult",
+      updatePriceAlert: "PriceAlertResult",
+      deletePriceAlert: "",
+      listMyFavourites: "FavouritePage",
+      saveFavourite: "FavouriteResult",
+      removeFavourite: "",
+      getMySavings: "Savings",
+      listStudioPriceChecks: "StudioPriceCheckPage",
+      getStudioPriceCheck: "StudioPriceCheck",
+      recordStudioPriceCheck: "StudioPriceCheck",
+    };
+    const second = OPERATIONS.filter((op) =>
+      /^\/v1\/(?:price-inquir|me\/(?:price-|favourites|savings)|branches\/\{branch_id\}\/price-|studio\/price-checks)/u.test(
+        op.path,
+      ),
+    );
+    expect(Object.fromEntries(second.map((op) => [op.id, "json" in op.ok ? metaOf(op.ok.json)?.id : ""]))).toEqual(
+      answers,
+    );
+    expect(second.filter((op) => op.public)).toEqual([]);
+    expect(Object.fromEntries(second.flatMap((op) => (op.studioRoles ? [[op.id, op.studioRoles]] : [])))).toEqual({
+      listStudioPriceChecks: ["admin", "support"],
+      getStudioPriceCheck: ["admin", "support"],
+      recordStudioPriceCheck: ["admin"],
+    });
+    // A private answer is in its buyer's inquiry and nowhere else, its shop's own copy in its list
+    // and commands, and an alert's target in its buyer's alerts alone (T8, T11; A07).
+    const answering = (schema: string) =>
+      OPERATIONS.filter((op) => {
+        const name = "json" in op.ok ? metaOf(op.ok.json)?.id : undefined;
+        return name !== undefined && at(name).some((field) => field.startsWith(`${schema}.`));
+      })
+        .map((op) => op.id)
+        .sort();
+    expect(answering("PriceAnswer")).toEqual(["createPriceInquiry", "getPriceInquiry"]);
+    expect(answering("BranchPriceAnswer")).toEqual([
+      "answerPriceInquiry",
+      "listBranchPriceInquiries",
+      "withdrawPriceAnswer",
+    ]);
+    expect(answering("PriceAlert")).toEqual(["createPriceAlert", "listMyPriceAlerts", "updatePriceAlert"]);
+    expect(answering("Saving")).toEqual(["getMySavings"]);
+  });
+
+  it("give price requests, alerts, savings and checks that agree with themselves (T1, T2, T45; A07, A12, A13)", () => {
+    const DAY = 24 * 3_600_000;
+    const time = (at: string) => Date.parse(at);
+    const values = <T>(op: string) => Object.values(SUCCESS_EXAMPLES[op] ?? {}).map((example) => example.value as T);
+    type Held = { id: string; amount_xof: number; answered_at: string; expires_at: string; reservable?: boolean };
+    type Current = { id: string; amount_xof: number; confirmed_at: string; expires_at: string };
+    const publicIds = new Set(
+      values<{ prices: Current[] }>("compareDailyPrices").flatMap(({ prices }) => prices.map(({ id }) => id)),
+    );
+    const holds = (from: string, until: string, now: string) =>
+      time(until) - time(from) === DAY && time(from) <= time(now) && time(now) < time(until);
+    const counts = (price: Current, now: string) => holds(price.confirmed_at, price.expires_at, now);
+    type Inquiry = {
+      id: string;
+      state: string;
+      asked_at: string;
+      expires_at: string;
+      answered: boolean;
+      answers: Held[];
+      shops: number;
+      lowest?: Current;
+      counted_until?: string;
+      server_time: string;
+    };
+    // A count of shops says until when it holds (T2): ahead, and never after the lowest price's own end.
+    const countHolds = (of: { shops: number; lowest?: Current; counted_until?: string }, now: string) => {
+      expect(of.counted_until === undefined).toBe(of.shops === 0);
+      if (of.shops > 0) expect(time(of.counted_until ?? "")).toBeGreaterThan(time(now));
+      if (of.lowest) expect(time(of.counted_until ?? "")).toBeLessThanOrEqual(time(of.lowest.expires_at));
+    };
+    const inquiries = [...values<Inquiry>("getPriceInquiry"), ...values<Inquiry>("createPriceInquiry")];
+    expect(inquiries.some(({ answers }) => answers.length > 1)).toBe(true);
+    for (const inquiry of inquiries) {
+      const { state, asked_at, expires_at, answered, answers, shops, lowest, server_time } = inquiry;
+      countHolds(inquiry, server_time);
+      expect(time(expires_at) - time(asked_at)).toBe(DAY);
+      if (state === "open") expect(holds(asked_at, expires_at, server_time)).toBe(true);
+      if (state === "expired") expect(time(server_time)).toBeGreaterThanOrEqual(time(expires_at));
+      // Each answer holds now, the cheapest first, and is never the public price beside it (T11).
+      expect(answers.every((one) => holds(one.answered_at, one.expires_at, server_time))).toBe(true);
+      expect(answers.map(({ amount_xof }) => amount_xof)).toEqual(
+        answers.map(({ amount_xof }) => amount_xof).sort((a, b) => a - b),
+      );
+      if (answers.length > 0) expect(answered).toBe(true);
+      expect(lowest === undefined).toBe(shops === 0);
+      if (lowest) expect(counts(lowest, server_time)).toBe(true);
+      for (const { id } of answers) expect(publicIds.has(id), id).toBe(false);
+      if (state === "not_followed") expect(answers.every((one) => !one.reservable)).toBe(true);
+    }
+    type Listed = {
+      items: (Omit<Inquiry, "answers"> & { answers: number; answers_until?: string; variant: { id: string } })[];
+      answers: number;
+      answers_until?: string;
+      server_time: string;
+    };
+    let matched = 0;
+    for (const { items, answers, answers_until, server_time } of values<Listed>("listMyPriceInquiries")) {
+      // A count of answers holds until the first of them ends (T2), a pack's and the page's (each example is one
+      // page): that end is ahead, and the soonest of the same answers in the inquiry.
+      for (const one of items) {
+        countHolds(one, server_time);
+        expect(one.answers_until === undefined).toBe(one.answers === 0);
+        if (one.answers === 0) continue;
+        expect(time(one.answers_until ?? "")).toBeGreaterThan(time(server_time));
+        const read = inquiries.find(({ id, answers: held }) => id === one.id && held.length === one.answers);
+        if (read === undefined) continue;
+        matched += 1;
+        expect(one.answers_until).toBe(read.answers.map((held) => held.expires_at).sort()[0]);
+      }
+      expect(answers_until).toBe(items.flatMap((one) => one.answers_until ?? []).sort()[0]);
+      expect(answers).toBe(items.reduce((sum, one) => sum + one.answers, 0));
+      expect(new Set(items.map(({ variant }) => variant.id)).size).toBe(items.length);
+      for (const one of items) if (one.answers > 0) expect(one.answered).toBe(true);
+    }
+    expect(matched).toBeGreaterThan(0);
+    // One row per pack, however many ask, the first to ask first (A07).
+    type Asker = { asked_at: string; expires_at: string; answer?: Held & { state: string } };
+    type Row = { waiting: number; askers: Asker[]; asker_count: number; variant: object; price: { variant: object } };
+    for (const { items, server_time } of values<{ items: Row[]; server_time: string }>("listBranchPriceInquiries"))
+      for (const { waiting, askers, asker_count, variant, price } of items) {
+        // Waiting: who may still be answered and holds no answer, one taken back included.
+        const held = ({ answer }: Asker) => answer?.state === "held";
+        const [first, then] = [askers.filter((one) => !held(one)), askers.filter(held)];
+        expect(waiting).toBe(first.filter((one) => time(server_time) < time(one.expires_at)).length);
+        expect(asker_count).toBe(askers.length);
+        expect(askers).toEqual([...first, ...then]);
+        for (const group of [first, then])
+          expect(group.map((one) => one.asked_at)).toEqual(group.map((one) => one.asked_at).sort());
+        expect(price.variant).toEqual(variant);
+        for (const { answer } of askers)
+          if (answer?.state === "held") expect(holds(answer.answered_at, answer.expires_at, server_time)).toBe(true);
+      }
+    // An alert is reached by a price that counts, at or under its target, while it watches (A12).
+    type Alert = { state: string; target_xof: number; expires_at: string; reached?: Current };
+    const alerts = values<{ items: Alert[]; server_time: string }>("listMyPriceAlerts");
+    expect(alerts.some(({ items }) => items.some((one) => one.reached))).toBe(true);
+    for (const { items, server_time } of alerts)
+      for (const { state, target_xof, expires_at, reached } of items) {
+        if (state === "active") expect(time(server_time)).toBeLessThan(time(expires_at));
+        if (state === "expired") expect(time(server_time)).toBeGreaterThanOrEqual(time(expires_at));
+        if (!reached) continue;
+        expect(state).toBe("active");
+        expect(reached.amount_xof).toBeLessThanOrEqual(target_xof);
+        expect(counts(reached, server_time)).toBe(true);
+      }
+    type Kept = { type: string; followed?: boolean; shops?: number; lowest?: Current; counted_until?: string };
+    for (const { items, server_time } of values<{ items: Kept[]; server_time: string }>("listMyFavourites"))
+      for (const one of items) {
+        const { type, followed, shops, lowest } = one;
+        if (type !== "pack") continue;
+        countHolds({ ...one, shops: shops ?? 0 }, server_time);
+        expect(lowest === undefined).toBe(shops === 0);
+        if (!followed) expect(shops).toBe(0);
+        if (lowest) expect(counts(lowest, server_time)).toBe(true);
+      }
+    // Spec §20: the reference for the quantity, less what was paid; nothing negative, and no total
+    // from a purchase without one (T45; A13).
+    type Bought = {
+      quantity: number;
+      paid_xof: number;
+      reference?: { amount_xof: number; total_xof: number };
+      saved_xof?: number;
+    };
+    for (const { total_xof, items } of values<{ total_xof: number; items: Bought[] }>("getMySavings")) {
+      for (const { quantity, paid_xof, reference, saved_xof } of items) {
+        expect(saved_xof === undefined).toBe(reference === undefined);
+        if (!reference) continue;
+        expect(reference.total_xof).toBe(reference.amount_xof * quantity);
+        expect(saved_xof).toBe(Math.max(0, reference.total_xof - paid_xof));
+      }
+      expect(total_xof).toBe(items.reduce((sum, one) => sum + (one.saved_xof ?? 0), 0));
+    }
+    // A price honoured is never taken down, and one taken down is no longer the shop's current one.
+    type Check = { current: boolean; result?: { outcome: string; price_withdrawn: boolean } };
+    for (const { current, result } of values<Check>("recordStudioPriceCheck")) {
+      if (result?.outcome === "honoured") expect(result.price_withdrawn).toBe(false);
+      if (result?.price_withdrawn) expect(current).toBe(false);
+      expect(result).toBeDefined();
+    }
+    for (const { items } of values<{ items: { outcome?: string; recorded_at?: string }[] }>("listStudioPriceChecks"))
+      for (const { outcome, recorded_at } of items) expect(outcome === undefined).toBe(recorded_at === undefined);
   });
 
   it("counts registrations without naming a shop, a branch, a price, stock or a quote (ai §7.3; T73)", () => {
@@ -1320,6 +1634,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "stock_exceptions",
           "unanswered_leads",
           "offers_to_reconfirm",
+          "price_inquiries",
           "prices_to_confirm",
           "server_time",
         ]),
@@ -2106,6 +2421,47 @@ describe("the request schemas", () => {
     expect(message.Check({ body: "x".repeat(1001) })).toBe(false);
     expect(message.Check({ body: "Bonjour", author: "branch" })).toBe(false);
     expect(message.Check({ body: "Bonjour", author_name: "Awa" })).toBe(false);
+  });
+
+  it("ask for a price, answer one buyer, watch and keep, in whole amounts and with no time from the phone (spec §6, §20; T1, T32, T54)", () => {
+    const ask = Schema.Compile(PriceInquiryCreate);
+    const asked = { variant_id: "var_riz_parfume_marque_du_marche_25kg", zone_ids: ["zone_gounghin", "zone_pissy"] };
+    for (const check of [ask, Schema.Compile(PriceInquiryCountRequest)]) {
+      expect(check.Check(asked)).toBe(true);
+      expect(check.Check({ ...asked, zone_ids: [] })).toBe(false);
+      expect(check.Check({ ...asked, zone_ids: ["zone_pissy", "zone_pissy"] })).toBe(false);
+      expect(check.Check({ ...asked, zone_ids: Array.from({ length: 101 }, (_, i) => `zone_${String(i)}`) })).toBe(
+        false,
+      );
+      expect(check.Check({ ...asked, max_total_xof: 14_000 })).toBe(false);
+    }
+    const answer = Schema.Compile(PriceAnswerCreate);
+    const given = { amount_xof: 13_800, expected_version: 0 };
+    expect(answer.Check(given)).toBe(true);
+    for (const amount_xof of [0, -1, 13_800.5]) expect(answer.Check({ ...given, amount_xof })).toBe(false);
+    expect(answer.Check({ amount_xof: 13_800 })).toBe(false);
+    expect(answer.Check({ ...given, expires_at: "2026-12-04T10:30:00Z" })).toBe(false);
+    expect(answer.Check({ ...given, publish: true })).toBe(false);
+    const alert = Schema.Compile(PriceAlertCreate);
+    expect(alert.Check({ ...asked, target_xof: 13_500 })).toBe(true);
+    expect(alert.Check({ ...asked, target_xof: 0 })).toBe(false);
+    expect(alert.Check({ ...asked, target_xof: 13_500, quantity: 2 })).toBe(false);
+    const change = Schema.Compile(PriceAlertUpdate);
+    expect(change.Check({ paused: true })).toBe(true);
+    expect(change.Check({ renew: true, target_xof: 13_000 })).toBe(true);
+    expect(change.Check({ renew: false })).toBe(false);
+    expect(change.Check({})).toBe(false);
+    expect(change.Check({ expires_at: "2027-01-30T10:00:00Z" })).toBe(false);
+    const keep = Schema.Compile(FavouriteCreate);
+    expect(keep.Check({ type: "pack", variant_id: asked.variant_id })).toBe(true);
+    expect(keep.Check({ type: "shop", public_id: "bq_7Rk2Lm9Xa4" })).toBe(true);
+    expect(keep.Check({ type: "shop", variant_id: asked.variant_id })).toBe(false);
+    expect(keep.Check({ type: "plan", plan_id: "plan_1" })).toBe(false);
+    const found = Schema.Compile(PriceCheckRecord);
+    expect(found.Check({ outcome: "honoured" })).toBe(true);
+    expect(found.Check({ outcome: "different_amount", note: "14 800 F demandés à la caisse." })).toBe(true);
+    expect(found.Check({ outcome: "closed" })).toBe(false);
+    expect(found.Check({ outcome: "unavailable", note: " " })).toBe(false);
   });
 
   it("reserve an offer at the version reviewed, naming its branch, variant, quantity and accepted total (spec §14, §28; T27)", () => {

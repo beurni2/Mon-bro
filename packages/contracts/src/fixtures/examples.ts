@@ -8,6 +8,7 @@ import { AI_EXAMPLES } from "./ai.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
+import { PRICE_INQUIRY_EXAMPLES, SAVED_EXAMPLES, STUDIO_PRICE_EXAMPLES } from "./price-inquiries.ts";
 import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices } from "./prices.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
@@ -1162,6 +1163,9 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...SUPPORT_EXAMPLES,
   ...AI_EXAMPLES,
   ...PRICE_EXAMPLES,
+  ...PRICE_INQUIRY_EXAMPLES,
+  ...SAVED_EXAMPLES,
+  ...STUDIO_PRICE_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {

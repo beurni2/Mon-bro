@@ -48,6 +48,13 @@ export const DailyPrice = named(
   }),
 );
 
+/** Beside a count of the shops with a current price: until when it holds (T2). */
+export const countedUntil = opt(
+  instant(
+    "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2).",
+  ),
+);
+
 export const DailyProduct = named(
   "DailyProduct",
   "A pack Le Prix du Jour follows, with what the shops of the zones asked confirmed for it. With none current, it's listed without a price, never with an old one (cat §9.1; ai §8.1).",
@@ -55,6 +62,7 @@ export const DailyProduct = named(
     variant: CatalogVariantSummary,
     shops: count("Branches of those zones with a current price for it."),
     lowest: opt(DailyPrice),
+    counted_until: countedUntil,
   }),
 );
 

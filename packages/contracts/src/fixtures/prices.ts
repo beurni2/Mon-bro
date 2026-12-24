@@ -7,7 +7,7 @@ const READ = "2026-12-02T09:10:00Z";
 const CONFIRMED = "2026-12-02T08:40:00Z";
 const UNTIL = "2026-12-03T08:40:00Z";
 
-const rizCard = {
+export const rizCard = {
   id: "var_riz_parfume_marque_du_marche_25kg",
   title: "Riz parfumé Marque du Marché · sac de 25 kg",
   brand: "Marque du Marché",
@@ -22,7 +22,7 @@ const riz10Card = {
   title: "Riz parfumé Marque du Marché · sac de 10 kg",
   pack: { count: 1, size: { value: 10, unit: "kg" }, container: "sac" },
 };
-const huileCard = {
+export const huileCard = {
   id: "var_huile_vegetale_5l",
   title: "Huile végétale · 5 L",
   generic: true,
@@ -30,7 +30,7 @@ const huileCard = {
   attributes: [],
 };
 
-const briseCard = {
+export const briseCard = {
   id: "var_riz_brise_25kg",
   title: "Riz brisé · sac de 25 kg",
   grade: "brisé",
@@ -39,9 +39,17 @@ const briseCard = {
   attributes: [],
 };
 
-const alimentationWend = { public_id: "bq_3Wd8Pq1Hs6", name: "Alimentation Wend", zone: zones.pissy };
-const maisonAwa = { public_id: "bq_7Rk2Lm9Xa4", name: "Maison Awa", zone: zones.gounghin };
-const comptoirDuRiz = { public_id: "bq_6Cr2Zn5Lf8", name: "Comptoir du riz", zone: zones.pissy };
+export const farineCard = {
+  id: "var_farine_ble_50kg",
+  title: "Farine de blé · sac de 50 kg",
+  generic: true,
+  pack: { count: 1, size: { value: 50, unit: "kg" }, container: "sac" },
+  attributes: [],
+};
+
+export const alimentationWend = { public_id: "bq_3Wd8Pq1Hs6", name: "Alimentation Wend", zone: zones.pissy };
+export const maisonAwa = { public_id: "bq_7Rk2Lm9Xa4", name: "Maison Awa", zone: zones.gounghin };
+export const comptoirDuRiz = { public_id: "bq_6Cr2Zn5Lf8", name: "Comptoir du riz", zone: zones.pissy };
 
 const rizWend = {
   id: "prq_alimentation_wend_riz_25kg",
@@ -121,12 +129,13 @@ const wend = branches.alimentationWendPissy;
 export const PRICE_EXAMPLES: Record<string, Examples> = {
   listDailyProducts: {
     all: {
-      summary: "Gounghin and Pissy: three packs with a price, one without",
+      summary: "Gounghin and Pissy: three packs with a price, two without",
       value: {
         items: [
-          { variant: huileCard, shops: 2, lowest: huileWend },
-          { variant: briseCard, shops: 1, lowest: briseComptoir },
-          { variant: rizCard, shops: 3, lowest: rizWend },
+          { variant: huileCard, shops: 2, lowest: huileWend, counted_until: UNTIL },
+          { variant: briseCard, shops: 1, lowest: briseComptoir, counted_until: briseComptoir.expires_at },
+          { variant: rizCard, shops: 3, lowest: rizWend, counted_until: UNTIL },
+          { variant: farineCard, shops: 0 },
           { variant: riz10Card, shops: 0 },
         ],
         server_time: READ,

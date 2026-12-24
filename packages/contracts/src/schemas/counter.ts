@@ -466,6 +466,11 @@ export const BranchDashboard = named(
         "With `confirm_prices`, and while its prices can reach buyers (no `hidden_reason` on its price list): the lines last confirmed in stock whose 24 hours have passed (expired) or that Mon Bro withdrew (withdrawn). A pack never priced isn't counted.",
       ),
     ),
+    price_inquiries: opt(
+      count(
+        "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each. Absent until the API serves them (Stage 3).",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );
