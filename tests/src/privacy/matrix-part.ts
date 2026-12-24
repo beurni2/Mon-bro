@@ -175,6 +175,27 @@ export function matrixPart(
         }
         await app.close();
       }
+      // So was the place's answer to the price the owning buyer asked for, by that buyer and by its own clerk; and
+      // the rival's, whose prices were stopped since, by neither.
+      if (rows.some((row) => row.operationId === "getPriceInquiry")) {
+        const { inquiries, requests } = planted();
+        const { app } = await build("answers");
+        const read = async (role: "buyer.owner" | "seller.eligible_branch", url: string): Promise<string> => {
+          const session = await planted().session(role);
+          const headers = { authorization: `Bearer ${session?.access ?? ""}` };
+          return (await app.inject({ method: "GET", url, headers })).body;
+        };
+        const mine = await read("buyer.owner", `/v1/price-inquiries/${inquiries.owners}`);
+        const theirs = await read("seller.eligible_branch", `/v1/branches/${requests.branch}/price-inquiries`);
+        const [place, rival] = [inquiries.amounts.place, inquiries.amounts.rival].map(
+          (amount) => `"amount_xof":${String(amount)}`,
+        );
+        expect(mine).toContain(place);
+        expect(mine).not.toContain(rival);
+        expect(theirs).toContain(place);
+        expect(theirs).not.toContain(rival);
+        await app.close();
+      }
     });
   });
 }

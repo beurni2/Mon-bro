@@ -4,11 +4,10 @@
 // price leaving at its instant; whatever takes a shop's or a pack's prices off; the list and its pages; a shop's
 // own page; and a price confirmed while the page is being read. Which prices count is the rule's own test
 // (../authz/prices.test.ts).
-import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Catalog, word } from "../catalog/published.ts";
-import { Counter, idOf, made, type Seller } from "../counter/counter.ts";
+import { Counter, idOf, type Seller } from "../counter/counter.ts";
 import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { DailyPrices, HOUR_MS } from "../pro/daily-prices.ts";
@@ -66,22 +65,6 @@ async function publicIdOf(branchId: string): Promise<string> {
   const [row] = await kit.sql<{ public_id: string }[]>`SELECT public_id FROM app.branch WHERE id = ${branchId}`;
   if (row === undefined) throw new Error("daily-prices: no such branch");
   return row.public_id;
-}
-
-/** Merges one pack into another (S02). */
-async function merged(duplicate: string, kept: string): Promise<void> {
-  const preview = await catalog.send("POST", "/v1/studio/variant-merge-previews", {
-    source_variant_id: duplicate,
-    target_variant_id: kept,
-  });
-  made(
-    await catalog.send(
-      "POST",
-      "/v1/studio/variant-merges",
-      { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon" },
-      { "idempotency-key": randomUUID() },
-    ),
-  );
 }
 
 /** What a price should read as, from what the database holds of the shop: its page's id, its name, its zone. */
@@ -248,12 +231,8 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
   it("orders equal amounts by the latest confirmation, then by id", async () => {
     const pack = await daily.pack();
     const zone = await counter.area();
-    const shops = [
-      await daily.shop([pack], zone.id),
-      await daily.shop([pack], zone.id),
-      await daily.shop([pack], zone.id),
-    ];
-    const [a, b, c] = shops as [Seller, Seller, Seller];
+    const shop = () => daily.shop([pack], zone.id);
+    const [a, b, c] = [await shop(), await shop(), await shop()];
     await daily.confirm(a, pack, 2_000);
     kit.clock.advance(1_000);
     await daily.confirm(b, pack, 2_000);
@@ -371,7 +350,7 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     for (const pack of [stopped, archived, duplicate]) await daily.confirm(at, pack, 4_000);
     await daily.stop(stopped);
     await catalog.archive(archived);
-    await merged(duplicate, kept);
+    await daily.merged(duplicate, kept);
     for (const pack of [stopped, archived, idOf(await counter.variant())]) {
       const answer = await compare(pack, zone.id);
       expect(answer).toMatchObject({ followed: false, shops: 0, prices: [] });
@@ -389,7 +368,7 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     expect(await compare(kept, zone.id)).toMatchObject({ followed: true, shops: 0 });
     // Merged in its turn, the pack the first one reads as now is the last of the chain, as its own page says.
     const last = await daily.pack();
-    await merged(kept, last);
+    await daily.merged(kept, last);
     const named = { id: last, title: (await cardOf(last))["title"] };
     for (const pack of [duplicate, kept]) {
       expect((await compare(pack, zone.id))["merged_into"], pack).toEqual(named);

@@ -293,7 +293,7 @@ describe("stopping a pack (previewDailyPackStop, stopDailyPack)", () => {
     expect(shown).toEqual({
       preview_id: shown["preview_id"],
       entry: { id, kind: "variant", title: (rice["published"] as Json)["title"] },
-      affected: { registrations: 1, prices: 0 },
+      affected: { registrations: 1, prices: 0, price_inquiries: 0 },
       expires_at: shown["expires_at"],
       server_time: shown["server_time"],
     });

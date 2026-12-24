@@ -62,6 +62,7 @@ describe("the authorization module", () => {
         { action: "account.own", ownerId: "usr_ben" },
         { action: "suggestion.own", buyerId: "usr_ben" },
         { action: "intent.own", buyerId: "usr_ben" },
+        { action: "price_inquiry.own", buyerId: "usr_ben" },
         { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search", routeMode: "individual_search" },
         {
           action: "guidance.branch",
@@ -178,6 +179,14 @@ describe("the authorization module", () => {
       }
     });
 
+    it("shows a price asked for to its buyer alone, never to a shop that answered it (T8, T11)", () => {
+      const request: Request = { action: "price_inquiry.own", buyerId: "usr_ben" };
+      expect(decide(ben, request, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("sales_clerk"), competitor, competitorStaff, person("usr_debby")]) {
+        expect(decide(actor, request, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+    });
+
     it("shows a guidance session to its buyer alone, on its own mode's route: to anyone else, or on another mode's route, it's missing (T7, T66)", () => {
       const own = { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search" } as const;
       expect(decide(ben, { ...own, routeMode: "individual_search" }, NOW)).toEqual(ALLOW);
@@ -262,6 +271,7 @@ describe("the authorization module", () => {
     it("isn't reached from a Studio session, which reads requests through Studio's own operations", () => {
       for (const request of [
         { action: "intent.own", buyerId: "usr_staff" },
+        { action: "price_inquiry.own", buyerId: "usr_staff" },
         { action: "reservation.own", buyerId: "usr_staff" },
         { action: "upload.own", uploaderId: "usr_staff", purpose: "request_photo" },
       ] satisfies Request[]) {

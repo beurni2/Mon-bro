@@ -36,6 +36,7 @@ import {
   type MessageOf,
   type OfferShop,
   type PersonRole,
+  type PlantedWorld,
   type Proposals,
   type Requests,
   type OfferSessions,
@@ -2829,6 +2830,95 @@ function priceBatch(
       });
     }
     return { body, headers, sentinels: [amount] };
+  };
+}
+
+/** A price asked for (getPriceInquiry), for the path. */
+const inquiryAt = (which: "owners" | "others" | "ended" | "taken" | "unheld") => (world: World) => ({
+  inquiry_id: planted(world).inquiries[which],
+});
+
+/** A price asked of a shop (answerPriceInquiry; M09), for the path: at `at`'s branch. */
+const askedAt =
+  (which: (inquiries: PlantedWorld["inquiries"]) => string, at: LeadBranch = "place") =>
+  (world: World) => {
+    const w = planted(world);
+    return { branch_id: leadBranch(w, at), inquiry_id: which(w.inquiries) };
+  };
+
+/** A shop's private answer (withdrawPriceAnswer; M09), for the path: at `at`'s branch. */
+const answerAt =
+  (which: keyof PlantedWorld["inquiries"]["answers"], at: LeadBranch = "place") =>
+  (world: World) => {
+    const w = planted(world);
+    return { branch_id: leadBranch(w, at), answer_id: w.inquiries.answers[which] };
+  };
+
+/**
+ * A price asked for by the cell's caller (createPriceInquiry; B12), as `kind` names it: the pack followed from the
+ * start, whose price at the requests place has expired, in its zone; the same key and body sent just before
+ * (`replay`), or the same key with another zone (`mismatch`); the pack whose price counts there (`priced`); a pack
+ * Studio doesn't follow; the world's shared zone, where no branch is admitted (`nobody`), or an archived one; or
+ * without a key.
+ */
+function priceQuestion(
+  kind: "fresh" | "replay" | "mismatch" | "priced" | "unfollowed" | "nobody" | "archived" | "keyless",
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { shown, counted, lacking } = w.dailyPacks;
+    const body = {
+      variant_id: kind === "priced" ? counted : kind === "unfollowed" ? lacking : shown,
+      zone_ids:
+        kind === "nobody"
+          ? [world.ids.zone]
+          : kind === "archived"
+            ? [w.requests.zone, w.shops.archived]
+            : [w.requests.zone],
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
+      await inject({
+        method: "POST",
+        url: "/v1/price-inquiries",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, zone_ids: [w.requests.zone, world.ids.zone] },
+        as: { role, audience: "self" },
+      });
+    }
+    return { body, headers };
+  };
+}
+
+/**
+ * A shop's answer to a price asked for (answerPriceInquiry; M09), at an amount drawn for this cell, readable by
+ * `readers` alone, as `kind` names it: a first one; at a version it hasn't reached; the same key and body sent just
+ * before by a caller who may (`replay`), or the same key at another amount (`mismatch`); or without a key.
+ */
+function privateAnswer(
+  which: (inquiries: PlantedWorld["inquiries"]) => string,
+  kind: "fresh" | "stale" | "replay" | "mismatch" | "keyless",
+  readers: readonly ActiveRole[] = ["seller.eligible_branch"],
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const amount = priceSentinel("a private answer a cell sends", readers);
+    const before = priceSentinel("a private answer a cell sent before", readers);
+    const body = { amount_xof: amount.amount, expected_version: kind === "stale" ? 5 : 0 };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && role === "seller.eligible_branch") {
+      const sent = await inject({
+        method: "POST",
+        url: `/v1/branches/${w.requests.branch}/price-inquiries/${which(w.inquiries)}/answers`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, amount_xof: before.amount },
+        as: { role, audience: "branch" },
+      });
+      // Without it the cell's own request would be the key's first, and prove nothing of a second.
+      if (sent.statusCode !== 201)
+        throw new Error(`privacy: the answer sent before a cell got ${String(sent.statusCode)}`);
+    }
+    return { body, headers, sentinels: [amount, before] };
   };
 }
 
@@ -6200,10 +6290,420 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The prices asked of a shop (M09; spec §6; T7, T8, T10, T20, T65; FQ48): whoever holds `confirm_prices` there,
+    // one row for each pack the predicate admits the branch for; each buyer by their question's id and time alone.
+    // The first branch's merchant isn't approved and the rival's may not show prices, so theirs hold none, though
+    // both registered the pack. This row and the six after it come before confirmBranchPrices, whose cells confirm
+    // the pack asked about: asked then, its price would count.
+    operationId: "listBranchPriceInquiries",
+    states: [
+      {
+        name: "the requests place's, two buyers' questions and others'",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the rival's, its prices not permitted: none",
+        database: "answers",
+        params: leadAt("rival"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
+      },
+      {
+        name: "the first branch's, its merchant not approved, asked in its zone: none",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: proposerCells(ofBranch(200)),
+      },
+      // Each catalog seller role's branch, one term short of the pack asked about in its zone (TECH-DESIGN section 9;
+      // T65; CAT-01 to CAT-03): it lists none. `seller.eligibility_lost`'s may still show prices, and lists it.
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `${role}'s branch`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.sellers[role] }),
+        cells: shopCells({ [role]: ofBranch(200) }),
+      })),
+      {
+        name: "a page of one, after a place in the list",
+        database: "answers",
+        params: leadAt("place"),
+        request: ({ world }) =>
+          Promise.resolve({ query: { limit: "1", cursor: `0:1:${planted(world).dailyPacks.lacking}` } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "a cursor that names a question",
+        database: "answers",
+        params: leadAt("place"),
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).inquiries.owners } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A private answer (M09; spec §6; T7, T10, T11, T20, T54, T65): the same people, to a question the predicate
+    // admits their branch to. Its amount is its shop's, and its buyer's in their own reads.
+    operationId: "answerPriceInquiry",
+    states: [
+      {
+        name: "a first answer",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.waiting.fresh),
+        request: privateAnswer((inquiries) => inquiries.waiting.fresh, "fresh"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.waiting.replay),
+        request: privateAnswer((inquiries) => inquiries.waiting.replay, "replay"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "the same key at another amount",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.waiting.mismatch),
+        request: privateAnswer((inquiries) => inquiries.waiting.mismatch, "mismatch"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "IDEMPOTENCY_MISMATCH") }),
+      },
+      {
+        name: "a version the answer hasn't reached",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.waiting.refused),
+        request: privateAnswer((inquiries) => inquiries.waiting.refused, "stale", []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "VERSION_CONFLICT") }),
+      },
+      {
+        name: "a question whose 24 hours have passed",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.ended),
+        request: privateAnswer((inquiries) => inquiries.ended, "fresh", []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.waiting.refused),
+        request: privateAnswer((inquiries) => inquiries.waiting.refused, "keyless", []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "the owning buyer's question, at the rival's branch, no longer admitted though it answered",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.owners, "rival"),
+        request: privateAnswer((inquiries) => inquiries.owners, "fresh", []),
+        cells: shopCells({}),
+      },
+      {
+        name: "the owning buyer's question, at the first branch, never asked",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.owners, "first"),
+        request: privateAnswer((inquiries) => inquiries.owners, "fresh", []),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "a question of a pack the place never registered",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.unheld),
+        request: privateAnswer((inquiries) => inquiries.unheld, "fresh", []),
+        cells: shopCells({}),
+      },
+      {
+        name: "a key used already, on a question it may not see",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.unheld),
+        request: privateAnswer((inquiries) => inquiries.waiting.reused, "replay"),
+        cells: shopCells({}),
+      },
+      // Where the pack is asked about, at each branch one term short of it.
+      ...CATALOG_SELLERS.filter((role) => role !== "seller.eligibility_lost").map((role): State => ({
+        name: `the pack its zone asks about, at ${role}'s branch`,
+        database: "answers",
+        params: (world) => {
+          const w = planted(world);
+          return { branch_id: w.requests.sellers[role], inquiry_id: w.inquiries.taken };
+        },
+        request: privateAnswer((inquiries) => inquiries.taken, "fresh", []),
+        cells: shopCells({}),
+      })),
+      {
+        name: "no Idempotency-Key, on a question it may not see",
+        database: "answers",
+        params: askedAt((inquiries) => inquiries.unheld),
+        request: privateAnswer((inquiries) => inquiries.unheld, "keyless", []),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown question",
+        database: "answers",
+        params: askedAt(() => unknownId("piq")),
+        request: privateAnswer(() => unknownId("piq"), "fresh", []),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Taking an answer back (M09; T7, T54): its branch's own alone, with a key and If-Match; another's NOT_FOUND
+    // before either is read. A shop that may no longer show prices still takes its own back.
+    operationId: "withdrawPriceAnswer",
+    states: [
+      {
+        name: "an answer that holds",
+        database: "answers",
+        params: answerAt("withdrawing"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"1"' } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "the rival's own, its prices no longer permitted",
+        database: "answers",
+        params: answerAt("rivalsWithdrawing", "rival"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"1"' } }),
+        cells: shopCells({ "seller.competing_branch": ofBranch(201) }),
+      },
+      {
+        name: "a version the answer hasn't reached",
+        database: "answers",
+        params: answerAt("held"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"5"' } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "VERSION_CONFLICT") }),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: answerAt("held"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: answerAt("held"),
+        request: () => Promise.resolve({ headers: { "if-match": '"1"' } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "one taken back already",
+        database: "answers",
+        params: answerAt("taken"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"2"' } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "STATE_CONFLICT") }),
+      },
+      {
+        name: "the rival's answer, at the place's branch",
+        database: "answers",
+        params: answerAt("rivals"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"1"' } }),
+        cells: shopCells({}),
+      },
+      {
+        name: "the place's answer, at the first branch",
+        database: "answers",
+        params: answerAt("held", "first"),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"1"' } }),
+        cells: proposerCells(NOT_FOUND_PRO),
+      },
+      {
+        name: "an unknown answer",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.branch, answer_id: unknownId("pra") }),
+        request: () => Promise.resolve({ headers: { ...keyed(false).headers, "if-match": '"1"' } }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // How many shops a price would be asked of (B11 / Aucun prix; T65, T73): any account signed in to the app, a
+    // count alone, limited with asking. Studio's sessions don't call the app's operations.
+    operationId: "countPriceInquiryShops",
+    states: [
+      {
+        name: "the pack followed, in the requests place's zone and the first branch's",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: {
+              variant_id: planted(world).dailyPacks.shown,
+              zone_ids: [planted(world).requests.zone, world.ids.zone],
+            },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a pack never published",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: { variant_id: planted(world).entries.unpublished, zone_ids: [planted(world).requests.zone] },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(409, "NOT_FOLLOWED"), UNAUTHENTICATED),
+      },
+      {
+        name: "an archived zone",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: { variant_id: planted(world).dailyPacks.shown, zone_ids: [planted(world).shops.archived] },
+          }),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "price_inquiries");
+          return {
+            body: { variant_id: planted(world).dailyPacks.shown, zone_ids: [planted(world).requests.zone] },
+          };
+        },
+        cells: byKind(UNAUTHENTICATED, self(429, "RATE_LIMITED"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Asking a price (B12; spec §6; T8, T11, T54, T65): any account signed in to the app asks its own question. The
+    // two buyers' are open already, so theirs answer again, with the private answers each holds.
+    operationId: "createPriceInquiry",
+    states: [
+      {
+        name: "the pack whose price has expired, in the requests place's zone",
+        database: "answers",
+        request: async (context) => {
+          // countPriceInquiryShops' last state left each account at the limit asking shares.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "price_inquiries");
+          return priceQuestion("fresh")(context);
+        },
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: priceQuestion("replay"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key with other zones",
+        database: "answers",
+        request: priceQuestion("mismatch"),
+        cells: byKind(UNAUTHENTICATED, self(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "a pack whose price counts there",
+        database: "answers",
+        request: priceQuestion("priced"),
+        cells: byKind(UNAUTHENTICATED, self(409, "STATE_CONFLICT"), UNAUTHENTICATED),
+      },
+      {
+        name: "a pack Studio doesn't follow",
+        database: "answers",
+        request: priceQuestion("unfollowed"),
+        cells: byKind(UNAUTHENTICATED, self(409, "NOT_FOLLOWED"), UNAUTHENTICATED),
+      },
+      {
+        name: "a zone where no shop is admitted",
+        database: "answers",
+        request: priceQuestion("nobody"),
+        cells: byKind(UNAUTHENTICATED, self(409, "NO_ELIGIBLE_BRANCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone",
+        database: "answers",
+        request: priceQuestion("archived"),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: priceQuestion("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // The prices the caller asked for (B08): each account's own, never another's, whatever the pack or the cursor.
+    operationId: "listMyPriceInquiries",
+    states: [
+      {
+        name: "each caller's own",
+        database: "answers",
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "of one pack",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { variant_id: planted(world).dailyPacks.shown } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "after the owning buyer's question",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { cursor: `99999999999999999:${planted(world).inquiries.owners}` } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that is a question's id",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).inquiries.owners } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A price asked for (B12; T7, T8, T11): its buyer alone, with the private answers they hold; anyone else, the
+    // shops that answered it included, NOT_FOUND, as for a missing one.
+    operationId: "getPriceInquiry",
+    states: [
+      {
+        name: "the owning buyer's, two shops' answers held, the rival's no longer standing",
+        database: "answers",
+        params: inquiryAt("owners"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's, ended",
+        database: "answers",
+        params: inquiryAt("ended"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's whose answer was taken back",
+        database: "answers",
+        params: inquiryAt("taken"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's",
+        database: "answers",
+        params: inquiryAt("others"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "the other buyer's, of a pack nobody there registered",
+        database: "answers",
+        params: inquiryAt("unheld"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown one",
+        database: "answers",
+        params: () => ({ inquiry_id: unknownId("piq") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
     // A shop's prices in Le Prix du Jour (M08; spec §6; cat §9.2; T2, T7, T20): whoever holds
     // `confirm_prices` at the branch (the owner, a manager, a sales clerk: FQ35); its cashier and finance
     // FORBIDDEN; anyone else NOT_FOUND. One planted price counts, which everyone reads in the public
-    // reads of prices alone; the others are expired, and nobody else reads their amounts or times (world.ts plantPrices).
+    // reads of prices, and one buyer in the question they asked; the others are expired, and nobody else
+    // reads their amounts or times (world.ts plantPrices).
     operationId: "listBranchPrices",
     states: [
       {

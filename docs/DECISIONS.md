@@ -918,6 +918,7 @@ Decision:
 - **The saving comes after the pickup credential,** before finance rows: the handover makes it, and a case corrects it.
 - Several of one kind in code-point order of their ids. The clock is read after the last lock (T1). A favourite is one row its own insert takes: no other command waits for it.
 - `docs/INVARIANTS.md` T24's first bullet names each row, pointing here, in the first slice that takes it.
+- **Slice 5 adds one row, for the founder with its PR (24 December 2026):** the notice to a branch that a pack's price is asked, between the price inquiry and the price answer. A buyer's ask writes one for each branch it tells, so two buyers asking for the same pack at once tell each shop once (spec §6); nothing else takes it.
 Alternatives:
 - **The daily price before the stock line:** nearer its registration, but a reservation locks its line before it knows what the units cost, and every movement already starts from the line.
 - **No lock on a price at a reservation, its version checked alone:** the shop could change the amount between the check and the commit, and the buyer would hold a price that no longer existed.

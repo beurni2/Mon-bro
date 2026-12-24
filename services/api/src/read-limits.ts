@@ -14,11 +14,11 @@
 // it in that order first (ADR-042).
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
-// turn: ./intents.ts, predicateTurn; sendThreadMessage takes thread_messages' and reportThreadMessage
-// thread_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn;
-// reissuePickupCode takes pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own
-// attempts, the staff account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn):
-// a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
+// turn: ./intents.ts, predicateTurn; createPriceInquiry takes price_inquiries': ./price-inquiries.ts,
+// askingTurn; sendThreadMessage takes thread_messages' and reportThreadMessage thread_reports': ./threads.ts,
+// accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
+// pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
+// account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
 // back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
 // never limited (`receiptKept`). Two consequences for whoever builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
 // attempts (a wrong pickup code) can't live there. A limit taken before the transaction must let
@@ -76,6 +76,11 @@ export const READ_LIMITS = {
    * the account's one model call instead.
    */
   voice_recordings: { reads: 30, window: 10 * MINUTE },
+  /**
+   * countPriceInquiryShops and createPriceInquiry (B11, B12): how many shops a pack's price would be asked of,
+   * which a refusal to ask says as well (T73); the contract says so.
+   */
+  price_inquiries: { reads: 60, window: 10 * MINUTE },
   /**
    * The searches that found nothing counted for Studio (./ai/unmet.ts; FQ94), so one account can neither fill
    * the table nor weigh on its numbers. Nobody is refused anything: past it, a search is only not counted.

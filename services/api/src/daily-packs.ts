@@ -56,12 +56,13 @@ export async function dailyPack(
 
 /**
  * What rests on a pack at `now` (the contract's DailyPackUse; T8: counts only): its active registrations
- * sold new, the shops whose price list holds it; and their prices that count (./authz/prices.ts). Its price
- * requests and alerts are counted by the slices that make them.
+ * sold new, the shops whose price list holds it; their prices that count (./authz/prices.ts); and the open
+ * questions buyers asked about it. Its alerts are counted by the slice that makes them.
  */
 export interface DailyPackUse {
   readonly registrations: number;
   readonly prices: number;
+  readonly price_inquiries: number;
 }
 
 /** The shops whose price list holds the pack: its active registrations sold new. */
@@ -73,8 +74,27 @@ async function packRegistrations(tx: Tx, variantId: string): Promise<number> {
   return row?.registrations ?? 0;
 }
 
+/** The questions still open about the pack's price, those asked about one merged into it included (B12). */
+async function openInquiries(tx: Tx, variantId: string, now: ServerNow): Promise<number> {
+  const at = pgInstant(now.epochMicroseconds);
+  const [row] = await tx<{ n: number }[]>`
+    WITH RECURSIVE became (id) AS (
+      SELECT ${variantId}::text
+      UNION
+      SELECT v.id::text FROM became b JOIN app.variant v ON v.merged_into = b.id
+    )
+    SELECT count(*)::int4 AS n FROM app.price_inquiry i JOIN became b ON b.id = i.variant_id
+    WHERE i.asked_at <= ${at} AND i.expires_at > ${at}
+  `;
+  return row?.n ?? 0;
+}
+
 export async function dailyPackUse(tx: Tx, variantId: string, now: ServerNow): Promise<DailyPackUse> {
-  return { registrations: await packRegistrations(tx, variantId), prices: await countedPrices(tx, variantId, now) };
+  return {
+    registrations: await packRegistrations(tx, variantId),
+    prices: await countedPrices(tx, variantId, now),
+    price_inquiries: await openInquiries(tx, variantId, now),
+  };
 }
 
 /** A start or an end, as it's written. */

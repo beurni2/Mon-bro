@@ -113,6 +113,9 @@ export type Request =
    * a shop reads a request only through the eligibility predicate, as a lead (slice 3's part 2).
    */
   | { readonly action: "intent.own"; readonly buyerId: string }
+  /** A price a buyer asked for (getPriceInquiry; B12), as the database has it: its buyer alone; a shop reads
+   * one only through the eligibility predicate, without its buyer (T7, T8). */
+  | { readonly action: "price_inquiry.own"; readonly buyerId: string }
   /**
    * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
    * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
@@ -395,6 +398,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "suggestion.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "intent.own":
+    case "price_inquiry.own":
     case "reservation.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "guidance.own":

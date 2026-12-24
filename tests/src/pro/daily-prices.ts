@@ -69,6 +69,21 @@ export class DailyPrices {
     made(await this.applyStop(admin, preview["preview_id"] as string));
   }
 
+  /** Merges one pack into another, as a fresh administrator (S02). */
+  async merged(duplicate: string, kept: string): Promise<void> {
+    const { kit } = this.counter;
+    const admin = await operator(kit, "admin");
+    const preview = await call(kit, "POST", "/v1/studio/variant-merge-previews", admin.access, {
+      payload: { source_variant_id: duplicate, target_variant_id: kept },
+    });
+    made(
+      await call(kit, "POST", "/v1/studio/variant-merges", admin.access, {
+        payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Doublon" },
+        headers: keyed(randomUUID()),
+      }),
+    );
+  }
+
   /** A published variant, followed; its id. */
   async pack(overrides: Json = {}): Promise<string> {
     const id = idOf(await this.counter.variant(overrides));
@@ -100,10 +115,11 @@ export class DailyPrices {
   }
 
   /** A verified shop in a fresh zone, or `zoneId`, that registered `packs` new. */
-  async shop(packs: readonly string[], zoneId?: string): Promise<Seller> {
-    const at = await this.counter.seller(zoneId ?? (await this.counter.area()).id, 0);
+  async shop(packs: readonly string[], zoneId?: string): Promise<Seller & { readonly zoneId: string }> {
+    const zone = zoneId ?? (await this.counter.area()).id;
+    const at = await this.counter.seller(zone, 0);
     if (packs.length > 0) await this.register(at, packs);
-    return at;
+    return { ...at, zoneId: zone };
   }
 
   /** The shop registers variants, new unless `condition` says otherwise; the registrations. */

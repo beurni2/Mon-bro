@@ -15,7 +15,7 @@ export const PRICE_INQUIRY_OPERATIONS: readonly Operation[] = [
     path: "/v1/price-inquiry-counts",
     summary: "Count the shops a price request would reach",
     description:
-      "For a signed-in buyer, before asking (B11 / Aucun prix): how many shops would read the request in these zones, by the same predicate (T65). Apart from the public comparison, and limited, so nobody can poll which packs shops registered: 60 reads in 10 minutes, as `countCatalogRegistrations`, then RATE_LIMITED with `retry_after_seconds`. A pack Le Prix du Jour doesn't follow answers NOT_FOLLOWED. A read sent as a `POST`, so the zones stay out of URLs and logs.",
+      "For a signed-in buyer, before asking (B11 / Aucun prix): how many shops would read the request in these zones, by the same predicate (T65). Apart from the public comparison, and limited, so nobody can freely poll which packs shops registered: 60 reads in 10 minutes, as `countCatalogRegistrations`, then RATE_LIMITED with `retry_after_seconds`. A pack Le Prix du Jour doesn't follow answers NOT_FOLLOWED. A read sent as a `POST`, so the zones stay out of URLs and logs.",
     body: q.PriceInquiryCountRequest,
     ok: { status: 200, json: q.PriceInquiryCount },
     errors: ["NOT_FOLLOWED", "ZONE_NOT_ACTIVE"],
@@ -26,7 +26,7 @@ export const PRICE_INQUIRY_OPERATIONS: readonly Operation[] = [
     path: "/v1/price-inquiries",
     summary: "Ask the shops for a price",
     description:
-      "For a signed-in buyer (B12; spec §6; ai §8.2): asks the shops that registered this pack, new, in these zones, for 24 hours (FQ25; T65). They read when it was asked, never who or where (T8). Asked again while it's open, the same inquiry answers, with any zone added to it and its time unchanged (A07). A pack that isn't followed answers NOT_FOLLOWED; one with a current price in these zones, STATE_CONFLICT, and the comparison shows it; no shop to ask, NO_ELIGIBLE_BRANCH, with nothing sent. Each ask takes a turn at `countPriceInquiryShops`' limit, since its refusal says the same thing; a retry under a key already answered takes none.",
+      "For a signed-in buyer (B12; spec §6; ai §8.2): asks the shops that registered this pack, new, in these zones, for 24 hours (FQ25; T65). They read when it was asked, never who or where (T8). Asked again while it's open, the same inquiry answers, with any zone added to it and its time unchanged (A07). A pack that isn't followed answers NOT_FOLLOWED; one with a current price in these zones, STATE_CONFLICT, and the comparison shows it; no shop to ask, NO_ELIGIBLE_BRANCH, with nothing sent. Each ask takes a turn at `countPriceInquiryShops`' limit, since its refusal says the same thing; a retry under a key already answered takes none, and reads the request as it is then.",
     idempotent: true,
     body: q.PriceInquiryCreate,
     ok: { status: 201, json: q.PriceInquiry },
@@ -60,7 +60,7 @@ export const PRICE_INQUIRY_OPERATIONS: readonly Operation[] = [
     path: "/v1/branches/{branch_id}/price-inquiries",
     summary: "List the prices asked of a branch",
     description:
-      "For staff there holding `confirm_prices` (M09): one row per pack, however many buyers ask (A07), of those the predicate admits for the branch now (T65): one paused, unregistered, no longer followed or asked in other zones isn't here. A colleague there without the capability gets FORBIDDEN, and another branch's list answers NOT_FOUND (T7, T20).",
+      "For staff there holding `confirm_prices` (M09): one row per pack, however many buyers ask (A07), of those the predicate admits for the branch now (T65): one paused, unregistered, no longer followed or asked in other zones isn't here. A request whose 24 hours have passed stays while the branch's answer to it holds. A colleague there without the capability gets FORBIDDEN, and another branch's list answers NOT_FOUND (T7, T20).",
     query: Type.Object({
       variant_id: opt(id("Only this pack: the page opened from its row.")),
       ...pageQuery,

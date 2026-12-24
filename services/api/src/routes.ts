@@ -13,6 +13,7 @@ import {
   verifySecondFactorStep,
   verifySignInCode,
 } from "./auth/handlers.ts";
+import { answerPriceInquiry, listBranchPriceInquiries, withdrawPriceAnswer } from "./branch-inquiries.ts";
 import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
 import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
@@ -55,6 +56,12 @@ import { listCatalogBrands, listShopTypes, searchCatalog } from "./catalog-searc
 import { listCategories, listLocalities, listZones } from "./geography.ts";
 import { health } from "./health.ts";
 import { getMe, replaceMyZones, updateMe } from "./me.ts";
+import {
+  countPriceInquiryShops,
+  createPriceInquiry,
+  getPriceInquiry,
+  listMyPriceInquiries,
+} from "./price-inquiries.ts";
 import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
@@ -292,6 +299,9 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listStockMovements,
   listBranchPrices,
   confirmBranchPrices,
+  listBranchPriceInquiries,
+  answerPriceInquiry,
+  withdrawPriceAnswer,
   listBranchProducts,
   registerBranchProducts,
   updateBranchProducts,
@@ -338,6 +348,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   searchCatalog,
   listDailyProducts,
   compareDailyPrices,
+  countPriceInquiryShops,
+  createPriceInquiry,
+  listMyPriceInquiries,
+  getPriceInquiry,
   listCatalogBrands,
   createStudioCatalogUpload,
   listStudioCatalogImages,
@@ -448,13 +462,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  countPriceInquiryShops: "api/st3-inquiries",
-  createPriceInquiry: "api/st3-inquiries",
-  listMyPriceInquiries: "api/st3-inquiries",
-  getPriceInquiry: "api/st3-inquiries",
-  listBranchPriceInquiries: "api/st3-inquiries",
-  answerPriceInquiry: "api/st3-inquiries",
-  withdrawPriceAnswer: "api/st3-inquiries",
   listMyPriceAlerts: "api/st3-alerts",
   createPriceAlert: "api/st3-alerts",
   updatePriceAlert: "api/st3-alerts",

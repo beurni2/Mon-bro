@@ -6,8 +6,9 @@
 // detail and photos, notification payloads, an offer's draft and submission); an ineligible branch then
 // answers NOT_FOUND, exactly like a missing object (T7).
 //
-// It covers Trouve-moi ça's demand (requests: the `requests` switch and the `answer_requests` activity);
-// Demander le prix and a Plan d'achat's demand give it their own switch and activity with their slices.
+// It covers Trouve-moi ça's demand (a request: the `requests` switch and the `answer_requests` activity) and
+// Demander le prix's (a price asked for: `daily_prices` and `confirm_daily_prices`; db/migrations/0051), the
+// demand naming its feature; a Plan d'achat's gives it its own switch and activity with its slice.
 //
 // It reads at the caller's statement time and takes no lock. A command that acts on the answer takes its
 // locks first, in T24's order (ADR-053: the registration after the catalog variant), and asks after them,
@@ -37,6 +38,8 @@ type Importance = "required" | "preferred";
 
 /** A demand's terms, as the predicate reads them. */
 export interface Demand {
+  /** Whose demand it is, for the switch and the activity it needs: a request's unless it says otherwise. */
+  readonly feature?: "requests" | "daily_prices";
   /** The catalog entry it names: a published family or exact variant (a merged variant reads as what it became). */
   readonly entryId: string;
   readonly requirements: readonly DemandRequirement[];
@@ -54,7 +57,8 @@ export interface Demand {
 export async function isEligible(tx: postgres.TransactionSql, branchId: string, demand: Demand): Promise<boolean> {
   const [row] = await tx<{ eligible: boolean }[]>`
     SELECT app.eligible(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
-                        ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open}) IS TRUE AS eligible`;
+                        ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open},
+                        ${demand.feature ?? "requests"}) IS TRUE AS eligible`;
   return row?.eligible === true;
 }
 
@@ -71,7 +75,8 @@ export async function matchingRegistrations(
   const rows = await tx<{ id: string }[]>`
     SELECT m.id
     FROM app.matching_registrations(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
-                                    ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open}) AS m (id)
+                                    ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open},
+                                    ${demand.feature ?? "requests"}) AS m (id)
     ORDER BY m.id COLLATE "C"`;
   return rows.map((row) => row.id);
 }
@@ -163,10 +168,96 @@ export async function eligibleBranches(tx: postgres.TransactionSql, demand: Dema
     FROM app.branch b
     WHERE b.zone_id = ANY (${zones}::text[])
       AND app.eligible(b.id, ${demand.entryId}, ${tx.json(requirementsOf(demand))}, ${demand.condition},
-                       ${zones}::text[], ${demand.open}) IS TRUE
+                       ${zones}::text[], ${demand.open}, ${demand.feature ?? "requests"}) IS TRUE
     ORDER BY b.id COLLATE "C"`;
   return rows.map((row) => row.id);
 }
+
+/** A piece of a statement. */
+type Term = postgres.PendingQuery<postgres.Row[]>;
+
+/** What every buyer asking for a pack's price asks for alike (B12; FQ108: new goods alone). */
+const PRICE_TERMS = { feature: "daily_prices", requirements: [], condition: "new" } as const;
+
+/** The demand of a buyer asking for a pack's price in these zones, while Le Prix du Jour compares it. */
+export const priceDemand = (variantId: string, zoneIds: readonly string[], compared: boolean): Demand => ({
+  ...PRICE_TERMS,
+  entryId: variantId,
+  zoneIds,
+  open: compared,
+});
+
+/** The same demand on a statement's own columns: whether the predicate admits `branch` to it, as a term of SQL. */
+const admitsToPrice = (
+  tx: postgres.TransactionSql,
+  asked: { readonly branch: Term; readonly pack: Term; readonly zone: Term; readonly open: Term },
+): Term => tx`
+  app.eligible(${asked.branch}, ${asked.pack}, ${tx.json([...PRICE_TERMS.requirements])}, ${PRICE_TERMS.condition},
+               ARRAY[${asked.zone}]::text[], ${asked.open}, ${PRICE_TERMS.feature}) IS TRUE`;
+
+/**
+ * Whether an answer `branch` gave about `pack` still has its shop behind it, as a term of SQL on a statement's own
+ * columns: the predicate, for a buyer asking in the branch's zone (T65). As with an offer (cat §5.3), a shop that
+ * paused the product, marked it unavailable or was suspended no longer proposes it. A pack Studio stopped following
+ * can't be asked for any more, but an answer given before holds for its time (the contract's PriceInquiryState).
+ */
+export const answerStands = (
+  tx: postgres.TransactionSql,
+  given: { readonly branch: Term; readonly pack: Term },
+): Term =>
+  admitsToPrice(tx, {
+    ...given,
+    zone: tx`(SELECT b.zone_id FROM app.branch b WHERE b.id = ${given.branch})`,
+    open: tx`true`,
+  });
+
+/**
+ * The prices buyers ask for that the predicate admits `branchId` to, as SQL to read from: `id`, `pack` (what its
+ * variant reads as now), `asked_at` and `expires_at`, those asked by `at` (a database instant: the server's
+ * clock, T1). Open ones, and with `ended` those whose time has passed too, read as if they were open, or with
+ * `answered` those of them the branch's own answer to still holds; `only` one when given. The predicate is asked
+ * once for each pack: every question asked in the branch's zone accepts that zone, and nothing else in its terms
+ * differs from one buyer to the next. For the planner: `packs` is materialized, or the predicate is asked of
+ * every question first; and a term that doesn't apply is left out, not switched off by a value, or the plan kept
+ * for every value reads every question ever asked.
+ */
+export const admittedInquiries = (
+  tx: postgres.TransactionSql,
+  branchId: string,
+  at: string,
+  which: { readonly only?: string; readonly ended?: boolean; readonly answered?: boolean } = {},
+): postgres.PendingQuery<postgres.Row[]> => tx`
+  (WITH asked AS MATERIALIZED (
+     SELECT i.id, app.variant_now(i.variant_id) AS pack, i.asked_at, i.expires_at, z.zone_id
+     FROM app.branch b
+     JOIN app.price_inquiry_zone z ON z.zone_id = b.zone_id
+     JOIN app.price_inquiry i ON i.id = z.inquiry_id
+     WHERE b.id = ${branchId} AND i.asked_at <= ${at}
+       ${
+         which.ended === true
+           ? tx``
+           : which.answered === true
+             ? // An answer is given before its question ends: one that still holds has a question that ended within the day.
+               tx`AND z.expires_at > ${at}::timestamptz - interval '24 hours'
+                  AND (z.expires_at > ${at}
+                       OR EXISTS (SELECT FROM app.price_answer a
+                                  WHERE a.inquiry_id = i.id AND a.branch_id = b.id AND a.state = 'held'
+                                    AND a.answered_at > ${at}::timestamptz - interval '24 hours'))`
+             : tx`AND z.expires_at > ${at}`
+       }
+       ${which.only === undefined ? tx`` : tx`AND i.id = ${which.only}`}
+   ),
+   packs AS MATERIALIZED (SELECT DISTINCT pack, zone_id FROM asked),
+   admitted AS MATERIALIZED (
+     SELECT p.pack FROM packs p
+     WHERE ${admitsToPrice(tx, {
+       branch: tx`${branchId}`,
+       pack: tx`p.pack`,
+       zone: tx`p.zone_id`,
+       open: tx`app.pack_compared(p.pack)`,
+     })}
+   )
+   SELECT a.id, a.pack, a.asked_at, a.expires_at FROM asked a JOIN admitted USING (pack))`;
 
 /**
  * For each entry, how many branches in `zoneIds` the predicate admits for a demand that names it, accepts

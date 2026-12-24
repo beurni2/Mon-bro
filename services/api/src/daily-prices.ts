@@ -55,10 +55,10 @@ const startOf = (us: string): string => {
   return contractInstant(confirmed);
 };
 /** Beside a count: when the first of the prices it counts ends, given the oldest confirmation among them. */
-const countedUntil = (oldest: string | null) => (oldest === null ? {} : { counted_until: endOf(oldest) });
+export const countedUntil = (oldest: string | null) => (oldest === null ? {} : { counted_until: endOf(oldest) });
 
 /** A price as its statement gives it: the row `q` of the prices that count, its branch `b` and its zone `z`. */
-interface PriceJson {
+export interface PriceJson {
   readonly id: string;
   readonly version: number;
   readonly amount_xof: number;
@@ -68,13 +68,13 @@ interface PriceJson {
   readonly zone_id: string;
   readonly zone_name: string;
 }
-const priceJson = (tx: Tx) => tx`
+export const priceJson = (tx: Tx) => tx`
   pg_catalog.jsonb_build_object(
     'id', q.id, 'version', q.version, 'amount_xof', q.amount_xof, 'confirmed_us', ${micros(tx, tx`q.confirmed_at`)},
     'public_id', b.public_id, 'name', b.name, 'zone_id', z.id, 'zone_name', z.name)`;
 
 /** The contract's DailyPrice: the shop by its public page, and nothing else of it (T9, T16). */
-const dailyPrice = (price: PriceJson): Record<string, unknown> => ({
+export const dailyPrice = (price: PriceJson): Record<string, unknown> => ({
   id: price.id,
   version: price.version,
   shop: {

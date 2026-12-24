@@ -140,6 +140,12 @@ export async function removeMerchants(
   await tx`LOCK TABLE app.ai_session IN ACCESS EXCLUSIVE MODE`;
   await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE branch_id IN (${branches})`);
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE branch_id IN (${branches})`);
+  await removeInquiries(
+    tx,
+    tx`SELECT id FROM app.price_inquiry WHERE user_id = ANY(${users})
+       UNION SELECT inquiry_id FROM app.price_answer WHERE branch_id IN (${branches})`,
+  );
+  await tx`DELETE FROM app.price_inquiry_notice WHERE branch_id IN (${branches})`;
   await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE branch_id IN (${branches})`);
   await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
@@ -235,6 +241,38 @@ async function removeQuotes(tx: TransactionSql, quotes: PendingQuery<Row[]>): Pr
 }
 
 /**
+ * Removes the prices asked for that `inquiries` selects, which 0051 keeps, with their zones and what shops
+ * answered: an answer and what was said of it name each other, as a price and its versions do (`removeQuotes`).
+ */
+export async function removeInquiries(tx: TransactionSql, inquiries: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${inquiries}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  const kept = [
+    ["price_answer", "price_answer_never_deleted"],
+    ["price_answer_version", "price_answer_version_kept"],
+    ["price_inquiry_zone", "price_inquiry_zone_kept"],
+    ["price_inquiry", "price_inquiry_kept"],
+  ] as const;
+  await tx`
+    LOCK TABLE app.price_inquiry, app.price_inquiry_zone, app.price_answer, app.price_answer_version
+    IN ACCESS EXCLUSIVE MODE`;
+  for (const [table, trigger] of kept) {
+    await tx`ALTER TABLE ${tx(`app.${table}`)} DISABLE TRIGGER ${tx(trigger)}`;
+  }
+  await tx`SET CONSTRAINTS app.price_answer_says_its_version IMMEDIATE`;
+  await tx`
+    WITH said AS (DELETE FROM app.price_answer_version
+                  WHERE answer_id IN (SELECT id FROM app.price_answer WHERE inquiry_id = ANY(${ids})))
+    DELETE FROM app.price_answer WHERE inquiry_id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.price_answer_says_its_version DEFERRED`;
+  await tx`DELETE FROM app.price_inquiry_zone WHERE inquiry_id = ANY(${ids})`;
+  await tx`DELETE FROM app.price_inquiry WHERE id = ANY(${ids})`;
+  for (const [table, trigger] of kept) {
+    await tx`ALTER TABLE ${tx(`app.${table}`)} ENABLE TRIGGER ${tx(trigger)}`;
+  }
+}
+
+/**
  * Removes the catalog's products, variants and entries in the categories `categoryIds`, which the
  * catalog keeps (db/migrations/0010, 0015): their delete triggers set aside in this transaction alone, as
  * `removeMerchants` does, once the proposals naming them are gone with their merchants; and the
@@ -262,6 +300,8 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   const variants = tx`
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE variant_id IN (${variants})`);
+  await removeInquiries(tx, tx`SELECT id FROM app.price_inquiry WHERE variant_id IN (${variants})`);
+  await tx`DELETE FROM app.price_inquiry_notice WHERE variant_id IN (${variants})`;
   await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE variant_id IN (${variants})`);
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE variant_id IN (${variants})`;

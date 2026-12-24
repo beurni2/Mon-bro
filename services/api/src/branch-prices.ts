@@ -41,7 +41,8 @@ const PAGE = 20;
 
 // ---- Reading.
 
-interface PriceRow {
+/** A line, as `priceRows` reads it. */
+export interface PriceRow {
   readonly variant_id: string;
   readonly title: string;
   readonly published: VersionJson;
@@ -60,7 +61,7 @@ const byTitle = (tx: Tx) => tx`title COLLATE app.fr, variant_id COLLATE "C"`;
  * `rest` selects (a fragment after `WHERE`, on a line's `variant_id` and its published `title`, then any order
  * and limit), before anything else of them is read.
  */
-const priceRows = (
+export const priceRows = (
   tx: Tx,
   branchId: string,
   variantIds: readonly string[] | null,
@@ -89,7 +90,7 @@ const priceRows = (
   `;
 
 /** A line as the branch's staff read it (the contract's BranchPrice). */
-function priceOf(deps: Deps, row: PriceRow): Record<string, unknown> {
+export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
   const confirmed = fromMicros(row.confirmed_us);
   return {
     variant: variantCard(row.variant_id, row.published, deps.storage),
@@ -108,7 +109,7 @@ function priceOf(deps: Deps, row: PriceRow): Record<string, unknown> {
 }
 
 /** The caller as the policy judges them for the branch's prices, at the clock now. A missing branch NOT_FOUND (T7). */
-async function mayPrice(
+export async function mayPrice(
   deps: Deps,
   tx: Tx,
   request: FastifyRequest,
@@ -172,7 +173,7 @@ export async function listBranchPrices(
       list: {
         branch: await readBranchRef(tx, branchId),
         ...(hidden === null ? {} : { hidden_reason: hidden }),
-        items: items.map((row) => priceOf(deps, row)),
+        items: items.map((row) => priceLine(deps, row)),
         ...(last === undefined ? {} : { next_cursor: last.variant_id }),
         server_time: contractInstant(now.epochMicroseconds),
       },
@@ -373,7 +374,7 @@ export async function confirmBranchPrices(
     }
     await say(tx, branchId, said, { personId: who.person.userId, requestId: request.id, now: who.now });
     const rows = await priceRows(tx, branchId, variantIds, who.now, tx`true`);
-    const lines = new Map(rows.map((row) => [row.variant_id, priceOf(deps, row)]));
+    const lines = new Map(rows.map((row) => [row.variant_id, priceLine(deps, row)]));
     const results = variantIds.map((variantId) => {
       const line = lines.get(variantId);
       const reason = refusals.get(variantId);

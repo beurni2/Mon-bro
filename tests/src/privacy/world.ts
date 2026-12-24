@@ -318,7 +318,13 @@ export interface PlantedWorld extends World {
   readLimit(
     role: PersonRole,
     reads: number,
-    scope?: "catalog_counts" | "intent_preview" | "pickup_reissues" | "intent_reports" | "guidance_sessions",
+    scope?:
+      | "catalog_counts"
+      | "intent_preview"
+      | "pickup_reissues"
+      | "intent_reports"
+      | "guidance_sessions"
+      | "price_inquiries",
   ): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
@@ -604,6 +610,26 @@ export interface PlantedWorld extends World {
     followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
     /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
     foreignStopPreview(): Promise<{ readonly preview: string; readonly sentinel: Sentinel }>;
+  };
+  /**
+   * The prices asked for (B12, M09; spec §6; T7, T8, T10, T11; `plantInquiries`), of the pack followed from the
+   * start unless said, in the requests place's zone: the owning buyer's (`owners`), which the place and the rival
+   * answered; the other buyer's (`others`), which the place answered; the owning buyer's, `ended` two days ago, and
+   * another, of the pack whose price counts, whose answer the place took back (`taken`); and the other buyer's of a
+   * followed pack the place never registered (`unheld`). `waiting`, other buyers',
+   * each for one command of a cell. `answers`: the place's to the owning buyer (`held`), the one taken back, the
+   * rival's, and one of each a cell takes back.
+   */
+  readonly inquiries: {
+    /** What the place and the rival answered the owning buyer: a part's run checks who reads each. */
+    readonly amounts: { readonly place: number; readonly rival: number };
+    readonly owners: string;
+    readonly others: string;
+    readonly ended: string;
+    readonly taken: string;
+    readonly unheld: string;
+    readonly waiting: Readonly<Record<"fresh" | "replay" | "reused" | "mismatch" | "refused", string>>;
+    readonly answers: Readonly<Record<"held" | "taken" | "rivals" | "withdrawing" | "rivalsWithdrawing", string>>;
   };
   /**
    * The catalog's indexing (S02 / Indexation; ADR-048): the job the world's active variant's adoption queued,
@@ -1355,6 +1381,28 @@ const PRICES_IN_PUBLIC = {
 const PRICED_BRANCH = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
   onlyIn: ["listDailyProducts", "compareDailyPrices"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** The owning buyer, in the question they asked about the pack whose price counts: its lowest price (B12). */
+const PRICE_ASKED_FOR = {
+  roles: ["buyer.owner"],
+  onlyIn: ["getPriceInquiry"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** The same buyer, in their list: until when the count of shops with a price holds, that price's end. */
+const PRICE_ASKED_FOR_UNTIL = {
+  roles: ["buyer.owner"],
+  onlyIn: ["listMyPriceInquiries"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** The operations a shop's private answer is its own staff's in, and those it's its buyer's in (M09, B12; T11). */
+const SHOP_ANSWERS = ["listBranchPriceInquiries", "answerPriceInquiry", "withdrawPriceAnswer"] as const;
+const BUYER_ANSWERS = ["createPriceInquiry", "getPriceInquiry"] as const;
+
+/** Both buyers, in what they asked alone: the branch that answered them is named (B12; T11). */
+const ANSWERED_TO = {
+  roles: ["buyer.owner", "buyer.other"],
+  onlyIn: BUYER_ANSWERS,
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, in a published storefront's reviews alone (listStorefrontReviews; spec §20; FQ44: public at once). */
@@ -2135,6 +2183,7 @@ export async function plantWorld(
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
   const { counted, countedAmount } = await plantPrices();
+  const { inquiries, askers } = await plantInquiries(counted);
   const following = {
     fresh: await plantFollowable(),
     replay: await plantFollowable(),
@@ -2236,7 +2285,8 @@ export async function plantWorld(
         branchName: {
           ...nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
           // Its branch's price counts too (`plantPrices`), so the reads that compare prices name it.
-          ...(storefront ? { alsoTo: [PUBLIC_STOREFRONT, PRICED_BRANCH] } : {}),
+          // And it answered a price each buyer asked for (`plantInquiries`).
+          ...(storefront ? { alsoTo: [PUBLIC_STOREFRONT, PRICED_BRANCH, ANSWERED_TO] } : {}),
         },
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
@@ -2534,7 +2584,8 @@ export async function plantWorld(
           VALUES (${shop.grants.owner}, ${shop.merchant}, NULL, ${shop.owner}, 'owner', ${AT}, ${AT}, ${AT}),
                  (${shop.grants.clerk}, ${shop.merchant}, ${shop.branch}, ${staffUsers[shop.clerk]},
                   'sales_clerk', ${AT}, ${AT}, ${AT})`;
-        // Approved to answer requests, the place's to confirm its daily prices too, but the merchant Studio
+        // Approved to answer requests, the place's and the catalog roles' to confirm their daily prices too (so each
+        // of these is short of its own term alone, for a price asked for as for a request), but the merchant Studio
         // asked for information, and the one it restricted to daily prices after its branch was told of the
         // roles' request.
         const [status, activities, items]: [string, string[], string[]] =
@@ -2542,7 +2593,7 @@ export async function plantWorld(
             ? ["needs_information", [], ["identity_document"]]
             : shop.clerk === "seller.eligibility_lost"
               ? ["restricted", ["confirm_daily_prices"], []]
-              : shop.clerk === "seller.eligible_branch"
+              : shop.clerk === "seller.eligible_branch" || CATALOG_SELLERS.some((role) => role === shop.clerk)
                 ? ["approved", ["answer_requests", "confirm_daily_prices"], []]
                 : ["approved", ["answer_requests"], []];
         await tx`
@@ -4782,7 +4833,8 @@ export async function plantWorld(
    * suspended branch, and one of the first pack at the rival's, whose merchant may not show prices. A price is
    * a buyer's to read only while it counts. So each other one's amount, its time and its end are for those who
    * hold `confirm_prices` at its branch alone, and its id for no one; the one that counts is also everyone's,
-   * with its id, in the public reads of prices and nowhere else. Who confirmed one is for no one.
+   * with its id, in the public reads of prices, and the owning buyer's in the question they asked about that
+   * pack (`plantInquiries`), and nowhere else. Who confirmed one is for no one.
    */
   async function plantPrices(): Promise<{ readonly counted: string; readonly countedAmount: number }> {
     const place = requests.branch;
@@ -4811,7 +4863,8 @@ export async function plantWorld(
       ["the requests place's suspended branch's fresh price", closed.id, other.variant_id, lately(), []],
       ["the rival's fresh price, not permitted", requests.rival, catalog.variant, lately(), C_STAFF],
     ] as const) {
-      const alsoTo = shown === undefined ? {} : { alsoTo: shown };
+      const alsoTo = shown === undefined ? {} : { alsoTo: [shown, PRICE_ASKED_FOR] };
+      const endAlsoTo = shown === undefined ? {} : { alsoTo: [shown, PRICE_ASKED_FOR, PRICE_ASKED_FOR_UNTIL] };
       const amount = priceSentinel(`${label}'s amount`, readers);
       if (shown !== undefined) countedAmount = amount.amount;
       const until = new Date(Date.parse(when) + 86_400_000).toISOString();
@@ -4819,7 +4872,7 @@ export async function plantWorld(
       sentinels.push(
         { ...amount, ...alsoTo },
         { ...shopSentinel(`${label}'s time`, [when], readers), ...alsoTo },
-        { ...shopSentinel(`${label}'s end`, [until], readers), ...alsoTo },
+        { ...shopSentinel(`${label}'s end`, [until], readers), ...endAlsoTo },
         { ...shopSentinel(`${label}'s id`, [id], []), ...alsoTo },
         shopSentinel(`${label}'s confirmer's id`, [person], []),
       );
@@ -4846,6 +4899,199 @@ export async function plantWorld(
       throw new Error(`privacy: the planted prices are ${words.join()}`);
     }
     return { counted: other.variant_id, countedAmount };
+  }
+
+  /**
+   * The prices buyers asked for and what shops answered (`PlantedWorld["inquiries"]`; B12, M09; 0051), as
+   * createPriceInquiry, answerPriceInquiry and withdrawPriceAnswer write them. A question's id and times are its
+   * buyer's and the clerks' whose branches its zone's predicate admits; an answer is its shop's own staff's in the
+   * shop's operations, and its buyer's in what they asked while it holds and its shop stands behind it, and nowhere
+   * else. The owning buyer's names a zone only they chose, which no shop may read. The rival answered it too, before
+   * its prices were stopped: that answer is its own staff's alone now. The other buyer's names the world's shared
+   * zone too, where the first branch registered the pack but its merchant isn't approved. And one is of a pack
+   * the requests place never registered.
+   */
+  async function plantInquiries(
+    counted: string,
+  ): Promise<{ readonly inquiries: PlantedWorld["inquiries"]; readonly askers: readonly string[] }> {
+    const [clock] = await sql<{ ms: string }[]>`
+      SELECT (EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()) * 1000)::int8::text AS ms`;
+    const now = Number(clock?.ms);
+    const instant = (ms: number) => new Date(ms).toISOString();
+    const day = 86_400_000;
+    const { branch: place, rival, zone: served } = requests;
+    const pack = catalog.variant;
+    const clerk = "seller.eligible_branch";
+    const askers: string[] = [];
+    const ask = async (
+      label: string,
+      about: { readonly by: string; readonly pack: string; readonly zones: readonly string[]; readonly at: number },
+      readers: readonly Role[],
+    ): Promise<string> => {
+      const id = random("piq");
+      const times = { asked_at: instant(about.at), expires_at: instant(about.at + day) };
+      sentinels.push(
+        shopSentinel(`${label}'s id`, [id], readers),
+        shopSentinel(`${label}'s time`, [times.asked_at], readers),
+        shopSentinel(`${label}'s end`, [times.expires_at], readers),
+      );
+      const zones = about.zones.map((zone_id) => ({
+        inquiry_id: id,
+        zone_id,
+        added_at: times.asked_at,
+        expires_at: times.expires_at,
+      }));
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO app.price_inquiry ${tx({ id, user_id: about.by, variant_id: about.pack, ...times })}`;
+        await tx`INSERT INTO app.price_inquiry_zone ${tx(zones)}`;
+      });
+      return id;
+    };
+    /** An answer: its shop's clerk's in the shop's operations while `shown` there, and `buyer`'s while they read it. */
+    const answer = async (
+      label: string,
+      given: { readonly to: string; readonly branch: string; readonly pack: string; readonly at: number },
+      readers: { readonly clerk?: Role; readonly buyer?: Role },
+      withdrawn = false,
+    ): Promise<{ readonly id: string; readonly amount: number }> => {
+      const id = random("pra");
+      const person = random("usr");
+      const visibleTo = readers.clerk === undefined ? [] : [readers.clerk];
+      const reading = (onlyIn: readonly string[]) =>
+        readers.buyer === undefined ? {} : { alsoTo: { roles: [readers.buyer], onlyIn } };
+      const amount = priceSentinel(`${label}'s amount`, visibleTo);
+      const answered_at = instant(given.at);
+      const theirs = { onlyIn: SHOP_ANSWERS, ...reading(BUYER_ANSWERS) };
+      sentinels.push(
+        { ...amount, ...theirs },
+        { ...shopSentinel(`${label}'s id`, [id], visibleTo), ...theirs },
+        { ...shopSentinel(`${label}'s time`, [answered_at], visibleTo), ...theirs },
+        {
+          ...shopSentinel(`${label}'s end`, [instant(given.at + day)], visibleTo),
+          onlyIn: SHOP_ANSWERS,
+          // The buyer's list says until when its count of answers holds.
+          ...reading([...BUYER_ANSWERS, "listMyPriceInquiries"]),
+        },
+        shopSentinel(`${label}'s giver's id`, [person], []),
+      );
+      const held = {
+        version: 1,
+        state: "held",
+        amount_xof: amount.amount,
+        variant_id: given.pack,
+        catalog_version: 1,
+        answered_at,
+      };
+      const by = { person_id: person, request_id: random("req") };
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO app.price_answer ${tx({ id, inquiry_id: given.to, branch_id: given.branch, ...held })}`;
+        await tx`INSERT INTO app.price_answer_version ${tx({ answer_id: id, ...held, said_at: answered_at, ...by })}`;
+        if (!withdrawn) return;
+        const back = { ...held, version: 2, state: "withdrawn" };
+        await tx`UPDATE app.price_answer SET ${tx(back)} WHERE id = ${id}`;
+        await tx`INSERT INTO app.price_answer_version
+                 ${tx({ answer_id: id, ...back, said_at: instant(given.at + 1), ...by })}`;
+      });
+      return { id, amount: amount.amount };
+    };
+    /** A question's time, and an answer's to it: in the last hours, each drawn. */
+    const lately = () => now - 7_200_000 + randomInt(1, 3_600_000);
+    const after = () => now - randomInt(60_000, 3_600_000);
+    const mine: readonly Role[] = ["buyer.owner", clerk];
+
+    // Ended two days ago, answered then: its buyer still reads the question, and nobody the answer (T2).
+    const long = now - 60 * 3_600_000 - randomInt(1, 3_600_000);
+    const ended = await ask("the owning buyer's ended price question", { by: owner, pack, zones: [served], at: long }, [
+      "buyer.owner",
+    ]);
+    await answer(
+      "the requests place's ended answer",
+      { to: ended, branch: place, pack, at: long + 3_600_000 + randomInt(1, 3_600_000) },
+      {},
+    );
+    const owners = await ask(
+      "the owning buyer's price question",
+      { by: owner, pack, zones: [served, ownZones.owner.open.id], at: lately() },
+      mine,
+    );
+    const toOwner = await answer(
+      "the requests place's answer to the owning buyer",
+      { to: owners, branch: place, pack, at: after() },
+      { clerk, buyer: "buyer.owner" },
+    );
+    const rivals = await answer(
+      "the rival's answer to the owning buyer",
+      { to: owners, branch: rival, pack, at: after() },
+      { clerk: "seller.competing_branch" },
+    );
+    const others = await ask(
+      "the other buyer's price question",
+      { by: other, pack, zones: [served, zone], at: lately() },
+      ["buyer.other", clerk],
+    );
+    await answer(
+      "the requests place's answer to the other buyer",
+      { to: others, branch: place, pack, at: after() },
+      { clerk, buyer: "buyer.other" },
+    );
+    // Of the pack the catalog seller roles' shops hold, each one term short of it but the one restricted to daily
+    // prices, which may read it. Its answer taken back: its shop reads it said so, its buyer nothing.
+    const taken = await ask(
+      "the owning buyer's question of the counted pack",
+      { by: owner, pack: counted, zones: [served], at: lately() },
+      [...mine, "seller.eligibility_lost"],
+    );
+    const back = await answer(
+      "the requests place's answer taken back",
+      { to: taken, branch: place, pack: counted, at: after() },
+      { clerk },
+      true,
+    );
+    // A followed pack the place never registered, asked in its zone.
+    const { variant: foreign, sentinel } = await plantFollowed();
+    sentinels.push(sentinel);
+    const unheld = await ask(
+      "the other buyer's question of a pack nobody there registered",
+      { by: other, pack: foreign, zones: [served], at: lately() },
+      ["buyer.other"],
+    );
+
+    // One question for each command a cell sends, each its own asker's, an account nobody signs in to.
+    const asker = async (label: string): Promise<string> => {
+      const by = random("usr");
+      askers.push(by);
+      sentinels.push(shopSentinel(`${label}'s asker's id`, [by], []));
+      await sql`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${by}, 1, ${AT}, ${AT})`;
+      return ask(label, { by, pack, zones: [served], at: lately() }, [clerk]);
+    };
+    const waiting = {
+      fresh: await asker("a price question to answer"),
+      replay: await asker("a price question to answer twice"),
+      reused: await asker("a price question answered under a key used again elsewhere"),
+      mismatch: await asker("a price question answered at another amount"),
+      refused: await asker("a price question no cell answers"),
+    };
+    const toTakeBack = async (label: string, branch: string, whose: Role) =>
+      (await answer(label, { to: await asker(`${label}'s question`), branch, pack, at: after() }, { clerk: whose })).id;
+    return {
+      inquiries: {
+        amounts: { place: toOwner.amount, rival: rivals.amount },
+        owners,
+        others,
+        ended,
+        taken,
+        unheld,
+        waiting,
+        answers: {
+          held: toOwner.id,
+          taken: back.id,
+          rivals: rivals.id,
+          withdrawing: await toTakeBack("an answer to take back", place, clerk),
+          rivalsWithdrawing: await toTakeBack("the rival's answer to take back", rival, "seller.competing_branch"),
+        },
+      },
+      askers,
+    };
   }
 
   /**
@@ -5251,6 +5497,7 @@ export async function plantWorld(
         return { preview: id, sentinel };
       },
     },
+    inquiries,
     indexing,
     vocabulary,
     async indexJobVersion(jobId) {
@@ -5404,6 +5651,8 @@ export async function plantWorld(
         // The world's categories (its own and those cells made under it), their schema versions, its
         // variants and entries, and those Studio's accepts made from its proposals (removed above).
         await removeCategories(tx, [category, closedCategory]);
+        // The questions asked by accounts nobody signs in to went with the packs they name.
+        await tx`DELETE FROM app.app_user WHERE id = ANY(${[...askers]})`;
         await removeSwitches(tx, localities, []);
         await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
         await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
