@@ -161,6 +161,7 @@ test("S04 / Dossiers on a phone: the filters open under one line that says what 
   await page.goto("/assistance/dossiers");
   const line = page.locator("summary").filter({ hasText: "Filtrer" });
   await expect(line).toHaveText("Filtrer");
+  await expect(line).toBeVisible();
   expect((await line.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await expect(filters(page)).toHaveCount(0);
   await line.click();
@@ -191,8 +192,12 @@ test("S04 / Dossier: the way back returns to the list as it was left: its filter
   await expect(page).toHaveURL(`${BASE}/assistance/dossiers/cas_ben_recovery?etat=open&curseur=page-2`);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(wayBack(page)).toHaveAttribute("href", "/assistance/dossiers?curseur=page-2&etat=open");
+  // The list is slow to come: what stands for it is too short to be scrolled, and the place is kept
+  // until the list is there.
+  await mock(context, { listStudioSupportCases: "wait=1, example=web-cases-queue" });
   await resetSeen();
   await wayBack(page).click();
+  await expect(page.locator(".loading")).toBeVisible();
   await expect(page).toHaveURL(`${BASE}/assistance/dossiers?curseur=page-2&etat=open`);
   await expect(title(page)).toHaveText("Dossiers d’assistance");
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left);

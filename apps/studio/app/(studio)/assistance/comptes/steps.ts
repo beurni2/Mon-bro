@@ -33,13 +33,16 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
+  secondOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../src/command.ts";
 import { duration } from "../../../../src/format.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
@@ -309,7 +312,13 @@ export interface Sent {
  * Opens the account for the case chosen, or for a new one opened first, with the reason; or says
  * what the form lacks.
  */
-export async function open(from: ReasonState, sent: Sent, token: string, mock: string | undefined): Promise<Outcome> {
+export async function open(
+  from: ReasonState,
+  sent: Sent,
+  token: string,
+  mock: string | undefined,
+  press: Press = pressOf(null),
+): Promise<Outcome> {
   const kept = base(from, true, from.openUnanswered);
   const reason = cleanReason(clip(sent.reason, KEPT_REASON));
   const fresh = sent.case === "new";
@@ -325,13 +334,13 @@ export async function open(from: ReasonState, sent: Sent, token: string, mock: s
   let state: ReasonState = kept;
   let caseRef = chosen;
   if (caseRef === null && kind !== null && statement !== null) {
-    const opening = await openCase(state, { account_id: from.match.account, kind, statement }, token, mock);
+    const opening = await openCase(state, { account_id: from.match.account, kind, statement }, token, mock, press);
     if (!("created" in opening)) return opening.outcome;
     state = opening.state;
     caseRef = opening.created;
   }
   if (caseRef === null) return stay({ ...state, missing: ["case"] });
-  return openAccount(state, caseRef, reason, token, mock);
+  return openAccount(state, caseRef, reason, token, mock, secondOf(press));
 }
 
 type CaseOpening = { readonly outcome: Outcome } | { readonly created: CaseRef; readonly state: ReasonState };
@@ -341,12 +350,13 @@ async function openCase(
   body: { readonly account_id: string; readonly kind: NewCaseKind; readonly statement: string },
   token: string,
   mock: string | undefined,
+  press: Press,
 ): Promise<CaseOpening> {
   const digest = await digestOf(body);
   if (from.caseUnanswered !== undefined && from.caseCommand.sentFor !== null && from.caseCommand.sentFor !== digest) {
     return { outcome: stay({ ...from, problem: { kind: "doubtChanged" } }) };
   }
-  const caseCommand = keyFor(from.caseCommand, digest, randomUUID);
+  const caseCommand = keyFor(from.caseCommand, digest, press);
   const result = await call<SupportCaseBody>("createStudioSupportCase", {
     method: "post",
     path: "/v1/studio/support-cases",
@@ -359,14 +369,14 @@ async function openCase(
   if (result.ok) {
     const created = pickCase(result.data);
     if (created !== null) {
-      const still = unansweredAfter(from.caseUnanswered, caseCommand.key, true);
+      const still = unansweredAfter(from.caseUnanswered, caseCommand.key, true, press);
       return { created, state: { ...rest, caseCommand, created, ...caseDoubt(still) } };
     }
     // Opened, but not as Studio reads a case: kept in doubt, so a retry gets the same receipt.
-    const still = unansweredAfter(from.caseUnanswered, caseCommand.key, false);
+    const still = unansweredAfter(from.caseUnanswered, caseCommand.key, false, press);
     return { outcome: stay({ ...rest, caseCommand, ...caseDoubt(still), problem: { kind: "createUnknown" } }) };
   }
-  const still = unansweredAfter(from.caseUnanswered, caseCommand.key, answerOf(result));
+  const still = unansweredAfter(from.caseUnanswered, caseCommand.key, answerOf(result), press);
   const after = (problem: OpenProblem, command: CommandKey = caseCommand): CaseOpening => ({
     outcome: stay({ ...rest, caseCommand: command, ...caseDoubt(still), problem }),
   });
@@ -407,9 +417,10 @@ async function openAccount(
   reason: string,
   token: string,
   mock: string | undefined,
+  press: Press,
 ): Promise<Outcome> {
   const body = { account_id: from.match.account, case_id: caseRef.id, reason };
-  const openCommand = keyFor(from.openCommand, await digestOf(body), randomUUID);
+  const openCommand = keyFor(from.openCommand, await digestOf(body), press);
   const result = await call<AccountViewBody>("openStudioAccount", {
     method: "post",
     path: "/v1/studio/account-accesses",
@@ -421,7 +432,7 @@ async function openAccount(
   // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was. An
   // access answered with what Studio won't read stays in doubt, so its retry gets the same receipt.
   const answered = result.ok ? pickAccount(result.data) !== null : answerOf(result);
-  const doubt = unansweredAfter(from.openUnanswered, openCommand.key, answered);
+  const doubt = unansweredAfter(from.openUnanswered, openCommand.key, answered, press);
   const after = (problem: OpenProblem, state: ReasonState = from, command: CommandKey = openCommand): Outcome =>
     stay({ ...base(state, true, doubt), openCommand: command, problem });
   if (result.ok) {

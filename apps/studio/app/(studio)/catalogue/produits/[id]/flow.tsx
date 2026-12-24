@@ -13,12 +13,13 @@
 // scripts run. Focus moves to how a step ended, or to the title of the page it opened (T51).
 import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import type { CatalogEntryBody } from "../../../../../src/api.ts";
 import { blockingChecks, entryHref, type EntryPlace } from "../../../../../src/entries.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { useStep } from "../../../../use-step.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -81,7 +82,7 @@ export function EntryFlow({
   /** The instant dates are written against. */
   readonly now: string;
 }) {
-  const [state, act, pending] = useActionState(entryStep, START);
+  const [state, act, pending] = useStep(entryStep, START);
   const last = useRef(state);
   // Said once: the address loses it, so a reload doesn't say it again.
   useEffect(() => {
@@ -100,7 +101,13 @@ export function EntryFlow({
     return (
       <>
         <PageHead title={t("refused.title")} />
-        <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+        <Refused
+          operation={state.operation}
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+          earlier={state.uncertain === true}
+        >
           <form action={act}>
             <button type="submit" name="intent" value="back" className="secondary-button">
               {t("catalog.entries.preview.back")}

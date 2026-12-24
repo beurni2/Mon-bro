@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { t } from "../../src/strings.ts";
 import { Facts, type Fact } from "./facts.tsx";
+import { Doing } from "../interrupted.tsx";
 
 const DOUBLE_CLICK_MS = 500;
 
@@ -58,7 +59,9 @@ export function DecisionReview({
           if (!ready) event.preventDefault();
         }}
       >
-        {sending ? t("review.sending") : confirm}
+        <Doing pending={sending} busy={t("review.sending")}>
+          {confirm}
+        </Doing>
       </button>
       <button type="submit" name="step" value="edit" className="secondary-button" disabled={disabled}>
         {t("review.edit")}

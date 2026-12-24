@@ -22,12 +22,13 @@ import { randomUUID } from "node:crypto";
 import { call, type CatalogImageUploadBody } from "../../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../../src/command.ts";
 import {
   CONTENT_TYPES,
@@ -114,9 +115,9 @@ export async function askTicket(
 ): Promise<TicketOutcome> {
   if (storage === null) return { kind: "unconfigured", state: previous };
   const command = keyFor(
-    previous.command ?? { key: randomUUID(), sentFor: null },
+    previous.command,
     await digestOf({ type: facts.type, size: facts.size, sha256: facts.sha256 }),
-    randomUUID,
+    pressOf(null),
   );
   const result = await call<CatalogImageUploadBody>("createStudioCatalogUpload", {
     method: "post",

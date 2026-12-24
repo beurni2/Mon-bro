@@ -37,12 +37,15 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../../src/command.ts";
 import {
   DISMISS_MAX,
@@ -141,7 +144,6 @@ export function reportsOf(value: unknown): string[] | null {
 }
 
 const uncertainOf = (value: unknown): { uncertain?: true } => (value === true ? { uncertain: true } : {});
-const uncertainIf = (doubt: boolean): { uncertain?: true } => (doubt ? { uncertain: true } : {});
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the page),
@@ -259,6 +261,7 @@ export async function applyRemoval(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_REASON);
   const reason = cleanReason(text);
@@ -266,7 +269,7 @@ export async function applyRemoval(
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
+  const command = keyFor(from.command, await digestOf(body), press);
   const result = await call<IntentDecisionBody>("removeStudioIntent", {
     method: "post",
     path: "/v1/studio/intent-removals",
@@ -280,14 +283,14 @@ export async function applyRemoval(
     const recorded = recordedOf(result.data, intentId, result.answeredAt);
     if (recorded === null) {
       // Not this request's removal: nothing to show as done, and the attempt stays in doubt.
-      const unanswered = unansweredAfter(from.unanswered, command.key, false);
+      const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
       return next({ ...kept, ...unansweredOf(unanswered), command, problem: { kind: "unreachable" } });
     }
     return next({ view: "decided", recorded });
   }
   // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was
   // (src/command.ts answerOf).
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
@@ -320,6 +323,7 @@ export async function applyDismissal(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_REASON);
   const { intentId, reports } = from;
@@ -328,7 +332,7 @@ export async function applyDismissal(
   const checked = dismissalBody(reports, text);
   if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf({ intentId, body }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ intentId, body }), press);
   const result = await call<IntentDecisionBody>("dismissStudioIntentReports", {
     method: "post",
     path: `/v1/studio/intents/${encodeURIComponent(intentId)}/report-dismissals`,
@@ -340,12 +344,12 @@ export async function applyDismissal(
   if (result.ok) {
     const recorded = recordedOf(result.data, intentId, result.answeredAt);
     if (recorded === null) {
-      const unanswered = unansweredAfter(from.unanswered, command.key, false);
+      const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
       return next({ ...kept, ...unansweredOf(unanswered), command, problem: { kind: "unreachable" } });
     }
     return next({ view: "decided", recorded });
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {

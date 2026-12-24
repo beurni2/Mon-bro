@@ -191,7 +191,7 @@ async function notStaff(): Promise<never> {
 }
 
 /** Back to the number, forgetting the steps so far. */
-export async function restart(): Promise<void> {
+export async function restart(): Promise<null> {
   await endSession();
   redirect("/connexion");
 }

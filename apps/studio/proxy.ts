@@ -7,6 +7,9 @@
 //   factor. Any other refusal (a rate limit, a bad request) or no answer leaves the session as it is,
 //   and the page goes on with the token it has.
 // It runs on every request, prefetches included: each page still checks the session itself.
+// A step the page itself sends (Next's `Next-Action`) reads its answer as a step's, so a redirect from
+// here would look like a cut connection: it goes on without its session, and ends as every step with
+// none does, at the sign-in, which says why.
 // The session cookie is sealed (src/seal.ts): one it can't open counts as none.
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -34,27 +37,33 @@ export async function proxy(request: NextRequest) {
     if (forget) response.cookies.set(COOKIE.session, "", { ...COOKIE_OPTIONS, maxAge: 0 });
     return finish(response);
   };
+  const step = request.method === "POST" && request.headers.has("next-action");
 
   const path = request.nextUrl.pathname;
   let refreshed: SessionBody | null = null;
+  let ended = false;
   if (!PUBLIC.has(path) && !path.startsWith("/Mon_Bro_")) {
     const session = readSession(
       (await unseal(COOKIE.session, request.cookies.get(COOKIE.session)?.value)) ?? undefined,
     );
-    if (session === null) return toSignIn(false, request.cookies.has(COOKIE.session));
-    if (needsRefresh(session)) {
+    if (session === null && !step) return toSignIn(false, request.cookies.has(COOKIE.session));
+    ended = session === null;
+    if (session !== null && needsRefresh(session)) {
       // The refresh is bound to the installation that signed in (ADR-008): without its cookie the
       // session can't be refreshed, so it ends now rather than when its access token runs out.
       const installation = request.cookies.get(COOKIE.installation)?.value;
-      if (installation === undefined) return toSignIn(true);
-      const result = await call<SessionBody>("refreshSession", {
-        method: "post",
-        path: "/v1/auth/refresh",
-        body: { refresh_token: session.refresh_token, installation_id: installation },
-        mock: request.cookies.get(COOKIE.mock)?.value,
-      });
-      if (result.ok) refreshed = result.data;
-      else if (result.kind === "error" && result.error.code === "UNAUTHENTICATED") return toSignIn(true);
+      const result =
+        installation === undefined
+          ? null
+          : await call<SessionBody>("refreshSession", {
+              method: "post",
+              path: "/v1/auth/refresh",
+              body: { refresh_token: session.refresh_token, installation_id: installation },
+              mock: request.cookies.get(COOKIE.mock)?.value,
+            });
+      if (result?.ok === true) refreshed = result.data;
+      ended = result === null || (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED");
+      if (ended && !step) return toSignIn(true);
     }
   }
 
@@ -67,7 +76,12 @@ export async function proxy(request: NextRequest) {
     request.cookies.set(COOKIE.session, stored);
     headers.set("cookie", request.cookies.toString());
   }
+  if (ended) {
+    request.cookies.delete(COOKIE.session);
+    headers.set("cookie", request.cookies.toString());
+  }
   const response = NextResponse.next({ request: { headers } });
+  if (ended) response.cookies.set(COOKIE.session, "", { ...COOKIE_OPTIONS, maxAge: 0 });
   if (refreshed !== null && stored !== null) {
     response.cookies.set(COOKIE.session, stored, {
       ...COOKIE_OPTIONS,

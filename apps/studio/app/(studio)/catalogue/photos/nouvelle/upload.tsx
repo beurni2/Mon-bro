@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { unansweredAfter, unansweredOf } from "../../../../../src/command.ts";
 import { CONTENT_TYPES, fileProblem, type FileProblem, type Ticket } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
+import { Leave } from "../../../leave.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -30,9 +31,16 @@ type Phase =
   | { readonly kind: "idle" }
   | { readonly kind: "preparing" }
   | { readonly kind: "sending" }
-  /** The `PUT` failed: its file may or may not have arrived (the image is PhotoUpload's own). */
+  /** The `PUT` failed (its image, and whether its file may have arrived, are PhotoUpload's own). */
   | { readonly kind: "putFailed" }
   | Exclude<PageOutcome, { readonly kind: "ticket" | "arrived" | "file" | "ended" }>;
+
+/** The photo whose file isn't known to have arrived. */
+interface Interrupted {
+  readonly image: string;
+  /** Its `PUT` got no answer: the file may have arrived. */
+  readonly maybe: boolean;
+}
 
 const PROBLEM_WORDS = {
   none: "photos.upload.missingFile",
@@ -47,8 +55,9 @@ async function sha256Of(file: File): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Puts the file at the ticket's URL with exactly its headers; true once storage took it. */
-async function put(ticket: Ticket, file: File): Promise<boolean> {
+/** Puts the file at the ticket's URL with exactly its headers: whether storage took it, or null when no
+ * answer came back. */
+async function put(ticket: Ticket, file: File): Promise<boolean | null> {
   try {
     const response = await fetch(ticket.url, {
       method: "PUT",
@@ -61,7 +70,7 @@ async function put(ticket: Ticket, file: File): Promise<boolean> {
     });
     return response.ok;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -81,7 +90,7 @@ export function PhotoUpload() {
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   // The image whose file didn't reach storage, while its send can be taken up again.
-  const [interrupted, setInterrupted] = useState<string | null>(null);
+  const [interrupted, setInterrupted] = useState<Interrupted | null>(null);
   // The name of the file in the field, as the page shows it: the field itself holds the file, one
   // chosen before the page's scripts ran included.
   const [fileName, setFileName] = useState<string | null>(null);
@@ -156,11 +165,12 @@ export function PhotoUpload() {
       case "ticket": {
         setPhase({ kind: "sending" });
         const image = outcome.ticket.imageId;
-        if (await put(outcome.ticket, file)) {
+        const took = await put(outcome.ticket, file);
+        if (took === true) {
           router.push(`/catalogue/photos/${encodeURIComponent(image)}`);
           return;
         }
-        setInterrupted(image);
+        setInterrupted({ image, maybe: took === null });
         setPhase({ kind: "putFailed" });
         setFocusOn("result");
         return;
@@ -195,10 +205,12 @@ export function PhotoUpload() {
         : interrupted === null
           ? "photos.upload.submit"
           : "photos.upload.retry";
+  // A photo was created, or may have been: leaving no longer cancels it.
+  const started = interrupted !== null || ("state" in phase && phase.state.unanswered !== undefined);
 
   return (
     <>
-      <ResultPanel phase={phase} interrupted={interrupted !== null} />
+      <ResultPanel phase={phase} interrupted={interrupted} />
       <form className="edit-form" onSubmit={onSubmit} noValidate aria-label={t("photos.upload.title")}>
         <div className="fieldbox">
           <label id="file-label" htmlFor="field-file">
@@ -255,13 +267,11 @@ export function PhotoUpload() {
             {t(label)}
           </button>
           {interrupted === null ? null : (
-            <Link className="secondary-button" href={imageHref(interrupted)} prefetch={false}>
+            <Link className="secondary-button" href={imageHref(interrupted.image)} prefetch={false}>
               {t("photos.upload.seeImage")}
             </Link>
           )}
-          <Link className="secondary-button" href="/catalogue/photos" prefetch={false}>
-            {t("photos.upload.cancel")}
-          </Link>
+          <Leave href="/catalogue/photos" pending={busy} words={started ? t("photos.upload.back") : null} />
         </div>
       </form>
     </>
@@ -271,22 +281,27 @@ export function PhotoUpload() {
 const imageHref = (id: string) => `/catalogue/photos/${encodeURIComponent(id)}`;
 
 /** How the last send ended, when it didn't go to the image: over the form. A send
- * taken up again keeps "Fichier non envoyé" until it ends. */
-function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly interrupted: boolean }) {
+ * taken up again keeps what became of its file until it ends. */
+function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly interrupted: Interrupted | null }) {
   switch (phase.kind) {
     case "idle":
       return null;
     case "preparing":
     case "sending":
     case "putFailed":
-      return interrupted ? (
-        <StatusPanel tone="critical" title={t("photos.upload.putFailedTitle")} role="alert" titleId="result-title">
-          <p>{t("photos.upload.putFailed")}</p>
+      return interrupted === null ? null : (
+        <StatusPanel
+          tone={interrupted.maybe ? "neutral" : "critical"}
+          title={t(interrupted.maybe ? "catalog.entries.problem.unknownTitle" : "photos.upload.putFailedTitle")}
+          role="alert"
+          titleId="result-title"
+        >
+          <p>{t(interrupted.maybe ? "photos.upload.putUnknown" : "photos.upload.putFailed")}</p>
         </StatusPanel>
-      ) : null;
+      );
     case "unknown":
       return (
-        <StatusPanel tone="critical" title={t("photos.upload.unknownTitle")} role="alert" titleId="result-title">
+        <StatusPanel tone="neutral" title={t("photos.upload.unknownTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.unknown")}</p>
         </StatusPanel>
       );
@@ -326,6 +341,7 @@ function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly i
           roles={phase.roles}
           reference={phase.reference}
           titleId="result-title"
+          earlier={phase.state.unanswered !== undefined}
         >
           <Link className="secondary-button" href="/catalogue/photos" prefetch={false}>
             {t("photos.upload.back")}

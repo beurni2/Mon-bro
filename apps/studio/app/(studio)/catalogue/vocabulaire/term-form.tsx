@@ -12,7 +12,7 @@
 // problem's title: the button pressed was disabled while the step ran, so focus would otherwise be
 // lost (T51).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { t, type StringKey } from "../../../../src/strings.ts";
 import {
@@ -38,6 +38,8 @@ import {
   type VocabularyKind,
   type VocabularyPlace,
 } from "../../../../src/vocabulary.ts";
+import { useStep } from "../../../use-step.ts";
+import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
@@ -46,6 +48,7 @@ import { sendWith } from "../../send-with.ts";
 import { createTermStep, saveTermStep } from "./term-actions.ts";
 import type { CreateState, SaveState, TermProblem } from "./term-steps.ts";
 import { OperatorLine } from "../../viewer-access.tsx";
+import { Doing } from "../../../interrupted.tsx";
 
 const LIST = "/catalogue/vocabulaire";
 
@@ -500,7 +503,7 @@ function ProblemPanel({
     case "unreachable":
       return (
         <StatusPanel
-          tone="critical"
+          tone="neutral"
           title={t(`vocabulary.form.${mode}.unknownTitle`)}
           role="alert"
           titleId="problem-title"
@@ -535,7 +538,7 @@ function ProblemPanel({
     case "doubtChanged":
       return (
         <StatusPanel
-          tone="critical"
+          tone="neutral"
           title={t("vocabulary.form.create.doubtChangedTitle")}
           role="alert"
           titleId="problem-title"
@@ -569,7 +572,7 @@ function ProblemPanel({
     case "changed":
       return (
         <StatusPanel
-          tone="critical"
+          tone={doubt ? "neutral" : "critical"}
           title={t("vocabulary.form.save.changedTitle")}
           role="alert"
           titleId="problem-title"
@@ -802,15 +805,15 @@ function TermFields({
         <OperatorLine operation={operation} />
         <div className="actions-row">
           <button type="submit" className="primary" disabled={pending || problem?.kind === "gone"}>
-            {pending ? t(`vocabulary.form.${mode}.sending`) : t(`vocabulary.form.${mode}.submit`)}
+            <Doing pending={pending} busy={t(`vocabulary.form.${mode}.sending`)}>
+              {t(`vocabulary.form.${mode}.submit`)}
+            </Doing>
           </button>
-          <Link
-            className="secondary-button"
+          <Leave
             href={edited === null ? LIST : termHref(edited.id, place)}
-            prefetch={false}
-          >
-            {t("vocabulary.form.cancel")}
-          </Link>
+            pending={pending}
+            words={doubt ? t(edited === null ? "vocabulary.term.back" : "vocabulary.form.save.backToTerm") : null}
+          />
         </div>
       </form>
     </>
@@ -825,7 +828,7 @@ export function NewTermForm({
   readonly categories: readonly FormCategory[];
   readonly initial: CreateState;
 }) {
-  const [state, act, pending] = useActionState(createTermStep, initial, `${LIST}/nouveau`);
+  const [state, act, pending] = useStep(createTermStep, initial, `${LIST}/nouveau`);
   const refusedNow = state.view === "refused";
   useEffect(() => {
     // The refusal replaces the form: its title takes the focus the button had (T51).
@@ -841,6 +844,7 @@ export function NewTermForm({
           roles={state.roles}
           reference={state.reference}
           titleId="problem-title"
+          earlier={state.uncertain === true}
         >
           <Link className="secondary-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}
@@ -876,7 +880,7 @@ export function EditTermForm({
   readonly initial: SaveState;
 }) {
   const permalink = termHref(term.id, place, { below: "modifier" });
-  const [state, act, pending] = useActionState(saveTermStep, initial, permalink);
+  const [state, act, pending] = useStep(saveTermStep, initial, permalink);
   const ended = state.view === "retired" || state.view === "refused";
   useEffect(() => {
     // A term found retired, or the change refused, ends the form: its panel's title takes the focus the
@@ -893,6 +897,7 @@ export function EditTermForm({
           roles={state.roles}
           reference={state.reference}
           titleId="problem-title"
+          earlier={state.uncertain === true}
         >
           <Link className="secondary-button" href={termHref(term.id, place)} prefetch={false}>
             {t("vocabulary.form.save.backToTerm")}
@@ -908,6 +913,7 @@ export function EditTermForm({
         <PageHead title={title} />
         <StatusPanel tone="neutral" role="status" titleId="problem-title" title={t("vocabulary.retire.doneTitle")}>
           <p>{t("vocabulary.form.save.retired")}</p>
+          {state.uncertain === true ? <p className="strong">{t("common.earlier")}</p> : null}
           <Link className="secondary-button" href={termHref(term.id, place)} prefetch={false}>
             {t("vocabulary.form.save.backToTerm")}
           </Link>

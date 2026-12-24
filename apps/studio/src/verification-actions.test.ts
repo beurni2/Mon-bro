@@ -113,7 +113,7 @@ describe("a dossier's forms", () => {
 describe("reading a document", () => {
   it("answers the session's end with where the page goes, after forgetting it", async () => {
     vi.mocked(sessionState).mockResolvedValueOnce(null);
-    expect(await readDocumentLink("doc_1", "Motif")).toEqual({ kind: "ended", to: "/connexion" });
+    expect(await readDocumentLink("doc_1", "Motif")).toEqual({ kind: "ended", to: "/connexion?motif=session" });
     vi.mocked(call).mockResolvedValueOnce({
       ok: false,
       kind: "error",

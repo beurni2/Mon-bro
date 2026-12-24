@@ -194,7 +194,7 @@ test("a role without shops is refused; a list the API doesn't answer says so; wi
   await page.goto("/boutiques");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByText("Cet écran demande le rôle Administration ou Support.")).toBeVisible();
-  await expect(page.getByText("Votre rôle Finances ne permet pas d’ouvrir cet écran.")).toBeVisible();
+  await expect(page.getByText("Votre rôle est Finances. Un administrateur peut vous donner cet accès.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Boutiques" })).toHaveCount(0);
   await mock(context, { listStudioShops: "code=502" });
   await page.goto("/boutiques?q=awa");

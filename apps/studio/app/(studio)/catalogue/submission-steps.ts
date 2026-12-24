@@ -47,10 +47,11 @@ import {
   digestOf,
   keyFor,
   otherKeysOf,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../src/command.ts";
 import { attributesLine, kindWords, versionLine } from "../../../src/entries.ts";
 import {
@@ -335,6 +336,7 @@ export async function decide(
   version: number,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<StepOutcome> {
   const { view, source, id, draft } = form;
   const checked = submissionBody(draft);
@@ -342,8 +344,7 @@ export async function decide(
   if (movedSilently(form, version)) return changedStep(form, form.unanswered);
   const { body } = checked;
   const { operation, path } = DECISIONS[source];
-  const fresh = (): CommandKey => ({ key: randomUUID(), sentFor: null });
-  const command = keyFor(form.command ?? fresh(), await digestOf({ source, id, body, version }), randomUUID);
+  const command = keyFor(form.command, await digestOf({ source, id, body, version }), press);
   const result = await call<ProposalBody | SuggestionBody>(operation, {
     method: "post",
     path: path(id),
@@ -355,7 +356,7 @@ export async function decide(
   });
   // The page reads the submission again: the answer gives only what was recorded.
   if (result.ok) return next({ view: "recorded", status: result.data.status }, true);
-  const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result), press);
   const kept: SubmissionForm = {
     ...formFor(RECORD, view, { source, id }, draft),
     ...(form.others === undefined ? {} : { others: form.others }),
@@ -375,7 +376,7 @@ export async function decide(
     case "FORBIDDEN":
       // The role is checked before anything stored under the key is answered: nothing is said of an
       // earlier send under it.
-      return refusal(source, reference, form.unanswered);
+      return refusal(source, reference, unanswered);
     case "VERSION_CONFLICT":
     case "STATE_CONFLICT":
       return changedStep(form, unanswered);
@@ -394,7 +395,7 @@ export async function decide(
       // Not expected (keyFor changes the key with the body or the version). The API keeps a key's
       // receipt only for a command it made, so a decision was made under this key: it stays in doubt
       // (settlesDoubt), the submission is read again, and a new key is the way out.
-      return next({ ...kept, command: fresh(), problem: refused }, true);
+      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: refused }, true);
     default:
       return stay(refused);
   }

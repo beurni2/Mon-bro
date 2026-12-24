@@ -23,7 +23,7 @@ From today's pages, side by side with the specification:
 - **Every action:** its preview, its reason, its version check, its one key per body, and what Studio says when no answer came (T54; studio §15 describes what's built).
 - **The words** of notices, reasons, refusals and consequences. A new word comes from the specification, or is listed in its slice's pull request.
 - **Every state** of the inventory, with its name, fixture and test.
-- **The sign-in** as PR #289 rebuilds it, approved by the founder's card at 00:42 UTC on 23 December and waiting for its merge; slice 1 starts from it. Its side panel is looked at once more in slice 8.
+- **The sign-in** as PR #289 rebuilds it, approved by the founder's card at 00:42 UTC on 23 December and waiting for its merge; slice 1 starts from it. Its side panel was looked at once more in slice 8: it keeps Studio's name alone, since "Étape n sur 3" already says the step.
 
 ## 3. The new Studio
 
@@ -88,7 +88,7 @@ Each is one pull request from `main`, with a fresh review, its tests, its screen
 | 5b | `web/st2a-redesign-search` | Recherche et indexation: vocabulary, indexing, searches without results, catalogue and demand (18 states) | |
 | 6 | `web/st2a-redesign-assistance` | Accounts, reported reviews, reported requests (29 states) | studio §18, 11 and 13 |
 | 7 | `web/st2a-redesign-settings` | Localities, team, functions, AI (28 states) | studio §18, 20 |
-| 8 | `web/st2a-redesign-close` | The specification's scenarios run in order, the keyboard and screen-reader pass, the old styles removed, the sign-in's panel, the map and the inventory reconciled | no state without a page, no style without a use |
+| 8 | `web/st2a-redesign-close` | The whole of Studio, in order: the specification's scenarios (section 7); every page at four sizes and from the keyboard; its weight; one way out of every form, a loading page with the shape of what comes, one refusal; a send cut on its way, Studio deployed again meanwhile, and a page that can't be shown (3 new states); the sign-in's panel; the old styles removed; the map and the inventory reconciled | no state without a page, no style without a use |
 
 Slices 2 to 7 can meet a page of a later slice in the new frame with its old inside: it works, and it looks half moved until its turn.
 
@@ -101,26 +101,37 @@ From the **api** lane, after its AI evaluation. It agreed at 03:32 UTC on 23 Dec
 4. **The place of a list's page.** The support cases' cursor carries the last case's own place, so a page still follows it once that case has moved in the list.
 
 For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's preparing (ADR-066, 4). The web lane's drafts for them asked for these, which the slices build instead:
-- For handoff 5, 13 frames: the vocabulary's states that are `new` in the inventory (empty, a new term incomplete, a phrase to clarify, no answer, created, changed, changed meanwhile, retired) and S13's test adapter: slices 5 and 7.
+- For handoff 5, 13 frames: the vocabulary's states that were `new` in the inventory (empty, a new term incomplete, a phrase to clarify, no answer, created, changed, changed meanwhile, retired) and S13's test adapter: slices 5 and 7.
 - For handoff 6, 17 frames of Stage 3: a pack followed in Le Prix du Jour (S02: not followed, follow, incomplete definition, followed, stop, recorded, the followed packs' list) and the checks of sampled prices (S05 / Prix du jour: the day's checks, none, one check, a different price, a price held, a price withdrawn, a price changed meanwhile, the checks recorded): Stage 3's own slices, in the new Studio. Its three frames of W03 stay in handoff 6.
 
 ## 7. The specification's scenarios (studio §18)
 
-| Scenarios | Where they're proved |
-|---|---|
-| 1 | slice 1 hides the queues a role can't list, and the API no longer sends their counts (section 6, 1) |
-| 2 | slice 1 for À traiter, then each list in its slice |
-| 22 | slice 1 for the old addresses, and the shops' slice for a file's, which opens its shop; the way back to a list as it was, in each list's slice from 2 to 7 |
-| 9, 10, 12, 15, 16 | slice 2, on the tests that exist |
-| 4, 6 | slice 3 |
-| 8 | slice 3, and the shops' slice, where each branch is under its own name; but for the notification's status (section 6, 3) |
-| 5 | slice 4: a new product from its category to its publication, its draft kept (`editor.spec.ts`, `entries.spec.ts`) |
-| 11, 13, 14 | slice 6; 14's direct calls are the api lane's privacy matrix, which already refuses them |
-| 20 | slice 7; what a switch stops is the api lane's test |
-| 3, 21, 23 | every slice, then slice 8 as a whole |
-| 7 | not built: no import exists |
-| 17, 18, 19 | Stages 4 and 6, when payments and campaigns exist |
-| 24 | Not built: the founder keeps today's flow (FQ105, answered on 23 December 2026) |
+Read once more in order on the finished pages, in slice 8 (24 December 2026). The specs are in `apps/studio/e2e/`; what the API refuses is the api lane's, in `tests/src/privacy/` and `services/api`.
+
+| | What must hold | Where it's proved |
+|---|---|---|
+| 1 | Each role reaches its queues, and no other queue or count | `overview.spec.ts` (administration, support, finances), `navigation.spec.ts` ("each role sees only the areas and the pages it may read"), `src/roles.test.ts` against the contract. The API sends no count a role can't list (section 6, 1) |
+| 2 | Nothing to handle, and nothing for these filters, say different things; the time shown is the data's; what couldn't be read is said | Each list's "vide" and "aucun résultat" (`cases`, `messages`, `reviews`, `moderation`, `submissions`, `entries`, `shops`, `photos`, `vocabulary`), and the "vide" of the lists with no filter that hides (`indexing`, `ai-usage`, `shop-types`); `overview.spec.ts` for the time, kept when the API stops answering; `shops.spec.ts` for a list whose zones can't be read |
+| 3 | At 1280, 390, 320 and text at 200 %: readable, from the keyboard, nothing cut | `whole.spec.ts`: all 63 pages, at the four sizes, with each folded part open, and those inside it: nothing cut, each control 48 points high and wide. At 1280 and 320, from the keyboard alone: every control reached once, in the order the page holds them, in view, with its focus drawn. A test fails if a page of Studio is missing from its list |
+| 4 | A proposal matched to the published product, registered only with the shop's consent and once | `decisions.spec.ts`, `submissions.spec.ts` ("sent used and without asking to be registered"); once, by its key (T54, `resend.spec.ts`) |
+| 5 | A shop's picture never becomes the product's official photo by itself; a check that fails stops the publication and says so | `proposal-editor.spec.ts` ("no image"), `photos.spec.ts`, `entries.spec.ts` ("a failed check stops the publication") |
+| 6 | No draft, archived or other model approved as the product; nothing merged by a likeness | `proposal-editor.spec.ts`, `decisions.spec.ts`; a merge is asked for by a person, after its preview (`catalog.spec.ts`) |
+| 7 | An import's dry run | Not built: no import exists |
+| 8 | A shop's decision names its branch, who decided and why, and touches no other branch | `verification.spec.ts`, `shops.spec.ts`: a file covers the branches it lists, one or two, and the check before each decision names every one of them. That no other branch changes is the API's to hold, and is tested there. But for the notification's status, which no answer holds before Stage 5 (section 6, 3) |
+| 9 | An internal note and a message to the buyer can't be confused | `cases.spec.ts` ("a note goes with the case's version and its own key, and the buyer never reads it") |
+| 10 | A case Studio opened has no message to the buyer; a decided one shows its outcome; an appeal shows the decision it contests | `cases.spec.ts` ("a case Studio opened", "recours") |
+| 11 | An account search is masked, for a case and a reason, for a limited time, limited in number, and never one's own | `support.spec.ts`; the limit of 20 searches in 10 minutes is `tests/src/support/accounts.test.ts`'s, and what the answer leaves out is `tests/src/privacy/`'s |
+| 12 | A reported message shows that message and its report alone | `messages.spec.ts` ("the message as it was, never the thread") |
+| 13 | A reported request without the buyer's name, phone or budget; its removal asks a reason and a confirmation | `moderation.spec.ts` |
+| 14 | Support can't decide by calling the API itself, nor by an address or a changed role | `tests/src/privacy/matrix*.test.ts`; in Studio, "support" and "a role the API refuses" in each decision's spec |
+| 15 | Two operators on one record: the second reads what stands, and loses nothing typed | "changé entre-temps" and "déjà décidé" in `cases`, `messages`, `reviews`, `moderation`, `decisions`, `editor`, `schemas`, `shop-types`, `vocabulary-terms` |
+| 16 | A send with no answer, sent again, is one decision | The same specs, "sans réponse". A command has a key: the same words send the same one, also when the connection drops between the browser and Studio. A change with no key (a category's draft, a product's, a word, a shop type) names the version it was read at, and its record is read before it's sent again: `connection.spec.ts` has a word already saved, the unit tests of each the rest. `resend.spec.ts` cuts the connection under 34 forms, all but the photo's, and sends each again in two ways: with no answer, then with a refusal. The page says each time that the first send may have been recorded, never that nothing was done. The photo's own page does it itself (`photos.spec.ts`). Each form's way out: `ways-out.spec.ts`, the 11 with a page of their own |
+| 17, 18, 19 | Refunds, exceptional releases, a campaign's close | Stages 4 and 6, when payments and campaigns exist |
+| 20 | A function turned off stops new activity, not what exists | `switches.spec.ts` and `geography.spec.ts` say it before each change; what stops is the api lane's test |
+| 21 | No private data in events or logs | Studio sends no page event and writes no log of its own. What an answer adds beyond what a page shows never reaches the browser: planted values in the specs that read private records, and `operator-ids-check.ts` reads every answer of a run |
+| 22 | Each old address opens the same record; the way back finds the list as it was | `navigation.spec.ts` ("every address Studio had leads to its new one"), `cases.spec.ts`, `entries.spec.ts` |
+| 23 | The keyboard, the labels, text at 200 %, focus after a step, 48-point controls, no state by colour alone | `whole.spec.ts`, and axe on each state (`accessible()` in `helpers.ts`). Each state has its words beside its colour (`status.tsx`, the badges); that no colour says something alone was read on the screenshots, no test holds it. **Not tried:** a screen reader, which needs a person |
+| 24 | The buyer's own flow | Not built: the founder keeps today's flow (FQ105, answered on 23 December 2026) |
 
 ## 8. What the specification asks that is done otherwise
 
@@ -128,7 +139,7 @@ For the **app** lane: Studio's frames leave handoffs 5 and 6, which it's prepari
 |---|---|
 | Task timings and observations before starting (studio §19, phase 0) | No one but the founder uses Studio yet, on `dev`. The observation is theirs. For the five main screens, slices 1 to 3 record before and after: the page's height at 1280, and how many controls, borders and words it opens on |
 | A test with a second operator, "when available" (phase 1) | None yet. The founder looked after slice 3, on 23 December 2026: "its all good" |
-| Performance budgets, slow networks and small devices (studio §16) | Measured in slice 8 on the finished pages, with the browser's slow-network settings, and written down as budgets then |
+| Performance budgets, slow networks and small devices (studio §16) | Measured in slice 8 on the finished pages, seven of them, at 400 kbit/s with 400 ms of delay and a processor four times slower: a page reads in 1.5 s, and every button answers within 6.7 s on a first visit, 1.4 s at most on the next. A first visit downloads about 275 KB at most, 200 of them the scripts every page shares, kept by the browser. `whole.spec.ts` holds every page to a budget, compressed: 12 KB of page (the heaviest has 8.4), 8 of styles, 50 of type, 220 of scripts. Not measured: the pictures a page shows, whose sizes are the storage's, and a real small phone |
 | Proposals filtered by category and by a text (studio §6.2) | By state and by who sent them: `listStudioCatalogSubmissions` takes nothing else, and filtering only the page shown would hide what's on the next ones. The category stays on each proposal. To ask of the api lane if the list grows long |
 | A capability matrix (studio §20) | The map's section 1, which `apps/studio/src/roles.test.ts` keeps true against the contract |
 | A design file (studio §20) | None: the screenshots of each slice, by state, at the four sizes (ADR-066, 4) |

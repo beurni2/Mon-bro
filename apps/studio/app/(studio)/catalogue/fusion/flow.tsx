@@ -12,7 +12,7 @@
 // title when the step changes, to what went wrong when a step fails and stays, and to the first
 // field a merge lacks (T51).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import type { VariantBody } from "../../../../src/api.ts";
 import { MERGE_CHECKS, mergeBody, variantLine, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
@@ -21,15 +21,19 @@ import { entryHref } from "../../../../src/entries.ts";
 import { duration } from "../../../../src/format.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import { useHydrated } from "../../../use-hydrated.ts";
+import { useStep } from "../../../use-step.ts";
 import { Facts, type Fact } from "../../facts.tsx";
+import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { useSecondsLeft } from "../../seconds-left.ts";
+import { sendWith } from "../../send-with.ts";
 import { StatusPanel } from "../../status.tsx";
 import { OperatorLine } from "../../viewer-access.tsx";
 import { mergeStep } from "./actions.ts";
 import type { MergeState, Previewed, Problem } from "./steps.ts";
+import { Doing } from "../../../interrupted.tsx";
 
 /** A variant named in the address, as getVariant answered it. */
 export type Loaded =
@@ -69,7 +73,7 @@ export function MergeFlow({
   readonly target: Loaded | null;
   readonly found: Found | null;
 }) {
-  const [state, act, pending] = useActionState(mergeStep, CHOOSE);
+  const [state, act, pending] = useStep(mergeStep, CHOOSE);
   const title = useRef<HTMLHeadingElement>(null);
   // The step shown, a preview by its id: a new preview from one whose time ran out is a new step.
   const step = state.view === "preview" ? `preview:${state.preview.body.preview_id}` : state.view;
@@ -142,7 +146,13 @@ export function MergeFlow({
       return (
         <>
           <PageHead title={t("refused.title")} titleRef={title} />
-          <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+          <Refused
+            operation={state.operation}
+            scope="action"
+            roles={state.roles}
+            reference={state.reference}
+            earlier={state.uncertain === true}
+          >
             <form action={act}>
               <button type="submit" name="intent" value="cancel" className="secondary-button">
                 {t("catalog.merge.toChoice")}
@@ -344,7 +354,7 @@ function ChooseView({
           <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
             {t("catalog.merge.previewButton")}
           </button>
-          <Cancel source={duplicate.id} />
+          <Cancel source={duplicate.id} pending={pending} />
         </form>
       ) : (
         <>
@@ -355,7 +365,7 @@ function ChooseView({
             choose={t(duplicate === null ? "catalog.merge.chooseSource" : "catalog.merge.chooseTarget")}
             chooseHref={(id) => (duplicate === null ? mergeHref(id) : mergeHref(duplicate.id, id))}
           />
-          <Cancel source={duplicate?.id ?? null} />
+          <Cancel source={duplicate?.id ?? null} pending={pending} />
         </>
       )}
     </>
@@ -363,14 +373,8 @@ function ChooseView({
 }
 
 /** Back to the duplicate's page, where a merge starts, or to the products. */
-const Cancel = ({ source }: { readonly source: string | null }) => (
-  <Link
-    className="secondary-button"
-    href={source === null ? "/catalogue/produits" : entryHref(source)}
-    prefetch={false}
-  >
-    {t("catalog.merge.cancel")}
-  </Link>
+const Cancel = ({ source, pending }: { readonly source: string | null; readonly pending: boolean }) => (
+  <Leave href={source === null ? "/catalogue/produits" : entryHref(source)} pending={pending} />
 );
 
 /** A product to merge by its name and its id: two duplicates may bear one name. */
@@ -498,8 +502,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
       )}
       <form
         action={act}
-        onSubmit={() => {
+        onSubmit={(event) => {
           setSending("merge");
+          sendWith(act)(event);
         }}
         className="stack"
         noValidate
@@ -554,7 +559,9 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Me
             className="primary"
             disabled={pending || (hydrated && lacking.length > 0)}
           >
-            {pending ? t("catalog.merge.saving") : t("catalog.merge.confirm")}
+            <Doing pending={pending} busy={t("catalog.merge.saving")}>
+              {t("catalog.merge.confirm")}
+            </Doing>
           </button>
           <button type="submit" name="intent" value="cancel" className="secondary-button" disabled={pending}>
             {t("catalog.merge.toChoice")}

@@ -5,13 +5,13 @@
 // entries and the replacements it shows are the API's now. A session the API no longer takes is
 // forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { field } from "../../../../../../src/form.ts";
 import { photoIdOf } from "../../../../../../src/photos.ts";
 import { revokeTypedOf } from "../../../../../../src/revocation.ts";
-import { endSession } from "../../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../../src/session-over.ts";
 import { fromForm, revoke, stateOf, versionOf, type RevokeState } from "./steps.ts";
 
 const FIELDS = ["replacement", "asked", "confirm"] as const;
@@ -26,16 +26,13 @@ export async function revokeStep(previous: unknown, form: FormData): Promise<Rev
   // The step the form came from, as the browser sent it back: checked, never trusted (./steps.ts).
   const from = stateOf(previous, image);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const typed = revokeTypedOf({
     ...Object.fromEntries(FIELDS.map((name) => [name, form.get(name)])),
     reason: field(form, "reason"),
   });
-  const outcome = await revoke(from, version, typed, session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  const outcome = await revoke(from, version, typed, session.access_token, await mockCookie(), pressOf(form));
+  if (outcome.ended) return sessionOver(form);
   if (outcome.reread) refresh();
   return outcome.state;
 }

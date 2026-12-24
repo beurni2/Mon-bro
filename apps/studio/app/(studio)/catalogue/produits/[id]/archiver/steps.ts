@@ -37,13 +37,16 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../../src/command.ts";
 import { entryIdOf } from "../../../../../../src/entries.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
@@ -123,6 +126,8 @@ export type ArchiveState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, or the session's end. */
@@ -171,7 +176,6 @@ function previewedOf(value: unknown): Previewed | null {
 
 /** The browser's `uncertain` flag: only `true` counts. */
 const uncertainOf = (value: unknown): { uncertain?: true } => (value === true ? { uncertain: true } : {});
-const uncertainIf = (doubt: boolean): { uncertain?: true } => (doubt ? { uncertain: true } : {});
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
@@ -220,8 +224,13 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: ArchiveState): Outcome => ({ ended: false, state });
 
-async function refused(entryId: string, operation: ArchiveOperation, reference: string): Promise<Outcome> {
-  return next({ view: "refused", entryId, operation, roles: await viewerRoles(), reference });
+async function refused(
+  entryId: string,
+  operation: ArchiveOperation,
+  reference: string,
+  doubt: boolean,
+): Promise<Outcome> {
+  return next({ view: "refused", entryId, operation, roles: await viewerRoles(), reference, ...uncertainIf(doubt) });
 }
 
 /** Previews archiving `entryId`. `from` is the step it was asked from: the start, or "Aperçu
@@ -255,7 +264,7 @@ export async function previewArchive(
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(entryId, "previewCatalogArchive", result.error.request_id);
+    if (code === "FORBIDDEN") return refused(entryId, "previewCatalogArchive", result.error.request_id, doubt);
     if (code === "STATE_CONFLICT") return next({ view: "decided", entryId, ...uncertainIf(doubt) });
     if (code === "NOT_FOUND") return next({ view: "start", entryId, problem: { kind: "gone" } });
   }
@@ -271,6 +280,7 @@ export async function applyArchive(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_MAX);
   const reason = cleanReason(text);
@@ -278,7 +288,7 @@ export async function applyArchive(
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.body.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
+  const command = keyFor(from.command, await digestOf(body), press);
   const result = await call<ArchiveBody>("archiveCatalogEntry", {
     method: "post",
     path: "/v1/studio/catalog-archives",
@@ -291,7 +301,7 @@ export async function applyArchive(
   if (result.ok) {
     if (result.data.entry.id !== entryId) {
       // Not this entry's archive: nothing to show as done, and the attempt stays in doubt.
-      const unanswered = unansweredAfter(from.unanswered, command.key, false);
+      const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
       return next({ ...kept, ...unansweredOf(unanswered), command, problem: { kind: "unreachable" } });
     }
     const { entry, reason: recorded, by, archived_at: archivedAt } = result.data;
@@ -306,13 +316,14 @@ export async function applyArchive(
   }
   // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was
   // (src/command.ts answerOf).
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(entryId, "archiveCatalogEntry", result.error.request_id);
+    if (code === "FORBIDDEN")
+      return refused(entryId, "archiveCatalogEntry", result.error.request_id, unanswered !== undefined);
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {
       return next({ view: "stale", entryId, preview: from.preview, reason: text, ...unsure });
     }

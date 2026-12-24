@@ -9,10 +9,11 @@
 // published), so a new draft starts a new form and a refresh keeps this one.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -21,6 +22,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
 import { publishStep } from "./actions.ts";
 import type { PublishProblem, PublishResult } from "./publish.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 /** What was just done, said once. */
 export interface Done {
@@ -50,7 +52,7 @@ export function CategoryActions({
   readonly done: Done | null;
   readonly initial: PublishResult;
 }) {
-  const [result, act, pending] = useActionState(publishStep, initial);
+  const [result, act, pending] = useStep(publishStep, initial);
   const { state } = result;
   const router = useRouter();
   const here = `/catalogue/schemas/${encodeURIComponent(categoryId)}`;
@@ -92,7 +94,13 @@ export function CategoryActions({
       <section className="record-actions" aria-labelledby="actions-title">
         <h2 id="actions-title">{t("review.actions")}</h2>
         <div className="stack" id="refused-title" tabIndex={-1}>
-          <Refused operation="publishCategorySchema" scope="action" roles={state.roles} reference={state.reference}>
+          <Refused
+            operation="publishCategorySchema"
+            scope="action"
+            roles={state.roles}
+            reference={state.reference}
+            earlier={state.uncertain === true}
+          >
             <Link className="secondary-button" href="/catalogue/schemas" prefetch={false}>
               {t("catalog.schemas.back")}
             </Link>
@@ -166,7 +174,9 @@ export function CategoryActions({
                   />
                   <OperatorLine operation="publishCategorySchema" effect="access.takesEffect" />
                   <button type="submit" className="primary" disabled={pending}>
-                    {pending ? t("catalog.schemas.publishing") : t("catalog.schemas.publishTitle", { number: draft })}
+                    <Doing pending={pending} busy={t("catalog.schemas.publishing")}>
+                      {t("catalog.schemas.publishTitle", { number: draft })}
+                    </Doing>
                   </button>
                 </form>
               </ActionRow>
@@ -211,7 +221,7 @@ function ProblemPanel({
     case "unreachable":
       return (
         <StatusPanel
-          tone="critical"
+          tone="neutral"
           title={t("catalog.schemas.publishUnknownTitle")}
           role="alert"
           titleId="problem-title"

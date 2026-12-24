@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { endSession } from "../../src/sign-out.ts";
 
-export async function signOut(): Promise<void> {
+export async function signOut(): Promise<null> {
   await endSession();
   redirect("/connexion?motif=fin");
 }

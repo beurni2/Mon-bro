@@ -3,9 +3,10 @@
 // fields are checked there, never trusted. A type saved or created opens its page, which says so. A session the API no longer takes is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { field as formField } from "../../../../src/form.ts";
-import { endSession } from "../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../src/session-over.ts";
 import { baseOf, type TypeForm } from "../../../../src/shop-types.ts";
 import { typeHref } from "./links.ts";
 import {
@@ -42,21 +43,18 @@ export async function saveTypeStep(previous: unknown, form: FormData): Promise<S
   // A form that names nothing Studio would send does nothing.
   if (target === null) return { view: "form" };
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   // What the form started from: laid under the fields the operator didn't touch if the type changed.
   const base = baseOf(field(form, "base-name"), list(form, "base-category"), list(form, "base-family"));
   const outcome = await saveType(
     target,
     typedOf(form),
     base,
-    doubtOf(previous),
+    doubtOf(previous) || pressOf(form).again,
     session.access_token,
     await mockCookie(),
   );
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (outcome.ended) return sessionOver(form);
   if ("saved" in outcome) redirect(`${typeHref(outcome.saved)}?enregistre=1`);
   return outcome.state;
 }
@@ -65,13 +63,16 @@ export async function createTypeStep(previous: unknown, form: FormData): Promise
   // The state the browser sent back: its key and its doubt, checked (./steps.ts).
   const from = createStateOf(previous);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   // A new type has no family yet: they're added on its page.
-  const outcome = await createType(from, { ...typedOf(form), familyIds: [] }, session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  const outcome = await createType(
+    from,
+    { ...typedOf(form), familyIds: [] },
+    session.access_token,
+    await mockCookie(),
+    pressOf(form),
+  );
+  if (outcome.ended) return sessionOver(form);
   if ("created" in outcome) redirect(`${typeHref(outcome.created)}?cree=1`);
   return outcome.state;
 }

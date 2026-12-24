@@ -11,8 +11,10 @@
 //   VERSION_CONFLICT if the first went through, which then says the change may be the operator's own.
 // - MATERIAL_CHANGE and INVALID_REQUEST mark the field they name; VERSION_CONFLICT reads the entry
 //   again with the form kept; STATE_CONFLICT says it was archived meanwhile; NOT_FOUND reads it
-//   again (T7); FORBIDDEN shows the refused state without signing out.
+//   again (T7); FORBIDDEN shows the refused state without signing out, and says an earlier save in
+//   doubt may have been recorded.
 import { call, type CatalogEntryBody, type StudioCategoryListBody } from "../../../../../src/api.ts";
+import { uncertainIf } from "../../../../../src/command.ts";
 import {
   changeBody,
   inputsOf,
@@ -62,7 +64,7 @@ export async function save(
       case "UNAUTHENTICATED":
         return { ended: true };
       case "FORBIDDEN":
-        return refused("saveCatalogVersion", failed.error.request_id);
+        return refused("saveCatalogVersion", failed.error.request_id, uncertainIf(doubt));
       case "NOT_FOUND":
         return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
       default:
@@ -87,7 +89,7 @@ export async function save(
     if (!parent.ok) {
       if (parent.kind === "error" && parent.error.code === "UNAUTHENTICATED") return { ended: true };
       if (parent.kind === "error" && parent.error.code === "FORBIDDEN") {
-        return refused("saveCatalogVersion", parent.error.request_id);
+        return refused("saveCatalogVersion", parent.error.request_id, uncertainIf(doubt));
       }
       return stay({ view: "entry", problem: { kind: "unreachable" }, ...inDoubt });
     }
@@ -122,7 +124,7 @@ export async function save(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return refused("saveCatalogVersion", result.error.request_id);
+      return refused("saveCatalogVersion", result.error.request_id, uncertainIf(doubt));
     case "NOT_FOUND":
       return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
     case "VERSION_CONFLICT":

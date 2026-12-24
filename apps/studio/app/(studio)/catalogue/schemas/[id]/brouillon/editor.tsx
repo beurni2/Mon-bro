@@ -14,7 +14,7 @@
 // which the next save then puts over it.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   answerWords,
@@ -40,6 +40,8 @@ import {
   type SchemaInvalidFields,
 } from "../../../../../../src/schemas.ts";
 import { t } from "../../../../../../src/strings.ts";
+import { useStep } from "../../../../../use-step.ts";
+import { Leave } from "../../../../leave.tsx";
 import { Icon } from "../../../../../icons.tsx";
 import { useHydrated } from "../../../../../use-hydrated.ts";
 import { Facts, Lines } from "../../../../facts.tsx";
@@ -48,6 +50,7 @@ import { StatusPanel } from "../../../../status.tsx";
 import { sendWith } from "../../../../send-with.ts";
 import { saveStep } from "./actions.ts";
 import type { SaveProblem, SaveState } from "./save.ts";
+import { Doing } from "../../../../../interrupted.tsx";
 
 interface Row {
   /** Stable across moves, for React and the fields' ids. */
@@ -95,11 +98,13 @@ const nextIdOf = (rows: readonly Row[]) => rows.reduce((max, row) => Math.max(ma
 const TYPES: readonly AttributeType[] = ["choice", "number", "boolean"];
 const COMPARISONS: readonly Comparison[] = ["equal", "at_least", "at_most"];
 
+const START: SaveState = { view: "form" };
+
 export function SchemaEditor({ category }: { readonly category: EditedCategory }) {
   const router = useRouter();
   const [base, setBase] = useState(category);
   const [rows, setRows] = useState<readonly Row[]>(() => rowsFrom(category));
-  const [state, act, pending] = useActionState(saveStep, { view: "form" } satisfies SaveState as SaveState);
+  const [state, act, pending] = useStep(saveStep, START);
   // The attributes as last sent, so a refusal shows only while its field is as sent.
   const [sent, setSent] = useState<readonly AttributeForm[] | null>(null);
   // The attributes open: any number, so one can be read beside another.
@@ -141,9 +146,15 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
 
   if (state.view === "refused") {
     return (
-      <Refused operation="saveCategorySchemaDraft" scope="action" roles={state.roles} reference={state.reference}>
+      <Refused
+        operation="saveCategorySchemaDraft"
+        scope="action"
+        roles={state.roles}
+        reference={state.reference}
+        earlier={state.uncertain === true}
+      >
         <Link className="secondary-button" href={`/catalogue/schemas/${encodeURIComponent(base.id)}`} prefetch={false}>
-          {t("catalog.schemas.cancel")}
+          {t("catalog.schemas.toCategory")}
         </Link>
       </Refused>
     );
@@ -308,11 +319,15 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
         {/* The attributes go as the scripts keep them: before they run, the form would send the draft
             as the page was given, not as typed, so the button waits for them. */}
         <button type="submit" className="primary" disabled={pending || changed || !hydrated}>
-          {pending ? t("catalog.schemas.saving") : t("catalog.schemas.save")}
+          <Doing pending={pending} busy={t("catalog.schemas.saving")}>
+            {t("catalog.schemas.save")}
+          </Doing>
         </button>
-        <Link className="secondary-button" href={`/catalogue/schemas/${encodeURIComponent(base.id)}`} prefetch={false}>
-          {t("catalog.schemas.cancel")}
-        </Link>
+        <Leave
+          href={`/catalogue/schemas/${encodeURIComponent(base.id)}`}
+          pending={pending}
+          words={state.unanswered === true ? t("catalog.schemas.toCategory") : null}
+        />
       </div>
     </form>
   );
@@ -340,7 +355,12 @@ function ChangedPanel({
   // Attributes that can't be compared yet (a field refused) have no list: the choice alone.
   const changes = saved !== null && "body" in mine ? schemaChanges(saved.attributes, mine.body.attributes) : [];
   return (
-    <StatusPanel tone="critical" title={t("catalog.schemas.editChangedTitle")} role="alert" titleId="changed-title">
+    <StatusPanel
+      tone={doubt ? "neutral" : "critical"}
+      title={t("catalog.schemas.editChangedTitle")}
+      role="alert"
+      titleId="changed-title"
+    >
       <p>{published ? t("catalog.schemas.editChangedPublished") : t("catalog.schemas.editChanged")}</p>
       {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
       {changes.length === 0 ? null : (
@@ -369,15 +389,15 @@ function ChangedPanel({
 /** What a save didn't get through. One that got no answer may have gone through; the next save reads
  * the category first. */
 function ProblemPanel({ problem, doubt }: { readonly problem: SaveProblem; readonly doubt: boolean }) {
-  const panel = (title: string, children: ReactNode) => (
-    <StatusPanel tone="critical" title={title} role="alert" titleId="problem-title">
+  const panel = (title: string, children: ReactNode, tone: "neutral" | "critical" = "critical") => (
+    <StatusPanel tone={tone} title={title} role="alert" titleId="problem-title">
       {children}
     </StatusPanel>
   );
   switch (problem.kind) {
     case "unreachable":
       return doubt
-        ? panel(t("catalog.schemas.saveUnknownTitle"), <p>{t("catalog.schemas.saveUnknown")}</p>)
+        ? panel(t("catalog.schemas.saveUnknownTitle"), <p>{t("catalog.schemas.saveUnknown")}</p>, "neutral")
         : panel(t("catalog.schemas.unsavedTitle"), <p>{t("common.unchanged")}</p>);
     case "refused":
       return panel(

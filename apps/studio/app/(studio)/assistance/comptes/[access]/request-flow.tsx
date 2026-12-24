@@ -12,13 +12,14 @@
 // scripts ran. How the last action ended stands over the actions, and focus moves there. Done, the page
 // shows the API's answer: the sessions ended, the state before and after, who, when and why.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 
 import { formatDateTime } from "@monbro/domain/format";
 
 import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { accountStateWords, type AccountState, type ActionKind, type DoneAction } from "../../../../../src/support.ts";
+import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
@@ -29,6 +30,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { WithReferences } from "../../masked.tsx";
 import { requestStep } from "./actions.ts";
 import type { FormState, RequestProblem, RequestState } from "./steps.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 /** What the request pages show of the account opened: the fields they use, nothing more (T9). */
 export interface RequestAccount {
@@ -56,7 +58,7 @@ export function RequestFlow({
   readonly account: RequestAccount;
   readonly initial: FormState;
 }) {
-  const [state, act, pending] = useActionState(requestStep, initial as RequestState);
+  const [state, act, pending] = useStep(requestStep, initial as RequestState);
   // Each action's own reason, and the one open: the one last sent, when it didn't go through.
   const [reasons, setReasons] = useState<Readonly<Partial<Record<ActionKind, string>>>>(() => {
     const last = lastSent(state);
@@ -203,9 +205,9 @@ export function RequestFlow({
                         }}
                       />
                       <button type="submit" className="primary" disabled={pending}>
-                        {pending && pressed === kind
-                          ? t("support.request.sending")
-                          : t(`support.request.${kind}.submit`)}
+                        <Doing pending={pending && pressed === kind} busy={t("support.request.sending")}>
+                          {t(`support.request.${kind}.submit`)}
+                        </Doing>
                       </button>
                     </form>
                   </ActionRow>

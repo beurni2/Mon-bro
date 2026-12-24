@@ -4,11 +4,11 @@
 // one that isn't the operator's reads the account again (`refresh`), so the page shows what the API
 // now says. A session the API no longer takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { field } from "../../../../../src/form.ts";
-import { endSession } from "../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../src/session-over.ts";
 import { accessIdOf, act, actionOf, requestStateOf, type RequestState } from "./steps.ts";
 
 export async function requestStep(previous: unknown, form: FormData): Promise<RequestState> {
@@ -19,7 +19,7 @@ export async function requestStep(previous: unknown, form: FormData): Promise<Re
   // nothing: the page keeps what it shows. That state is the browser's own, sent back to it.
   if (kind === null || accessId === null || !fromForm) return previous as RequestState;
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const outcome = await act(
     requestStateOf(previous),
     kind,
@@ -27,11 +27,9 @@ export async function requestStep(previous: unknown, form: FormData): Promise<Re
     field(form, "reason"),
     session.access_token,
     await mockCookie(),
+    pressOf(form),
   );
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (outcome.ended) return sessionOver(form);
   if (outcome.reread) refresh();
   return outcome.state;
 }

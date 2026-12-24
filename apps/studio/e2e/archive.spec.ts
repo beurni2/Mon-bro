@@ -226,7 +226,9 @@ test("an archive that got no answer may have been made: its retry sends the same
     "le produit a peut-être été archivé. Vérifiez sa fiche avant de recommencer.",
   );
   await expect(actions(page)).not.toContainText("Rien n’a été archivé.");
-  await expect(actions(page).getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
+  // It may be archived: nothing is left to cancel.
+  await expect(actions(page).getByRole("link", { name: "Annuler" })).toHaveCount(0);
+  await expect(actions(page).getByRole("link", { name: "Revenir au produit" })).toHaveAttribute("href", ENTRY);
   const later = (await sent(ARCHIVES)).map((r) => r.idempotencyKey);
   expect(later).toHaveLength(4);
   expect(later[3]).not.toBe(keys[0]);

@@ -62,16 +62,6 @@
   },
   "signin": {
     "title": "Connexion à Founder Studio",
-    "lead": "Accédez aux opérations Mon Bro.",
-    "opens": "La session Studio s’ouvre après la validation des deux codes.",
-    "steps": {
-      "label": "Étapes de connexion",
-      "item": "{number} · {name}",
-      "phone": "Numéro de téléphone",
-      "code": "Code reçu par SMS",
-      "secondFactor": "Application d’authentification",
-      "done": "étape terminée"
-    },
     "stepOf": {
       "phone": "Étape 1 sur 3 · téléphone",
       "code": "Étape 2 sur 3 · Code envoyé au +226 •• •• •• {suffix}",
@@ -139,6 +129,7 @@
     "unavailable": "Le service ne répond pas. Réessayez dans un instant.",
     "signedOut": "Session terminée.",
     "sessionExpired": "La session a expiré. Reconnectez-vous.",
+    "sessionExpiredSending": "La session a expiré. Si votre dernier envoi était un changement, il a peut-être été enregistré : vérifiez-le après la connexion.",
     "sending": "Envoi…",
     "checking": "Vérification…"
   },
@@ -183,6 +174,22 @@
     "title": "Page introuvable",
     "back": "Revenir à la page À traiter"
   },
+  "broken": {
+    "title": "Cette page n’a pas pu s’afficher"
+  },
+  "interrupted": {
+    "title": "Connexion interrompue",
+    "lost": "Studio n’a pas reçu de réponse. Quand la connexion revient, « Renvoyer » refait le même envoi, tel quel.",
+    "failedTitle": "Studio a rencontré un problème",
+    "failed": "« Renvoyer » refait le même envoi, tel quel.",
+    "once": "Si c’était un changement, il a peut-être été enregistré : il ne le sera pas deux fois.",
+    "resend": "Renvoyer",
+    "sending": "Envoi…",
+    "updatedTitle": "Studio a été mis à jour",
+    "updated": "Votre envoi n’a pas été traité.",
+    "note": "Notez ce que vous avez saisi, puis rechargez la page.",
+    "reload": "Recharger la page"
+  },
   "duration": {
     "seconds": "{s} s",
     "minutes": "{m} min {s} s",
@@ -193,13 +200,16 @@
     "refusedRequest": "La demande n’a pas abouti. Aucune donnée n’est affichée.",
     "reference": "Référence {reference}",
     "help": "Si le problème continue, prévenez un administrateur.",
+    "pageLoading": "Chargement de la page…",
+    "formLoading": "Chargement du formulaire…",
     "retry": "Réessayer",
     "refreshed": "Dernière actualisation · {time}",
     "unchanged": "Le service ne répond pas. Rien n’a été modifié.",
     "noAnswer": "Le service ne répond pas.",
     "unchangedRefused": "La demande n’a pas abouti. Rien n’a été modifié.",
     "notTaken": "La demande n’a pas abouti.",
-    "earlier": "Un envoi précédent est resté sans réponse : il a peut-être été enregistré."
+    "earlier": "Un envoi précédent est resté sans réponse : il a peut-être été enregistré.",
+    "cancel": "Annuler"
   },
   "filters": {
     "label": "Filtrer la liste",
@@ -255,16 +265,10 @@
     "action": "Cette action demande le rôle {roles}.",
     "otherPage": "Le service a refusé l’ouverture de cet écran.",
     "otherAction": "Le service a refusé cette action.",
-    "yoursPageOne": "Votre rôle {roles} ne permet pas d’ouvrir cet écran.",
-    "yoursPageMany": "Vos rôles {roles} ne permettent pas d’ouvrir cet écran.",
-    "yoursActionOne": "Votre rôle {roles} ne permet pas d’effectuer cette action.",
-    "yoursActionMany": "Vos rôles {roles} ne permettent pas d’effectuer cette action.",
-    "activeOne": "Rôle actif · {roles}",
-    "activeMany": "Rôles actifs · {roles}",
-    "howTitle": "Pour obtenir cet accès",
-    "how": "Un administrateur peut attribuer les droits nécessaires.",
-    "otherHowTitle": "Si le refus continue",
-    "otherHow": "Prévenez un administrateur en lui donnant la référence.",
+    "yoursOne": "Votre rôle est {roles}.",
+    "yoursMany": "Vos rôles sont {roles}.",
+    "how": "Un administrateur peut vous donner cet accès.",
+    "again": "Si le refus continue, donnez cette référence à un administrateur.",
     "back": "Revenir à la page À traiter"
   },
   "change": {
@@ -283,7 +287,6 @@
     "validFor": "Aperçu valable encore {time}",
     "expired": "Délai de l’aperçu dépassé",
     "saving": "Enregistrement…",
-    "cancel": "Annuler",
     "again": "Refaire l’aperçu",
     "previewing": "Préparation de l’aperçu…",
     "staleTitle": "Aperçu périmé",
@@ -734,9 +737,6 @@
       "noVersion": "Cette proposition n’a pas pu être lue en entier. Rechargez la page avant de décider.",
       "preparedLeft": "Cette proposition n’attend pas de décision : la variante {id}, préparée pour elle, reste dans le catalogue."
     },
-    "form": {
-      "placeholder": "Indiquer le motif"
-    },
     "merge": {
       "pageTitle": "Fusionner deux produits",
       "title": "Fusionner deux produits",
@@ -751,7 +751,6 @@
       "chooseTarget": "Garder ce produit",
       "change": "Changer",
       "previewButton": "Prévisualiser la fusion",
-      "cancel": "Annuler",
       "variantGone": "Ce produit n’existe pas ou n’est plus accessible.",
       "variantUnavailable": "Ce produit ne peut pas être lu pour le moment.",
       "notActive": "Ce produit n’est plus actif : il ne peut pas être fusionné.",
@@ -1118,7 +1117,6 @@
         "anotherFamily": "Créer une autre famille",
         "familyTitle": "Repris de la famille",
         "keptTitle": "Gardé d’une ancienne version des attributs",
-        "cancel": "Annuler",
         "nothingSaved": "Rien n’a été enregistré.",
         "createdImage": "Il reste à choisir son image, puis à le vérifier avant de le publier.",
         "chooseImage": "Choisir l’image"
@@ -1144,14 +1142,15 @@
         "generic": "Générique : sans marque ni référence",
         "submit": "Créer le brouillon",
         "submitHelp": "Le brouillon n’est visible que dans Studio jusqu’à sa publication.",
-        "cancel": "Annuler",
         "problemTitle": "Brouillon non créé",
-        "invalid": "Corrigez les champs signalés : rien n’a été créé.",
+        "invalid": "Corrigez les champs signalés.",
+        "nothing": "Rien n’a été créé.",
         "unreachable": "Le service ne répond pas. Rien n’a été créé.",
         "unknown": "Le service n’a pas répondu : le brouillon a peut-être été créé. Créez-le à nouveau sans rien modifier : il ne sera créé qu’une fois.",
-        "parentGoneFamily": "Cette catégorie ne prend plus de nouvelle famille : rien n’a été créé.",
-        "parentGoneVariant": "Cette famille ne prend plus de nouvelle variante : rien n’a été créé.",
-        "doubtChanged": "Une création précédente est restée sans réponse, et le formulaire a changé depuis : rien n’a été envoyé. Cherchez d’abord le produit dans le catalogue ; s’il n’y est pas, recommencez avec un nouveau formulaire.",
+        "parentGoneFamily": "Cette catégorie ne prend plus de nouvelle famille.",
+        "parentGoneVariant": "Cette famille ne prend plus de nouvelle variante.",
+        "doubtChanged": "Une création précédente est restée sans réponse : elle a peut-être abouti, et rien d’autre n’a été créé. Cherchez d’abord le produit dans le catalogue ; s’il n’y est pas, recommencez avec un nouveau formulaire.",
+        "alreadyUsed": "Ce formulaire a déjà créé un produit. Pour en créer un autre, vérifiez les champs, puis créez-le à nouveau.",
         "newForm": "Recommencer avec un nouveau formulaire",
         "searchCatalog": "Chercher dans le catalogue",
         "forProposalTitle": "Choisir la famille de la variante",
@@ -1199,7 +1198,6 @@
         "stays": "Offres et plans convenus, réservations et dossiers de litige, chacun avec sa version.",
         "mergeLead": "Si c’est un doublon, fusionnez-le plutôt.",
         "mergeLink": "Fusionner avec un autre produit",
-        "cancel": "Annuler",
         "previewAgain": "Prévisualiser à nouveau",
         "reason": "Motif",
         "reasonHelp": "Obligatoire, gardé avec l’archivage.",
@@ -1283,6 +1281,7 @@
       "empty": "Créez une première catégorie, puis ses attributs.",
       "create": "Créer une catégorie",
       "back": "Voir les catégories",
+      "toCategory": "Revenir à la catégorie",
       "notFoundTitle": "Catégorie introuvable",
       "notFound": "Cette catégorie n’existe pas ou n’est plus accessible.",
       "unavailableTitle": "Catégories indisponibles",
@@ -1392,7 +1391,6 @@
       "full": "Une catégorie compte {max} attributs au plus.",
       "save": "Enregistrer le brouillon",
       "saving": "Enregistrement en cours…",
-      "cancel": "Annuler",
       "unchanged": "Aucune modification à enregistrer.",
       "unsavedTitle": "Brouillon non enregistré",
       "fixFields": "Corrigez les champs signalés : rien n’a été enregistré.",
@@ -1486,7 +1484,6 @@
       "reasonHelp": "Obligatoire, gardé dans l’historique.",
       "save": "Enregistrer",
       "saving": "Enregistrement…",
-      "cancel": "Annuler",
       "savedTitle": "Type enregistré",
       "saved": "Les boutiques de ce type voient désormais ces catégories et ces familles en premier.",
       "createdTitle": "Type créé",
@@ -1522,7 +1519,8 @@
       "newSub": "Son nom et ses catégories. Ses familles s’ajoutent ensuite.",
       "newButton": "Créer le type",
       "creating": "Création…",
-      "back": "Voir les types de boutique"
+      "back": "Voir les types de boutique",
+      "toType": "Revenir au type"
     },
     "suggestion": {
       "notFoundTitle": "Suggestion introuvable",
@@ -1901,7 +1899,6 @@
       "missing": "Indiquez le motif de l’accès.",
       "submit": "Ouvrir le compte",
       "opening": "Ouverture…",
-      "cancel": "Annuler",
       "created": "Dossier {reference} ouvert pour ce compte.",
       "openUnknownTitle": "Accès peut-être ouvert",
       "openUnknown": "Le service n’a pas répondu. L’accès a peut-être été ouvert : réessayer avec le même dossier et le même motif reprend la même demande, sans en ouvrir un autre.",
@@ -1949,7 +1946,8 @@
       "ended": "Pour revoir ce compte, ouvrez-le de nouveau depuis la recherche, avec un dossier et un motif.",
       "notFoundTitle": "Accès introuvable",
       "notFound": "Ouvrez le compte depuis la recherche, avec un dossier et un motif.",
-      "unavailableTitle": "Compte indisponible"
+      "unavailableTitle": "Compte indisponible",
+      "loading": "Chargement du compte…"
     },
     "request": {
       "recoveryTitle": "Récupération du compte",
@@ -2043,7 +2041,8 @@
       "colAccount": "Compte",
       "colAction": "Action",
       "open": "Ouvrir",
-      "openCase": "le dossier {reference}"
+      "openCase": "le dossier {reference}",
+      "loading": "Chargement des dossiers…"
     },
     "case": {
       "pageTitle": "Dossier d’assistance",
@@ -2094,7 +2093,8 @@
       "notFoundTitle": "Dossier introuvable",
       "notFound": "Ce dossier est introuvable. Revenez à la liste des dossiers.",
       "openAccount": "Rechercher dans Comptes",
-      "eventLine": "{who} · {when}"
+      "eventLine": "{who} · {when}",
+      "loading": "Chargement du dossier…"
     },
     "actions": {
       "title": "Actions",
@@ -2204,7 +2204,8 @@
       "colReceived": "Reçu",
       "colState": "État",
       "colAction": "Action",
-      "ratingsAlone": "Notes sans texte"
+      "ratingsAlone": "Notes sans texte",
+      "loading": "Chargement des avis signalés…"
     },
     "report": {
       "pageTitle": "Avis signalé",
@@ -2222,7 +2223,8 @@
       "notFoundTitle": "Avis signalé introuvable",
       "notFound": "Ce signalement n’existe pas ou n’est plus accessible.",
       "unavailableTitle": "Avis signalé indisponible",
-      "ratingsAlone": "Des notes, sans texte."
+      "ratingsAlone": "Des notes, sans texte.",
+      "loading": "Chargement de l’avis signalé…"
     },
     "decision": {
       "kept": "Conserver l’avis",
@@ -2352,8 +2354,8 @@
       "fileLabel": "Photo",
       "fileHelp": "JPEG, PNG ou WebP, 10 Mo au plus. Elle reste privée jusqu’à son approbation.",
       "rightsNote": "N’envoyez qu’une photo que Mon Bro a le droit de montrer, jamais une image copiée d’un site.",
-      "cancel": "Annuler",
       "putFailed": "L’envoi du fichier n’a pas abouti. Réessayez : la même photo sera reprise.",
+      "putUnknown": "Le fichier est peut-être arrivé. Réessayez : la même photo sera reprise.",
       "seeImage": "Voir la photo en attente",
       "mismatch": "Le stockage indiqué pour ce fichier n’est pas celui de Mon Bro : rien n’a été envoyé. La photo reste en attente de son fichier.",
       "unknown": "Le service n’a pas répondu : la photo a peut-être été créée. Réessayez sans changer de fichier : elle ne le sera qu’une fois.",
@@ -2462,7 +2464,6 @@
       "missingConfirm": "Cochez la confirmation pour retirer la photo.",
       "submit": "Retirer la photo",
       "sending": "Retrait en cours…",
-      "cancel": "Annuler",
       "unknownTitle": "Retrait sans réponse",
       "unknown": "La photo a peut-être été retirée. Réessayez sans rien changer : elle ne le sera qu’une fois.",
       "maybeDone": "Un envoi précédent est resté sans réponse : la photo a peut-être été retirée.",
@@ -2570,7 +2571,6 @@
       "doneTitle": "Mot retiré"
     },
     "form": {
-      "loading": "Chargement du formulaire…",
       "unavailableTitle": "Formulaire indisponible",
       "phrase": "Mot ou expression",
       "phraseHelp": "Comme les acheteurs le disent, en {max} caractères au plus.",
@@ -2594,7 +2594,6 @@
       "categoriesHelp": "Entre {min} et {max}. L’acheteur choisit celle qu’il cherche.",
       "reason": "Motif",
       "reasonHelp": "Obligatoire, gardé dans l’historique.",
-      "cancel": "Annuler",
       "fixFields": "Corrigez les champs signalés : rien n’a été enregistré.",
       "fixFieldsDoubt": "Corrigez les champs signalés.",
       "openHolder": "Ouvrir « {phrase} »",
@@ -2669,7 +2668,8 @@
       "colReport": "Signalé pour",
       "colReceived": "Reçu",
       "colState": "État",
-      "colAction": "Action"
+      "colAction": "Action",
+      "loading": "Chargement des messages signalés…"
     },
     "author": {
       "buyer": "Écrit par l’acheteur",
@@ -2695,7 +2695,8 @@
       "team": "Un membre de l’équipe",
       "notFoundTitle": "Message signalé introuvable",
       "notFound": "Ce signalement n’existe pas ou n’est plus accessible.",
-      "unavailableTitle": "Message signalé indisponible"
+      "unavailableTitle": "Message signalé indisponible",
+      "loading": "Chargement du message signalé…"
     },
     "decision": {
       "kept": "Conserver le message",
@@ -2795,8 +2796,7 @@
       "removedOnly": "Rien à décider : la demande est déjà retirée.",
       "reason": "Motif",
       "reasonHelp": "Gardé dans le dossier, jamais lu par l’acheteur.",
-      "reasonMissing": "Indiquez le motif de la décision, en 500 caractères au plus.",
-      "cancel": "Annuler"
+      "reasonMissing": "Indiquez le motif de la décision, en 500 caractères au plus."
     },
     "remove": {
       "title": "Retirer la demande",

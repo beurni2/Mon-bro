@@ -4,12 +4,12 @@
 // a version conflict (`refresh`), so the job it shows is the API's now. A session the API no longer
 // takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { field } from "../../../../../src/form.ts";
 import { jobIdOf, retryTypedOf } from "../../../../../src/indexing.ts";
-import { endSession } from "../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../src/session-over.ts";
 import { fromForm, retry, stateOf, versionOf, type RetryState } from "./steps.ts";
 
 export async function retryStep(previous: unknown, form: FormData): Promise<RetryState> {
@@ -22,13 +22,10 @@ export async function retryStep(previous: unknown, form: FormData): Promise<Retr
   // The step the form came from, as the browser sent it back: checked, never trusted (./steps.ts).
   const from = stateOf(previous, job);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const typed = retryTypedOf({ reason: field(form, "reason") });
-  const outcome = await retry(from, version, typed, session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  const outcome = await retry(from, version, typed, session.access_token, await mockCookie(), pressOf(form));
+  if (outcome.ended) return sessionOver(form);
   if (outcome.reread) refresh();
   return outcome.state;
 }

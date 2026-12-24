@@ -237,3 +237,21 @@ export async function scripted(page: Page, form: string): Promise<void> {
     form,
   );
 }
+
+/** What the page says of a send cut on its way (app/interrupted.tsx). */
+export const cut = (page: Page): Locator => page.getByRole("alert", { name: "Connexion interrompue" });
+
+/** Drops what Studio answers to the next `times` sends, once Studio has done its work (`arrived`) or
+ * before anything reaches it. */
+export async function dropAnswers(
+  page: Page,
+  { times = 1, arrived }: { readonly times?: number; readonly arrived: boolean },
+): Promise<void> {
+  let left = times;
+  await page.route(`${BASE}/**`, async (route) => {
+    if (route.request().method() !== "POST" || left === 0) return route.fallback();
+    left -= 1;
+    if (arrived) await route.fetch({ maxRedirects: 0 });
+    return route.abort("connectionreset");
+  });
+}

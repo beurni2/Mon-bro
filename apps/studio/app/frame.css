@@ -307,22 +307,9 @@ html:has(.drawer[open]) {
   gap: var(--mon_bro-space-2);
 }
 
-/* A record and what can be done with it (studio §4.2): the record, then a column of 320 to 360
-   points, 24 between them; one under the other below 1024 (globals.css). */
-.recordgrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(20rem, 22.5rem);
-  align-items: start;
-  gap: var(--mon_bro-space-4) var(--mon_bro-space-6);
-}
-
 /* A message that needs an answer: a box, its left edge telling a failure or a warning (critical), a
    change made (forest) and a refusal or an empty list (control grey), never by colour alone. */
 .message,
-.card.warn,
-.card.invalid,
-.card.confirmed,
-.card.neutral,
 .panel.status {
   padding: var(--mon_bro-space-4);
   border: 1px solid var(--hairline);
@@ -331,8 +318,7 @@ html:has(.drawer[open]) {
 }
 
 /* A box parts what follows it by itself: no rule right under its edge. */
-:is(.message, .card.warn, .card.invalid, .card.confirmed, .card.neutral, .panel.status)
-  + :is(.card, .panel):where(:not(.warn, .invalid, .confirmed, .neutral, .status)) {
+:is(.message, .panel.status) + :is(.card, .panel):where(:not(.status)) {
   padding-top: 0;
   border-top: 0;
 }
@@ -344,15 +330,17 @@ html:has(.drawer[open]) {
 }
 
 .message.critical,
-.card.warn,
-.card.invalid,
 .panel.status.critical {
   border-left-color: var(--mon_bro-critical);
 }
 
-.card.confirmed,
 .panel.status.confirmed {
   border-left-color: var(--mon_bro-forest);
+}
+
+/* A send that waits on the connection (interrupted.tsx), under the page. */
+.interrupted > .panel {
+  justify-items: start;
 }
 
 /* One line: its pictogram, its words, its link. */
@@ -596,6 +584,13 @@ html:has(.drawer[open]) {
   flex: 1 1 11rem;
   min-width: 0;
   overflow-wrap: break-word;
+}
+
+/* A fact that opens its page: 48 points to press, on its one line. */
+.facts dd a:not([class]) {
+  display: inline-block;
+  padding-block: 0.8125rem;
+  margin-block: -0.8125rem;
 }
 
 /* A product's id is one long word: it breaks where the line ends, never past it. */

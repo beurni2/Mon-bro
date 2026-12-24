@@ -276,13 +276,43 @@ describe("saving the editor's changes", () => {
       state: { view: "refused", operation: "saveCatalogVersion", roles: ["admin"], reference: "req_x" },
     });
   });
+
+  it("says an earlier save in doubt when the role is refused, at the read or the save (T54)", async () => {
+    called.mockResolvedValueOnce(refusal("FORBIDDEN"));
+    called.mockResolvedValueOnce(ok(CATEGORIES));
+    expect(await save(TARGET, typed(), true, "tok", undefined)).toMatchObject({
+      state: { view: "refused", uncertain: true },
+    });
+    reads();
+    called.mockResolvedValueOnce(refusal("FORBIDDEN"));
+    expect(await save(TARGET, typed({ title: "TV" }), true, "tok", undefined)).toMatchObject({
+      state: { view: "refused", uncertain: true },
+    });
+    reads();
+    called.mockResolvedValueOnce(refusal("FORBIDDEN"));
+    const first = await save(TARGET, typed({ title: "TV" }), false, "tok", undefined);
+    expect(first).toMatchObject({ state: { view: "refused" } });
+    expect(first).not.toHaveProperty("state.uncertain");
+  });
 });
 
 describe("creating an entry", () => {
-  const fresh = (): Extract<CreateState, { view: "form" }> => ({
-    view: "form",
-    command: { key: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70", sentFor: null },
-  });
+  type Form = Extract<CreateState, { view: "form" }>;
+  const KEY = "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70";
+  const fresh = (): Form => ({ view: "form", command: { key: KEY, sentFor: null } });
+  /** The form a creation left, as the browser sends it back. */
+  const formOf = (outcome: Awaited<ReturnType<typeof create>>): Form => {
+    if (outcome.ended || "created" in outcome || outcome.state.view !== "form") throw new Error("outcome");
+    return { ...outcome.state, ...createStateOf(JSON.parse(JSON.stringify(outcome.state))) };
+  };
+  /** Sent, its answer lost, then sent again while the categories can't be read. */
+  const cutThenUnreadable = (from: Form, values: FormValues) => {
+    called.mockResolvedValueOnce(unreachable);
+    const press = { key: "2f7d4c1a-9b3e-4f60-8a57-6c1d0e9b2a34", again: true };
+    return create(from, { kind: "family", id: "cat_televiseurs" }, values, "tok", undefined, press);
+  };
+  const keysSent = () =>
+    called.mock.calls.filter((c) => c[0] === "createCatalogFamily").map((c) => c[1].idempotencyKey);
   const familyForm = (fields: Partial<FormValues> = {}): FormValues => ({
     ...valuesOf(version({ title: "Smart TV 32 pouces", attributes: [] })),
     ...fields,
@@ -354,29 +384,24 @@ describe("creating an entry", () => {
     expect(called.mock.calls.map((c) => c[0])).not.toContain("createCatalogVariant");
   });
 
-  it("sends the same key again after no answer, and no other body while that one is in doubt (T54)", async () => {
+  it("sends every creation under the form's one key, whatever its words became (T54)", async () => {
     const parent = { kind: "family", id: "cat_televiseurs" } as const;
-    called.mockResolvedValueOnce(ok(CATEGORIES));
-    called.mockResolvedValueOnce(unreachable);
-    const lost = await create(fresh(), parent, familyForm(), "tok", undefined);
-    if (lost.ended || "created" in lost) throw new Error("outcome");
-    const back = createStateOf(JSON.parse(JSON.stringify(lost.state)));
-    expect(back).toMatchObject({ unanswered: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70" });
-    called.mockResolvedValueOnce(ok(CATEGORIES));
-    expect(await create(back, parent, familyForm({ title: "Autre titre" }), "tok", undefined)).toMatchObject({
-      state: { view: "form", problem: { kind: "doubtChanged" } },
-    });
-    called.mockResolvedValueOnce(ok(CATEGORIES));
-    called.mockResolvedValueOnce(ok({ ...FAMILY, id: "prd_smart_tv_32" }));
-    expect(await create(back, parent, familyForm(), "tok", undefined)).toEqual({
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "title" }));
+    const refused = formOf(await create(fresh(), parent, familyForm({ title: "—" }), "tok", undefined));
+    expect(refused).not.toHaveProperty("unanswered");
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(unreachable);
+    const lost = formOf(await create(refused, parent, familyForm(), "tok", undefined));
+    expect(lost).toMatchObject({ problem: { kind: "unreachable" }, unanswered: KEY });
+    // Other words while that one is in doubt: they go under the same key, so they can't make a second.
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(unreachable);
+    const other = formOf(await create(lost, parent, familyForm({ title: "Autre titre" }), "tok", undefined));
+    expect(other).toMatchObject({ problem: { kind: "doubtChanged" }, unanswered: KEY });
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(ok({ ...FAMILY, id: "prd_smart_tv_32" }));
+    expect(await create(other, parent, familyForm(), "tok", undefined)).toEqual({
       ended: false,
       created: "prd_smart_tv_32",
     });
-    const sends = called.mock.calls.filter((c) => c[0] === "createCatalogFamily");
-    expect(sends.map((c) => c[1].idempotencyKey)).toEqual([
-      "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70",
-      "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70",
-    ]);
+    expect(keysSent()).toEqual([KEY, KEY, KEY, KEY]);
   });
 
   it("keeps a creation in doubt through a throttle, which the API answers before it looks up the key", async () => {
@@ -388,6 +413,21 @@ describe("creating an entry", () => {
     expect(await create(lost.state, parent, familyForm(), "tok", undefined)).toMatchObject({
       state: { unanswered: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70" },
     });
+  });
+
+  it("keeps in doubt a creation sent again after a cut, whatever stops it before it's sent (T54)", async () => {
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    const press = { key: "2f7d4c1a-9b3e-4f60-8a57-6c1d0e9b2a34", again: true };
+    for (const [answer, said] of [
+      [unreachable, { problem: { kind: "unreachable" }, unanswered: KEY }],
+      [refusal("INTERNAL"), { problem: { kind: "refused" }, unanswered: KEY }],
+      [refusal("NOT_FOUND"), { problem: { kind: "parentGone" }, unanswered: KEY }],
+      [refusal("FORBIDDEN"), { view: "refused", uncertain: true }],
+    ] as const) {
+      called.mockResolvedValueOnce(answer);
+      expect(await create(fresh(), parent, familyForm(), "tok", undefined, press)).toMatchObject({ state: said });
+    }
+    expect(called.mock.calls.map((c) => c[0])).not.toContain("createCatalogFamily");
   });
 
   it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
@@ -409,7 +449,7 @@ describe("creating an entry", () => {
     expect(back).toMatchObject({ unanswered: "0f8b6c1e-6a4e-4c1f-9a51-3b8d1c2e4f70" });
   });
 
-  it("says the parent is gone, marks a field, or makes a new key, as the API answers", async () => {
+  it("says the parent is gone, or marks a field, as the API answers", async () => {
     const parent = { kind: "family", id: "cat_televiseurs" } as const;
     called.mockResolvedValueOnce(ok(CATEGORIES));
     called.mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "category_id" }));
@@ -421,12 +461,46 @@ describe("creating an entry", () => {
     expect(await create(fresh(), parent, familyForm(), "tok", undefined)).toMatchObject({
       state: { invalid: { title: "format" } },
     });
-    called.mockResolvedValueOnce(ok(CATEGORIES));
-    called.mockResolvedValueOnce(refusal("IDEMPOTENCY_MISMATCH"));
-    const mismatch = await create(fresh(), parent, familyForm(), "tok", undefined);
-    if (mismatch.ended || "created" in mismatch || mismatch.state.view !== "form") throw new Error("outcome");
-    expect(mismatch.state.command.key).toMatch(UUID);
-    expect(mismatch.state.command.sentFor).toBeNull();
+  });
+
+  it("says a product may have been made with other words, and keeps to its key (T54)", async () => {
+    // Recorded, its answer cut, sent again while the categories can't be read, then changed.
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    const lost = formOf(await cutThenUnreadable(fresh(), familyForm()));
+    expect(lost).toMatchObject({ problem: { kind: "unreachable" }, unanswered: KEY });
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("IDEMPOTENCY_MISMATCH"));
+    const other = formOf(await create(lost, parent, familyForm({ title: "Autre titre" }), "tok", undefined));
+    expect(other).toMatchObject({ problem: { kind: "doubtChanged" }, unanswered: KEY });
+    // Refused for its own words, before the key is looked up: that settles nothing of the first.
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("INVALID_REQUEST", { param: "title" }));
+    const refused = formOf(await create(other, parent, familyForm({ title: "—" }), "tok", undefined));
+    expect(refused).toMatchObject({ invalid: { title: "format" }, unanswered: KEY });
+    // Still unread, or no answer: never « Créez-le à nouveau sans rien modifier », since the words changed.
+    called.mockResolvedValueOnce(unreachable);
+    expect(formOf(await create(refused, parent, familyForm(), "tok", undefined)).problem).toEqual({
+      kind: "doubtChanged",
+    });
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(unreachable);
+    expect(formOf(await create(refused, parent, familyForm(), "tok", undefined)).problem).toEqual({
+      kind: "doubtChanged",
+    });
+    // The first words again: the first receipt.
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(ok({ ...FAMILY, id: "prd_smart_tv_32" }));
+    expect(await create(refused, parent, familyForm(), "tok", undefined)).toEqual({
+      ended: false,
+      created: "prd_smart_tv_32",
+    });
+    expect(new Set(keysSent())).toEqual(new Set([KEY]));
+  });
+
+  it("says a form opened again after its creation made one already, and gives it a new key", async () => {
+    const parent = { kind: "family", id: "cat_televiseurs" } as const;
+    called.mockResolvedValueOnce(ok(CATEGORIES)).mockResolvedValueOnce(refusal("IDEMPOTENCY_MISMATCH"));
+    const used = formOf(await create(fresh(), parent, familyForm({ title: "Autre titre" }), "tok", undefined));
+    expect(used).toMatchObject({ problem: { kind: "alreadyUsed" }, command: { sentFor: null } });
+    expect(used).not.toHaveProperty("unanswered");
+    expect(used.command.key).toMatch(UUID);
+    expect(used.command.key).not.toBe(KEY);
   });
 
   it("checks the parent a form names, and the state the browser sends back", () => {

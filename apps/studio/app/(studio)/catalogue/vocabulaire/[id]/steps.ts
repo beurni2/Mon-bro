@@ -20,12 +20,15 @@ import { randomUUID } from "node:crypto";
 import { call, type VocabularyTermBody } from "../../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { pickTerm, retireBody, termPath, type RetireTyped } from "../../../../../src/vocabulary.ts";
@@ -68,6 +71,8 @@ export type RetireState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A send's result: the next state, or the session's end; and whether to read the page again. */
@@ -112,6 +117,7 @@ export async function retire(
   typed: RetireTyped,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<RetireOutcome> {
   const { term } = from;
   const kept = {
@@ -122,8 +128,7 @@ export async function retire(
   } as const;
   const body = retireBody(typed);
   if (body === null) return next({ ...kept, last: { typed, result: { kind: "missing" } } });
-  const current = from.command ?? { key: randomUUID(), sentFor: null };
-  const command = keyFor(current, await digestOf({ term, version, body }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ term, version, body }), press);
   const result = await call<VocabularyTermBody>("retireStudioVocabularyTerm", {
     method: "post",
     path: `${termPath(term)}/retirement`,
@@ -138,7 +143,7 @@ export async function retire(
     if (retired !== null && (retired.id !== term || retired.status !== "retired")) {
       // Not this term's retirement: nothing shows as done, and the attempt stays in doubt, so a retry
       // sends the same key and gets the same receipt.
-      const unanswered = unansweredAfter(from.unanswered, command.key, false);
+      const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
       return next({
         view: "form",
         term,
@@ -153,7 +158,7 @@ export async function retire(
   }
   // A throttle comes before the key is looked up (src/command.ts answerOf): this attempt wasn't
   // made, and it says nothing of one in doubt before it, which stays so.
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const base = { view: "form", term, command, ...(unanswered === undefined ? {} : { unanswered }) } as const;
   const ending = (outcome: Result, reread = false, state: Extract<RetireState, { view: "form" }> = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);
@@ -163,10 +168,16 @@ export async function retire(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return next({ view: "refused", term, roles: await viewerRoles(), reference });
+      return next({
+        view: "refused",
+        term,
+        roles: await viewerRoles(),
+        reference,
+        ...uncertainIf(unanswered !== undefined),
+      });
     case "STATE_CONFLICT":
       // `unanswered` here is an earlier attempt still in doubt (this answer settled its own key).
-      return next({ view: "decided", term, ...(unanswered === undefined ? {} : { uncertain: true }) }, true);
+      return next({ view: "decided", term, ...uncertainIf(unanswered !== undefined) }, true);
     case "VERSION_CONFLICT":
       return ending({ kind: "changed" }, true);
     case "NOT_FOUND":

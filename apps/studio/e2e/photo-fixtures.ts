@@ -15,6 +15,12 @@ export const STORAGE = "https://storage.monbro.test";
 const PUBLIC = `${STORAGE}/storage/v1/object/public/monbro-public/catalog`;
 export const ORIGINAL = `${STORAGE}/storage/v1/object/sign/monbro-private/catalog/img_telesahel_43ts?token=web-read`;
 export const UPLOAD = `${STORAGE}/storage/v1/object/upload/sign/monbro-private/pending/upl_studio_img_web_new?token=web-upload`;
+
+/** One transparent pixel, as a PNG: something to draw, and no picture. */
+export const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
 const SERVER_TIME = "2026-12-02T08:40:00Z";
 
 const ben = { user_id: "usr_founder", display_name: "Ben" };

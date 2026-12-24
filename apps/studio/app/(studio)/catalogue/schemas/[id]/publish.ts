@@ -19,13 +19,16 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { categoryIdOf, type StudioCategory } from "../../../../../src/schemas.ts";
@@ -62,6 +65,8 @@ export type PublishState =
       readonly view: "refused";
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 export type FormState = Extract<PublishState, { view: "form" }>;
@@ -115,13 +120,14 @@ export async function publish(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<PublishOutcome> {
   const reasonKept = clip(typed, REASON_MAX + 100);
   const kept = { view: "form", command: from.command, reason: reasonKept, ...unansweredOf(from.unanswered) } as const;
   const reason = cleanReason(typed);
   if (reason === null) return { ended: false, state: { ...kept, reasonMissing: true } };
   const body = { draft_number: target.draftNumber, reason };
-  const command = keyFor(from.command, await digestOf({ body, version: target.version }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ body, version: target.version }), press);
   const result = await call<StudioCategory>("publishCategorySchema", {
     method: "post",
     path: `/v1/studio/categories/${encodeURIComponent(target.categoryId)}/schema-publications`,
@@ -131,7 +137,7 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (problem: PublishProblem, next: CommandKey = command): FormState => ({
     view: "form",
@@ -148,7 +154,7 @@ export async function publish(
       schema.published_at === undefined
     ) {
       // Not the answer to this publication: shown as not received, its key kept in doubt.
-      const still = unansweredAfter(from.unanswered, command.key, false);
+      const still = unansweredAfter(from.unanswered, command.key, false, press);
       return {
         ended: false,
         state: { view: "form", command, reason: reasonKept, ...unansweredOf(still), problem: { kind: "unreachable" } },
@@ -168,6 +174,7 @@ export async function publish(
           view: "refused",
           roles: await viewerRoles(),
           reference: result.kind === "error" ? result.error.request_id : "",
+          ...uncertainIf(unanswered !== undefined),
         },
       };
     case "VERSION_CONFLICT":

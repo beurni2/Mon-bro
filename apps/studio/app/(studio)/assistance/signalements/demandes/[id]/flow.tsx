@@ -19,15 +19,7 @@
 // page says "Retirer la demande" and "Demande retirée", never "suspendre". Each step posts to one server
 // action (./actions.ts); focus goes to the step it opens, or to what went wrong.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
-import {
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-  type SyntheticEvent,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 
 import { secondsLeft } from "../../../../../../src/command.ts";
 import { duration } from "../../../../../../src/format.ts";
@@ -44,6 +36,7 @@ import {
 import { reasonWords } from "../../../../../../src/review-reports.ts";
 import { t, type StringKey } from "../../../../../../src/strings.ts";
 import { Icon } from "../../../../../icons.tsx";
+import { useStep } from "../../../../../use-step.ts";
 import { Facts, Lines, type Fact } from "../../../../facts.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
@@ -52,6 +45,7 @@ import { useSecondsLeft } from "../../../../seconds-left.ts";
 import { StatusPanel } from "../../../../status.tsx";
 import { moderationStep } from "./actions.ts";
 import type { ModerationState, Problem, Recorded } from "./steps.ts";
+import { Doing } from "../../../../../interrupted.tsx";
 
 type Act = (form: FormData) => void;
 type State<View extends ModerationState["view"]> = Extract<ModerationState, { readonly view: View }>;
@@ -86,7 +80,7 @@ export function ModerationFlow({
   /** What the viewer's roles may decide. */
   readonly admin: Decidable;
 }) {
-  const [state, act, pending] = useActionState(moderationStep, { view: "start", intentId: record.id });
+  const [state, act, pending] = useStep(moderationStep, { view: "start", intentId: record.id });
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<ModerationState | null>(null);
   useEffect(() => {
@@ -488,7 +482,7 @@ function DecisionForm({
   /** A decision sent from here got no answer, and none has settled it since. */
   readonly inDoubt: boolean;
   readonly children: ReactNode;
-  readonly button: { readonly step: "dismiss" | "remove" | "preview"; readonly label: string };
+  readonly button: { readonly step: "dismiss" | "remove" | "preview"; readonly label: ReactNode };
   /** The step the form was sent for. */
   readonly onSend?: (step: string) => void;
 }) {
@@ -509,7 +503,7 @@ function DecisionForm({
           {button.label}
         </button>
         <button type="submit" name="step" value="reread" className="secondary-button" disabled={pending}>
-          {t(inDoubt ? "moderation.changed.reread" : "moderation.decide.cancel")}
+          {t(inDoubt ? "moderation.changed.reread" : "common.cancel")}
         </button>
       </div>
     </form>
@@ -550,7 +544,11 @@ function Dismissal({ state, ...shared }: Shared & { readonly state: State<"dismi
         inDoubt={inDoubt}
         button={{
           step: "dismiss",
-          label: t(shared.pending && sent === "dismiss" ? "moderation.dismiss.saving" : "moderation.dismiss.confirm"),
+          label: (
+            <Doing pending={shared.pending && sent === "dismiss"} busy={t("moderation.dismiss.saving")}>
+              {t("moderation.dismiss.confirm")}
+            </Doing>
+          ),
         }}
         onSend={setSent}
       >
@@ -657,7 +655,11 @@ function Removal({ state, ...shared }: Shared & { readonly state: State<"preview
             ? { step: "preview", label: t("moderation.remove.previewAgain") }
             : {
                 step: "remove",
-                label: t(pending && sent === "remove" ? "moderation.remove.saving" : "moderation.remove.confirm"),
+                label: (
+                  <Doing pending={pending && sent === "remove"} busy={t("moderation.remove.saving")}>
+                    {t("moderation.remove.confirm")}
+                  </Doing>
+                ),
               }
         }
         onSend={setSent}

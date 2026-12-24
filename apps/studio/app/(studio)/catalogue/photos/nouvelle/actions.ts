@@ -12,7 +12,7 @@ import { askTicket, factsOf, uploadStateOf, type TicketOutcome } from "./steps.t
 /** The outcomes the page sees: the session's end says where to go. */
 export type PageOutcome =
   | Exclude<TicketOutcome, { readonly kind: "ended" }>
-  | { readonly kind: "ended"; readonly to: "/connexion" | "/connexion?motif=session" };
+  | { readonly kind: "ended"; readonly to: "/connexion?motif=session" };
 
 export async function ticketStep(previous: unknown, file: unknown): Promise<PageOutcome> {
   const from = uploadStateOf(previous);
@@ -20,7 +20,7 @@ export async function ticketStep(previous: unknown, file: unknown): Promise<Page
   // A file Studio's page wouldn't send: the page's own check says why before it asks.
   if (facts === null) return { kind: "file", state: from, problem: "type" };
   const session = await sessionState();
-  if (session === null) return { kind: "ended", to: "/connexion" };
+  if (session === null) return { kind: "ended", to: "/connexion?motif=session" };
   const outcome = await askTicket(from, facts, session.access_token, await mockCookie(), storageOrigin());
   if (outcome.kind === "ended") {
     await endSession();

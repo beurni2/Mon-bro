@@ -15,7 +15,7 @@
 // failure (`sendWith`) and through each reading, and cleared once the decision is recorded.
 import Form from "next/form";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   ALT_MAX,
@@ -29,6 +29,7 @@ import {
   type Rights,
 } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
+import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { DecisionEnding } from "../../../decision-ending.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
@@ -39,6 +40,7 @@ import { OperatorLine } from "../../../viewer-access.tsx";
 import { decisionStep } from "./actions.ts";
 import { useOriginalShown } from "./original.tsx";
 import type { DecisionState } from "./steps.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 type Outcome = "approve" | "reject";
 
@@ -106,7 +108,7 @@ export function PhotoRecord({
   readonly children: ReactNode;
   readonly initial: DecisionState;
 }) {
-  const [state, act, pending] = useActionState(decisionStep, initial);
+  const [state, act, pending] = useStep(decisionStep, initial);
   const shownOriginal = useOriginalShown();
   const results: readonly Offered[] = found?.variants ?? [];
   const last = state.last;
@@ -213,7 +215,9 @@ export function PhotoRecord({
         disabled={blocked}
         aria-describedby={shownOriginal === "shown" ? undefined : "decision-waiting"}
       >
-        {pending ? t("photos.decision.sending") : t(`photos.decision.${outcome}`)}
+        <Doing pending={pending} busy={t("photos.decision.sending")}>
+          {t(`photos.decision.${outcome}`)}
+        </Doing>
       </button>
     </form>
   );
@@ -284,7 +288,7 @@ export function PhotoRecord({
             <p id="variant-q-help" className="secondary">
               {t("photos.decision.searchHelp")}
             </p>
-            <button type="submit" form={SEARCH} className="secondary-button">
+            <button type="submit" form={SEARCH} className="secondary-button" disabled={pending}>
               {t("photos.decision.search")}
             </button>
           </div>
@@ -524,6 +528,7 @@ function Ending({
           level={3}
         >
           <p>{t("photos.decision.gone")}</p>
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
           <Link className="secondary-button" href={back} prefetch={false}>
             {t("photos.image.back")}
           </Link>
@@ -537,6 +542,7 @@ function Ending({
           roles={result.roles}
           reference={result.reference}
           titleId="result-title"
+          earlier={doubt}
         >
           <Link className="secondary-button" href={back} prefetch={false}>
             {t("photos.image.back")}

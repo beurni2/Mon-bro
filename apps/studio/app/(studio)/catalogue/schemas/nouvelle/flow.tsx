@@ -5,15 +5,18 @@
 // sent again, under the same key, and a changed one says to look in the tree first (T54). Built from
 // components (T50).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { invalidWords, NAME_MAX } from "../../../../../src/schemas.ts";
 import { t } from "../../../../../src/strings.ts";
+import { useStep } from "../../../../use-step.ts";
+import { Leave } from "../../../leave.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { createStep } from "./actions.ts";
 import type { CreateInvalid, CreateProblem, CreateState } from "./create.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 export function CreateFlow({
   parents,
@@ -22,7 +25,7 @@ export function CreateFlow({
   readonly parents: readonly { readonly id: string; readonly path: string }[];
   readonly initial: CreateState;
 }) {
-  const [state, act, pending] = useActionState(createStep, initial);
+  const [state, act, pending] = useStep(createStep, initial);
   const [name, setName] = useState("");
   const [parent, setParent] = useState("");
   // The form as last sent, so a refusal shows only while its field is as sent.
@@ -40,7 +43,13 @@ export function CreateFlow({
 
   if (state.view === "refused") {
     return (
-      <Refused operation="createStudioCategory" scope="action" roles={state.roles} reference={state.reference}>
+      <Refused
+        operation="createStudioCategory"
+        scope="action"
+        roles={state.roles}
+        reference={state.reference}
+        earlier={state.uncertain === true}
+      >
         <Link className="secondary-button" href="/catalogue/schemas" prefetch={false}>
           {t("catalog.schemas.back")}
         </Link>
@@ -131,11 +140,15 @@ export function CreateFlow({
       </div>
       <div className="actions-row">
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("catalog.schemas.creating") : t("catalog.schemas.createSubmit")}
+          <Doing pending={pending} busy={t("catalog.schemas.creating")}>
+            {t("catalog.schemas.createSubmit")}
+          </Doing>
         </button>
-        <Link className="secondary-button" href="/catalogue/schemas" prefetch={false}>
-          {t("catalog.schemas.cancel")}
-        </Link>
+        <Leave
+          href="/catalogue/schemas"
+          pending={pending}
+          words={state.unanswered === undefined ? null : t("catalog.schemas.back")}
+        />
       </div>
     </form>
   );
@@ -146,7 +159,7 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
     case "unreachable":
       return (
         <StatusPanel
-          tone="critical"
+          tone="neutral"
           title={t("catalog.schemas.createUnknownTitle")}
           role="alert"
           titleId="problem-title"
@@ -170,8 +183,8 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
     case "doubtChanged":
       return (
         <StatusPanel
-          tone="critical"
-          title={t("catalog.schemas.createFailedTitle")}
+          tone="neutral"
+          title={t("catalog.schemas.createUnknownTitle")}
           role="alert"
           titleId="problem-title"
         >

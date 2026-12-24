@@ -5,9 +5,10 @@
 // button that confirms sends. A check stands for the record as it was read: once a step reads it at
 // another version, it's checked again. Before the page's scripts run the same forms post to the server
 // action, which answers each of these steps itself.
-import { useActionState, useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../src/decision.ts";
+import { useStep } from "../use-step.ts";
 import { sendWith } from "./send-with.ts";
 
 /** What a form's last step left. */
@@ -58,8 +59,7 @@ export function useRecordForms<V extends string, D, F extends FormLeft<V, D>, O 
   readonly focusOn: (state: F | O) => readonly string[];
 }) {
   const isForm = (state: F | O): state is F => "draft" in state;
-  // React's own type for the state is what the action's promise gives, which is the same.
-  const [answered, act, pending] = useActionState<F | O, FormData>(step, initial as Awaited<F | O>);
+  const [answered, act, pending] = useStep<F | O>(step, initial);
   // A decision's check, or its words again, shown by the page over the last answer it stands on.
   const [own, setOwn] = useState<{ readonly over: F | O; readonly state: F } | null>(null);
   const here = own !== null && own.over === answered;

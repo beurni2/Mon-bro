@@ -28,13 +28,16 @@ import { idOf, MERGE_CHECKS, mergeBody, type MergeCheck, type MergeMissing } fro
 import {
   answerOf,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
@@ -96,6 +99,8 @@ export type MergeState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, or the session's end; and whether to read the page again. */
@@ -158,7 +163,6 @@ function previewedOf(value: unknown): Previewed | null {
 
 /** The browser's `uncertain` flag: only `true` counts. */
 const uncertainOf = (value: unknown): { uncertain?: true } => (value === true ? { uncertain: true } : {});
-const uncertainIf = (doubt: boolean): { uncertain?: true } => (doubt ? { uncertain: true } : {});
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the
@@ -218,8 +222,12 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: MergeState, reread = false): Outcome => ({ ended: false, state, reread });
 
-async function refused(operation: "previewVariantMerge" | "mergeVariants", reference: string): Promise<Outcome> {
-  return next({ view: "refused", operation, roles: await viewerRoles(), reference });
+async function refused(
+  operation: "previewVariantMerge" | "mergeVariants",
+  reference: string,
+  doubt: boolean,
+): Promise<Outcome> {
+  return next({ view: "refused", operation, roles: await viewerRoles(), reference, ...uncertainIf(doubt) });
 }
 
 /** Previews merging `source` into `target`. `from` is the step it was asked from: the choice, or
@@ -250,7 +258,9 @@ export async function previewMerge(
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused("previewVariantMerge", result.error.request_id);
+    if (code === "FORBIDDEN") {
+      return refused("previewVariantMerge", result.error.request_id, from.view === "stale" && from.uncertain === true);
+    }
     if (code === "UNITS_COMMITTED") return next({ view: "blocked", source, target }, true);
     // A variant gone or merged meanwhile: the page reads both again.
     if (code === "NOT_FOUND") return next({ view: "choose", problem: { kind: "gone" } }, true);
@@ -268,6 +278,7 @@ export async function applyMerge(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_MAX);
   const kept = { view: "preview", preview: from.preview, reason: text, checks } as const;
@@ -275,7 +286,7 @@ export async function applyMerge(
   const checked = mergeBody(from.preview.body.preview_id, checks, text);
   if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, missing: checked.missing });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
+  const command = keyFor(from.command, await digestOf(body), press);
   const result = await call<MergeBody>("mergeVariants", {
     method: "post",
     path: "/v1/studio/variant-merges",
@@ -290,13 +301,13 @@ export async function applyMerge(
   }
   const source = from.preview.body.source.id;
   const target = from.preview.body.target.id;
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const unsure = uncertainIf(unanswered !== undefined);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused("mergeVariants", result.error.request_id);
+    if (code === "FORBIDDEN") return refused("mergeVariants", result.error.request_id, unanswered !== undefined);
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {
       return next({ view: "stale", source, target, preview: from.preview, reason: text, ...unsure }, true);
     }

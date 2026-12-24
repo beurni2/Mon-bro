@@ -12,12 +12,14 @@
 // its answer even when the page reads the type at a new version.
 import Form from "next/form";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { FoundFamily, PickedShopType, ShopTypeFamily, TypeInvalid } from "../../../../src/shop-types.ts";
 import { TYPE_NAME_MAX } from "../../../../src/shop-types.ts";
 import { t } from "../../../../src/strings.ts";
+import { useStep } from "../../../use-step.ts";
 import { Facts, Lines } from "../../facts.tsx";
+import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
@@ -26,6 +28,7 @@ import { sendWith } from "../../send-with.ts";
 import { createTypeStep, saveTypeStep } from "./actions.ts";
 import { typeHref, TYPES } from "./links.ts";
 import type { CreateState, SaveState, TypeProblem } from "./steps.ts";
+import { Doing } from "../../../interrupted.tsx";
 
 export interface CategoryChoice {
   readonly id: string;
@@ -221,7 +224,7 @@ function ProblemPanel({
   switch (problem.kind) {
     case "unreachable":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
+        <StatusPanel tone="neutral" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.saveUnknown")}</p>
         </StatusPanel>
       );
@@ -254,7 +257,12 @@ function ProblemPanel({
       const none = [t("catalog.shopTypes.changedNone")];
       const { current } = problem;
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.changedTitle")} role="alert" titleId="problem-title">
+        <StatusPanel
+          tone={doubt ? "neutral" : "critical"}
+          title={t("catalog.shopTypes.changedTitle")}
+          role="alert"
+          titleId="problem-title"
+        >
           <p>{t("catalog.shopTypes.changed")}</p>
           <section className="stack" aria-labelledby="now-title">
             <h3 id="now-title">{t("catalog.shopTypes.changedNow")}</h3>
@@ -294,7 +302,7 @@ function ProblemPanel({
     }
     case "doubtChanged":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
+        <StatusPanel tone="neutral" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.doubtChanged")}</p>
           <Link className="link-button" href={TYPES} prefetch={false}>
             {t("catalog.shopTypes.back")}
@@ -347,7 +355,7 @@ export function EditTypeForm({
    * by it, even when the page then reads the type at another version. */
   readonly permalink: string;
 }) {
-  const [state, act, pending] = useActionState(saveTypeStep, initial, permalink);
+  const [state, act, pending] = useStep(saveTypeStep, initial, permalink);
   // What was typed, when the page is the answer to a press before its scripts ran; read at the start.
   const typed = state.view === "form" ? state.typed : undefined;
   const [base, setBase] = useState<Base>(() => ({
@@ -395,6 +403,7 @@ export function EditTypeForm({
           roles={state.roles}
           reference={state.reference}
           titleId="problem-title"
+          earlier={state.uncertain === true}
         >
           <Link className="secondary-button" href={TYPES} prefetch={false}>
             {t("catalog.shopTypes.back")}
@@ -514,7 +523,7 @@ export function EditTypeForm({
                 defaultValue={found?.q ?? ""}
               />
             </div>
-            <button type="submit" form="family-search" className="secondary-button">
+            <button type="submit" form="family-search" className="secondary-button" disabled={pending}>
               {t("catalog.shopTypes.search")}
             </button>
           </div>
@@ -550,11 +559,11 @@ export function EditTypeForm({
         />
         <div className="actions-row">
           <button type="submit" className="primary" disabled={pending}>
-            {pending ? t("catalog.shopTypes.saving") : t("catalog.shopTypes.save")}
+            <Doing pending={pending} busy={t("catalog.shopTypes.saving")}>
+              {t("catalog.shopTypes.save")}
+            </Doing>
           </button>
-          <Link className="secondary-button" href={typeHref(type.id)} prefetch={false}>
-            {t("catalog.shopTypes.cancel")}
-          </Link>
+          <Leave href={typeHref(type.id)} pending={pending} words={doubt ? t("catalog.shopTypes.toType") : null} />
         </div>
       </form>
     </>
@@ -596,7 +605,7 @@ export function NewTypeForm({
   readonly categories: readonly CategoryChoice[];
   readonly initial: CreateState;
 }) {
-  const [state, act, pending] = useActionState(createTypeStep, initial);
+  const [state, act, pending] = useStep(createTypeStep, initial);
   // What was typed, when the page is the answer to a press before its scripts ran; read at the start.
   const typed = state.view === "form" ? state.typed : undefined;
   const [values, setValues] = useState<Values>(() => ({
@@ -619,6 +628,7 @@ export function NewTypeForm({
         roles={state.roles}
         reference={state.reference}
         titleId="problem-title"
+        earlier={state.uncertain === true}
       >
         <Link className="secondary-button" href={TYPES} prefetch={false}>
           {t("catalog.shopTypes.back")}
@@ -645,7 +655,7 @@ export function NewTypeForm({
       noValidate
     >
       {state.problem === undefined ? null : state.problem.kind === "unreachable" ? (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
+        <StatusPanel tone="neutral" title={t("catalog.shopTypes.unknownTitle")} role="alert" titleId="problem-title">
           <p>{t("catalog.shopTypes.createUnknown")}</p>
         </StatusPanel>
       ) : (
@@ -695,11 +705,11 @@ export function NewTypeForm({
       />
       <div className="actions-row">
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("catalog.shopTypes.creating") : t("catalog.shopTypes.newButton")}
+          <Doing pending={pending} busy={t("catalog.shopTypes.creating")}>
+            {t("catalog.shopTypes.newButton")}
+          </Doing>
         </button>
-        <Link className="secondary-button" href={TYPES} prefetch={false}>
-          {t("catalog.shopTypes.cancel")}
-        </Link>
+        <Leave href={TYPES} pending={pending} words={doubt ? t("catalog.shopTypes.back") : null} />
       </div>
     </form>
   );

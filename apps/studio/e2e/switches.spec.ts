@@ -813,7 +813,7 @@ test("support sees none of these pages; each shows the refusal and keeps the ses
     await page.goto(path);
     await expect(title(page)).toHaveText("Accès refusé");
     await expect(page.getByRole("region", { name: "Cet écran est réservé aux administrateurs." })).toContainText(
-      /Votre\srôle\sSupport\sne\spermet\spas\sd’ouvrir\scet\sécran\.\s*Rôle\sactif\s·\sSupport/u,
+      /Votre rôle est Support\. Un administrateur peut vous donner cet accès\./u,
     );
   }
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeDefined();
@@ -833,7 +833,7 @@ test("a change refused for want of the administrator's role says so, and leads b
   await pricesOff(page).click();
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("region", { name: "Cette action est réservée aux administrateurs." })).toContainText(
-    /Votre\srôle\sSupport\sne\spermet\spas\sd’effectuer\scette\saction\.\s*Rôle\sactif\s·\sSupport\s*Référence\sreq_/u,
+    /Votre rôle est Support\. Un administrateur peut vous donner cet accès\.\s*Référence\sreq_/u,
   );
   await page.getByRole("button", { name: "Revenir aux fonctions" }).click();
   await expect(title(page)).toHaveText("Fonctions");

@@ -7,9 +7,10 @@
 // longer takes is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { field as formField } from "../../../../src/form.ts";
-import { endSession } from "../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../src/session-over.ts";
 import { baseOf, type TermTyped } from "../../../../src/term-form.ts";
 import { termHref, termIdOf, vocabularyPlaceOf } from "../../../../src/vocabulary.ts";
 import {
@@ -50,12 +51,9 @@ export async function createTermStep(previous: unknown, form: FormData): Promise
   // The state the browser sent back: its key and its doubt, checked (./term-steps.ts).
   const from = createStateOf(previous);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
-  const outcome = await createTerm(from, typedOfForm(form), session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (session === null) return sessionOver(form);
+  const outcome = await createTerm(from, typedOfForm(form), session.access_token, await mockCookie(), pressOf(form));
+  if (outcome.ended) return sessionOver(form);
   if ("created" in outcome) redirect(termHref(outcome.created, null, { done: "cree" }));
   return outcome.state;
 }
@@ -74,7 +72,7 @@ export async function saveTermStep(previous: unknown, form: FormData): Promise<S
     };
   }
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const outcome = await saveTerm(
     { termId, version },
     typedOfForm(form),
@@ -86,14 +84,11 @@ export async function saveTermStep(previous: unknown, form: FormData): Promise<S
       categories: boxes(form, "base-categories"),
     }),
     // Whether an earlier change of this form's got no answer: nothing else is read from the state.
-    doubtOf(previous),
+    doubtOf(previous) || pressOf(form).again,
     session.access_token,
     await mockCookie(),
   );
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (outcome.ended) return sessionOver(form);
   if ("saved" in outcome) {
     // Where the term was opened from goes along, for the way back.
     const place = vocabularyPlaceOf(

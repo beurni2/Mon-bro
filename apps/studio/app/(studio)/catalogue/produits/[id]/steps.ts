@@ -43,13 +43,16 @@ import { call, type ApiResult, type CatalogEntryBody, type PublishPreviewBody } 
 import {
   answerOf,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../src/command.ts";
 import {
   CHECKS,
@@ -140,6 +143,8 @@ export type EntryState =
       readonly operation: EntryOperation;
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, or the session's end; and whether to read the entry again. */
@@ -168,8 +173,12 @@ export const reread = (state: EntryState): StepOutcome => ({ ended: false, state
 export type EntryOperation =
   "previewCatalogPublish" | "publishCatalogEntry" | "discardCatalogDraft" | "saveCatalogVersion";
 
-export async function refused(operation: EntryOperation, reference: string): Promise<StepOutcome> {
-  return stay({ view: "refused", operation, roles: await viewerRoles(), reference });
+export async function refused(
+  operation: EntryOperation,
+  reference: string,
+  uncertain: { uncertain?: true } = {},
+): Promise<StepOutcome> {
+  return stay({ view: "refused", operation, roles: await viewerRoles(), reference, ...uncertain });
 }
 
 /** Reads the draft's checks, duplicates and card, and opens the publication for `target` with a
@@ -207,7 +216,7 @@ export async function openPreview(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return refused("previewCatalogPublish", result.error.request_id);
+      return refused("previewCatalogPublish", result.error.request_id, uncertain);
     case "NOT_FOUND":
       return reread({ view: "entry", problem: { kind: "gone" } });
     case "STATE_CONFLICT":
@@ -248,7 +257,7 @@ export async function checkAgain(
       case "UNAUTHENTICATED":
         return { ended: true };
       case "FORBIDDEN":
-        return refused("previewCatalogPublish", read.error.request_id);
+        return refused("previewCatalogPublish", read.error.request_id, uncertainIf(from.unanswered !== undefined));
       case "NOT_FOUND":
         return reread({ view: "entry", problem: { kind: "gone" } });
       default:
@@ -295,6 +304,7 @@ export async function publish(
   note: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<StepOutcome> {
   // `from` comes from stateOf, which keeps no earlier problem or missing field.
   const { target } = from;
@@ -304,7 +314,7 @@ export async function publish(
     return stay({ ...base, command: from.command, ...unansweredOf(from.unanswered), missing: built.missing });
   }
   // The key is kept for this body at this version: another version is another command.
-  const command = keyFor(from.command, await digestOf({ body: built.body, version: target.version }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ body: built.body, version: target.version }), press);
   const result = await call<CatalogEntryBody>("publishCatalogEntry", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/publications`,
@@ -314,7 +324,7 @@ export async function publish(
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.ok) {
     return done({ view: "published", record: result.data, note: built.body.reason ?? null }, target, token, mock);
@@ -327,7 +337,7 @@ export async function publish(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return refused("publishCatalogEntry", result.error.request_id);
+      return refused("publishCatalogEntry", result.error.request_id, uncertain);
     case "NOT_FOUND":
       return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
     case "CATALOG_CHECKS_FAILED": {
@@ -441,9 +451,14 @@ export function openDiscard(target: Target): EntryState {
 
 /** Discards the draft at the version the confirmation was opened for. It sends no body, so its key
  * is kept for that version: every retry sends the same. */
-export async function discard(from: DiscardState, token: string, mock: string | undefined): Promise<StepOutcome> {
+export async function discard(
+  from: DiscardState,
+  token: string,
+  mock: string | undefined,
+  press: Press = pressOf(null),
+): Promise<StepOutcome> {
   const { target } = from;
-  const command = keyFor(from.command, await digestOf({ discard: target.version }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ discard: target.version }), press);
   const result = await call<CatalogEntryBody>("discardCatalogDraft", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/draft-discards`,
@@ -452,7 +467,7 @@ export async function discard(from: DiscardState, token: string, mock: string | 
     ifMatch: target.version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   if (result.ok) return done({ view: "discarded", record: result.data }, target, token, mock);
   if (result.kind === "unreachable")
@@ -462,7 +477,7 @@ export async function discard(from: DiscardState, token: string, mock: string | 
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return refused("discardCatalogDraft", result.error.request_id);
+      return refused("discardCatalogDraft", result.error.request_id, uncertain);
     case "NOT_FOUND":
       return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
     case "VERSION_CONFLICT":

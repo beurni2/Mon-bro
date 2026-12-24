@@ -301,14 +301,19 @@ describe("saveTerm", () => {
     // The read fails: still in doubt.
     called.mockResolvedValueOnce(unreachable);
     expect(stateIn(await save(CHANGED, true))).toMatchObject({ problem: { kind: "unreachable" }, unanswered: true });
-    // The term read at the form's version: the change in doubt didn't go through, so the doubt is
-    // settled, whatever the change sent again then gets (a throttle, a field refused).
+    // The term read at the form's version: the change is sent again. A throttle or a role refused is
+    // answered before the change is looked at, so the earlier one may still land; anything the API
+    // says of the change itself settles it.
     called.mockResolvedValueOnce(ok(detail(ventilo())));
     called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    const throttled = stateIn(await save(CHANGED, true));
-    expect(throttled).toMatchObject({ problem: { kind: "refused", reference: "req_rate_limited" } });
-    expect(throttled).not.toHaveProperty("unanswered");
+    expect(stateIn(await save(CHANGED, true))).toMatchObject({
+      problem: { kind: "refused", reference: "req_rate_limited" },
+      unanswered: true,
+    });
     expect(operations().slice(-2)).toEqual(["getStudioVocabularyTerm", "updateStudioVocabularyTerm"]);
+    called.mockResolvedValueOnce(ok(detail(ventilo())));
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(stateIn(await save(CHANGED, true))).toMatchObject({ view: "refused", uncertain: true });
     called.mockResolvedValueOnce(ok(detail(ventilo())));
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "value"));
     expect(stateIn(await save(CHANGED, true))).not.toHaveProperty("unanswered");
@@ -351,6 +356,9 @@ describe("saveTerm", () => {
     called.mockResolvedValueOnce(ok(detail(ventilo())));
     called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
     expect(stateIn(await save())).toEqual({ view: "retired" });
+    // With an earlier change still without its answer, the page says it may have been made.
+    called.mockResolvedValueOnce(ok(detail(ventilo({ version: 4, status: "retired" }))));
+    expect(stateIn(await save(CHANGED, true))).toEqual({ view: "retired", uncertain: true });
   });
 
   it("says a field the API refuses, the phrase's holder other than this term, and a term gone", async () => {
