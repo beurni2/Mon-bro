@@ -87,6 +87,15 @@ import {
 } from "../requests/supportWords.ts";
 import type { OwnCase } from "../api/support.ts";
 import { changedOf, reviewOf, stockOf } from "../requests/ReserveFlow.tsx";
+import {
+  priceChangedOf,
+  priceEndingWords,
+  priceQuantity,
+  acceptOf,
+  priceReviewOf,
+  quantityIn,
+  type Priced,
+} from "../daily/ReservePriceFlow.tsx";
 import { dueToday, productOf, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
@@ -209,11 +218,13 @@ import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.ts
 import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtAnchor, OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
+import { AfterPress } from "./AfterPress.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
 import {
   fixtures,
   labCatalog,
   labCompare,
+  labDayReserve,
   labReserve,
   labPickup,
   labReceipt,
@@ -1629,6 +1640,24 @@ const priceChanged = () =>
     changed: changedOf(labReserve.revised, labReserve.seenTotal, false, { onTick: noop, onRefuse: noop }),
     product: productOf(labReserve.revised),
   });
+/** B22 at a price of the day (Stage 3, slice 7), as src/daily/ReservePriceFlow.tsx draws it: `typed` that many,
+ * which the server has judged. */
+const dayReserveNow = Date.parse(labDayReserve.now);
+const dayReview = (
+  typed = "1",
+  more: Partial<ComponentProps<typeof ReservationReview>> = {},
+  price: Partial<Priced> = {},
+) => {
+  const priced = { ...labDayReserve.price, ...price };
+  return reserveReview({
+    backLabel: tb("daily.back"),
+    review: priceReviewOf(priced, quantityIn(typed), labDayReserve.preview, dayReserveNow),
+    product: { title: priced.entry.title, photo: priced.entry, lines: [priced.shop] },
+    quantity: priceQuantity(typed, noop, null),
+    onward: tb("reserve.backPrices"),
+    ...more,
+  });
+};
 /** B22 / Ma réservation (slice 7a), as F39, F41 and F43 draw it; to collect, the cancellation asked
  * and a reservation not there built from components. */
 type Reserved = typeof labReserve.reservation;
@@ -1920,6 +1949,7 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     stale={null}
     unknown={false}
     onShop={noop}
+    onReserve={noop}
     answers={null}
     ask={null}
     onWiden={comparison?.prices.length === 0 ? noop : null}
@@ -1953,6 +1983,7 @@ const askedPage = (asked: AskedDetail) => (
     stale={null}
     again={askAction}
     onShop={noop}
+    onReserve={noop}
     onPrices={noop}
   />
 );
@@ -2686,13 +2717,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-prix-modifie-bas": () => atEnd(priceChanged()),
   "B22-rupture-de-stock": () =>
     reserveReview({ review: null, stock: stockOf(0), product: productOf(labReserve.offer, true) }),
-  "B22-non-confirmee": () =>
-    atEnd(
-      reserveReview({
+  "B22-non-confirmee": () => (
+    <AfterPress
+      pressed={reserveReview({ busy: true })}
+      answered={reserveReview({
         notice: { title: tb("reserve.unconfirmedTitle"), body: tb("reserve.unconfirmedBody"), wait: false },
         unconfirmed: true,
-      }),
-    ),
+      })}
+    />
+  ),
   "B22-ma-reservation": () => reservationPage(labReserve.reservation, labReserve.readAt),
   "B22-annuler": () => atEnd(reservationPage(labReserve.reservation, labReserve.readAt, { cancelling: true })),
   "B22-reservation-expiree": () => reservationPage(labReserve.reservation, labReserve.expiredAt),
@@ -3179,7 +3212,25 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B11-cache-hors-ligne": () =>
     dayPrices(labDay.several, {
       stale: { reason: "offline", refreshedAt: refreshedOf(labDay.now), onRetry: noop },
+      onReserve: null,
     }),
+  // Built from components (slice 7): one; three, the unit price beside; two left; the price changed since;
+  // a shop in a zone added; and what ends it: no unit left, the price gone, the product already held there.
+  "B22-prix-du-jour": () => dayReview(),
+  "B22-prix-du-jour-bas": () => atEnd(dayReview()),
+  "B22-prix-du-jour-quantite": () => dayReview("3"),
+  "B22-prix-du-jour-il-en-reste": () => dayReview("3", { quantity: priceQuantity("3", noop, 2), waiting: true }),
+  "B22-prix-du-jour-modifie": () =>
+    dayReview("2", {
+      changed: priceChangedOf(labDayReserve.price, labDayReserve.seen, 2, false, { onTick: noop, onRefuse: noop }),
+    }),
+  "B22-prix-du-jour-hors-zones": () =>
+    atEnd(dayReview("1", { accept: acceptOf(labDayReserve.away, false, noop) }, labDayReserve.away)),
+  "B22-prix-du-jour-hors-connexion": () => atEnd(dayReview("1", { offline: true })),
+  "B22-prix-du-jour-epuise": () => dayReview("1", { review: null, stock: { title: tb("reserve.stockNone") } }),
+  "B22-prix-plus-disponible": () => dayReview("1", { review: null, product: null, refused: priceEndingWords("gone") }),
+  "B22-produit-deja-reserve": () =>
+    dayReview("1", { review: null, refused: priceEndingWords("conflict"), onward: tb("reserve.mine") }),
   "B11-non-suivi": () => dayPrices(null, { stopped: { kind: "notFollowed", onOthers: noop } }),
   "B11-lecture-impossible": () => dayPrices(null, { stopped: { kind: "failed", onRetry: noop } }),
   "M04-prix-a-confirmer": () =>

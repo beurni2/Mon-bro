@@ -8,15 +8,16 @@
 // - `PublishPrice` (F19): a page of its own, so nobody publishes by habit.
 // The tabs stay under each, and one filled button a page is in the bar above them (D1, D2). The words come
 // from src/pro/askedWords.ts, the state from src/pro/AskedFlow.tsx.
-import { useContext, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { AskedRow, MineRow } from "../pro/askedWords.ts";
-import { BringToTop, useAnnounce } from "../ui/a11y.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
+import { News } from "../ui/News.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -84,32 +85,22 @@ export type AmountField = {
 /** What the last send did, or why it did nothing; `spoken` when it's heard otherwise than it's read. */
 export type AskedNotice = { words: string; spoken?: string; critical: boolean };
 
-/** Above the field, and brought into view when it comes: the press that made it was at the page's foot, which on
- * a small phone, at 200 % or with the keyboard up is all there is to see. */
+/** Above the field, which on a small phone is the last thing seen over the bar. */
 export function NoticeLine({ notice }: { notice: AskedNotice | null }) {
-  const words = notice?.words ?? null;
   const spoken = notice?.spoken ?? notice?.words;
-  useAnnounce(words, spoken);
-  const bring = useContext(BringToTop);
-  const line = useRef<ComponentRef<typeof View>>(null);
-  const shown = useRef(words);
-  useEffect(() => {
-    if (words === shown.current) return;
-    shown.current = words;
-    if (words !== null && line.current) bring?.(line.current);
-  }, [words, bring]);
-  return notice ? (
-    <View ref={line} collapsable={false}>
+  useAnnounce(notice?.words ?? null, spoken);
+  return (
+    <News said={notice?.words ?? null}>
       <Txt
         variant="sub"
         accessibilityLabel={spoken}
-        {...(notice.critical ? { tone: "critical" as const } : {})}
+        {...(notice?.critical ? { tone: "critical" as const } : {})}
         testID="asked-notice"
       >
-        {notice.words}
+        {notice?.words}
       </Txt>
-    </View>
-  ) : null;
+    </News>
+  );
 }
 
 /** Whose turn it is, and where they stand. */

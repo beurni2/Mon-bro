@@ -5,8 +5,9 @@
 //   place, its title and « 3 boutiques · dès 14 000 F », the whole line opening its prices, with the
 //   chevron every such line has (D8).
 // - B11 / Plusieurs prix, Un seul prix: the pack, the zones, how many shops and their prices' range, then
-//   each shop's price, when it was confirmed and « Voir la boutique », the same on every line, so the look
-//   recommends nobody. « Réserver » (slice 7), the alert (8) and the heart (9) come with their slices.
+//   each shop's price, when it was confirmed and one button, drawn the same on every line, so the look
+//   recommends nobody: « Réserver » where the server says one can be reserved (slice 7; FQ111), « Voir la
+//   boutique » elsewhere. The alert (8) and the heart (9) come with their slices.
 // - B11 / Aucun prix: said once, with « Demander le prix » (src/screens/Ask.tsx) and « Élargir mes zones »,
 //   which adds zones to this comparison alone.
 // - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
@@ -250,7 +251,11 @@ export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string 
 }
 
 /** One shop's price. */
-function PriceLine({ price, onShop }: { price: DayPriceView; onShop: (publicId: string) => void }) {
+function PriceLine({
+  price,
+  onShop,
+  onReserve,
+}: { price: DayPriceView } & Pick<DayPricesProps, "onShop" | "onReserve">) {
   return (
     <View style={styles.price} testID={`day-price-${price.id}`}>
       <View accessible accessibilityLabel={price.spoken} testID={`day-price-${price.id}-words`}>
@@ -259,15 +264,26 @@ function PriceLine({ price, onShop }: { price: DayPriceView; onShop: (publicId: 
         <Txt variant="sub">{price.says}</Txt>
       </View>
       <View style={styles.action}>
-        <Button
-          kind="secondary"
-          label={tb("shop.open")}
-          spoken={tb("daily.shopOf", { shop: price.shop })}
-          onPress={() => {
-            onShop(price.publicId);
-          }}
-          testID={`day-shop-${price.id}`}
-        />
+        {price.reservable ? (
+          <Button
+            kind="secondary"
+            label={tb("reserve.action")}
+            spoken={tb("daily.reserveAt", { shop: price.shop })}
+            onPress={() => onReserve?.(price.id)}
+            disabled={onReserve === null}
+            testID={`day-reserve-${price.id}`}
+          />
+        ) : (
+          <Button
+            kind="secondary"
+            label={tb("shop.open")}
+            spoken={tb("daily.shopOf", { shop: price.shop })}
+            onPress={() => {
+              onShop(price.publicId);
+            }}
+            testID={`day-shop-${price.id}`}
+          />
+        )}
       </View>
     </View>
   );
@@ -283,6 +299,8 @@ export type DayPricesProps = {
   /** No price left to show, from too old a read to say there's none (src/daily/read.ts). */
   unknown: boolean;
   onShop: (publicId: string) => void;
+  /** « Réserver » at one of the prices; null offline, where it's held (T52). */
+  onReserve: ((priceId: string) => void) | null;
   /** « 1 réponse privée », to read on its own page: never a line of these prices (T11). */
   answers: { line: string; onOpen: () => void } | null;
   /** Without a price: « Demander le prix », or what was sent (slice 5). */
@@ -329,7 +347,7 @@ export function DayPrices(props: DayPricesProps) {
       {view && view.prices.length > 0 ? (
         <View style={styles.prices}>
           {view.prices.map((price) => (
-            <PriceLine key={price.id} price={price} onShop={props.onShop} />
+            <PriceLine key={price.id} price={price} onShop={props.onShop} onReserve={props.onReserve} />
           ))}
         </View>
       ) : null}

@@ -3,7 +3,8 @@
 // docs/design/handoff-6/check.md:
 // - B11 / Aucun prix and B12 / Envoyée are the pack's own page (src/screens/Ask.tsx).
 // - B12 / Réponse privée: each shop's answer in a block of its own, never a line of the comparison: whose,
-//   how much, when it was given and until when it holds. « Réserver » comes with slice 7.
+//   how much, when it was given and until when it holds; « Réserver » where the server says one can be
+//   reserved (slice 7; FQ111), with « Voir la boutique » under it.
 // - B12 / Prix publié: the lowest price a shop published for everyone, under « Prix en boutique », and the
 //   way to them all.
 // - B08 / Prix demandés: one line a pack, the last asked first, and « Demander à nouveau » where nobody did.
@@ -22,7 +23,7 @@ import { NoticeLine, Sent, type AskAction } from "./Ask.tsx";
 import { PackHead, Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 
 /** One shop's private answer: a block, with its own title, unlike any line of the comparison (T11). */
-function Answer({ answer, onShop }: { answer: AnswerView; onShop: (publicId: string) => void }) {
+function Answer({ answer, onShop, onReserve }: { answer: AnswerView } & Pick<AskedPageProps, "onShop" | "onReserve">) {
   const { publicId } = answer;
   return (
     <View style={styles.answer} testID={`answer-${answer.id}`}>
@@ -32,7 +33,25 @@ function Answer({ answer, onShop }: { answer: AnswerView; onShop: (publicId: str
         <Txt variant="amount">{answer.amount}</Txt>
         <Txt variant="sub">{answer.says}</Txt>
       </View>
-      {publicId === null ? null : (
+      {answer.reservable ? (
+        <Button
+          label={tb("reserve.action")}
+          spoken={tb("daily.reserveAt", { shop: answer.shop })}
+          onPress={() => onReserve?.(answer.id)}
+          disabled={onReserve === null}
+          testID={`answer-reserve-${answer.id}`}
+        />
+      ) : null}
+      {publicId === null ? null : answer.reservable ? (
+        <Link
+          label={tb("shop.open")}
+          accessibilityLabel={tb("daily.shopOf", { shop: answer.shop })}
+          onPress={() => {
+            onShop(publicId);
+          }}
+          testID={`answer-shop-${answer.id}`}
+        />
+      ) : (
         <View style={styles.action}>
           <Button
             kind="secondary"
@@ -85,12 +104,14 @@ export type AskedPageProps = {
   stale: DayStale | null;
   again: AskAction;
   onShop: (publicId: string) => void;
+  /** « Réserver » at one of the answers; null offline, where it's held (T52). */
+  onReserve: ((answerId: string) => void) | null;
   /** « Voir les prix des boutiques »: the pack's own page. */
   onPrices: () => void;
 };
 
 /** B12 · Réponse privée, Prix publié, and the same page while shops may still answer or once none did. */
-export function AskedPage({ onBack, view, stopped, stale, again, onShop, onPrices }: AskedPageProps) {
+export function AskedPage({ onBack, view, stopped, stale, again, onShop, onReserve, onPrices }: AskedPageProps) {
   return (
     <Screen
       title={tb("ask.title")}
@@ -104,7 +125,7 @@ export function AskedPage({ onBack, view, stopped, stale, again, onShop, onPrice
       {stopped && stopped.kind !== "gone" ? <Stopped stopped={stopped} loading={tb("ask.loading")} /> : null}
       {view && !stopped ? <Stands view={view} again={again} /> : null}
       {view?.answers.map((answer) => (
-        <Answer key={answer.id} answer={answer} onShop={onShop} />
+        <Answer key={answer.id} answer={answer} onShop={onShop} onReserve={onReserve} />
       ))}
       {view?.retail ? (
         <View style={styles.answer} testID="asked-retail">

@@ -2069,19 +2069,22 @@ export const labPrices = {
 /** B10 and B11 · Le Prix du Jour (Stage 3, slice 4a), as handoff 6's F02 to F04 draw them: Gounghin and
  * Pissy on 2 December at 09:10, every price confirmed at 08:40. */
 const dayEntry = (id: string, title: string) => ({ ...packOf(id, title), kind: "variant" as const, required: [] });
-const dayPrice = (id: string, name: string, zone: string, amount: number) => ({
+const dayPrice = (id: string, name: string, zone: typeof gounghin, amount: number) => ({
   id,
-  shop: { publicId: `sto_${id}`, name, zone },
+  version: 1,
+  shop: { publicId: `sto_${id}`, name, zoneId: zone.id, zone: zone.name },
   amount,
   confirmedAt: "2026-12-02T08:40:00.000Z",
   expiresAt: "2026-12-03T08:40:00.000Z",
+  reservable: false,
 });
 const dayRice = dayEntry(rice25.id, rice25.title);
-const wendPrice = dayPrice("wend", "Alimentation Wend", pissy.name, 14_000);
+const wendPrice = dayPrice("wend", "Alimentation Wend", pissy, 14_000);
 const dayPrices = [
   wendPrice,
-  dayPrice("awa", "Maison Awa", gounghin.name, 14_500),
-  dayPrice("a", "Boutique A", gounghin.name, 15_000),
+  // The one that counted its stock, as F03 draws it.
+  { ...dayPrice("awa", "Maison Awa", gounghin, 14_500), reservable: true },
+  dayPrice("a", "Boutique A", gounghin, 15_000),
 ];
 const dayComparison = (prices: typeof dayPrices) => ({
   entry: dayRice,
@@ -2150,10 +2153,12 @@ const askedRice = {
 };
 const awaAnswer = {
   id: "ans_awa",
+  version: 1,
   shop: { publicId: "sto_awa", name: "Maison Awa", zone: gounghin.name },
   amount: 13_800,
   answeredAt: "2026-12-03T10:30:00.000Z",
   expiresAt: "2026-12-04T10:30:00.000Z",
+  reservable: true,
 };
 const askedNow = "2026-12-03T10:35:00.000Z";
 const askedDetail = { ...askedRice, answers: [], lowest: null, serverTime: askedNow };
@@ -2172,7 +2177,7 @@ export const labAsk = {
     shops: 1,
     shopsUntil: "2026-12-04T10:32:00.000Z",
     lowest: {
-      ...dayPrice("a", "Boutique A", pissy.name, 14_200),
+      ...dayPrice("a", "Boutique A", pissy, 14_200),
       confirmedAt: "2026-12-03T10:32:00.000Z",
       expiresAt: "2026-12-04T10:32:00.000Z",
     },
@@ -2201,6 +2206,35 @@ export const labAsk = {
     ],
     serverTime: askedNow,
   },
+};
+
+/** B22 at a price of the day (Stage 3, slice 7): Ben reserves Maison Awa's rice on 2 December at 09:10, to
+ * collect at Gounghin before the next day at the same hour. No frame draws it: F37's page, with B06's
+ * quantity. */
+export const labDayReserve = {
+  now: pricesAt,
+  price: {
+    source: { type: "daily_price" as const, id: "awa", version: 1, acceptedZoneId: null },
+    entry: dayRice,
+    shop: `Maison Awa · ${gounghin.name}`,
+    amount: 14_500,
+    storefrontId: "sto_awa",
+    outside: null,
+  },
+  /** The same, for a buyer who has added Gounghin to this comparison alone. */
+  away: { outside: gounghin },
+  preview: {
+    branch: { id: "bra_awa_gounghin", name: "Maison Awa", zone: gounghin.name },
+    product: { variant: dayRice, condition: "new" as const, alternative: false },
+    quantity: 1,
+    total: 14_500,
+    amountDue: 14_500,
+    deadline: "2026-12-03T09:10:00.000Z",
+    pickup: { ...wendPickup, address: "Gounghin · avenue du marché · Ouagadougou", landmark: "avenue du marché" },
+    serverTime: pricesAt,
+  },
+  /** What the buyer saw before Maison Awa changed it. */
+  seen: 14_000,
 };
 
 /** M09 · Prix demandés (Stage 3, slice 6), as handoff 6's F16 to F19 draw it: Maison Awa · Gounghin on 3

@@ -40,6 +40,10 @@ export const RULE_CODES = [
   "AUDIO_UNCLEAR",
   // Stage 3, slice 5 (B12): a price asked for a pack Le Prix du Jour doesn't follow, or no longer does.
   "NOT_FOLLOWED",
+  // Slice 7 (B22): the price or the private answer isn't the one the buyer read any more (T2, T27).
+  "PRICE_STALE",
+  // The account already holds as many reservations as it may at such prices, across every shop (FQ117).
+  "RESERVATION_LIMIT",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

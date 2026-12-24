@@ -18,12 +18,16 @@ type PriceBody = DailyPriceComparisonBody["prices"][number];
 /** A shop's price for the pack, confirmed and in stock (T2, T4). */
 export type DayPrice = {
   id: string;
+  /** What reserving at it names (T27): the shop confirming it again makes a new one, the amount unchanged. */
+  version: number;
   /** Its shop as its public page names it (B31), by that page's id. */
-  shop: { publicId: string; name: string; zone: string };
+  shop: { publicId: string; name: string; zoneId: string; zone: string };
   amount: number;
   confirmedAt: string;
   /** Its last instant: from then on it doesn't count, whatever was read (T2). */
   expiresAt: string;
+  /** Whether the server says one can be reserved at it now (spec §14; FQ111). */
+  reservable: boolean;
 };
 
 export type DayPack = {
@@ -55,10 +59,17 @@ export type DayComparison = {
 
 export const dayPrice = (price: PriceBody): DayPrice => ({
   id: price.id,
-  shop: { publicId: price.shop.public_id, name: price.shop.name, zone: price.shop.zone.name },
+  version: price.version,
+  shop: {
+    publicId: price.shop.public_id,
+    name: price.shop.name,
+    zoneId: price.shop.zone.id,
+    zone: price.shop.zone.name,
+  },
   amount: price.amount_xof,
   confirmedAt: price.confirmed_at,
   expiresAt: price.expires_at,
+  reservable: price.reservable,
 });
 
 const dayPack = (one: DailyProductPageBody["items"][number]): DayPack => ({

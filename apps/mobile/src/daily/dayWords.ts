@@ -155,6 +155,8 @@ export type DayPriceView = {
   /** « En stock · confirmé aujourd’hui à 08:40 ». */
   says: string;
   spoken: string;
+  /** « Réserver » in place of « Voir la boutique ». */
+  reservable: boolean;
 };
 
 export type DayPricesView = {
@@ -179,6 +181,7 @@ export const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
     amount: formatAmount(price.amount),
     says: tb("daily.confirmed", { when: when.text }),
     spoken: [shop, spokenAmount(price.amount), tb("daily.confirmed", { when: when.spoken })].join(". "),
+    reservable: price.reservable,
   };
 };
 

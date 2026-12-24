@@ -868,6 +868,36 @@
     "reference": "design/reference/screens/B22-rupture-de-stock.png"
   },
   {
+    "id": "B22-prix-du-jour"
+  },
+  {
+    "id": "B22-prix-du-jour-bas"
+  },
+  {
+    "id": "B22-prix-du-jour-quantite"
+  },
+  {
+    "id": "B22-prix-du-jour-il-en-reste"
+  },
+  {
+    "id": "B22-prix-du-jour-modifie"
+  },
+  {
+    "id": "B22-prix-du-jour-hors-zones"
+  },
+  {
+    "id": "B22-prix-du-jour-hors-connexion"
+  },
+  {
+    "id": "B22-prix-du-jour-epuise"
+  },
+  {
+    "id": "B22-prix-plus-disponible"
+  },
+  {
+    "id": "B22-produit-deja-reserve"
+  },
+  {
     "id": "B22-non-confirmee",
     "reference": "design/reference/screens/B22-non-confirmee.png"
   },

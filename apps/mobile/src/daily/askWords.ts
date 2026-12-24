@@ -110,6 +110,7 @@ export type AnswerView = {
   /** « Répondu aujourd’hui à 10:30. Ce prix est pour toi, jusqu’au 4 décembre à 10:30. » */
   says: string;
   spoken: string;
+  reservable: boolean;
 };
 
 export type AskedView = {
@@ -150,6 +151,7 @@ const answerViewOf = (answer: PrivateAnswer, now: number): AnswerView => {
         date: formatFullDateTime(answer.expiresAt),
       }),
     ].join(". "),
+    reservable: answer.reservable,
   };
 };
 

@@ -78,6 +78,7 @@ describe("the destination", () => {
     "/pro/accueil",
     // A pack of Le Prix du Jour, back from signing in to ask for its price (B11).
     "/prix-du-jour/var_01J-riz_25",
+    "/prix-du-jour/var_01J-riz_25/reserver?prix=qte_1",
   ])("%s is one of the app's", (path) => {
     expect(destinationOf(path)).toBe(path);
     expect(destinationOf([path])).toBe(path);
@@ -100,6 +101,11 @@ describe("the destination", () => {
     "/prix-du-jour/../moi",
     "/prix-du-jour/var_1?zone=x",
     "/prix-du-jour/var_1#x",
+    "/prix-du-jour/var_1/reserver",
+    "/prix-du-jour/var_1/reserver?prix=",
+    "/prix-du-jour/var_1/reserver?prix=qte_1&montant=50000",
+    "/prix-du-jour/var_1/reserver?prix=qte%201",
+    "/prix-du-jour/demandes/reserver?prix=qte_1",
     "/prix-du-jour/var%2F1",
     `/prix-du-jour/${"a".repeat(81)}`,
     42,

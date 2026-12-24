@@ -25,10 +25,12 @@ const RIZ = entry("Riz parfumé · Marque du Marché · sac de 25 kg");
 
 const price = (shop: string, amount: number, confirmedAt: string, more: Partial<DayPrice> = {}): DayPrice => ({
   id: `qte_${shop}`,
-  shop: { publicId: shop.toLowerCase(), name: shop, zone: "Gounghin" },
+  version: 1,
+  shop: { publicId: shop.toLowerCase(), name: shop, zoneId: "zon_gounghin", zone: "Gounghin" },
   amount,
   confirmedAt,
   expiresAt: new Date(Date.parse(confirmedAt) + DAY).toISOString(),
+  reservable: false,
   ...more,
 });
 const comparison = (prices: DayPrice[], more: Partial<DayComparison> = {}): DayComparison => ({

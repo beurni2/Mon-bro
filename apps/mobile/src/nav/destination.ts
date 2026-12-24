@@ -5,7 +5,8 @@
 // quantity join with the actions that need them. Stage 2's first gated action is publishing a
 // request (spec §4, "Guest to account"): a guest signs in from B06 and lands on B07's check page, the
 // draft carried into the account (src/requests/draft.ts). Stage 3's is asking for a price: back on the
-// same pack of Le Prix du Jour, whose page anyone can open.
+// same pack of Le Prix du Jour, whose page anyone can open; and reserving at one of its prices, back on the
+// review of that shop's price, which holds nothing until « Réserver » is pressed there.
 export const DESTINATIONS = [
   "/accueil",
   "/recherches",
@@ -18,7 +19,13 @@ export type Destination = (typeof DESTINATIONS)[number] | `/prix-du-jour/${strin
 
 /** A pack's page in Le Prix du Jour, by an id like the catalog's: letters, digits, « _ » and « - » alone. */
 const PACK = /^\/prix-du-jour\/(?!zones$|demandes$)[A-Za-z0-9_-]{1,80}$/u;
-const isPack = (value: unknown): value is `/prix-du-jour/${string}` => typeof value === "string" && PACK.test(value);
+/** The review of one of its prices, by that price's id. */
+const PRICE = /^\/prix-du-jour\/(?!zones\/|demandes\/)[A-Za-z0-9_-]{1,80}\/reserver\?prix=[A-Za-z0-9_-]{1,120}$/u;
+const isPack = (value: unknown): value is `/prix-du-jour/${string}` =>
+  typeof value === "string" && (PACK.test(value) || PRICE.test(value));
+
+export const priceReview = (variantId: string, priceId: string) =>
+  `/prix-du-jour/${variantId}/reserver?prix=${priceId}` as const;
 
 export const HOME: Destination = "/accueil";
 
