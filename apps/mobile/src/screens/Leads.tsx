@@ -21,6 +21,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { AskedSection, type AskedSectionProps } from "./AskedPrices.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
@@ -147,9 +148,14 @@ export type LeadsProps = {
   header: ReactNode;
   /** The leads; null while they're read. */
   items: readonly LeadCardView[] | null;
+  /** Something is still being read, and the page would say nothing of it: the requests, or with none the prices
+   * asked for. */
+  loading: boolean;
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
   onOpen: (id: string) => void;
+  /** M09: the prices asked for, above the requests (FQ114); none for a role that may not answer them. */
+  asked?: AskedSectionProps | null | undefined;
   offline: boolean;
 };
 
@@ -168,14 +174,16 @@ export function LeadsHead({ children }: { children?: ReactNode }) {
 
 /** F16 · Liste. */
 export function Leads(props: LeadsProps) {
+  // Beside the prices asked for, it says what the cards under it are.
+  const line = props.items?.some((lead) => lead.badge === null) ? <Txt variant="sub">{tp("leads.line")}</Txt> : null;
   return (
     <Screen testID="leads" tabbed header={props.header}>
-      <LeadsHead>
-        {props.items?.some((lead) => lead.badge === null) ? <Txt variant="sub">{tp("leads.line")}</Txt> : null}
-      </LeadsHead>
+      <LeadsHead>{props.asked ? null : line}</LeadsHead>
       {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
-      {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.loading ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.asked ? <AskedSection {...props.asked} /> : null}
+      {props.asked ? line : null}
       {props.items?.map((lead) => (
         <LeadCard
           key={lead.id}

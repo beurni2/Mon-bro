@@ -350,9 +350,14 @@ test("purgeLostAccess removes Accueil's counts once none of their rights is held
   expect(kept()).toBe(false);
 });
 
-test("purgeLostAccess removes a branch's price list once confirm_prices is no longer held there, and nothing else (M08, T20)", () => {
+test("purgeLostAccess removes a branch's price list and the prices asked of it once confirm_prices is no longer held there, and nothing else (M08, M09, T20)", () => {
   const client = newClient();
-  for (const key of [keys.branch("b-1", "prices"), keys.branch("b-1", "products")])
+  for (const key of [
+    keys.branch("b-1", "prices"),
+    keys.branch("b-1", "asked"),
+    keys.branch("b-1", "asked", "var_riz"),
+    keys.branch("b-1", "products"),
+  ])
     client.setQueryData(key, fetched({}));
   const all = () =>
     client
@@ -360,7 +365,7 @@ test("purgeLostAccess removes a branch's price list once confirm_prices is no lo
       .getAll()
       .map((query) => query.queryKey);
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_prices"] }] });
-  expect(all()).toHaveLength(2);
+  expect(all()).toHaveLength(4);
   // A sales clerk made cashier.
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
   expect(all()).toEqual([keys.branch("b-1", "products")]);

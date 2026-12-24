@@ -238,6 +238,8 @@ export const world: {
   packs: FakePack[];
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
+  /** Slice 6 (M09): the packs each branch is asked the price of. */
+  askers: Map<string, FakeAskedPack[]>;
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
    * it (`countCatalogRegistrations`); an entry left out counts nothing. */
   families: Family[];
@@ -354,6 +356,7 @@ export const world: {
   priceTime: SERVER_TIME,
   packs: [],
   inquiries: [],
+  askers: new Map(),
   families: [],
   counts: {},
   schemas: {},
@@ -3277,6 +3280,8 @@ function dashboardAnswer(method: string, path: string): Response | null {
                 line.availability === "in_stock" &&
                 (line.not_current_reason === "expired" || line.not_current_reason === "withdrawn"),
             ).length,
+          price_inquiries: (world.askers.get(branchId) ?? []).filter((one) => askedPackRow(branchId, one).waiting > 0)
+            .length,
         }
       : {}),
     server_time: world.intentTime,
@@ -3602,6 +3607,106 @@ function askedAnswer(method: string, path: string, query: URLSearchParams, body:
   const open = mine.find((one) => one.pack === pack && holdsNow(one.askedAt));
   if (open) open.zones = [...open.zones, ...zones.filter((zone) => !open.zones.some((one) => one.id === zone.id))];
   return json(201, askedDetailOf(open ?? askedFor(pack, { zones })));
+}
+
+// Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
+// (`listBranchPriceInquiries`, `answerPriceInquiry`, `withdrawPriceAnswer`): a row a pack, those who wait
+// first, the first asked first; an answer for one buyer alone, at the version read, that publishes nothing.
+export type FakeAsker = {
+  id: string;
+  askedAt: string;
+  answer?: { version: number; amount: number; answeredAt: string; withdrawn?: boolean };
+};
+export type FakeAskedPack = { entry: Entry; askers: FakeAsker[] };
+/** The buyers who ask a branch for a pack's price, each by the time they asked. */
+export function askedOf(branchId: string, entry: Entry, askedAt: readonly string[]): FakeAskedPack {
+  const pack: FakeAskedPack = {
+    entry,
+    askers: askedAt.map((one, index) => ({ id: `inq_${entry.id}_${String(index + 1)}`, askedAt: one })),
+  };
+  world.askers.set(branchId, [...(world.askers.get(branchId) ?? []), pack]);
+  return pack;
+}
+const givenBody = (one: FakeAsker) =>
+  one.answer && {
+    id: `ans_${one.id}`,
+    version: one.answer.version,
+    state: one.answer.withdrawn ? "withdrawn" : "held",
+    amount_xof: one.answer.amount,
+    answered_at: one.answer.answeredAt,
+    expires_at: dayAfter(one.answer.answeredAt),
+    ...planted,
+  };
+const holdsFor = (one: FakeAsker) =>
+  one.answer !== undefined && one.answer.withdrawn !== true && holdsNow(one.answer.answeredAt);
+
+function askedPackRow(branchId: string, pack: FakeAskedPack) {
+  const live = [...pack.askers]
+    .filter((one) => holdsNow(one.askedAt) || holdsFor(one))
+    .sort((a, b) => a.askedAt.localeCompare(b.askedAt) || a.id.localeCompare(b.id));
+  const askers = [...live.filter((one) => !holdsFor(one)), ...live.filter(holdsFor)];
+  const line = world.prices.get(branchId)?.find((one) => one.entry.id === pack.entry.id);
+  return {
+    variant: cardOfEntry(pack.entry),
+    waiting: live.filter((one) => !holdsFor(one)).length,
+    askers: askers.slice(0, 50).map((one) => ({
+      inquiry_id: one.id,
+      asked_at: one.askedAt,
+      expires_at: dayAfter(one.askedAt),
+      ...(one.answer ? { answer: givenBody(one) } : {}),
+      // Nothing of the buyer is ever here: planted, so the app's whitelist is what proves it.
+      zones: [LEAD_SENTINELS.name],
+      ...planted,
+    })),
+    asker_count: askers.length,
+    price: priceLine(line ?? { entry: pack.entry, version: 0 }),
+    ...planted,
+  };
+}
+
+function branchAskedAnswer(
+  method: string,
+  path: string,
+  query: URLSearchParams,
+  ifMatch: string | undefined,
+  body: unknown,
+): Response | null {
+  const found =
+    /^\/v1\/branches\/([^/]+)\/(?:price-inquiries(?:\/([^/]+)\/answers)?|price-answers\/([^/]+)\/withdrawal)$/.exec(
+      path,
+    );
+  if (!found) return null;
+  const [, branchId = "", inquiryId, answerId] = found;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("confirm_prices")) return refusal(403, "FORBIDDEN");
+  const packs = world.askers.get(branchId) ?? [];
+  if (method === "GET") {
+    const variant = query.get("variant_id");
+    const rows = packs
+      .filter((one) => variant === null || one.entry.id === variant)
+      .map((one) => askedPackRow(branchId, one))
+      .filter((row) => row.asker_count > 0)
+      .sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0));
+    return json(200, { branch: access.branch, ...paged(rows, query), server_time: world.priceTime });
+  }
+  if (method !== "POST") return null;
+  const asker = packs
+    .flatMap((one) => one.askers)
+    .find((one) => one.id === inquiryId || (answerId !== undefined && `ans_${one.id}` === answerId));
+  if (!asker) return refusal(404, "NOT_FOUND");
+  const version = asker.answer?.version ?? 0;
+  if (answerId !== undefined) {
+    if (ifMatch !== `"${String(version)}"`) return refusal(409, "VERSION_CONFLICT", { current_version: version });
+    if (!asker.answer || !holdsFor(asker)) return refusal(409, "STATE_CONFLICT");
+    asker.answer = { ...asker.answer, version: version + 1, withdrawn: true };
+  } else {
+    const sent = body as { amount_xof: number; expected_version: number };
+    if (!holdsNow(asker.askedAt)) return refusal(409, "STATE_CONFLICT");
+    if (sent.expected_version !== version) return refusal(409, "VERSION_CONFLICT", { current_version: version });
+    asker.answer = { version: version + 1, amount: sent.amount_xof, answeredAt: world.priceTime };
+  }
+  return json(201, { answer: givenBody(asker), server_time: world.priceTime });
 }
 
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
@@ -4544,6 +4649,7 @@ export function answer(
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
     pricesAnswer(method, path, query, body) ??
+    branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
     askedAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
@@ -4640,6 +4746,7 @@ export async function installFakeApi(): Promise<void> {
   world.hiddenPrices = new Map();
   world.packs = [];
   world.inquiries = [];
+  world.askers = new Map();
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};

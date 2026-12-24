@@ -77,7 +77,7 @@ const inSentence = (one: string, now: number) => formatConfirmedAt(one, { now: a
 
 /** « jusqu’à aujourd’hui à 18 h », « jusqu’à demain à 08:10 »: a price ends within 24 hours, so a later
  * day is said by its date. */
-function untilWords(end: string, now: number): string {
+export function untilWords(end: string, now: number): string {
   if (sameDay(end, now)) return tp("prices.until", { when: inSentence(end, now) });
   const date = formatDateTime(end, { now: at(now) });
   if (!sameDay(end, now + DAY_MS)) return tp("prices.untilDate", { when: date });
@@ -192,9 +192,6 @@ export function resultWords(done: number, toCheck: number, gone: readonly string
     .filter(Boolean)
     .join(" ");
 }
-
-/** The most an amount can be (the contract's). */
-export const MOST_AMOUNT = 1_000_000_000;
 
 /** The line as it's sent: in stock at its last amount, unchanged (T2). */
 export const sameAgain = (price: OwnPrice): PriceChange => ({

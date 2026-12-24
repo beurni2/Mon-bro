@@ -1853,15 +1853,46 @@ export const labCounter = {
   waitSeconds: 540,
 };
 
+const pricesAt = "2026-12-02T09:10:00.000Z";
+
 /** M04 · Accueil (slice 8d) at Maison Awa · Gounghin on 2 December, for its owner, read at 15 h: the
  * three lines handoff 0's F19 draws; all five (two pickups, a sale a case holds, a stock line short of
  * what it promised, three requests without an answer, an offer to reconfirm); nothing at all, read at
  * 08:40 as handoff 2's F12 draws it. The cashier's purchase to hand over is `labCounter`'s. */
 export const labDashboard = {
   owner: ["answer_requests", "adjust_stock", "confirm_pickups", "confirm_prices"],
-  drawn: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, prices: 0, serverTime: "2026-12-02T15:00:00.000Z" },
-  some: { pickups: 2, held: 1, stock: 1, leads: 3, offers: 1, prices: 2, serverTime: "2026-12-02T15:00:00.000Z" },
-  nothing: { pickups: 0, held: 0, stock: 0, leads: 0, offers: 0, prices: 0, serverTime: "2026-12-02T08:40:00.000Z" },
+  drawn: {
+    pickups: 2,
+    held: 0,
+    stock: 1,
+    leads: 3,
+    offers: 0,
+    prices: 0,
+    asked: 0,
+    serverTime: "2026-12-02T15:00:00.000Z",
+  },
+  some: {
+    pickups: 2,
+    held: 1,
+    stock: 1,
+    leads: 3,
+    offers: 1,
+    prices: 2,
+    asked: 1,
+    serverTime: "2026-12-02T15:00:00.000Z",
+  },
+  nothing: {
+    pickups: 0,
+    held: 0,
+    stock: 0,
+    leads: 0,
+    offers: 0,
+    prices: 0,
+    asked: 0,
+    serverTime: "2026-12-02T08:40:00.000Z",
+  },
+  /** Handoff 6's F13, Alimentation Wend · Pissy: Le Prix du Jour's two lines under the others. */
+  prices: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, prices: 2, asked: 1, serverTime: pricesAt },
   keptAt: "2026-12-02T14:30:00.000Z",
 };
 
@@ -1977,7 +2008,6 @@ export const labThread = {
  * Pissy on 2 December at 09:10, its rice and its oil past their 24 hours at 08:40, the 50 kg broken rice
  * seen until the next day at 08:10, the 25 kg one never priced. */
 const packOf = (id: string, title: string) => ({ id, title, attributes: [] });
-const pricesAt = "2026-12-02T09:10:00.000Z";
 const inStock = (amount: number, expiresAt: string) => ({ availability: "in_stock" as const, amount, expiresAt });
 const morning = "2026-12-02T08:40:00.000Z";
 const tomorrow = "2026-12-03T08:10:00.000Z";
@@ -2170,5 +2200,59 @@ export const labAsk = {
       },
     ],
     serverTime: askedNow,
+  },
+};
+
+/** M09 · Prix demandés (Stage 3, slice 6), as handoff 6's F16 to F19 draw it: Maison Awa · Gounghin on 3
+ * December, two buyers asking for its rice, the first at 10 h; read at 10:28, the first answered at 10:30. */
+const wholeDay = (from: string) => new Date(Date.parse(from) + 24 * 60 * 60 * 1000).toISOString();
+const askerAt = (id: string, askedAt: string) => ({ id, askedAt, expiresAt: wholeDay(askedAt) });
+const first = askerAt("inq_1", "2026-12-03T10:00:00.000Z");
+const second = askerAt("inq_2", "2026-12-03T10:12:00.000Z");
+const given = (id: string, amount: number, from: string) => ({
+  id: `ans_${id}`,
+  version: 1,
+  held: true,
+  amount,
+  expiresAt: wholeDay(from),
+});
+const firstAnswered = { ...first, answer: given("inq_1", 13_800, "2026-12-03T10:30:00.000Z") };
+const askedRow = {
+  variant: rice25,
+  askers: [first, second],
+  count: 2,
+  moreWaiting: 0,
+  /** What the shop last said for everyone, past its 24 hours since 09:05. */
+  price: {
+    variant: rice25,
+    version: 2,
+    last: inStock(14_500, "2026-12-03T09:05:00.000Z"),
+    reason: "expired" as const,
+  },
+};
+export const labAsked = {
+  now: "2026-12-03T10:28:00.000Z",
+  sentAt: "2026-12-03T10:30:00.000Z",
+  two: askedRow,
+  one: { ...askedRow, askers: [first], count: 1 },
+  sent: { ...askedRow, askers: [second, firstAnswered] },
+  /** The first one's answer taken back: they wait again, and so does the second. */
+  takenBack: {
+    ...askedRow,
+    askers: [{ ...firstAnswered, answer: { ...firstAnswered.answer, version: 2, held: false } }, second],
+  },
+  /** Both answered, and the shop's price published for everyone at 10:35. */
+  answered: {
+    ...askedRow,
+    askers: [firstAnswered, { ...second, answer: given("inq_2", 14_000, "2026-12-03T10:33:00.000Z") }],
+    price: { variant: rice25, version: 3, last: inStock(14_500, "2026-12-04T10:35:00.000Z") },
+  },
+  /** A second row, its only buyer answered. */
+  oil: {
+    ...askedRow,
+    variant: oil5,
+    askers: [firstAnswered],
+    count: 1,
+    price: { variant: oil5, version: 0, reason: "never_priced" as const },
   },
 };

@@ -3,6 +3,7 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
+import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
 
@@ -66,6 +67,7 @@ import {
   isSupportCase,
   isSupportCasePage,
   isBranchDashboard,
+  isBranchPriceInquiryPage,
   isBranchPriceList,
   isBranchPriceResults,
   isDailyPriceComparison,
@@ -78,6 +80,7 @@ import {
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
+  isPriceAnswerResult,
   isPriceInquiry,
   isPriceInquiryCount,
   isPriceInquiryPage,
@@ -1124,6 +1127,52 @@ test("the shop's price list and its confirmation are read as the contract gives 
   expect(withRow({ ...refused, reason: "other" })).toBe(false);
   expect(withRow({ ...refused, outcome: "confirmed", price: undefined })).toBe(false);
   expect(withRow({ ...refused, outcome: "later" })).toBe(false);
+});
+
+test("the prices asked of a branch and its answers are read as the contract gives them (M09): one that names more than it may is refused or left out (app/st3-answer-price)", async () => {
+  const pages = examples("listBranchPriceInquiries") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(2);
+  for (const value of pages) expect(isBranchPriceInquiryPage(value)).toBe(true);
+  const given = [...examples("answerPriceInquiry"), ...examples("withdrawPriceAnswer")] as {
+    answer: Record<string, unknown>;
+  }[];
+  expect(given.length).toBeGreaterThan(2);
+  for (const value of given) expect(isPriceAnswerResult(value)).toBe(true);
+
+  const [row] = (pages.find((one) => one.items.length > 0) as { items: Record<string, unknown>[] }).items;
+  const withRow = (change: Record<string, unknown>) =>
+    isBranchPriceInquiryPage({ ...pages[0], items: [{ ...row, ...change }] });
+  const [asker] = row?.askers as Record<string, unknown>[];
+  const answer = given[0]?.answer;
+  expect(withRow({})).toBe(true);
+  expect(withRow({ askers: [{ ...asker, answer }], asker_count: 1 })).toBe(true);
+  const refused: Record<string, unknown>[] = [
+    { askers: [{ ...asker, expires_at: undefined }] },
+    { askers: [{ ...asker, inquiry_id: undefined }] },
+    { askers: [{ ...asker, answer: { ...answer, state: "sent" } }] },
+    { askers: [{ ...asker, answer: { ...answer, amount_xof: 0 } }] },
+    // Fewer who ask than the row names.
+    { asker_count: 1 },
+    { waiting: undefined },
+    { price: undefined },
+    { variant: undefined },
+  ];
+  for (const change of refused) expect([change, withRow(change)]).toEqual([change, false]);
+  expect(isBranchPriceInquiryPage({ ...pages[0], branch: undefined })).toBe(false);
+  expect(isBranchPriceInquiryPage({ ...pages[0], server_time: undefined })).toBe(false);
+  expect(isPriceAnswerResult({ ...given[0], answer: { ...answer, version: 0 } })).toBe(false);
+
+  // What the phone reads of a buyer: an id to answer, and their times (T8, T9).
+  const planted = { ...asker, answer: { ...answer, note: "x" }, name: "Debby", phone: "+22670000000", zones: ["x"] };
+  const body = { ...pages[0], items: [{ ...row, askers: [planted], asker_count: 1, buyer: "x" }] };
+  const read = askedPacksQuery(
+    () => Promise.resolve({ kind: "ok", status: 200, body, serverTime: null }),
+    (body as unknown as { branch: { id: string } }).branch.id,
+  );
+  const [kept] = (await read()).data.items;
+  expect(Object.keys(kept ?? {}).sort()).toEqual(["askers", "count", "moreWaiting", "price", "variant"]);
+  expect(Object.keys(kept?.askers[0] ?? {}).sort()).toEqual(["answer", "askedAt", "expiresAt", "id"]);
+  expect(Object.keys(kept?.askers[0]?.answer ?? {}).sort()).toEqual(["amount", "expiresAt", "held", "id", "version"]);
 });
 
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {

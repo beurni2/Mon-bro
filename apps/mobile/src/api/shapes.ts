@@ -8,6 +8,7 @@ import type {
   BranchOffer,
   BranchOfferPage,
   BranchPriceConfirmation,
+  BranchPriceInquiryPage,
   BranchPriceList,
   BranchPriceResults,
   BranchProduct,
@@ -61,6 +62,8 @@ import type {
   OfferRevise,
   PickupCode,
   PickupCodeReissue,
+  PriceAnswerCreate,
+  PriceAnswerResult,
   PriceInquiry,
   PriceInquiryCount,
   PriceInquiryPage,
@@ -227,6 +230,11 @@ export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
 export type BranchPriceConfirmationBody = Static<typeof BranchPriceConfirmation>;
 export type BranchPriceResultsBody = Static<typeof BranchPriceResults>;
+/** Slice 6 (M09): the prices asked of a branch, what answering one buyer sends (a request: checked at
+ * compile time, not by a guard), and the branch's answer as a command left it. */
+export type BranchPriceInquiryPageBody = Static<typeof BranchPriceInquiryPage>;
+export type PriceAnswerCreateBody = Static<typeof PriceAnswerCreate>;
+export type PriceAnswerResultBody = Static<typeof PriceAnswerResult>;
 export type BranchPurchaseBody = Static<typeof BranchPurchase>;
 export type RedemptionBody = Static<typeof Redemption>;
 /** Stage 2A, slice 3 (B05): a buyer's Trouve-moi ça session, and what its calls send (requests:
@@ -1906,6 +1914,45 @@ export const isPriceInquiryPage = (value: unknown): value is PriceInquiryPageBod
 /** `POST /v1/price-inquiry-counts` (B11 / Aucun prix). */
 export const isPriceInquiryCount = (value: unknown): value is PriceInquiryCountBody =>
   isObject(value) && isWhole(value.shops, 0) && isInstant(value.server_time);
+
+/** The branch's own answer to one buyer (M09). */
+const isBranchPriceAnswer = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  oneOf("held", "withdrawn")(value.state) &&
+  isWhole(value.amount_xof, 1) &&
+  isInstant(value.answered_at) &&
+  isInstant(value.expires_at);
+
+/** `GET /v1/branches/{branch_id}/price-inquiries` (M09): a pack, those who ask for its price, and the branch's
+ * own line for it. The row never names more buyers than ask. */
+export const isBranchPriceInquiryPage = (value: unknown): value is BranchPriceInquiryPageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isVariantSummary(one.variant) &&
+      isWhole(one.waiting, 0) &&
+      isListOf(
+        one.askers,
+        (asker) =>
+          isObject(asker) &&
+          isText(asker.inquiry_id) &&
+          isInstant(asker.asked_at) &&
+          isInstant(asker.expires_at) &&
+          isOptional(asker.answer, isBranchPriceAnswer),
+      ) &&
+      isWhole(one.asker_count, (one.askers as unknown[]).length) &&
+      isBranchPrice(one.price),
+  ) &&
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  isInstant(value.server_time);
+
+/** `answerPriceInquiry` and `withdrawPriceAnswer` (M09). */
+export const isPriceAnswerResult = (value: unknown): value is PriceAnswerResultBody =>
+  isObject(value) && isBranchPriceAnswer(value.answer) && isInstant(value.server_time);
 
 /** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase
  * at the counter, its receipt once handed over (the contract's `PurchaseState`: "collected: handed

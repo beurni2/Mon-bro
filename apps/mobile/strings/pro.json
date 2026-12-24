@@ -29,7 +29,9 @@
       "offersOne": "{count} offre à reconfirmer",
       "offers": "{count} offres à reconfirmer",
       "pricesOne": "{count} prix à confirmer",
-      "prices": "{count} prix à confirmer"
+      "prices": "{count} prix à confirmer",
+      "askedOne": "{count} prix demandé",
+      "asked": "{count} prix demandés"
     },
     "counter": {
       "title": "Réservations à remettre",
@@ -572,6 +574,51 @@
       "conflict": "Ce prix a changé entre-temps. Vérifiez-le, puis enregistrez de nouveau.",
       "refused": "Rien n’a été enregistré. Vérifiez vos prix, puis recommencez.",
       "forbidden": "Vous ne pouvez plus confirmer les prix de cette boutique."
+    }
+  },
+  "asked": {
+    "section": "Prix demandés",
+    "unread": "Les prix demandés ne se chargent pas.",
+    "clientsOne": "{count} client demande ce prix",
+    "clients": "{count} clients demandent ce prix",
+    "until": "Jusqu’au {date}",
+    "answeredOne": "Réponse envoyée",
+    "answered": "{count} réponses envoyées",
+    "title": "Prix demandé",
+    "client": "Client {number}",
+    "place": "Client {number} sur {count} · demandé {when}",
+    "placeSpoken": "Client {number} sur {count}, demandé le {when}",
+    "one": "Demandé {when}",
+    "oneSpoken": "Demandé le {when}",
+    "note": "Seul ce client verra ce prix, pendant 24 heures.",
+    "answer": "Répondre à ce client",
+    "sent": "Réponse envoyée à ce client · {amount}",
+    "next": "Répondre au client suivant",
+    "publish": "Publier aussi comme prix en boutique",
+    "takeBack": "Retirer cette réponse",
+    "takeBackShort": "Retirer",
+    "takeBackOf": "Retirer la réponse au client {number}, {amount}",
+    "takenBack": "Réponse retirée.",
+    "mine": "Vos réponses",
+    "retail": "Prix en boutique : {amount}, {until}.",
+    "retailNoUnit": "Prix en boutique : {amount}. Les acheteurs ne le voient pas : aucune unité libre dans votre stock.",
+    "retailOut": "Prix en boutique : {amount}. Les acheteurs ne le voient pas : indisponible dans Mes produits.",
+    "untilSpoken": "visible jusqu’au {when}",
+    "over": "Ce client n’attend plus de réponse.",
+    "nobody": "Plus aucun client n’attend ce prix.",
+    "publishTitle": "Publier un prix pour tous",
+    "publishField": "Prix en boutique",
+    "publishNote": "Tous les acheteurs le verront dans Le Prix du Jour pendant 24 heures.",
+    "publishButton": "Publier ce prix",
+    "errors": {
+      "unsure": "Ce prix n’est peut-être pas envoyé. Réessayez.",
+      "unsureBack": "Votre réponse n’est peut-être pas retirée. Réessayez.",
+      "changed": "Cette réponse a changé entre-temps. Vérifiez-la.",
+      "forbidden": "Vous ne pouvez plus répondre pour cette boutique.",
+      "publishUnsure": "Ce prix n’est peut-être pas publié. Réessayez.",
+      "publishChanged": "Ce prix a changé entre-temps. Vérifiez-le, puis publiez de nouveau.",
+      "publishOther": "Un autre prix a été publié entre-temps : {amount}. Vérifiez le vôtre, puis publiez de nouveau.",
+      "publishRefused": "Rien n’a été publié : les acheteurs ne voient pas vos prix pour le moment."
     }
   },
   "storefront": {
