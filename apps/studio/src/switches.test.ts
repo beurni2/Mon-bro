@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureSwitchChangeBody, FeatureSwitchListBody } from "./api.ts";
+import { t } from "./strings.ts";
 import {
   AI_FEATURES,
   aiPick,
@@ -105,6 +106,8 @@ describe("a pick", () => {
     expect(pickOf("ai_voice:platform:loc_ouagadougou:off")).toBeNull();
     expect(pickOf("requests:platform:platform:on")).toBeNull();
     expect(pickOf("ai_chat:platform:platform:on")).toBeNull();
+    // Its words are ready; it's offered once the API serves it.
+    expect(pickOf("ai_price_guidance:platform:platform:on")).toBeNull();
   });
 
   it("comes from a preview as from a pick", () => {
@@ -164,6 +167,14 @@ describe("the AI workflows", () => {
     for (const key of FEATURES) expect(isAi(key)).toBe(false);
     const list = { items: [set("ai_voice", "platform", "platform", true, "Mon Bro")] };
     expect(byFeature(list).flatMap((feature) => feature.switches)).toEqual([]);
+  });
+
+  it("say of Le Prix du Jour's guidance what stops and what stays, before the API names it (ai §8.1; T66, T69)", () => {
+    expect(t("switches.feature.ai_price_guidance")).toBe("Guidage du Prix du Jour");
+    expect(t("switches.preview.stops.ai_price_guidance")).toBe("Le guidage du Prix du Jour sera suspendu.");
+    expect(t("switches.preview.stays.ai_price_guidance")).toBe(
+      "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
+    );
   });
 
   it("are closed at the platform where no switch is set, as a market feature at a locality", () => {

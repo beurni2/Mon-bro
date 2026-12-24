@@ -17,7 +17,7 @@ const NBSP = "\u00A0";
 export const AI_ROLES = ["language", "embedding", "speech"] as const;
 export type AiRole = AiModelsBody["models"][number]["role"];
 export type AiProvider = AiModelsBody["models"][number]["provider"];
-export type AiMode = AiModelsBody["prompts"][number]["mode"];
+export type AiMode = (typeof AI_MODES)[number];
 export type AiThreshold = AiSpendingBody["thresholds"][number]["threshold"];
 
 /** The providers (FQ59): the test adapter, then Cloudflare's Workers AI. */
@@ -26,13 +26,19 @@ export const AI_PROVIDERS = ["fake", "cloudflare_workers_ai"] as const;
 /** The thresholds' shares of the month's limit (FQ63, FQ98). */
 const AI_THRESHOLDS = [50, 80, 100] as const;
 
-/** Stage 2A's modes in ai §3's order: Trouve-moi ça's, then Mes produits', then the private offer's. */
-export const AI_MODES = ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const;
+/** The modes in ai §3's order: Trouve-moi ça's, Le Prix du Jour's (from the api lane's Stage 3, slice 11),
+ * then Mes produits', then the private offer's. */
+export const AI_MODES = [
+  "individual_search",
+  "daily_price_search",
+  "merchant_product_selection",
+  "merchant_private_offer",
+] as const;
 
 type Assert<T extends true> = T;
 /** Every role and mode the contract names has its words here: one it adds fails typecheck. */
 export type EveryRoleNamed = Assert<[AiRole] extends [(typeof AI_ROLES)[number]] ? true : false>;
-export type EveryModeNamed = Assert<[AiMode] extends [(typeof AI_MODES)[number]] ? true : false>;
+export type EveryModeNamed = Assert<[AiModelsBody["prompts"][number]["mode"]] extends [AiMode] ? true : false>;
 export type EveryProviderNamed = Assert<[AiProvider] extends [(typeof AI_PROVIDERS)[number]] ? true : false>;
 export type EveryThresholdKnown = Assert<[AiThreshold] extends [(typeof AI_THRESHOLDS)[number]] ? true : false>;
 
