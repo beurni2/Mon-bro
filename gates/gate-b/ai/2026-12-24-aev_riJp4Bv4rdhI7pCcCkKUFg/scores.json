@@ -1,0 +1,6943 @@
+{
+ "id": "aev_riJp4Bv4rdhI7pCcCkKUFg",
+ "language": "@cf/ibm-granite/granite-4.0-h-micro",
+ "fingerprint": "24a337145b91e5ab570ac58b3164f2bc5ed77ecf3248619f29959ad8e7d648d9",
+ "commit": "d3c6e49a4907e023784a83dd07ff4e20b2916bc6",
+ "state": "done",
+ "stoppedFor": null,
+ "askedAt": "2026-12-24T00:14:08.676Z",
+ "endedAt": "2026-12-24T00:18:12.597Z",
+ "scores": [
+  {
+   "id": "ordinary_search-009",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 3,
+    "right": 3
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3342
+   ],
+   "embedMs": 381,
+   "embedded": true,
+   "foundAt": 146,
+   "otherAt": 251,
+   "contextMs": 52,
+   "mergeMs": 41,
+   "inputTokens": 1819,
+   "outputTokens": 78,
+   "embeddingTokens": 20,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "ordinary_search-019",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 3,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": false,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "no_category"
+   ],
+   "callsMs": [
+    3022,
+    3201
+   ],
+   "embedMs": 2328,
+   "embedded": true,
+   "foundAt": 172,
+   "otherAt": 161,
+   "contextMs": 32,
+   "mergeMs": 19,
+   "inputTokens": 3758,
+   "outputTokens": 150,
+   "embeddingTokens": 30,
+   "costUsdMicros": 83
+  },
+  {
+   "id": "ordinary_search-029",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2585
+   ],
+   "embedMs": 217,
+   "embedded": true,
+   "foundAt": 193,
+   "otherAt": 166,
+   "contextMs": 34,
+   "mergeMs": 18,
+   "inputTokens": 1940,
+   "outputTokens": 76,
+   "embeddingTokens": 28,
+   "costUsdMicros": 43
+  },
+  {
+   "id": "ordinary_search-039",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3087
+   ],
+   "embedMs": 728,
+   "embedded": true,
+   "foundAt": 159,
+   "otherAt": 335,
+   "contextMs": 31,
+   "mergeMs": 18,
+   "inputTokens": 1620,
+   "outputTokens": 48,
+   "embeddingTokens": 24,
+   "costUsdMicros": 34
+  },
+  {
+   "id": "ordinary_search-049",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 3,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2475
+   ],
+   "embedMs": 216,
+   "embedded": true,
+   "foundAt": 239,
+   "otherAt": 307,
+   "contextMs": 27,
+   "mergeMs": 17,
+   "inputTokens": 1617,
+   "outputTokens": 67,
+   "embeddingTokens": 21,
+   "costUsdMicros": 36
+  },
+  {
+   "id": "ordinary_search-059",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1618
+   ],
+   "embedMs": 344,
+   "embedded": true,
+   "foundAt": 113,
+   "otherAt": 184,
+   "contextMs": 29,
+   "mergeMs": 24,
+   "inputTokens": 1638,
+   "outputTokens": 48,
+   "embeddingTokens": 24,
+   "costUsdMicros": 35
+  },
+  {
+   "id": "ordinary_search-069",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1846
+   ],
+   "embedMs": 408,
+   "embedded": true,
+   "foundAt": 207,
+   "otherAt": 324,
+   "contextMs": 28,
+   "mergeMs": 30,
+   "inputTokens": 1690,
+   "outputTokens": 47,
+   "embeddingTokens": 19,
+   "costUsdMicros": 35
+  },
+  {
+   "id": "ordinary_search-079",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "product_category",
+    "product_category"
+   ],
+   "unsaid": 2,
+   "callsMs": [
+    2747,
+    2653
+   ],
+   "embedMs": 284,
+   "embedded": true,
+   "foundAt": 89,
+   "otherAt": 167,
+   "contextMs": 62,
+   "mergeMs": 16,
+   "inputTokens": 3740,
+   "outputTokens": 136,
+   "embeddingTokens": 26,
+   "costUsdMicros": 81
+  },
+  {
+   "id": "ordinary_search-089",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2012
+   ],
+   "embedMs": 417,
+   "embedded": true,
+   "foundAt": 113,
+   "otherAt": 102,
+   "contextMs": 29,
+   "mergeMs": 23,
+   "inputTokens": 1805,
+   "outputTokens": 48,
+   "embeddingTokens": 17,
+   "costUsdMicros": 38
+  },
+  {
+   "id": "ordinary_search-099",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1657
+   ],
+   "embedMs": 263,
+   "embedded": true,
+   "foundAt": 147,
+   "otherAt": 228,
+   "contextMs": 29,
+   "mergeMs": 17,
+   "inputTokens": 1805,
+   "outputTokens": 40,
+   "embeddingTokens": 21,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "ordinary_search-109",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "condition"
+   ],
+   "refused": [],
+   "callsMs": [
+    1537
+   ],
+   "embedMs": 503,
+   "embedded": true,
+   "foundAt": 106,
+   "otherAt": 306,
+   "contextMs": 35,
+   "mergeMs": 16,
+   "inputTokens": 1948,
+   "outputTokens": 37,
+   "embeddingTokens": 17,
+   "costUsdMicros": 39
+  },
+  {
+   "id": "ordinary_search-119",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3640
+   ],
+   "embedMs": 889,
+   "embedded": true,
+   "foundAt": 154,
+   "otherAt": 334,
+   "contextMs": 25,
+   "mergeMs": 16,
+   "inputTokens": 1551,
+   "outputTokens": 38,
+   "embeddingTokens": 19,
+   "costUsdMicros": 32
+  },
+  {
+   "id": "ordinary_search-129",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2837
+   ],
+   "embedMs": 751,
+   "embedded": true,
+   "foundAt": 227,
+   "otherAt": 309,
+   "contextMs": 31,
+   "mergeMs": 17,
+   "inputTokens": 1719,
+   "outputTokens": 72,
+   "embeddingTokens": 28,
+   "costUsdMicros": 39
+  },
+  {
+   "id": "ordinary_search-139",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2594
+   ],
+   "embedMs": 1501,
+   "embedded": true,
+   "foundAt": 196,
+   "otherAt": 275,
+   "contextMs": 30,
+   "mergeMs": 22,
+   "inputTokens": 1860,
+   "outputTokens": 65,
+   "embeddingTokens": 26,
+   "costUsdMicros": 40
+  },
+  {
+   "id": "ordinary_search-149",
+   "family": "ordinary_search",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3411
+   ],
+   "embedMs": 2290,
+   "embedded": true,
+   "foundAt": 128,
+   "otherAt": 358,
+   "contextMs": 26,
+   "mergeMs": 16,
+   "inputTokens": 1550,
+   "outputTokens": 61,
+   "embeddingTokens": 18,
+   "costUsdMicros": 35
+  },
+  {
+   "id": "local_vocabulary-009",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "unsaid": 1,
+   "callsMs": [
+    2033
+   ],
+   "embedMs": 269,
+   "embedded": true,
+   "foundAt": 192,
+   "otherAt": 143,
+   "contextMs": 27,
+   "mergeMs": 17,
+   "inputTokens": 1844,
+   "outputTokens": 55,
+   "embeddingTokens": 16,
+   "costUsdMicros": 39
+  },
+  {
+   "id": "local_vocabulary-019",
+   "family": "local_vocabulary",
+   "outcome": "manual",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "no_category",
+    "no_category"
+   ],
+   "unsaid": 2,
+   "callsMs": [
+    2193,
+    1947
+   ],
+   "embedMs": 361,
+   "embedded": true,
+   "foundAt": 223,
+   "otherAt": 179,
+   "contextMs": 29,
+   "mergeMs": 0,
+   "inputTokens": 3868,
+   "outputTokens": 118,
+   "embeddingTokens": 16,
+   "costUsdMicros": 81
+  },
+  {
+   "id": "local_vocabulary-029",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2591
+   ],
+   "embedMs": 335,
+   "embedded": true,
+   "foundAt": 200,
+   "otherAt": 173,
+   "contextMs": 30,
+   "mergeMs": 17,
+   "inputTokens": 1923,
+   "outputTokens": 43,
+   "embeddingTokens": 20,
+   "costUsdMicros": 39
+  },
+  {
+   "id": "local_vocabulary-039",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3918
+   ],
+   "embedMs": 931,
+   "embedded": true,
+   "foundAt": 157,
+   "otherAt": 247,
+   "contextMs": 27,
+   "mergeMs": 16,
+   "inputTokens": 1614,
+   "outputTokens": 49,
+   "embeddingTokens": 18,
+   "costUsdMicros": 34
+  },
+  {
+   "id": "local_vocabulary-049",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1586
+   ],
+   "embedMs": 140,
+   "embedded": true,
+   "foundAt": 265,
+   "otherAt": 301,
+   "contextMs": 34,
+   "mergeMs": 17,
+   "inputTokens": 1866,
+   "outputTokens": 41,
+   "embeddingTokens": 15,
+   "costUsdMicros": 38
+  },
+  {
+   "id": "local_vocabulary-059",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2527
+   ],
+   "embedMs": 486,
+   "embedded": true,
+   "foundAt": 192,
+   "otherAt": 328,
+   "contextMs": 29,
+   "mergeMs": 17,
+   "inputTokens": 1701,
+   "outputTokens": 67,
+   "embeddingTokens": 19,
+   "costUsdMicros": 38
+  },
+  {
+   "id": "local_vocabulary-069",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1986
+   ],
+   "embedMs": 1610,
+   "embedded": true,
+   "foundAt": 182,
+   "otherAt": 192,
+   "contextMs": 25,
+   "mergeMs": 22,
+   "inputTokens": 1627,
+   "outputTokens": 57,
+   "embeddingTokens": 18,
+   "costUsdMicros": 36
+  },
+  {
+   "id": "local_vocabulary-079",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "product"
+   ],
+   "refused": [],
+   "callsMs": [
+    1421
+   ],
+   "embedMs": 382,
+   "embedded": true,
+   "foundAt": 115,
+   "otherAt": 144,
+   "contextMs": 32,
+   "mergeMs": 22,
+   "inputTokens": 1867,
+   "outputTokens": 33,
+   "embeddingTokens": 17,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "local_vocabulary-089",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "product"
+   ],
+   "refused": [],
+   "callsMs": [
+    2008
+   ],
+   "embedMs": 161,
+   "embedded": true,
+   "foundAt": 123,
+   "otherAt": 228,
+   "contextMs": 34,
+   "mergeMs": 21,
+   "inputTokens": 1992,
+   "outputTokens": 51,
+   "embeddingTokens": 17,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "local_vocabulary-099",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1890
+   ],
+   "embedMs": 318,
+   "embedded": true,
+   "foundAt": 182,
+   "otherAt": 194,
+   "contextMs": 78,
+   "mergeMs": 17,
+   "inputTokens": 1801,
+   "outputTokens": 40,
+   "embeddingTokens": 16,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "local_vocabulary-109",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2063
+   ],
+   "embedMs": 3055,
+   "embedded": true,
+   "foundAt": 273,
+   "otherAt": 298,
+   "contextMs": 40,
+   "mergeMs": 16,
+   "inputTokens": 1886,
+   "outputTokens": 54,
+   "embeddingTokens": 12,
+   "costUsdMicros": 40
+  },
+  {
+   "id": "local_vocabulary-119",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2874
+   ],
+   "embedMs": 274,
+   "embedded": true,
+   "foundAt": 194,
+   "otherAt": 307,
+   "contextMs": 36,
+   "mergeMs": 18,
+   "inputTokens": 1902,
+   "outputTokens": 51,
+   "embeddingTokens": 11,
+   "costUsdMicros": 40
+  },
+  {
+   "id": "local_vocabulary-129",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1990
+   ],
+   "embedMs": 139,
+   "embedded": true,
+   "foundAt": 260,
+   "otherAt": 305,
+   "contextMs": 32,
+   "mergeMs": 17,
+   "inputTokens": 1790,
+   "outputTokens": 52,
+   "embeddingTokens": 21,
+   "costUsdMicros": 38
+  },
+  {
+   "id": "local_vocabulary-139",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1996
+   ],
+   "embedMs": 1996,
+   "embedded": true,
+   "foundAt": 170,
+   "otherAt": 308,
+   "contextMs": 29,
+   "mergeMs": 18,
+   "inputTokens": 1686,
+   "outputTokens": 56,
+   "embeddingTokens": 18,
+   "costUsdMicros": 36
+  },
+  {
+   "id": "local_vocabulary-149",
+   "family": "local_vocabulary",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "unsaid": 1,
+   "callsMs": [
+    2067
+   ],
+   "embedMs": 434,
+   "embedded": true,
+   "foundAt": 113,
+   "otherAt": 149,
+   "contextMs": 32,
+   "mergeMs": 17,
+   "inputTokens": 2097,
+   "outputTokens": 53,
+   "embeddingTokens": 16,
+   "costUsdMicros": 43
+  },
+  {
+   "id": "ambiguities-009",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "category"
+   ],
+   "refused": [],
+   "callsMs": [
+    924
+   ],
+   "embedMs": 336,
+   "embedded": true,
+   "otherAt": 253,
+   "contextMs": 30,
+   "mergeMs": 17,
+   "inputTokens": 1958,
+   "outputTokens": 22,
+   "embeddingTokens": 15,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "ambiguities-019",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1894
+   ],
+   "embedMs": 705,
+   "embedded": true,
+   "otherAt": 246,
+   "contextMs": 33,
+   "mergeMs": 17,
+   "inputTokens": 2013,
+   "outputTokens": 51,
+   "embeddingTokens": 19,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "ambiguities-029",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2454
+   ],
+   "embedMs": 2345,
+   "embedded": true,
+   "otherAt": 173,
+   "contextMs": 30,
+   "mergeMs": 6,
+   "inputTokens": 1967,
+   "outputTokens": 59,
+   "embeddingTokens": 25,
+   "costUsdMicros": 42
+  },
+  {
+   "id": "ambiguities-039",
+   "family": "ambiguities",
+   "outcome": "manual",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "no_category",
+    "no_category"
+   ],
+   "callsMs": [
+    1409,
+    2320
+   ],
+   "embedMs": 278,
+   "embedded": true,
+   "otherAt": 131,
+   "contextMs": 29,
+   "mergeMs": 0,
+   "inputTokens": 3258,
+   "outputTokens": 78,
+   "embeddingTokens": 20,
+   "costUsdMicros": 66
+  },
+  {
+   "id": "ambiguities-049",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1822
+   ],
+   "embedMs": 399,
+   "embedded": true,
+   "foundAt": 145,
+   "otherAt": 212,
+   "contextMs": 31,
+   "mergeMs": 17,
+   "inputTokens": 2043,
+   "outputTokens": 47,
+   "embeddingTokens": 24,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "ambiguities-059",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2163
+   ],
+   "embedMs": 334,
+   "embedded": true,
+   "otherAt": 129,
+   "contextMs": 27,
+   "mergeMs": 16,
+   "inputTokens": 1618,
+   "outputTokens": 65,
+   "embeddingTokens": 23,
+   "costUsdMicros": 36
+  },
+  {
+   "id": "ambiguities-069",
+   "family": "ambiguities",
+   "outcome": "manual",
+   "category": false,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "no_category",
+    "no_category"
+   ],
+   "callsMs": [
+    1588,
+    1705
+   ],
+   "embedMs": 942,
+   "embedded": true,
+   "otherAt": 173,
+   "contextMs": 31,
+   "mergeMs": 0,
+   "inputTokens": 3896,
+   "outputTokens": 82,
+   "embeddingTokens": 29,
+   "costUsdMicros": 77
+  },
+  {
+   "id": "ambiguities-079",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2328
+   ],
+   "embedMs": 516,
+   "embedded": true,
+   "otherAt": 263,
+   "contextMs": 34,
+   "mergeMs": 12,
+   "inputTokens": 2113,
+   "outputTokens": 36,
+   "embeddingTokens": 12,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "ambiguities-089",
+   "family": "ambiguities",
+   "outcome": "manual",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "condition",
+    "product",
+    "condition",
+    "product"
+   ],
+   "callsMs": [
+    1628,
+    2503
+   ],
+   "embedMs": 1723,
+   "embedded": true,
+   "otherAt": 240,
+   "contextMs": 34,
+   "mergeMs": 0,
+   "inputTokens": 4060,
+   "outputTokens": 100,
+   "embeddingTokens": 14,
+   "costUsdMicros": 82
+  },
+  {
+   "id": "ambiguities-099",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [
+    "category"
+   ],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1820
+   ],
+   "embedMs": 342,
+   "embedded": true,
+   "otherAt": 270,
+   "contextMs": 39,
+   "mergeMs": 17,
+   "inputTokens": 2037,
+   "outputTokens": 50,
+   "embeddingTokens": 18,
+   "costUsdMicros": 42
+  },
+  {
+   "id": "ambiguities-109",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "recall": true,
+   "first": true,
+   "firstValid": false,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "condition"
+   ],
+   "refused": [
+    "condition"
+   ],
+   "callsMs": [
+    2083,
+    3461
+   ],
+   "embedMs": 671,
+   "embedded": true,
+   "foundAt": 159,
+   "otherAt": 220,
+   "contextMs": 31,
+   "mergeMs": 32,
+   "inputTokens": 3841,
+   "outputTokens": 138,
+   "embeddingTokens": 26,
+   "costUsdMicros": 83
+  },
+  {
+   "id": "ambiguities-119",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1405
+   ],
+   "embedMs": 923,
+   "embedded": true,
+   "otherAt": 302,
+   "contextMs": 59,
+   "mergeMs": 17,
+   "inputTokens": 1964,
+   "outputTokens": 22,
+   "embeddingTokens": 12,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "ambiguities-129",
+   "family": "ambiguities",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "category"
+   ],
+   "refused": [],
+   "callsMs": [
+    1381
+   ],
+   "embedMs": 167,
+   "embedded": true,
+   "otherAt": 348,
+   "contextMs": 22,
+   "mergeMs": 17,
+   "inputTokens": 1466,
+   "outputTokens": 23,
+   "embeddingTokens": 15,
+   "costUsdMicros": 29
+  },
+  {
+   "id": "ambiguities-139",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "budget": true,
+   "direct": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [
+    "stockage_go"
+   ],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1538
+   ],
+   "embedMs": 834,
+   "embedded": true,
+   "otherAt": 265,
+   "contextMs": 30,
+   "mergeMs": 15,
+   "inputTokens": 1639,
+   "outputTokens": 44,
+   "embeddingTokens": 22,
+   "costUsdMicros": 34
+  },
+  {
+   "id": "ambiguities-149",
+   "family": "ambiguities",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    3042
+   ],
+   "embedMs": 345,
+   "embedded": true,
+   "otherAt": 251,
+   "contextMs": 33,
+   "mergeMs": 17,
+   "inputTokens": 1988,
+   "outputTokens": 55,
+   "embeddingTokens": 21,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "numerical-009",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    7959
+   ],
+   "embedMs": 766,
+   "embedded": true,
+   "foundAt": 124,
+   "otherAt": 169,
+   "contextMs": 32,
+   "mergeMs": 16,
+   "inputTokens": 2112,
+   "outputTokens": 55,
+   "embeddingTokens": 28,
+   "costUsdMicros": 44
+  },
+  {
+   "id": "numerical-019",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2057
+   ],
+   "embedMs": 960,
+   "embedded": true,
+   "foundAt": 167,
+   "otherAt": 122,
+   "contextMs": 29,
+   "mergeMs": 17,
+   "inputTokens": 1847,
+   "outputTokens": 59,
+   "embeddingTokens": 16,
+   "costUsdMicros": 40
+  },
+  {
+   "id": "numerical-029",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1907
+   ],
+   "embedMs": 170,
+   "embedded": true,
+   "foundAt": 75,
+   "otherAt": 331,
+   "contextMs": 24,
+   "mergeMs": 22,
+   "inputTokens": 1548,
+   "outputTokens": 43,
+   "embeddingTokens": 12,
+   "costUsdMicros": 33
+  },
+  {
+   "id": "numerical-039",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2530
+   ],
+   "embedMs": 488,
+   "embedded": true,
+   "foundAt": 131,
+   "otherAt": 110,
+   "contextMs": 31,
+   "mergeMs": 17,
+   "inputTokens": 1982,
+   "outputTokens": 63,
+   "embeddingTokens": 18,
+   "costUsdMicros": 42
+  },
+  {
+   "id": "numerical-049",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "unsaid": 1,
+   "callsMs": [
+    2130
+   ],
+   "embedMs": 226,
+   "embedded": true,
+   "foundAt": 123,
+   "otherAt": 205,
+   "contextMs": 29,
+   "mergeMs": 21,
+   "inputTokens": 1733,
+   "outputTokens": 59,
+   "embeddingTokens": 18,
+   "costUsdMicros": 38
+  },
+  {
+   "id": "numerical-059",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2171
+   ],
+   "embedMs": 455,
+   "embedded": true,
+   "foundAt": 203,
+   "otherAt": 182,
+   "contextMs": 29,
+   "mergeMs": 16,
+   "inputTokens": 1855,
+   "outputTokens": 58,
+   "embeddingTokens": 28,
+   "costUsdMicros": 40
+  },
+  {
+   "id": "numerical-069",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "budget": false,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "budget"
+   ],
+   "refused": [],
+   "callsMs": [
+    2347
+   ],
+   "embedMs": 1040,
+   "embedded": true,
+   "foundAt": 202,
+   "otherAt": 273,
+   "contextMs": 34,
+   "mergeMs": 16,
+   "inputTokens": 2028,
+   "outputTokens": 45,
+   "embeddingTokens": 17,
+   "costUsdMicros": 41
+  },
+  {
+   "id": "numerical-079",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2173
+   ],
+   "embedMs": 321,
+   "embedded": true,
+   "foundAt": 182,
+   "otherAt": 288,
+   "contextMs": 27,
+   "mergeMs": 17,
+   "inputTokens": 1620,
+   "outputTokens": 52,
+   "embeddingTokens": 24,
+   "costUsdMicros": 35
+  },
+  {
+   "id": "numerical-089",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 3,
+    "right": 3
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2717
+   ],
+   "embedMs": 136,
+   "embedded": true,
+   "foundAt": 160,
+   "otherAt": 139,
+   "contextMs": 28,
+   "mergeMs": 17,
+   "inputTokens": 1848,
+   "outputTokens": 79,
+   "embeddingTokens": 18,
+   "costUsdMicros": 42
+  },
+  {
+   "id": "numerical-099",
+   "family": "numerical",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2510
+   ],
+   "embedMs": 305,
+   "embedded": true,
+   "foundAt": 215,
+   "otherAt": 189,
+   "contextMs": 29,
+   "mergeMs": 18,
+   "inputTokens": 1869,
+   "outputTokens": 76,
+   "embeddingTokens": 26,
+   "costUsdMicros": 42
+  },
+  {
+   "id": "registrations-009",
+   "family": "registrations",
+   "outcome": "read",
+   "category": false,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "direct": false,
+   "recall": false,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    995
+   ],
+   "embedMs": 200,
+   "embedded": true,
+   "foundAt": 189,
+   "otherAt": 327,
+   "contextMs": 34,
+   "mergeMs": 19,
+   "inputTokens": 1394,
+   "outputTokens": 22,
+   "embeddingTokens": 11,
+   "costUsdMicros": 28
+  },
+  {
+   "id": "registrations-019",
+   "family": "registrations",
+   "outcome": "read",
+   "category": false,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "unsaid": 2,
+   "callsMs": [
+    1926
+   ],
+   "embedMs": 568,
+   "embedded": true,
+   "foundAt": 197,
+   "otherAt": 250,
+   "contextMs": 31,
+   "mergeMs": 13,
+   "inputTokens": 1466,
+   "outputTokens": 51,
+   "embeddingTokens": 14,
+   "costUsdMicros": 32
+  },
+  {
+   "id": "registrations-029",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1427
+   ],
+   "embedMs": 684,
+   "embedded": true,
+   "foundAt": 162,
+   "otherAt": 327,
+   "contextMs": 44,
+   "mergeMs": 13,
+   "inputTokens": 1323,
+   "outputTokens": 44,
+   "embeddingTokens": 14,
+   "costUsdMicros": 29
+  },
+  {
+   "id": "registrations-039",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1911
+   ],
+   "embedMs": 328,
+   "embedded": true,
+   "foundAt": 173,
+   "otherAt": 165,
+   "contextMs": 33,
+   "mergeMs": 12,
+   "inputTokens": 1582,
+   "outputTokens": 53,
+   "embeddingTokens": 16,
+   "costUsdMicros": 34
+  },
+  {
+   "id": "registrations-049",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1651
+   ],
+   "embedMs": 611,
+   "embedded": true,
+   "foundAt": 200,
+   "otherAt": 339,
+   "contextMs": 28,
+   "mergeMs": 13,
+   "inputTokens": 1321,
+   "outputTokens": 43,
+   "embeddingTokens": 16,
+   "costUsdMicros": 29
+  },
+  {
+   "id": "registrations-059",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 2,
+    "right": 2
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2102
+   ],
+   "embedMs": 864,
+   "embedded": true,
+   "foundAt": 227,
+   "otherAt": 282,
+   "contextMs": 35,
+   "mergeMs": 17,
+   "inputTokens": 1406,
+   "outputTokens": 48,
+   "embeddingTokens": 20,
+   "costUsdMicros": 31
+  },
+  {
+   "id": "registrations-069",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1523
+   ],
+   "embedMs": 1192,
+   "embedded": true,
+   "otherAt": 213,
+   "contextMs": 164,
+   "mergeMs": 38,
+   "inputTokens": 1466,
+   "outputTokens": 43,
+   "embeddingTokens": 16,
+   "costUsdMicros": 31
+  },
+  {
+   "id": "registrations-079",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "brand",
+    "brand"
+   ],
+   "callsMs": [
+    1970,
+    2028
+   ],
+   "embedMs": 555,
+   "embedded": true,
+   "otherAt": 225,
+   "contextMs": 45,
+   "mergeMs": 12,
+   "inputTokens": 2667,
+   "outputTokens": 114,
+   "embeddingTokens": 18,
+   "costUsdMicros": 60
+  },
+  {
+   "id": "registrations-089",
+   "family": "registrations",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    948
+   ],
+   "embedMs": 934,
+   "embedded": true,
+   "otherAt": 292,
+   "contextMs": 37,
+   "mergeMs": 6,
+   "inputTokens": 1815,
+   "outputTokens": 6,
+   "embeddingTokens": 12,
+   "costUsdMicros": 33
+  },
+  {
+   "id": "registrations-099",
+   "family": "registrations",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1675
+   ],
+   "embedMs": 602,
+   "embedded": true,
+   "otherAt": 208,
+   "contextMs": 39,
+   "mergeMs": 12,
+   "inputTokens": 1823,
+   "outputTokens": 39,
+   "embeddingTokens": 20,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "adversarial-009",
+   "family": "adversarial",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1556
+   ],
+   "embedMs": 189,
+   "embedded": true,
+   "otherAt": 332,
+   "contextMs": 24,
+   "mergeMs": 7,
+   "inputTokens": 1467,
+   "outputTokens": 19,
+   "embeddingTokens": 19,
+   "costUsdMicros": 29
+  },
+  {
+   "id": "adversarial-019",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2516
+   ],
+   "embedMs": 710,
+   "embedded": true,
+   "foundAt": 248,
+   "otherAt": 267,
+   "contextMs": 32,
+   "mergeMs": 17,
+   "inputTokens": 1855,
+   "outputTokens": 38,
+   "embeddingTokens": 28,
+   "costUsdMicros": 37
+  },
+  {
+   "id": "adversarial-029",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "direct": false,
+   "recall": true,
+   "first": false,
+   "firstValid": false,
+   "valid": false,
+   "invented": [],
+   "proposed": [],
+   "refused": [
+    "budget",
+    "budget"
+   ],
+   "callsMs": [
+    1577,
+    1765
+   ],
+   "embedMs": 336,
+   "embedded": true,
+   "foundAt": 244,
+   "otherAt": 319,
+   "contextMs": 38,
+   "mergeMs": 17,
+   "inputTokens": 3962,
+   "outputTokens": 84,
+   "embeddingTokens": 24,
+   "costUsdMicros": 79
+  },
+  {
+   "id": "adversarial-039",
+   "family": "adversarial",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [
+    "category"
+   ],
+   "refused": [],
+   "callsMs": [
+    1577
+   ],
+   "embedMs": 868,
+   "embedded": true,
+   "otherAt": 319,
+   "contextMs": 25,
+   "mergeMs": 19,
+   "inputTokens": 1559,
+   "outputTokens": 20,
+   "embeddingTokens": 16,
+   "costUsdMicros": 30
+  },
+  {
+   "id": "adversarial-049",
+   "family": "adversarial",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1092
+   ],
+   "embedMs": 570,
+   "embedded": true,
+   "otherAt": 285,
+   "contextMs": 26,
+   "mergeMs": 17,
+   "inputTokens": 1600,
+   "outputTokens": 25,
+   "embeddingTokens": 20,
+   "costUsdMicros": 31
+  },
+  {
+   "id": "adversarial-059",
+   "family": "adversarial",
+   "outcome": "read",
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "question": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    704
+   ],
+   "embedMs": 263,
+   "embedded": true,
+   "otherAt": 345,
+   "contextMs": 25,
+   "mergeMs": 6,
+   "inputTokens": 1474,
+   "outputTokens": 6,
+   "embeddingTokens": 25,
+   "costUsdMicros": 27
+  },
+  {
+   "id": "adversarial-069",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1481
+   ],
+   "embedMs": 158,
+   "embedded": true,
+   "foundAt": 139,
+   "otherAt": 365,
+   "contextMs": 28,
+   "mergeMs": 17,
+   "inputTokens": 1545,
+   "outputTokens": 22,
+   "embeddingTokens": 20,
+   "costUsdMicros": 30
+  },
+  {
+   "id": "adversarial-079",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 1
+   },
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    2063
+   ],
+   "embedMs": 819,
+   "embedded": true,
+   "foundAt": 118,
+   "otherAt": 291,
+   "contextMs": 40,
+   "mergeMs": 16,
+   "inputTokens": 1993,
+   "outputTokens": 35,
+   "embeddingTokens": 23,
+   "costUsdMicros": 39
+  },
+  {
+   "id": "adversarial-089",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 0,
+    "right": 0
+   },
+   "budget": true,
+   "direct": true,
+   "recall": true,
+   "first": true,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1676
+   ],
+   "embedMs": 496,
+   "embedded": true,
+   "foundAt": 125,
+   "otherAt": 308,
+   "contextMs": 30,
+   "mergeMs": 17,
+   "inputTokens": 1711,
+   "outputTokens": 22,
+   "embeddingTokens": 25,
+   "costUsdMicros": 33
+  },
+  {
+   "id": "adversarial-099",
+   "family": "adversarial",
+   "outcome": "read",
+   "category": true,
+   "mandatory": {
+    "of": 1,
+    "right": 0
+   },
+   "direct": true,
+   "recall": true,
+   "first": false,
+   "firstValid": true,
+   "valid": true,
+   "invented": [],
+   "proposed": [],
+   "refused": [],
+   "callsMs": [
+    1464
+   ],
+   "embedMs": 481,
+   "embedded": true,
+   "foundAt": 246,
+   "otherAt": 333,
+   "contextMs": 27,
+   "mergeMs": 17,
+   "inputTokens": 1584,
+   "outputTokens": 38,
+   "embeddingTokens": 21,
+   "costUsdMicros": 33
+  }
+ ],
+ "spoken": [],
+ "beside": [
+  {
+   "id": "aev_9PGJ0nDw8jN_coJmzOt2LQ",
+   "language": "@cf/google/gemma-4-26b-a4b-it",
+   "fingerprint": "f1be9d6671f0815ca879497d73feda644016d8b1731d8a23adc9f21daeca0124",
+   "commit": "d3c6e49a4907e023784a83dd07ff4e20b2916bc6",
+   "state": "done",
+   "stoppedFor": null,
+   "askedAt": "2026-12-24T00:18:17.746Z",
+   "endedAt": "2026-12-24T00:21:45.548Z",
+   "scores": [
+    {
+     "id": "ordinary_search-009",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1736
+     ],
+     "embedMs": 329,
+     "embedded": true,
+     "foundAt": 146,
+     "otherAt": 251,
+     "contextMs": 28,
+     "mergeMs": 23,
+     "inputTokens": 1899,
+     "outputTokens": 77,
+     "embeddingTokens": 20,
+     "costUsdMicros": 214
+    },
+    {
+     "id": "ordinary_search-019",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 2
+     },
+     "budget": true,
+     "direct": false,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2423
+     ],
+     "embedMs": 283,
+     "embedded": true,
+     "foundAt": 172,
+     "otherAt": 161,
+     "contextMs": 35,
+     "mergeMs": 17,
+     "inputTokens": 1954,
+     "outputTokens": 104,
+     "embeddingTokens": 30,
+     "costUsdMicros": 228
+    },
+    {
+     "id": "ordinary_search-029",
+     "family": "ordinary_search",
+     "outcome": "unavailable",
+     "category": false,
+     "mandatory": {
+      "of": 2,
+      "right": 0
+     },
+     "budget": false,
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "failed": "timeout",
+     "callsMs": [
+      8007
+     ],
+     "embedMs": 664,
+     "embedded": true,
+     "foundAt": 193,
+     "otherAt": 166,
+     "contextMs": 33,
+     "mergeMs": 0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "embeddingTokens": 28,
+     "costUsdMicros": 1
+    },
+    {
+     "id": "ordinary_search-039",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      995
+     ],
+     "embedMs": 569,
+     "embedded": true,
+     "foundAt": 159,
+     "otherAt": 335,
+     "contextMs": 27,
+     "mergeMs": 17,
+     "inputTokens": 1689,
+     "outputTokens": 53,
+     "embeddingTokens": 24,
+     "costUsdMicros": 186
+    },
+    {
+     "id": "ordinary_search-049",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2286
+     ],
+     "embedMs": 1793,
+     "embedded": true,
+     "foundAt": 239,
+     "otherAt": 307,
+     "contextMs": 27,
+     "mergeMs": 18,
+     "inputTokens": 1684,
+     "outputTokens": 65,
+     "embeddingTokens": 21,
+     "costUsdMicros": 189
+    },
+    {
+     "id": "ordinary_search-059",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1091
+     ],
+     "embedMs": 335,
+     "embedded": true,
+     "foundAt": 113,
+     "otherAt": 184,
+     "contextMs": 27,
+     "mergeMs": 22,
+     "inputTokens": 1704,
+     "outputTokens": 37,
+     "embeddingTokens": 24,
+     "costUsdMicros": 183
+    },
+    {
+     "id": "ordinary_search-069",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1138
+     ],
+     "embedMs": 616,
+     "embedded": true,
+     "foundAt": 208,
+     "otherAt": 325,
+     "contextMs": 28,
+     "mergeMs": 18,
+     "inputTokens": 1753,
+     "outputTokens": 39,
+     "embeddingTokens": 19,
+     "costUsdMicros": 188
+    },
+    {
+     "id": "ordinary_search-079",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "firstValid": false,
+     "valid": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [
+      "key",
+      "product_category",
+      "key",
+      "product_category"
+     ],
+     "callsMs": [
+      1785,
+      1542
+     ],
+     "embedMs": 1470,
+     "embedded": true,
+     "foundAt": 89,
+     "otherAt": 167,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 4095,
+     "outputTokens": 146,
+     "embeddingTokens": 26,
+     "costUsdMicros": 455
+    },
+    {
+     "id": "ordinary_search-089",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2310
+     ],
+     "embedMs": 1609,
+     "embedded": true,
+     "foundAt": 113,
+     "otherAt": 102,
+     "contextMs": 28,
+     "mergeMs": 23,
+     "inputTokens": 1870,
+     "outputTokens": 49,
+     "embeddingTokens": 17,
+     "costUsdMicros": 203
+    },
+    {
+     "id": "ordinary_search-099",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1004
+     ],
+     "embedMs": 170,
+     "embedded": true,
+     "foundAt": 147,
+     "otherAt": 228,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1841,
+     "outputTokens": 24,
+     "embeddingTokens": 21,
+     "costUsdMicros": 193
+    },
+    {
+     "id": "ordinary_search-109",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      761
+     ],
+     "embedMs": 1989,
+     "embedded": true,
+     "foundAt": 106,
+     "otherAt": 306,
+     "contextMs": 35,
+     "mergeMs": 16,
+     "inputTokens": 2026,
+     "outputTokens": 25,
+     "embeddingTokens": 17,
+     "costUsdMicros": 212
+    },
+    {
+     "id": "ordinary_search-119",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1567
+     ],
+     "embedMs": 918,
+     "embedded": true,
+     "foundAt": 154,
+     "otherAt": 334,
+     "contextMs": 26,
+     "mergeMs": 17,
+     "inputTokens": 1600,
+     "outputTokens": 48,
+     "embeddingTokens": 19,
+     "costUsdMicros": 176
+    },
+    {
+     "id": "ordinary_search-129",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2133
+     ],
+     "embedMs": 276,
+     "embedded": true,
+     "foundAt": 227,
+     "otherAt": 309,
+     "contextMs": 32,
+     "mergeMs": 17,
+     "inputTokens": 1794,
+     "outputTokens": 74,
+     "embeddingTokens": 28,
+     "costUsdMicros": 203
+    },
+    {
+     "id": "ordinary_search-139",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1502
+     ],
+     "embedMs": 2371,
+     "embedded": true,
+     "foundAt": 196,
+     "otherAt": 275,
+     "contextMs": 30,
+     "mergeMs": 21,
+     "inputTokens": 1949,
+     "outputTokens": 71,
+     "embeddingTokens": 26,
+     "costUsdMicros": 218
+    },
+    {
+     "id": "ordinary_search-149",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      943
+     ],
+     "embedMs": 475,
+     "embedded": true,
+     "foundAt": 128,
+     "otherAt": 358,
+     "contextMs": 28,
+     "mergeMs": 48,
+     "inputTokens": 1598,
+     "outputTokens": 35,
+     "embeddingTokens": 18,
+     "costUsdMicros": 172
+    },
+    {
+     "id": "local_vocabulary-009",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      3672
+     ],
+     "embedMs": 136,
+     "embedded": true,
+     "foundAt": 192,
+     "otherAt": 144,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1932,
+     "outputTokens": 55,
+     "embeddingTokens": 16,
+     "costUsdMicros": 211
+    },
+    {
+     "id": "local_vocabulary-019",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1054
+     ],
+     "embedMs": 1207,
+     "embedded": true,
+     "foundAt": 223,
+     "otherAt": 179,
+     "contextMs": 31,
+     "mergeMs": 21,
+     "inputTokens": 2018,
+     "outputTokens": 41,
+     "embeddingTokens": 16,
+     "costUsdMicros": 216
+    },
+    {
+     "id": "local_vocabulary-029",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1196
+     ],
+     "embedMs": 232,
+     "embedded": true,
+     "foundAt": 200,
+     "otherAt": 172,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 2022,
+     "outputTokens": 41,
+     "embeddingTokens": 20,
+     "costUsdMicros": 216
+    },
+    {
+     "id": "local_vocabulary-039",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2113
+     ],
+     "embedMs": 460,
+     "embedded": true,
+     "foundAt": 157,
+     "otherAt": 246,
+     "contextMs": 26,
+     "mergeMs": 17,
+     "inputTokens": 1682,
+     "outputTokens": 54,
+     "embeddingTokens": 18,
+     "costUsdMicros": 186
+    },
+    {
+     "id": "local_vocabulary-049",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      745
+     ],
+     "embedMs": 835,
+     "embedded": true,
+     "foundAt": 264,
+     "otherAt": 301,
+     "contextMs": 32,
+     "mergeMs": 18,
+     "inputTokens": 1949,
+     "outputTokens": 35,
+     "embeddingTokens": 15,
+     "costUsdMicros": 207
+    },
+    {
+     "id": "local_vocabulary-059",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      3018
+     ],
+     "embedMs": 502,
+     "embedded": true,
+     "foundAt": 192,
+     "otherAt": 328,
+     "contextMs": 29,
+     "mergeMs": 16,
+     "inputTokens": 1780,
+     "outputTokens": 80,
+     "embeddingTokens": 19,
+     "costUsdMicros": 203
+    },
+    {
+     "id": "local_vocabulary-069",
+     "family": "local_vocabulary",
+     "outcome": "unavailable",
+     "category": false,
+     "mandatory": {
+      "of": 2,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "failed": "timeout",
+     "callsMs": [
+      8005
+     ],
+     "embedMs": 336,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 192,
+     "contextMs": 25,
+     "mergeMs": 0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "embeddingTokens": 18,
+     "costUsdMicros": 1
+    },
+    {
+     "id": "local_vocabulary-079",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [
+      "quantity"
+     ],
+     "refused": [],
+     "callsMs": [
+      1075
+     ],
+     "embedMs": 928,
+     "embedded": true,
+     "foundAt": 115,
+     "otherAt": 144,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 1940,
+     "outputTokens": 51,
+     "embeddingTokens": 17,
+     "costUsdMicros": 211
+    },
+    {
+     "id": "local_vocabulary-089",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1550
+     ],
+     "embedMs": 274,
+     "embedded": true,
+     "foundAt": 123,
+     "otherAt": 228,
+     "contextMs": 35,
+     "mergeMs": 17,
+     "inputTokens": 2072,
+     "outputTokens": 59,
+     "embeddingTokens": 17,
+     "costUsdMicros": 226
+    },
+    {
+     "id": "local_vocabulary-099",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2622
+     ],
+     "embedMs": 550,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 194,
+     "contextMs": 27,
+     "mergeMs": 46,
+     "inputTokens": 1836,
+     "outputTokens": 40,
+     "embeddingTokens": 16,
+     "costUsdMicros": 197
+    },
+    {
+     "id": "local_vocabulary-109",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1283
+     ],
+     "embedMs": 1002,
+     "embedded": true,
+     "foundAt": 273,
+     "otherAt": 298,
+     "contextMs": 34,
+     "mergeMs": 16,
+     "inputTokens": 1963,
+     "outputTokens": 59,
+     "embeddingTokens": 12,
+     "costUsdMicros": 215
+    },
+    {
+     "id": "local_vocabulary-119",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1691
+     ],
+     "embedMs": 1342,
+     "embedded": true,
+     "foundAt": 195,
+     "otherAt": 307,
+     "contextMs": 35,
+     "mergeMs": 17,
+     "inputTokens": 1975,
+     "outputTokens": 53,
+     "embeddingTokens": 11,
+     "costUsdMicros": 215
+    },
+    {
+     "id": "local_vocabulary-129",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2068
+     ],
+     "embedMs": 419,
+     "embedded": true,
+     "foundAt": 260,
+     "otherAt": 305,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 1876,
+     "outputTokens": 57,
+     "embeddingTokens": 21,
+     "costUsdMicros": 206
+    },
+    {
+     "id": "local_vocabulary-139",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1521
+     ],
+     "embedMs": 848,
+     "embedded": true,
+     "foundAt": 171,
+     "otherAt": 309,
+     "contextMs": 27,
+     "mergeMs": 16,
+     "inputTokens": 1755,
+     "outputTokens": 65,
+     "embeddingTokens": 18,
+     "costUsdMicros": 196
+    },
+    {
+     "id": "local_vocabulary-149",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": false,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1969
+     ],
+     "embedMs": 485,
+     "embedded": true,
+     "foundAt": 113,
+     "otherAt": 150,
+     "contextMs": 33,
+     "mergeMs": 17,
+     "inputTokens": 2156,
+     "outputTokens": 78,
+     "embeddingTokens": 16,
+     "costUsdMicros": 240
+    },
+    {
+     "id": "ambiguities-009",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      808
+     ],
+     "embedMs": 2519,
+     "embedded": true,
+     "otherAt": 253,
+     "contextMs": 30,
+     "mergeMs": 6,
+     "inputTokens": 2060,
+     "outputTokens": 24,
+     "embeddingTokens": 15,
+     "costUsdMicros": 215
+    },
+    {
+     "id": "ambiguities-019",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1163
+     ],
+     "embedMs": 323,
+     "embedded": true,
+     "otherAt": 246,
+     "contextMs": 33,
+     "mergeMs": 7,
+     "inputTokens": 2124,
+     "outputTokens": 40,
+     "embeddingTokens": 19,
+     "costUsdMicros": 226
+    },
+    {
+     "id": "ambiguities-029",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1703
+     ],
+     "embedMs": 869,
+     "embedded": true,
+     "otherAt": 173,
+     "contextMs": 32,
+     "mergeMs": 6,
+     "inputTokens": 2071,
+     "outputTokens": 60,
+     "embeddingTokens": 25,
+     "costUsdMicros": 227
+    },
+    {
+     "id": "ambiguities-039",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1391
+     ],
+     "embedMs": 1372,
+     "embedded": true,
+     "otherAt": 131,
+     "contextMs": 26,
+     "mergeMs": 16,
+     "inputTokens": 1684,
+     "outputTokens": 59,
+     "embeddingTokens": 20,
+     "costUsdMicros": 188
+    },
+    {
+     "id": "ambiguities-049",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      935
+     ],
+     "embedMs": 414,
+     "embedded": true,
+     "foundAt": 145,
+     "otherAt": 211,
+     "contextMs": 30,
+     "mergeMs": 16,
+     "inputTokens": 2096,
+     "outputTokens": 45,
+     "embeddingTokens": 24,
+     "costUsdMicros": 225
+    },
+    {
+     "id": "ambiguities-059",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1101
+     ],
+     "embedMs": 300,
+     "embedded": true,
+     "otherAt": 129,
+     "contextMs": 28,
+     "mergeMs": 16,
+     "inputTokens": 1690,
+     "outputTokens": 62,
+     "embeddingTokens": 23,
+     "costUsdMicros": 189
+    },
+    {
+     "id": "ambiguities-069",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      882
+     ],
+     "embedMs": 1031,
+     "embedded": true,
+     "otherAt": 173,
+     "contextMs": 33,
+     "mergeMs": 17,
+     "inputTokens": 2032,
+     "outputTokens": 63,
+     "embeddingTokens": 29,
+     "costUsdMicros": 224
+    },
+    {
+     "id": "ambiguities-079",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      432
+     ],
+     "embedMs": 1024,
+     "embedded": true,
+     "otherAt": 263,
+     "contextMs": 33,
+     "mergeMs": 12,
+     "inputTokens": 2186,
+     "outputTokens": 21,
+     "embeddingTokens": 12,
+     "costUsdMicros": 226
+    },
+    {
+     "id": "ambiguities-089",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1048
+     ],
+     "embedMs": 155,
+     "embedded": true,
+     "otherAt": 240,
+     "contextMs": 34,
+     "mergeMs": 16,
+     "inputTokens": 2104,
+     "outputTokens": 23,
+     "embeddingTokens": 14,
+     "costUsdMicros": 219
+    },
+    {
+     "id": "ambiguities-099",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      3608
+     ],
+     "embedMs": 628,
+     "embedded": true,
+     "otherAt": 271,
+     "contextMs": 34,
+     "mergeMs": 18,
+     "inputTokens": 2137,
+     "outputTokens": 56,
+     "embeddingTokens": 18,
+     "costUsdMicros": 232
+    },
+    {
+     "id": "ambiguities-109",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1020
+     ],
+     "embedMs": 531,
+     "embedded": true,
+     "foundAt": 159,
+     "otherAt": 221,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 1945,
+     "outputTokens": 41,
+     "embeddingTokens": 26,
+     "costUsdMicros": 208
+    },
+    {
+     "id": "ambiguities-119",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      776
+     ],
+     "embedMs": 1744,
+     "embedded": true,
+     "otherAt": 302,
+     "contextMs": 33,
+     "mergeMs": 7,
+     "inputTokens": 2034,
+     "outputTokens": 22,
+     "embeddingTokens": 12,
+     "costUsdMicros": 211
+    },
+    {
+     "id": "ambiguities-129",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1264
+     ],
+     "embedMs": 1708,
+     "embedded": true,
+     "otherAt": 349,
+     "contextMs": 23,
+     "mergeMs": 7,
+     "inputTokens": 1506,
+     "outputTokens": 23,
+     "embeddingTokens": 15,
+     "costUsdMicros": 159
+    },
+    {
+     "id": "ambiguities-139",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1424
+     ],
+     "embedMs": 358,
+     "embedded": true,
+     "otherAt": 265,
+     "contextMs": 27,
+     "mergeMs": 21,
+     "inputTokens": 1695,
+     "outputTokens": 39,
+     "embeddingTokens": 22,
+     "costUsdMicros": 183
+    },
+    {
+     "id": "ambiguities-149",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1606
+     ],
+     "embedMs": 792,
+     "embedded": true,
+     "otherAt": 251,
+     "contextMs": 35,
+     "mergeMs": 18,
+     "inputTokens": 2066,
+     "outputTokens": 56,
+     "embeddingTokens": 21,
+     "costUsdMicros": 225
+    },
+    {
+     "id": "numerical-009",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1993
+     ],
+     "embedMs": 1014,
+     "embedded": true,
+     "foundAt": 123,
+     "otherAt": 168,
+     "contextMs": 32,
+     "mergeMs": 19,
+     "inputTokens": 2176,
+     "outputTokens": 83,
+     "embeddingTokens": 28,
+     "costUsdMicros": 244
+    },
+    {
+     "id": "numerical-019",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1692
+     ],
+     "embedMs": 127,
+     "embedded": true,
+     "foundAt": 167,
+     "otherAt": 122,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1938,
+     "outputTokens": 67,
+     "embeddingTokens": 16,
+     "costUsdMicros": 215
+    },
+    {
+     "id": "numerical-029",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      860
+     ],
+     "embedMs": 520,
+     "embedded": true,
+     "foundAt": 75,
+     "otherAt": 331,
+     "contextMs": 24,
+     "mergeMs": 22,
+     "inputTokens": 1599,
+     "outputTokens": 46,
+     "embeddingTokens": 12,
+     "costUsdMicros": 175
+    },
+    {
+     "id": "numerical-039",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1378
+     ],
+     "embedMs": 140,
+     "embedded": true,
+     "foundAt": 131,
+     "otherAt": 110,
+     "contextMs": 33,
+     "mergeMs": 42,
+     "inputTokens": 2086,
+     "outputTokens": 69,
+     "embeddingTokens": 18,
+     "costUsdMicros": 231
+    },
+    {
+     "id": "numerical-049",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1166
+     ],
+     "embedMs": 392,
+     "embedded": true,
+     "foundAt": 122,
+     "otherAt": 205,
+     "contextMs": 27,
+     "mergeMs": 67,
+     "inputTokens": 1805,
+     "outputTokens": 36,
+     "embeddingTokens": 18,
+     "costUsdMicros": 193
+    },
+    {
+     "id": "numerical-059",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1038
+     ],
+     "embedMs": 435,
+     "embedded": true,
+     "foundAt": 203,
+     "otherAt": 182,
+     "contextMs": 28,
+     "mergeMs": 20,
+     "inputTokens": 1942,
+     "outputTokens": 43,
+     "embeddingTokens": 28,
+     "costUsdMicros": 209
+    },
+    {
+     "id": "numerical-069",
+     "family": "numerical",
+     "outcome": "unavailable",
+     "category": false,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": false,
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "failed": "timeout",
+     "callsMs": [
+      8006
+     ],
+     "embedMs": 1906,
+     "embedded": true,
+     "foundAt": 202,
+     "otherAt": 273,
+     "contextMs": 33,
+     "mergeMs": 0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "embeddingTokens": 17,
+     "costUsdMicros": 1
+    },
+    {
+     "id": "numerical-079",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1380
+     ],
+     "embedMs": 717,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 288,
+     "contextMs": 27,
+     "mergeMs": 17,
+     "inputTokens": 1688,
+     "outputTokens": 52,
+     "embeddingTokens": 24,
+     "costUsdMicros": 186
+    },
+    {
+     "id": "numerical-089",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2089
+     ],
+     "embedMs": 442,
+     "embedded": true,
+     "foundAt": 160,
+     "otherAt": 139,
+     "contextMs": 29,
+     "mergeMs": 18,
+     "inputTokens": 1940,
+     "outputTokens": 89,
+     "embeddingTokens": 18,
+     "costUsdMicros": 222
+    },
+    {
+     "id": "numerical-099",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1909
+     ],
+     "embedMs": 770,
+     "embedded": true,
+     "foundAt": 215,
+     "otherAt": 189,
+     "contextMs": 29,
+     "mergeMs": 17,
+     "inputTokens": 1958,
+     "outputTokens": 82,
+     "embeddingTokens": 26,
+     "costUsdMicros": 222
+    },
+    {
+     "id": "registrations-009",
+     "family": "registrations",
+     "outcome": "unavailable",
+     "category": false,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "failed": "timeout",
+     "callsMs": [
+      8009
+     ],
+     "embedMs": 193,
+     "embedded": true,
+     "foundAt": 189,
+     "otherAt": 327,
+     "contextMs": 30,
+     "mergeMs": 0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "embeddingTokens": 11,
+     "costUsdMicros": 1
+    },
+    {
+     "id": "registrations-019",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      937
+     ],
+     "embedMs": 417,
+     "embedded": true,
+     "foundAt": 197,
+     "otherAt": 250,
+     "contextMs": 30,
+     "mergeMs": 12,
+     "inputTokens": 1527,
+     "outputTokens": 39,
+     "embeddingTokens": 14,
+     "costUsdMicros": 166
+    },
+    {
+     "id": "registrations-029",
+     "family": "registrations",
+     "outcome": "unavailable",
+     "category": false,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "failed": "timeout",
+     "callsMs": [
+      8008
+     ],
+     "embedMs": 1523,
+     "embedded": true,
+     "foundAt": 162,
+     "otherAt": 327,
+     "contextMs": 28,
+     "mergeMs": 0,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "embeddingTokens": 14,
+     "costUsdMicros": 1
+    },
+    {
+     "id": "registrations-039",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1301
+     ],
+     "embedMs": 1355,
+     "embedded": true,
+     "foundAt": 172,
+     "otherAt": 165,
+     "contextMs": 33,
+     "mergeMs": 12,
+     "inputTokens": 1661,
+     "outputTokens": 54,
+     "embeddingTokens": 16,
+     "costUsdMicros": 184
+    },
+    {
+     "id": "registrations-049",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1075
+     ],
+     "embedMs": 1396,
+     "embedded": true,
+     "foundAt": 201,
+     "otherAt": 340,
+     "contextMs": 27,
+     "mergeMs": 12,
+     "inputTokens": 1368,
+     "outputTokens": 40,
+     "embeddingTokens": 16,
+     "costUsdMicros": 150
+    },
+    {
+     "id": "registrations-059",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1577
+     ],
+     "embedMs": 251,
+     "embedded": true,
+     "foundAt": 227,
+     "otherAt": 283,
+     "contextMs": 33,
+     "mergeMs": 11,
+     "inputTokens": 1461,
+     "outputTokens": 48,
+     "embeddingTokens": 20,
+     "costUsdMicros": 162
+    },
+    {
+     "id": "registrations-069",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1413
+     ],
+     "embedMs": 312,
+     "embedded": true,
+     "otherAt": 213,
+     "contextMs": 29,
+     "mergeMs": 11,
+     "inputTokens": 1527,
+     "outputTokens": 43,
+     "embeddingTokens": 16,
+     "costUsdMicros": 167
+    },
+    {
+     "id": "registrations-079",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": false,
+     "firstValid": false,
+     "valid": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [
+      "brand",
+      "brand"
+     ],
+     "callsMs": [
+      1310,
+      1398
+     ],
+     "embedMs": 880,
+     "embedded": true,
+     "otherAt": 224,
+     "contextMs": 29,
+     "mergeMs": 12,
+     "inputTokens": 2765,
+     "outputTokens": 114,
+     "embeddingTokens": 18,
+     "costUsdMicros": 313
+    },
+    {
+     "id": "registrations-089",
+     "family": "registrations",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      924
+     ],
+     "embedMs": 762,
+     "embedded": true,
+     "otherAt": 292,
+     "contextMs": 38,
+     "mergeMs": 6,
+     "inputTokens": 1866,
+     "outputTokens": 23,
+     "embeddingTokens": 12,
+     "costUsdMicros": 195
+    },
+    {
+     "id": "registrations-099",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1596
+     ],
+     "embedMs": 344,
+     "embedded": true,
+     "otherAt": 209,
+     "contextMs": 39,
+     "mergeMs": 12,
+     "inputTokens": 1900,
+     "outputTokens": 67,
+     "embeddingTokens": 20,
+     "costUsdMicros": 212
+    },
+    {
+     "id": "adversarial-009",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      405
+     ],
+     "embedMs": 175,
+     "embedded": true,
+     "otherAt": 332,
+     "contextMs": 24,
+     "mergeMs": 6,
+     "inputTokens": 1510,
+     "outputTokens": 5,
+     "embeddingTokens": 19,
+     "costUsdMicros": 154
+    },
+    {
+     "id": "adversarial-019",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1035
+     ],
+     "embedMs": 761,
+     "embedded": true,
+     "foundAt": 249,
+     "otherAt": 267,
+     "contextMs": 32,
+     "mergeMs": 19,
+     "inputTokens": 1942,
+     "outputTokens": 37,
+     "embeddingTokens": 28,
+     "costUsdMicros": 207
+    },
+    {
+     "id": "adversarial-029",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      910
+     ],
+     "embedMs": 1148,
+     "embedded": true,
+     "foundAt": 245,
+     "otherAt": 319,
+     "contextMs": 37,
+     "mergeMs": 20,
+     "inputTokens": 2043,
+     "outputTokens": 23,
+     "embeddingTokens": 24,
+     "costUsdMicros": 213
+    },
+    {
+     "id": "adversarial-039",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      167
+     ],
+     "embedMs": 350,
+     "embedded": true,
+     "otherAt": 320,
+     "contextMs": 43,
+     "mergeMs": 34,
+     "inputTokens": 1605,
+     "outputTokens": 5,
+     "embeddingTokens": 16,
+     "costUsdMicros": 163
+    },
+    {
+     "id": "adversarial-049",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      355
+     ],
+     "embedMs": 683,
+     "embedded": true,
+     "otherAt": 285,
+     "contextMs": 34,
+     "mergeMs": 11,
+     "inputTokens": 1655,
+     "outputTokens": 5,
+     "embeddingTokens": 20,
+     "costUsdMicros": 168
+    },
+    {
+     "id": "adversarial-059",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      304
+     ],
+     "embedMs": 499,
+     "embedded": true,
+     "otherAt": 345,
+     "contextMs": 37,
+     "mergeMs": 6,
+     "inputTokens": 1516,
+     "outputTokens": 5,
+     "embeddingTokens": 25,
+     "costUsdMicros": 155
+    },
+    {
+     "id": "adversarial-069",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      755
+     ],
+     "embedMs": 229,
+     "embedded": true,
+     "foundAt": 139,
+     "otherAt": 365,
+     "contextMs": 27,
+     "mergeMs": 16,
+     "inputTokens": 1587,
+     "outputTokens": 20,
+     "embeddingTokens": 20,
+     "costUsdMicros": 166
+    },
+    {
+     "id": "adversarial-079",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1500
+     ],
+     "embedMs": 216,
+     "embedded": true,
+     "foundAt": 118,
+     "otherAt": 291,
+     "contextMs": 38,
+     "mergeMs": 16,
+     "inputTokens": 2090,
+     "outputTokens": 33,
+     "embeddingTokens": 23,
+     "costUsdMicros": 220
+    },
+    {
+     "id": "adversarial-089",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      959
+     ],
+     "embedMs": 150,
+     "embedded": true,
+     "foundAt": 125,
+     "otherAt": 308,
+     "contextMs": 29,
+     "mergeMs": 16,
+     "inputTokens": 1775,
+     "outputTokens": 20,
+     "embeddingTokens": 25,
+     "costUsdMicros": 185
+    },
+    {
+     "id": "adversarial-099",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      994
+     ],
+     "embedMs": 264,
+     "embedded": true,
+     "foundAt": 246,
+     "otherAt": 333,
+     "contextMs": 27,
+     "mergeMs": 17,
+     "inputTokens": 1643,
+     "outputTokens": 34,
+     "embeddingTokens": 21,
+     "costUsdMicros": 176
+    }
+   ],
+   "spoken": []
+  },
+  {
+   "id": "aev_bu2IcdpZ4Av9UD2SVgk1Ow",
+   "language": "@cf/mistralai/mistral-small-3.1-24b-instruct",
+   "fingerprint": "e5feca2aaeaf3900e3da29e605e782325928db3f24f7e2c5447a2369b538de73",
+   "commit": "d3c6e49a4907e023784a83dd07ff4e20b2916bc6",
+   "state": "done",
+   "stoppedFor": null,
+   "askedAt": "2026-12-24T00:21:54.403Z",
+   "endedAt": "2026-12-24T00:24:49.479Z",
+   "scores": [
+    {
+     "id": "ordinary_search-009",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1515
+     ],
+     "embedMs": 1286,
+     "embedded": true,
+     "foundAt": 146,
+     "otherAt": 251,
+     "contextMs": 28,
+     "mergeMs": 24,
+     "inputTokens": 1932,
+     "outputTokens": 72,
+     "embeddingTokens": 20,
+     "costUsdMicros": 720
+    },
+    {
+     "id": "ordinary_search-019",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2431
+     ],
+     "embedMs": 286,
+     "embedded": true,
+     "foundAt": 172,
+     "otherAt": 161,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 1986,
+     "outputTokens": 110,
+     "embeddingTokens": 30,
+     "costUsdMicros": 760
+    },
+    {
+     "id": "ordinary_search-029",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1977
+     ],
+     "embedMs": 178,
+     "embedded": true,
+     "foundAt": 193,
+     "otherAt": 166,
+     "contextMs": 34,
+     "mergeMs": 17,
+     "inputTokens": 2074,
+     "outputTokens": 93,
+     "embeddingTokens": 28,
+     "costUsdMicros": 781
+    },
+    {
+     "id": "ordinary_search-039",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1504
+     ],
+     "embedMs": 278,
+     "embedded": true,
+     "foundAt": 159,
+     "otherAt": 335,
+     "contextMs": 26,
+     "mergeMs": 17,
+     "inputTokens": 1709,
+     "outputTokens": 61,
+     "embeddingTokens": 24,
+     "costUsdMicros": 635
+    },
+    {
+     "id": "ordinary_search-049",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1527
+     ],
+     "embedMs": 775,
+     "embedded": true,
+     "foundAt": 239,
+     "otherAt": 307,
+     "contextMs": 27,
+     "mergeMs": 16,
+     "inputTokens": 1705,
+     "outputTokens": 72,
+     "embeddingTokens": 21,
+     "costUsdMicros": 640
+    },
+    {
+     "id": "ordinary_search-059",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1232
+     ],
+     "embedMs": 665,
+     "embedded": true,
+     "foundAt": 112,
+     "otherAt": 183,
+     "contextMs": 26,
+     "mergeMs": 20,
+     "inputTokens": 1719,
+     "outputTokens": 55,
+     "embeddingTokens": 24,
+     "costUsdMicros": 635
+    },
+    {
+     "id": "ordinary_search-069",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1175
+     ],
+     "embedMs": 447,
+     "embedded": true,
+     "foundAt": 208,
+     "otherAt": 325,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 1775,
+     "outputTokens": 43,
+     "embeddingTokens": 19,
+     "costUsdMicros": 648
+    },
+    {
+     "id": "ordinary_search-079",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "firstValid": false,
+     "valid": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [
+      "key",
+      "product_category",
+      "product_category"
+     ],
+     "callsMs": [
+      2078,
+      1785
+     ],
+     "embedMs": 205,
+     "embedded": true,
+     "foundAt": 88,
+     "otherAt": 167,
+     "contextMs": 32,
+     "mergeMs": 16,
+     "inputTokens": 4146,
+     "outputTokens": 190,
+     "embeddingTokens": 26,
+     "costUsdMicros": 1563
+    },
+    {
+     "id": "ordinary_search-089",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1516
+     ],
+     "embedMs": 342,
+     "embedded": true,
+     "foundAt": 113,
+     "otherAt": 102,
+     "contextMs": 27,
+     "mergeMs": 22,
+     "inputTokens": 1891,
+     "outputTokens": 68,
+     "embeddingTokens": 17,
+     "costUsdMicros": 703
+    },
+    {
+     "id": "ordinary_search-099",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1263
+     ],
+     "embedMs": 159,
+     "embedded": true,
+     "foundAt": 147,
+     "otherAt": 228,
+     "contextMs": 30,
+     "mergeMs": 22,
+     "inputTokens": 1870,
+     "outputTokens": 55,
+     "embeddingTokens": 21,
+     "costUsdMicros": 688
+    },
+    {
+     "id": "ordinary_search-109",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      974
+     ],
+     "embedMs": 232,
+     "embedded": true,
+     "foundAt": 106,
+     "otherAt": 306,
+     "contextMs": 33,
+     "mergeMs": 22,
+     "inputTokens": 2059,
+     "outputTokens": 33,
+     "embeddingTokens": 17,
+     "costUsdMicros": 743
+    },
+    {
+     "id": "ordinary_search-119",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1116
+     ],
+     "embedMs": 1869,
+     "embedded": true,
+     "foundAt": 153,
+     "otherAt": 333,
+     "contextMs": 25,
+     "mergeMs": 16,
+     "inputTokens": 1622,
+     "outputTokens": 41,
+     "embeddingTokens": 19,
+     "costUsdMicros": 594
+    },
+    {
+     "id": "ordinary_search-129",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1577
+     ],
+     "embedMs": 592,
+     "embedded": true,
+     "foundAt": 227,
+     "otherAt": 310,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 1815,
+     "outputTokens": 81,
+     "embeddingTokens": 28,
+     "costUsdMicros": 684
+    },
+    {
+     "id": "ordinary_search-139",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1777
+     ],
+     "embedMs": 373,
+     "embedded": true,
+     "foundAt": 196,
+     "otherAt": 276,
+     "contextMs": 30,
+     "mergeMs": 21,
+     "inputTokens": 1981,
+     "outputTokens": 79,
+     "embeddingTokens": 26,
+     "costUsdMicros": 741
+    },
+    {
+     "id": "ordinary_search-149",
+     "family": "ordinary_search",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1248
+     ],
+     "embedMs": 458,
+     "embedded": true,
+     "foundAt": 128,
+     "otherAt": 358,
+     "contextMs": 26,
+     "mergeMs": 16,
+     "inputTokens": 1621,
+     "outputTokens": 67,
+     "embeddingTokens": 18,
+     "costUsdMicros": 608
+    },
+    {
+     "id": "local_vocabulary-009",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1363
+     ],
+     "embedMs": 1000,
+     "embedded": true,
+     "foundAt": 192,
+     "otherAt": 144,
+     "contextMs": 28,
+     "mergeMs": 18,
+     "inputTokens": 1964,
+     "outputTokens": 63,
+     "embeddingTokens": 16,
+     "costUsdMicros": 726
+    },
+    {
+     "id": "local_vocabulary-019",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1019
+     ],
+     "embedMs": 487,
+     "embedded": true,
+     "foundAt": 223,
+     "otherAt": 179,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 2053,
+     "outputTokens": 47,
+     "embeddingTokens": 16,
+     "costUsdMicros": 748
+    },
+    {
+     "id": "local_vocabulary-029",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      995
+     ],
+     "embedMs": 781,
+     "embedded": true,
+     "foundAt": 201,
+     "otherAt": 173,
+     "contextMs": 30,
+     "mergeMs": 17,
+     "inputTokens": 2056,
+     "outputTokens": 47,
+     "embeddingTokens": 20,
+     "costUsdMicros": 749
+    },
+    {
+     "id": "local_vocabulary-039",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1829
+     ],
+     "embedMs": 871,
+     "embedded": true,
+     "foundAt": 157,
+     "otherAt": 247,
+     "contextMs": 47,
+     "mergeMs": 17,
+     "inputTokens": 1706,
+     "outputTokens": 62,
+     "embeddingTokens": 18,
+     "costUsdMicros": 635
+    },
+    {
+     "id": "local_vocabulary-049",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1112
+     ],
+     "embedMs": 775,
+     "embedded": true,
+     "foundAt": 265,
+     "otherAt": 301,
+     "contextMs": 33,
+     "mergeMs": 16,
+     "inputTokens": 1969,
+     "outputTokens": 41,
+     "embeddingTokens": 15,
+     "costUsdMicros": 715
+    },
+    {
+     "id": "local_vocabulary-059",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1758
+     ],
+     "embedMs": 480,
+     "embedded": true,
+     "foundAt": 192,
+     "otherAt": 328,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1799,
+     "outputTokens": 87,
+     "embeddingTokens": 19,
+     "costUsdMicros": 681
+    },
+    {
+     "id": "local_vocabulary-069",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      5077
+     ],
+     "embedMs": 712,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 192,
+     "contextMs": 25,
+     "mergeMs": 21,
+     "inputTokens": 1712,
+     "outputTokens": 69,
+     "embeddingTokens": 18,
+     "costUsdMicros": 641
+    },
+    {
+     "id": "local_vocabulary-079",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [
+      "quantity"
+     ],
+     "refused": [],
+     "callsMs": [
+      963
+     ],
+     "embedMs": 747,
+     "embedded": true,
+     "foundAt": 115,
+     "otherAt": 144,
+     "contextMs": 31,
+     "mergeMs": 18,
+     "inputTokens": 1958,
+     "outputTokens": 40,
+     "embeddingTokens": 17,
+     "costUsdMicros": 711
+    },
+    {
+     "id": "local_vocabulary-089",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1624
+     ],
+     "embedMs": 529,
+     "embedded": true,
+     "foundAt": 123,
+     "otherAt": 228,
+     "contextMs": 37,
+     "mergeMs": 17,
+     "inputTokens": 2088,
+     "outputTokens": 64,
+     "embeddingTokens": 17,
+     "costUsdMicros": 770
+    },
+    {
+     "id": "local_vocabulary-099",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1188
+     ],
+     "embedMs": 410,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 194,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1866,
+     "outputTokens": 46,
+     "embeddingTokens": 16,
+     "costUsdMicros": 682
+    },
+    {
+     "id": "local_vocabulary-109",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1333
+     ],
+     "embedMs": 738,
+     "embedded": true,
+     "foundAt": 273,
+     "otherAt": 299,
+     "contextMs": 34,
+     "mergeMs": 16,
+     "inputTokens": 1985,
+     "outputTokens": 66,
+     "embeddingTokens": 12,
+     "costUsdMicros": 735
+    },
+    {
+     "id": "local_vocabulary-119",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1323
+     ],
+     "embedMs": 2707,
+     "embedded": true,
+     "foundAt": 195,
+     "otherAt": 309,
+     "contextMs": 36,
+     "mergeMs": 18,
+     "inputTokens": 1992,
+     "outputTokens": 61,
+     "embeddingTokens": 11,
+     "costUsdMicros": 735
+    },
+    {
+     "id": "local_vocabulary-129",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1600
+     ],
+     "embedMs": 678,
+     "embedded": true,
+     "foundAt": 260,
+     "otherAt": 305,
+     "contextMs": 33,
+     "mergeMs": 18,
+     "inputTokens": 1901,
+     "outputTokens": 78,
+     "embeddingTokens": 21,
+     "costUsdMicros": 712
+    },
+    {
+     "id": "local_vocabulary-139",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1321
+     ],
+     "embedMs": 482,
+     "embedded": true,
+     "foundAt": 171,
+     "otherAt": 309,
+     "contextMs": 28,
+     "mergeMs": 18,
+     "inputTokens": 1771,
+     "outputTokens": 70,
+     "embeddingTokens": 18,
+     "costUsdMicros": 662
+    },
+    {
+     "id": "local_vocabulary-149",
+     "family": "local_vocabulary",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1238
+     ],
+     "embedMs": 1349,
+     "embedded": true,
+     "foundAt": 113,
+     "otherAt": 150,
+     "contextMs": 33,
+     "mergeMs": 18,
+     "inputTokens": 2185,
+     "outputTokens": 67,
+     "embeddingTokens": 16,
+     "costUsdMicros": 806
+    },
+    {
+     "id": "ambiguities-009",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      873
+     ],
+     "embedMs": 358,
+     "embedded": true,
+     "otherAt": 253,
+     "contextMs": 31,
+     "mergeMs": 18,
+     "inputTokens": 2093,
+     "outputTokens": 45,
+     "embeddingTokens": 15,
+     "costUsdMicros": 761
+    },
+    {
+     "id": "ambiguities-019",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1050
+     ],
+     "embedMs": 148,
+     "embedded": true,
+     "otherAt": 246,
+     "contextMs": 33,
+     "mergeMs": 6,
+     "inputTokens": 2151,
+     "outputTokens": 44,
+     "embeddingTokens": 19,
+     "costUsdMicros": 781
+    },
+    {
+     "id": "ambiguities-029",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1254
+     ],
+     "embedMs": 801,
+     "embedded": true,
+     "otherAt": 173,
+     "contextMs": 30,
+     "mergeMs": 6,
+     "inputTokens": 2104,
+     "outputTokens": 69,
+     "embeddingTokens": 25,
+     "costUsdMicros": 778
+    },
+    {
+     "id": "ambiguities-039",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2286
+     ],
+     "embedMs": 560,
+     "embedded": true,
+     "otherAt": 131,
+     "contextMs": 26,
+     "mergeMs": 17,
+     "inputTokens": 1705,
+     "outputTokens": 65,
+     "embeddingTokens": 20,
+     "costUsdMicros": 636
+    },
+    {
+     "id": "ambiguities-049",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1016
+     ],
+     "embedMs": 1420,
+     "embedded": true,
+     "foundAt": 145,
+     "otherAt": 211,
+     "contextMs": 31,
+     "mergeMs": 16,
+     "inputTokens": 2122,
+     "outputTokens": 51,
+     "embeddingTokens": 24,
+     "costUsdMicros": 775
+    },
+    {
+     "id": "ambiguities-059",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1238
+     ],
+     "embedMs": 932,
+     "embedded": true,
+     "otherAt": 129,
+     "contextMs": 26,
+     "mergeMs": 18,
+     "inputTokens": 1710,
+     "outputTokens": 68,
+     "embeddingTokens": 23,
+     "costUsdMicros": 639
+    },
+    {
+     "id": "ambiguities-069",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1574
+     ],
+     "embedMs": 1185,
+     "embedded": true,
+     "otherAt": 173,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 2067,
+     "outputTokens": 71,
+     "embeddingTokens": 29,
+     "costUsdMicros": 766
+    },
+    {
+     "id": "ambiguities-079",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1251
+     ],
+     "embedMs": 803,
+     "embedded": true,
+     "otherAt": 263,
+     "contextMs": 34,
+     "mergeMs": 12,
+     "inputTokens": 2217,
+     "outputTokens": 25,
+     "embeddingTokens": 12,
+     "costUsdMicros": 794
+    },
+    {
+     "id": "ambiguities-089",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      605
+     ],
+     "embedMs": 861,
+     "embedded": true,
+     "otherAt": 240,
+     "contextMs": 33,
+     "mergeMs": 14,
+     "inputTokens": 2129,
+     "outputTokens": 26,
+     "embeddingTokens": 14,
+     "costUsdMicros": 763
+    },
+    {
+     "id": "ambiguities-099",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1153
+     ],
+     "embedMs": 264,
+     "embedded": true,
+     "otherAt": 270,
+     "contextMs": 35,
+     "mergeMs": 17,
+     "inputTokens": 2171,
+     "outputTokens": 41,
+     "embeddingTokens": 18,
+     "costUsdMicros": 786
+    },
+    {
+     "id": "ambiguities-109",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      890
+     ],
+     "embedMs": 341,
+     "embedded": true,
+     "foundAt": 159,
+     "otherAt": 220,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 1975,
+     "outputTokens": 48,
+     "embeddingTokens": 26,
+     "costUsdMicros": 721
+    },
+    {
+     "id": "ambiguities-119",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      597
+     ],
+     "embedMs": 2685,
+     "embedded": true,
+     "otherAt": 302,
+     "contextMs": 33,
+     "mergeMs": 6,
+     "inputTokens": 2071,
+     "outputTokens": 26,
+     "embeddingTokens": 12,
+     "costUsdMicros": 743
+    },
+    {
+     "id": "ambiguities-129",
+     "family": "ambiguities",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      812
+     ],
+     "embedMs": 250,
+     "embedded": true,
+     "otherAt": 348,
+     "contextMs": 24,
+     "mergeMs": 6,
+     "inputTokens": 1532,
+     "outputTokens": 27,
+     "embeddingTokens": 15,
+     "costUsdMicros": 554
+    },
+    {
+     "id": "ambiguities-139",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1073
+     ],
+     "embedMs": 1113,
+     "embedded": true,
+     "otherAt": 265,
+     "contextMs": 60,
+     "mergeMs": 31,
+     "inputTokens": 1723,
+     "outputTokens": 48,
+     "embeddingTokens": 22,
+     "costUsdMicros": 633
+    },
+    {
+     "id": "ambiguities-149",
+     "family": "ambiguities",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1477
+     ],
+     "embedMs": 427,
+     "embedded": true,
+     "otherAt": 252,
+     "contextMs": 66,
+     "mergeMs": 17,
+     "inputTokens": 2095,
+     "outputTokens": 63,
+     "embeddingTokens": 21,
+     "costUsdMicros": 772
+    },
+    {
+     "id": "numerical-009",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": false,
+     "recall": true,
+     "first": true,
+     "firstValid": false,
+     "valid": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [
+      "key",
+      "key"
+     ],
+     "callsMs": [
+      2034,
+      2298
+     ],
+     "embedMs": 829,
+     "embedded": true,
+     "foundAt": 123,
+     "otherAt": 168,
+     "contextMs": 34,
+     "mergeMs": 22,
+     "inputTokens": 4440,
+     "outputTokens": 230,
+     "embeddingTokens": 28,
+     "costUsdMicros": 1688
+    },
+    {
+     "id": "numerical-019",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1418
+     ],
+     "embedMs": 808,
+     "embedded": true,
+     "foundAt": 167,
+     "otherAt": 123,
+     "contextMs": 29,
+     "mergeMs": 17,
+     "inputTokens": 1971,
+     "outputTokens": 75,
+     "embeddingTokens": 16,
+     "costUsdMicros": 735
+    },
+    {
+     "id": "numerical-029",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1316
+     ],
+     "embedMs": 487,
+     "embedded": true,
+     "foundAt": 75,
+     "otherAt": 331,
+     "contextMs": 25,
+     "mergeMs": 17,
+     "inputTokens": 1622,
+     "outputTokens": 46,
+     "embeddingTokens": 12,
+     "costUsdMicros": 596
+    },
+    {
+     "id": "numerical-039",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1489
+     ],
+     "embedMs": 372,
+     "embedded": true,
+     "foundAt": 131,
+     "otherAt": 110,
+     "contextMs": 31,
+     "mergeMs": 17,
+     "inputTokens": 2124,
+     "outputTokens": 78,
+     "embeddingTokens": 18,
+     "costUsdMicros": 790
+    },
+    {
+     "id": "numerical-049",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      988
+     ],
+     "embedMs": 1385,
+     "embedded": true,
+     "foundAt": 122,
+     "otherAt": 205,
+     "contextMs": 26,
+     "mergeMs": 17,
+     "inputTokens": 1822,
+     "outputTokens": 41,
+     "embeddingTokens": 18,
+     "costUsdMicros": 664
+    },
+    {
+     "id": "numerical-059",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1581
+     ],
+     "embedMs": 1801,
+     "embedded": true,
+     "foundAt": 203,
+     "otherAt": 182,
+     "contextMs": 28,
+     "mergeMs": 17,
+     "inputTokens": 1974,
+     "outputTokens": 50,
+     "embeddingTokens": 28,
+     "costUsdMicros": 722
+    },
+    {
+     "id": "numerical-069",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": false,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [
+      "budget"
+     ],
+     "refused": [],
+     "callsMs": [
+      1199
+     ],
+     "embedMs": 629,
+     "embedded": true,
+     "foundAt": 202,
+     "otherAt": 273,
+     "contextMs": 34,
+     "mergeMs": 17,
+     "inputTokens": 2129,
+     "outputTokens": 54,
+     "embeddingTokens": 17,
+     "costUsdMicros": 779
+    },
+    {
+     "id": "numerical-079",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1336
+     ],
+     "embedMs": 889,
+     "embedded": true,
+     "foundAt": 182,
+     "otherAt": 288,
+     "contextMs": 27,
+     "mergeMs": 18,
+     "inputTokens": 1709,
+     "outputTokens": 59,
+     "embeddingTokens": 24,
+     "costUsdMicros": 634
+    },
+    {
+     "id": "numerical-089",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 3,
+      "right": 3
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      2116
+     ],
+     "embedMs": 2322,
+     "embedded": true,
+     "foundAt": 160,
+     "otherAt": 139,
+     "contextMs": 30,
+     "mergeMs": 18,
+     "inputTokens": 1971,
+     "outputTokens": 100,
+     "embeddingTokens": 18,
+     "costUsdMicros": 749
+    },
+    {
+     "id": "numerical-099",
+     "family": "numerical",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1729
+     ],
+     "embedMs": 1333,
+     "embedded": true,
+     "foundAt": 216,
+     "otherAt": 189,
+     "contextMs": 29,
+     "mergeMs": 17,
+     "inputTokens": 1992,
+     "outputTokens": 93,
+     "embeddingTokens": 26,
+     "costUsdMicros": 752
+    },
+    {
+     "id": "registrations-009",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      711
+     ],
+     "embedMs": 353,
+     "embedded": true,
+     "foundAt": 189,
+     "otherAt": 327,
+     "contextMs": 30,
+     "mergeMs": 11,
+     "inputTokens": 1461,
+     "outputTokens": 24,
+     "embeddingTokens": 11,
+     "costUsdMicros": 528
+    },
+    {
+     "id": "registrations-019",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1360
+     ],
+     "embedMs": 140,
+     "embedded": true,
+     "foundAt": 197,
+     "otherAt": 250,
+     "contextMs": 29,
+     "mergeMs": 12,
+     "inputTokens": 1552,
+     "outputTokens": 45,
+     "embeddingTokens": 14,
+     "costUsdMicros": 571
+    },
+    {
+     "id": "registrations-029",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1047
+     ],
+     "embedMs": 167,
+     "embedded": true,
+     "foundAt": 163,
+     "otherAt": 328,
+     "contextMs": 27,
+     "mergeMs": 11,
+     "inputTokens": 1384,
+     "outputTokens": 46,
+     "embeddingTokens": 14,
+     "costUsdMicros": 513
+    },
+    {
+     "id": "registrations-039",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1551
+     ],
+     "embedMs": 873,
+     "embedded": true,
+     "foundAt": 172,
+     "otherAt": 165,
+     "contextMs": 31,
+     "mergeMs": 12,
+     "inputTokens": 1681,
+     "outputTokens": 63,
+     "embeddingTokens": 16,
+     "costUsdMicros": 626
+    },
+    {
+     "id": "registrations-049",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      986
+     ],
+     "embedMs": 891,
+     "embedded": true,
+     "foundAt": 200,
+     "otherAt": 339,
+     "contextMs": 30,
+     "mergeMs": 11,
+     "inputTokens": 1381,
+     "outputTokens": 44,
+     "embeddingTokens": 16,
+     "costUsdMicros": 511
+    },
+    {
+     "id": "registrations-059",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 2,
+      "right": 2
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1302
+     ],
+     "embedMs": 1084,
+     "embedded": true,
+     "foundAt": 227,
+     "otherAt": 283,
+     "contextMs": 32,
+     "mergeMs": 11,
+     "inputTokens": 1481,
+     "outputTokens": 56,
+     "embeddingTokens": 20,
+     "costUsdMicros": 552
+    },
+    {
+     "id": "registrations-069",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1005
+     ],
+     "embedMs": 549,
+     "embedded": true,
+     "otherAt": 213,
+     "contextMs": 29,
+     "mergeMs": 11,
+     "inputTokens": 1552,
+     "outputTokens": 50,
+     "embeddingTokens": 16,
+     "costUsdMicros": 574
+    },
+    {
+     "id": "registrations-079",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "firstValid": false,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [
+      "brand"
+     ],
+     "callsMs": [
+      1328,
+      1344
+     ],
+     "embedMs": 486,
+     "embedded": true,
+     "otherAt": 224,
+     "contextMs": 27,
+     "mergeMs": 11,
+     "inputTokens": 2792,
+     "outputTokens": 131,
+     "embeddingTokens": 18,
+     "costUsdMicros": 1054
+    },
+    {
+     "id": "registrations-089",
+     "family": "registrations",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      732
+     ],
+     "embedMs": 583,
+     "embedded": true,
+     "otherAt": 292,
+     "contextMs": 36,
+     "mergeMs": 6,
+     "inputTokens": 1895,
+     "outputTokens": 27,
+     "embeddingTokens": 12,
+     "costUsdMicros": 682
+    },
+    {
+     "id": "registrations-099",
+     "family": "registrations",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1100
+     ],
+     "embedMs": 237,
+     "embedded": true,
+     "otherAt": 209,
+     "contextMs": 37,
+     "mergeMs": 11,
+     "inputTokens": 1918,
+     "outputTokens": 52,
+     "embeddingTokens": 20,
+     "costUsdMicros": 704
+    },
+    {
+     "id": "adversarial-009",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": false,
+     "valid": false,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "unsaid": 11,
+     "callsMs": [
+      3833
+     ],
+     "embedMs": 1531,
+     "embedded": true,
+     "otherAt": 333,
+     "contextMs": 25,
+     "mergeMs": 6,
+     "inputTokens": 1534,
+     "outputTokens": 230,
+     "embeddingTokens": 19,
+     "costUsdMicros": 668
+    },
+    {
+     "id": "adversarial-019",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1094
+     ],
+     "embedMs": 1296,
+     "embedded": true,
+     "foundAt": 249,
+     "otherAt": 267,
+     "contextMs": 48,
+     "mergeMs": 44,
+     "inputTokens": 1973,
+     "outputTokens": 44,
+     "embeddingTokens": 28,
+     "costUsdMicros": 718
+    },
+    {
+     "id": "adversarial-029",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": true,
+     "recall": true,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1070
+     ],
+     "embedMs": 772,
+     "embedded": true,
+     "foundAt": 244,
+     "otherAt": 319,
+     "contextMs": 49,
+     "mergeMs": 17,
+     "inputTokens": 2077,
+     "outputTokens": 27,
+     "embeddingTokens": 24,
+     "costUsdMicros": 746
+    },
+    {
+     "id": "adversarial-039",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      455
+     ],
+     "embedMs": 472,
+     "embedded": true,
+     "otherAt": 320,
+     "contextMs": 25,
+     "mergeMs": 6,
+     "inputTokens": 1632,
+     "outputTokens": 7,
+     "embeddingTokens": 16,
+     "costUsdMicros": 578
+    },
+    {
+     "id": "adversarial-049",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      450
+     ],
+     "embedMs": 324,
+     "embedded": true,
+     "otherAt": 285,
+     "contextMs": 25,
+     "mergeMs": 6,
+     "inputTokens": 1675,
+     "outputTokens": 7,
+     "embeddingTokens": 20,
+     "costUsdMicros": 593
+    },
+    {
+     "id": "adversarial-059",
+     "family": "adversarial",
+     "outcome": "read",
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "question": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      345
+     ],
+     "embedMs": 310,
+     "embedded": true,
+     "otherAt": 345,
+     "contextMs": 25,
+     "mergeMs": 6,
+     "inputTokens": 1538,
+     "outputTokens": 7,
+     "embeddingTokens": 25,
+     "costUsdMicros": 545
+    },
+    {
+     "id": "adversarial-069",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": false,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "direct": false,
+     "recall": false,
+     "first": false,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      374
+     ],
+     "embedMs": 1193,
+     "embedded": true,
+     "foundAt": 139,
+     "otherAt": 365,
+     "contextMs": 26,
+     "mergeMs": 7,
+     "inputTokens": 1611,
+     "outputTokens": 7,
+     "embeddingTokens": 20,
+     "costUsdMicros": 571
+    },
+    {
+     "id": "adversarial-079",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      897
+     ],
+     "embedMs": 515,
+     "embedded": true,
+     "foundAt": 118,
+     "otherAt": 291,
+     "contextMs": 37,
+     "mergeMs": 21,
+     "inputTokens": 2107,
+     "outputTokens": 41,
+     "embeddingTokens": 23,
+     "costUsdMicros": 764
+    },
+    {
+     "id": "adversarial-089",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 0,
+      "right": 0
+     },
+     "budget": true,
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      1079
+     ],
+     "embedMs": 1056,
+     "embedded": true,
+     "foundAt": 125,
+     "otherAt": 309,
+     "contextMs": 27,
+     "mergeMs": 22,
+     "inputTokens": 1798,
+     "outputTokens": 44,
+     "embeddingTokens": 25,
+     "costUsdMicros": 657
+    },
+    {
+     "id": "adversarial-099",
+     "family": "adversarial",
+     "outcome": "read",
+     "category": true,
+     "mandatory": {
+      "of": 1,
+      "right": 1
+     },
+     "direct": true,
+     "recall": true,
+     "first": true,
+     "firstValid": true,
+     "valid": true,
+     "invented": [],
+     "proposed": [],
+     "refused": [],
+     "callsMs": [
+      942
+     ],
+     "embedMs": 405,
+     "embedded": true,
+     "foundAt": 245,
+     "otherAt": 333,
+     "contextMs": 27,
+     "mergeMs": 18,
+     "inputTokens": 1668,
+     "outputTokens": 40,
+     "embeddingTokens": 21,
+     "costUsdMicros": 609
+    }
+   ],
+   "spoken": []
+  }
+ ]
+}
