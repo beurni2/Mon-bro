@@ -59,7 +59,7 @@ export {
   type StoppedFor,
 } from "./ai-evaluation.ts";
 export { comparisonOf, publishedScores, publishedSpoken, reportOf, type Reported } from "./ai/eval/report.ts";
-export { ACTIVE_PROMPTS, EVALUATED_MODELS, type EvaluatedModels } from "./ai/models.ts";
+export { ACTIVE_PROMPTS, EVALUATED_MODELS, LANGUAGE_CANDIDATES, type EvaluatedModels } from "./ai/models.ts";
 export { isAccountId, isApiToken, type WorkersAiKeys } from "./ai/workers-ai.ts";
 export { fastifyPath, HANDLERS, PLANNED } from "./routes.ts";
 export { LIMITS } from "./auth/limits.ts";

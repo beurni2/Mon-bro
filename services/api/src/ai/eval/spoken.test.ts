@@ -10,8 +10,9 @@ import { fingerprintOf, runsOf } from "../../ai-evaluation.ts";
 import { mp4LengthMs } from "../../media/mp4.ts";
 import { MOST_RECORDING_BYTES, MOST_RECORDING_MS } from "../../voice.ts";
 import { numbersHeard, wholeNumbersIn } from "../amounts.ts";
-import { EVALUATED_MODELS } from "../models.ts";
+import { EVALUATED_MODELS, LANGUAGE_CANDIDATES } from "../models.ts";
 import { fakeSpeech, transcribed, type ScriptedSpeech } from "../speech.ts";
+import { CASES } from "./cases.ts";
 import { aloud, recordingOf, SPOKEN, spokenScoreOf } from "./spoken.ts";
 
 const FOLDER = new URL("./recordings/", import.meta.url);
@@ -38,10 +39,11 @@ describe("the recordings", () => {
 
   it("are in a run's fingerprint by the case each says", () => {
     // A model alone hears them after its cases; beside others, none does.
-    const [granite, ...two] = EVALUATED_MODELS.languages;
-    const [run] = runsOf({ ...EVALUATED_MODELS, languages: [granite] });
-    expect(run?.spoken).toBe(SPOKEN);
-    expect(runsOf({ ...EVALUATED_MODELS, languages: two }).map((each) => each.spoken)).toEqual([[], []]);
+    const [run, ...beside] = runsOf();
+    expect([run?.cases, run?.spoken, beside]).toEqual([CASES, SPOKEN, []]);
+    expect(runsOf({ ...EVALUATED_MODELS, languages: LANGUAGE_CANDIDATES.slice(1) }).map((each) => each.spoken)).toEqual(
+      [[], []],
+    );
     if (run === undefined) throw new Error("no run");
     const [first, ...others] = SPOKEN;
     expect(fingerprintOf(run)).toEqual(fingerprintOf({ ...run }));

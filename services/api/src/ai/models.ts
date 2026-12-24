@@ -47,37 +47,42 @@ export interface EvaluatedModels {
 }
 
 /**
- * The candidates `dev`'s evaluation reads, and nothing else (ai §2.2; FQ59, FQ93; docs/plans/stage-2a-live.md,
- * docs/plans/stage-2a-models.md). Prices from Workers AI's pricing page, read on 22 December 2026, and on the
- * 23rd for the second and third language models: US$0.017, 0.10 and 0.351 a million tokens in, and US$0.112,
- * 0.30 and 0.555 out; US$0.0017 for the embedding's, rounded up to whole micro-dollars a thousand; US$0.000513
- * a minute of audio for the speech model, rounded up to whole micro-dollars a second.
+ * The language models the evaluation can compare (ai §2.2; docs/plans/stage-2a-models.md), the spec's first. The
+ * founder chose the third on 23 December 2026 (ADR-070). Prices from Workers AI's pricing page, read on 22 and 23
+ * December 2026: US$0.017, 0.10 and 0.351 a million tokens in, and US$0.112, 0.30 and 0.555 out.
+ */
+export const LANGUAGE_CANDIDATES = [
+  {
+    role: "language",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/ibm-granite/granite-4.0-h-micro",
+    since: "2026-12-22T00:00:00Z",
+    prices: { inputPer1k: 17, outputPer1k: 112, perAudioSecond: 0 },
+  },
+  {
+    role: "language",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/google/gemma-4-26b-a4b-it",
+    since: "2026-12-23T00:00:00Z",
+    prices: { inputPer1k: 100, outputPer1k: 300, perAudioSecond: 0 },
+  },
+  {
+    role: "language",
+    provider: "cloudflare_workers_ai",
+    model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    since: "2026-12-23T00:00:00Z",
+    prices: { inputPer1k: 351, outputPer1k: 555, perAudioSecond: 0 },
+  },
+] as const satisfies readonly ActiveModel[];
+
+/**
+ * What `dev`'s evaluation reads, and nothing else (FQ59, FQ93; docs/plans/stage-2a-live.md): the language model
+ * chosen, alone, so all 750 cases and the recordings. The embedding's and the speech model's prices, from the
+ * same page on 22 December 2026: US$0.0017 a million tokens, rounded up to whole micro-dollars a thousand, and
+ * US$0.000513 a minute of audio, rounded up to whole micro-dollars a second.
  */
 export const EVALUATED_MODELS = {
-  // The first is ai §2.2's; the founder's choice of 23 December 2026 tests the two others beside it.
-  languages: [
-    {
-      role: "language",
-      provider: "cloudflare_workers_ai",
-      model: "@cf/ibm-granite/granite-4.0-h-micro",
-      since: "2026-12-22T00:00:00Z",
-      prices: { inputPer1k: 17, outputPer1k: 112, perAudioSecond: 0 },
-    },
-    {
-      role: "language",
-      provider: "cloudflare_workers_ai",
-      model: "@cf/google/gemma-4-26b-a4b-it",
-      since: "2026-12-23T00:00:00Z",
-      prices: { inputPer1k: 100, outputPer1k: 300, perAudioSecond: 0 },
-    },
-    {
-      role: "language",
-      provider: "cloudflare_workers_ai",
-      model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
-      since: "2026-12-23T00:00:00Z",
-      prices: { inputPer1k: 351, outputPer1k: 555, perAudioSecond: 0 },
-    },
-  ],
+  languages: [LANGUAGE_CANDIDATES[2]],
   embedding: {
     role: "embedding",
     provider: "cloudflare_workers_ai",

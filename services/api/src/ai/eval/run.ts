@@ -33,7 +33,7 @@ import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } fr
 
 /** The models the evaluation reads (../models.ts `EVALUATED_MODELS`), apart from every other call's (FQ93). */
 export interface EvaluatedAdapters {
-  /** The candidates, one run each. */
+  /** The model chosen, alone, or the candidates compared, one run each. */
   readonly languages: readonly LanguageAdapter[];
   readonly embedding: EmbeddingAdapter;
   readonly speech: SpeechAdapter;

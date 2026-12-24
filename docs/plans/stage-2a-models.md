@@ -2,7 +2,7 @@
 
 The second part of the founder's choice of 23 December 2026 (« Fix, then test all three », the api thread's card, 03:17 UTC): once the AI's answer is a list of quoted facts (`docs/plans/stage-2a-guidance-shape.md`, ADR-069), three models read the same sentences on `dev`, and the founder picks on the figures. ai §2.2 asks for one model a role after its evaluation. No migration, no route, no change of the contract or of a workflow. The app keeps the test adapters (FQ93).
 
-## 1. The candidates (`services/api/src/ai/models.ts` `EVALUATED_MODELS`)
+## 1. The candidates (`services/api/src/ai/models.ts` `LANGUAGE_CANDIDATES`; `EVALUATED_MODELS` until section 8)
 
 All three are on Workers AI, the provider the founder approved for synthetic text on `dev` (FQ59, FQ93). Prices and parameters: each model's own page and input schema, read on 23 December 2026.
 
@@ -75,3 +75,10 @@ Every tenth case: 75, a tenth of each family, with 20 budgets, 18 ambiguities, a
 - **Granite is out:** five budgets of 20 and 16 requirements of 57 missed, and 25 values nobody said.
 - **By our own count the day's two runs used about 11 400 neurons,** past the 10 000 a UTC day gives for nothing, and Cloudflare refused no call (`docs/LIMITATIONS.md`). At its price, what is past them is some US$0.02, if the account is on a paid plan.
 - **The founder chose Mistral Small 3.1** at 17:51 UTC, on the card of 17:06 UTC, which recommended it. What the sentences missed showed is corrected in `docs/plans/stage-2a-other-details.md`.
+
+## 8. The one chosen, alone (`api/st2a-mistral`, ADR-070)
+
+- **`EVALUATED_MODELS` holds Mistral Small 3.1 24B alone,** so a run reads all 750 sentences and, while `ai_voice` is on, the recordings (section 2). The three stay in `LANGUAGE_CANDIDATES`, each with its price and its way of holding the answer's shape (`workers-ai.ts` `HOLDS`): to compare again, put several back in `EVALUATED_MODELS`.
+- **Nothing changes for the app or Studio:** they call the test adapters (`ACTIVE_MODELS`; FQ93).
+- **The 750 in one run:** some 30 minutes at the pace of 24 December, the recordings besides, with every lane's merges held, and some 49 000 neurons, so past the 10 000 a day that are free: some US$0.43 on Cloudflare's Workers Paid plan (US$5 a month), which the founder already has (the api thread, 00:21 UTC on 24 December 2026). A run of one model that stops part-way begins again from the first sentence, and `--run` refuses the ids of the comparisons before it, whose candidates are others.
+- **Tests first:** the chosen model is the only one evaluated, it's one of the candidates, and the recordings are heard beside it (`ai/workers-ai.test.ts`, `ai/eval/spoken.test.ts`); the report and the comparison of several still hold, on the three candidates (`ai/eval/report.test.ts`, `tests/src/requests/evaluation-run.test.ts`).
