@@ -1,12 +1,13 @@
-// S04 / Avis signalé: one reported review as support and admin read it (F08; spec §19, §20; ux §19;
-// FQ44; T9): the review ("Achat vérifié" with its month, never a day, the buyer's name, the purchase
-// or its price; the five ratings; its text; the branch's response; "Avis masqué" while Studio hides
-// it), the branch's report (why, its note, when it came), and the decision once made. The decision
-// is ../../report-decision.tsx's, offered to an admin while the report is open. F08's note says the shop can't
-// remove a review itself (spec §20). Only the fields shown reach the page (src/review-reports.ts
-// pickReport). The last refresh is the answer's `Date` header: a report carries no `server_time` (T52).
-// A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
-// shows the refused state; a report the API doesn't show, or an id Studio wouldn't send, is missing (T7).
+// S04 / Avis signalé: one reported review as support and admin read it (spec §19, §20; studio §8.4;
+// FQ44; T9): the review as its shop's public page shows it, its words quoted as evidence, "Achat vérifié"
+// with its month (never a day, the buyer's name, the purchase or its price), its five ratings and the
+// branch's response; the branch's report (why, its note, when it came), with the way to the branch's other
+// reports; then the decision, ../../report-decision.tsx's, or the one recorded. "Avis masqué" while Studio hides
+// it. Only the fields shown reach the page (src/review-reports.ts pickReport). The last refresh is the
+// answer's `Date` header: a report carries no `server_time` (T52). The way back above the title keeps the
+// list's choices and page (../../../../wayfinding.tsx). A session the API no longer takes (401) is signed
+// out at /deconnexion; a role the page lacks (403) shows the refused state; a report the API doesn't show,
+// or an id Studio wouldn't send, is missing (T7).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { redirect } from "next/navigation";
 
 import { call, type ReviewReportBody } from "../../../../../../src/api.ts";
 import {
-  fileQuery,
+  cursorIn,
   filterOf,
   monthWords,
   outcomeWords,
@@ -23,13 +24,15 @@ import {
   ratingWords,
   reasonWords,
   reportIdOf,
+  reviewQueueHref,
+  reviewReportHref,
   type ReviewReport,
 } from "../../../../../../src/review-reports.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
-import { CircleCard } from "../../../../circle-card.tsx";
+import { Facts } from "../../../../facts.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -50,8 +53,6 @@ export default async function ReviewReportPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  const file = fileQuery(filterOf(query)).toString();
-  const href = `/assistance/signalements/avis/${encodeURIComponent(id)}${file === "" ? "" : `?${file}`}`;
   const reportId = reportIdOf(id);
   const [result, roles] = await Promise.all([
     reportId === null
@@ -77,12 +78,9 @@ export default async function ReviewReportPage({
   }
   if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
     return (
-      <>
-        <PageHead title={t("reviews.report.notFoundTitle")} />
-        <StatusPanel tone="neutral" title={t("reviews.report.notFoundTitle")}>
-          <p>{t("reviews.report.notFound")}</p>
-        </StatusPanel>
-      </>
+      <PageHead title={t("reviews.report.notFoundTitle")}>
+        <p>{t("reviews.report.notFound")}</p>
+      </PageHead>
     );
   }
   const report = result.ok ? pickReport(result.data) : null;
@@ -100,7 +98,7 @@ export default async function ReviewReportPage({
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <Link className="link-button" href={href} prefetch={false}>
+          <Link className="link-button" href={reviewReportHref(id, filterOf(query), cursorIn(query))} prefetch={false}>
             {t("common.retry")}
           </Link>
         </StatusPanel>
@@ -113,44 +111,47 @@ export default async function ReviewReportPage({
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? report.decision?.decidedAt ?? report.receivedAt;
   const when = (at: string) => formatDateTime(at, { now });
-  const branchReports = `/assistance/signalements/avis?${new URLSearchParams({ etat: "tous", boutique: report.branch.id }).toString()}`;
+  const decision = report.decision;
   const record: ReportRecord = {
     head: (
-      <PageHead title={t("reviews.report.title")}>
-        <p className="secondary">
-          {t("reviews.queue.reference", { review: report.reviewId, branch: report.branch.name })}
-        </p>
-        {report.hidden ? <p className="hold-tag">{t("reviews.report.hidden")}</p> : null}
+      <PageHead title={t(decision === null ? "reviews.report.title" : "reviews.report.pageTitle")}>
+        <div className="head-line">
+          <p>{report.branch.name}</p>
+          <p className="badge">{decision === null ? t("reviews.queue.open") : outcomeWords(decision.outcome)}</p>
+          {/* Hidden by this decision, the state says so already. */}
+          {report.hidden && decision?.outcome !== "hidden" ? <p>{t("reviews.queue.hidden")}</p> : null}
+        </div>
         {answeredAt === undefined ? null : (
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
     ),
-    goneHead: <PageHead title={t("reviews.report.title")} />,
-    reported: <ReviewCard report={report} />,
+    goneHead: <PageHead title={t("reviews.report.pageTitle")} />,
+    reported: <Review report={report} />,
     report: (
-      <section className="card stack" aria-labelledby="report-title">
+      <section className="stack" aria-labelledby="report-title">
         <h2 id="report-title">{t("reviews.report.reportTitle")}</h2>
         <p className="strong">{reasonWords(report.reason)}</p>
         {report.note === null ? null : <p className="kept-text">{report.note}</p>}
         <p className="secondary">{t("reviews.report.received", { when: when(report.receivedAt) })}</p>
-        <CircleCard id="shop-right" icon="info" tone="neutral" title={t("reviews.report.shopRightTitle")} level={3}>
-          <p>{t("reviews.report.shopCannot")}</p>
-        </CircleCard>
-        <Link className="link-button" href={branchReports} prefetch={false}>
+        <Link
+          className="link-button"
+          href={reviewQueueHref({ state: "all", branch: report.branch.id })}
+          prefetch={false}
+        >
           {t("reviews.report.branchReports")}
         </Link>
       </section>
     ),
     quoted: report.text,
     decided:
-      report.decision === null ? null : (
+      decision === null ? null : (
         <Decided
-          outcome={outcomeWords(report.decision.outcome)}
-          reason={report.decision.reason}
+          outcome={outcomeWords(decision.outcome)}
+          reason={decision.reason}
           line={t("reviews.report.decidedBy", {
-            who: report.decision.by ?? t("reviews.report.team"),
-            when: when(report.decision.decidedAt),
+            who: decision.by ?? t("reviews.report.team"),
+            when: when(decision.decidedAt),
           })}
         />
       ),
@@ -168,25 +169,30 @@ export default async function ReviewReportPage({
   );
 }
 
-/** The review as the branch's public page shows it, with F08's "Achat vérifié" and month: never a
- * day, a name, the purchase or its price (FQ44). */
-function ReviewCard({ report }: { readonly report: ReviewReport }) {
+/** The review as the branch's public page shows it: never a day, a name, the purchase or its price
+ * (FQ44). */
+function Review({ report }: { readonly report: ReviewReport }) {
   return (
-    <section className="card stack" aria-labelledby="review-title">
+    <section className="stack" aria-labelledby="review-title">
       <h2 id="review-title">{t("reviews.report.reviewTitle")}</h2>
-      <p className="badge">{t("reviews.report.verified")}</p>
-      <p className="strong">{monthWords(report.month, true)}</p>
-      <dl className="rows">
-        {RATINGS.map((rating) => (
-          <div key={rating} className="row">
-            <dt>{ratingWords(rating)}</dt>
-            <dd className="figure">{t("reviews.report.rating", { value: report.ratings[rating] })}</dd>
-          </div>
-        ))}
-      </dl>
-      {report.text === null ? null : <p className="kept-text">{report.text}</p>}
+      {report.text === null ? (
+        <p>{t("reviews.report.ratingsAlone")}</p>
+      ) : (
+        <blockquote className="reported-text kept-text">{report.text}</blockquote>
+      )}
+      <p className="secondary">{t("reviews.report.verified", { month: monthWords(report.month) })}</p>
+      <Facts
+        facts={[
+          ...RATINGS.map((rating) => ({
+            label: ratingWords(rating),
+            value: t("reviews.report.rating", { value: report.ratings[rating] }),
+            figure: true,
+          })),
+          { label: t("reviews.report.reference"), value: report.reviewId },
+        ]}
+      />
       {report.response === null ? null : (
-        <div className="response">
+        <div>
           <h3>{t("reviews.report.response")}</h3>
           <p className="kept-text">{report.response}</p>
         </div>

@@ -18,14 +18,13 @@ import { call, type MessageReportBody } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import {
   authorWords,
-  cursorIn,
   messageFilterOf,
   messageOutcomeWords,
   messageReportHref,
   pickMessageReport,
   reporterWords,
 } from "../../../../../../src/message-reports.ts";
-import { reasonWords, reportIdOf } from "../../../../../../src/review-reports.ts";
+import { cursorIn, reasonWords, reportIdOf } from "../../../../../../src/review-reports.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
@@ -139,7 +138,7 @@ export default async function MessageReportPage({
       </section>
     ),
     report: (
-      <section className="card stack" aria-labelledby="report-title">
+      <section className="stack" aria-labelledby="report-title">
         <h2 id="report-title">{t("messages.report.reportTitle")}</h2>
         <p className="strong">{reasonWords(report.reason)}</p>
         {report.note === null ? null : <p className="kept-text">{report.note}</p>}

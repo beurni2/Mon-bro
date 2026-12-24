@@ -126,8 +126,6 @@ export interface QueueItem {
   readonly title: string;
   readonly condition: Condition;
   readonly quantity: number;
-  /** The buyer's account reference, masked by the API (T13). */
-  readonly buyer: string;
   readonly reasons: readonly ReportReason[];
   readonly reports: number;
   readonly state: ReportState;
@@ -139,14 +137,12 @@ export interface QueueItem {
 export function pickQueueItem(value: unknown): QueueItem | null {
   if (!isRecord(value) || !isId(value["intent_id"]) || !isText(value["title"], 512)) return null;
   const condition = oneOf(CONDITIONS, value["condition"]);
-  const buyer = referenceOf(value["buyer"]);
   const reasons = listOf(value["reasons"], (v) => oneOf(REPORT_REASONS, v));
   const state = oneOf(REPORT_STATES, value["state"]);
   const outcome = optional(value["outcome"], (v) => oneOf(OUTCOMES, v));
   const { quantity, reports } = value;
   if (
     condition === null ||
-    buyer === null ||
     reasons === null ||
     reasons.length === 0 ||
     new Set(reasons).size !== reasons.length ||
@@ -164,7 +160,6 @@ export function pickQueueItem(value: unknown): QueueItem | null {
     title: shortened(value["title"]),
     condition,
     quantity,
-    buyer,
     reasons,
     reports,
     state,
@@ -192,13 +187,11 @@ export function pickQueuePage(value: unknown): QueuePage | null {
 }
 
 /** The queue's filters (ux §19: preserve queue filters on Back): the state, "À examiner" unless the
- * address says otherwise (F09 opens on it), and one zone's requests. */
+ * address says otherwise, and one zone's requests. */
 export interface QueueFilter {
   readonly state: ReportState | "all";
   readonly zone: string | null;
 }
-
-export const DEFAULT_FILTER: QueueFilter = { state: "open", zone: null };
 
 /** The filters an address carries (`?etat=decided`, `?etat=tous`, `?zone=<id>`); anything else is
  * the default. */
@@ -211,16 +204,24 @@ export function filterOf(params: Readonly<Record<string, string | string[] | und
   };
 }
 
-/** Whether the queue shows something other than its default: an empty page then says "Aucun
- * résultat pour ces filtres" rather than "Aucun dossier à traiter" (ux §19). */
-export const isFiltered = (filter: QueueFilter): boolean => filter.state !== "open" || filter.zone !== null;
+/** The state as the address says it; "" for the default, which it leaves out. */
+export const stateValue = (filter: QueueFilter): "" | "decided" | "tous" =>
+  filter.state === "decided" ? "decided" : filter.state === "all" ? "tous" : "";
 
-/** The filters as an address's query. */
-export function fileQuery(filter: QueueFilter): URLSearchParams {
+/** The page an address carries (`?curseur=`, the contract's cursor, 1 to 512 characters); anything
+ * else is the first. */
+export function cursorIn(params: Readonly<Record<string, string | string[] | undefined>>): string | null {
+  const value = params["curseur"];
+  return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
+}
+
+/** The filters as an address's query, with the page's cursor. */
+function fileQuery(filter: QueueFilter, cursor: string | null): URLSearchParams {
   const query = new URLSearchParams();
-  if (filter.state === "decided") query.set("etat", "decided");
-  if (filter.state === "all") query.set("etat", "tous");
+  const etat = stateValue(filter);
+  if (etat !== "") query.set("etat", etat);
   if (filter.zone !== null) query.set("zone", filter.zone);
+  if (cursor !== null) query.set("curseur", cursor);
   return query;
 }
 
@@ -233,27 +234,23 @@ export function apiQuery(filter: QueueFilter, cursor: string | null): URLSearchP
   return query;
 }
 
-/** The queue's address for its filter and a page. */
-export function queueHref(filter: QueueFilter, cursor: string | null = null): string {
-  const query = fileQuery(filter);
-  if (cursor !== null) query.set("curseur", cursor);
-  const text = query.toString();
-  return text === "" ? "/assistance/signalements/demandes" : `/assistance/signalements/demandes?${text}`;
-}
+const QUEUE = "/assistance/signalements/demandes";
+const withQuery = (path: string, query: URLSearchParams) => (query.size === 0 ? path : `${path}?${query.toString()}`);
 
-/** A request's address, carrying the queue's filter, which "Revenir à la file" keeps (ux §19). */
-export function intentHref(id: string, filter: QueueFilter): string {
-  const text = fileQuery(filter).toString();
-  return `/assistance/signalements/demandes/${encodeURIComponent(id)}${text === "" ? "" : `?${text}`}`;
-}
+/** The queue's address for its filters and a page. */
+export const queueHref = (filter: QueueFilter, cursor: string | null = null): string =>
+  withQuery(QUEUE, fileQuery(filter, cursor));
+
+/** A request's address, carrying the queue's filters and page, so its way back finds the queue as it was. */
+export const intentHref = (id: string, filter: QueueFilter, cursor: string | null = null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}`, fileQuery(filter, cursor));
 
 // ---- One request (S05 / Demande) ----
 
-/** A requirement as the request card says it: what the buyer requires goes on one line ("43 pouces ·
- * Wi-Fi"), each preference on its own ("Couleur · préférence : Noir"). */
+/** What the buyer requires or prefers, as its page says it: "Écran", "au moins 43 pouces". */
 export interface Requirement {
   readonly label: string;
-  /** As the line shows it: "43 pouces", "au moins 43 pouces", "Wi-Fi", "Wi-Fi : Non". */
+  /** "43 pouces", "au moins 43 pouces", "Oui". */
   readonly words: string;
   readonly required: boolean;
 }
@@ -283,7 +280,7 @@ function pickRequirement(value: unknown): Requirement | null {
     }
     case "boolean":
       if (typeof value["value"] !== "boolean") return null;
-      words = value["value"] ? label : t("moderation.request.attribute", { label, value: display });
+      words = display;
       break;
     default:
       return null;
@@ -406,12 +403,11 @@ export function pickDecision(value: unknown): Decision | null {
   };
 }
 
-/** The request's product as the card shows it: its title, its line ("Toutes marques" for a family
- * that names no brand), and its catalog photograph's label, never loaded (FQ56). */
+/** The request's product as its page shows it: its title, and its line ("Toutes marques" for a family
+ * that names no brand). */
 export interface Product {
   readonly title: string;
   readonly line: string;
-  readonly photo: "exact" | "representative" | null;
   /** The catalog entry was archived since: the request keeps its snapshot (T72). */
   readonly archived: boolean;
 }
@@ -439,17 +435,13 @@ function pickProduct(value: unknown): Product | null {
   const kind = oneOf(["family", "variant"] as const, value["kind"]);
   const names = ["brand", "model", "grade"].map((field) => optional(value[field], (v) => (isText(v, 200) ? v : null)));
   const pack = optional(value["pack"], pickPack);
-  const image = optional(value["image"], (v) =>
-    isRecord(v) ? oneOf(["exact", "representative"] as const, v["kind"]) : null,
-  );
-  if (kind === null || names.includes(undefined) || pack === undefined || image === undefined) return null;
+  if (kind === null || names.includes(undefined) || pack === undefined) return null;
   // An exact variant names its pack (T64); a family that names no brand takes any.
   const named = [...names.filter((name): name is string => typeof name === "string").map(shortened)];
   if (pack !== null) named.push(pack);
   return {
     title: shortened(value["title"]),
     line: named.length > 0 ? named.join(" · ") : kind === "family" ? t("moderation.request.allBrands") : "",
-    photo: image,
     archived: value["archived"],
   };
 }
@@ -549,12 +541,6 @@ export function pickIntent(value: unknown): IntentRecord | null {
   };
 }
 
-/** What the buyer requires, on one line ("43 pouces · Wi-Fi"); null when nothing is. */
-export function requiredLine(requirements: readonly Requirement[]): string | null {
-  const required = requirements.filter((one) => one.required).map((one) => one.words);
-  return required.length > 0 ? required.join(" · ") : null;
-}
-
 /** The open reports a dismissal names, as the operator read them: every one, or past 50 the 50
  * oldest, by when they came, then id (the contract's StudioIntentDismissal). */
 export function openReportIds(reports: readonly Report[]): string[] {
@@ -585,11 +571,10 @@ export function decidable(intent: IntentRecord): Decidable {
 
 // ---- A removal's preview ----
 
-/** An offer as a preview keeps it: StudioIntentOffer's state and total, its branch as Studio names it
- * (its id and the branch's stay on Studio's server, T9). */
+/** An offer as a preview keeps it: StudioIntentOffer's total, its branch as Studio names it (its id and
+ * the branch's stay on Studio's server, T9). */
 export interface PreviewOffer {
   readonly branch: string;
-  readonly state: OfferState;
   readonly total_xof: number;
 }
 
@@ -599,7 +584,6 @@ export interface PreviewOffer {
 export interface PreviewBody {
   readonly preview_id: string;
   readonly intent_id: string;
-  readonly buyer: string;
   readonly offers: readonly PreviewOffer[];
   readonly effect: {
     readonly offers_suspended: number;
@@ -622,24 +606,20 @@ function pickPreviewOffer(value: unknown): PreviewOffer | null {
   if (!isRecord(value) || !isAmount(value["total_xof"])) return null;
   if ("id" in value && !isId(value["id"])) return null;
   const branch = branchOf(value["branch"]);
-  const state = oneOf(OFFER_STATES, value["state"]);
-  if (branch === null || state === null) return null;
-  return { branch, state, total_xof: value["total_xof"] };
+  return branch === null ? null : { branch, total_xof: value["total_xof"] };
 }
 
 /** The preview of the API's answer, or of what the browser sent back: rebuilt from its checked fields
  * alone (T9), or null. */
 export function pickPreview(value: unknown): PreviewBody | null {
   if (!isRecord(value) || !isId(value["preview_id"]) || !isId(value["intent_id"])) return null;
-  const buyer = referenceOf(value["buyer"]);
   const offers = listOf(value["offers"], pickPreviewOffer);
   const effect = pickEffect(value["effect"]);
-  if (buyer === null || offers === null || effect === null) return null;
+  if (offers === null || effect === null) return null;
   if (!isInstant(value["expires_at"]) || !isInstant(value["server_time"])) return null;
   return {
     preview_id: value["preview_id"],
     intent_id: value["intent_id"],
-    buyer,
     offers,
     effect: {
       offers_suspended: effect.offersSuspended,
@@ -649,11 +629,6 @@ export function pickPreview(value: unknown): PreviewBody | null {
     expires_at: value["expires_at"],
     server_time: value["server_time"],
   };
-}
-
-/** A preview's offers as the page shows them, each by its branch's name ("Maison Awa · Gounghin"). */
-export function previewOffers(preview: PreviewBody): Offer[] {
-  return preview.offers.map(({ branch, state, total_xof: totalXof }) => ({ branch, state, totalXof }));
 }
 
 // ---- The dismissal ----
@@ -683,26 +658,33 @@ export const warrantyWords = (warranty: Warranty): string => t(`moderation.warra
 
 // ---- The zone filter ----
 
-/** A locality's zones as the queue's zone filter lists them (StudioLocalityList): every zone, open
- * or closed, since a request keeps the zones it reached. */
-export interface ZoneGroup {
-  readonly locality: string;
-  readonly zones: readonly { readonly id: string; readonly name: string }[];
-}
-
-/** The zone filter's choices from the geography (listStudioLocalities), by locality, or null when it
- * isn't one Studio reads: the queue then offers no zone filter, and keeps one its address carries. */
-export function zoneGroupsOf(value: unknown): ZoneGroup[] | null {
-  if (!isRecord(value)) return null;
-  const groups = listOf(value["items"], (locality) => {
-    if (!isRecord(locality) || !isText(locality["name"])) return null;
-    const zones = listOf(locality["zones"], (zone) =>
-      isRecord(zone) && isId(zone["id"]) && isText(zone["name"])
-        ? { id: zone["id"], name: shortened(zone["name"]) }
-        : null,
-    );
-    return zones === null ? null : { locality: shortened(locality["name"]), zones };
-  });
-  // A locality without zones (closed before it had any) offers nothing to choose.
-  return groups === null ? null : groups.filter((group) => group.zones.length > 0);
+/** The zones the queue's filter offers, from the geography (listStudioLocalities): every zone, open or
+ * closed, since a request keeps the zones it reached, with its locality once there are several. A zone
+ * the address carries that the geography can't name is still there, to be cleared; with none, and no
+ * geography Studio reads, nothing. */
+export function zoneChoices(
+  geography: unknown,
+  chosen: string | null,
+): readonly { readonly value: string; readonly label: string }[] {
+  const localities = !isRecord(geography)
+    ? null
+    : listOf(geography["items"], (locality) => {
+        if (!isRecord(locality) || !isText(locality["name"])) return null;
+        const zones = listOf(locality["zones"], (zone) =>
+          isRecord(zone) && isId(zone["id"]) && isText(zone["name"])
+            ? { id: zone["id"], name: shortened(zone["name"]) }
+            : null,
+        );
+        return zones === null ? null : { name: shortened(locality["name"]), zones };
+      });
+  const several = (localities ?? []).filter((locality) => locality.zones.length > 0).length > 1;
+  const choices = (localities ?? []).flatMap((locality) =>
+    locality.zones.map((zone) => ({
+      value: zone.id,
+      label: several ? t("moderation.queue.zoneIn", { zone: zone.name, locality: locality.name }) : zone.name,
+    })),
+  );
+  return chosen === null || choices.some((choice) => choice.value === chosen)
+    ? choices
+    : [...choices, { value: chosen, label: t("moderation.queue.thisZone") }];
 }

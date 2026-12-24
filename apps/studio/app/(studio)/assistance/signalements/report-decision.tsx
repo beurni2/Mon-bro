@@ -278,9 +278,10 @@ export function ReportFlow({
               roles={refusal.roles}
               reference={refusal.reference}
               titleId="result-title"
+              earlier={doubt}
             >
               {/* The way back is above the page's title. */}
-              {doubt ? <p className="strong">{t("common.earlier")}</p> : <></>}
+              <></>
             </Refused>
           )}
           {form ? (

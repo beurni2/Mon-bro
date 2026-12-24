@@ -1,5 +1,5 @@
-// S04 / Récupération ou suppression for a deletion request (handoff 3's F05, its D1 and D4; spec
-// §32): record the request; processing it comes with Stage 8 (../request-page.tsx).
+// S04 / Récupération ou suppression for a deletion request (spec §32): record the request; processing
+// it comes with Stage 8 (../request-page.tsx).
 import type { Metadata } from "next";
 
 import { t } from "../../../../../../src/strings.ts";

@@ -1,10 +1,9 @@
 "use server";
-// S05 / Demande's server action, one for the page's forms (./steps.ts): choose to dismiss the open
-// reports, dismiss them, preview the removal (again), remove the request, or go back to the request
-// as the API now says it ("Choisir une autre décision", "Relire la demande", "Voir le dossier de
-// modération"), which reads it again. Every form names the request the page shows (`intent`), and the
-// step it came from is checked for that request. A session the API no longer takes is forgotten, and
-// the sign-in says so.
+// S05 / Demande signalée's server action, one for the page's forms (./steps.ts): choose to dismiss the
+// open reports, dismiss them, preview the removal (again), remove the request, or go back to the request
+// as the API now says it ("Annuler", "Relire la demande", "Voir la demande"), which reads it again. Every
+// form names the request the page shows (`intent`), and the step it came from is checked for that
+// request. A session the API no longer takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 

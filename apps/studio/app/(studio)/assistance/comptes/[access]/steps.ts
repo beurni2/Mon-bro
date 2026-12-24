@@ -6,7 +6,7 @@
 //   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
 //   action. An attempt that got no answer stays in doubt until its own key answers (`unansweredAfter`),
 //   and the page says it may have been done.
-// - The API's answer is "Demande traitée" (handoff 3's F06), its fields picked (src/support.ts
+// - The API's answer is "Demande traitée", its fields picked (src/support.ts
 //   pickAction). STATE_CONFLICT (the request already recorded, or the access ended) and NOT_FOUND
 //   (not the operator's access) read the account again; FORBIDDEN shows the refused state without
 //   signing out; 401 ends the session. The reason stays typed on every failure.
@@ -44,6 +44,9 @@ export interface FormState {
   readonly commands: Readonly<Partial<Record<ActionKind, CommandKey>>>;
   /** Each action's attempt that got no answer, by its key ("*" for several). */
   readonly unanswered: Readonly<Partial<Record<ActionKind, string>>>;
+  /** The action last sent, and the reason typed for it: its form stays open with its words, also when
+   * the page was answered before its scripts ran. */
+  readonly last?: { readonly kind: ActionKind; readonly reason: string };
   /** The last send lacked the reason. */
   readonly missing?: true;
   readonly problem?: RequestProblem;
@@ -52,7 +55,13 @@ export interface FormState {
 export type RequestState =
   | FormState
   | { readonly view: "done"; readonly action: DoneAction }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send of this page's is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 /** A step's result: the next state, or the session's end; and whether to read the account again. */
 export type RequestOutcome =
@@ -140,8 +149,9 @@ export async function act(
   token: string,
   mock: string | undefined,
 ): Promise<RequestOutcome> {
-  const kept: FormState = { view: "form", commands: from.commands, unanswered: from.unanswered };
-  const reason = cleanReason(clip(typed, KEPT_REASON));
+  const last = { kind, reason: clip(typed, KEPT_REASON) };
+  const kept: FormState = { view: "form", commands: from.commands, unanswered: from.unanswered, last };
+  const reason = cleanReason(last.reason);
   if (reason === null) return { ended: false, state: { ...kept, missing: true }, reread: false };
   const route = ROUTES[kind];
   const body = route.body(reason);
@@ -160,7 +170,7 @@ export async function act(
   const unanswered = doubt === undefined ? others : { ...others, [kind]: doubt };
   const form = (problem: RequestProblem, reread = false, key: CommandKey = command): RequestOutcome => ({
     ended: false,
-    state: { view: "form", commands: { ...from.commands, [kind]: key }, unanswered, problem },
+    state: { view: "form", commands: { ...from.commands, [kind]: key }, unanswered, last, problem },
     reread,
   });
   if (result.ok) {
@@ -176,7 +186,12 @@ export async function act(
     case "FORBIDDEN":
       return {
         ended: false,
-        state: { view: "refused", roles: await viewerRoles(), reference: result.error.request_id },
+        state: {
+          view: "refused",
+          roles: await viewerRoles(),
+          reference: result.error.request_id,
+          ...(Object.keys(unanswered).length === 0 ? {} : { uncertain: true as const }),
+        },
         reread: false,
       };
     case "STATE_CONFLICT":

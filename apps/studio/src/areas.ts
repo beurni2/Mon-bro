@@ -114,13 +114,14 @@ export const REPORT_PAGES: Group = {
       key: "requests",
       href: "/assistance/signalements/demandes",
       label: "nav.reported.requests",
+      keeps: ["etat", "zone", "curseur"],
       operation: "listStudioIntentReports",
     },
     {
       key: "reviews",
       href: "/assistance/signalements/avis",
       label: "nav.reported.reviews",
-      keeps: ["etat", "boutique"],
+      keeps: ["etat", "boutique", "curseur"],
       operation: "listStudioReviewReports",
     },
     {
@@ -250,7 +251,13 @@ export const AREAS: readonly Area[] = [
         keeps: ["etat", "objet", "curseur"],
       },
       REPORT_PAGES,
-      { key: "accounts", href: "/assistance/comptes", label: "nav.accounts", operation: "searchStudioAccounts" },
+      {
+        key: "accounts",
+        href: "/assistance/comptes",
+        label: "nav.accounts",
+        operation: "searchStudioAccounts",
+        record: "nav.account",
+      },
     ],
   },
   {

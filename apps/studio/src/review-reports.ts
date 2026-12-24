@@ -198,13 +198,11 @@ export function reportIdOf(value: unknown): string | null {
 }
 
 /** The queue's filters (ux §19: preserve queue filters on Back): the state, "À examiner" unless the
- * address says otherwise (F07 opens on it), and one branch's reports. */
+ * address says otherwise, and one branch's reports. */
 export interface ReportFilter {
   readonly state: ReportState | "all";
   readonly branch: string | null;
 }
-
-export const DEFAULT_FILTER: ReportFilter = { state: "open", branch: null };
 
 /** The filters an address carries (`?etat=decided`, `?etat=tous`, `?boutique=<id>`); anything else
  * is the default. */
@@ -217,18 +215,37 @@ export function filterOf(params: Readonly<Record<string, string | string[] | und
   };
 }
 
-/** Whether the queue shows something other than its default: an empty page then says "Aucun
- * résultat pour ces filtres" rather than "Aucun dossier à traiter" (ux §19). */
-export const isFiltered = (filter: ReportFilter): boolean => filter.state !== "open" || filter.branch !== null;
+/** The page an address carries (`?curseur=`, the contract's cursor, 1 to 512 characters); anything
+ * else is the first. */
+export function cursorIn(params: Readonly<Record<string, string | string[] | undefined>>): string | null {
+  const value = params["curseur"];
+  return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
+}
 
-/** The filters as an address's query. */
-export function fileQuery(filter: ReportFilter): URLSearchParams {
+/** The filters as an address's query, with the page's cursor. */
+export function fileQuery(filter: ReportFilter, cursor: string | null = null): URLSearchParams {
   const query = new URLSearchParams();
-  if (filter.state === "decided") query.set("etat", "decided");
-  if (filter.state === "all") query.set("etat", "tous");
+  const etat = stateValue(filter);
+  if (etat !== "") query.set("etat", etat);
   if (filter.branch !== null) query.set("boutique", filter.branch);
+  if (cursor !== null) query.set("curseur", cursor);
   return query;
 }
+
+/** The state as the address says it; "" for the default, which it leaves out. */
+export const stateValue = (filter: ReportFilter): "" | "decided" | "tous" =>
+  filter.state === "decided" ? "decided" : filter.state === "all" ? "tous" : "";
+
+const QUEUE = "/assistance/signalements/avis";
+const withQuery = (path: string, query: URLSearchParams) => (query.size === 0 ? path : `${path}?${query.toString()}`);
+
+/** The queue's address for its filters and a page. */
+export const reviewQueueHref = (filter: ReportFilter, cursor: string | null = null): string =>
+  withQuery(QUEUE, fileQuery(filter, cursor));
+
+/** A report's address, carrying the queue's filters and page, so its way back finds the queue as it was. */
+export const reviewReportHref = (id: string, filter: ReportFilter, cursor: string | null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}`, fileQuery(filter, cursor));
 
 /** The filters and the page as the contract's query (`state`, `branch_id`, `cursor`). */
 export function apiQuery(filter: ReportFilter, cursor: string | null): URLSearchParams {
@@ -254,18 +271,12 @@ const MONTHS: readonly StringKey[] = [
   "reviews.months.december",
 ];
 
-/** A purchase's month in words, "novembre 2026", or "Novembre 2026" to start a line. */
-export function monthWords(month: string, start = false): string {
+/** A purchase's month in words, "novembre 2026". */
+export function monthWords(month: string): string {
   const match = MONTH.exec(month);
   if (match === null) throw new Error(`not a month: ${month}`);
   const name = t(MONTHS[Number(match[2]) - 1] as StringKey);
-  const words = t("reviews.month", { month: name, year: match[1] as string });
-  return start ? `${words.charAt(0).toLocaleUpperCase("fr")}${words.slice(1)}` : words;
-}
-
-/** The five ratings in F07's short words: "Prix 5 · Produit 5 · Disponibilité 4 · Service 5 · Retrait 4". */
-export function ratingsLine(ratings: Readonly<Record<Rating, number>>): string {
-  return RATINGS.map((rating) => t(`reviews.short.${rating}`, { value: ratings[rating] })).join(" · ");
+  return t("reviews.month", { month: name, year: match[1] as string });
 }
 
 export const ratingWords = (rating: Rating): string => t(`reviews.ratings.${rating}`);

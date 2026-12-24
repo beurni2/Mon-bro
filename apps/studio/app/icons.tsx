@@ -2,12 +2,11 @@
 // Mon_Bro_Design_Handoff_1.zip: editable/F46-s01-connexion.html and F47-s01-bureau.html, and the
 // clock of F07-b02-renvoi-en-attente.html's waiting resend, and the warning of
 // F49-s01-desactiver.html; and handoff 2's F47-s14-reserve-aux-administrateurs.html for the lock,
-// F38-s03-file-filtree.html for the filter and the chevron, F39-s03-motif-d-ouverture.html for the
+// F38-s03-file-filtree.html for the chevron, F39-s03-motif-d-ouverture.html for the
 // document, F42-s03-refuser.html for the information; and handoff 0's F05-b15-plans-d-offre.html for
-// the missing photo; and handoff 3's F16-s02-catalogue.html for the magnifier; and handoff 4's part 2,
-// F13-s13-ia-vue-d-ensemble-vide.html, for an empty list, and its part 8, F12-S04-dossier.html, for
-// "Copier"; they use handoff 0's icon set): 24-point strokes in the text's colour, beside a word that says the same, so they're
-// hidden from assistive technology.
+// the missing photo; and handoff 4's part 2, F13-s13-ia-vue-d-ensemble-vide.html, for an empty list,
+// and its part 8, F12-S04-dossier.html, for "Copier"; they use handoff 0's icon set): 24-point strokes
+// in the text's colour, beside a word that says the same, so they're hidden from assistive technology.
 /** Three lines, each with its dot: the catalog's pictogram, and an empty list's (handoff 4's F13, F16). */
 const LINES = "M8 5h13 M8 12h13 M8 19h13 M3 5h.1 M3 12h.1 M3 19h.1";
 
@@ -27,11 +26,9 @@ const PATHS = {
   warning: "m12 3 10 18H2Z M12 9v5 M12 17v.1",
   lock: "M4 10h16v11H4Z M8 10V7a4 4 0 1 1 8 0v3",
   document: "M5 2h9l5 5v15H5Z M14 2v6h5 M8 13h8 M8 17h6",
-  filter: "M3 5h18l-7 8v7l-4-2v-5Z",
   chevron: "m9 5 7 7-7 7",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
   photo: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
-  search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   list: LINES,
   receipt: RECEIPT,
   copy: "M8 7h12v14H8Z M16 4V2H4v14h2",

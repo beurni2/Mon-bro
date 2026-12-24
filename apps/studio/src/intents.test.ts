@@ -12,15 +12,13 @@ import { contractExample as example } from "./contract-examples.ts";
 import {
   apiQuery,
   conditionWords,
+  cursorIn,
   decidable,
-  DEFAULT_FILTER,
   dismissalBody,
-  fileQuery,
   filterOf,
   intentHref,
   intentIdOf,
   intentStateWords,
-  isFiltered,
   offerStateWords,
   openReportIds,
   outcomeWords,
@@ -28,11 +26,10 @@ import {
   pickIntent,
   pickPreview,
   pickQueuePage,
-  previewOffers,
   queueHref,
-  requiredLine,
+  stateValue,
   warrantyWords,
-  zoneGroupsOf,
+  zoneChoices,
   type Decision,
   type IntentRecord,
   type PreviewBody,
@@ -42,7 +39,6 @@ import {
 } from "./intents.ts";
 import { packText } from "./catalog.ts";
 
-const NB = "\u00a0";
 const SENTINEL = "SENTINEL_NE_DOIT_PAS_PARAITRE";
 /** A budget planted where an answer might carry one by mistake: it must never get past Studio's server. */
 const BUDGET = 987_654_321;
@@ -135,7 +131,7 @@ describe("what the page never needs (T9)", () => {
 });
 
 describe("the queue (S05 / Demandes)", () => {
-  it("reads the contract's page: the request, the buyer by the masked reference, why, since when", () => {
+  it("reads the contract's page: the request, why, since when, and nothing of its buyer (T9, T13)", () => {
     expect(pickQueuePage(example("listStudioIntentReports", "one"))).toEqual({
       items: [
         {
@@ -143,7 +139,6 @@ describe("the queue (S05 / Demandes)", () => {
           title: "Smart TV 43 pouces",
           condition: "new",
           quantity: 1,
-          buyer: "A8HV-2NZE",
           reasons: ["other"],
           reports: 1,
           state: "open",
@@ -169,7 +164,6 @@ describe("the queue (S05 / Demandes)", () => {
     const page = example("listStudioIntentReports", "one") as { items: Record<string, unknown>[] };
     const item = page.items[0] ?? {};
     for (const broken of [
-      { ...item, buyer: "+22670123456" },
       { ...item, reasons: [] },
       { ...item, reasons: ["other", "other"] },
       { ...item, reasons: ["budget"] },
@@ -186,53 +180,61 @@ describe("the queue (S05 / Demandes)", () => {
   });
 
   it("reads its filters from the address, keeps them in each link, and asks the API with them", () => {
-    expect(filterOf({})).toEqual(DEFAULT_FILTER);
+    const first = { state: "open", zone: null } as const;
+    expect(filterOf({})).toEqual(first);
     expect(filterOf({ etat: "decided", zone: "zone_pissy" })).toEqual({ state: "decided", zone: "zone_pissy" });
     expect(filterOf({ etat: "tous", zone: ["a", "b"] })).toEqual({ state: "all", zone: null });
-    expect(filterOf({ etat: "open", zone: "zone pissy" })).toEqual(DEFAULT_FILTER);
-    expect(isFiltered(DEFAULT_FILTER)).toBe(false);
-    expect(isFiltered({ state: "open", zone: "zone_pissy" })).toBe(true);
-    expect(isFiltered({ state: "all", zone: null })).toBe(true);
-    expect(fileQuery({ state: "all", zone: "zone_pissy" }).toString()).toBe("etat=tous&zone=zone_pissy");
-    expect(apiQuery(DEFAULT_FILTER, null).toString()).toBe("state=open");
+    expect(filterOf({ etat: "open", zone: "zone pissy" })).toEqual(first);
+    expect(["", "decided", "tous", "autre"].map((etat) => stateValue(filterOf({ etat })))).toEqual([
+      "",
+      "decided",
+      "tous",
+      "",
+    ]);
+    expect(cursorIn({ curseur: "c_2" })).toBe("c_2");
+    for (const curseur of [undefined, "", "c".repeat(513), ["a", "b"]]) expect(cursorIn({ curseur })).toBeNull();
+    expect(apiQuery(first, null).toString()).toBe("state=open");
     expect(apiQuery({ state: "all", zone: "zone_pissy" }, "c_2").toString()).toBe("zone_id=zone_pissy&cursor=c_2");
-    expect(queueHref(DEFAULT_FILTER)).toBe("/assistance/signalements/demandes");
+    expect(queueHref(first)).toBe("/assistance/signalements/demandes");
     expect(queueHref({ state: "decided", zone: null }, "c 2")).toBe(
       "/assistance/signalements/demandes?etat=decided&curseur=c+2",
     );
-    expect(intentHref("int_tv43_r", DEFAULT_FILTER)).toBe("/assistance/signalements/demandes/int_tv43_r");
-    expect(intentHref("int_tv43_r", { state: "open", zone: "zone_pissy" })).toBe(
-      "/assistance/signalements/demandes/int_tv43_r?zone=zone_pissy",
+    expect(intentHref("int_tv43_r", first)).toBe("/assistance/signalements/demandes/int_tv43_r");
+    expect(intentHref("int_tv43_r", { state: "all", zone: "zone_pissy" }, "c_2")).toBe(
+      "/assistance/signalements/demandes/int_tv43_r?etat=tous&zone=zone_pissy&curseur=c_2",
     );
   });
 
-  it("lists every zone of the geography for the zone filter, open or closed, and none from an answer it can't read", () => {
-    const geography = {
-      geography_version: 3,
-      items: [
-        {
-          id: "loc_ouaga",
-          name: "Ouagadougou",
-          active: true,
-          zones: [
-            { id: "zone_gounghin", name: "Gounghin", active: true, branch_count: 4 },
-            { id: "zone_tanghin", name: "Tanghin", active: false, branch_count: 0 },
-          ],
-        },
-        { id: "loc_bobo", name: "Bobo-Dioulasso", active: false, zones: [] },
+  it("offers every zone of the geography, open or closed, and the one chosen even when it can't name it", () => {
+    const ouaga = {
+      id: "loc_ouaga",
+      name: "Ouagadougou",
+      active: true,
+      zones: [
+        { id: "zone_gounghin", name: "Gounghin", active: true, branch_count: 4 },
+        { id: "zone_tanghin", name: "Tanghin", active: false, branch_count: 0 },
       ],
     };
-    expect(zoneGroupsOf(geography)).toEqual([
-      {
-        locality: "Ouagadougou",
-        zones: [
-          { id: "zone_gounghin", name: "Gounghin" },
-          { id: "zone_tanghin", name: "Tanghin" },
-        ],
-      },
+    const bobo = { id: "loc_bobo", name: "Bobo-Dioulasso", active: false, zones: [] as object[] };
+    const zones = [
+      { value: "zone_gounghin", label: "Gounghin" },
+      { value: "zone_tanghin", label: "Tanghin" },
+    ];
+    expect(zoneChoices({ geography_version: 3, items: [ouaga, bobo] }, null)).toEqual(zones);
+    expect(zoneChoices({ items: [ouaga] }, "zone_tanghin")).toEqual(zones);
+    // Once a second locality has zones, each says its own.
+    const bobos = { ...bobo, zones: [{ id: "zone_accart_ville", name: "Accart-Ville" }] };
+    expect(zoneChoices({ items: [ouaga, bobos] }, null).map((zone) => zone.label)).toEqual([
+      "Gounghin · Ouagadougou",
+      "Tanghin · Ouagadougou",
+      "Accart-Ville · Bobo-Dioulasso",
     ]);
-    expect(zoneGroupsOf({ items: [{ name: "Ouagadougou", zones: [{ id: "zone x", name: "X" }] }] })).toBeNull();
-    expect(zoneGroupsOf(null)).toBeNull();
+    const unnamed = { value: "zone_pissy", label: "Cette zone" };
+    expect(zoneChoices({ items: [ouaga] }, "zone_pissy")).toEqual([...zones, unnamed]);
+    for (const unread of [null, { items: [{ name: "Ouagadougou", zones: [{ id: "zone x", name: "X" }] }] }]) {
+      expect(zoneChoices(unread, null)).toEqual([]);
+      expect(zoneChoices(unread, "zone_pissy")).toEqual([unnamed]);
+    }
   });
 });
 
@@ -242,10 +244,10 @@ describe("one request (S05 / Demande)", () => {
       id: "int_tv43_r",
       state: "active",
       buyer: "A8HV-2NZE",
-      product: { title: "Smart TV 43 pouces", line: "Toutes marques", photo: "representative", archived: false },
+      product: { title: "Smart TV 43 pouces", line: "Toutes marques", archived: false },
       requirements: [
         { label: "Écran", words: "43 pouces", required: true },
-        { label: "Wi-Fi", words: "Wi-Fi", required: true },
+        { label: "Wi-Fi", words: "Oui", required: true },
       ],
       condition: "new",
       quantity: 1,
@@ -309,7 +311,7 @@ describe("one request (S05 / Demande)", () => {
     expect(pickDecision({ ...decision, by: "Ben" })).toBeNull();
   });
 
-  it("says each requirement as the lead does: at least, at most, a yes-or-no by its label, a preference apart", () => {
+  it("says each requirement by its label: at least, at most, a yes or a no, and what is only preferred", () => {
     const record = reported();
     const requirements = [
       {
@@ -355,11 +357,9 @@ describe("one request (S05 / Demande)", () => {
     expect(picked.requirements).toEqual([
       { label: "Écran", words: "au moins 43 pouces", required: true },
       { label: "Poids", words: "au plus 10 kg", required: true },
-      { label: "Wi-Fi", words: `Wi-Fi${NB}: Non`, required: true },
+      { label: "Wi-Fi", words: "Non", required: true },
       { label: "Couleur", words: "Noir", required: false },
     ]);
-    expect(requiredLine(picked.requirements)).toBe(`au moins 43 pouces · au plus 10 kg · Wi-Fi${NB}: Non`);
-    expect(requiredLine(picked.requirements.filter((one) => !one.required))).toBeNull();
   });
 
   it("names a variant by its brand, model and grade, and a family without a brand as Toutes marques", () => {
@@ -378,8 +378,9 @@ describe("one request (S05 / Demande)", () => {
     for (const pack of [{ count: 0 }, { count: 1, size: { value: 2, unit: "m" } }, { count: 1, container: "" }]) {
       expect(pickIntent({ ...record, product: { ...variant, pack } })).toBeNull();
     }
-    const bare = Object.fromEntries(Object.entries(product).filter(([key]) => key !== "image"));
-    expect(intent({ ...record, product: bare }).product.photo).toBeNull();
+    // The catalog's photograph is no part of what Studio decides: it stays on Studio's server.
+    expect(product).toHaveProperty("image");
+    expect(intent(record).product).not.toHaveProperty("image");
   });
 
   it("keeps the buyer's reference photos as https links signed for this operator, and nothing else (T9, T14)", () => {
@@ -472,19 +473,12 @@ describe("what a request allows", () => {
 });
 
 describe("a removal's preview", () => {
-  it("keeps the contract's preview in its own shape, and gives the page its offers by branch name", () => {
+  it("keeps the contract's preview in its own shape, its offers by branch name", () => {
     const preview = pickPreview(example("previewStudioIntentRemoval", "preview"));
     expect(preview).toEqual({
       preview_id: "prv_int_tv43_r",
       intent_id: "int_tv43_r",
-      buyer: "A8HV-2NZE",
-      offers: [
-        {
-          branch: "Maison Awa · Gounghin",
-          state: "sent",
-          total_xof: 135_000,
-        },
-      ],
+      offers: [{ branch: "Maison Awa · Gounghin", total_xof: 135_000 }],
       effect: { offers_suspended: 1, threads_read_only: 1, reservations_kept: 0 },
       expires_at: "2026-12-02T10:20:00Z",
       server_time: "2026-12-02T10:10:00Z",
@@ -492,13 +486,6 @@ describe("a removal's preview", () => {
     if (preview === null) throw new Error("the preview");
     // What the browser sends back is read the same way.
     expect(pickPreview(JSON.parse(JSON.stringify(preview)))).toEqual(preview);
-    expect(previewOffers(preview)).toEqual([
-      {
-        branch: "Maison Awa · Gounghin",
-        state: "sent",
-        totalXof: 135_000,
-      },
-    ]);
     expect(JSON.stringify(preview)).not.toMatch(/zone_gounghin|mer_maison_awa/u);
     expect(pickPreview({ ...preview, effect: { offers_suspended: 1 } })).toBeNull();
     expect(

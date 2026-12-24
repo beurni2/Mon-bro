@@ -1,7 +1,7 @@
-// S05 / Demande's decisions on Studio's server (handoff 4's part 8; spec §19; ux §19; T1, T6, T7,
-// T8, T54): remove the reported request after previewing what it touches, or dismiss its open reports
-// and leave it as it is, each with the operator's reason. The server action (./actions.ts) runs them
-// for the page's forms (./flow.tsx).
+// S05 / Demande signalée's decisions on Studio's server (spec §19; studio §8.4, §13; T1, T6, T7, T8, T54):
+// remove the reported request after previewing what it touches, or dismiss its open reports and leave it
+// as it is, each with the operator's reason. The server action (./actions.ts) runs them for the page's
+// forms (./flow.tsx).
 // - Removing starts with a preview (the contract's previewStudioIntentRemoval), which changes nothing:
 //   the open offers it suspends, by branch, and the threads made read-only and reservations kept,
 //   counts only (T8). It comes with a new Idempotency-Key for its removal (T54) and the time it stays
@@ -20,8 +20,8 @@
 // - A request removed, closed or fulfilled meanwhile (STATE_CONFLICT at the preview), or whose open
 //   reports changed (STATE_CONFLICT at the dismissal: one came, or one named was decided), shows "La
 //   demande a changé", to read it again; one the API no longer shows is missing (T7); FORBIDDEN shows
-//   the refused state (F47) without signing out. A decision recorded shows "Décision enregistrée"
-//   (F11) from the API's answer, whose decision is the request's.
+//   the refused state without signing out. A decision recorded shows "Décision enregistrée" from the
+//   API's answer, whose decision is the request's.
 // Each step says when the session ended (401), which only the caller can act on.
 import { randomUUID } from "node:crypto";
 
@@ -60,13 +60,7 @@ import { viewerRoles } from "../../../../../../src/viewer.ts";
 /** Why a step didn't go through, when the page stays where it was. */
 export type Problem = { readonly kind: "unreachable" } | { readonly kind: "refused"; readonly reference: string };
 
-/** A preview as the page shows it, with the time it was made in words ("2 décembre à 10:10"). */
-export interface Previewed {
-  readonly body: PreviewBody;
-  readonly at: string;
-}
-
-/** A decision recorded, as F11 shows it, with its time in words. */
+/** A decision recorded, with its time in words. */
 export interface Recorded {
   readonly decision: Decision;
   readonly at: string;
@@ -90,21 +84,20 @@ export type ModerationState =
       /** The key of an attempt that got no answer, "*" for several: it may have been recorded. */
       readonly unanswered?: string;
     }
-  /** The removal's review (R04), from its preview. */
+  /** The removal's review, from its preview. */
   | {
       readonly view: "preview";
-      readonly preview: Previewed;
+      readonly preview: PreviewBody;
       readonly command: CommandKey;
       readonly reason: string;
       readonly reasonMissing?: true;
       readonly problem?: Problem;
       readonly unanswered?: string;
     }
-  /** "Aperçu périmé": the last preview, whose counts the page still shows; none when a new one failed. */
+  /** "Aperçu périmé": a new preview is needed. */
   | {
       readonly view: "stale";
       readonly intentId: string;
-      readonly preview: Previewed | null;
       readonly reason: string;
       readonly problem?: Problem;
       readonly uncertain?: true;
@@ -120,7 +113,7 @@ export type ModerationState =
       readonly uncertain?: true;
     }
   /** The request isn't there any more, or this account can't see it (T7). */
-  | { readonly view: "gone"; readonly intentId: string }
+  | { readonly view: "gone"; readonly intentId: string; readonly uncertain?: true }
   | { readonly view: "decided"; readonly recorded: Recorded }
   | {
       readonly view: "refused";
@@ -129,6 +122,7 @@ export type ModerationState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, or the session's end. */
@@ -137,13 +131,6 @@ export type Outcome = { readonly ended: true } | { readonly ended: false; readon
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** A preview as the browser sent it back, rebuilt from its checked fields only, or null. */
-function previewedOf(value: unknown): Previewed | null {
-  if (!isRecord(value) || !isText(value["at"], 64)) return null;
-  const body = pickPreview(value["body"]);
-  return body === null ? null : { body, at: value["at"] };
-}
 
 /** The open reports a dismissal names, as the page sent them: report ids, at most 50, each once. */
 export function reportsOf(value: unknown): string[] | null {
@@ -173,20 +160,13 @@ export function stateOf(value: unknown, intentId: string): ModerationState {
     return { view: "dismissal", intentId, reports, command, reason, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "preview") {
-    const preview = previewedOf(value["preview"]);
+    const preview = pickPreview(value["preview"]);
     const command = commandOf(value["command"]);
-    if (preview === null || command === null || preview.body.intent_id !== intentId) return start;
+    if (preview === null || command === null || preview.intent_id !== intentId) return start;
     return { view: "preview", preview, command, reason, ...unansweredOf(value["unanswered"]) };
   }
   if (value["view"] === "stale" && value["intentId"] === intentId) {
-    const preview = previewedOf(value["preview"]);
-    return {
-      view: "stale",
-      intentId,
-      preview: preview?.body.intent_id === intentId ? preview : null,
-      reason,
-      ...uncertainOf(value["uncertain"]),
-    };
+    return { view: "stale", intentId, reason, ...uncertainOf(value["uncertain"]) };
   }
   return start;
 }
@@ -196,8 +176,7 @@ export function stateOf(value: unknown, intentId: string): ModerationState {
 export function staleFrom(from: Extract<ModerationState, { view: "preview" }>, typed: string): ModerationState {
   return {
     view: "stale",
-    intentId: from.preview.body.intent_id,
-    preview: from.preview,
+    intentId: from.preview.intent_id,
     reason: clip(typed, KEPT_REASON),
     ...uncertainIf(from.unanswered !== undefined),
   };
@@ -220,8 +199,13 @@ function problemOf(result: Exclude<ApiResult<unknown>, { ok: true }>): Problem {
 
 const next = (state: ModerationState): Outcome => ({ ended: false, state });
 
-async function refused(intentId: string, operation: ModerationOperation, reference: string): Promise<Outcome> {
-  return next({ view: "refused", intentId, operation, roles: await viewerRoles(), reference });
+async function refused(
+  intentId: string,
+  operation: ModerationOperation,
+  reference: string,
+  unsure: { uncertain?: true },
+): Promise<Outcome> {
+  return next({ view: "refused", intentId, operation, roles: await viewerRoles(), reference, ...unsure });
 }
 
 /** The decision of the API's answer, for the request asked about, with its time in words; or null. */
@@ -248,27 +232,25 @@ export async function previewRemoval(
     token,
     mock,
   });
-  const doubt = from.view === "stale" && from.uncertain === true;
+  const unsure = uncertainIf(from.view === "stale" && from.uncertain === true);
+  // From "Aperçu périmé", it stays, with the reason; otherwise the start says what failed.
+  const failed = (problem: Problem) =>
+    next(from.view === "stale" ? { ...from, reason, problem } : { view: "start", intentId, problem });
   if (result.ok) {
     // Only the fields the page shows go on (T9); a preview for another request than the one asked
     // for, or one Studio can't read, opens nothing.
     const body = pickPreview(result.data);
-    if (body?.intent_id !== intentId) return next({ view: "start", intentId, problem: { kind: "unreachable" } });
-    const at = formatDateTime(body.server_time, { now: body.server_time });
-    return next({ view: "preview", preview: { body, at }, command: { key: randomUUID(), sentFor: null }, reason });
+    if (body?.intent_id !== intentId) return failed({ kind: "unreachable" });
+    return next({ view: "preview", preview: body, command: { key: randomUUID(), sentFor: null }, reason });
   }
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(intentId, "previewStudioIntentRemoval", result.error.request_id);
-    if (code === "STATE_CONFLICT")
-      return next({ view: "changed", intentId, step: "remove", reason, ...uncertainIf(doubt) });
-    if (code === "NOT_FOUND") return next({ view: "gone", intentId });
+    if (code === "FORBIDDEN") return refused(intentId, "previewStudioIntentRemoval", result.error.request_id, unsure);
+    if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "remove", reason, ...unsure });
+    if (code === "NOT_FOUND") return next({ view: "gone", intentId, ...unsure });
   }
-  // From "Aperçu périmé", it stays, with the reason; otherwise the start says what failed.
-  const problem = problemOf(result);
-  if (from.view === "stale") return next({ ...from, reason, problem });
-  return next({ view: "start", intentId, problem });
+  return failed(problemOf(result));
 }
 
 /** Removes the request the preview the page shows names, with the reason typed. */
@@ -283,7 +265,7 @@ export async function applyRemoval(
   const kept = { view: "preview", preview: from.preview, reason: text } as const;
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
-  const body = { preview_id: from.preview.body.preview_id, reason };
+  const body = { preview_id: from.preview.preview_id, reason };
   const command = keyFor(from.command, await digestOf(body), randomUUID);
   const result = await call<IntentDecisionBody>("removeStudioIntent", {
     method: "post",
@@ -293,7 +275,7 @@ export async function applyRemoval(
     idempotencyKey: command.key,
     mock,
   });
-  const intentId = from.preview.body.intent_id;
+  const intentId = from.preview.intent_id;
   if (result.ok) {
     const recorded = recordedOf(result.data, intentId, result.answeredAt);
     if (recorded === null) {
@@ -311,9 +293,9 @@ export async function applyRemoval(
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(intentId, "removeStudioIntent", result.error.request_id);
+    if (code === "FORBIDDEN") return refused(intentId, "removeStudioIntent", result.error.request_id, unsure);
     if (code === "PREVIEW_STALE" || code === "NOT_FOUND") {
-      return next({ view: "stale", intentId, preview: from.preview, reason: text, ...unsure });
+      return next({ view: "stale", intentId, reason: text, ...unsure });
     }
     if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "remove", reason: text, ...unsure });
     if (code === "INVALID_REQUEST" && result.error.param === "reason") {
@@ -369,10 +351,10 @@ export async function applyDismissal(
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(intentId, "dismissStudioIntentReports", result.error.request_id);
+    if (code === "FORBIDDEN") return refused(intentId, "dismissStudioIntentReports", result.error.request_id, unsure);
     // `unanswered` here is an earlier attempt still in doubt (this answer settled its own key).
     if (code === "STATE_CONFLICT") return next({ view: "changed", intentId, step: "dismiss", reason: text, ...unsure });
-    if (code === "NOT_FOUND") return next({ view: "gone", intentId });
+    if (code === "NOT_FOUND") return next({ view: "gone", intentId, ...unsure });
     if (code === "INVALID_REQUEST" && result.error.param === "reason") {
       return next({ ...kept, ...stillDoubt, command, reasonMissing: true });
     }

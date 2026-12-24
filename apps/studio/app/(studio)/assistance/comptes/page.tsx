@@ -1,9 +1,8 @@
-// S04 / Assistance acheteurs (handoff 3's F01 to F03; spec §19, §24, §32; ux §19; T13): find a
-// buyer's account by its number's last digits or a reference, masked, then say which case and why
-// before it opens (./flow.tsx, ./steps.ts). Comptes is Assistance's third page, for support
-// and admin, the roles searchStudioAccounts names. Another role gets the refused state, which the
-// API's FORBIDDEN gives too when Studio couldn't tell the roles; a session ended is signed out by the
-// search itself.
+// S04 / Comptes (spec §19, §24, §32; ux §19; studio §8.3, §12 FS-09; T13): find a buyer's account by its
+// number's last digits or a reference, masked, then say which case and why before it opens
+// (./flow.tsx, ./steps.ts). Comptes is Assistance's third page, for support and admin, the roles
+// searchStudioAccounts names. Another role gets the refused state, which the API's FORBIDDEN gives too
+// when Studio couldn't tell the roles; a session ended is signed out by the search itself.
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -15,7 +14,7 @@ import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { SupportFlow } from "./flow.tsx";
 
-export const metadata: Metadata = { title: t("support.search.pageTitle") };
+export const metadata: Metadata = { title: t("support.search.title") };
 
 export default async function SupportPage() {
   const session = await sessionState();

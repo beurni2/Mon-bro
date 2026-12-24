@@ -246,10 +246,16 @@ export const INTENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...list,
     body: { items: [tv43Summary, fridgeSummary], next_cursor: "page-2", server_time: READ },
   },
-  // Decided requests.
+  // Decided requests, one without its outcome.
   "web-intents-decided": {
     ...list,
-    body: { items: [{ ...tv43Summary, state: "decided", outcome: "removed" }], server_time: DECIDED },
+    body: {
+      items: [
+        { ...tv43Summary, state: "decided", outcome: "removed" },
+        { ...fridgeSummary, state: "decided" },
+      ],
+      server_time: DECIDED,
+    },
   },
   // A cursor the API no longer takes.
   "web-intents-bad-cursor": {
@@ -270,6 +276,13 @@ export const INTENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // A removal's preview for ten minutes, and one with five seconds left.
   "web-intent-preview": { ...preview, body: previewBody("2026-12-02T10:10:00Z", "2026-12-02T10:20:00Z") },
+  "web-intent-preview-reserved": {
+    ...preview,
+    body: {
+      ...previewBody("2026-12-02T10:10:00Z", "2026-12-02T10:20:00Z"),
+      effect: { ...effect, reservations_kept: 1 },
+    },
+  },
   "web-intent-preview-short": { ...preview, body: previewBody("2026-12-02T10:10:00Z", "2026-12-02T10:10:05Z") },
   // Removed, closed or fulfilled meanwhile.
   "web-intent-preview-conflict": {
@@ -298,6 +311,16 @@ export const INTENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...dismiss,
     status: 403,
     body: error("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_intent_forbidden"),
+  },
+  "web-intent-dismissal-missing": {
+    ...dismiss,
+    status: 404,
+    body: error("NOT_FOUND", "Cet élément est introuvable.", "req_web_intent_gone"),
+  },
+  "web-intent-removal-forbidden": {
+    ...remove,
+    status: 403,
+    body: error("FORBIDDEN", "Ce compte n’a pas le droit de faire cette action.", "req_web_removal_forbidden"),
   },
   "web-intent-missing": {
     ...read,
