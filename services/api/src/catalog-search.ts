@@ -47,14 +47,14 @@ export async function folded(sql: Sql, text: string): Promise<string> {
 }
 
 /** `q` folded by `app.fold`: its words, its text, and its exact identifier form. */
-interface Query {
+export interface Query {
   readonly words: readonly string[];
   readonly text: string;
   readonly identifier: string;
 }
 
 /** `q` as the steps read it; null when it folds to nothing, so finds nothing. */
-async function queryOf(sql: Sql, q: string): Promise<Query | null> {
+export async function queryOf(sql: Sql, q: string): Promise<Query | null> {
   const text = await folded(sql, q);
   if (text === "") return null;
   return { words: [...new Set(text.split(" "))], text, identifier: text.replaceAll(" ", "") };
@@ -74,7 +74,7 @@ const ofShopType = (sql: Sql, shopTypeId: string) => sql`
  * The conditions on `s` (an `app.catalog_search` row) that `filters` set, and its rank: 0 for an
  * exact identifier, 1 for every word starting a word, 2 for the stems; 0 for all without `q`.
  */
-function matching(sql: Sql, filters: Filters, query: Query | undefined) {
+export function matching(sql: Sql, filters: Filters, query: Query | undefined) {
   const exact =
     query === undefined ? sql`false` : sql`s.identifiers OPERATOR(pg_catalog.@>) ARRAY[${query.identifier}]::text[]`;
   const starts =

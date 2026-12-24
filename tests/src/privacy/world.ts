@@ -535,6 +535,7 @@ export interface PlantedWorld extends World {
     readonly archived: string;
     readonly saved: string;
     readonly material: string;
+    readonly unpublished: string;
     readonly discarding: Readonly<Record<"fresh" | "replay", string>>;
     readonly publishing: Readonly<Record<"fresh" | "replay", string>>;
   };
@@ -591,12 +592,14 @@ export interface PlantedWorld extends World {
    * Packs of Le Prix du Jour (S02; cat §9.3; 0049). `lacking`, a variant that doesn't state the attribute its
    * category requires, so it can't be followed; `following`'s, each exact enough to be, its entry at version 1;
    * `shown`, the catalog's variant the world's branches have registered, followed from the start, so every
-   * read of it is scanned with its reason planted; and a new one the world's admin follows (`followed`). Each
-   * reason is Studio's admin's alone.
+   * read of it is scanned with its reason planted; `counted`, the one whose price at the requests place counts,
+   * and `countedAmount`, that price (`plantPrices`); and a new one the world's admin follows (`followed`). Each reason is Studio's admin's alone.
    */
   readonly dailyPacks: {
     readonly lacking: string;
     readonly shown: string;
+    readonly counted: string;
+    readonly countedAmount: number;
     readonly following: Readonly<Record<"fresh" | "replay" | "mismatch" | "refused", string>>;
     followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
     /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
@@ -1340,6 +1343,18 @@ const STUDIO = ["studio.support", "studio.finance", "studio.admin"] as const;
 const PUBLIC_STOREFRONT = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
   onlyIn: ["getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** Everyone, in the public reads of Le Prix du Jour's prices alone (B10, B11, B31; spec §6; FQ51), while one counts. */
+const PRICES_IN_PUBLIC = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["listDailyProducts", "compareDailyPrices", "getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
+/** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
+const PRICED_BRANCH = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["listDailyProducts", "compareDailyPrices"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, in a published storefront's reviews alone (listStorefrontReviews; spec §20; FQ44: public at once). */
@@ -2119,7 +2134,7 @@ export async function plantWorld(
   const lacking = (await plantPair()).source;
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
-  await plantPrices();
+  const { counted, countedAmount } = await plantPrices();
   const following = {
     fresh: await plantFollowable(),
     replay: await plantFollowable(),
@@ -2220,7 +2235,8 @@ export async function plantWorld(
         merchantPhone: phoneSentinel(`${label}'s merchant's number`),
         branchName: {
           ...nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
-          ...(storefront ? { alsoTo: PUBLIC_STOREFRONT } : {}),
+          // Its branch's price counts too (`plantPrices`), so the reads that compare prices name it.
+          ...(storefront ? { alsoTo: [PUBLIC_STOREFRONT, PRICED_BRANCH] } : {}),
         },
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
@@ -4485,7 +4501,8 @@ export async function plantWorld(
     const neverTitle = nameSentinel("a family never published's title", ["studio.admin"]);
     const alias = nameSentinel("a published variant's alias", ["studio.admin"]);
     const variantDraft = nameSentinel("a published variant's draft title, in its family's list", ["studio.admin"]);
-    sentinels.push(draftTitle, neverTitle, alias, variantDraft);
+    const neverVariant = nameSentinel("a variant never published's title", ["studio.admin"]);
+    sentinels.push(draftTitle, neverTitle, alias, variantDraft, neverVariant);
     const ids = {
       family: random("prd"),
       variant: random("var"),
@@ -4494,6 +4511,7 @@ export async function plantWorld(
       archived: random("prd"),
       saved: random("prd"),
       material: random("var"),
+      unpublished: random("var"),
       discarding: { fresh: random("prd"), replay: random("prd") },
       publishing: { fresh: random("prd"), replay: random("prd") },
     };
@@ -4537,6 +4555,8 @@ export async function plantWorld(
       await entry(ids.material, ids.family);
       await version(ids.material, false, random("Variante"), "published");
       await version(ids.material, false, variantDraft.name, "draft");
+      await entry(ids.unpublished, ids.family);
+      await version(ids.unpublished, false, neverVariant.name, "draft");
       await entry(ids.draft, null);
       await version(ids.draft, true, neverTitle.name, "draft");
       await entry(ids.archived, null, true);
@@ -4757,11 +4777,14 @@ export async function plantWorld(
    * The shops' own prices (M08; T2; 0050), as confirmBranchPrices writes them. Of the pack followed from the
    * start, each expired since the day after `AT`: at the world's first branch, whose merchant isn't approved,
    * at the competitor's, and at the requests place's, whose prices are open. And of another pack, followed too,
-   * one the requests place confirmed in the hour before this world was made, so it counts. A price is a buyer's to read only
-   * while it counts, and no route gives one to a buyer yet: each amount, its time and its end are for those who
-   * hold `confirm_prices` at its branch alone, and its id and who confirmed it for no one.
+   * one the requests place confirmed in the hour before this world was made, so it counts: the answer is that
+   * pack and its amount. As fresh, and hidden (`app.prices_shown`): one of that pack at the place's merchant's
+   * suspended branch, and one of the first pack at the rival's, whose merchant may not show prices. A price is
+   * a buyer's to read only while it counts. So each other one's amount, its time and its end are for those who
+   * hold `confirm_prices` at its branch alone, and its id for no one; the one that counts is also everyone's,
+   * with its id, in the public reads of prices and nowhere else. Who confirmed one is for no one.
    */
-  async function plantPrices(): Promise<void> {
+  async function plantPrices(): Promise<{ readonly counted: string; readonly countedAmount: number }> {
     const place = requests.branch;
     const old = () => new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
     const [other] = await sql<{ variant_id: string; now_ms: string }[]>`
@@ -4770,22 +4793,34 @@ export async function plantWorld(
       WHERE branch_id = ${place} AND variant_id <> ${catalog.variant} AND condition = 'new' AND state = 'active'`;
     if (!other) throw new Error("privacy: the requests place registered no second pack");
     sentinels.push((await plantFollowed(other.variant_id)).sentinel);
-    const lately = new Date(Number(other.now_ms) - randomInt(1, 3_600_000)).toISOString();
+    const lately = () => new Date(Number(other.now_ms) - randomInt(1, 3_600_000)).toISOString();
+    const [closed] = await sql<{ id: string }[]>`
+      INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                      registered_at, updated_at, version)
+      SELECT ${random("bpr")}, b.id, ${other.variant_id}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1
+      FROM app.branch b WHERE b.public_id = ${requests.storefront.closedPublicId}
+      RETURNING branch_id AS id`;
+    if (!closed) throw new Error("privacy: the requests place's suspended branch isn't there");
     const clerk: readonly Role[] = ["seller.eligible_branch"];
-    for (const [label, at, variant, when, readers] of [
+    let countedAmount = 0;
+    for (const [label, at, variant, when, readers, shown] of [
       ["the first branch's expired price", branch, catalog.variant, old(), ["staff.owner", "staff.manager", ...clerk]],
       ["the competitor's expired price", competitorBranch, catalog.variant, old(), C_STAFF],
       ["the requests place's expired price", place, catalog.variant, old(), clerk],
-      ["the requests place's current price", place, other.variant_id, lately, clerk],
+      ["the requests place's current price", place, other.variant_id, lately(), clerk, PRICES_IN_PUBLIC],
+      ["the requests place's suspended branch's fresh price", closed.id, other.variant_id, lately(), []],
+      ["the rival's fresh price, not permitted", requests.rival, catalog.variant, lately(), C_STAFF],
     ] as const) {
+      const alsoTo = shown === undefined ? {} : { alsoTo: shown };
       const amount = priceSentinel(`${label}'s amount`, readers);
+      if (shown !== undefined) countedAmount = amount.amount;
       const until = new Date(Date.parse(when) + 86_400_000).toISOString();
       const [id, person] = [random("prc"), random("usr")];
       sentinels.push(
-        amount,
-        shopSentinel(`${label}'s time`, [when], readers),
-        shopSentinel(`${label}'s end`, [until], readers),
-        shopSentinel(`${label}'s id`, [id], []),
+        { ...amount, ...alsoTo },
+        { ...shopSentinel(`${label}'s time`, [when], readers), ...alsoTo },
+        { ...shopSentinel(`${label}'s end`, [until], readers), ...alsoTo },
+        { ...shopSentinel(`${label}'s id`, [id], []), ...alsoTo },
         shopSentinel(`${label}'s confirmer's id`, [person], []),
       );
       const said = {
@@ -4802,6 +4837,15 @@ export async function plantWorld(
                  ${tx({ quote_id: id, ...said, person_id: person, request_id: random("req") })}`;
       });
     }
+    // What makes those two hidden, by the rule itself: were they shown, the reads would have nothing to hide.
+    const hidden = await sql<{ branch_id: string; shown: string }[]>`
+      SELECT branch_id, shown FROM app.prices_shown(ARRAY[${closed.id}, ${requests.rival}, ${place}]::app.id[])`;
+    const word = new Map(hidden.map((row) => [row.branch_id, row.shown]));
+    const words = [closed.id, requests.rival, place].map((id) => word.get(id));
+    if (words.join() !== "branch_suspended,not_permitted,shown") {
+      throw new Error(`privacy: the planted prices are ${words.join()}`);
+    }
+    return { counted: other.variant_id, countedAmount };
   }
 
   /**
@@ -5188,6 +5232,8 @@ export async function plantWorld(
     archivable: plantArchivable,
     dailyPacks: {
       lacking,
+      counted,
+      countedAmount,
       shown: shown.variant,
       following,
       async followed() {

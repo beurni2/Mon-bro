@@ -56,6 +56,16 @@ export const priceLines = (tx: Tx, lines: Lines, now: ServerNow) => tx`app.price
 export const pricesCounted = (tx: Tx, lines: Lines, now: ServerNow) => tx`app.prices_counted(${asked(tx, lines, now)})`;
 
 /**
+ * Whether the shop said something of one of these lines after `now`, as SQL: a read at `now` that sees it is
+ * from before it, and finds no price where there was one and is one.
+ */
+export const pricesAhead = (tx: Tx, lines: Lines, now: ServerNow) => tx`
+  EXISTS (SELECT FROM app.retail_quote ahead
+          WHERE ahead.branch_id = ANY(${lines.branches}::app.id[])
+            AND (${lines.variants ?? tx`NULL`}::app.id[] IS NULL OR ahead.variant_id = ANY(${lines.variants ?? tx`NULL`}::app.id[]))
+            AND ahead.confirmed_at > ${pgInstant(now.epochMicroseconds)})`;
+
+/**
  * What `read` finds at `first`, a time the clock has just given; or, if a price it's about was confirmed since
  * (`ahead`), at the clock read once more, which has reached it (T1, T2): so a price confirmed as it's read isn't
  * said to have ended. With the time of what it found.
@@ -71,6 +81,9 @@ export async function atOneTime<Answer extends { readonly ahead: boolean }>(
   const now = await clock.sample(tx);
   return { answer: await read(now), now };
 }
+
+/** Whether Le Prix du Jour compares this pack now (T64; FQ108), as SQL. */
+export const packCompared = (tx: Tx, variant: Column) => tx`app.pack_compared(${variant})`;
 
 /**
  * The packs among `variantIds` Le Prix du Jour compares now, each with the number of its latest published

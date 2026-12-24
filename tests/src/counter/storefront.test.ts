@@ -17,7 +17,7 @@ const places = new Places(kit);
 const counter = new Counter(kit, places);
 const DAY_MS = 86_400_000;
 
-const VIEW_KEYS = ["storefront", "other_branches", "server_time"];
+const VIEW_KEYS = ["storefront", "other_branches", "prices", "price_count", "server_time"];
 const LINK_KEYS = ["public_id", "name", "zone", "standing"];
 const REVIEW_KEYS = [
   "id",

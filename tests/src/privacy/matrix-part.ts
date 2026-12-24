@@ -161,6 +161,20 @@ export function matrixPart(
       if (rows.some((row) => row.operationId === "searchCatalog")) {
         expect(await kept()).toContain(planted().unmet.product);
       }
+      // And the planted price that counts did, in each public read of prices: the scanner had one to read.
+      if (rows.some((row) => row.operationId === "listDailyProducts")) {
+        const { dailyPacks, requests } = planted();
+        const { app } = await build("answers");
+        for (const url of [
+          `/v1/daily-prices?zone_id=${requests.zone}`,
+          `/v1/daily-prices/${dailyPacks.counted}?zone_id=${requests.zone}`,
+          `/v1/storefronts/${requests.storefront.publicId}`,
+        ]) {
+          const answer = await app.inject({ method: "GET", url });
+          expect(answer.body, url).toContain(`"amount_xof":${String(dailyPacks.countedAmount)}`);
+        }
+        await app.close();
+      }
     });
   });
 }

@@ -284,7 +284,8 @@ function errorCode(body: string): string {
 
 /** The cell's query, then the probe's. */
 function queryOf(prepared: Prepared, probe: string): string {
-  const own = new URLSearchParams(prepared.query ?? {}).toString();
+  const said = Object.entries(prepared.query ?? {});
+  const own = new URLSearchParams(said.flatMap(([name, value]) => [value].flat().map((one) => [name, one]))).toString();
   return own === "" ? probe : `${own}&${probe}`;
 }
 

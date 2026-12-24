@@ -168,7 +168,7 @@ Studio's administrators choose the packs Le Prix du Jour compares (cat §9.3), f
 
 - **R1. Prices need shops every day,** on `dev` too. `ops seed` confirms the sample shops' prices again each time it runs, so a try never starts from an empty comparison.
 - **R2. A reservation without a request** touches the counter, cases and stock (section 9's list). Slice 6 runs every existing path for the three sources, and gets the stock review.
-- **R3. A public comparison can be copied** by anyone, a competitor included. That's what a public price is; a limit by address on public reads stays a follow-up before the pilot.
+- **R3. A public comparison can be copied** by anyone, a competitor included, and asked for in a loop. A public price is public; but about 40 to 50 lists over many zones a second would keep the API's six database connections busy (`docs/plans/stage-3-compare.md` section 4), so a limit by address on public reads is due before the pilot.
 - **R4. Studio follows a vague pack,** and two products share a comparison. The rule in section 5 refuses what isn't exact.
 
 ## 16. Questions

@@ -13,8 +13,9 @@
 // closed, or the branch or its merchant suspended: spec §21), with `standing` closed, so an existing link
 // still explains it.
 //
-// A public storefront lists no registered product, stock or price (ai §1.2) and names no member of
-// staff, phone number, document or private id (T9, T16). Its photos are their public copies, which the
+// A public storefront lists no registered product or stock (ai §1.2) and names no member of staff, phone
+// number, document or private id (T9, T16). Its prices are the shop's own in Le Prix du Jour that count now
+// (FQ51), as ./daily-prices.ts reads them by the comparison's rule; the preview has none. Its photos are their public copies, which the
 // worker makes while they're shown and removes once they aren't (ADR-056; ./branch-photo-jobs.ts): shown
 // while the storefront is published and neither the branch nor its merchant is suspended (FQ89's
 // default, `storefrontPhotosShown`), asked again here on every read, so a suspension takes them off the
@@ -31,6 +32,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide, storefrontPhotosShown } from "./authz/decide.ts";
+import { storefrontPrices } from "./daily-prices.ts";
 import type { Deps } from "./deps.ts";
 import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
 import { allowed, branchFacts, branchRow, categoriesOf } from "./pro.ts";
@@ -38,7 +40,6 @@ import { send } from "./respond.ts";
 import { publicColumns, publicReviewOf, type PublicReviewRow } from "./review-reads.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import { branchLines, standingOf } from "./storefront-facts.ts";
-import type { ServerNow } from "./time/clock.ts";
 import { contractInstant } from "./time/instants.ts";
 
 /** The contract's ids (a cursor that isn't one is refused, as the path's parameters are). */
@@ -140,7 +141,7 @@ async function publicBranch(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   publicId: string,
-): Promise<{ readonly branchId: string; readonly now: ServerNow } | { readonly refusal: "NOT_FOUND" }> {
+): Promise<{ readonly branchId: string } | { readonly refusal: "NOT_FOUND" }> {
   const [line] = await branchLines(tx, tx`b.public_id = ${publicId}`);
   const now = await deps.clock.sample(tx);
   const decision = decide(
@@ -148,15 +149,15 @@ async function publicBranch(
     { action: "storefront.public", storefront: line ?? null },
     now,
   );
-  return decision.allowed && line !== undefined ? { branchId: line.id, now } : { refusal: "NOT_FOUND" };
+  return decision.allowed && line !== undefined ? { branchId: line.id } : { refusal: "NOT_FOUND" };
 }
 
 /**
  * A branch's storefront as anyone reads it (getPublicStorefront; W03, B31; spec §18): the same
  * PublicStorefront as the preview (T9), with its attached photos' live public copies while they're shown
  * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the same
- * rule: FQ88), each with its public id, name, zone and standing, and the
- * server's time (T1). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
+ * rule: FQ88), each with its public id, name, zone and standing, its prices that count, and the server's time
+ * they were read at (T1, T2). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
  * alike (T7, T16).
  */
 export async function getPublicStorefront(
@@ -175,6 +176,7 @@ export async function getPublicStorefront(
       tx`b.merchant_id = ${shown.merchantId} AND b.id <> ${found.branchId}
          ORDER BY b.name COLLATE app.fr, b.public_id COLLATE "C"`,
     );
+    const prices = await storefrontPrices(deps, tx, found.branchId);
     return {
       view: {
         storefront: shown.storefront,
@@ -186,7 +188,8 @@ export async function getPublicStorefront(
             zone: { id: other.zone_id, name: other.zone_name },
             standing: standingOf(other.open, other.status),
           })),
-        server_time: contractInstant(found.now.epochMicroseconds),
+        ...prices.shown,
+        server_time: contractInstant(prices.now.epochMicroseconds),
       },
     };
   });
