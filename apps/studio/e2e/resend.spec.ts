@@ -54,7 +54,7 @@ const SENDS: readonly Send[] = [
     path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
     answers: { listStudioCategories: "example=web-categories" },
     fill: async (page) => {
-      await text(page, "Nom générique").fill("Smart TV 32 pouces");
+      await text(page, "Nom").fill("Smart TV 32 pouces");
     },
     send: "Créer le brouillon",
     operation: "createCatalogFamily",
@@ -87,7 +87,7 @@ const SENDS: readonly Send[] = [
     answers: { getVariant: "example=web-tv-pair" },
     fill: async (page) => {
       await button(page, "Prévisualiser la fusion").click();
-      for (const same of ["Même marque", "Même variante", "Même conditionnement"]) {
+      for (const same of ["Même marque", "Même produit exact", "Même conditionnement"]) {
         await page.getByRole("checkbox", { name: same }).check();
       }
       await text(page, "Motif").fill("Même téléviseur.");
@@ -145,7 +145,7 @@ const SENDS: readonly Send[] = [
   },
   {
     name: "an indexing job tried again",
-    path: "/catalogue/indexation/idx_telesahel_43ts_2",
+    path: "/reglages/ia/indexation/idx_telesahel_43ts_2",
     answers: { getStudioIndexingJob: "example=web-indexing-job-failed" },
     fill: async (page) => {
       await row(page, "Relancer").click();

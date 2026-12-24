@@ -1,4 +1,4 @@
-// S02 / Vocabulaire: a word added and one changed, against the contract's mock (ai §16.2, §17;
+// S02 / Mots des acheteurs: a word added and one changed, against the contract's mock (ai §16.2, §17;
 // ADR-041; T6, T7, T9, T51, T54, T68; docs/plans/studio-redesign.md, slice 5b): a word and what it stands
 // for, created under one key kept while the form is the same and in doubt until its own key answers; a term
 // restated whole under If-Match and no key, read first so one changed meanwhile sends nothing; each refusal
@@ -65,7 +65,7 @@ async function asked(prefix: string): Promise<string[]> {
 const optionsOf = async (page: Page, name: string) =>
   page.getByRole("combobox", { name, exact: true }).locator("option").allTextContents();
 
-test("S02 / Vocabulaire / a word added under one key, and its page says so (T54)", async ({ page, context }) => {
+test("S02 / Mots des acheteurs / a word added under one key, and its page says so (T54)", async ({ page, context }) => {
   await open(page, context, LIST, {
     ...CATEGORIES,
     createStudioVocabularyTerm: "example=web-vocabulary-brasseur-created",
@@ -74,7 +74,7 @@ test("S02 / Vocabulaire / a word added under one key, and its page says so (T54)
   await page.getByRole("link", { name: "Ajouter un mot" }).click();
   await expect(page).toHaveURL(`${BASE}${NEW}`);
   await expect(title(page)).toHaveText("Ajouter un mot");
-  await standsIn(page, "Catalogue", { back: "Vocabulaire" });
+  await standsIn(page, "Catalogue", { back: "Mots des acheteurs" });
   await expect(kind(page)).toHaveValue("category");
   expect(await optionsOf(page, "Désigne")).toEqual(["Une catégorie", "Une valeur", "Plusieurs catégories, au choix"]);
   expect(await optionsOf(page, "Catégorie")).toEqual([
@@ -126,22 +126,22 @@ test("S02 / Vocabulaire / a word added under one key, and its page says so (T54)
   await shoot(page, "S02-vocabulaire-terme-cree", ["1280"]);
 });
 
-test("S02 / Vocabulaire, a word added: a value, and a choice of categories, each kind's fields and body", async ({
+test("S02 / Mots des acheteurs, a word added: a value, and a choice of categories, each kind's fields and body", async ({
   page,
   context,
 }) => {
   await open(page, context, NEW, { ...CATEGORIES, createStudioVocabularyTerm: "code=502" });
   await kind(page).selectOption({ label: "Une valeur" });
   const category = page.getByRole("combobox", { name: "Catégorie", exact: true });
-  const attribute = page.getByRole("combobox", { name: "Attribut" });
+  const attribute = page.getByRole("combobox", { name: "Caractéristique" });
   await expect(page.getByRole("combobox", { name: "Valeur" })).toBeDisabled();
   await category.selectOption({ label: "Électroménager" });
   await expect(
-    page.getByText("Cette catégorie n’a pas encore d’attributs publiés. Choisissez-en une autre."),
+    page.getByText("Cette catégorie n’a pas encore de caractéristiques publiées. Choisissez-en une autre."),
   ).toBeVisible();
   await category.selectOption({ label: "Électronique · Téléviseur" });
-  expect(await optionsOf(page, "Attribut")).toEqual([
-    "Choisir un attribut",
+  expect(await optionsOf(page, "Caractéristique")).toEqual([
+    "Choisir une caractéristique",
     "Écran (pouces)",
     "Smart TV",
     "Résolution",
@@ -207,7 +207,10 @@ test("S02 / Vocabulaire, a word added: a value, and a choice of categories, each
   });
 });
 
-test("S02 / Vocabulaire, a word added: Studio's own checks at each field, nothing sent", async ({ page, context }) => {
+test("S02 / Mots des acheteurs, a word added: Studio's own checks at each field, nothing sent", async ({
+  page,
+  context,
+}) => {
   await open(page, context, NEW, CATEGORIES);
   await createButton(page).click();
   await expect(fixFields(page)).toBeVisible();
@@ -225,7 +228,7 @@ test("S02 / Vocabulaire, a word added: Studio's own checks at each field, nothin
   expect(await sent("POST", API)).toHaveLength(0);
 });
 
-test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked at its field, then a category no longer active", async ({
+test("S02 / Mots des acheteurs / Conflit: a phrase another term holds named and linked at its field, then a category no longer active", async ({
   page,
   context,
 }) => {
@@ -239,9 +242,7 @@ test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked 
   await reason(page).fill("Ajouter une expression locale approuvée.");
   await createButton(page).click();
   await expect(fixFields(page)).toBeVisible();
-  await expect(page.locator("#field-phrase-error")).toContainText(
-    "Ce mot est déjà dans le vocabulaire, pour Ventilateur.",
-  );
+  await expect(page.locator("#field-phrase-error")).toContainText("Ce mot est déjà dans la liste, pour Ventilateur.");
   await expect(
     page.locator("#field-phrase-error").getByRole("link", { name: `Ouvrir «${NBSP}ventilo${NBSP}»` }),
   ).toHaveAttribute("href", VENTILO);
@@ -284,7 +285,7 @@ test("S02 / Vocabulaire / Conflit: a phrase another term holds named and linked 
   await expect(page.getByText("le mot a peut-être été ajouté")).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire, a word added: a creation with no answer is sent again under its key, and no other form meanwhile (T54)", async ({
+test("S02 / Mots des acheteurs, a word added: a creation with no answer is sent again under its key, and no other form meanwhile (T54)", async ({
   page,
   context,
 }) => {
@@ -321,7 +322,7 @@ test("S02 / Vocabulaire, a word added: a creation with no answer is sent again u
   expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
 });
 
-test("S02 / Vocabulaire, a word changed: the term restated whole under If-Match and no key, read first, and said saved", async ({
+test("S02 / Mots des acheteurs, a word changed: the term restated whole under If-Match and no key, read first, and said saved", async ({
   page,
   context,
 }) => {
@@ -365,7 +366,7 @@ test("S02 / Vocabulaire, a word changed: the term restated whole under If-Match 
   });
 });
 
-test("S02 / Vocabulaire, a word changed: a term changed meanwhile sends nothing, is laid under the fields left alone, and the next press sends at its version", async ({
+test("S02 / Mots des acheteurs, a word changed: a term changed meanwhile sends nothing, is laid under the fields left alone, and the next press sends at its version", async ({
   page,
   context,
 }) => {
@@ -405,7 +406,7 @@ test("S02 / Vocabulaire, a word changed: a term changed meanwhile sends nothing,
   });
 });
 
-test("S02 / Vocabulaire, a word changed: nothing to save, no answer, a term retired meanwhile, and one retired already", async ({
+test("S02 / Mots des acheteurs, a word changed: nothing to save, no answer, a term retired meanwhile, and one retired already", async ({
   page,
   context,
 }) => {
@@ -466,7 +467,7 @@ test("S02 / Vocabulaire, a word changed: nothing to save, no answer, a term reti
   await expect(page.getByRole("link", { name: /^Modifier/u })).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire, a word added or changed: a role they're not for, the API refusing, the categories unread, and loading", async ({
+test("S02 / Mots des acheteurs, a word added or changed: a role they're not for, the API refusing, the categories unread, and loading", async ({
   page,
   context,
 }) => {
@@ -487,7 +488,7 @@ test("S02 / Vocabulaire, a word added or changed: a role they're not for, the AP
   await expect(title(page)).toHaveText("Accès refusé");
   // The refusal replaces the form: its title takes the focus the button had (T51).
   await expect(problem(page)).toBeFocused();
-  await expect(page.getByRole("link", { name: "Voir le vocabulaire" })).toHaveAttribute("href", LIST);
+  await expect(page.getByRole("link", { name: "Voir les mots des acheteurs" })).toHaveAttribute("href", LIST);
 
   // The categories unread: no form, and the way to try again.
   await open(page, context, NEW, { listStudioCategories: "code=502" });
@@ -513,7 +514,7 @@ test("S02 / Vocabulaire, a word added or changed: a role they're not for, the AP
   }
 });
 
-test("S02 / Vocabulaire, a word added from the keyboard alone", async ({ page, context }) => {
+test("S02 / Mots des acheteurs, a word added from the keyboard alone", async ({ page, context }) => {
   await open(page, context, NEW, {
     ...CATEGORIES,
     createStudioVocabularyTerm: "example=web-vocabulary-brasseur-created",

@@ -42,7 +42,6 @@ export interface FormValues {
   readonly conditions: readonly string[];
   readonly required: readonly string[];
   readonly aliases: string;
-  readonly ready: boolean;
   /** The image the version shows (cat §4.1): "library:<id>" for an approved image of the library,
    * "placeholder" for `dev`'s labelled placeholder, "" for none. */
   readonly image: string;
@@ -72,7 +71,6 @@ export const EMPTY: FormValues = {
   conditions: ["new"],
   required: [],
   aliases: "",
-  ready: false,
   image: "",
 };
 
@@ -154,7 +152,6 @@ export function valuesOf(version: EntryVersion): FormValues {
     conditions: version.conditions ?? [],
     required: version.required_attribute_keys ?? [],
     aliases: version.aliases.join(" · "),
-    ready: version.ready_for_review,
     image: imageValueOf(version),
   };
 }
@@ -506,8 +503,8 @@ const packKey = (pack: PackInput | undefined) =>
  * what it didn't touch. A field the form didn't show (an attribute without its control, a
  * requirement without its tick, as when the schema the page read didn't list it) keeps what the
  * entry says. A variant states its family's values (`family`; the check `family`), except one its
- * published version already fixes. A new draft starts not ready for review unless the form says
- * so. A field the contract can't empty (a brand, a barcode) refused as `kept` when emptied; a field the published version fixes refused as `fixed` when changed, since the API
+ * published version already fixes. A draft marked ready for review loses the mark with its next save
+ * (ADR-073). A field the contract can't empty (a brand, a barcode) refused as `kept` when emptied; a field the published version fixes refused as `fixed` when changed, since the API
  * would answer MATERIAL_CHANGE (Studio offers "Créer une autre entrée" instead). Nothing changed is
  * `unchanged`, and nothing is sent.
  */
@@ -591,12 +588,9 @@ export function changeBody(
     if (choice === null) invalid["image"] = "format";
     else body["image"] = choice;
   }
-  const ready = entry.draft?.ready_for_review ?? false;
-  if (values.ready !== ready) body["ready_for_review"] = values.ready;
-  // A new draft would take the published version's flag: it's ready only when the form says so.
-  else if (entry.draft === undefined && base.ready_for_review && Object.keys(body).length > 0) {
-    body["ready_for_review"] = false;
-  }
+  // Studio no longer marks a draft ready for review (ADR-073). One marked before, or a new draft that
+  // would take the published version's mark, is saved without it, so the list's "Brouillon" finds it.
+  if (base.ready_for_review && Object.keys(body).length > 0) body["ready_for_review"] = false;
 
   if (Object.keys(invalid).length > 0) return { invalid };
   if (Object.keys(body).length === 0) return { unchanged: true };
@@ -635,18 +629,16 @@ export function formValuesOf(form: FormData): FormValues {
     conditions: all("conditions"),
     required: all("required"),
     aliases: text("aliases", 4000),
-    ready: text("ready") === "true",
     image: text("image", 80),
     requiredListed: all("required_listed"),
   };
 }
 
-/** The form's fields for an entry's editor: its latest version's, and not ready for review until a
- * draft says so (a new draft starts as one). */
+/** The form's fields for an entry's editor: its latest version's. */
 export function startOf(entry: CatalogEntryBody): FormValues | null {
   const version = entry.draft ?? entry.published;
   if (version === undefined) return null;
-  return { ...valuesOf(version), ready: entry.draft?.ready_for_review ?? false };
+  return valuesOf(version);
 }
 
 /** The category an entry belongs to, and its published schema's attributes (none before one is
@@ -678,7 +670,6 @@ function canonical(values: FormValues): Readonly<Record<string, string>> {
     conditions: set(values.conditions),
     required: set(values.required),
     aliases: set(aliasesOf(values.aliases)),
-    ready: String(values.ready),
     image: values.image,
   };
   for (const [key, value] of Object.entries(values.attributes)) {
@@ -710,7 +701,7 @@ export interface Rebased {
 
 const PACK = ["packCount", "packSize", "packUnit", "packContainer"] as const;
 const NOTHING_FIXED: Fixed = { identity: false, attributes: new Set(), conditions: new Set() };
-type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases" | "ready" | "image";
+type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases" | "image";
 
 /**
  * The form once the entry was read again (a conflict, a save): the version now (`next`), with only
@@ -737,7 +728,7 @@ export function rebase(base: FormValues, edited: FormValues, next: FormValues, f
       dropped.push(control);
       return false;
     }
-    if (control !== "ready" && differs(was, then, names) && differs(now, then, names)) collided.push(control);
+    if (differs(was, then, names) && differs(now, then, names)) collided.push(control);
     return true;
   };
   const one = <K extends Single>(key: K, locked = false): FormValues[K] =>
@@ -770,7 +761,6 @@ export function rebase(base: FormValues, edited: FormValues, next: FormValues, f
       conditions,
       required: one("required", fixed.identity),
       aliases: one("aliases"),
-      ready: one("ready"),
       image: one("image"),
     },
     dropped,

@@ -60,7 +60,7 @@ test("a product is followed from its page, with a reason, on the version read, u
   await expect(compared.locator("dt")).toHaveText(["Marque", "Référence fabricant", "Écran", "Conditionnement"]);
   await expect(compared.locator("dd")).toHaveText(["Télésahel", "43TS", "43 pouces", "À l’unité"]);
   await expect(region(page, "Ce qui commence").getByRole("listitem")).toHaveText([
-    "Les boutiques qui l’ont enregistré neuf peuvent confirmer leur prix chaque jour.",
+    "Les boutiques qui le vendent neuf peuvent confirmer leur prix chaque jour.",
     "Les acheteurs comparent les prix confirmés depuis moins de 24 heures dans leurs zones.",
   ]);
   await expect(actions(page).getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
@@ -129,12 +129,12 @@ test("a family or an archived product is never compared, and one the API says no
 }) => {
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
   await page.goto("/catalogue/produits/prd_smart_tv_43/prix-du-jour");
-  await expect(page.getByText("Seule une variante publiée se compare dans Le Prix du Jour.")).toBeVisible();
+  await expect(page.getByText("Seul un produit exact publié se compare dans Le Prix du Jour.")).toBeVisible();
   await expect(reason(page)).toHaveCount(0);
   // Its record isn't what's missing: nothing to complete.
   await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-archived-unfollowed" });
   await page.goto(DAILY);
-  await expect(page.getByText("Seule une variante publiée se compare dans Le Prix du Jour.")).toBeVisible();
+  await expect(page.getByText("Seul un produit exact publié se compare dans Le Prix du Jour.")).toBeVisible();
   await expect(page.getByText("Sa fiche doit indiquer")).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   for (const [path, example] of [
@@ -165,7 +165,7 @@ test("a followed product is stopped with its preview’s id, a reason and a key:
   expect((await sent(PREVIEWS)).map((r) => r.body)).toEqual([{ variant_id: "var_telesahel_43ts" }]);
   const touches = region(page, "Ce que l’arrêt touche");
   await expect(touches.locator("dt")).toHaveText([
-    "Boutiques qui l’ont enregistré neuf",
+    "Boutiques qui le vendent neuf",
     "Prix confirmés en cours",
     "Demandes de prix ouvertes",
     "Alertes de prix actives",
@@ -177,7 +177,7 @@ test("a followed product is stopped with its preview’s id, a reason and a key:
     "Les alertes de prix ne préviennent plus.",
   ]);
   await expect(region(page, "Ce qui reste")).toContainText(
-    "Sa fiche, les enregistrements des boutiques et les réservations déjà faites.",
+    "Sa fiche, les produits des boutiques et les réservations déjà faites.",
   );
   await expect(actions(page).getByText(/^Aperçu valable encore 9\s+min/u)).toBeVisible();
   await reason(page).fill(WHY_STOP);
@@ -204,7 +204,7 @@ test("a followed product goes by its published name, whatever a draft calls it (
 
 test("a count the API doesn’t give yet is left out, never shown as zero", async ({ page, context }) => {
   await open(page, context, { ...FOLLOWED, previewDailyPackStop: "example=web-daily-stop-registrations" });
-  await expect(region(page, "Ce que l’arrêt touche").locator("dt")).toHaveText(["Boutiques qui l’ont enregistré neuf"]);
+  await expect(region(page, "Ce que l’arrêt touche").locator("dt")).toHaveText(["Boutiques qui le vendent neuf"]);
   await expect(region(page, "Ce qui s’arrête").getByRole("listitem")).toHaveCount(1);
 });
 
@@ -340,7 +340,7 @@ test("the list shows the followed products alone, and says when there is none", 
   await mock(context, { listStudioCatalog: "example=nothing" });
   await page.goto("/catalogue/produits?prix=suivis");
   await expect(page.getByRole("heading", { name: "Aucun produit suivi" })).toBeVisible();
-  await expect(page.getByText("Ouvrez une variante publiée pour la suivre dans Le Prix du Jour.")).toBeVisible();
+  await expect(page.getByText("Ouvrez un produit exact publié pour le suivre dans Le Prix du Jour.")).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-produits-suivis-aucun", ["1280", "390"]);
   // The next page keeps the choice.

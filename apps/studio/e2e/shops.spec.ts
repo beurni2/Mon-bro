@@ -299,7 +299,7 @@ test("a branch's products: each with its condition, its state, its stock as the 
     "Confirmé par la boutique",
     "Action",
   ]);
-  const listed = rows(page, "Produits enregistrés");
+  const listed = rows(page, "Produits de la boutique");
   await expect(listed).toHaveText([
     /^Écranor 43EX1\s· 43 pouces\s*Neuf\s*Actif\s*Disponible\s*2\s+décembre à 07:30\s*Voir Écranor/u,
     /^Radio Tamani R2\s*Neuf\s*Retiré\s*Archivé au catalogue\s*Inconnue/u,
@@ -325,8 +325,8 @@ test("a branch's products: each with its condition, its state, its stock as the 
 
   await mock(context, { ...APPROVED, listStudioBranchProducts: "example=empty" });
   await page.reload();
-  await expect(page.getByRole("region", { name: "Aucun produit enregistré" })).toContainText(
-    "Les produits que la boutique vend apparaissent ici dès qu’elle les enregistre.",
+  await expect(page.getByRole("region", { name: "Aucun produit" })).toContainText(
+    "Les produits que la boutique vend apparaissent ici dès qu’elle les ajoute.",
   );
   await shoot(page, "S03-produits-aucun", ["1280", "390"]);
   await page.goto(`${PRODUCTS}?etat=removed`);
@@ -354,7 +354,7 @@ test("support reads a branch's products without the way to the catalog; another 
     listStudioBranchProducts: "example=web-branch-products",
   });
   await page.goto(PRODUCTS);
-  await expect(rows(page, "Produits enregistrés")).toHaveCount(4);
+  await expect(rows(page, "Produits de la boutique")).toHaveCount(4);
   await expect(page.getByRole("table").getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("columnheader")).toHaveCount(5);
   // The API would answer for any branch: the page shows only the shop's own.

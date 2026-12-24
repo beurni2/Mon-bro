@@ -289,7 +289,11 @@ function ProblemPanel({
                   label: t("catalog.shopTypes.families"),
                   value: (
                     <Lines
-                      lines={current.families.length === 0 ? none : current.families.map((family) => family.title)}
+                      lines={
+                        current.families.length === 0
+                          ? [t("catalog.shopTypes.noneFamily")]
+                          : current.families.map((family) => family.title)
+                      }
                     />
                   ),
                 },

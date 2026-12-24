@@ -1,5 +1,5 @@
 // S02 / Indexation / Échec's retry on Studio's server, with the API client and the viewer's roles
-// replaced (app/(studio)/catalogue/indexation/[id]/steps.ts; ai §16.2, §17; T54): the reason as its
+// replaced (app/(studio)/reglages/ia/indexation/[id]/steps.ts; ai §16.2, §17; T54): the reason as its
 // body and nothing sent without one, If-Match the version read, one key per job, version and reason,
 // the doubt kept until its own key answers, the retry made read back, each refusal the contract
 // allows, what was typed kept, and the state the browser sends back, checked before it's used.
@@ -13,7 +13,7 @@ import {
   versionOf,
   type RetryOutcome,
   type RetryState,
-} from "../app/(studio)/catalogue/indexation/[id]/steps.ts";
+} from "../app/(studio)/reglages/ia/indexation/[id]/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));

@@ -27,7 +27,7 @@ import {
 import { PLANTED_INDEXING } from "./indexing-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const LIST = "/catalogue/indexation";
+const LIST = "/reglages/ia/indexation";
 const FAILED = `${LIST}/idx_telesahel_43ts_2`;
 const RETRY = "/v1/studio/indexing-jobs/idx_telesahel_43ts_2/retry";
 /** Indexing running: the budget under its limit, `ai_embeddings` on, and no reindex since the first
@@ -100,7 +100,7 @@ test("S02 / Indexation: where it stands, a new model's progress, and each job (a
 }) => {
   await open(page, context, LIST, FIRST);
   await expect(title(page)).toHaveText("Indexation");
-  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   expect(await asked("/v1/studio/indexing-jobs")).toEqual(["/v1/studio/indexing-jobs"]);
   // The oldest job waits 16 h 15 min on the API's clock (T1).
   await expect(fact(now(page), "En attente")).toHaveText(/^12, le plus ancien depuis 16\sh\s15\smin$/u);
@@ -331,7 +331,7 @@ test("S02 / Indexation / Job: a failed job, its reason in Studio's words, and no
 }) => {
   await open(page, context, FAILED, FAILED_JOB);
   await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
-  await standsIn(page, "Catalogue", { back: "Indexation" });
+  await standsIn(page, "Réglages", { back: "Indexation" });
   await expect(state(page)).toHaveText("En échec");
   await expect(page.getByText("Indexation de la version 2")).toBeVisible();
   const what = page.getByRole("region", { name: "Ce traitement" });

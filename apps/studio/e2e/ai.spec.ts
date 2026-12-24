@@ -74,7 +74,7 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
   await expect(page.getByText(/arrêtés par le budget/u)).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   await expect(page.locator("main form")).toHaveCount(0);
-  await standsIn(page, "Réglages", { back: "IA et opérations" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   expect((await seenByApi()).filter((seen) => seen.path === "/v1/studio/ai/models")).toHaveLength(1);
   await accessible(page);
   await shoot(page, "S14-ia-modeles-et-consignes");
@@ -133,7 +133,7 @@ test("Budget IA past 80 %: the month's figures in US dollars and each threshold'
   // US dollars only: no franc anywhere on the page (FQ95).
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
-  await standsIn(page, "Réglages", { back: "IA et opérations" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   await accessible(page);
   await shoot(page, "S14-ia-budget");
 });
@@ -198,7 +198,7 @@ test("finance reads the budget and the use alone under Réglages; the models are
   await expect(page.locator("main").getByRole("link")).toHaveText(["Budget IA", "Usage IA"]);
   await page.getByRole("link", { name: "Budget IA" }).click();
   await expect(title(page)).toHaveText("Budget IA");
-  await standsIn(page, "Réglages", { back: "IA et opérations" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   await mock(context, { getStudioOverview: "example=web-finance", getStudioAiModels: "code=403, example=FORBIDDEN" });
   await page.goto("/reglages/ia/modeles");
   await expect(title(page)).toHaveText("Accès refusé");

@@ -1,4 +1,4 @@
-// S02 / Vocabulaire / Terme's retirement on Studio's server, with the API client and the viewer's roles
+// S02 / Mots des acheteurs / Terme's retirement on Studio's server, with the API client and the viewer's roles
 // replaced (app/(studio)/catalogue/vocabulaire/[id]/steps.ts; ai §16.2, §17; T54): If-Match the version
 // read, one key per term, version and reason, the doubt kept until its own key answers, the
 // retirement made read back, each refusal the contract allows, and the state the browser sends back,

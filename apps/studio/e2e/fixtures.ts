@@ -2061,7 +2061,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       },
     },
   },
-  // Slice 4c: the families of the televisions' category, as "Choisir la famille de la variante"
+  // Slice 4c: the families of the televisions' category, as "Choisir le produit général"
   // reads them for the Télésahel 43TS proposal (e2e/submission-fixtures.ts): Smart TV 43 pouces,
   // published; Smart TV 32 pouces, a draft whose screen the proposal states otherwise; Smart TV 55
   // pouces, archived, which no variant joins.
@@ -2157,7 +2157,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: {
       preview_id: "prv_archive_smart_tv_43_web",
       entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
-      affected: { variants: 2, registrations: 5, open_requests: 2, open_offers: 1 },
+      affected: { variants: 2, registrations: 0, open_requests: 2, open_offers: 0 },
       expires_at: "2026-12-02T08:50:00Z",
       server_time: SERVER_TIME,
     },
@@ -2172,6 +2172,21 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       by: ben,
       archived_at: "2026-12-02T08:41:00Z",
     },
+  },
+  "web-tv43-archived": {
+    ...archive,
+    body: {
+      id: "car_smart_tv_43_web",
+      entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
+      reason: "Modèle retiré de la vente par le fabricant.",
+      by: ben,
+      archived_at: "2026-12-02T08:41:00Z",
+    },
+  },
+  // The general product Smart TV 43 pouces once archived.
+  "web-entry-tv43-archived": {
+    ...entry,
+    body: { ...familyTv43, state: "archived", version: 4, updated_at: SERVER_TIME, archived_at: SERVER_TIME },
   },
   // Télésahel 43TS once archived: its published version kept, nothing more to archive.
   "web-entry-telesahel-archived": {

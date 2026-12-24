@@ -1,4 +1,4 @@
-// S02 / Vocabulaire against the contract's mock (ai §16.2, §17; ADR-041; T6, T7, T9, T54, T68;
+// S02 / Mots des acheteurs against the contract's mock (ai §16.2, §17; ADR-041; T6, T7, T9, T54, T68;
 // docs/plans/studio-redesign.md, slice 5b): the local words with what each stands for and its state, a
 // search and a kind as the page's address, the API's pages; a word's page with its history, and its
 // retirement under If-Match and one key, retried with the same key after no answer, with each refusal
@@ -71,10 +71,13 @@ async function nothingPlanted(page: Page): Promise<void> {
   expect(html).not.toContain("PLANTED");
 }
 
-test("S02 / Vocabulaire: each word with what it stands for and its state (ai §17)", async ({ page, context }) => {
+test("S02 / Mots des acheteurs: each word with what it stands for and its state (ai §17)", async ({
+  page,
+  context,
+}) => {
   await open(page, context, LIST);
-  await expect(title(page)).toHaveText("Vocabulaire");
-  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await expect(title(page)).toHaveText("Mots des acheteurs");
+  await standsIn(page, "Catalogue", { back: "Recherches" });
   expect(await asked("/v1/studio/ai/vocabulary")).toEqual(["/v1/studio/ai/vocabulary"]);
   await expect(rows(page)).toHaveText([
     /^frigo\s*Réfrigérateurs\s*Utilisé\s*Ouvrir\s*frigo$/u,
@@ -92,7 +95,7 @@ test("S02 / Vocabulaire: each word with what it stands for and its state (ai §1
   await shoot(page, "S02-vocabulaire");
 });
 
-test("S02 / Vocabulaire: a search and a kind, sent as the page's address, kept by a word's page, and none found", async ({
+test("S02 / Mots des acheteurs: a search and a kind, sent as the page's address, kept by a word's page, and none found", async ({
   page,
   context,
 }) => {
@@ -129,7 +132,7 @@ test("S02 / Vocabulaire: a search and a kind, sent as the page's address, kept b
   await expect(page).toHaveURL(`${BASE}${LIST}`);
 });
 
-test("S02 / Vocabulaire over pages, a term retired, and nothing planted reaching it (T9)", async ({
+test("S02 / Mots des acheteurs over pages, a term retired, and nothing planted reaching it (T9)", async ({
   page,
   context,
 }) => {
@@ -168,18 +171,18 @@ test("S02 / Vocabulaire over pages, a term retired, and nothing planted reaching
 
   // A phrase with a mark that turns text around: the page is unavailable rather than show it.
   await open(page, context, LIST, { listStudioVocabulary: "example=web-vocabulary-bad-phrase" });
-  await expect(page.getByRole("alert", { name: "Vocabulaire indisponible" })).toBeVisible();
+  await expect(page.getByRole("alert", { name: "Mots des acheteurs indisponibles" })).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire, one word: what it stands for, its history, and its actions (ai §16.2)", async ({
+test("S02 / Mots des acheteurs, one word: what it stands for, its history, and its actions (ai §16.2)", async ({
   page,
   context,
 }) => {
   await open(page, context, VENTILO, VENTILO_ANSWERS);
   await expect(title(page)).toHaveText(`«${NBSP}ventilo${NBSP}»`);
   await expect(state(page)).toHaveText("Utilisé");
-  await standsIn(page, "Catalogue", { back: "Vocabulaire" });
+  await standsIn(page, "Catalogue", { back: "Mots des acheteurs" });
   expect(await asked("/v1/studio/ai/vocabulary")).toEqual(["/v1/studio/ai/vocabulary/voc_ventilo"]);
   await expect(fact(page, "Désigne")).toHaveText("Ventilateur");
   // Oldest first, as every record's history.
@@ -200,7 +203,7 @@ test("S02 / Vocabulaire, one word: what it stands for, its history, and its acti
   await shoot(page, "S02-vocabulaire-terme-a-retirer", ["390", "1280"]);
 });
 
-test("S02 / Vocabulaire, one word: the categories a buyer chooses between", async ({ page, context }) => {
+test("S02 / Mots des acheteurs, one word: the categories a buyer chooses between", async ({ page, context }) => {
   await open(page, context, `${LIST}/voc_portable`, {
     getStudioVocabularyTerm: "example=web-vocabulary-term-portable",
   });
@@ -208,7 +211,7 @@ test("S02 / Vocabulaire, one word: the categories a buyer chooses between", asyn
   await expect(fact(page, "L’acheteur choisit entre")).toHaveText("TéléphoneOrdinateur portable");
 });
 
-test("S02 / Vocabulaire, one word: retired under If-Match and one key, said done, nothing sent without a reason (T54)", async ({
+test("S02 / Mots des acheteurs, one word: retired under If-Match and one key, said done, nothing sent without a reason (T54)", async ({
   page,
   context,
 }) => {
@@ -239,7 +242,7 @@ test("S02 / Vocabulaire, one word: retired under If-Match and one key, said done
   await shoot(page, "S02-vocabulaire-terme-retrait", ["390", "1280"]);
 });
 
-test("S02 / Vocabulaire, one word: a retirement with no answer is retried with the same key", async ({
+test("S02 / Mots des acheteurs, one word: a retirement with no answer is retried with the same key", async ({
   page,
   context,
 }) => {
@@ -261,7 +264,7 @@ test("S02 / Vocabulaire, one word: a retirement with no answer is retried with t
   expect(tries[1]?.idempotencyKey).toBe(tries[0]?.idempotencyKey);
 });
 
-test("S02 / Vocabulaire, one word: a reason typed over two lines is counted and sent as it was typed", async ({
+test("S02 / Mots des acheteurs, one word: a reason typed over two lines is counted and sent as it was typed", async ({
   page,
   context,
 }) => {
@@ -281,7 +284,7 @@ test("S02 / Vocabulaire, one word: a reason typed over two lines is counted and 
   expect(retired?.body).toEqual({ reason: typed });
 });
 
-test("S02 / Vocabulaire, one word: a version changed meanwhile reads the term again, and the retry sends it under a new key (T54)", async ({
+test("S02 / Mots des acheteurs, one word: a version changed meanwhile reads the term again, and the retry sends it under a new key (T54)", async ({
   page,
   context,
 }) => {
@@ -312,7 +315,7 @@ test("S02 / Vocabulaire, one word: a version changed meanwhile reads the term ag
   expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
 });
 
-test("S02 / Vocabulaire, one word: the API's refusals of a retirement, each said", async ({ page, context }) => {
+test("S02 / Mots des acheteurs, one word: the API's refusals of a retirement, each said", async ({ page, context }) => {
   for (const [answer, check] of [
     [
       "code=409, example=STATE_CONFLICT",
@@ -383,7 +386,7 @@ test("S02 / Vocabulaire, one word: the API's refusals of a retirement, each said
   await expect(missing).toHaveCount(0);
 });
 
-test("S02 / Vocabulaire, a word retired: its history, and no retirement offered", async ({ page, context }) => {
+test("S02 / Mots des acheteurs, a word retired: its history, and no retirement offered", async ({ page, context }) => {
   await open(page, context, `${LIST}/voc_glacier`, { getStudioVocabularyTerm: "example=web-vocabulary-term-retired" });
   await expect(title(page)).toHaveText(`«${NBSP}glacière${NBSP}»`);
   await expect(state(page)).toHaveText("Retiré");
@@ -395,13 +398,13 @@ test("S02 / Vocabulaire, a word retired: its history, and no retirement offered"
   await shoot(page, "S02-vocabulaire-terme-retire", ["1280", "390"]);
 });
 
-test("S02 / Vocabulaire: a term not found, the API not answering or refusing, and a role the pages lack", async ({
+test("S02 / Mots des acheteurs: a term not found, the API not answering or refusing, and a role the pages lack", async ({
   page,
   context,
 }) => {
   await open(page, context, `${LIST}/voc_nulle_part`, { getStudioVocabularyTerm: "code=404, example=NOT_FOUND" });
   await expect(title(page)).toHaveText("Mot introuvable");
-  await expect(page.getByRole("link", { name: "Voir le vocabulaire" })).toHaveAttribute("href", LIST);
+  await expect(page.getByRole("link", { name: "Voir les mots des acheteurs" })).toHaveAttribute("href", LIST);
   await accessible(page);
   // An address no term can have: the same page, and the API not asked (T7).
   await resetSeen();
@@ -416,7 +419,7 @@ test("S02 / Vocabulaire: a term not found, the API not answering or refusing, an
   await open(page, context, `${LIST}?recherche=hd&type=valeur`, {
     listStudioVocabulary: "code=422, example=INVALID_REQUEST",
   });
-  await expect(page.getByRole("alert", { name: "Vocabulaire indisponible" })).toContainText(/Référence\sreq_/u);
+  await expect(page.getByRole("alert", { name: "Mots des acheteurs indisponibles" })).toContainText(/Référence\sreq_/u);
   await expect(page.getByRole("alert").getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute(
     "href",
     LIST,
@@ -431,7 +434,7 @@ test("S02 / Vocabulaire: a term not found, the API not answering or refusing, an
   // Support: no vocabulary among the catalog's pages, and the API's refusal if asked anyway.
   await open(page, context, "/catalogue/recherche", { getStudioOverview: "example=web-support" });
   await expect(title(page)).toHaveText("Recherches sans résultat");
-  await expect(page.getByRole("link", { name: "Vocabulaire" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Mots des acheteurs" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-support",
     listStudioVocabulary: "code=403, example=FORBIDDEN",
@@ -449,9 +452,9 @@ test("S02 / Vocabulaire: a term not found, the API not answering or refusing, an
   await expect(page.getByRole("region", { name: "Cet écran est réservé aux administrateurs." })).toBeVisible();
 });
 
-test("S02 / Vocabulaire's pages while they load", async ({ page, context }) => {
+test("S02 / Mots des acheteurs's pages while they load", async ({ page, context }) => {
   for (const [path, operation, loading] of [
-    [LIST, "listStudioVocabulary", "Chargement du vocabulaire…"],
+    [LIST, "listStudioVocabulary", "Chargement des mots des acheteurs…"],
     [VENTILO, "getStudioVocabularyTerm", "Chargement du mot…"],
   ] as const) {
     await open(page, context, "/a-traiter", { [operation]: "wait=5" });
@@ -463,9 +466,12 @@ test("S02 / Vocabulaire's pages while they load", async ({ page, context }) => {
   }
 });
 
-test("S02 / Vocabulaire from the keyboard alone: the search, a term and its retirement", async ({ page, context }) => {
+test("S02 / Mots des acheteurs from the keyboard alone: the search, a term and its retirement", async ({
+  page,
+  context,
+}) => {
   await open(page, context, LIST);
-  await expect(title(page)).toHaveText("Vocabulaire");
+  await expect(title(page)).toHaveText("Mots des acheteurs");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await page.keyboard.press("Enter");

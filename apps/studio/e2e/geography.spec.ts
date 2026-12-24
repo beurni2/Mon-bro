@@ -513,7 +513,7 @@ test("a role the page lacks shows the refusal and keeps the session (F47)", asyn
   await mock(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/reglages");
   // Finance reads the AI's pages alone in Réglages: no geography among them.
-  await expect(title(page)).toHaveText("IA et opérations");
+  await expect(title(page)).toHaveText("Technique");
   await expect(page.getByRole("link", { name: "Localités et zones" })).toHaveCount(0);
   await mock(context, {
     getStudioOverview: "example=web-finance",

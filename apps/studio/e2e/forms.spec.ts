@@ -117,12 +117,12 @@ test.describe("before the page's scripts run", () => {
     await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
     const here = "/catalogue/produits/nouvelle-famille";
     await page.goto(`${here}?categorie=cat_televiseurs`);
-    await expect(title(page)).toHaveText("Créer une famille");
+    await expect(title(page)).toHaveText("Créer un produit général");
     expect(refused).toBeGreaterThan(0);
     const form = page.locator("form.edit-form");
-    await form.getByRole("textbox", { name: "Nom générique" }).fill("Smart TV 32 pouces");
+    await form.getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV 32 pouces");
     await form
-      .getByRole("group", { name: "Attributs de la famille" })
+      .getByRole("group", { name: "Caractéristiques communes" })
       .getByRole("textbox", { name: "Écran" })
       .fill("32");
     await twice(page, here);
@@ -303,7 +303,7 @@ test.describe("before the page's scripts run", () => {
     await page.goto(here);
     await expect(title(page)).toHaveText("Créer une catégorie");
     expect(refused).toBeGreaterThan(0);
-    await page.getByRole("textbox", { name: "Nom" }).fill("Réfrigérateurs");
+    await page.getByRole("textbox", { name: "Nom", exact: true }).fill("Réfrigérateurs");
     const pressed = page.waitForResponse(pressedTo(here));
     await page.getByRole("button", { name: "Créer la catégorie" }).click();
     const answer = await pressed;
@@ -387,7 +387,7 @@ test.describe("before the page's scripts run", () => {
     const here = "/catalogue/schemas/nouvelle";
     await page.goto(here);
     expect(refused).toBeGreaterThan(0);
-    const name = page.getByRole("textbox", { name: "Nom" });
+    const name = page.getByRole("textbox", { name: "Nom", exact: true });
     const create = page.locator("main").getByRole("button", { name: "Créer la catégorie" });
     await name.fill("Téléviseurs");
     const taken = page.waitForResponse(pressedTo(here));
@@ -509,7 +509,7 @@ test.describe("before the page's scripts run", () => {
       to: "/retirement",
     },
     {
-      path: "/catalogue/indexation/idx_telesahel_43ts_2",
+      path: "/reglages/ia/indexation/idx_telesahel_43ts_2",
       fill: async (page: Page) => {
         const form = await open(page, "Relancer");
         await form.getByRole("textbox", { name: "Motif" }).fill("Service revenu.");

@@ -529,7 +529,6 @@ export function EntryFields({
   meanwhile = null,
   pending = false,
   image,
-  ready = true,
 }: {
   readonly kind: EntryKind;
   /** For a variant: generic (no brand, no reference) or exact. */
@@ -553,8 +552,6 @@ export function EntryFields({
   readonly pending?: boolean;
   /** An existing entry's image. */
   readonly image?: ReactNode;
-  /** Whether the form says the draft is ready for review (an existing entry's). */
-  readonly ready?: boolean;
 }) {
   const set = (patch: Partial<FormValues>) => {
     onChange({ ...values, ...patch });
@@ -794,20 +791,6 @@ export function EntryFields({
         title={t("catalog.entries.edit.keptTitle")}
         values={kept.map(({ label, display }) => ({ label, value: display }))}
       />
-      {ready ? (
-        <label className="choice">
-          <input
-            type="checkbox"
-            name="ready"
-            value="true"
-            checked={values.ready}
-            onChange={(event) => {
-              set({ ready: event.target.checked });
-            }}
-          />
-          <span>{t("catalog.entries.edit.ready")}</span>
-        </label>
-      ) : null}
     </fieldset>
   );
 }

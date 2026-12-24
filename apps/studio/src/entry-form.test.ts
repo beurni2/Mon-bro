@@ -138,13 +138,11 @@ describe("a form's fields", () => {
     form.set("attribute_../x", "1");
     form.append("conditions", "new");
     form.append("conditions", "used");
-    form.set("ready", "true");
     form.append("required_listed", "ecran_pouces");
     const read = formValuesOf(form);
     expect(read).toMatchObject({
       title: "Télésahel 43TS",
       conditions: ["new", "used"],
-      ready: true,
       requiredListed: ["ecran_pouces"],
     });
     expect(read.attributes).toEqual({ ecran_pouces: "43" });
@@ -281,13 +279,11 @@ describe("a version's save", () => {
     const typed = values({
       title: "Télésahel 43TS · 43 pouces (corrigé)",
       aliases: "télé 43 · télévision 43",
-      ready: true,
     });
     expect(changeBody(entry(), SCHEMA, typed)).toEqual({
       body: {
         title: "Télésahel 43TS · 43 pouces (corrigé)",
         aliases: ["télé 43", "télévision 43"],
-        ready_for_review: true,
       },
     });
     const draft = version({ number: 2, aliases: ["télé 43", "télévision 43"] });
@@ -432,20 +428,22 @@ describe("a version's save", () => {
     expect(changeBody(entry(), SCHEMA, { ...values(), title: "TV" }, moved)).toEqual({ body: { title: "TV" } });
   });
 
-  it("starts a new draft not ready for review, and says so when the published version was", () => {
+  it("saves without the mark of a draft ready for review, which Studio no longer has (ADR-073)", () => {
     const ready = entry({ published: version({ ready_for_review: true }) });
     const start = startOf(ready);
-    expect(start?.ready).toBe(false);
     if (start === null) throw new Error("no version");
     expect(changeBody(ready, SCHEMA, start)).toEqual({ unchanged: true });
     expect(changeBody(ready, SCHEMA, { ...start, title: "TV" })).toEqual({
       body: { title: "TV", ready_for_review: false },
     });
-    expect(changeBody(ready, SCHEMA, { ...start, title: "TV", ready: true })).toEqual({
-      body: { title: "TV", ready_for_review: true },
+    // One marked before: saved again, the list's "Brouillon" finds it.
+    const marked = entry({ published: version(), draft: version({ number: 2, ready_for_review: true }) });
+    const again = startOf(marked);
+    if (again === null) throw new Error("no version");
+    expect(changeBody(marked, SCHEMA, again)).toEqual({ unchanged: true });
+    expect(changeBody(marked, SCHEMA, { ...again, title: "TV" })).toEqual({
+      body: { title: "TV", ready_for_review: false },
     });
-    const withDraft = entry({ draft: version({ number: 2, ready_for_review: true }) });
-    expect(startOf(withDraft)?.ready).toBe(true);
   });
 });
 

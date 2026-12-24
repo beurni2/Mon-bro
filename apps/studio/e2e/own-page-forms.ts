@@ -39,7 +39,7 @@ export const FORMS: readonly Form[] = [
     path: `${PRODUCTS}/var_telesahel_43ts/modifier`,
     answers: { getStudioCatalogEntry: "example=web-entry-telesahel" },
     fill: async (page) => {
-      await text(page, "Alias").fill("télé télésahel 43 · tv télésahel 43");
+      await text(page, "Autres noms").fill("télé télésahel 43 · tv télésahel 43");
     },
     send: "Enregistrer le brouillon",
     operation: "saveCatalogVersion",
@@ -51,7 +51,7 @@ export const FORMS: readonly Form[] = [
     path: `${PRODUCTS}/nouvelle-variante?famille=prd_smart_tv_43`,
     answers: { getStudioCatalogEntry: "example=web-entries-by-id" },
     fill: async (page) => {
-      await page.getByRole("radio", { name: /^Exacte/u }).check();
+      await page.getByRole("radio", { name: /^Avec une marque/u }).check();
       await text(page, "Titre").fill("Télésahel 43TW · 43 pouces");
       await text(page, "Marque").fill("Télésahel");
       await text(page, "Référence fabricant").fill("43TW");
@@ -121,9 +121,9 @@ export const FORMS: readonly Form[] = [
     path: `${SCHEMAS}/cat_televiseurs/brouillon`,
     answers: { ...CATEGORIES, getStudioCategory: "example=web-category-televiseurs-draft" },
     fill: async (page) => {
-      await page.getByRole("button", { name: "Ajouter un attribut" }).click();
-      const added = page.getByRole("group", { name: /^Attribut 6\b/u });
-      await added.getByRole("textbox", { name: "Nom" }).fill("Dolby Vision");
+      await page.getByRole("button", { name: "Ajouter une caractéristique" }).click();
+      const added = page.getByRole("group", { name: /^Caractéristique 6\b/u });
+      await added.getByRole("textbox", { name: "Nom", exact: true }).fill("Dolby Vision");
       await added.getByRole("combobox", { name: "Type de réponse" }).selectOption({ label: "Oui ou non" });
     },
     send: "Enregistrer le brouillon",
@@ -170,7 +170,7 @@ export const FORMS: readonly Form[] = [
     send: "Ajouter ce mot",
     operation: "createStudioVocabularyTerm",
     cancel: WORDS,
-    after: ["Voir le vocabulaire", WORDS],
+    after: ["Voir les mots des acheteurs", WORDS],
   },
   {
     name: "a word",

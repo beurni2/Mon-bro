@@ -1,5 +1,5 @@
 // A short list of pages that share a tab (studio §6.4, §10.4; docs/plans/studio-redesign.md, section
-// 4): Catalogue's "Recherche et indexation" and Réglages' "IA et opérations", each page with what it
+// 4): Catalogue's "Recherches" and Réglages' "Technique" (ADR-073), each page with what it
 // holds. Only the pages the operator's roles can read; the only one opens at once, and a role that
 // reads none is refused as on any page (T6: each page still answers for its own roles).
 import Link from "next/link";

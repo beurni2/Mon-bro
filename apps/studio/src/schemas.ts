@@ -251,7 +251,9 @@ export function stateWords(category: { readonly published: unknown; readonly dra
   if (!category.published && !category.draft) return [t("catalog.schemas.stateWord.none")];
   return [
     ...(category.published ? [t("catalog.schemas.stateWord.published")] : []),
-    ...(category.draft ? [t("catalog.schemas.stateWord.draft")] : []),
+    ...(category.draft
+      ? [t(category.published ? "catalog.schemas.stateWord.nextDraft" : "catalog.schemas.stateWord.draft")]
+      : []),
   ];
 }
 

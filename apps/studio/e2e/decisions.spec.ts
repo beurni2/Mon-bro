@@ -140,7 +140,7 @@ test("a published product found by its name is checked, then matched: Studio say
     /^Produit envoyé\s*Smart TV 43 pouces$/u,
     /^Produit choisi\s*Télésahel 43TS · 43 pouces\s*Télésahel\s+· 43TS/u,
     /^Même identité et même état\s*Oui$/u,
-    /^Inscription dans la boutique\s*La variante sera inscrite une seule fois pour Maison Awa · Gounghin, si elle autorise l’état vendu et si la boutique peut encore l’inscrire\.$/u,
+    /^Ajout aux produits de la boutique\s*Le produit exact sera ajouté une seule fois aux produits de Maison Awa · Gounghin, s’il autorise l’état vendu et si la boutique peut encore l’ajouter\.$/u,
     /^Note interne\s*Identité vérifiée sur la fiche du fabricant\.$/u,
   ]);
   expect(await sent(REVIEWS)).toHaveLength(0);
@@ -153,7 +153,7 @@ test("a published product found by its name is checked, then matched: Studio say
   await expect(result(page)).toBeFocused();
   // The page read again: the decision as the API recorded it, and nothing left to do.
   await expect(decision(page)).toContainText(/Produit choisi\s*Télésahel 43TS · 43 pouces/u);
-  await expect(decision(page)).toContainText(/Inscription dans la boutique\s*Inscription créée à la boutique/u);
+  await expect(decision(page)).toContainText(/Ajout aux produits de la boutique\s*Fait/u);
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   const [request] = await sent(REVIEWS);
   expect(request?.body).toEqual({
@@ -186,8 +186,8 @@ test("a close product is listed at once; not ticked as described, nothing is reg
   await note(page).fill(NOTE);
   await toCheck(page);
   await expect(checked(page).filter({ hasText: "Même identité" })).toHaveText(/Non$/u);
-  await expect(checked(page).filter({ hasText: "Inscription" })).toHaveText(
-    /Aucune\s: ce n’est pas exactement le produit décrit\. La boutique choisira dans Mes produits\.$/u,
+  await expect(checked(page).filter({ hasText: "Ajout aux produits" })).toHaveText(
+    /Non\s: ce n’est pas exactement le produit décrit\. La boutique choisira dans Mes produits\.$/u,
   );
   // "Modifier" gives the words back, with no request.
   await form(page).getByRole("button", { name: "Modifier" }).click();

@@ -1,4 +1,4 @@
-// S02 / Vocabulaire's pickers and words (ai §16.2, §17; ADR-041; T9, T68): the contract's examples
+// S02 / Mots des acheteurs's pickers and words (ai §16.2, §17; ADR-041; T9, T68): the contract's examples
 // picked field by field, an answer the contract doesn't allow refused rather than guessed, the
 // operator kept by name only, the filters and cursor as the address carries them, and a retirement's
 // body made from what was typed.

@@ -59,7 +59,6 @@ export function EntryHead({ entry }: { readonly entry: CatalogEntryBody }) {
     <PageHead title={titleOf(entry)}>
       <div className="head-line">
         <p>{kindWords(entry.kind, latest(entry))}</p>
-        <p className="reference">{entry.id}</p>
         {stateWords(entry).map((word) => (
           <p key={word} className="badge">
             {word}
@@ -283,15 +282,17 @@ export function EntryHistory({
           draft === undefined
             ? null
             : {
-                label: t(
-                  draft.ready_for_review ? "catalog.entries.entry.versionReview" : "catalog.entries.entry.versionDraft",
-                ),
+                label: t("catalog.entries.entry.versionDraft"),
                 value: t("catalog.entries.entry.versionAt", { number: draft.number, time: when(draft.saved_at) }),
               },
           published === undefined
             ? null
             : {
-                label: t("catalog.entries.entry.registrations"),
+                label: t(
+                  entry.kind === "family"
+                    ? "catalog.entries.entry.registrationsFamily"
+                    : "catalog.entries.entry.registrations",
+                ),
                 value: String(entry.registrations),
                 figure: true,
               },
@@ -338,6 +339,7 @@ export function EntryHistory({
           entry.archived_at === undefined
             ? null
             : { label: t("catalog.entries.entry.archivedAt"), value: when(entry.archived_at) },
+          { label: t("catalog.entries.entry.id"), value: <span className="reference">{entry.id}</span> },
         ]}
       />
     </section>

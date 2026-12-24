@@ -13,8 +13,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { call, type IndexingJobBody } from "../../../../../src/api.ts";
-import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { call, type IndexingJobBody } from "../../../../../../src/api.ts";
+import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import {
   cursorOf,
   failureWords,
@@ -26,14 +26,14 @@ import {
   stateFilterOf,
   stateWords,
   type PickedJob,
-} from "../../../../../src/indexing.ts";
-import { allows } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
-import { viewerRoles } from "../../../../../src/viewer.ts";
-import { Facts } from "../../../facts.tsx";
-import { PageHead } from "../../../head.tsx";
-import { Refused } from "../../../refused.tsx";
-import { StatusPanel } from "../../../status.tsx";
+} from "../../../../../../src/indexing.ts";
+import { allows } from "../../../../../../src/roles.ts";
+import { t } from "../../../../../../src/strings.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
+import { Facts } from "../../../../facts.tsx";
+import { PageHead } from "../../../../head.tsx";
+import { Refused } from "../../../../refused.tsx";
+import { StatusPanel } from "../../../../status.tsx";
 import { JobActions } from "./flow.tsx";
 import { unsent } from "./steps.ts";
 
@@ -174,7 +174,7 @@ function JobNotFound() {
     <>
       <PageHead title={t("indexing.job.notFoundTitle")} />
       <p>{t("indexing.job.notFound")}</p>
-      <Link className="secondary-button" href="/catalogue/indexation" prefetch={false}>
+      <Link className="secondary-button" href="/reglages/ia/indexation" prefetch={false}>
         {t("indexing.job.back")}
       </Link>
     </>

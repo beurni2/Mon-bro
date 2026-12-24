@@ -102,7 +102,13 @@ function Types({
               />
             </td>
             <td data-label={t("catalog.shopTypes.colFamilies")}>
-              <Lines lines={type.families.length === 0 ? none : type.families.map((family) => family.title)} />
+              <Lines
+                lines={
+                  type.families.length === 0
+                    ? [t("catalog.shopTypes.noneFamily")]
+                    : type.families.map((family) => family.title)
+                }
+              />
             </td>
             <td className="open">
               <Link className="link-button" href={typeHref(type.id)} prefetch={false}>

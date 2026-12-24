@@ -32,4 +32,6 @@ export const OLD_ADDRESSES: readonly OldAddress[] = [
   { source: "/parametres/interrupteurs/:path*", destination: "/reglages/fonctions/:path*" },
   { source: "/parametres/droits", destination: "/reglages/equipe" },
   { source: "/parametres/ia/:path*", destination: "/reglages/ia/:path*" },
+  // Indexing joined the technical pages (ADR-073).
+  { source: "/catalogue/indexation/:path*", destination: "/reglages/ia/indexation/:path*" },
 ];

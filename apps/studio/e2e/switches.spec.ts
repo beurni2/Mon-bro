@@ -239,7 +239,7 @@ test("a new switch at a zone starts from no switch there, and a change made lead
   await expect(title(page)).toHaveText("Nouvel interrupteur");
   await expect(
     page.getByText(
-      "Cet interrupteur ne remplace ni l’inscription des produits ni les contrôles de compatibilité et de zone.",
+      "Cet interrupteur ne remplace ni l’ajout des produits par les boutiques, ni les contrôles de compatibilité et de zone.",
     ),
   ).toBeVisible();
   await standsIn(page, "Réglages", { back: "Fonctions" });

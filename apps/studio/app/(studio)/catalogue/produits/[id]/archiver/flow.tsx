@@ -92,7 +92,7 @@ export function ArchiveFlow({
       const { name, at, reason } = state.archive;
       return (
         <EndView {...shared} titleKey="catalog.entries.archive.archivedTitle">
-          <p>{t("catalog.entries.archive.done")}</p>
+          <p>{t(entry.kind === "family" ? "catalog.entries.archive.doneFamily" : "catalog.entries.archive.done")}</p>
           <Facts
             facts={[
               { label: t("catalog.entries.archive.archived"), value: at },
@@ -175,14 +175,16 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
           <h2 id="touches">{t("catalog.entries.archive.touches")}</h2>
           <Facts
             facts={[
-              {
-                label: t("catalog.entries.archive.registrations"),
-                value: affected.registrations,
-                figure: true,
-              },
-              family ? { label: t("catalog.entries.archive.variants"), value: affected.variants, figure: true } : null,
+              // A shop never sells a general product nor offers one: the API counts none of either for it.
+              family
+                ? { label: t("catalog.entries.archive.variants"), value: affected.variants, figure: true }
+                : {
+                    label: t("catalog.entries.archive.registrations"),
+                    value: affected.registrations,
+                    figure: true,
+                  },
               { label: t("catalog.entries.archive.requests"), value: affected.open_requests, figure: true },
-              { label: t("catalog.entries.archive.offers"), value: affected.open_offers, figure: true },
+              family ? null : { label: t("catalog.entries.archive.offers"), value: affected.open_offers, figure: true },
               ...(affected.daily_pack === undefined ? [] : dailyUseFacts(affected.daily_pack)),
             ]}
           />
@@ -191,8 +193,8 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
       <section className="stack" aria-labelledby="stops">
         <h2 id="stops">{t("catalog.entries.archive.stopsTitle")}</h2>
         <ul className="plain-list">
-          <li>{t("catalog.entries.archive.stops")}</li>
-          <li>{t("catalog.entries.archive.stopsRegistrations")}</li>
+          <li>{t(family ? "catalog.entries.archive.stopsGeneral" : "catalog.entries.archive.stops")}</li>
+          <li>{t(family ? "catalog.entries.archive.stopsRequests" : "catalog.entries.archive.stopsRegistrations")}</li>
           {family ? <li>{t("catalog.entries.archive.stopsFamily")}</li> : null}
           {affected?.daily_pack === undefined ? null : <li>{t("catalog.entries.daily.leaves")}</li>}
           {dailyEnds(affected?.daily_pack).map((line) => (

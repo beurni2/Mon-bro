@@ -52,14 +52,14 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
   await expect(page.locator(".page-head")).toHaveText("Archiver le produitTélésahel 43TS · 43 pouces");
   const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
   await expect(touches.locator("dt")).toHaveText([
-    "Enregistrements actifs des boutiques",
+    "Mises en vente par les boutiques",
     "Demandes ouvertes",
     "Offres ouvertes",
   ]);
   await expect(touches.locator("dd")).toHaveText(["2", "1", "1"]);
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
-    "Plus de nouvel enregistrement, de nouvelle demande ni de découverte.",
-    "Les boutiques qui l’ont enregistré ne reçoivent plus de demandes pour lui.",
+    "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande.",
+    "Les boutiques qui le vendent ne reçoivent plus de demandes pour lui.",
   ]);
   await expect(page.getByRole("region", { name: "Ce qui reste" })).toContainText(
     "Offres et plans convenus, réservations et dossiers de litige, chacun avec sa version.",
@@ -81,7 +81,9 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
   await confirm(page).click();
   await expect(title(page)).toHaveText("Produit archivé");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText("Il ne reçoit plus de nouvel enregistrement ni de nouvelle demande.")).toBeVisible();
+  await expect(
+    page.getByText("Les boutiques ne peuvent plus l’ajouter, et il ne reçoit plus de demande."),
+  ).toBeVisible();
   await expect(fact(page, "Archivé")).toHaveText(/^2\s+décembre à 08:41$/u);
   await expect(fact(page, "Par")).toHaveText("Ben");
   await expect(fact(page, "Motif")).toHaveText(REASON);
@@ -95,24 +97,37 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
   await shoot(page, "S02-entree-archivee");
 });
 
-test("a family’s preview counts its published variants, which stay published out of its browse", async ({
+test("a family’s archive counts its published variants, which stay published out of its browse, and never speaks of a shop that sells it", async ({
   page,
   context,
 }) => {
   await signIn(context, {
     getStudioCatalogEntry: "example=web-entries-by-id",
     previewCatalogArchive: "example=web-archive-tv43",
+    archiveCatalogEntry: "example=web-tv43-archived",
   });
   await page.goto("/catalogue/produits/prd_smart_tv_43/archiver");
   await expect(title(page)).toHaveText("Archiver le produit");
-  await expect(fact(page, "Variantes publiées")).toHaveText("2");
-  await expect(page.getByRole("region", { name: "Ce qui s’arrête" })).toContainText(
-    "Ses variantes restent publiées, mais ne sont plus proposées sous cette famille.",
-  );
+  // Nothing here speaks of a shop that sells it: a shop never sells a general product.
+  const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
+  await expect(touches.locator("dt")).toHaveText(["Produits exacts publiés", "Demandes ouvertes"]);
+  await expect(fact(touches, "Produits exacts publiés")).toHaveText("2");
+  await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
+    "Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande. Il ne reçoit plus de produit exact.",
+    "Les demandes ouvertes pour lui n’arrivent plus à aucune boutique.",
+    "Ses produits exacts restent publiés, mais ne sont plus proposés sous ce produit général.",
+  ]);
   // The merge is for a duplicate variant: a family isn't pointed there.
   await expect(page.getByRole("link", { name: /^Fusionner/u })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S02-archivage-famille");
+
+  // Once archived, what it says is true of a general product too.
+  await reason(page).fill(REASON);
+  await confirm(page).click();
+  await expect(title(page)).toHaveText("Produit archivé");
+  await expect(page.getByText("Il ne reçoit plus de demande ni de nouveau produit exact.")).toBeVisible();
+  await expect(page.getByText("Les boutiques ne peuvent plus l’ajouter")).toHaveCount(0);
 });
 
 test("archiving a product followed in Le Prix du Jour counts what ends there too (cat §9.3)", async ({
@@ -122,7 +137,7 @@ test("archiving a product followed in Le Prix du Jour counts what ends there too
   await openArchive(page, context, { previewCatalogArchive: "example=web-archive-telesahel-followed" });
   const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
   await expect(touches.locator("dt")).toHaveText([
-    "Enregistrements actifs des boutiques",
+    "Mises en vente par les boutiques",
     "Demandes ouvertes",
     "Offres ouvertes",
     "Prix confirmés en cours",
@@ -273,13 +288,26 @@ test("a product archived meanwhile can’t be archived from here; one archived o
   await page.goto(ARCHIVE);
   await expect(title(page)).toHaveText("Archivage impossible");
   await expect(
-    page.getByText(/^Ce produit est déjà archivé\s: il ne reçoit plus d’enregistrement ni de demande\./u),
+    page.getByText(
+      /^Ce produit est déjà archivé\s: les boutiques ne peuvent plus l’ajouter, et il ne reçoit plus de demande\./u,
+    ),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Revenir au produit" })).toHaveAttribute("href", ENTRY);
   await shoot(page, "S02-archivage-deja-archivee", ["1280", "390"]);
   await page.goto(ENTRY);
   await expect(actions(page)).toContainText(/Ce produit est archivé\s:/u);
   await expect(actions(page).getByRole("link")).toHaveCount(0);
+
+  // A general product archived says what ended for it: no shop ever added it.
+  await signIn(context, { getStudioCatalogEntry: "example=web-entry-tv43-archived" });
+  await page.goto("/catalogue/produits/prd_smart_tv_43/archiver");
+  await expect(
+    page.getByText(
+      /^Ce produit général est déjà archivé\s: il ne reçoit plus de demande ni de nouveau produit exact\./u,
+    ),
+  ).toBeVisible();
+  await page.goto("/catalogue/produits/prd_smart_tv_43");
+  await expect(actions(page)).toContainText(/Ce produit général est archivé\s:/u);
 
   // Never published: its draft is discarded instead.
   await signIn(context, { getStudioCatalogEntry: "example=web-entry-telesahel-32" });

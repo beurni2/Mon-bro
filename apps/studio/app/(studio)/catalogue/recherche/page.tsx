@@ -1,4 +1,4 @@
-// Catalogue → Recherche et indexation (studio §6.4): the pages behind the tab (../../short-list.tsx).
+// Catalogue → Recherches (studio §6.4; ADR-073): the pages behind the tab (../../short-list.tsx).
 import type { Metadata } from "next";
 
 import { SEARCH_PAGES } from "../../../../src/areas.ts";

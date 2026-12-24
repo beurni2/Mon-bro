@@ -256,7 +256,7 @@ test("a proposal reads as the shop's answer corrected it: its facts, its photo a
   await standsIn(page, "Catalogue", { back: "Propositions" });
   await expect(wayBack(page)).toHaveAttribute("href", "/catalogue?curseur=page-2&source=shop");
   await expect(page.locator(".page-head")).toHaveText(
-    /^Proposition de produit\s*cpr_telesahel_43ts\s*À examiner\s*Maison Awa · Gounghin\s*Dernière actualisation · /u,
+    /^Proposition de produit\s*À examiner\s*Maison Awa · Gounghin\s*Dernière actualisation · /u,
   );
   // Each thing said of the product, once.
   await expect(facts(page, "Smart TV 43 pouces")).toHaveText([
@@ -268,9 +268,11 @@ test("a proposal reads as the shop's answer corrected it: its facts, its photo a
     /^Conditionnement\s*À l’unité$/u,
     /^État vendu\s*Neuf$/u,
     /^Reçue\s*1er\s+décembre à 15\s+h$/u,
-    /^Inscription demandée\s*Oui, si le produit est approuvé tel que décrit\s+· 1er\s+décembre à 15\s+h$/u,
+    /^Ajout à ses produits demandé\s*Oui, si le produit est approuvé tel que décrit\s+· 1er\s+décembre à 15\s+h$/u,
     /^Note de la boutique\s*Modèle reçu cette semaine, carton neuf\.$/u,
     /^Telle qu’envoyée\s*Télésahel 43TS\s+· Smart TV 43 pouces\s+· Écran 43 pouces\s+· À l’unité$/u,
+    // Its reference comes last, and nowhere at the top (ADR-073).
+    /^Identifiant\s*cpr_telesahel_43ts$/u,
   ]);
   // A reference photo stays a link: never loaded, never an image of the catalog (T71).
   const photos = page.getByRole("region", { name: "Photo fournie par la boutique · référence seulement" });
@@ -311,7 +313,9 @@ test("a proposal waiting for the shop's answer, sent used and without asking to 
   await expect(badge(page)).toHaveText("Informations demandées");
   const product = page.getByRole("region", { name: "Ventilateur sur pied 16 pouces" });
   await expect(product).toContainText(/État vendu\s*D’occasion/u);
-  await expect(product).toContainText(/Inscription demandée\s*Non\s: la boutique choisira dans Mes produits\./u);
+  await expect(product).toContainText(
+    /Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Mes produits\./u,
+  );
   // What the shop left out isn't a fact.
   await expect(product).not.toContainText("Référence fabricant");
   await expect(page.getByRole("region", { name: "Photo fournie par la boutique · référence seulement" })).toContainText(
@@ -341,7 +345,7 @@ test("a decided proposal shows its decision, whether Studio found it as describe
   await expect(page.getByRole("link", { name: /^Ouvrir la photo/u })).toHaveCount(0);
   expect(await page.content()).not.toContain("/object/sign/");
   await expect(decision(page)).toHaveText(
-    /^Décision\s*Ajoutée au catalogue\s*Produit choisi\s*Télésahel 43TS · 43 pouces\s*Même identité et même état\s*Oui\s*Inscription dans la boutique\s*Inscription créée à la boutique\s*Décidée par\s*Ben\s*Décidée\s*2\s+décembre à 08:40\s*Note interne\s*Identité et Wi-Fi vérifiés ; variante publiée\.$/u,
+    /^Décision\s*Ajoutée au catalogue\s*Produit choisi\s*Télésahel 43TS · 43 pouces\s*Même identité et même état\s*Oui\s*Ajout aux produits de la boutique\s*Fait\s*Décidée par\s*Ben\s*Décidée\s*2\s+décembre à 08:40\s*Note interne\s*Identité et Wi-Fi vérifiés ; variante publiée\.$/u,
   );
   await expect(decision(page).getByRole("link", { name: "Télésahel 43TS · 43 pouces" })).toHaveAttribute(
     "href",
@@ -356,7 +360,7 @@ test("a decided proposal shows its decision, whether Studio found it as describe
   await expect(decision(page)).toContainText(/Déjà au catalogue/u);
   await expect(decision(page)).toContainText(/Même identité et même état\s*Non/u);
   await expect(decision(page)).toContainText(
-    /Aucune inscription\s: Studio ne l’a pas trouvée telle que décrite\. La boutique choisira dans Mes produits\./u,
+    /Non\s: le produit choisi n’est pas exactement celui décrit\. La boutique choisira dans Mes produits\./u,
   );
   await accessible(page);
   await shoot(page, "S02-proposition-non-inscrite", ["1280", "390"]);
@@ -369,13 +373,14 @@ test("a buyer's suggestion is read without its buyer: its facts, its exchanges a
   await openSuggestion(page, context, undefined, "/catalogue/suggestions/csg_telesahel_43ts?source=buyer");
   await expect(wayBack(page)).toHaveAttribute("href", "/catalogue?source=buyer");
   await expect(page.locator(".page-head")).toHaveText(
-    /^Suggestion de produit\s*csg_telesahel_43ts\s*À examiner\s*Suggestion d’un acheteur, jamais nommé\s*Dernière actualisation · /u,
+    /^Suggestion de produit\s*À examiner\s*Suggestion d’un acheteur, jamais nommé\s*Dernière actualisation · /u,
   );
   await expect(facts(page, "Télévision Télésahel 43 pouces")).toHaveText([
     /^Catégorie\s*Téléviseurs$/u,
     /^Marque\s*Télésahel$/u,
     /^Précisions\s*Avec le Wi-Fi, vue chez un voisin\.$/u,
     /^Reçue\s*1er\s+décembre à 19\s+h$/u,
+    /^Identifiant\s*csg_telesahel_43ts$/u,
   ]);
   // The contract's request names its operator by id alone: Studio shows no id for a name.
   await expect(page.getByRole("region", { name: "Échanges avec l’acheteur" }).getByRole("listitem")).toHaveText([
@@ -412,7 +417,7 @@ test("a suggestion corrected by its buyer, waiting for an answer, resolved or re
   await expect(product.filter({ hasText: "Précisions" })).toHaveText(
     /^Précisions\s*Avec le Wi-Fi\. La référence au dos est 43TS\.$/u,
   );
-  await expect(product.last()).toHaveText(
+  await expect(product.filter({ hasText: "Telle qu’envoyée" })).toHaveText(
     /^Telle qu’envoyée\s*Télévision Télésahel 43 pouces\s+· Télésahel\s+· Avec le Wi-Fi, vue chez un voisin\.$/u,
   );
   const exchanges = page.getByRole("region", { name: "Échanges avec l’acheteur" }).getByRole("listitem");

@@ -4,7 +4,7 @@
 // (src/roles.ts; studio §3.1); while the roles aren't known, every page shows and its own answer
 // decides (T6). An address belongs to one page, so a record keeps its place in the menu.
 // Three pages hold pages of their own. "Signalements" is three lists, one per type, and opens on the
-// first the roles can read. "Recherche et indexation" and "IA et opérations" open on a short list of
+// first the roles can read. "Recherches" and "Technique" open on a short list of
 // theirs, or on the only one the roles can read.
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
@@ -61,21 +61,13 @@ const WORK: Leaf = {
   operation: "getStudioOverview",
 };
 
-/** Catalogue → Recherche et indexation. */
+/** Catalogue → Recherches: what buyers look for, in their words. */
 export const SEARCH_PAGES: Group = {
   key: "search",
   href: "/catalogue/recherche",
   label: "nav.search",
   opens: "list",
   pages: [
-    {
-      key: "indexing",
-      href: "/catalogue/indexation",
-      label: "nav.indexing",
-      about: "nav.about.indexing",
-      operation: "listStudioIndexingJobs",
-      keeps: ["etat", "curseur"],
-    },
     {
       key: "vocabulary",
       href: "/catalogue/vocabulaire",
@@ -134,20 +126,14 @@ export const REPORT_PAGES: Group = {
   ],
 };
 
-/** Réglages → IA et opérations. */
+/** Réglages → Technique (ADR-073): the pages about how the AI and the search by meaning run, which daily
+ * work never needs. */
 export const AI_PAGES: Group = {
   key: "ai",
   href: "/reglages/ia",
   label: "nav.ai",
   opens: "list",
   pages: [
-    {
-      key: "aiModels",
-      href: "/reglages/ia/modeles",
-      label: "nav.aiModels",
-      about: "nav.about.aiModels",
-      operation: "getStudioAiModels",
-    },
     {
       key: "aiBudget",
       href: "/reglages/ia/budget",
@@ -161,6 +147,21 @@ export const AI_PAGES: Group = {
       label: "nav.aiUsage",
       about: "nav.about.aiUsage",
       operation: "getStudioAiUsage",
+    },
+    {
+      key: "indexing",
+      href: "/reglages/ia/indexation",
+      label: "nav.indexing",
+      about: "nav.about.indexing",
+      operation: "listStudioIndexingJobs",
+      keeps: ["etat", "curseur"],
+    },
+    {
+      key: "aiModels",
+      href: "/reglages/ia/modeles",
+      label: "nav.aiModels",
+      about: "nav.about.aiModels",
+      operation: "getStudioAiModels",
     },
   ],
 };

@@ -178,7 +178,7 @@ test("Usage IA this month: the whole period, then by mode and by model, the test
   await expect(page.locator("main")).not.toContainText(/\bfake\b/u);
   // US dollars only (FQ95).
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
-  await standsIn(page, "Réglages", { back: "IA et opérations" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   await accessible(page);
   await shoot(page, "S13-ia-vue-d-ensemble");
 });
@@ -348,7 +348,7 @@ test("Recherches sans résultat: this month's terms, and the editor for the admi
   await expect(add).toHaveAttribute("href", "/catalogue/produits/nouveau?categorie=cat_electromenager");
   await expect(page.getByText("Rien ne s’ajoute tout seul au catalogue.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Pages de la liste" })).toHaveCount(0);
-  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await standsIn(page, "Catalogue", { back: "Recherches" });
   await accessible(page);
   await shoot(page, "S13-recherches-sans-resultat");
   // Where a product is added, in the category: nothing was created on the way.
@@ -457,7 +457,7 @@ test("support reads the searches without adding a product; finance the usage alo
 
   await open(page, context, "/reglages/ia/usage", { getStudioOverview: "example=web-finance" });
   await expect(title(page)).toHaveText("Usage IA");
-  await standsIn(page, "Réglages", { back: "IA et opérations" });
+  await standsIn(page, "Réglages", { back: "Technique" });
   await expect(page.getByRole("link", { name: "Recherches sans résultat" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Catalogue et demande" })).toHaveCount(0);
   await mock(context, {
@@ -491,12 +491,12 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   await expect(period).toHaveValue("this_month");
   await expect(now.getByRole("term")).toHaveText([
     "Produits publiés",
-    "Variantes en boutique",
+    "Produits exacts en boutique",
     "Propositions en attente",
   ]);
-  await expect(fact(now, "Produits publiés")).toHaveText(/^33\s*Familles et variantes comprises\.$/u);
-  await expect(fact(now, "Variantes en boutique")).toHaveText(
-    /^21\s*Enregistrées par au moins une boutique active\.$/u,
+  await expect(fact(now, "Produits publiés")).toHaveText(/^33\s*Produits généraux et produits exacts compris\.$/u);
+  await expect(fact(now, "Produits exacts en boutique")).toHaveText(
+    /^21\s*Vendus par au moins une boutique active\.$/u,
   );
   await expect(fact(now, "Propositions en attente")).toHaveText(
     /^2\s*La plus ancienne\s: 29\snovembre à 10\sh\s*Voir les propositions$/u,
@@ -513,7 +513,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   );
   // The contract's own reading: at most, never an exact count.
   await expect(fact(over, "Choix dans Mes produits")).toHaveText(
-    /^29 au plus sur 40\s*Ceux qui ont mené à un produit enregistré\.$/u,
+    /^29 au plus sur 40\s*Ceux qui ont mené à un produit ajouté\.$/u,
   );
   await expect(fact(over, "Doublons fusionnés").locator(".strong")).toHaveText("1");
   await expect(fact(over, "Demandes signalées hors sujet").locator(".strong")).toHaveText("1");
@@ -525,7 +525,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   await expect(page.getByRole("link", { name: "Voir les propositions" })).toHaveAttribute("href", "/catalogue");
   // Counts side by side, never a share Studio would have worked out (T67).
   await expect(page.locator("main")).not.toContainText(/%/u);
-  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await standsIn(page, "Catalogue", { back: "Recherches" });
   await accessible(page);
   await shoot(page, "S13-catalogue-et-demande");
 
