@@ -1,0 +1,186 @@
+{
+  "title": "Mon Bro · Le Prix du Jour · Handoff 6",
+  "reference": "aujourd-hui.webp",
+  "frames": [
+    {
+      "title": "B04 / Prix du Jour",
+      "slug": "B04-prix-du-jour",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B04-prix-du-jour.png",
+      "svg": "svg/frames/B04-prix-du-jour.svg"
+    },
+    {
+      "title": "B10 / Produits",
+      "slug": "B10-produits",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B10-produits.png",
+      "svg": "svg/frames/B10-produits.svg"
+    },
+    {
+      "title": "B11 / Plusieurs prix",
+      "slug": "B11-plusieurs-prix",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B11-plusieurs-prix.png",
+      "svg": "svg/frames/B11-plusieurs-prix.svg"
+    },
+    {
+      "title": "B11 / Aucun prix",
+      "slug": "B11-aucun-prix",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B11-aucun-prix.png",
+      "svg": "svg/frames/B11-aucun-prix.svg"
+    },
+    {
+      "title": "B12 / Envoyée",
+      "slug": "B12-envoyee",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B12-envoyee.png",
+      "svg": "svg/frames/B12-envoyee.svg"
+    },
+    {
+      "title": "B12 / Réponse privée",
+      "slug": "B12-reponse-privee",
+      "date": "Jeudi 3 décembre 2026 · 10:35",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B12-reponse-privee.png",
+      "svg": "svg/frames/B12-reponse-privee.svg"
+    },
+    {
+      "title": "B08 / Recherches et prix",
+      "slug": "B08-recherches-et-prix",
+      "date": "Jeudi 3 décembre 2026 · 10:35",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B08-recherches-et-prix.png",
+      "svg": "svg/frames/B08-recherches-et-prix.svg"
+    },
+    {
+      "title": "B08 / Prix demandés",
+      "slug": "B08-prix-demandes",
+      "date": "Jeudi 3 décembre 2026 · 10:35",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B08-prix-demandes.png",
+      "svg": "svg/frames/B08-prix-demandes.svg"
+    },
+    {
+      "title": "B25 / Créer une alerte",
+      "slug": "B25-creer-une-alerte",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B25-creer-une-alerte.png",
+      "svg": "svg/frames/B25-creer-une-alerte.svg"
+    },
+    {
+      "title": "B25 / Prix cible atteint",
+      "slug": "B25-prix-cible-atteint",
+      "date": "Vendredi 4 décembre 2026 · 09:30",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B25-prix-cible-atteint.png",
+      "svg": "svg/frames/B25-prix-cible-atteint.svg"
+    },
+    {
+      "title": "B26 / Enregistré",
+      "slug": "B26-enregistre",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B26-enregistre.png",
+      "svg": "svg/frames/B26-enregistre.svg"
+    },
+    {
+      "title": "B27 / Achat terminé",
+      "slug": "B27-achat-termine",
+      "date": "Vendredi 4 décembre 2026",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B27-achat-termine.png",
+      "svg": "svg/frames/B27-achat-termine.svg"
+    },
+    {
+      "title": "M04 / Prix à confirmer",
+      "slug": "M04-prix-a-confirmer",
+      "date": "Jeudi 3 décembre 2026 · 10:45",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M04-prix-a-confirmer.png",
+      "svg": "svg/frames/M04-prix-a-confirmer.svg"
+    },
+    {
+      "title": "M08 / Confirmer mes prix",
+      "slug": "M08-confirmer-mes-prix",
+      "date": "Jeudi 3 décembre 2026 · 10:45",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M08-confirmer-mes-prix.png",
+      "svg": "svg/frames/M08-confirmer-mes-prix.svg"
+    },
+    {
+      "title": "M08 / Modifier un prix",
+      "slug": "M08-modifier-un-prix",
+      "date": "Jeudi 3 décembre 2026 · 10:45",
+      "width_pt": 390,
+      "height_pt": 878,
+      "png": "png/frames/M08-modifier-un-prix.png",
+      "svg": "svg/frames/M08-modifier-un-prix.svg"
+    },
+    {
+      "title": "M09 / Prix demandés",
+      "slug": "M09-prix-demandes",
+      "date": "Jeudi 3 décembre 2026 · 10:25",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M09-prix-demandes.png",
+      "svg": "svg/frames/M09-prix-demandes.svg"
+    },
+    {
+      "title": "M09 / Au client",
+      "slug": "M09-au-client",
+      "date": "Jeudi 3 décembre 2026 · 10:28",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M09-au-client.png",
+      "svg": "svg/frames/M09-au-client.svg"
+    },
+    {
+      "title": "M09 / Réponse envoyée",
+      "slug": "M09-reponse-envoyee",
+      "date": "Jeudi 3 décembre 2026 · 10:30",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M09-reponse-envoyee.png",
+      "svg": "svg/frames/M09-reponse-envoyee.svg"
+    },
+    {
+      "title": "M09 / Publier aussi en boutique",
+      "slug": "M09-publier-aussi-en-boutique",
+      "date": "Jeudi 3 décembre 2026 · 10:35",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M09-publier-aussi-en-boutique.png",
+      "svg": "svg/frames/M09-publier-aussi-en-boutique.svg"
+    },
+    {
+      "title": "W03 / Prix du Jour",
+      "slug": "W03-prix-du-jour",
+      "date": "Mercredi 2 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 1474,
+      "png": "png/frames/W03-prix-du-jour.png",
+      "svg": "svg/frames/W03-prix-du-jour.svg"
+    }
+  ]
+}
