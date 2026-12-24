@@ -21,6 +21,8 @@ import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
 import {
   GuidanceMessageCreate,
+  DailyPriceAnswer,
+  DailyPriceGuidanceCreate,
   IntentGuidanceAnswer,
   OfferGuidanceAnswer,
   StudioIndexingRetry,
@@ -124,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(235);
+    expect(OPERATIONS.length).toBe(242);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -532,7 +534,11 @@ describe("the projection rules (T9, T13, T14)", () => {
       OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === "VoiceRecordingTicket")
         .map((op) => op.id)
         .sort(),
-    ).toEqual(["createIntentGuidanceRecording", "createProductSelectionRecording"]);
+    ).toEqual([
+      "createDailyPriceGuidanceRecording",
+      "createIntentGuidanceRecording",
+      "createProductSelectionRecording",
+    ]);
   });
 
   it("carries a token, a secret or a code only in the sign-in answers, the pickup code's own read, and the error's own code (T13)", () => {
@@ -786,7 +792,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     const use = of("DailyPackUse", ["registrations", "prices", "price_inquiries", "price_alerts"]);
     const pinned: Record<string, string[]> = {
       DailyProductPage: [
-        ...of("DailyProductPage", ["items", "next_cursor", "server_time"]),
+        ...of("DailyProductPage", ["items", "next_cursor", "words_served", "voice_served", "server_time"]),
         ...of("DailyProduct", ["variant", "shops", "lowest", "counted_until"]),
         ...card,
         ...price,
@@ -955,16 +961,14 @@ describe("the projection rules (T9, T13, T14)", () => {
     // A shop's page: its own prices, all counting now, the latest confirmed first, then by title.
     type Page = {
       storefront: { public_id: string };
-      prices?: (Price & { variant: { title: string } })[];
-      price_count?: number;
+      prices: (Price & { variant: { title: string } })[];
+      price_count: number;
       counted_until?: string;
       server_time: string;
     };
-    const pages = Object.values(SUCCESS_EXAMPLES["getPublicStorefront"] ?? {})
-      .map((example) => example.value as Page)
-      .filter((page) => page.prices !== undefined || page.price_count !== undefined);
-    expect(pages.length).toBeGreaterThan(0);
-    for (const { prices = [], price_count, counted_until, server_time } of pages) {
+    const pages = Object.values(SUCCESS_EXAMPLES["getPublicStorefront"] ?? {}).map((example) => example.value as Page);
+    expect(pages.some((page) => page.prices.length > 0)).toBe(true);
+    for (const { prices, price_count, counted_until, server_time } of pages) {
       expect(price_count).toBe(prices.length);
       expect(counted_until).toBe(firstEnd(prices));
       expect(prices.every((price) => counts(price, server_time))).toBe(true);
@@ -2689,7 +2693,7 @@ describe("the request schemas", () => {
 
 describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, §17; T8, T57, T66 to T70)", () => {
   const answering = (schema: string) => OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === schema);
-  const sessions = ["IntentGuidance", "ProductSelectionGuidance", "OfferGuidance"];
+  const sessions = ["IntentGuidance", "ProductSelectionGuidance", "OfferGuidance", "DailyPriceGuidance"];
   const reachedFrom = (schema: string): string[] => {
     const seen = new Set<string>();
     properties({ $ref: `#/components/schemas/${schema}` }, seen);
@@ -2708,7 +2712,12 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
         mode: "merchant_private_offer",
         path: /^\/v1\/branches\/\{branch_id\}\/(?:leads\/\{intent_id\}\/offer-guidance|offer-guidance\/\{guidance_id\}(?:\/(?:messages|answers|discard))?)$/u,
       },
+      DailyPriceGuidance: {
+        mode: "daily_price_search",
+        path: new RegExp(`^\\/v1\\/daily-price-guidance${tail}$`, "u"),
+      },
     };
+    expect(Object.keys(modes).sort()).toEqual([...sessions].sort());
     for (const [schema, { mode, path }] of Object.entries(modes)) {
       const ops = answering(schema);
       expect(ops.map((op) => op.method).sort(), schema).toEqual(["get", "post", "post", "post", "post"]);
@@ -2728,6 +2737,102 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     expect(reachedFrom("IntentGuidance")).toContain("IntentGuidanceTerms");
     expect(reachedFrom("ProductSelectionGuidance")).not.toContain("IntentGuidanceTerms");
     expect(reachedFrom("OfferGuidance")).not.toContain("IntentGuidanceTerms");
+  });
+
+  it("give Le Prix du Jour's search its filters and the followed packs alone: no amount, condition or quantity a model could have said, and no way to reserve, ask or watch (ai §8.1; T10, T66, T67)", () => {
+    const reached = reachedFrom("DailyPriceGuidance");
+    // The shops' prices come through the comparison's own list, and from nowhere else.
+    expect(reached).toContain("DailyProduct");
+    for (const other of ["IntentGuidanceTerms", "OfferGuidanceDraft", "SelectionFilters", "BranchRef", "CatalogEntry"])
+      expect(reached, other).not.toContain(other);
+    const own = (name: string) => Object.keys((schemas[name] as JsonObject).properties as JsonObject).sort();
+    expect(own("DailyPriceFilters")).toEqual([
+      "attributes",
+      "brand",
+      "category",
+      "grade",
+      "name",
+      "size",
+      "unknown_keys",
+    ]);
+    const money = (name: string) =>
+      properties({ $ref: `#/components/schemas/${name}` }).filter((field) =>
+        /_xof$|price|amount|budget|lowest/u.test(field.split(".").pop() ?? ""),
+      );
+    expect(money("DailyPriceFilters")).toEqual([]);
+    expect(money("DailyPriceGuidance").sort()).toEqual(["DailyPrice.amount_xof", "DailyProduct.lowest"]);
+    // A pack isn't a tap: the buyer opens its comparison themselves.
+    const tap = Schema.Compile(DailyPriceAnswer);
+    expect(tap.Check({ kind: "category", category_id: "cat_alimentation" })).toBe(true);
+    expect(tap.Check({ kind: "brand", brand: "Marque du Marché" })).toBe(true);
+    expect(tap.Check({ kind: "confirm" })).toBe(true);
+    expect(tap.Check({ kind: "confirm", name: "riz" })).toBe(false);
+    expect(tap.Check({ kind: "name", name: "riz" })).toBe(true);
+    expect(tap.Check({ kind: "name", name: " riz" })).toBe(false);
+    expect(tap.Check({ kind: "grade", grade: "parfumé" })).toBe(true);
+    expect(tap.Check({ kind: "size", size: { value: 25, unit: "kg" } })).toBe(true);
+    expect(tap.Check({ kind: "size", size: { value: 0, unit: "kg" } })).toBe(false);
+    expect(tap.Check({ kind: "size", size: { value: 25, unit: "sac" } })).toBe(false);
+    expect(tap.Check({ kind: "unknown", key: "wifi" })).toBe(true);
+    for (const field of ["name", "brand", "grade", "size"])
+      expect(tap.Check({ kind: "clear", field }), field).toBe(true);
+    expect(tap.Check({ kind: "clear", field: "condition" })).toBe(false);
+    expect(tap.Check({ kind: "condition", condition: "used" })).toBe(false);
+    expect(tap.Check({ kind: "product", entry_id: "var_riz" })).toBe(false);
+    expect(tap.Check({ kind: "zones", zone_ids: ["zone_pissy"] })).toBe(false);
+    // The zones come with the session's start: at least one, and no category.
+    const start = Schema.Compile(DailyPriceGuidanceCreate);
+    expect(start.Check({ zone_ids: ["zone_pissy"] })).toBe(true);
+    expect(start.Check({ zone_ids: [] })).toBe(false);
+    expect(start.Check({})).toBe(false);
+    expect(start.Check({ zone_ids: ["zone_pissy"], category_id: "cat_alimentation" })).toBe(false);
+  });
+
+  it("ask a brand, a grade or a size only in Le Prix du Jour's examples, from its packs' own, and name as choices only packs shown (ai §8.1)", () => {
+    const asked = new Set<string>();
+    for (const [id, examples] of Object.entries(SUCCESS_EXAMPLES))
+      for (const { value, summary } of Object.values(examples)) {
+        const session = value as JsonObject;
+        const step = (session["step"] ?? {}) as JsonObject;
+        const question = step["question"] as string | undefined;
+        const own = question === "choose_brand" || question === "choose_grade" || question === "choose_size";
+        expect(step["names"] !== undefined, `${id} ${summary}`).toBe(own && question !== "choose_size");
+        expect(step["sizes"] !== undefined, `${id} ${summary}`).toBe(question === "choose_size");
+        if (!own) continue;
+        asked.add(question);
+        expect(session["mode"], id).toBe("daily_price_search");
+        expect(step["component"], id).toBe("choose_value");
+        const packs = (session["candidates"] as JsonObject[]).map((pack) => pack["variant"] as JsonObject);
+        if (question === "choose_size") {
+          const sizes = packs.map((pack) => ((pack["pack"] as JsonObject)["size"] as JsonObject)["value"] as number);
+          const offered = (step["sizes"] as JsonObject[]).map((size) => size["value"]);
+          expect(offered, summary).toEqual([...new Set(sizes)].sort((a, b) => a - b));
+        } else {
+          const names = packs.map((pack) => pack[question === "choose_brand" ? "brand" : "grade"] as string);
+          expect(step["names"], summary).toEqual([...new Set(names)].sort());
+        }
+      }
+    expect([...asked].sort()).toEqual(["choose_brand", "choose_size"]);
+    // While values wait for a tap, only what the others find is shown: none when every one waits.
+    const spoken = SUCCESS_EXAMPLES["sendDailyPriceGuidanceMessage"]?.["spoken"]?.value as JsonObject;
+    expect((spoken["step"] as JsonObject)["question"]).toBe("confirm_values");
+    expect(spoken["candidates"]).toEqual([]);
+    for (const example of [
+      "createDailyPriceGuidance",
+      "getDailyPriceGuidance",
+      "sendDailyPriceGuidanceMessage",
+      "answerDailyPriceGuidance",
+    ])
+      for (const { value, summary } of Object.values(SUCCESS_EXAMPLES[example] ?? {})) {
+        const session = value as JsonObject;
+        const packs = session["candidates"] as JsonObject[];
+        const priced = packs.map((pack) => pack["lowest"] !== undefined);
+        // Those with a price first, then by title, as `listDailyProducts` lists them.
+        expect(priced, summary).toEqual([...priced].sort((a, b) => Number(b) - Number(a)));
+        const ids = packs.map((pack) => (pack["variant"] as JsonObject)["id"]);
+        const chosen = (session["step"] as JsonObject)["entry_ids"];
+        if (chosen !== undefined) expect(chosen, summary).toEqual(ids);
+      }
   });
 
   it("give a shop's session on a lead its own fields alone: no budget, buyer, requirement, note or fees (T8, T10, T67, T68)", () => {
@@ -2821,6 +2926,7 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     expect(recording.Check({ ...ok, purpose: "request_photo" })).toBe(false);
     const transcribing = answering("VoiceTranscript");
     expect(transcribing.map((op) => op.id).sort()).toEqual([
+      "transcribeDailyPriceGuidanceRecording",
       "transcribeIntentGuidanceRecording",
       "transcribeProductSelectionRecording",
     ]);

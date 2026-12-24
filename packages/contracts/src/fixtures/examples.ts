@@ -579,6 +579,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         storefront: maisonAwaStorefront,
         other_branches: [linkTo(boutiqueAwaStorefront)],
+        prices: [],
+        price_count: 0,
         server_time: SERVER_TIME,
       },
     },
@@ -587,6 +589,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: {
         storefront: boutiqueAwaStorefront,
         other_branches: [linkTo(maisonAwaStorefront)],
+        prices: [],
+        price_count: 0,
         server_time: SERVER_TIME,
       },
     },

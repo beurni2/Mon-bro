@@ -5,7 +5,7 @@
 // (T11, T66; FQ51), and no answer gives a buyer an old price.
 import Type from "typebox";
 
-import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, timedPage, ZoneRef } from "../common.ts";
+import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogVariantRef, CatalogVariantSummary } from "./catalog.ts";
 
@@ -75,10 +75,22 @@ export const DailyProduct = named(
   }),
 );
 
-export const DailyProductPage = timedPage(
+export const DailyProductPage = named(
   "DailyProductPage",
   "A page of followed packs: those with a current price in the zones asked first, then by title, then id. A pack whose price comes or goes between two pages may show twice or be missed.",
-  DailyProduct,
+  Type.Object({
+    items: Type.Array(DailyProduct),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    words_served: Type.Boolean({
+      description:
+        "Whether a signed-in buyer's search in words starts now (`createDailyPriceGuidance`). False, it would answer AI_UNAVAILABLE, and the page searches by `q` (T69). The same for everyone, a guest too.",
+    }),
+    voice_served: Type.Boolean({
+      description:
+        "Whether that search takes the microphone now (ai §11). False, the page draws none. Never true while `words_served` is false.",
+    }),
+    server_time: serverTime(),
+  }),
 );
 
 export const DailyPriceRange = named(

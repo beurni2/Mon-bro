@@ -528,7 +528,7 @@ export const BranchDashboard = named(
     ),
     price_inquiries: opt(
       count(
-        "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each. Absent until the API serves them (Stage 3).",
+        "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each.",
       ),
     ),
     server_time: serverTime(),
@@ -558,12 +558,10 @@ export const PublicStorefrontView = named(
       Type.Array(StorefrontPrice, {
         maxItems: 100,
         description:
-          "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none. Absent until the API serves them (Stage 3).",
+          "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none.",
       }),
     ),
-    price_count: opt(
-      count("How many of its prices count now, those past the hundredth included. Absent with `prices`."),
-    ),
+    price_count: opt(count("How many of its prices count now, those past the hundredth included. Sent with `prices`.")),
     counted_until: countUntil(
       "the prices `price_count` counts, those past the hundredth included",
       "the shop may confirm a price, or take one down,",

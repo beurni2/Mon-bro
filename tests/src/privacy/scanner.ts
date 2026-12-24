@@ -192,7 +192,7 @@ const AUDIENCES: Readonly<
     ShopType: ["id", "name", "category_ids", "family_ids"],
     // Le Prix du Jour's public reads (B10, B11; spec §6; FQ51): a price that counts, with its shop by its
     // page's id, its name and its zone; never the branch's own id, its stock or who confirmed it.
-    DailyProductPage: ["items", "next_cursor", "server_time"],
+    DailyProductPage: ["items", "next_cursor", "words_served", "voice_served", "server_time"],
     DailyProduct: ["variant", "shops", "lowest", "counted_until"],
     DailyPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
     DailyPriceShop: ["public_id", "name", "zone"],

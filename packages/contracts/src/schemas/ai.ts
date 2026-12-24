@@ -1,8 +1,8 @@
 // AI guidance, voice and Studio's AI operations (Stage 2A; ai §3 to §5, §11, §13, §15 to §17; cat §11.2,
-// §13; ADR-047 to ADR-049, ADR-060; T8, T47, T54, T57, T66 to T70). Three sessions, one per mode, each
-// on its own paths, so no route answers one mode's session as another's (T66): Trouve-moi ça's buyer
-// (`individual_search`), Mes produits' search (`merchant_product_selection`) and a lead's private offer
-// (`merchant_private_offer`). A session proposes; the person decides, and publishing, registering or
+// §13; ADR-047 to ADR-049, ADR-060; T8, T47, T54, T57, T66 to T70), and Le Prix du Jour's (Stage 3; ai §8.1).
+// Four sessions, one per mode, each on its own paths, so no route answers one mode's session as another's
+// (T66): Trouve-moi ça's buyer (`individual_search`), Le Prix du Jour's (`daily_price_search`), Mes produits'
+// search (`merchant_product_selection`) and a lead's private offer (`merchant_private_offer`). A session proposes; the person decides, and publishing, registering or
 // sending an offer stays its own operation under its own key (ai §4.3; T67). A session's answer names
 // what to draw by keys and ids the app's own strings and components render, never a sentence the model
 // wrote (T47, T67), and carries each value with where it came from: an inferred value waits for a tap
@@ -16,6 +16,7 @@ import {
   BranchRef,
   count,
   cursor,
+  displayText,
   id,
   input,
   instant,
@@ -25,8 +26,17 @@ import {
   ZoneRef,
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { AttributeValue, AttributeValueInput, CatalogEntry, Category, ItemCondition } from "./catalog.ts";
+import {
+  AttributeValue,
+  AttributeValueInput,
+  CatalogEntry,
+  Category,
+  ItemCondition,
+  PackSize,
+  PackSizeInput,
+} from "./catalog.ts";
 import { IntentCondition, IntentProductInput, RequirementImportance } from "./intents.ts";
+import { DailyProduct } from "./prices.ts";
 import { StudioCatalogEntryRef } from "./studio-catalog.ts";
 import { AiThreshold, Operator } from "./studio.ts";
 
@@ -45,7 +55,7 @@ export const AiMode = named(
 
 export const GuidanceStatus = named(
   "GuidanceStatus",
-  "A session's state (ai §4.1). `understanding` and `retrieving_matches` hold only while a message is processed; `completed` once the request it prepared was published (`createIntent` with its `guidance_id`), a shop's sessions ending only by discard or expiry, since registering and sending an offer stay their own operations; `discarded` by its owner; `expired` 24 hours after its last change (FQ98); `failed` when its workflow was switched off or inference stopped while it was open, its terms kept readable for the manual form. A session in one of the last four takes no message or answer: STATE_CONFLICT, or SESSION_EXPIRED once expired.",
+  "A session's state (ai §4.1). `understanding` and `retrieving_matches` hold only while a message is processed; `completed` once the request it prepared was published (`createIntent` with its `guidance_id`), a shop's sessions and Le Prix du Jour's ending only by discard or expiry, since registering, sending an offer, asking and reserving stay their own operations; `discarded` by its owner; `expired` 24 hours after its last change (FQ98); `failed` when its workflow was switched off or inference stopped while it was open, its terms kept readable for the manual form. A session in one of the last four takes no message or answer: STATE_CONFLICT, or SESSION_EXPIRED once expired.",
   Type.Enum([
     "created",
     "understanding",
@@ -79,7 +89,7 @@ const sourced = <T extends Parameters<typeof Type.Object>[0]>(fields: T, descrip
 
 export const GuidanceComponent = named(
   "GuidanceComponent",
-  "The native component the app draws for the next step (ai §12.2; T67): describe (the words box), choose_category, choose_product (among `candidates`), choose_value (an attribute's choices or yes and no), enter_value (a number in the schema's unit), confirm_values (each value marked `confirmation_required`), explain (a requirement from the catalog's approved words, in the private offer's mode), review (everything stated and confirmed), no_match (ai §13.1's NO_MATCHES: nothing published matches, with the mode's own way on) or manual (the form, after a model's answer failed twice or when nothing usable was understood).",
+  "The native component the app draws for the next step (ai §12.2; T67): describe (the words box), choose_category, choose_product (among `candidates`), choose_value (an attribute's choices or yes and no; in Le Prix du Jour's mode the step's `names` or `sizes` too), enter_value (a number in the schema's unit), confirm_values (each value marked `confirmation_required`), explain (a requirement from the catalog's approved words, in the private offer's mode), review (everything stated and confirmed), no_match (ai §13.1's NO_MATCHES: nothing published matches, with the mode's own way on) or manual (the form, after a model's answer failed twice or when nothing usable was understood).",
   Type.Enum([
     "describe",
     "choose_category",
@@ -96,7 +106,7 @@ export const GuidanceComponent = named(
 
 export const GuidanceQuestion = named(
   "GuidanceQuestion",
-  "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. choose_condition is drawn with choose_value and the condition's own values, enter_quantity with enter_value, neither with an `attribute_key`.",
+  "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
   Type.Enum([
     "describe_need",
     "choose_category",
@@ -108,6 +118,9 @@ export const GuidanceQuestion = named(
     "confirm_values",
     "review_request",
     "describe_product",
+    "choose_brand",
+    "choose_grade",
+    "choose_size",
     "review_selection",
     "describe_offer",
     "choose_registration",
@@ -187,7 +200,7 @@ const sessionFields = {
   step: GuidanceStep,
   voice_available: Type.Boolean({
     description:
-      "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
+      "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission.",
   }),
   messages_left: Type.Integer({
     minimum: 0,
@@ -444,6 +457,177 @@ export const ProductSelectionAnswer = tagged(
     SelectionUnknownAnswer,
     SelectionConditionAnswer,
     SelectionClearAnswer,
+  ],
+);
+
+// ─── Le Prix du Jour's search, for the buyer (daily_price_search) ────────────────────────────────
+
+export const DailyPriceFilters = named(
+  "DailyPriceFilters",
+  "What the session understood of the buyer's words, as filters on the packs Le Prix du Jour follows (ai §8.1). Never a condition, a quantity or an amount: every pack there is new, and a price only ever comes from a shop (T67).",
+  Type.Object({
+    name: opt(
+      sourced(
+        { value: Type.String({ minLength: 1, maxLength: 100 }) },
+        "The product's name (\"riz\", \"huile végétale\"), in the buyer's words or the catalog's: it finds the packs `listDailyProducts`' `q` finds. Kept no longer than the session: once it has ended, no answer carries it.",
+      ),
+    ),
+    category: opt(sourced({ category: Category }, "The category.")),
+    brand: opt(sourced({ value: Type.String() }, "A brand as the catalog spells it.")),
+    grade: opt(sourced({ value: Type.String() }, 'A commodity\'s grade as the catalog spells it: "parfumé".')),
+    size: opt(
+      sourced(
+        { value: PackSize },
+        "The amount in one unit of the pack: 25 kg finds every pack of 25 kg, whatever its container.",
+      ),
+    ),
+    attributes: Type.Array(
+      Type.Object({ value: AttributeValue, ...sourceFields }, { description: "An attribute's value." }),
+      { maxItems: 40 },
+    ),
+    unknown_keys: Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), { uniqueItems: true }),
+  }),
+);
+
+export const DailyPriceStep = named(
+  "DailyPriceStep",
+  "What the app draws next in Le Prix du Jour's search, as GuidanceStep in the other modes: by component, question key, ids and the catalog's own words, from the packs followed alone (ai §4.2, §12.2; T67).",
+  Type.Object({
+    component: GuidanceComponent,
+    question: GuidanceQuestion,
+    reason: opt(GuidanceReason),
+    attribute_key: opt(attributeKey("With choose_attribute and enter_attribute: the schema's attribute.")),
+    option_values: opt(
+      Type.Array(Type.String({ pattern: ATTRIBUTE_KEY }), {
+        minItems: 2,
+        maxItems: 20,
+        uniqueItems: true,
+        description: "With choose_attribute on a choice attribute: the schema's choices offered, by `value`.",
+      }),
+    ),
+    names: opt(
+      Type.Array(Type.String({ minLength: 1, maxLength: 60 }), {
+        minItems: 2,
+        maxItems: 20,
+        uniqueItems: true,
+        description:
+          "With choose_brand or choose_grade: the brands or the grades of the packs found, as the catalog spells them, in French order; or the one chosen and the one the words say instead.",
+      }),
+    ),
+    sizes: opt(
+      Type.Array(PackSize, {
+        minItems: 2,
+        maxItems: 20,
+        uniqueItems: true,
+        description:
+          "With choose_size: the sizes of the packs found, the smallest first; or the one chosen and the one the words say instead.",
+      }),
+    ),
+    category_ids: opt(
+      Type.Array(id(), { minItems: 2, maxItems: 5, uniqueItems: true, description: "With choose_category." }),
+    ),
+    entry_ids: opt(
+      Type.Array(id(), {
+        minItems: 1,
+        maxItems: 20,
+        uniqueItems: true,
+        description: "With choose_product: the packs of `candidates`, by `variant.id`, in their order.",
+      }),
+    ),
+    skippable: Type.Boolean({
+      description: 'The app offers "Je ne sais pas", which never becomes a filter (ai §5.2).',
+    }),
+  }),
+);
+
+export const DailyPriceGuidance = named(
+  "DailyPriceGuidance",
+  "A buyer's search in Le Prix du Jour (B10; ai §3, §8.1), for its buyer alone: anyone else gets NOT_FOUND (T7). It names packs and nothing more: the buyer opens one's comparison themselves (`compareDailyPrices`), and asking, watching and reserving stay their own operations (T66, T67).",
+  Type.Object({
+    ...sessionFields,
+    step: DailyPriceStep,
+    mode: Type.Literal("daily_price_search"),
+    filters: DailyPriceFilters,
+    zones: Type.Array(ZoneRef, {
+      minItems: 1,
+      maxItems: 50,
+      description: "The zones the session was started with, whose prices `candidates` carry.",
+    }),
+    candidates: Type.Array(DailyProduct, {
+      maxItems: 20,
+      description:
+        "The followed packs the filters retrieved, each as `listDailyProducts` answers it, in its order, with its lowest price as it is when this is read (T2): from the shops alone, never from a model (T67). A value that waits for a tap filters nothing yet: at `confirm_values` these are the packs the other values find, and none when every value waits. Empty before a search.",
+    }),
+  }),
+);
+
+export const DailyPriceGuidanceCreate = named(
+  "DailyPriceGuidanceCreate",
+  "Start a session from B10, with the zones the page compares: when the buyer sends a sentence or presses the microphone, not when the page opens. Another choice of zones is another session.",
+  input({
+    zone_ids: Type.Array(id(), {
+      minItems: 1,
+      maxItems: 50,
+      uniqueItems: true,
+      description: "As `listDailyProducts`' `zone_id`: one that isn't active answers ZONE_NOT_ACTIVE.",
+    }),
+  }),
+);
+
+export const DailyPriceConfirmAnswer = named(
+  "DailyPriceConfirmAnswer",
+  "Every value that waits for a tap confirmed at once, as the page shows them together; one that's wrong is removed with `clear` first. With none waiting, it changes no filter.",
+  input({ kind: Type.Literal("confirm") }),
+);
+
+export const DailyPriceNameAnswer = named(
+  "DailyPriceNameAnswer",
+  "The product's name confirmed or written, read as `listDailyProducts`' `q`, by no model.",
+  input({
+    kind: Type.Literal("name"),
+    name: displayText(
+      100,
+      "The filter's own to confirm it, or another. One that looks like contact details answers INVALID_REQUEST (T68).",
+    ),
+  }),
+);
+
+export const DailyPriceGradeAnswer = named(
+  "DailyPriceGradeAnswer",
+  "A grade picked, as the catalog spells it.",
+  input({ kind: Type.Literal("grade"), grade: Type.String({ minLength: 1, maxLength: 60 }) }),
+);
+
+export const DailyPriceSizeAnswer = named(
+  "DailyPriceSizeAnswer",
+  "A size picked. Sizes are compared in base units, so 0.75 l and 750 ml are one.",
+  input({ kind: Type.Literal("size"), size: PackSizeInput }),
+);
+
+export const DailyPriceClearAnswer = named(
+  "DailyPriceClearAnswer",
+  'A filter removed. On a skippable `choose_brand`, `choose_grade` or `choose_size`, that field cleared is its "Je ne sais pas": no such filter, and the session doesn\'t ask it again.',
+  input({
+    kind: Type.Literal("clear"),
+    field: Type.Enum(["name", "category", "brand", "grade", "size", "attribute"]),
+    key: opt(attributeKey("With `attribute`: the attribute; required then, refused otherwise.")),
+  }),
+);
+
+export const DailyPriceAnswer = tagged(
+  "DailyPriceAnswer",
+  "A tap applied to the filters directly, with no model call (ai §4.2). A pack isn't one: the buyer opens its comparison.",
+  "kind",
+  [
+    DailyPriceConfirmAnswer,
+    DailyPriceNameAnswer,
+    SelectionCategoryAnswer,
+    SelectionBrandAnswer,
+    DailyPriceGradeAnswer,
+    DailyPriceSizeAnswer,
+    SelectionAttributeAnswer,
+    SelectionUnknownAnswer,
+    DailyPriceClearAnswer,
   ],
 );
 
