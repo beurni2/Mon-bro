@@ -404,9 +404,9 @@ class CiFitsTheWaitTest(unittest.TestCase):
     that passes later than that finds deploy-dev gone, and nothing deploys. A passing run takes at
     most its longest job's limit and then the `ci` job's, which runs after every other job, the
     others side by side (ci_job_limits refuses what would run them in turn). Queueing for a runner
-    and the hand-offs between jobs come on top, which no limit bounds: at 30 and 5 minutes they
-    have 4 minutes 40 seconds. A main ci run took about 3 minutes in all on 2026-12-08, and 13 to
-    20 minutes on 2026-12-20, its node job the longest."""
+    and the hand-offs between jobs come on top, which no limit bounds: at 20 and 5 minutes they
+    have 14 minutes 40 seconds. A main ci run took 21 to 29 minutes on 2026-12-24, and 7.4 on its
+    branch once ADR-074 had split its jobs, the privacy matrix's the longest."""
 
     def ci_yml_lines(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
@@ -558,8 +558,8 @@ def workflow():
 
 
 # After the wait: the schema before the API that reads it, and the API before what comes after it, side
-# by side (ADR-074): Studio and the site, which call it, and the probe, which checks the schema as the
-# API's start leaves it (docs/plans/stage-0-deploy.md, section 4).
+# by side (ADR-074): Studio and the site, which call it, and the probe, which checks the schema migrate
+# left (docs/plans/stage-0-deploy.md, section 4).
 CHAIN = ["migrate", "deploy-api", "deploy-studio", "deploy-site", "supabase-probe"]
 PROBE_IF = "${{ !cancelled() && needs.migrate.result == 'success' }}"
 

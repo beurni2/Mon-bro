@@ -1,0 +1,8 @@
+#### 2026-12-24 23:41 UTC · shared · claude/project-thread-2xzh0v · PR none
+
+**Did:** Read the first run of the new `ci`, and fixed the fresh review's findings at `7d00a88` (nothing high or medium, four low, four nits). A part now fails on a skipped test, which it had counted as run (`Steps.part_tests`, `playwright_tests`). Tests for a part's checks of the workspace and of pnpm's settings, and for `ci.yml`'s trigger. ADR-074's decision 4: the next merge waits for the last one's API on `dev` too, not its migrations alone, so a migration never reaches `dev` while the API there is two merges old (T59); and what happens to a merge already waiting when a deploy fails. Comments and docstrings with the measured times.
+**Why:** `docs/GITHUB.md`, steps 3 to 5.
+**Verified:** `ci` 51686001390 at `7d00a88`, green in 7 min 26 s (`privacy` 7.3 min, `studio-4` 6.6, `node` 5.7), against 29 min for `main`'s 51676218161, with the same tests: Studio 731 (261, 106, 189, 175), the site 21, the database 1,691 in 119 files (790, 901), the privacy matrix 57, the app's Jest 3,255, unit tests 4,331. In the session: every `tools/ci/*_test.py` passes but `BloblessCheckoutTest` (it fails in a session on `main` too); `ci_steps.py web-smoke apps/site 1` (21 of 21); Vitest's report on a file with skipped and to-do tests, which a part now refuses; the workflow linters.
+**Not verified:** `deploy-dev` as changed, which runs only on `main`: its first run is this branch's own merge. The `app` workflow's run on this branch was cancelled to leave its runners to `main`: it uses two steps of `ci_steps.py` (`setup-pnpm`, `install`) that didn't change.
+**Decisions and questions:** ADR-074, proposed.
+**Next:** `ci` on the merge of `main`, then the PR and the founder's card.

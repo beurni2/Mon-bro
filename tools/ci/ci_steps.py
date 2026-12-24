@@ -92,7 +92,8 @@ that have the step's script aren't the ones PARTS names, so a new package's test
 No test can go missing between the parts: each part writes to its job's output `part` a key for every
 test it ran (web-smoke: Playwright's own id of the test; db-tests: the test's file, since Vitest
 splits by file), read from the runner's report, and a digest of the keys of every test there is,
-which it asks the runner for without the split. `verdict` puts the parts back together, and passes
+which it asks the runner for without the split. A part fails on a test its runner skipped, which its
+report names as it does one that ran. `verdict` puts the parts back together, and passes
 only if every part of PARTS ran once and together they ran each test once, and no other. Without a
 package and a part, either step runs whole, as a session runs it.
 
@@ -310,17 +311,16 @@ def digest_of(keys):
     return hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()
 
 
-def playwright_tests(report, ran):
-    """The names of the tests in Playwright's JSON report: every test it lists, or, with `ran`, only
-    those it holds a result for."""
-    names, suites = [], list(report["suites"])
+def playwright_tests(report):
+    """The tests in Playwright's JSON report or list, by name, and whether each ran: it holds a result
+    other than `skipped`. In a list, none did."""
+    tests, suites = [], list(report["suites"])
     while suites:
         suite = suites.pop()
         suites += suite.get("suites", [])
-        for spec in suite.get("specs", []):
-            names += [f"{test['projectId']} {spec['id']}" for test in spec["tests"]
-                      if test["results"] or not ran]
-    return names
+        tests += [(f"{test['projectId']} {spec['id']}", any(r["status"] != "skipped" for r in test["results"]))
+                  for spec in suite.get("specs", []) for test in spec["tests"]]
+    return tests
 
 
 def describe(target):
@@ -592,12 +592,17 @@ class Steps:
                 if code != 0:
                     return code
             try:
-                tests, ran = self.part_tests(step, listed, False), self.part_tests(step, report, True)
+                tests = [name for name, _ in self.part_tests(step, listed)]
+                reported = self.part_tests(step, report)
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
                 print(f"ci: {step}: can't read which tests there are and which ran: {error!r}")
                 return 1
         finally:
             shutil.rmtree(folder, ignore_errors=True)
+        ran = [name for name, did in reported if did]
+        if len(ran) != len(reported):
+            print(f"ci: {step}: skipped, not run (T58): " + ", ".join(n for n, did in reported if not did))
+            return 1
         for names, what in ((tests, "there are"), (ran, "ran in this part")):
             if len({key_of(name) for name in names}) != len(names):
                 print(f"ci: {step}: two of the tests that {what} have one key")
@@ -616,16 +621,18 @@ class Steps:
                     separators=(",", ":")) + "\n")
         return 0
 
-    def part_tests(self, step, path, ran):
-        """The names of the tests a runner's JSON file holds: a list of every test, or, with `ran`, a
-        run's report. Vitest's are files, by their path in the repository."""
+    def part_tests(self, step, path):
+        """The tests a runner's JSON file holds, its list of every test or its report of a run, by name,
+        and whether each ran. Vitest's are files, by their path in the repository, and a file ran if
+        every test in it did (a list, unlike a report, is a JSON array)."""
         with open(path, encoding="utf-8") as f:
             document = json.load(f)
         if step == "web-smoke":
-            return playwright_tests(document, ran)
-        files = [entry["name"] for entry in document["testResults"]] if ran else [
-            entry["file"] for entry in document]
-        return [os.path.relpath(file, os.path.realpath(self.root)) for file in files]
+            return playwright_tests(document)
+        files = [(entry["file"], False) for entry in document] if isinstance(document, list) else [
+            (entry["name"], all(test["status"] == "passed" for test in entry["assertionResults"]))
+            for entry in document["testResults"]]
+        return [(os.path.relpath(file, os.path.realpath(self.root)), ran) for file, ran in files]
 
     def present_targets(self):
         """The targets of TARGETS this tree has: (step, "", path) for each file, and

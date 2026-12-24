@@ -226,7 +226,7 @@ jobs:
         run: python3 tools/ci/ops_steps.py run
 
   # Whenever migrate has passed, even if the API's deploy failed: the probe is the check of the schema
-  # migrate left (T15). After the API has started, so what the API does as it starts is checked too.
+  # migrate left (T15). After the API's deploy, as it always was, so it reads dev with the new API there.
   supabase-probe:
     name: supabase-probe
     needs:

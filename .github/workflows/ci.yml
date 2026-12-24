@@ -24,8 +24,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Every job's limit is 20 minutes: the longest took about 9 when ci was split into these jobs
-  # (24 December 2026, ADR-074). deploy-dev's wait-ci covers it (tools/ci/deploy_dev_steps_test.py,
+  # Every check's job has 20 minutes at most: the longest, privacy, took 7.3 in the first run of these
+  # jobs (51686001390, 24 December 2026, ADR-074). deploy-dev's wait-ci covers it (tools/ci/deploy_dev_steps_test.py,
   # CiFitsTheWaitTest).
   node:
     name: node

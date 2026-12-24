@@ -55,7 +55,8 @@ BRANCH = "main"
 GITHUB_API = "api.github.com"
 USER_AGENT = "deploy-dev"
 REQUEST_SECONDS = 30
-# A main ci run took about 3 minutes on 2026-12-08, and 13 to 20 on 2026-12-20. The last look
+# A main ci run took about 3 minutes on 2026-12-08 and 21 to 29 on 2026-12-24, before ADR-074 split
+# its jobs: 7.4 in the first run after, on its branch (51686001390). The last look
 # comes 39 min 40 s after the first; ci.yml's longest job limit and its `ci` job's fit in that
 # (CiFitsTheWaitTest).
 CI_POLLS, CI_POLL_SECONDS = 120, 20

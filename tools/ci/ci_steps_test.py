@@ -1775,8 +1775,11 @@ class WorkflowTest(unittest.TestCase):
                     self.assertIn(step, job)
 
     def test_no_job_or_step_may_fail_or_be_skipped_unseen(self):
-        # The one `if:` is the ci job's own, and nothing carries on past a failure.
+        # It runs on every push but `evidence`'s, whatever changed; the one `if:` is the ci job's own,
+        # and nothing carries on past a failure.
         text = self.ci_yml()
+        self.assertEqual(text[text.index("\non:\n"):text.index("\npermissions:")],
+                         "\non:\n  push:\n    branches-ignore:\n      - evidence\n")
         self.assertEqual(re.findall(r"^\s*(?:- )?if:.*$", text, re.M), ["    if: always()"])
         self.assertNotIn("continue-on-error", text)
 
@@ -1825,9 +1828,17 @@ class PartStepTest(StepsTest):
         self.addCleanup(patcher.stop)
 
     def playwright(self, tests, results=True):
-        """Playwright's JSON report: a file's suite holding a describe's, as it nests them."""
-        spec = [{"id": t, "tests": [{"projectId": "chromium", "results": [{}] if results else []}]} for t in tests]
+        """Playwright's JSON report: a file's suite holding a describe's, as it nests them. A test with a
+        capital letter for its id was skipped."""
+        spec = [{"id": t, "tests": [{"projectId": "chromium",
+                                     "results": [{"status": "skipped" if t.isupper() else "passed"}] if results else []}]}
+                for t in tests]
         return {"suites": [{"specs": spec[:1], "suites": [{"specs": spec[1:]}]}]}
+
+    def vitest(self, *files, status="passed"):
+        """Vitest's JSON report of these files, the last one's second test with this status."""
+        return {"testResults": [{"name": file, "status": "passed", "assertionResults": [
+            {"status": "passed"}, {"status": status if file == files[-1] else "passed"}]} for file in files]}
 
     def part(self, step, package, part, listed, report, codes=None, environ=None):
         root = os.path.realpath(self.repo.root)
@@ -1878,7 +1889,7 @@ class PartStepTest(StepsTest):
                 if os.path.exists(self.output):
                     os.remove(self.output)
                 code, out = self.part("db-tests", "tests", 1, [{"file": f} for f in files],
-                                      {"testResults": [{"name": files[0]}, {"name": files[2]}]},
+                                      self.vitest(files[0], files[2]),
                                       environ={"GITHUB_OUTPUT": self.output, **on_github})
                 self.assertEqual(code, 0, out)
                 every, run = self.shell.commands
@@ -1907,8 +1918,9 @@ class PartStepTest(StepsTest):
                 (every, None, "can't read which tests"), (None, every, "can't read which tests"),
                 (every, {"suites": "x"}, "can't read which tests"), (every, [], "can't read which tests"),
                 (every, self.playwright(""), "ran no test"),
-                # Tests the report names without a result didn't run.
-                (every, self.playwright("ab", results=False), "ran no test"),
+                # Tests the report names without a result didn't run, nor did a skipped one.
+                (every, self.playwright("ab", results=False), "skipped, not run (T58): chromium a, chromium b"),
+                (self.playwright("aB", results=False), self.playwright("aB"), "skipped, not run (T58): chromium B"),
                 (every, self.playwright("ac"), "isn't among apps/site's 2"),
                 (every, self.playwright("aa"), "have one key"),
                 (self.playwright("aab"), self.playwright("a"), "have one key")]:
@@ -1917,6 +1929,27 @@ class PartStepTest(StepsTest):
                 self.assertEqual(code, 1)
                 self.assertIn(message, out)
                 self.assertFalse(os.path.exists(self.output))
+
+    def test_a_database_file_with_a_test_that_was_skipped_fails(self):
+        files = [f"{os.path.realpath(self.repo.root)}/tests/src/{n}.test.ts" for n in "ab"]
+        for status in ("skipped", "pending", "todo"):
+            with self.subTest(status=status):
+                code, out = self.part("db-tests", "tests", 1, [{"file": f} for f in files],
+                                      self.vitest(*files, status=status))
+                self.assertEqual(code, 1)
+                self.assertIn("skipped, not run (T58): tests/src/b.test.ts\n", out)
+                self.assertFalse(os.path.exists(self.output))
+
+    def test_a_part_needs_the_workspace_and_pnpm_s_settings_as_a_whole_step_does(self):
+        self.repo.write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - tests\nscriptShell: /bin/true\n")
+        code, out = self.part("web-smoke", "apps/site", 1, None, None)
+        self.assertEqual(code, 1)
+        self.assertIn("scriptShell", out)
+        os.remove(os.path.join(self.repo.root, "package.json"))
+        code, out = self.part("web-smoke", "apps/site", 1, None, None)
+        self.assertEqual(code, 1)
+        self.assertIn("the root workspace (package.json)", out)
+        self.assertEqual(self.shell.commands, [])
 
     def test_a_package_parts_doesn_t_name_fails_every_part(self):
         # A third web app's smoke tests would otherwise never run in ci; nor may one lose its script.
