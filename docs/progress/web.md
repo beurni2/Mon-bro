@@ -89,8 +89,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #315, merged at 21:08 UTC on 2026-12-23 (`739f6b378`, at the approved head, `0373e8b7e`): the redesign's shops, every shop and one shop's page.
     - PR #318, merged at 22:21 UTC on 2026-12-23 (`d1bba3af0`, at the approved head, `05a552904`): the redesign's categories, shop types and photos.
     - PR #321, merged at 00:50 UTC on 2026-12-24 (`3131fc9f5`, at the approved head, `7d4cf8e65`): the redesign's search pages.
-- **In progress:** `web/st2a-redesign-assistance`: Founder Studio's redesign, slice 6 (Assistance), built and reviewed, PR #324, waiting for its approval.
-- **Next:** this branch's PR; the web lane's Stage 3 plan's PR; the redesign's slices 7 (Réglages) and 8 (the whole Studio in order); Stage 3's first slice (started by the founder at 01:20 UTC on 2026-12-24), a pack followed in Le Prix du Jour first; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
+    - PR #324, merged at 03:18 UTC on 2026-12-24 (`5dc0660f4`, at the approved head, `ef4fbee37`): the redesign's Assistance: accounts, reported reviews and reported requests.
+- **In progress:** `web/st3-plan`: the web lane's Stage 3 plan, written and reviewed, PR #327, waiting for its approval.
+- **Next:** this branch's PR; the redesign's slices 7 (Réglages) and 8 (the whole Studio in order); Stage 3's first slice (started by the founder at 01:20 UTC on 2026-12-24), a pack followed in Le Prix du Jour first; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api (2026-12-23), agreed at 03:32 UTC, built after its open work (`docs/plans/studio-redesign.md`, section 6):** `getStudioOverview`'s queues limited to those the operator may list; every shop's list and one shop's own record; whether a shop was told of a decision.
     - **api (2026-12-22, slice 6.4a), answered in its PR #269 and used by slice 6.5:** the signed-in operator's own display name on `getStudioOverview`, without an id, Studio's examples naming "Ben", in a small contract PR of its own after its PR #260; it says when that PR is open and when it's on `dev`. Then `OperatorLine` and the rail's foot take the name, and the line replaces "Accès à la décision" (`access.tsx`) on parts 2's and 7's pages.
