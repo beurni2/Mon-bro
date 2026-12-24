@@ -271,7 +271,7 @@ export function Prices(props: PricesProps) {
         </FailurePanel>
       ) : null}
       {props.none ? (
-        <StatusCard icon="tag" title={tp("prices.emptyTitle")}>
+        <StatusCard icon="tag" title={tp("prices.emptyTitle")} testID="prices-empty">
           <Txt>{tp("prices.emptyBody")}</Txt>
         </StatusCard>
       ) : null}

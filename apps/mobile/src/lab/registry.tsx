@@ -194,7 +194,7 @@ import {
   StaffTeam,
 } from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
-import { movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
+import { grouped, movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
 import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
@@ -2931,7 +2931,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M08-confirmer-mes-prix": () => prices(labPrices.morning),
   // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
   "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),
-  "M08-modifier-un-prix": () => prices(labPrices.morning, { open: { amount: "14300", last: true } }),
+  "M08-modifier-un-prix": () => prices(labPrices.morning, { open: { amount: grouped(14_300), last: true } }),
   // Built from components: a first price refused empty, why a price isn't seen, one line refused of two,
   // a long list, none followed, none of the shop's prices shown, and offline.
   "M08-premier-prix": () => atEnd(prices(labPrices.morning, { open: { amount: "", last: false } })),
