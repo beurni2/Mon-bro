@@ -131,15 +131,18 @@ RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # then takes 1.4 to 2.4 s a state on average (9.4 s at most); a display gets 90 s and 3.85 s a
 # state, 1.6 times the slowest display's average, the rule 2026-12-10's measure set from one run
 # (it gave 4.5 s from 2.8); one day's runs differ that much at the same display (1.7 to 2.4 s at
-# 390 points), so a new measure takes every comparable run. Each display has a job and an emulator
-# of its own (app.yml's `shots`, one per display, since 360 states no longer fitted three displays
-# in one job): MAX_STATES keeps `settle` and one display inside the emulator step's timeout
-# (`test_the_emulator_step_has_time_for_the_largest_lab`), and MORE_FLOWS's flows of 75 states
-# cover it. A screenshot is 85 to 260 KB (169 KB on average):
-# 520 states make 1 560 of them, about 260 MB, but a state that didn't change since an earlier run
-# can make the same file (DEMO), which `evidence` holds once, when nothing else on the screen moves
+# 390 points), so a new measure takes every comparable run. Taken again on 2026-12-24 (40 runs, 120
+# displays of 488 to 492 states; docs/LIMITATIONS.md), it holds: 1.5 to 2.4 s a state in one flow,
+# 2.6 with the flows after a dropout, and the slowest display used two thirds of its time. Each
+# display has a job and an emulator of its own (app.yml's `shots`, one per display, since 360 states
+# no longer fitted three displays in one job): MAX_STATES, about the most 60 minutes hold, keeps
+# `settle` and one display inside the emulator step's timeout
+# (`test_the_emulator_step_has_time_for_the_largest_lab`), and MORE_FLOWS's flows of 70 states
+# cover it. A screenshot is 85 to 260 KB (169 KB on average): 580 states make 1 740 of them, about
+# 290 MB, but a state that didn't change since an earlier run can make the same file (DEMO), which
+# `evidence` holds once, when nothing else on the screen moves
 # (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
-MAX_STATES = 520
+MAX_STATES = 580
 DISPLAY_START, PER_STATE = 90, 3.85
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
@@ -602,12 +605,13 @@ def diagnose(run, folder, variant, lines=150):
 # stops having got further (a state shot, or a picture cut short by a dropout) is followed by
 # another of what is still unshot, up to MORE_FLOWS after the first, each in the time left. One
 # that got nothing, not even a cut picture, ends them: its first state never got ready, which no
-# further flow mends; so does one that ran out of time. Six after the first: dropouts came as
-# close as 75 states apart (`app` run 49700291081), so seven flows of 75 (525 states) cover a
+# further flow mends; so does one that ran out of time. Eight after the first: dropouts came as
+# close as 72 states apart (`app` run 51420579200; 98 dropouts over the 120 displays measured on
+# 2026-12-24, three flows after the first at most), so nine flows of 70 (630 states) cover a
 # display of MAX_STATES; each still runs only in the time left.
 AGAIN_EXTRA = ADB_TIMEOUT + 4 * DIAGNOSE_TIMEOUT
-MORE_FLOWS = 6
-ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh")  # one for each of MORE_FLOWS
+MORE_FLOWS = 8
+ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")  # one for each of MORE_FLOWS
 MAESTRO_DRIVER = "dev.mobile.maestro"  # and its instrumentation, MAESTRO_DRIVER + ".test"
 # A PNG's last chunk: IEND, no data, its CRC.
 PNG_END = (0).to_bytes(4, "big") + b"IEND" + bytes.fromhex("ae426082")
