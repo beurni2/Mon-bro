@@ -9,12 +9,15 @@
 //   by the server's time (T1, T2);
 // - only someone who may confirm this branch's prices reads any of it (T20), and none of it is kept (T14).
 import { onlineManager } from "@tanstack/react-query";
+import { render } from "@testing-library/react-native";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
+import { NoticeLine, type AskedNotice } from "../src/screens/AskedPrices.tsx";
+import { BringToTop } from "../src/ui/a11y.ts";
 import {
   addLead,
   addMerchant,
@@ -494,12 +497,39 @@ test("publishing: a colleague's new price refuses it; the next press goes over t
   expect(line?.amount_xof).toBe(14_500);
 });
 
+test("what a press came to is brought into view each time it's said, and nothing moves for a page drawn with it", async () => {
+  const bring = jest.fn((block: unknown) => block);
+  const line = (notice: AskedNotice | null) => (
+    <BringToTop.Provider value={bring}>
+      <NoticeLine notice={notice} />
+    </BringToTop.Provider>
+  );
+  const unsure = { words: tp("asked.errors.publishUnsure"), critical: true };
+  const { rerender, unmount } = await render(line(null));
+  await rerender(line(unsure));
+  expect(bring).toHaveBeenCalledTimes(1);
+  // The page read again behind it moves nothing.
+  await rerender(line({ ...unsure }));
+  expect(bring).toHaveBeenCalledTimes(1);
+  // Pressed again, the same words again.
+  await rerender(line(null));
+  await rerender(line(unsure));
+  expect(bring).toHaveBeenCalledTimes(2);
+  await unmount();
+  await render(line(unsure));
+  expect(bring).toHaveBeenCalledTimes(2);
+});
+
 test("publishing without an answer: the same key again, or the page closes once the line says it's done (T54)", async () => {
   morning();
   await open(`/pro/demandes/publier?id=${RIZ.id}`);
   reply(`POST ${BASE}/prices`, noAnswer);
   await press("publish-send");
   expect(says("asked-notice")).toBe(plain(tp("asked.errors.publishUnsure")));
+  // Above the field, not under it, where a small phone's bar hides it.
+  const drawn = JSON.stringify(screen.toJSON());
+  expect(drawn.indexOf('"asked-notice"')).toBeGreaterThan(-1);
+  expect(drawn.indexOf('"asked-notice"')).toBeLessThan(drawn.indexOf('"publish-amount"'));
   reply(`POST ${BASE}/prices`, lostAfterDone);
   await press("publish-send");
   const [lost, again] = published();

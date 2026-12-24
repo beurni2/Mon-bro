@@ -8,12 +8,12 @@
 // - `PublishPrice` (F19): a page of its own, so nobody publishes by habit.
 // The tabs stay under each, and one filled button a page is in the bar above them (D1, D2). The words come
 // from src/pro/askedWords.ts, the state from src/pro/AskedFlow.tsx.
-import type { ReactNode } from "react";
+import { useContext, useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { AskedRow, MineRow } from "../pro/askedWords.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { BringToTop, useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -84,18 +84,31 @@ export type AmountField = {
 /** What the last send did, or why it did nothing; `spoken` when it's heard otherwise than it's read. */
 export type AskedNotice = { words: string; spoken?: string; critical: boolean };
 
-function NoticeLine({ notice }: { notice: AskedNotice | null }) {
+/** Above the field, and brought into view when it comes: the press that made it was at the page's foot, which on
+ * a small phone, at 200 % or with the keyboard up is all there is to see. */
+export function NoticeLine({ notice }: { notice: AskedNotice | null }) {
+  const words = notice?.words ?? null;
   const spoken = notice?.spoken ?? notice?.words;
-  useAnnounce(notice?.words ?? null, spoken);
+  useAnnounce(words, spoken);
+  const bring = useContext(BringToTop);
+  const line = useRef<ComponentRef<typeof View>>(null);
+  const shown = useRef(words);
+  useEffect(() => {
+    if (words === shown.current) return;
+    shown.current = words;
+    if (words !== null && line.current) bring?.(line.current);
+  }, [words, bring]);
   return notice ? (
-    <Txt
-      variant="sub"
-      accessibilityLabel={spoken}
-      {...(notice.critical ? { tone: "critical" as const } : {})}
-      testID="asked-notice"
-    >
-      {notice.words}
-    </Txt>
+    <View ref={line} collapsable={false}>
+      <Txt
+        variant="sub"
+        accessibilityLabel={spoken}
+        {...(notice.critical ? { tone: "critical" as const } : {})}
+        testID="asked-notice"
+      >
+        {notice.words}
+      </Txt>
+    </View>
   ) : null;
 }
 
@@ -313,6 +326,7 @@ export function PublishPrice(props: PublishPriceProps) {
         {tp("asked.publishTitle")}
       </Txt>
       <PlainHead card={props.card} />
+      <NoticeLine notice={props.notice} />
       {props.gone ? null : (
         <TextField
           label={tp("asked.publishField")}
@@ -330,7 +344,6 @@ export function PublishPrice(props: PublishPriceProps) {
           testID="publish-amount"
         />
       )}
-      <NoticeLine notice={props.notice} />
       <Offline offline={offline} />
       {props.gone ? null : (
         <Button
