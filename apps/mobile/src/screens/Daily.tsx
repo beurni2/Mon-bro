@@ -1,5 +1,5 @@
 // Le Prix du Jour for a buyer or a guest (Stage 3, slice 4a; ux §08; spec §6; cat §9; T2, T4, T17, T19,
-// T66; docs/plans/stage-3-compare.md), as handoff 6 draws it, its differences in
+// T66; docs/plans/stage-3-app-compare.md), as handoff 6 draws it, its differences in
 // docs/design/handoff-6/check.md:
 // - B10 / Produits: the zones, « Quel produit cherches-tu ? », then the packs followed, each its photo's
 //   place, its title and « 3 boutiques · dès 14 000 F », the whole line opening its prices, with the

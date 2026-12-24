@@ -1,5 +1,5 @@
 // Le Prix du Jour as a buyer or a guest reads it (Stage 3, slice 4a; spec §6; cat §9; T19;
-// docs/plans/stage-3-compare.md): the packs followed with their lowest price in the zones asked (B10), and
+// docs/plans/stage-3-app-compare.md): the packs followed with their lowest price in the zones asked (B10), and
 // one exact pack's prices there (B11). Both are public: no name, budget or account goes with them, only
 // the zones: what's typed to find a pack shortens the list on the phone. A field the server adds later stays out
 // of the app (T9): what's kept is listed here.

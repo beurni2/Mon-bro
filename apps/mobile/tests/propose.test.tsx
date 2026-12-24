@@ -1,4 +1,4 @@
-// « Proposer ce produit » from Le Prix du Jour (B10; Stage 3; FQ68; T66; docs/plans/stage-3-compare.md), over
+// « Proposer ce produit » from Le Prix du Jour (B10; Stage 3; FQ68; T66; docs/plans/stage-3-app-compare.md), over
 // Expo Router's testing library and the fake API:
 // - offered only when what's typed isn't followed, to a signed-in buyer; a guest reads that it needs an account;
 // - sent once, saying where it's from, with Trouve-moi ça's draft neither shown nor touched; one whose answer

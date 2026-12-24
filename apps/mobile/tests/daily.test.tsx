@@ -1,4 +1,4 @@
-// Le Prix du Jour as a person uses it (Stage 3, slice 4a; B10, B11; docs/plans/stage-3-compare.md), over
+// Le Prix du Jour as a person uses it (Stage 3, slice 4a; B10, B11; docs/plans/stage-3-app-compare.md), over
 // Expo Router's testing library and the fake API in tests/fake-api.ts:
 // - a guest reads all of it (T19), in the zones kept on the phone; a buyer in Mes zones;
 // - a price counts for 24 hours and not one instant more, page open, offline and from the phone's copy too,

@@ -1,5 +1,5 @@
 // B10 and B11's flows, and the zones added to the comparison (Stage 3, slice 4a; ux §08; spec §6; cat §9;
-// docs/plans/stage-3-compare.md; src/screens/Daily.tsx draws them).
+// docs/plans/stage-3-app-compare.md; src/screens/Daily.tsx draws them).
 // - Public reads, the same for a guest and a buyer (T19), each only while its page is in front, and again
 //   when it comes back;
 //   kept on the phone for reading offline, with when and « Ces prix ont pu expirer. » (T52).

@@ -1,5 +1,5 @@
 // Le Prix du Jour in the buyer's words (tu), as handoff 6 draws B10 and B11 (Stage 3, slice 4a;
-// docs/plans/stage-3-compare.md). The screens only draw what these give.
+// docs/plans/stage-3-app-compare.md). The screens only draw what these give.
 // - A price counts to its last instant and not at it, whatever the copy on the phone says (T2): what's
 //   past leaves the list, the count and the range together, at the server's time.
 // - Every amount names its shop, its zone and when it was confirmed (T4). « dès 14 000 F » stands for
