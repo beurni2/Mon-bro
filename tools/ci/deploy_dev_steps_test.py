@@ -557,8 +557,9 @@ def workflow():
         return f.read()
 
 
-# After the wait, in this order: the schema before the API that reads it, the API before Studio,
-# which calls it, and the probe once all three run (docs/plans/stage-0-deploy.md, section 4).
+# After the wait: the schema before the API that reads it, and the API before what comes after it, side
+# by side (ADR-074): Studio and the site, which call it, and the probe, which checks the schema as the
+# API's start leaves it (docs/plans/stage-0-deploy.md, section 4).
 CHAIN = ["migrate", "deploy-api", "deploy-studio", "deploy-site", "supabase-probe"]
 PROBE_IF = "${{ !cancelled() && needs.migrate.result == 'success' }}"
 
@@ -571,13 +572,12 @@ def expected_jobs():
                               "with": {"persist-credentials": "false", "sparse-checkout": "tools/ci"}},
                              {"name": "wait-ci", "env": {"GITHUB_TOKEN": "${{ github.token }}"},
                               "run": "python3 tools/ci/deploy_dev_steps.py wait-ci"}]}}
-    before = "ci"
+    needs = {"migrate": "ci", "deploy-api": "migrate", "deploy-studio": "deploy-api", "deploy-site": "deploy-api",
+             # The probe whenever migrate has passed, a failed deploy or not: it checks the schema
+             # migrate left (PR #28's review, finding 4).
+             "supabase-probe": ["migrate", "deploy-api"]}
     for name in CHAIN:
-        jobs[name] = {**script_job(name), "needs": before, "env": {"OPS_SCRIPT": name}}
-        before = name
-    # The probe whenever migrate has passed, a failed deploy or not: it checks the schema migrate
-    # left (PR #28's review, finding 4).
-    jobs["supabase-probe"]["needs"] = ["migrate", "deploy-site"]
+        jobs[name] = {**script_job(name), "needs": needs[name], "env": {"OPS_SCRIPT": name}}
     jobs["supabase-probe"]["if"] = PROBE_IF
     return jobs
 

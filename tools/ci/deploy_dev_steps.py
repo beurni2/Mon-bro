@@ -17,7 +17,8 @@ wait-ci, its check-head, its Http and its reading of ci's runs, but for this rep
 
 deploy-dev runs on every push to main. Its first job waits here for that commit's ci run, holding
 no secret but the job's read-only token (`actions: read`, for the runs); the jobs after it migrate
-dev, deploy the three apps and run the Supabase probe through ops_steps.py, as ops.yml's do.
+dev, deploy the API, then deploy Studio and the site and run the Supabase probe side by side
+(ADR-074), through ops_steps.py, as ops.yml's do.
 
 check-commit runs first in every job of ops.yml, so in deploy-dev's after the wait, before
 anything changes dev and before any secret is read, with the job's read-only token alone in its own

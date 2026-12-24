@@ -1,6 +1,6 @@
 # deploy-dev: on every push to main, once that commit's ci run has passed, migrates dev, deploys the
-# API, Studio and the site to Fly in that order, and runs the Supabase probe
-# (docs/plans/stage-0-deploy.md, section 4; docs/plans/stage-0.md, slice 8c; docs/TECH-DESIGN.md
+# API to Fly, then, side by side, deploys Studio and the site and runs the Supabase probe (ADR-074;
+# docs/plans/stage-0-deploy.md, section 4; docs/plans/stage-0.md, slice 8c; docs/TECH-DESIGN.md
 # sections 8, 10 and 11). Adapted from Tadayo's .github/workflows/deploy-dev.yml (beurni2/tadayo at
 # 9e4fda0, ADR-018).
 # Thin on purpose: every step calls tools/ci/deploy_dev_steps.py, ops_steps.py or ci_steps.py,
@@ -185,7 +185,7 @@ jobs:
 
   deploy-site:
     name: deploy-site
-    needs: deploy-studio
+    needs: deploy-api
     runs-on: ubuntu-24.04
     timeout-minutes: 125
     environment: dev
@@ -225,13 +225,13 @@ jobs:
           FLY_API_TOKEN_SITE: ${{ secrets.FLY_API_TOKEN_SITE }}
         run: python3 tools/ci/ops_steps.py run
 
-  # Whenever migrate has passed, even if a deploy failed: the probe is the check of the schema it
-  # left (T15).
+  # Whenever migrate has passed, even if the API's deploy failed: the probe is the check of the schema
+  # migrate left (T15). After the API has started, so what the API does as it starts is checked too.
   supabase-probe:
     name: supabase-probe
     needs:
       - migrate
-      - deploy-site
+      - deploy-api
     if: ${{ !cancelled() && needs.migrate.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -25,6 +25,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import unittest.mock
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1710,34 +1711,74 @@ class WorkflowTest(unittest.TestCase):
                  "          if: always()"]
         self.assertEqual(read_ci_job(lines), (["node", "ci"], ["node"], False))
 
+    def jobs(self):
+        """Each job's own text, by its id."""
+        text = self.ci_yml()
+        found = re.split(r"^  ([A-Za-z0-9_-]+):$", text[text.index("\njobs:\n") + len("\njobs:\n"):], flags=re.M)
+        return dict(zip(found[1::2], found[2::2]))
+
+    def steps(self, job):
+        """What a job asks of ci_steps.py, in order; every `run:` in it must be such a step."""
+        asked = re.findall(r"^\s+(?:- )?run: python3 tools/ci/ci_steps\.py (\S.*)$", job, re.M)
+        self.assertEqual(len(asked), len(re.findall(r"^\s+(?:- )?run:", job, re.M)), job)
+        return asked
+
     def test_the_node_job_audits_last_once_its_packages_are_installed(self):
         # The audit reads pnpm-lock.yaml and asks the registry; it runs once, as the node job's last
         # step, so a registry that's down can't keep the job's other checks from running (Tadayo PR #157's
         # review, S2).
-        text = self.ci_yml()
-        self.assertEqual(text.count("ci_steps.py audit"), 1)
-        node = text[text.index("\n  node:\n"):text.index("\n  postgres:\n")]
-        steps = re.findall(r"^      - run: python3 tools/ci/ci_steps.py (\S+)$", node, re.M)
+        self.assertEqual(self.ci_yml().count("ci_steps.py audit"), 1)
+        steps = self.steps(self.jobs()["node"])
         self.assertLess(steps.index("install"), steps.index("audit"))
         self.assertEqual(steps[-1], "audit")
-        self.assertTrue(node.rstrip("\n").endswith("      - run: python3 tools/ci/ci_steps.py audit"))
 
     def test_the_audit_s_two_waits_take_at_most_half_the_node_job_s_limit(self):
-        text = self.ci_yml()
-        node = text[text.index("\n  node:\n"):text.index("\n  postgres:\n")]
+        node = self.jobs()["node"]
         minutes = re.findall(r"^    timeout-minutes: (\d+)$", node, re.M)
         self.assertEqual(len(minutes), 1, node)
         self.assertLessEqual(2 * ci_steps.AUDIT_SECONDS, int(minutes[0]) * 60 // 2)
 
-    def test_every_step_runs_in_ci_once_and_ratchet_through_guards(self):
-        # A step that ci.yml forgets would never run; the ratchet runs inside `guards`.
+    # What a job does before its own checks: the jobs share no machine, so each does it again.
+    INSTALL = ["setup-pnpm", "install"]
+    DATABASE = INSTALL + ["db-check", "db-bootstrap"]
+
+    def test_every_step_runs_in_ci_once_and_every_part_of_a_step_in_parts(self):
+        # A step that ci.yml forgets would never run; the ratchet runs inside `guards`. A step in PARTS
+        # runs in its parts, each once, and never whole; `verdict` checks what they ran.
+        jobs = {name: self.steps(job) for name, job in self.jobs().items()}
+        checks = []
+        for name, steps in jobs.items():
+            with self.subTest(job=name):
+                before = next((b for b in (self.DATABASE, self.INSTALL) if steps[:len(b)] == b), [])
+                checks += steps[len(before):]
+                needs_database = any(s.split()[0] in {"db-tests", "privacy"} for s in steps)
+                self.assertEqual(needs_database, before == self.DATABASE)
+                self.assertEqual(needs_database, "    services:\n" in self.jobs()[name])
+                self.assertEqual(bool(before), not set(steps) & {"tools-tests", "guards", "verdict"})
+        parts = [f"{step} {package} {part}" for step, packages in ci_steps.PARTS.items()
+                 for package, of in packages.items() for part in range(1, of + 1)]
+        whole = set(ci_steps.STEPS) - set(ci_steps.PARTS) - set(self.DATABASE) - {"ratchet"}
+        self.assertEqual(sorted(checks), sorted([*whole, *parts]))
+        self.assertEqual(len(checks), len(set(checks)))
+
+    def test_a_job_that_runs_a_part_hands_the_ci_job_what_it_ran_and_no_other_does(self):
+        for name, job in self.jobs().items():
+            with self.subTest(job=name):
+                parts = [s for s in self.steps(job) if s.split()[0] in ci_steps.PARTS]
+                self.assertLessEqual(len(parts), 1)
+                output = "    outputs:\n      part: ${{ steps.part.outputs.part }}\n"
+                step = f"      - id: part\n        run: python3 tools/ci/ci_steps.py {''.join(parts)}\n"
+                self.assertEqual(job.count("outputs:"), len(parts))
+                self.assertEqual(job.count("id: "), len(parts))
+                if parts:
+                    self.assertIn(output, job)
+                    self.assertIn(step, job)
+
+    def test_no_job_or_step_may_fail_or_be_skipped_unseen(self):
+        # The one `if:` is the ci job's own, and nothing carries on past a failure.
         text = self.ci_yml()
-        run = re.findall(r"^\s+(?:- )?run: python3 tools/ci/ci_steps.py (\S+)$", text, re.M)
-        self.assertEqual(sorted(set(run) | {"ratchet"}), sorted(ci_steps.STEPS))
-        once = [s for s in run if s not in {"setup-pnpm", "install"}]
-        self.assertEqual(len(once), len(set(once)), run)
-        self.assertEqual(run.count("setup-pnpm"), 2)  # the node and postgres jobs
-        self.assertEqual(run.count("install"), 2)
+        self.assertEqual(re.findall(r"^\s*(?:- )?if:.*$", text, re.M), ["    if: always()"])
+        self.assertNotIn("continue-on-error", text)
 
     def test_every_action_is_pinned_to_a_commit(self):
         # docs/TECH-DESIGN.md section 10: actions pinned to commit SHAs, with the tag beside.
@@ -1750,20 +1791,216 @@ class WorkflowTest(unittest.TestCase):
 
     def test_the_postgres_service_is_made_like_supabase_s(self):
         # ADR-020: the service's first role is supabase_admin, ADMIN_URL's user.
-        text = self.ci_yml()
-        self.assertIn("          POSTGRES_USER: supabase_admin\n", text)
-        self.assertIn("          POSTGRES_DB: postgres\n", text)
-        self.assertIn('--health-cmd "pg_isready -U supabase_admin"', text)
+        services = [re.sub(r"^\s*#.*\n", "", job[job.index("    services:\n"):job.index("    steps:\n")], flags=re.M)
+                    for job in self.jobs().values() if "    services:\n" in job]
+        self.assertEqual(len(services), 3)
+        self.assertEqual(len(set(services)), 1, "the jobs' Postgres services differ")
+        self.assertIn("          POSTGRES_USER: supabase_admin\n", services[0])
+        self.assertIn("          POSTGRES_DB: postgres\n", services[0])
+        self.assertIn('--health-cmd "pg_isready -U supabase_admin"', services[0])
+
+
+def a_part(step="web-smoke", package="apps/studio", part=1, of=1, tests=("a", "b"), ran=None):
+    """A part's output, as `part` writes it for tests of these names."""
+    return {"step": step, "package": package, "part": part, "of": of, "tests": len(tests),
+            "digest": ci_steps.digest_of(map(ci_steps.key_of, tests)),
+            "ran": sorted(map(ci_steps.key_of, tests if ran is None else ran))}
+
+
+class PartStepTest(StepsTest):
+    """One part of a step in PARTS: what it runs, and what it says it ran."""
+
+    PACKAGES = ["apps/*", "tests"]
+    PARTS = {"db-tests": {"tests": 2}, "web-smoke": {"apps/site": 1, "apps/studio": 4}}
+
+    def setUp(self):
+        super().setUp()
+        self.repo.write("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - tests\n")
+        self.repo.package("apps/site", **{"test:smoke": "node scripts/smoke.ts"})
+        self.repo.package("apps/studio", **{"test:smoke": "node scripts/smoke.ts"})
+        self.repo.package("tests", **{"test:db": "vitest run --config vitest.db.config.ts"})
+        self.output = os.path.join(self.repo.top, "github-output")
+        patcher = unittest.mock.patch.object(ci_steps, "PARTS", self.PARTS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def playwright(self, tests, results=True):
+        """Playwright's JSON report: a file's suite holding a describe's, as it nests them."""
+        spec = [{"id": t, "tests": [{"projectId": "chromium", "results": [{}] if results else []}]} for t in tests]
+        return {"suites": [{"specs": spec[:1], "suites": [{"specs": spec[1:]}]}]}
+
+    def part(self, step, package, part, listed, report, codes=None, environ=None):
+        root = os.path.realpath(self.repo.root)
+
+        class Runner(FakeShell):
+            def run(self, cmd, env=None):
+                code = super().run(cmd, env)
+                listing = "--list" in cmd or "list" in cmd
+                path = (env or {}).get("PLAYWRIGHT_JSON_OUTPUT_FILE") or next(
+                    a.split("=", 1)[1] for a in cmd if a.startswith(("--json=", "--outputFile.json=")))
+                document = listed if listing else report
+                if document is not None:
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump(document, f)
+                return (codes or {}).get("list" if listing else "run", code)
+        self.shell = Runner(pnpm_reading={"packages": self.PACKAGES})
+        self.root = root
+        steps = ci_steps.Steps(self.repo.root, self.shell, require_targets=True,
+                               environ={"GITHUB_OUTPUT": self.output} if environ is None else environ)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = steps.part(step, package, part)
+        return code, out.getvalue()
+
+    def written(self):
+        with open(self.output, encoding="utf-8") as f:
+            line, = f.read().splitlines()
+        self.assertTrue(line.startswith("part="))
+        return json.loads(line[len("part="):])
+
+    def test_a_smoke_part_runs_its_share_and_says_which_tests_ran(self):
+        code, out = self.part("web-smoke", "apps/studio", 2, self.playwright("abcd", results=False),
+                              self.playwright("bc"))
+        self.assertEqual(code, 0, out)
+        only = ["pnpm", "--filter", "./apps/studio", "--fail-if-no-match"]
+        self.assertEqual(self.shell.commands, [
+            only + ["exec", "playwright", "test", "--list", "--reporter=json"],
+            only + ["run", "test:smoke", "--shard=2/4", "--reporter=list,json"]])
+        self.assertEqual(self.written(), a_part(part=2, of=4, tests=[f"chromium {t}" for t in "abcd"],
+                                                ran=["chromium b", "chromium c"]))
+        self.assertIn("part 2 of 4 ran 2 of apps/studio's 4 tests", out)
+
+    def test_a_database_part_runs_its_share_of_the_files_with_both_urls(self):
+        root = os.path.realpath(self.repo.root)
+        files = [f"{root}/tests/src/{n}.test.ts" for n in "abc"]
+        for on_github, reporter in (({}, []), ({"GITHUB_ACTIONS": "true"}, ["--reporter=github-actions"])):
+            with self.subTest(on_github=on_github):
+                if os.path.exists(self.output):
+                    os.remove(self.output)
+                code, out = self.part("db-tests", "tests", 1, [{"file": f} for f in files],
+                                      {"testResults": [{"name": files[0]}, {"name": files[2]}]},
+                                      environ={"GITHUB_OUTPUT": self.output, **on_github})
+                self.assertEqual(code, 0, out)
+                every, run = self.shell.commands
+                only = ["pnpm", "--filter", "./tests", "--fail-if-no-match"]
+                self.assertEqual(every[:7], only + ["exec", "vitest", "list"])
+                self.assertEqual(every[7:8] + every[9:], ["--filesOnly", "--config", "vitest.db.config.ts"])
+                self.assertEqual(run[:-1], only + ["run", "test:db", "--shard=1/2", "--reporter=default",
+                                                   *reporter, "--reporter=json"])
+                self.assertEqual({e["DATABASE_URL"] for e in self.shell.envs}, {ci_steps.APP_URL})
+                self.assertEqual({e["DATABASE_ADMIN_URL"] for e in self.shell.envs}, {ci_steps.ADMIN_URL})
+                self.assertEqual(self.written(), a_part("db-tests", "tests", 1, 2,
+                                                        [f"tests/src/{n}.test.ts" for n in "abc"],
+                                                        [f"tests/src/{n}.test.ts" for n in "ac"]))
+
+    def test_a_failing_run_or_list_fails_and_says_nothing_ran(self):
+        for codes in ({"run": 1}, {"list": 1}):
+            with self.subTest(codes=codes):
+                code, _ = self.part("web-smoke", "apps/site", 1, self.playwright("ab"), self.playwright("ab"),
+                                    codes=codes)
+                self.assertEqual(code, 1)
+                self.assertFalse(os.path.exists(self.output))
+
+    def test_a_part_that_can_t_show_what_it_ran_fails(self):
+        every = self.playwright("ab", results=False)
+        for listed, report, message in [
+                (every, None, "can't read which tests"), (None, every, "can't read which tests"),
+                (every, {"suites": "x"}, "can't read which tests"), (every, [], "can't read which tests"),
+                (every, self.playwright(""), "ran no test"),
+                # Tests the report names without a result didn't run.
+                (every, self.playwright("ab", results=False), "ran no test"),
+                (every, self.playwright("ac"), "isn't among apps/site's 2"),
+                (every, self.playwright("aa"), "have one key"),
+                (self.playwright("aab"), self.playwright("a"), "have one key")]:
+            with self.subTest(listed=listed, report=report):
+                code, out = self.part("web-smoke", "apps/site", 1, listed, report)
+                self.assertEqual(code, 1)
+                self.assertIn(message, out)
+                self.assertFalse(os.path.exists(self.output))
+
+    def test_a_package_parts_doesn_t_name_fails_every_part(self):
+        # A third web app's smoke tests would otherwise never run in ci; nor may one lose its script.
+        self.repo.package("apps/shops", **{"test:smoke": "x"})
+        code, out = self.part("web-smoke", "apps/site", 1, None, None)
+        self.assertEqual(code, 1)
+        self.assertIn("`test:smoke` is in apps/shops, apps/site, apps/studio, and PARTS", out)
+        self.repo.package("apps/shops")
+        self.repo.package("apps/studio")
+        self.assertEqual(self.part("web-smoke", "apps/site", 1, None, None)[0], 1)
+        self.assertEqual(self.shell.commands, [])
+
+    def test_a_database_script_it_can_t_list_fails(self):
+        self.repo.package("tests", **{"test:db": "vitest run --config a.ts && true"})
+        code, out = self.part("db-tests", "tests", 1, None, None)
+        self.assertEqual(code, 1)
+        self.assertIn("can't be listed", out)
+        self.assertEqual(self.shell.commands, [])
+
+    def test_the_command_line_takes_a_part_of_parts_and_nothing_else(self):
+        asked = []
+        with unittest.mock.patch.object(ci_steps.Steps, "part", lambda _, *a: asked.append(a) or 0):
+            self.assertEqual(ci_steps.main(["ci_steps.py", "web-smoke", "apps/studio", "4"]), 0)
+            for argv in (["web-smoke", "apps/studio", "5"], ["web-smoke", "apps/studio", "0"],
+                         ["web-smoke", "apps/studio", "01"], ["web-smoke", "apps/studio"],
+                         ["web-smoke", "apps/mobile", "1"], ["unit", "tests", "1"],
+                         ["db-tests", "tests", "1", "2"]):
+                with self.subTest(argv=argv), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(ci_steps.main(["ci_steps.py", *argv]), 2)
+                    self.assertIn("web-smoke apps/studio 1 to 4", out.getvalue())
+        self.assertEqual(asked, [("web-smoke", "apps/studio", 4)])
 
 
 class VerdictStepTest(StepsTest):
+    PARTS = {"db-tests": {"tests": 2}, "web-smoke": {"apps/site": 1}}
+
+    def setUp(self):
+        super().setUp()
+        patcher = unittest.mock.patch.object(ci_steps, "PARTS", self.PARTS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def verdict(self, needs):
         return self.step("verdict", environ={"NEEDS": json.dumps(needs) if needs is not None else ""})
 
+    def needs(self, *parts):
+        """Every job passed, and these jobs' parts, which are all of PARTS and right when not given."""
+        parts = parts or (a_part("db-tests", "tests", 1, 2, "abc", "ac"),
+                          a_part("db-tests", "tests", 2, 2, "abc", "b"),
+                          a_part("web-smoke", "apps/site", 1, 1, "xy"))
+        return {"node": {"result": "success", "outputs": {}}, "guards": {"result": "success"},
+                **{f"part-{n}": {"result": "success",
+                                 "outputs": {"part": p if isinstance(p, str) else json.dumps(p)}}
+                   for n, p in enumerate(parts)}}
+
     def test_every_job_succeeded(self):
-        code, _ = self.verdict({"node": {"result": "success", "outputs": {}},
-                                "guards": {"result": "success", "outputs": {}}})
-        self.assertEqual(code, 0)
+        code, out = self.verdict(self.needs())
+        self.assertEqual(code, 0, out)
+        self.assertIn("tests's db-tests: 2 part(s) ran each of its 3 once", out)
+
+    def test_parts_that_don_t_add_up_fail(self):
+        one, two, site = (a_part("db-tests", "tests", 1, 2, "abc", "ac"), a_part("db-tests", "tests", 2, 2, "abc", "b"),
+                          a_part("web-smoke", "apps/site", 1, 1, "xy"))
+        for name, parts, message in [
+                ("a part missing", (one, site), "tests's db-tests: not each of its 2 part(s) once"),
+                ("a package's parts missing", (one, two), "apps/site's web-smoke: not each"),
+                ("a part twice", (one, one, two, site), "not each of its 2"),
+                ("another split", (one, {**two, "of": 3}, site), "not each of its 2"),
+                ("a test nobody ran", ({**one, "ran": one["ran"][:1]}, two, site), "ran 2 test(s)"),
+                ("a test run twice and one never", (one, {**two, "ran": one["ran"][:1]}, site), "(2 different) of 3"),
+                ("a test run twice", ({**one, "ran": sorted(one["ran"] + two["ran"])}, two, site), "ran 4 test(s)"),
+                ("lists that differ", (one, a_part("db-tests", "tests", 2, 2, "abcd", "b"), site), "don't agree"),
+                ("a step PARTS doesn't have", (one, two, site, {**site, "step": "unit"}), "can't read a job's part"),
+                ("a package PARTS doesn't have", (one, two, site, {**site, "package": "x"}), "can't read a job's part"),
+                ("a key that isn't one", (one, two, {**site, "ran": ["x", "y"]}), "can't read a job's part"),
+                ("a part that isn't JSON", (one, two, site, "{"), "can't read a job's part"),
+                ("a part that isn't an object", (one, two, site, "[]"), "can't read a job's part")]:
+            with self.subTest(name):
+                code, out = self.verdict(self.needs(*parts))
+                self.assertEqual(code, 1, out)
+                self.assertIn(message, out)
+
+    def test_jobs_with_no_parts_at_all_fail(self):
+        self.assertEqual(self.verdict({"node": {"result": "success", "outputs": {}}})[0], 1)
 
     def test_any_other_result_fails(self):
         for result in ["failure", "cancelled", "skipped", None]:

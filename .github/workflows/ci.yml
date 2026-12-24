@@ -1,5 +1,7 @@
 # ci: the required check (docs/TECH-DESIGN.md section 10; docs/plans/stage-0.md, slice 2).
 # Thin on purpose: every step calls tools/ci/ci_steps.py, where the logic and its tests live.
+# The jobs run side by side, and the last one, `ci`, passes only when every other has: it is the one
+# the ruleset on main requires (ADR-074).
 # Adapted from Tadayo's .github/workflows/ci.yml (beurni2/tadayo at 9e4fda0, ADR-018), less Swift.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: ci
@@ -22,13 +24,13 @@ defaults:
     shell: bash
 
 jobs:
+  # Every job's limit is 20 minutes: the longest took about 9 when ci was split into these jobs
+  # (24 December 2026, ADR-074). deploy-dev's wait-ci covers it (tools/ci/deploy_dev_steps_test.py,
+  # CiFitsTheWaitTest).
   node:
     name: node
     runs-on: ubuntu-24.04
-    # 30, like postgres: by 20 December 2026 the job took 13 to 20 minutes (Studio's smoke tests
-    # alone 8 to 11), and one run was cancelled at the old 20 as it finished. deploy-dev's wait-ci
-    # still covers it (tools/ci/deploy_dev_steps_test.py, CiFitsTheWaitTest).
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -48,17 +50,144 @@ jobs:
       - run: python3 tools/ci/ci_steps.py copy-lint
       - run: python3 tools/ci/ci_steps.py openapi
       - run: python3 tools/ci/ci_steps.py unit
-      - run: python3 tools/ci/ci_steps.py app
-      - run: python3 tools/ci/ci_steps.py web
-      - run: python3 tools/ci/ci_steps.py web-smoke
       - run: python3 tools/ci/ci_steps.py audit
 
-  postgres:
-    name: postgres
+  mobile:
+    name: mobile
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ci_steps.py app
+
+  # The web apps' builds and the API's image, then the public site's smoke tests.
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ci_steps.py web
+      - id: part
+        run: python3 tools/ci/ci_steps.py web-smoke apps/site 1
+
+  # Studio's smoke tests, in the parts tools/ci/ci_steps.py names (PARTS): each builds Studio and runs
+  # its share of them, and the `ci` job checks that together they ran every one.
+  studio-1:
+    name: studio-1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - id: part
+        run: python3 tools/ci/ci_steps.py web-smoke apps/studio 1
+
+  studio-2:
+    name: studio-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - id: part
+        run: python3 tools/ci/ci_steps.py web-smoke apps/studio 2
+
+  studio-3:
+    name: studio-3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - id: part
+        run: python3 tools/ci/ci_steps.py web-smoke apps/studio 3
+
+  studio-4:
+    name: studio-4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - id: part
+        run: python3 tools/ci/ci_steps.py web-smoke apps/studio 4
+
+  # The database's tests, in parts too, each with a Postgres of its own, as the privacy matrix has.
+  database-1:
+    name: database-1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
     services:
       postgres:
         # Supabase's major version for new projects, with pgvector at the version dev's project
@@ -90,7 +219,78 @@ jobs:
       - run: python3 tools/ci/ci_steps.py install
       - run: python3 tools/ci/ci_steps.py db-check
       - run: python3 tools/ci/ci_steps.py db-bootstrap
-      - run: python3 tools/ci/ci_steps.py db-tests
+      - id: part
+        run: python3 tools/ci/ci_steps.py db-tests tests 1
+
+  database-2:
+    name: database-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      part: ${{ steps.part.outputs.part }}
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ci_steps.py db-check
+      - run: python3 tools/ci/ci_steps.py db-bootstrap
+      - id: part
+        run: python3 tools/ci/ci_steps.py db-tests tests 2
+
+  privacy:
+    name: privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+        env:
+          POSTGRES_USER: supabase_admin
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supabase_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - run: python3 tools/ci/ci_steps.py setup-pnpm
+      - run: python3 tools/ci/ci_steps.py install
+      - run: python3 tools/ci/ci_steps.py db-check
+      - run: python3 tools/ci/ci_steps.py db-bootstrap
       - run: python3 tools/ci/ci_steps.py privacy
 
   tools:
@@ -122,7 +322,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [node, postgres, tools, guards]
+    needs: [node, mobile, web, studio-1, studio-2, studio-3, studio-4, database-1, database-2, privacy, tools, guards]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -132,7 +332,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tools/ci
-      - name: every job succeeded
+      - name: every job succeeded, and their parts ran every test
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 tools/ci/ci_steps.py verdict
