@@ -416,20 +416,38 @@ test("the sign-in, a second send while the first waits: the page answers the sec
   await expect(cut(page)).toHaveCount(0);
 });
 
+/** Expects `press` to open `address` in a tab of its own, `page` staying where it is, then closes that tab.
+ * The browser is asked for its tabs itself: Playwright's own `page` event sometimes never comes for a tab a
+ * click opened (docs/LIMITATIONS.md, the row of 2026-12-24 on new tabs). */
+async function opensTab(page: Page, address: string, press: () => Promise<void>): Promise<void> {
+  const here = page.url();
+  const browser = page.context().browser();
+  if (browser === null) throw new Error("no browser to ask for its tabs");
+  const session = await browser.newBrowserCDPSession();
+  const opened = async () =>
+    (await session.send("Target.getTargets")).targetInfos.find(({ type, url }) => type === "page" && url === address);
+  expect(await opened()).toBeUndefined();
+  await press();
+  await expect.poll(async () => (await opened())?.url).toBe(address);
+  expect(page.url()).toBe(here);
+  const tab = await opened();
+  if (tab !== undefined) await session.send("Target.closeTarget", { targetId: tab.targetId });
+  await expect.poll(opened).toBeUndefined();
+  await session.detach();
+}
+
 test("a send that waits stays when a link opens elsewhere, and is given up when the page is left while it hangs", async ({
   page,
   context,
 }) => {
   await addWord(page, context);
-  // Another tab, and further down the page: this page isn't left.
-  const [tab] = await Promise.all([
-    context.waitForEvent("page"),
+  // In another tab: this page isn't left.
+  await opensTab(page, `${BASE}/boutiques`, () =>
     page
       .getByRole("link", { name: "Boutiques", exact: true })
       .first()
       .click({ modifiers: ["Control"] }),
-  ]);
-  await tab.close();
+  );
   await expect(cut(page)).toBeVisible();
   await expect(text(page, "Motif")).toHaveValue("Mot courant au marché.");
 
