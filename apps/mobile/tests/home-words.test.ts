@@ -10,7 +10,7 @@ const MANAGER = ["answer_requests", "confirm_prices", "publish_offers", "adjust_
 
 test("« À faire maintenant » says how many of each wait: what to hand over, to put right, then the requests (KD11)", () => {
   const todos = todosOf(labDashboard.some, OWNER);
-  expect(todos.map((one) => one.kind)).toEqual(["pickups", "held", "stock", "leads", "offers", "prices"]);
+  expect(todos.map((one) => one.kind)).toEqual(["pickups", "held", "stock", "leads", "offers", "prices", "asked"]);
   // A no-break space: at 200 % text the number never stands alone at the end of a line.
   expect(todos.map((one) => one.label)).toEqual([
     "2\u00a0réservations à remettre",
@@ -19,8 +19,9 @@ test("« À faire maintenant » says how many of each wait: what to hand over, t
     "3\u00a0demandes sans réponse",
     "1\u00a0offre à reconfirmer",
     "2\u00a0prix à confirmer",
+    "1\u00a0prix demandé",
   ]);
-  const others = { ...labDashboard.some, pickups: 1, held: 2, stock: 4, leads: 1, offers: 3, prices: 1 };
+  const others = { ...labDashboard.some, pickups: 1, held: 2, stock: 4, leads: 1, offers: 3, prices: 1, asked: 2 };
   expect(todosOf(others, OWNER).map((one) => one.label)).toEqual([
     "1\u00a0réservation à remettre",
     "2\u00a0réservations contestées, à ne pas remettre",
@@ -28,6 +29,7 @@ test("« À faire maintenant » says how many of each wait: what to hand over, t
     "1\u00a0demande sans réponse",
     "3\u00a0offres à reconfirmer",
     "1\u00a0prix à confirmer",
+    "2\u00a0prix demandés",
   ]);
   expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[3]?.label).toBe("1\u202f200\u00a0demandes sans réponse");
 });
@@ -39,9 +41,16 @@ test("nothing is listed at zero, for a count the server left out, or for a right
     "leads",
     "offers",
     "prices",
+    "asked",
   ]);
   // Counts kept from before the role changed: only what the role may act on now.
-  expect(todosOf(labDashboard.some, MANAGER).map((one) => one.kind)).toEqual(["stock", "leads", "offers", "prices"]);
+  expect(todosOf(labDashboard.some, MANAGER).map((one) => one.kind)).toEqual([
+    "stock",
+    "leads",
+    "offers",
+    "prices",
+    "asked",
+  ]);
   expect(todosOf(labDashboard.some, ["answer_requests"]).map((one) => one.kind)).toEqual(["leads", "offers"]);
   expect(todosOf(labDashboard.some, ["view_settlements"])).toEqual([]);
 });
@@ -54,7 +63,7 @@ test("a count missing for a right held now is unread, never a zero (T20)", () =>
   expect(someUnread(manager, OWNER)).toBe(true);
   // The prices to confirm are left out while the shop's prices reach no buyer: that's no count to wait
   // for, in an answer as in a copy kept from before they existed.
-  expect(someUnread({ ...labDashboard.nothing, prices: null }, OWNER)).toBe(false);
+  expect(someUnread({ ...labDashboard.nothing, prices: null, asked: null }, OWNER)).toBe(false);
   expect(todosOf({ ...labDashboard.some, prices: null }, OWNER).map((one) => one.kind)).not.toContain("prices");
 });
 
@@ -89,6 +98,7 @@ test("a count the server leaves out is kept as none, never as zero, and nothing 
     leads: null,
     offers: null,
     prices: null,
+    asked: null,
     serverTime: "2026-12-02T08:40:00Z",
   });
 });

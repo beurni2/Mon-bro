@@ -1360,6 +1360,10 @@
     "id": "M04-tableau-de-bord-complet"
   },
   {
+    "id": "M04-prix-a-confirmer",
+    "reference": "design/reference/screens/M04-prix-a-confirmer.png"
+  },
+  {
     "id": "M04-rien-a-traiter",
     "reference": "design/reference/screens/M04-rien-a-traiter.png"
   },
@@ -1764,6 +1768,49 @@
   },
   {
     "id": "M08-hors-connexion"
+  },
+  {
+    "id": "M09-prix-demandes",
+    "reference": "design/reference/screens/M09-prix-demandes.png"
+  },
+  {
+    "id": "M09-deux-produits"
+  },
+  {
+    "id": "M09-au-client",
+    "reference": "design/reference/screens/M09-au-client.png"
+  },
+  {
+    "id": "M09-un-client"
+  },
+  {
+    "id": "M09-reponse-envoyee",
+    "reference": "design/reference/screens/M09-reponse-envoyee.png"
+  },
+  {
+    "id": "M09-publier-aussi-en-boutique",
+    "reference": "design/reference/screens/M09-publier-aussi-en-boutique.png"
+  },
+  {
+    "id": "M09-client-suivant"
+  },
+  {
+    "id": "M09-vos-reponses"
+  },
+  {
+    "id": "M09-client-parti"
+  },
+  {
+    "id": "M09-reponse-retiree"
+  },
+  {
+    "id": "M09-plus-personne"
+  },
+  {
+    "id": "M09-hors-connexion"
+  },
+  {
+    "id": "M09-publier-sans-reponse"
   },
   {
     "id": "M11-aucun-article",

@@ -161,6 +161,9 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   ["daily-prices", "*", "*"],
 ];
 
+/** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's
+ * `["branch", id, "asked", variantId]`, with what the shop answered one buyer alone: memory only (T11). */
+
 /** The queries kept on the phone for reading offline (T52), by the whole shape of their key, "*"
  * standing for one id: the account's own profile and Espace Pro access, the market's lists, and an
  * owner's own merchant and branch as M02 and M01 / Dossier incomplet read them (slice 5: the

@@ -12,7 +12,6 @@
 //   and what was ticked stays ticked.
 // - none yet: Mes produits' way. None of the branch's prices reaching buyers: why, said once, and the
 //   list to read. Offline: the list as last read, everything held (T52).
-import { formatAmount } from "@monbro/domain/format";
 import { useRef, type ComponentRef, type ReactNode } from "react";
 import { type Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
@@ -307,9 +306,6 @@ export function Prices(props: PricesProps) {
     </Screen>
   );
 }
-
-/** « 1 000 000 000 F CFA » at the most. */
-export const mostWords = (amount: number) => tp("prices.errors.most", { amount: formatAmount(amount) });
 
 /** The width of a screen, at the text's normal size, whose line open for its price fits two things side by
  * side past the box (40) and the page's edges (32): 390 points do, 320 don't. */

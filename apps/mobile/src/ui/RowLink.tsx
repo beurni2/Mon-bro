@@ -1,4 +1,4 @@
-// A line that opens a page (handoff 6's F07, F08): its title, a line under it when there's something to say,
+// A line that opens a page (handoff 6's F07, F08, F16): its title, a line or two under it when there's something to say,
 // the forward chevron, and a rule after it. The whole line is the target.
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -8,13 +8,18 @@ import { Txt } from "./Txt.tsx";
 
 export function RowLink({
   title,
+  detail,
   line,
+  more,
   spoken,
   onPress,
   testID,
 }: {
   title: string;
+  /** What tells it from another line of the same title. */
+  detail?: string | null | undefined;
   line?: string | null | undefined;
+  more?: string | null | undefined;
   /** What a screen reader says, when the words shown leave something out. */
   spoken?: string | undefined;
   onPress: () => void;
@@ -24,13 +29,19 @@ export function RowLink({
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={spoken ?? [title, line].filter(Boolean).join(". ")}
+      accessibilityLabel={spoken ?? [title, detail, line, more].filter(Boolean).join(". ")}
       testID={testID}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <View style={styles.words}>
         <Txt variant="strong">{title}</Txt>
-        {line ? <Txt variant="sub">{line}</Txt> : null}
+        {[detail, line, more].map((one, index) =>
+          one ? (
+            <Txt key={index} variant="sub">
+              {one}
+            </Txt>
+          ) : null,
+        )}
       </View>
       <Icon name="forward" color={color.ink} />
     </Pressable>

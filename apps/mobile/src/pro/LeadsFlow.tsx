@@ -2,8 +2,9 @@
 // T7, T8, T14, T20, T52, T65; docs/plans/stage-2-app-pro-demandes.md):
 // - `LeadsHome`: the active branch's leads for a role holding `answer_requests` (anyone else gets
 //   M03 / Accès refusé and reads nothing; the server refuses them anyway, T20), every page, kept for
-//   reading offline and replaced by each answer (src/api/leads.ts); M05 / Aucune demande with its
-//   way to Mes produits when there are none.
+//   reading offline and replaced by each answer (src/api/leads.ts); above them, for a role holding
+//   `confirm_prices`, the prices asked for (M09, FQ114; src/pro/AskedFlow.tsx); M05 / Aucune demande with
+//   its way to Mes produits when there are neither.
 // - `LeadPage`: one lead, read for the branch it was opened at (another branch chosen closes it,
 //   back to the list), in memory only with the buyer's reference photos (T14). While the branch may
 //   answer it, the page is M06's form under what the buyer wants (`AnswerForm`; ADR-067,
@@ -22,11 +23,12 @@ import { useOnline } from "../api/online.ts";
 import { requestReportView, useReport } from "../requests/reportFlow.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
+import { useAskedRows } from "./AskedFlow.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
+import { ASKED, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import {
   answerable,
   conversable,
@@ -39,7 +41,7 @@ import {
 import { AnswerForm, type HeldLead } from "./OffersFlow.tsx";
 import { HOME as PRODUCTS, mayRegister, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { useReportSend } from "./reporting.ts";
-import { hasCapability } from "./words.ts";
+import { hasCapability, mayConfirmPrices } from "./words.ts";
 
 /** F16 · Liste, M05 / Aucune demande, or M03 / Accès refusé. */
 export function LeadsHome() {
@@ -50,20 +52,25 @@ export function LeadsHome() {
   const online = useOnline();
   const active = context.active;
   const branchId = active?.branch.id ?? "";
-  const allowed = active !== null && hasCapability(active.capabilities, "answer_requests");
+  const answers = active !== null && hasCapability(active.capabilities, "answer_requests");
   const leads = useQuery({
     queryKey: keys.branch(branchId, "leads"),
     queryFn: leadsQuery(send, branchId),
-    enabled: branchId !== "" && allowed,
+    enabled: branchId !== "" && answers,
   });
   useLost(leads.error);
-  useReadOnReturn(branchId, "leads", allowed);
+  useReadOnReturn(branchId, "leads", answers);
+  const confirms = mayConfirmPrices(active);
+  const asked = useAskedRows(branchId, confirms);
 
   const gate = useGate(context, "leads-waiting");
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} what="requests" />;
+  if (!answers && !confirms) return <Denied context={context} what="requests" />;
   const read = leads.data;
-  if (read && read.data.items.length === 0 && !leads.isError && online)
+  // Each list shows as soon as it's read: a slow one never holds the other (T52).
+  const items = !answers ? [] : read ? read.data.items : null;
+  const failing = leads.isError || asked.query.isError;
+  if (items?.length === 0 && asked.rows?.length === 0 && !failing && online)
     return (
       <ProEmpty
         tab="requests"
@@ -82,15 +89,38 @@ export function LeadsHome() {
       />
     );
   const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
+  const seen = answers ? read : asked.query.data;
+  const askedStop = asked.rows === null && online ? stopOf(asked.query, () => void asked.query.refetch()) : null;
+  const stopped = !answers || read ? null : stopOf(leads, () => void leads.refetch());
+  const retry = () => {
+    if (answers) void leads.refetch();
+    if (confirms) void asked.query.refetch();
+  };
   return (
     <Leads
       header={header}
-      items={read ? read.data.items.map((lead) => leadCardOf(lead, now)) : null}
-      stopped={read ? null : stopOf(leads, () => void leads.refetch())}
-      stale={read && (!online || leads.isError) ? { refreshedAt: read.at, onRetry: () => void leads.refetch() } : null}
+      items={items ? items.map((lead) => leadCardOf(lead, now)) : null}
+      loading={(items === null && !stopped) || (items?.length === 0 && asked.rows === null && !askedStop && online)}
+      stopped={stopped}
+      stale={
+        seen && (!online || leads.isError || (asked.query.isError && asked.rows !== null))
+          ? { refreshedAt: seen.at, onRetry: retry }
+          : null
+      }
       onOpen={(id) => {
         router.push({ pathname: LEAD, params: { id } });
       }}
+      asked={
+        (asked.rows !== null && asked.rows.length > 0) || askedStop
+          ? {
+              rows: asked.rows ?? [],
+              stopped: askedStop,
+              onOpen: (id) => {
+                router.push({ pathname: ASKED, params: { id } });
+              },
+            }
+          : null
+      }
       offline={!online}
     />
   );

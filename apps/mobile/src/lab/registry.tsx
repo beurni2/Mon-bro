@@ -178,6 +178,7 @@ import {
   LONG,
   type ProductFilter,
 } from "../screens/Products.tsx";
+import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
@@ -223,6 +224,7 @@ import {
   labCounter,
   labDashboard,
   labAsk,
+  labAsked,
   labDay,
   labShopPrices,
   labPrices,
@@ -243,7 +245,17 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable } from "../pro/leadWords.ts";
+import {
+  askedRowsOf,
+  askerLineOf,
+  heldBy,
+  minesOf,
+  retailOf,
+  sentLineOf,
+  waitingOf as askersWaiting,
+} from "../pro/askedWords.ts";
+import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable, shortCardOf } from "../pro/leadWords.ts";
+import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
@@ -512,14 +524,75 @@ const requests = (children: ReactNode) => (
     {children}
   </WithTabs>
 );
-const leadsList = (items: readonly OwnLead[], offline = false) =>
+const leadsList = (items: readonly OwnLead[], offline = false, asked: readonly AskedPack[] = []) =>
   requests(
     <Leads
       header={awaAs(vente)}
       items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
+      loading={false}
       stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
       onOpen={noop}
+      asked={asked.length > 0 ? { rows: askedRowsOf(asked, askedNow), stopped: null, onOpen: noop } : null}
       offline={offline}
+    />,
+  );
+/** M09 · Prix demandés for Maison Awa · Gounghin, as its flow draws it (src/pro/AskedFlow.tsx). */
+const askedNow = Date.parse(labAsked.now);
+const askedPrice = (
+  pack: AskedPack | null,
+  id: string | null,
+  more: { at?: number; typed?: string; error?: string; over?: boolean; notice?: AskedNotice; offline?: boolean } = {},
+) => {
+  const now = more.at ?? askedNow;
+  const asker = pack?.askers.find((one) => one.id === id);
+  const held = asker ? heldBy(asker, now) : null;
+  const waits = asker && !held && !more.over;
+  const turn = !pack
+    ? null
+    : held
+      ? { kind: "sent" as const, line: sentLineOf(held) }
+      : waits
+        ? {
+            kind: "waiting" as const,
+            id: asker.id,
+            line: askerLineOf(pack, asker, now),
+            field: { value: more.typed ?? "", onChange: noop, error: more.error, attempt: 0 },
+            moved: false,
+          }
+        : id === null
+          ? null
+          : { kind: "over" as const };
+  return requests(
+    <AskedPrice
+      header={awaAs(vente)}
+      card={pack ? shortCardOf(pack.variant) : null}
+      turn={turn}
+      onNext={pack && (!waits || asker.answer) && askersWaiting(pack, now).some((one) => one.id !== id) ? noop : null}
+      mine={pack ? minesOf(pack, held ? id : null, now) : []}
+      retail={pack ? retailOf(pack.price, now) : null}
+      notice={more.notice ?? null}
+      busy={null}
+      onAnswer={noop}
+      onTakeBack={noop}
+      onPublish={noop}
+      onList={noop}
+      stale={more.offline ? { refreshedAt: labAsked.now, onRetry: noop } : null}
+      offline={more.offline ?? false}
+    />,
+  );
+};
+const publishPrice = (amount: string, notice: AskedNotice | null = null) =>
+  requests(
+    <PublishPrice
+      header={awaAs(vente)}
+      card={shortCardOf(labAsked.two.variant)}
+      field={{ value: amount, onChange: noop, attempt: 0 }}
+      notice={notice}
+      busy={false}
+      gone={false}
+      onPublish={noop}
+      onCancel={noop}
+      offline={false}
     />,
   );
 const leadReport = (lead: LeadDetail | null, report: LabReport<IntentReportReason> = {}) =>
@@ -2857,7 +2930,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     </WithTabs>
   ),
   "M04-tableau-de-bord": () => dashboard(labDashboard.drawn),
-  // All five lines (built from components): F19 draws three.
+  // Every line (built from components): F19 draws three.
   "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
   // Built from components: kept offline, the first read stopped or under way, and Finance's.
@@ -3109,6 +3182,33 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "B11-non-suivi": () => dayPrices(null, { stopped: { kind: "notFollowed", onOthers: noop } }),
   "B11-lecture-impossible": () => dayPrices(null, { stopped: { kind: "failed", onRetry: noop } }),
+  "M04-prix-a-confirmer": () =>
+    dashboard(labDashboard.prices, {
+      header: <ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />,
+    }),
+  "M09-prix-demandes": () => leadsList(labLeads.list, false, [labAsked.two]),
+  // Built from components: a second product, its buyer answered.
+  "M09-deux-produits": () => leadsList(labLeads.list, false, [labAsked.two, labAsked.oil]),
+  "M09-au-client": () => askedPrice(labAsked.two, "inq_1", { typed: "13800" }),
+  // Built from components: one buyer alone, nothing typed, and the send refused for want of an amount.
+  "M09-un-client": () =>
+    askedPrice(labAsked.one, "inq_1", { error: tp("prices.errors.amount", { currency: CURRENCY }) }),
+  "M09-reponse-envoyee": () => askedPrice(labAsked.sent, "inq_1", { at: Date.parse(labAsked.sentAt) }),
+  "M09-publier-aussi-en-boutique": () => publishPrice("14500"),
+  // Built from components: the next buyer, the first one's answer under it; every answer given, and the price
+  // published for everyone; a buyer who no longer waits; an answer taken back while another waits; nobody left;
+  // offline.
+  "M09-client-suivant": () => askedPrice(labAsked.sent, "inq_2", { at: Date.parse(labAsked.sentAt) }),
+  "M09-vos-reponses": () => askedPrice(labAsked.answered, null, { at: Date.parse("2026-12-03T10:40:00.000Z") }),
+  "M09-client-parti": () => askedPrice(labAsked.two, "inq_1", { over: true }),
+  "M09-reponse-retiree": () =>
+    askedPrice(labAsked.takenBack, "inq_1", {
+      at: Date.parse(labAsked.sentAt),
+      notice: { words: tp("asked.takenBack"), critical: false },
+    }),
+  "M09-plus-personne": () => askedPrice(null, null),
+  "M09-hors-connexion": () => askedPrice(labAsked.two, "inq_1", { offline: true }),
+  "M09-publier-sans-reponse": () => publishPrice("14500", { words: tp("asked.errors.publishUnsure"), critical: true }),
   "M08-confirmer-mes-prix": () => prices(labPrices.morning),
   // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
   "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),

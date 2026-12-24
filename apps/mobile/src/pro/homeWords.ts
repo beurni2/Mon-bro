@@ -1,7 +1,7 @@
 // Espace Pro's Accueil in words (M04; docs/plans/stage-2-app-dashboard.md, docs/plans/simple-home.md),
 // for the branch's staff (vous): which of its two views a role reads, and what « À faire maintenant »
 // lists from the branch's counts, in the spec's order (KD11): the reservations to hand over, what to
-// put right, then the requests, then the prices to confirm. A count is listed only
+// put right, then the requests, then the prices to confirm and those asked for. A count is listed only
 // above zero and only for a right held now (T20), so a copy kept from before a role changed never
 // shows more than the role allows. The screens only draw what these give.
 import type { ShopCounts } from "../api/dashboard.ts";
@@ -10,7 +10,7 @@ import { grouped } from "./catalogWords.ts";
 import { hasCapability } from "./words.ts";
 
 /** What needs the branch's attention, in the order « À faire maintenant » lists it. */
-export type TodoKind = "pickups" | "held" | "stock" | "leads" | "offers" | "prices";
+export type TodoKind = "pickups" | "held" | "stock" | "leads" | "offers" | "prices" | "asked";
 
 const TODOS: readonly { kind: TodoKind; needs: string }[] = [
   { kind: "pickups", needs: "confirm_pickups" },
@@ -19,6 +19,7 @@ const TODOS: readonly { kind: TodoKind; needs: string }[] = [
   { kind: "leads", needs: "answer_requests" },
   { kind: "offers", needs: "answer_requests" },
   { kind: "prices", needs: "confirm_prices" },
+  { kind: "asked", needs: "confirm_prices" },
 ];
 
 export type Todo = { kind: TodoKind; label: string };
@@ -33,9 +34,9 @@ export const todosOf = (counts: ShopCounts, capabilities: readonly string[]): To
     return [{ kind, label: words.replace(" ", "\u00a0") }];
   });
 
-/** What every branch counts once the right is held. The prices to confirm aren't among them: none while
- * the branch's prices can't reach buyers, whoever reads it. */
-const COUNTED = TODOS.filter(({ kind }) => kind !== "prices");
+/** What every branch counts once the right is held. Le Prix du Jour's two aren't among them: neither is sent
+ * while the branch's prices can't reach buyers or the server doesn't count it yet, whoever reads it. */
+const COUNTED = TODOS.filter(({ kind }) => kind !== "prices" && kind !== "asked");
 
 /** Whether a count for a right held now isn't in this copy: one kept from before the right was given.
  * Nothing can be said of it, and never that nothing waits. */

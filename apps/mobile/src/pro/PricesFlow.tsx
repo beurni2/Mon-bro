@@ -39,22 +39,20 @@ import { changeKept } from "../api/query.ts";
 import { tp } from "../copy/index.ts";
 import { matches } from "../prefs/search.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
-import { CURRENCY } from "../screens/Offers.tsx";
-import { mostWords, Prices, type PriceLineView } from "../screens/Prices.tsx";
+import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import { LONG } from "../screens/Products.tsx";
+import { priceOf } from "./amounts.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { francsOf } from "./offerWords.ts";
 import { failureOf, HOME as PRODUCTS, stopOf, tooManyPro, useGate, useLost } from "./ProductsFlow.tsx";
 import {
   byNeed,
   confirmWord,
   hiddenTitle,
   mayTick,
-  MOST_AMOUNT,
   priceLineOf,
   resultWords,
   sameAgain,
@@ -76,7 +74,7 @@ export function PricesFlow() {
 
 /** The answer's lines in the copy kept: each as the server says it is now, one that left the list gone.
  * A line read since at a later version stays (a retry's answer can be older than the last read). */
-function applyResults(client: QueryClient, branchId: string, results: readonly PriceResult[]) {
+export function applyResults(client: QueryClient, branchId: string, results: readonly PriceResult[]) {
   changeKept<PriceList>(client, keys.branch(branchId, "prices"), (kept) => {
     const said = new Map(results.map((one) => [one.variantId, one]));
     const items = kept.data.items.flatMap((line) => {
@@ -98,7 +96,7 @@ const doneWords = (sent: readonly PriceChange[]) =>
   sent.some((row) => row.availability === "unavailable") ? tp("prices.noted") : resultWords(sent.length, 0, []);
 
 /** Whether the list says all that was sent, written since. */
-const standsIn = (prices: readonly OwnPrice[], sent: readonly PriceChange[]) =>
+export const standsIn = (prices: readonly OwnPrice[], sent: readonly PriceChange[]) =>
   sent.every((row) => {
     const line = prices.find((one) => one.variant.id === row.variant_id);
     return (
@@ -312,20 +310,17 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
 
   async function saveLine(one: Open) {
     const attempt = one.attempt + 1;
-    const amount = francsOf(one.amount);
+    const typed = priceOf(one.amount);
     const gone = one.availability === "unavailable";
-    if (!gone && (amount === null || amount < 1 || amount > MOST_AMOUNT)) {
-      const error =
-        amount !== null && amount > MOST_AMOUNT
-          ? mostWords(MOST_AMOUNT)
-          : tp("prices.errors.amount", { currency: CURRENCY });
-      setOpen({ ...one, error, refusal: null, attempt });
+    if (!gone && "error" in typed) {
+      setOpen({ ...one, error: typed.error, refusal: null, attempt });
       return;
     }
     const line = { variant_id: one.id, expected_version: one.version };
-    const change: PriceChange = gone
-      ? { availability: "unavailable", ...line }
-      : { availability: "in_stock", ...line, amount_xof: amount ?? 0 };
+    const change: PriceChange =
+      gone || "error" in typed
+        ? { availability: "unavailable", ...line }
+        : { availability: "in_stock", ...line, amount_xof: typed.amount };
     const said = await say("line", [change]);
     if (said === null) return;
     if ("refusal" in said) {

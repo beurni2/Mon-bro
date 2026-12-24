@@ -118,6 +118,11 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       readAgain("prices");
       router.navigate("/pro/boutique/prix", { withAnchor: true });
     },
+    asked: () => {
+      readAgain("asked");
+      readAgain("leads");
+      router.navigate("/pro/demandes");
+    },
   };
   return (
     <Dashboard
