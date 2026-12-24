@@ -69,13 +69,13 @@ export class Counter {
     await this.switched("requests", "locality", this.city.id, true);
   }
 
-  private cityId(): string {
+  cityId(): string {
     if (this.city === undefined) throw new Error("counter: setUp first");
     return this.city.id;
   }
 
   /** Turns a feature switch, as a fresh Studio admin. */
-  private async switched(key: string, scope: string, scopeId: string, enabled: boolean): Promise<void> {
+  async switched(key: string, scope: string, scopeId: string, enabled: boolean): Promise<void> {
     const studio = await operator(this.kit, "admin");
     const preview = await call(this.kit, "POST", "/v1/studio/feature-switch-previews", studio.access, {
       payload: { key, scope, scope_id: scopeId, enabled },
@@ -86,6 +86,19 @@ export class Counter {
         payload: { preview_id: preview.json<Json>()["preview_id"], reason: "Pilote" },
         headers: keyed(randomUUID()),
       }),
+    );
+  }
+
+  /** Another published variant of the screens' family, sold new unless `overrides` says otherwise. */
+  async variant(overrides: Json = {}): Promise<Json> {
+    const admin = await operator(this.kit, "admin");
+    return new Catalog(this.kit, this.places, () => admin).variant(
+      idOf(this.family),
+      `Écran ${word("v")} ${this.tag}`,
+      {
+        attributes: [size(43), { type: "boolean", key: "wifi", value: true }],
+        ...overrides,
+      },
     );
   }
 

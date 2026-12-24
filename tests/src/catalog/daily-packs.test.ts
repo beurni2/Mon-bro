@@ -293,7 +293,7 @@ describe("stopping a pack (previewDailyPackStop, stopDailyPack)", () => {
     expect(shown).toEqual({
       preview_id: shown["preview_id"],
       entry: { id, kind: "variant", title: (rice["published"] as Json)["title"] },
-      affected: { registrations: 1 },
+      affected: { registrations: 1, prices: 0 },
       expires_at: shown["expires_at"],
       server_time: shown["server_time"],
     });
@@ -425,7 +425,7 @@ describe("what ends a pack with it (archiveCatalogEntry, mergeVariants)", () => 
     // Made before it was followed: stale.
     expect(refusalOf(await archive(before["preview_id"] as string))).toEqual([409, "PREVIEW_STALE"]);
     const shown = (await archivePreview(id)).json<Json>();
-    expect(shown["affected"]).toMatchObject({ registrations: 1, daily_pack: { registrations: 1 } });
+    expect(shown["affected"]).toMatchObject({ registrations: 1, daily_pack: { registrations: 1, prices: 0 } });
     expect((await archive(shown["preview_id"] as string)).statusCode).toBe(201);
     expect(await packOf(id)).toEqual({ followed: false, gaps: [{ kind: "unpublished" }] });
     expect((await changes(id)).at(-1)).toEqual({
@@ -446,7 +446,7 @@ describe("what ends a pack with it (archiveCatalogEntry, mergeVariants)", () => 
     await followed(duplicate);
     expect(refusalOf(await merge(before["preview_id"] as string))).toEqual([409, "PREVIEW_STALE"]);
     const shown = (await mergePreview(idOf(duplicate), idOf(target))).json<Json>();
-    expect(shown["affected"]).toMatchObject({ registrations: 1, daily_pack: { registrations: 1 } });
+    expect(shown["affected"]).toMatchObject({ registrations: 1, daily_pack: { registrations: 1, prices: 0 } });
     expect((await merge(shown["preview_id"] as string)).statusCode).toBe(201);
     expect(await packOf(idOf(duplicate))).toEqual({ followed: false, gaps: [{ kind: "unpublished" }] });
     expect((await changes(idOf(duplicate))).map((each) => [each.change, each.reason])).toEqual([

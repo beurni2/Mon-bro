@@ -7,9 +7,9 @@
 // A storefront is published once its merchant's verification is approved or restricted (spec §18,
 // §32: public active storefronts), for a branch that was there when Studio decided it (FQ88's default: a
 // branch added since stays off the public page); until then it's missing to everyone, its own staff
-// included, the same answer as a `public_id` nobody holds (T7, T16). The authorization module decides it
-// (`storefrontPublished`, `storefront.public`), for the public reads, the other branches they list and the
-// preview's `published` alike. A published branch stays published when it closes (its zone or locality
+// included, the same answer as a `public_id` nobody holds (T7, T16). The rule is the database's one
+// function (`app.branch_published`), which the authorization module decides from (`storefront.public`), for
+// the public reads, the other branches they list and the preview's `published` alike. A published branch stays published when it closes (its zone or locality
 // closed, or the branch or its merchant suspended: spec §21), with `standing` closed, so an existing link
 // still explains it.
 //
@@ -30,14 +30,14 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
-import { decide, storefrontPhotosShown, storefrontPublished } from "./authz/decide.ts";
+import { decide, storefrontPhotosShown } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
 import { allowed, branchFacts, branchRow, categoriesOf } from "./pro.ts";
 import { send } from "./respond.ts";
 import { publicColumns, publicReviewOf, type PublicReviewRow } from "./review-reads.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
-import { branchLines, factsOf, photoFactsOf, standingOf } from "./storefront-facts.ts";
+import { branchLines, standingOf } from "./storefront-facts.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant } from "./time/instants.ts";
 
@@ -87,13 +87,13 @@ async function storefrontOf(
       photos:
         photos === "checked"
           ? ((await photosOf(tx, [branchId])).get(branchId) ?? [])
-          : storefrontPhotosShown(photoFactsOf(line))
+          : storefrontPhotosShown(line)
             ? publicPhotos(photos, await publicCopiesOf(tx, branchId))
             : [],
       category_ids: await categoriesOf(tx, row.merchant_id),
       standing: standingOf(line.open, line.status),
     },
-    published: storefrontPublished(factsOf(line)),
+    published: line.published,
     merchantId: row.merchant_id,
     status: line.status,
   };
@@ -145,7 +145,7 @@ async function publicBranch(
   const now = await deps.clock.sample(tx);
   const decision = decide(
     request.authenticated?.actor ?? GUEST,
-    { action: "storefront.public", storefront: line === undefined ? null : factsOf(line) },
+    { action: "storefront.public", storefront: line ?? null },
     now,
   );
   return decision.allowed && line !== undefined ? { branchId: line.id, now } : { refusal: "NOT_FOUND" };
@@ -154,8 +154,8 @@ async function publicBranch(
 /**
  * A branch's storefront as anyone reads it (getPublicStorefront; W03, B31; spec §18): the same
  * PublicStorefront as the preview (T9), with its attached photos' live public copies while they're shown
- * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the authorization
- * module's `storefrontPublished` again: FQ88), each with its public id, name, zone and standing, and the
+ * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the same
+ * rule: FQ88), each with its public id, name, zone and standing, and the
  * server's time (T1). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
  * alike (T7, T16).
  */
@@ -179,7 +179,7 @@ export async function getPublicStorefront(
       view: {
         storefront: shown.storefront,
         other_branches: others
-          .filter((other) => storefrontPublished(factsOf(other)))
+          .filter((other) => other.published)
           .map((other) => ({
             public_id: other.public_id,
             name: other.name,

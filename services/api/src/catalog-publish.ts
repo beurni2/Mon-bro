@@ -609,7 +609,7 @@ async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affect
     registrations: registered?.registrations ?? 0,
     open_requests,
     open_offers: registered?.open_offers ?? 0,
-    ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, row.id) }),
+    ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, row.id, now) }),
   };
 }
 
