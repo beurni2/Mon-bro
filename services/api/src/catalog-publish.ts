@@ -15,10 +15,11 @@
 //
 // An archive comes from a preview the operator made, counted then and checked again (ux §27): the
 // entry archived, its draft discarded, a variant's Stage 1 row archived (no new stock or price; what's
-// on hand stays counted), a family's variants left published. Nothing is deleted.
+// on hand stays counted) and its following in Le Prix du Jour ended (./daily-packs.ts), a family's variants
+// left published. Nothing else is deleted.
 //
-// Locks, in ADR-051's order: a variant's Stage 1 row (`FOR UPDATE`, as a merge takes it), then the
-// entry (`FOR NO KEY UPDATE`) with, for a variant, its family (`FOR SHARE`, so a family's save,
+// Locks, in ADR-051's order: a variant's Stage 1 row (`FOR UPDATE`, as a merge takes it), for an archive
+// its row in Le Prix du Jour (`FOR UPDATE`; ADR-071), then the entry (`FOR NO KEY UPDATE`) with, for a variant, its family (`FOR SHARE`, so a family's save,
 // publication or archive and the variant's publication or archive wait for each other), in code-point
 // order, then, for a publication, the category (`FOR NO KEY UPDATE`, so a schema publication and two
 // publications in one category take turns, and the probable duplicates each reads are what's
@@ -59,6 +60,7 @@ import { valueDisplay, type Content } from "./catalog-entry-rules.ts";
 import { imageAllowed, imageRefused } from "./catalog-images.ts";
 import { equivalenceKey, fold, searchText, type PackSize, type Spec, type VariantFacts } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
+import { dailyPack, dailyPackUse, endDailyPack, type DailyPack, type DailyPackUse } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
@@ -567,6 +569,8 @@ interface Affected {
   readonly registrations: number;
   readonly open_requests: number;
   readonly open_offers: number;
+  /** What rests on it in Le Prix du Jour, for a variant followed there; else absent. */
+  readonly daily_pack?: DailyPackUse;
 }
 
 /**
@@ -580,6 +584,7 @@ interface Affected {
  * applies reads as one published just before it. A variant's open offers, those whose current version names
  * it (slice 4; ./open-requests.ts), likewise: an offer takes no catalog lock, so one sent while the archive
  * applies reads as one sent just before it, and keeps its snapshot (T72). A family is named by no offer.
+ * For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
  */
 async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affected> {
   const [open] = await tx<{ open_requests: number }[]>`
@@ -598,11 +603,13 @@ async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affect
              AS registrations,
            (${openOffersNaming(tx, row.id, now)}) AS open_offers
   `;
+  const followed = await dailyPack(tx, row.id);
   return {
     variants: 0,
     registrations: registered?.registrations ?? 0,
     open_requests,
     open_offers: registered?.open_offers ?? 0,
+    ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, row.id) }),
   };
 }
 
@@ -610,7 +617,8 @@ const sameAffected = (a: Affected, b: Affected): boolean =>
   a.variants === b.variants &&
   a.registrations === b.registrations &&
   a.open_requests === b.open_requests &&
-  a.open_offers === b.open_offers;
+  a.open_offers === b.open_offers &&
+  a.daily_pack?.registrations === b.daily_pack?.registrations;
 
 /**
  * Previews archiving a published entry (previewCatalogArchive; S02 / Archivage; cat §2.3): its
@@ -701,6 +709,7 @@ export async function archiveCatalogEntry(
              (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
       FROM app.catalog_archive_preview WHERE id = ${body.preview_id}
     `;
+    let followed: DailyPack | null = null;
     if (preview !== undefined) {
       // A variant's Stage 1 row, then the entry with a variant's family (ADR-051), so a family's archive
       // counts its variants while none of them is being archived; a family has no Stage 1 variant.
@@ -708,6 +717,8 @@ export async function archiveCatalogEntry(
         SELECT family_id FROM app.catalog_entry WHERE id = ${preview.entry_id}
       `;
       await lockVariants(tx, [preview.entry_id], "update");
+      // Then its row in Le Prix du Jour, if it's followed there, which the archive ends (ADR-071).
+      followed = await dailyPack(tx, preview.entry_id, "update");
       await lockEntryAndFamily(tx, preview.entry_id, known?.family_id ?? null);
     }
     const now = await deps.clock.sample(tx);
@@ -744,6 +755,16 @@ export async function archiveCatalogEntry(
         UPDATE app.variant SET status = 'archived', version = version + 1, updated_at = ${at}
         WHERE id = ${row.id} AND status = 'active'
       `;
+      if (followed !== null) {
+        await endDailyPack(tx, {
+          variantId: row.id,
+          change: "archived",
+          reason: body.reason,
+          operatorId: actor.userId,
+          requestId: request.id,
+          now,
+        });
+      }
     }
     await audit(tx, {
       actorId: actor.userId,

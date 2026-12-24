@@ -59,3 +59,25 @@ Mistral Small 3.1, the founder's choice, read the 750 sentences on `dev` on 24 D
 ## 7. On `dev`
 
 After the merge and its deployment, `ai-eval` from `main` with no input: the 750 again, about US$0.60 and 25 minutes, every lane's merges held. These sentences are the ones the corrections were drawn from, so better figures on them say the corrections work, not how the AI reads words nobody has written yet: FQ62's consented samples, before Stage 8, are for that. The figures go to the founder.
+
+**The second reading** (`ai-eval` 51524221672 from `main` at `f3274db`, 24 December 2026, 06:11 to 06:37 UTC; `aev_udtS6TwlwsPUxWJI7IY9Bw`, at `gates/gate-b/ai/2026-12-24-aev_udtS6TwlwsPUxWJI7IY9Bw/` on `evidence`). All 750 read, two without an answer (timeouts), for US$0.59.
+
+| Figure | First | Second | Target |
+| --- | --- | --- | --- |
+| Valid answers | 93.7 % (702 of 749) | 98.5 % (737 of 748) | 99 % |
+| First answer valid | 92.2 % | 97.3 % | none |
+| Clear words read without a question | 90.7 % (509 of 561) | 96.6 % (542 of 561) | none |
+| Budget | 95.8 % | 95.8 % (187 of 195) | 99 % |
+| Mandatory requirements | 96.0 % | 95.8 % (604 of 630) | 99 % |
+| Category | 98.6 % | 98.8 % (605 of 612) | 97 % |
+| Ambiguities | 88.3 % | 87.8 % (166 of 189) | 95 % |
+| Recall at 5 | 97.9 % | 97.9 % (527 of 538) | 95 % |
+| Numbers heard | 79.3 % | 79.3 % (96 of 121) | 98 % |
+| Made up and held at once; waiting for a tap | 1; 19 | 2; 11 | 0; 0 |
+| The interpretation, P95 | 2.7 s | 1.9 s | 3 s |
+
+- **The keys:** no fact was refused for its key, where 71 were. 39 answers became valid and 3 stopped being: « téléviseurs de la marque Zentral », « smartphones Orbitel » and « réfrigérateur Glacio 200 litres », where the shop names a brand the catalog doesn't have (`brand`), which the repair no longer drops.
+- **A price for each, a least:** « 10 sacs de ciment à 5 500 F CFA l'un. » is no longer read as a budget. « Au moins 100 000 F CFA pour un bon réfrigérateur. » and « 5 bidons d'huile d'arachide de 5 litres à 5 000 F CFA. » are still read as the most they'll pay, waiting for a tap.
+- **A correction:** « Un téléviseur 32 pouces, pardon, 43 pouces. » and « Du riz brisé, 5 sacs, je corrige, 6 sacs. » are now held as said. « 2 smartphones, enfin non, 3 smartphones. » and « Un smartphone 64 Go, plutôt 128 Go en fait. » still aren't, and « Un réfrigérateur 100 litres, je veux dire 200 litres. » no longer is.
+- **Made up and held at once:** a television's 43 inches read in « Le téléviseur TCL TC-43S. », and « 43 pouces de préférence », a wish held as a must, as the first time.
+- **What's left is mostly vague words** (« un combiné », « un appareil », « un sac de 50 kg »): section 5 says why they're for Studio's vocabulary.

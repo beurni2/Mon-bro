@@ -105,6 +105,16 @@ const suggestion = {
   version: 1,
   created_at: "2026-12-01T19:00:00Z",
 };
+/** Suggested from Le Prix du Jour, where Ben looked for its price (FQ68). */
+const suggestionPriced = {
+  id: "csg_riz_etuve_5kg",
+  suggested: { product_name: "Riz étuvé, sac de 5 kg" },
+  feature: "daily_prices",
+  status: "submitted",
+  exchanges: [],
+  version: 1,
+  created_at: "2026-12-02T08:00:00Z",
+};
 const suggestionAsked = {
   ...suggestion,
   status: "needs_information",
@@ -160,6 +170,7 @@ export const SUBMISSION_EXAMPLES: Record<string, Examples> = {
   },
   suggestCatalogProduct: {
     submitted: { summary: "Ben suggests the Télésahel 43TS", value: suggestion },
+    daily_prices: { summary: "Ben suggests a pack of rice from Le Prix du Jour", value: suggestionPriced },
   },
   listMyCatalogSuggestions: {
     ben: { summary: "Ben's suggestions", value: { items: [suggestionAsked] } },

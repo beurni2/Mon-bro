@@ -179,6 +179,31 @@ describe("a buyer's suggestion (suggestCatalogProduct)", () => {
     expect(bare.json<Json>()["suggested"]).toEqual({ product_name: "Moustiquaire imprégnée" });
   });
 
+  it("keeps the feature it was made in when that's Le Prix du Jour, for its buyer and Studio (FQ68; T66)", async () => {
+    const suggestion = await made({ feature: "daily_prices" });
+    expect(suggestion["feature"]).toBe("daily_prices");
+    expect(suggestion["suggested"]).not.toHaveProperty("feature");
+    // Studio asks, and the buyer's correction describes the product alone: the feature stays, and can't be sent.
+    const asked = await decideIt(idOf(suggestion), { outcome: "request_information", message: "Quelle taille ?" }, 1);
+    expect(asked.json<Json>()["feature"]).toBe("daily_prices");
+    const corrected = described({ product_name: "Riz parfumé, sac de 25 kg", attributes: undefined });
+    const again = await answerIt(
+      awa.access,
+      idOf(suggestion),
+      { message: "25 kg", suggested: { ...corrected, feature: "daily_prices" } },
+      2,
+    );
+    expect([again.statusCode, again.json<Json>()["code"]]).toEqual([422, "INVALID_REQUEST"]);
+    const answered = await answerIt(awa.access, idOf(suggestion), { message: "25 kg", suggested: corrected }, 2);
+    expect(answered.json<Json>()).toMatchObject({ status: "submitted", feature: "daily_prices" });
+    expect((await studioRead(idOf(suggestion))).json<Json>()["feature"]).toBe("daily_prices");
+    // Trouve-moi ça's says nothing, and no other feature is one.
+    const plain = await made();
+    expect(plain).not.toHaveProperty("feature");
+    expect((await studioRead(idOf(plain))).json<Json>()).not.toHaveProperty("feature");
+    expect((await suggest(awa.access, described({ feature: "requests" }))).statusCode).toBe(422);
+  });
+
   it("refuses an email address or a messaging link in any of its text, naming the field (FQ80), and what the category refuses", async () => {
     for (const [payload, param] of [
       [described({ product_name: "Ventilateur awa@example.com" }), "product_name"],

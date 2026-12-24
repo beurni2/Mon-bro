@@ -26,7 +26,7 @@ import {
   StudioIndexingRetry,
   VoiceRecordingCreate,
 } from "./schemas/ai.ts";
-import { CatalogCountsRequest } from "./schemas/catalog.ts";
+import { CatalogCountsRequest, CatalogSuggestionAnswer, CatalogSuggestionCreate } from "./schemas/catalog.ts";
 import { Redemption, ReservationCreate, ReviewCreate, ReviewResponseCreate } from "./schemas/counter.ts";
 import {
   BuyerUploadCreate,
@@ -2364,6 +2364,20 @@ describe("the request schemas", () => {
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(51) })).toBe(false);
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], zone_ids: zones(1) })).toBe(false);
     expect(counts.Check({ entry_ids: zones(21) })).toBe(false);
+  });
+
+  it("say Le Prix du Jour on a suggestion made there, never on its correction (FQ68; T66)", () => {
+    const create = Schema.Compile(CatalogSuggestionCreate);
+    const suggested = { product_name: "Riz étuvé, sac de 5 kg" };
+    expect(create.Check(suggested)).toBe(true);
+    expect(create.Check({ ...suggested, feature: "daily_prices" })).toBe(true);
+    // Trouve-moi ça says nothing, and no other feature takes a suggestion yet.
+    expect(create.Check({ ...suggested, feature: "requests" })).toBe(false);
+    const answer = Schema.Compile(CatalogSuggestionAnswer);
+    expect(answer.Check({ message: "Le sac de 5 kg.", suggested })).toBe(true);
+    expect(answer.Check({ message: "Le sac de 5 kg.", suggested: { ...suggested, feature: "daily_prices" } })).toBe(
+      false,
+    );
   });
 
   it("publish a request by catalog identity, with typed requirements, a whole budget and at most 50 added zones (spec §4; ai §5.1; T8, T64)", () => {

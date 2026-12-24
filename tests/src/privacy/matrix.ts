@@ -1109,14 +1109,14 @@ function suggestionAt(which: keyof Suggestions) {
 
 /**
  * A suggestion by the cell's caller (suggestCatalogProduct; B06; cat §6.3), as `kind` names it: in the
- * world's category; the same key and body sent just before (a replay), or the same key with another
- * name; an email address in the product's name (refused, FQ80); a phone number in its details (kept as
+ * world's category; the same from Le Prix du Jour (`priced`); the same key and body sent just before (a
+ * replay), or the same key with another name; an email address in the product's name (refused, FQ80); a phone number in its details (kept as
  * written after the app's warning, T14, for the caller and Studio's admin alone); an unknown category;
  * none; or without a key. Its name and details are the caller's and Studio's admin's alone, never a
  * shop's (a staff member suggests as a buyer).
  */
 function suggestionRequest(
-  kind: "fresh" | "replay" | "mismatch" | "email" | "number" | "category" | "uncategorized" | "keyless",
+  kind: "fresh" | "priced" | "replay" | "mismatch" | "email" | "number" | "category" | "uncategorized" | "keyless",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const readers: Role[] = [role, "studio.admin"];
@@ -1128,6 +1128,7 @@ function suggestionRequest(
       ...(kind === "uncategorized" ? {} : { category_id: kind === "category" ? random("cat") : world.ids.category }),
       product_name: kind === "email" ? `${productName} ${letters(6)}@exemple.bf` : productName,
       details: kind === "number" ? `${details.name}, au ${inDetails.e164}` : details.name,
+      ...(kind === "priced" ? { feature: "daily_prices" } : {}),
     });
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
@@ -2820,15 +2821,20 @@ async function adminMerge(context: CellContext, token: string, previewId: string
 
 /**
  * A merge preview (previewVariantMerge; S02): of a new pair whose duplicate has units at the first
- * branch, of the active variant into itself, of an unknown duplicate, or of the merged variant.
+ * branch, of a duplicate Le Prix du Jour follows, its reason planted, of the active variant into itself, of
+ * an unknown duplicate, or of the merged variant.
  */
-function mergePreviewRequest(kind: "fresh" | "same" | "unknown" | "merged") {
+function mergePreviewRequest(kind: "fresh" | "followed" | "same" | "unknown" | "merged") {
   return async ({ world }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const target = w.catalog.variant;
     if (kind === "same") return { body: { source_variant_id: target, target_variant_id: target } };
     if (kind === "unknown") return { body: { source_variant_id: random("var"), target_variant_id: target } };
     if (kind === "merged") return { body: { source_variant_id: w.catalog.merged, target_variant_id: target } };
+    if (kind === "followed") {
+      const { variant, sentinel } = await w.dailyPacks.followed();
+      return { body: { source_variant_id: variant, target_variant_id: target }, sentinels: [sentinel] };
+    }
     const pair = await w.mergeable();
     return { body: { source_variant_id: pair.source, target_variant_id: pair.target } };
   };
@@ -3561,6 +3567,94 @@ function archiveRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "forei
       ...(kind === "keyless" ? {} : { headers: { "idempotency-key": key } }),
       sentinels,
     };
+  };
+}
+
+/**
+ * Following a pack in Le Prix du Jour (followDailyPack; S02) by the cell's caller, under version 1 (`stale`:
+ * 7), with a planted reason, which its answer gives Studio's admin alone; after the admin's same key and body
+ * before (`replay`) or the same key with another reason (`mismatch`), each on its own pack; or with no key.
+ */
+function followRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const reason = nameSentinel(`a follow's reason (${kind})`, ["studio.admin"]);
+    const sentinels = [reason];
+    const { key, headers } = keyed(kind === "keyless");
+    const ifMatch = { "if-match": kind === "stale" ? '"7"' : '"1"' };
+    if ((kind === "replay" || kind === "mismatch") && role === "studio.admin" && credentials) {
+      const first = kind === "replay" ? reason : nameSentinel("the first follow's reason", ["studio.admin"]);
+      sentinels.push(first);
+      const answer = await inject({
+        method: "POST",
+        url: `/v1/studio/catalog-entries/${w.dailyPacks.following[kind]}/daily-follows`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...ifMatch },
+        payload: { reason: first.name },
+        as: AS_ADMIN,
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: the admin's follow answered ${answer.body}`);
+    }
+    return { body: { reason: reason.name }, headers: { ...headers, ...ifMatch }, sentinels };
+  };
+}
+
+/** A step: the world's admin previews stopping a pack; answers the preview's id. */
+async function adminStopPreview(context: CellContext, token: string, variantId: string): Promise<string> {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/daily-pack-stop-previews",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { variant_id: variantId },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 200) throw new Error(`privacy: the admin's stop preview answered ${answer.body}`);
+  return answer.json<Record<string, unknown>>()["preview_id"] as string;
+}
+
+/** A step: the world's admin stops a pack from a preview with a reason, under a key. */
+async function adminStop(context: CellContext, token: string, previewId: string, reason: string, key: string) {
+  const answer = await context.inject({
+    method: "POST",
+    url: "/v1/studio/daily-pack-stops",
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": key },
+    payload: { preview_id: previewId, reason },
+    as: AS_ADMIN,
+  });
+  if (answer.statusCode !== 201) throw new Error(`privacy: the admin's stop answered ${answer.body}`);
+}
+
+/**
+ * Stopping a pack (stopDailyPack; S02; T72) from a preview of the world's admin's, of a pack they follow, with
+ * a planted reason, after the steps `kind` names: stopped before with the same key and body (a replay), the
+ * same key with another reason, stopped since from another preview (the preview stale), another operator's
+ * preview, or no key.
+ */
+function stopRequest(kind: "fresh" | "replay" | "mismatch" | "stale" | "foreign" | "keyless") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const w = planted(context.world);
+    const admin = await adminToken(context);
+    const reasonOf = (label: string) => nameSentinel(label, ["studio.admin"]);
+    const reason = reasonOf(`a stop's reason (${kind})`);
+    const sentinels: Sentinel[] = [...admin.sentinels, reason];
+    const { key, headers } = keyed(kind === "keyless");
+    let previewId: string;
+    if (kind === "foreign") {
+      const theirs = await w.dailyPacks.foreignStopPreview();
+      sentinels.push(theirs.sentinel);
+      previewId = theirs.preview;
+    } else {
+      const { variant, sentinel } = await w.dailyPacks.followed();
+      sentinels.push(sentinel);
+      previewId = await adminStopPreview(context, admin.token, variant);
+      if (kind === "replay") await adminStop(context, admin.token, previewId, reason.name, key);
+      if (kind === "mismatch" || kind === "stale") {
+        const first = reasonOf(`the first stop's reason (${kind})`);
+        sentinels.push(first);
+        const from = kind === "stale" ? await adminStopPreview(context, admin.token, variant) : previewId;
+        await adminStop(context, admin.token, from, first.name, kind === "stale" ? randomUUID() : key);
+      }
+    }
+    return { body: { preview_id: previewId, reason: reason.name }, headers, sentinels };
   };
 }
 
@@ -5531,6 +5625,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
       },
       {
+        name: "a suggestion made in Le Prix du Jour",
+        database: "answers",
+        request: suggestionRequest("priced"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
         name: "the same key and body again",
         database: "answers",
         request: suggestionRequest("replay"),
@@ -6377,6 +6477,12 @@ export const MATRIX: readonly Row[] = [
         name: "a duplicate with units at the first branch",
         database: "answers",
         request: mergePreviewRequest("fresh"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a duplicate followed in Le Prix du Jour",
+        database: "answers",
+        request: mergePreviewRequest("followed"),
         cells: ADMIN_ONLY(studio(200)),
       },
       {
@@ -7373,11 +7479,23 @@ export const MATRIX: readonly Row[] = [
         request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category } }),
         cells: ADMIN_ONLY(studio(200)),
       },
+      {
+        name: "the packs followed in Le Prix du Jour",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { category_id: world.ids.category, followed: "true" } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
     ],
   },
   {
     operationId: "getStudioCatalogEntry",
     states: [
+      {
+        name: "a variant followed in Le Prix du Jour",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.shown }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
       {
         name: "a published family with a draft of its next version",
         database: "answers",
@@ -7724,6 +7842,12 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(200)),
       },
       {
+        name: "a variant followed in Le Prix du Jour",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: { entry_id: planted(world).dailyPacks.shown } }),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
         name: "a family never published",
         database: "answers",
         request: ({ world }) => Promise.resolve({ body: { entry_id: planted(world).entries.draft } }),
@@ -7776,6 +7900,132 @@ export const MATRIX: readonly Row[] = [
         name: "no Idempotency-Key",
         database: "answers",
         request: archiveRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Following a pack in Le Prix du Jour (S02; cat §9.3; ADR-071): the admin's alone, with their reason; what
+    // the variant is comes from its entry, never from the body.
+    operationId: "followDailyPack",
+    states: [
+      {
+        name: "a variant exact enough to compare",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.following.fresh }),
+        request: followRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.following.replay }),
+        request: followRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.following.mismatch }),
+        request: followRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "a variant missing what its category requires",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.lacking }),
+        request: followRequest("fresh"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "another version",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.following.refused }),
+        request: followRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).dailyPacks.following.refused }),
+        request: followRequest("keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        params: () => ({ entry_id: random("var") }),
+        request: followRequest("fresh"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A stop's preview (S02; ux §27): counts only (T8), for the operator who made it.
+    operationId: "previewDailyPackStop",
+    states: [
+      {
+        name: "a pack followed",
+        database: "answers",
+        request: async ({ world }) => {
+          const { variant, sentinel } = await planted(world).dailyPacks.followed();
+          return { body: { variant_id: variant }, sentinels: [sentinel] };
+        },
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "a variant that isn't followed",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: { variant_id: planted(world).dailyPacks.lacking } }),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a variant that isn't there",
+        database: "answers",
+        request: () => Promise.resolve({ body: { variant_id: random("var") } }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // A stop (T54, T72): its receipt, the variant, the pack's row then the entry locked, the preview checked
+    // again; the reason, Studio's admin's alone.
+    operationId: "stopDailyPack",
+    states: [
+      {
+        name: "a fresh preview",
+        database: "answers",
+        request: stopRequest("fresh"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: stopRequest("replay"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the same key with another reason",
+        database: "answers",
+        request: stopRequest("mismatch"),
+        cells: ADMIN_ONLY(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "the pack stopped since",
+        database: "answers",
+        request: stopRequest("stale"),
+        cells: ADMIN_ONLY(studio(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "another operator's preview",
+        database: "answers",
+        request: stopRequest("foreign"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: stopRequest("keyless"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],
