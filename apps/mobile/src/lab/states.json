@@ -582,6 +582,9 @@
     "reference": "design/reference/screens/B08-suggestion-en-revue.png"
   },
   {
+    "id": "B08-produit-propose-prix-du-jour"
+  },
+  {
     "id": "B08-ma-suggestion",
     "reference": "design/reference/screens/B08-ma-suggestion.png"
   },
@@ -604,6 +607,9 @@
   {
     "id": "B08-produit-ajoute-bas",
     "reference": "design/reference/screens/B08-produit-ajoute.png"
+  },
+  {
+    "id": "B08-produit-ajoute-prix-du-jour"
   },
   {
     "id": "B08-suggestion-refusee",
@@ -766,6 +772,42 @@
   {
     "id": "B09-conversation-sans-offre-bas",
     "reference": "design/reference/screens/B09-conversation-sans-offre.png"
+  },
+  {
+    "id": "B10-produits",
+    "reference": "design/reference/screens/B10-produits.png"
+  },
+  {
+    "id": "B10-format-non-suivi"
+  },
+  {
+    "id": "B10-aucun-produit"
+  },
+  {
+    "id": "B10-sans-zone"
+  },
+  {
+    "id": "B11-plusieurs-prix",
+    "reference": "design/reference/screens/B11-plusieurs-prix.png"
+  },
+  {
+    "id": "B11-un-seul-prix"
+  },
+  {
+    "id": "B11-aucun-prix",
+    "reference": "design/reference/screens/B11-aucun-prix.png"
+  },
+  {
+    "id": "B11-elargir-mes-zones"
+  },
+  {
+    "id": "B11-cache-hors-ligne"
+  },
+  {
+    "id": "B11-non-suivi"
+  },
+  {
+    "id": "B11-lecture-impossible"
   },
   {
     "id": "B22-a-retirer",

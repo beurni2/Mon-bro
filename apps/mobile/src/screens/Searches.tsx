@@ -66,19 +66,33 @@ export type SearchesProps = {
 export type Drafts = {
   draft: DraftShown | null;
   suggestions: readonly SuggestionCardView[];
+  /** Those made from Le Prix du Jour, apart: no search waits on them (T66). */
+  proposed?: readonly SuggestionCardView[] | undefined;
   failed?: boolean | undefined;
   onOpen: (suggestionId: string) => void;
 };
 
-/** "Brouillons privés" (F26): the draft's card, then each suggestion's. */
+/** "Brouillons privés" (F26): the draft's card, then each suggestion's. After them, the products
+ * proposed for Le Prix du Jour. */
 function DraftsSection({ drafts }: { drafts: Drafts }) {
+  const { proposed = [] } = drafts;
   return (
     <>
-      <Txt variant="section" testID="searches-drafts">
-        {tb("searches.drafts")}
-      </Txt>
+      {hasDrafts(drafts) ? (
+        <Txt variant="section" testID="searches-drafts">
+          {tb("searches.drafts")}
+        </Txt>
+      ) : null}
       {drafts.draft ? <DraftCard draft={drafts.draft} testID="searches-draft" /> : null}
       {drafts.suggestions.map((one) => (
+        <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
+      ))}
+      {proposed.length > 0 ? (
+        <Txt variant="section" testID="searches-proposed">
+          {tb("searches.proposed")}
+        </Txt>
+      ) : null}
+      {proposed.map((one) => (
         <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
       ))}
       {drafts.failed ? (
@@ -90,9 +104,9 @@ function DraftsSection({ drafts }: { drafts: Drafts }) {
   );
 }
 
-/** Whether the drafts' section shows: a draft waiting on a suggestion, a suggestion, or a read of
- * them that failed. */
-const hasDrafts = (drafts: Drafts | null | undefined): drafts is Drafts =>
+/** Whether the drafts' own section shows: a draft waiting on a suggestion, a suggestion, or a read of
+ * them that failed. A product proposed for Le Prix du Jour is none of them (T66): it changes nothing above it. */
+const hasDrafts = (drafts: Drafts | null | undefined) =>
   Boolean(drafts && (drafts.draft || drafts.suggestions.length > 0 || drafts.failed));
 
 const offersText = (count: number) =>
@@ -253,7 +267,7 @@ export function Searches({
             {create}
           </>
         )}
-        {hasDrafts(drafts) ? <DraftsSection drafts={drafts} /> : null}
+        {drafts ? <DraftsSection drafts={drafts} /> : null}
       </Screen>
     );
   }
@@ -325,7 +339,7 @@ export function Searches({
           {tab === "current" && stopped?.kind !== "offline" ? create : null}
         </>
       )}
-      {sectioned ? <DraftsSection drafts={drafts} /> : null}
+      {drafts ? <DraftsSection drafts={drafts} /> : null}
     </Screen>
   );
 }

@@ -112,6 +112,9 @@ export function MineScreen() {
   else if (scope.signedIn && !kept && mine.error && mine.fetchStatus !== "fetching")
     stopped = { kind: "failed", onRetry: retry };
   const loading = scope.signedIn && !kept && !stopped;
+  const cards = (suggestions.data?.data ?? []).map((one) =>
+    suggestionCardOf(one, suggestions.data?.at ?? kept?.data.serverTime ?? new Date().toISOString()),
+  );
   return (
     <Searches
       zones={scope.zones}
@@ -131,9 +134,8 @@ export function MineScreen() {
         scope.signedIn
           ? {
               draft: draft && waitsOn(draft) ? draftShown(draft) : null,
-              suggestions: (suggestions.data?.data ?? []).map((one) =>
-                suggestionCardOf(one, suggestions.data?.at ?? kept?.data.serverTime ?? new Date().toISOString()),
-              ),
+              suggestions: cards.filter((one) => !one.prices),
+              proposed: cards.filter((one) => one.prices),
               failed:
                 !suggestions.data &&
                 suggestions.error !== null &&

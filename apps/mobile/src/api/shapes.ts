@@ -36,6 +36,8 @@ import type {
   CatalogSuggestionPage,
   CategoryList,
   CategorySchema,
+  DailyPriceComparison,
+  DailyProductPage,
   GuidanceMessageCreate,
   Intent,
   IntentChange,
@@ -211,6 +213,9 @@ export type ReviewCreateBody = Static<typeof ReviewCreate>;
  * checked at compile time, not by a guard). */
 export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
 export type BranchDashboardBody = Static<typeof BranchDashboard>;
+/** Stage 3, slice 4a (B10, B11): the packs Le Prix du Jour follows, and one's prices. */
+export type DailyProductPageBody = Static<typeof DailyProductPage>;
+export type DailyPriceComparisonBody = Static<typeof DailyPriceComparison>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
 export type BranchPriceConfirmationBody = Static<typeof BranchPriceConfirmation>;
@@ -565,6 +570,7 @@ export function isCatalogSuggestion(value: unknown): value is SuggestionBody {
     isText(value.id) &&
     isSuggested(value.suggested) &&
     isOptional(value.current, isSuggested) &&
+    isOptional(value.feature, isText) &&
     typeof value.status === "string" &&
     (SUGGESTION_STATUSES as readonly string[]).includes(value.status) &&
     isListOf(value.exchanges, isSuggestionExchange) &&
@@ -1773,6 +1779,66 @@ export const isBranchPriceResults = (value: unknown): value is BranchPriceResult
   isBranchRef(value.branch) &&
   isListOf(value.results, isBranchPriceResult) &&
   isInstant(value.server_time);
+
+/** A price of the day as a buyer or a guest reads it (B10, B11; T2, T4): its shop and zone, the amount,
+ * when it was confirmed and its last instant. */
+const isDailyPrice = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isObject(value.shop) &&
+  isText(value.shop.public_id) &&
+  isText(value.shop.name) &&
+  isRef(value.shop.zone) &&
+  isWhole(value.amount_xof, 1) &&
+  isInstant(value.confirmed_at) &&
+  isInstant(value.expires_at) &&
+  typeof value.reservable === "boolean";
+
+/** `GET /v1/daily-prices` (B10, B04): a pack has a lowest price exactly when a shop has one. */
+export const isDailyProductPage = (value: unknown): value is DailyProductPageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isVariantSummary(one.variant) &&
+      isWhole(one.shops, 0) &&
+      (one.shops === 0 ? one.lowest === undefined : isDailyPrice(one.lowest)),
+  ) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** The most prices one comparison gives (the contract's). */
+const MOST_DAILY_PRICES = 100;
+
+/** `GET /v1/daily-prices/{variant_id}` (B11): the count, the range and the prices agree, cheapest first,
+ * and a pack no longer followed has none (cat §9.1; CAT-07). */
+export const isDailyPriceComparison = (value: unknown): value is DailyPriceComparisonBody => {
+  if (
+    !isObject(value) ||
+    !isVariantSummary(value.variant) ||
+    !isWhole(value.variant_version, 1) ||
+    typeof value.followed !== "boolean" ||
+    !isOptional(value.merged_into, (one) => isObject(one) && isText(one.id)) ||
+    !isWhole(value.shops, 0) ||
+    !isListOf(value.prices, isDailyPrice) ||
+    !isInstant(value.server_time)
+  )
+    return false;
+  const { shops, range } = value;
+  const amounts = (value.prices as DailyPriceComparisonBody["prices"]).map((one) => one.amount_xof);
+  if (amounts.length === 0) return shops === 0 && range === undefined;
+  // More shops than prices only past the first hundred, the contract's most; the highest is then further.
+  const all = shops === amounts.length;
+  return (
+    value.followed &&
+    (all || (amounts.length === MOST_DAILY_PRICES && (shops as number) > amounts.length)) &&
+    isObject(range) &&
+    range.lowest_xof === amounts[0] &&
+    (all ? range.highest_xof === amounts.at(-1) : isWhole(range.highest_xof, amounts.at(-1) ?? 1)) &&
+    amounts.every((amount, index) => index === 0 || amount >= (amounts[index - 1] ?? 0))
+  );
+};
 
 /** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase
  * at the counter, its receipt once handed over (the contract's `PurchaseState`: "collected: handed

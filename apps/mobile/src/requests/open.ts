@@ -2,7 +2,8 @@
 // "Créer une recherche" (T66, FQ52; docs/plans/stage-2-app-requests.md, part 4c): B05, or, with a
 // request composed and kept on this phone, B06's "Reprends ta recherche" first (`reprendre=1`, F07).
 // La boutique (B31, slice 9; docs/plans/stage-2-app-storefront.md): « Voir la boutique » on an offer,
-// a reservation or a pickup, where the answer names the branch's public page.
+// a reservation, a pickup or a shop's price of the day (B11), where the answer names the branch's public
+// page.
 import { useRouter } from "expo-router";
 
 import { useFindDraft } from "./draft.ts";

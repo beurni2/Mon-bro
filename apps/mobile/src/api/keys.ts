@@ -58,8 +58,8 @@ export const keys = {
   /** One request of the buyer's (B08): its budget and signed photo URLs, memory only (T8, T14). */
   intent: (intentId: string) => ["intent", intentId] as const,
   /** Part 4d (B08): the buyer's suggestions of missing products, their fields whitelisted
-   * (src/api/suggestions.ts `ownSuggestion`): kept on the phone for reading offline; no details, no
-   * message. */
+   * (src/api/suggestions.ts `ownSuggestion`): kept on the phone for reading offline, each with the feature it was
+   * made from; no details, no message. */
   mySuggestions: () => ["my-suggestions"] as const,
   /** One suggestion of the buyer's, with its exchanges and the catalog's entry: memory only. */
   suggestion: (suggestionId: string) => ["suggestion", suggestionId] as const,
@@ -68,6 +68,9 @@ export const keys = {
    * again holds it under the same notice: memory only (not one of PERSISTED's shapes, T14), emptied
    * with the cache at sign-out. */
   suggestionAnswer: (suggestionId: string) => ["suggestion-answer", suggestionId] as const,
+  /** Le Prix du Jour's « Proposer ce produit »: one sent with no answer seen, its key and what it sent, for
+   * the same words typed again: memory only too, and never Trouve-moi ça's draft (T54, T66). */
+  proposing: () => ["proposing"] as const,
   /** Slice 6b (B09): a request's offers in one order, and one offer: their prices and the signed URLs
    * of their photos stay in memory only (T14, T71). */
   matches: (intentId: string, sort: string) => ["matches", intentId, sort] as const,
@@ -121,6 +124,11 @@ export const keys = {
   /** « Mon avis » as it was left, not published: its scores and words, and the try whose answer isn't
    * known: memory only, emptied with the cache at sign-out. */
   reviewDraft: (purchaseId: string) => ["review-draft", purchaseId] as const,
+  /** Stage 3, slice 4a (B10): the packs Le Prix du Jour follows with their lowest price in some zones
+   * (`zonesKey`): public, the same for everyone in those zones. */
+  dailyPacks: (zones: string) => ["daily-packs", zones] as const,
+  /** Slice 4a (B11): one pack's prices in some zones. */
+  dailyPrices: (variantId: string, zones: string) => ["daily-prices", variantId, zones] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -196,6 +204,12 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // fields whitelisted (src/api/prices.ts `ownPrice`): the product, the amount the shop last said, its
   // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
   ["branch", "*", "prices"],
+  // Stage 3, slice 4a (B10, B11): Le Prix du Jour's packs and a pack's prices, read offline with the
+  // time of their last refresh (ux §08), their fields whitelisted (src/api/daily.ts): what anyone reads in
+  // those zones, never a private answer (T11). A price past its last instant leaves whatever the copy
+  // says (T2).
+  ["daily-packs", "*"],
+  ["daily-prices", "*", "*"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

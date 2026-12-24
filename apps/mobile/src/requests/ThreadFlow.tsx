@@ -24,7 +24,7 @@ import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { theirOfferQuery, type OneOffer } from "../api/matches.ts";
 import { useOnline } from "../api/online.ts";
-import { retryable, type Fetched } from "../api/query.ts";
+import { changeKept, retryable, type Fetched } from "../api/query.ts";
 import {
   foldPages,
   intentThreads,
@@ -338,8 +338,8 @@ export function BuyerThreadScreen() {
         // The thread shows at once, empty, its field kept while its first read runs; the offer names
         // it from now on.
         client.setQueryData<Pages>(keys.thread(made.id), (pages) => pages ?? openedPages(made, now));
-        client.setQueryData<Fetched<OneOffer | null>>(keys.theirOffer(offerId), (read) =>
-          read?.data ? { ...read, data: { ...read.data, offer: { ...read.data.offer, threadId: made.id } } } : read,
+        changeKept<OneOffer | null>(client, keys.theirOffer(offerId), (read) =>
+          read.data ? { ...read, data: { ...read.data, offer: { ...read.data.offer, threadId: made.id } } } : read,
         );
         setOpenedId(made.id);
       }

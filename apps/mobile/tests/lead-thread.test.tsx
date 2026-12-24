@@ -15,6 +15,7 @@ import { Dimensions, ScrollView } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
+import type { Fetched } from "../src/api/query.ts";
 import { tp } from "../src/copy/index.ts";
 import { THREAD_REFRESH_MS } from "../src/requests/ThreadFlow.tsx";
 import { shownReference } from "../src/ui/reference.ts";
@@ -148,6 +149,32 @@ test("an open lead offers the conversation; the first message opens its thread, 
   await press("lead-thread");
   expect(screen.getByText(FIRST)).toBeTruthy();
   expect(sent("POST", `/v1/intents/${lead.id}/threads`)).toHaveLength(1);
+});
+
+test("the first message sent makes neither the lead nor the offer younger: what's reckoned from them keeps the server's time (T1)", async () => {
+  // The server's time as the phone reckons it from an answer in memory: the one it holds, moved on since.
+  const reckoned = (key: readonly unknown[]) => {
+    const state = queryClient.getQueryState<Fetched<unknown>>(key);
+    return Date.parse(state?.data?.at ?? "") + Date.now() - (state?.dataUpdatedAt ?? 0);
+  };
+  const lead = awaWithLead();
+  const offer = addOffer(lead);
+  await open(`/pro/offres/offre?id=${offer.id}`);
+  await press("offer-thread");
+  const leadKey = keys.branch(BRANCH, "lead", lead.id);
+  const offerKey = keys.branch(BRANCH, "offer", offer.id);
+  await write(FIRST);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(25_000);
+  });
+  const before = [reckoned(leadKey), reckoned(offerKey)];
+  // Read again, nothing answers: what's there is what the message changed.
+  reply(`GET /v1/branches/${BRANCH}/leads/${lead.id}`, () => new Promise<Response>(() => undefined));
+  reply(`GET /v1/branches/${BRANCH}/offers/${offer.id}`, () => new Promise<Response>(() => undefined));
+  await press("thread-send");
+  expect(world.threads).toHaveLength(1);
+  expect(reckoned(leadKey)).toBeGreaterThanOrEqual(before[0] ?? Infinity);
+  expect(reckoned(offerKey)).toBeGreaterThanOrEqual(before[1] ?? Infinity);
 });
 
 test("an opening whose answer was lost opens again under the same key: one thread, one message (T10)", async () => {

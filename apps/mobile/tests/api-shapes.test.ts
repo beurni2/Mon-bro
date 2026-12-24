@@ -68,6 +68,8 @@ import {
   isBranchDashboard,
   isBranchPriceList,
   isBranchPriceResults,
+  isDailyPriceComparison,
+  isDailyProductPage,
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
@@ -553,6 +555,9 @@ test("a buyer's suggestion is read in each status, with its exchanges and its en
   const [exchange] = suggestion?.exchanges as Record<string, unknown>[];
   expect(isCatalogSuggestion({ ...suggestion, exchanges: [{ ...exchange, kind: "note" }] })).toBe(false);
   expect(isCatalogSuggestion({ ...suggestion, suggested: { brand: "TCL" } })).toBe(false);
+  // The feature it was made from, when it says one (T66).
+  expect(isCatalogSuggestion({ ...suggestion, feature: "daily_prices" })).toBe(true);
+  expect(isCatalogSuggestion({ ...suggestion, feature: 1 })).toBe(false);
   // A resolved one's entry is read as B05 reads one: an entry it can't trust refuses the answer.
   const resolved = suggestions.find((one) => one.status === "resolved");
   expect(resolved?.entry).toBeDefined();
@@ -1367,4 +1372,45 @@ test("slice 4: the consent, a recording's ticket and its transcript are read as 
   expect(isVoiceTranscript({ ...transcript, recording_id: undefined })).toBe(false);
   // A message's 500 characters at most, so it can go back unedited.
   expect(isVoiceTranscript({ ...transcript, text: "a".repeat(501) })).toBe(false);
+});
+
+test("the packs followed and one pack's prices are read as the contract gives them; a count, a range and prices that disagree are refused (B10, B11, app/st3-compare)", () => {
+  const pages = examples("listDailyProducts") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isDailyProductPage(value)).toBe(true);
+  const priced = pages.flatMap((one) => one.items).find((one) => one.lowest) as { lowest: object };
+  const withItem = (item: Record<string, unknown>) => isDailyProductPage({ ...pages[0], items: [item] });
+  expect(withItem(priced as Record<string, unknown>)).toBe(true);
+  expect(withItem({ ...priced, shops: 0 })).toBe(false);
+  expect(withItem({ ...priced, lowest: undefined })).toBe(false);
+  expect(withItem({ ...priced, lowest: { ...priced.lowest, expires_at: undefined } })).toBe(false);
+  expect(isDailyProductPage({ ...pages[0], server_time: undefined })).toBe(false);
+
+  const comparisons = examples("compareDailyPrices") as {
+    shops: number;
+    followed: boolean;
+    prices: { amount_xof: number }[];
+  }[];
+  expect(comparisons.length).toBeGreaterThan(0);
+  for (const value of comparisons) expect(isDailyPriceComparison(value)).toBe(true);
+  const several = comparisons.find((one) => one.prices.length > 1);
+  if (!several) throw new Error("the contract gives no example with several prices");
+  const range = { lowest_xof: several.prices[0]?.amount_xof, highest_xof: several.prices.at(-1)?.amount_xof };
+  const refused: Record<string, unknown>[] = [
+    // Fewer shops than prices, none at all, or a price while none is followed (CAT-07).
+    { shops: 1 },
+    { shops: 0, prices: [] },
+    { shops: several.prices.length + 1 },
+    { followed: false },
+    // A range that isn't the prices', and prices out of order.
+    { range: undefined },
+    { range: { ...range, lowest_xof: 1 } },
+    { range: { ...range, highest_xof: range.lowest_xof } },
+    { range: { ...range, highest_xof: 99_000 } },
+    { prices: [...several.prices].reverse() },
+    { prices: several.prices.map((one) => ({ ...one, confirmed_at: undefined })) },
+    { variant_version: 0 },
+    { server_time: undefined },
+  ];
+  for (const change of refused) expect(isDailyPriceComparison({ ...several, ...change })).toBe(false);
 });

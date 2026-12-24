@@ -1,0 +1,181 @@
+// Le Prix du Jour in the buyer's words (tu), as handoff 6 draws B10 and B11 (Stage 3, slice 4a;
+// docs/plans/stage-3-compare.md). The screens only draw what these give.
+// - A price counts to its last instant and not at it, whatever the copy on the phone says (T2): what's
+//   past leaves the list, the count and the range together, at the server's time.
+// - Every amount names its shop, its zone and when it was confirmed (T4). « dès 14 000 F » stands for
+//   several shops: their page has their names and hours.
+// - Nothing says these are the city's prices: they're those of the shops counted (cat §9.1).
+import {
+  formatAmount,
+  formatAmountShort,
+  formatConfirmedAt,
+  formatFullDateTime,
+  spokenAmount,
+} from "@monbro/domain/format";
+
+import type { DayComparison, DayPack, DayPrice } from "../api/daily.ts";
+import type { BuyerEntry } from "../api/requests.ts";
+import { tb } from "../copy/index.ts";
+import { folded } from "../prefs/search.ts";
+import { grouped } from "../pro/catalogWords.ts";
+import type { Said } from "../requests/matchWords.ts";
+import { entryLine } from "../requests/termWords.ts";
+
+/** The most zones named one by one. */
+const MOST_NAMED = 4;
+
+/** « Gounghin et Pissy »; past four, the first three and how many others. */
+export function zonesText(names: readonly string[]): string {
+  if (names.length > MOST_NAMED)
+    return tb("daily.zonesMore", { zones: names.slice(0, 3).join(", "), count: names.length - 3 });
+  const last = names.at(-1) ?? "";
+  return names.length < 2 ? last : tb("daily.zonesLast", { zones: names.slice(0, -1).join(", "), last });
+}
+
+/** Whether a price still counts at the server's time (milliseconds). */
+export const counts = (price: DayPrice, now: number) => now < Date.parse(price.expiresAt);
+
+const shopsWords = (count: number) => (count === 1 ? tb("daily.shopsOne") : tb("daily.shops", { count }));
+
+export type DayPackView = {
+  id: string;
+  entry: BuyerEntry;
+  /** What the title leaves out: its brand, what its card states; empty for most. */
+  detail: string;
+  /** « 3 boutiques · dès 14 000 F », « Aucun prix récent ». */
+  line: string;
+  spoken: string;
+};
+
+/** A pack's line in the list. Its lowest price past its last instant, the next one isn't known until
+ * the list is read again: no amount is said. */
+function pricesLine({ shops, lowest }: DayPack, now: number): Said {
+  const same = (text: string) => ({ text, spoken: text });
+  if (lowest === null) return same(tb("daily.none"));
+  if (!counts(lowest, now)) return same(tb("daily.outdated"));
+  const words = shops === 1 ? "daily.packOne" : "daily.packFrom";
+  return {
+    text: tb(words, { shops: shopsWords(shops), amount: formatAmountShort(lowest.amount) }),
+    spoken: tb(words, { shops: shopsWords(shops), amount: spokenAmount(lowest.amount) }),
+  };
+}
+
+export function packViewOf(pack: DayPack, now: number): DayPackView {
+  const detail = entryLine(pack.entry);
+  const line = pricesLine(pack, now);
+  return {
+    id: pack.entry.id,
+    entry: pack.entry,
+    detail,
+    line: line.text,
+    spoken: [pack.entry.title, detail, line.spoken].filter(Boolean).join(". "),
+  };
+}
+
+const NUMBER = /[\d.,]/u;
+
+/** Whether a word is in a text, a number being that number: « 5 » isn't in « 25 kg ». */
+function holds(text: string, word: string): boolean {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+    const cut = (inside: string, beside: string | undefined) =>
+      /\d/u.test(inside) && beside !== undefined && NUMBER.test(beside);
+    if (!cut(word.charAt(0), text[at - 1]) && !cut(word.slice(-1), text[at + word.length])) return true;
+  }
+  return false;
+}
+
+/** Whether a pack answers every word, in any order, accents and case aside; « 25kg » finds « 25 kg ». */
+function answers({ entry }: DayPack, words: readonly string[]): boolean {
+  const said = folded([entry.title, entry.brand ?? "", ...entry.attributes.map((one) => one.display)].join(" "));
+  const tight = said.replace(/ /gu, "");
+  return words.every((word) => holds(said, word) || holds(tight, word));
+}
+
+/** The packs that answer what was typed. None but for its numbers (« riz 5 kg »): the product's other
+ * formats, said as such (B10 / Format non suivi). */
+export function findPacks(packs: readonly DayPack[], typed: string): { packs: DayPack[]; otherFormats: boolean } {
+  const words = folded(typed).split(" ").filter(Boolean);
+  const exact = packs.filter((pack) => answers(pack, words));
+  const plain = words.filter((word) => !/\d/u.test(word));
+  if (exact.length > 0 || plain.length === 0 || plain.length === words.length)
+    return { packs: exact, otherFormats: false };
+  const others = packs.filter((pack) => answers(pack, plain));
+  return { packs: others, otherFormats: others.length > 0 };
+}
+
+export type DayPriceView = {
+  id: string;
+  publicId: string;
+  /** « Alimentation Wend · Pissy ». */
+  shop: string;
+  amount: string;
+  /** « En stock · confirmé aujourd’hui à 08:40 ». */
+  says: string;
+  spoken: string;
+};
+
+export type DayPricesView = {
+  entry: BuyerEntry;
+  detail: string;
+  /** « 3 boutiques · 14 000 à 15 000 F CFA »; null with no price that counts. */
+  summary: Said | null;
+  prices: readonly DayPriceView[];
+  /** « Les 100 prix les plus bas sont affichés. », when more shops have one. */
+  capped: string | null;
+  /** How many of the prices read have passed their last instant since. */
+  over: number;
+};
+
+const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
+  const shop = tb("daily.place", { shop: price.shop.name, zone: price.shop.zone });
+  const when = formatConfirmedAt(price.confirmedAt, { now: new Date(now).toISOString(), start: false });
+  return {
+    id: price.id,
+    publicId: price.shop.publicId,
+    shop,
+    amount: formatAmount(price.amount),
+    says: tb("daily.confirmed", { when }),
+    spoken: [
+      shop,
+      spokenAmount(price.amount),
+      tb("daily.confirmed", { when: tb("daily.on", { when: formatFullDateTime(price.confirmedAt) }) }),
+    ].join(". "),
+  };
+};
+
+/** The count and the range of the prices shown, those past the first hundred included while they are the
+ * server's. */
+export function pricesViewOf(comparison: DayComparison, now: number): DayPricesView {
+  const { entry, prices } = comparison;
+  const rows = prices.filter((one) => counts(one, now));
+  const over = prices.length - rows.length;
+  const [first] = rows;
+  const last = comparison.shops > prices.length ? comparison.highest : rows.at(-1)?.amount;
+  let summary: Said | null = null;
+  if (first && last != null) {
+    const shops = shopsWords(comparison.shops - over);
+    summary =
+      first.amount === last
+        ? {
+            text: tb("daily.packOne", { shops, amount: formatAmount(last) }),
+            spoken: tb("daily.packOne", { shops, amount: spokenAmount(last) }),
+          }
+        : {
+            text: tb("daily.range", { shops, lowest: grouped(first.amount), highest: formatAmount(last) }),
+            spoken: tb("daily.rangeSpoken", {
+              shops,
+              lowest: spokenAmount(first.amount),
+              highest: spokenAmount(last),
+            }),
+          };
+  }
+  return {
+    entry,
+    detail: entryLine(entry),
+    summary,
+    prices: rows.map((one) => priceViewOf(one, now)),
+    capped:
+      rows.length > 0 && comparison.shops > prices.length ? tb("daily.lowestShown", { count: rows.length }) : null,
+    over,
+  };
+}

@@ -225,6 +225,8 @@ export type ZoneChoiceProps = {
   onSearch: (text: string) => void;
   /** The fixed zones' title: "Tes zones par défaut" (B07), or "Zones de cette recherche" (B08). */
   defaultsTitle?: string | undefined;
+  /** What the added ones are for, when it isn't a request: Le Prix du Jour's comparison (B11). */
+  added?: { title: string; note: string } | undefined;
 };
 
 /** The zones fixed, those added, then the city's others to tick, under « Rechercher une zone ». */
@@ -250,7 +252,7 @@ export function ZoneChoice(props: ZoneChoiceProps) {
       </Card>
       {props.extra.length > 0 ? (
         <Card testID="publish-extra">
-          <Badge label={tb("publish.added")} />
+          <Badge label={props.added?.title ?? tb("publish.added")} />
           {props.extra.map((zone) => (
             <CheckRow
               key={zone.id}
@@ -262,7 +264,9 @@ export function ZoneChoice(props: ZoneChoiceProps) {
               testID={`publish-extra-${zone.id}`}
             />
           ))}
-          <Txt variant="sub">{props.extra.length === 1 ? tb("publish.addedNote") : tb("publish.addedNoteMany")}</Txt>
+          <Txt variant="sub">
+            {props.added?.note ?? tb(props.extra.length === 1 ? "publish.addedNote" : "publish.addedNoteMany")}
+          </Txt>
         </Card>
       ) : null}
       <View style={styles.stackWide} testID="publish-others">
@@ -290,14 +294,18 @@ export function ZoneChoice(props: ZoneChoiceProps) {
   );
 }
 
-/** B07 · Zones: "Où chercher ?", opened from "Vérifie ta recherche" and back to it. Each zone ticked
- * is kept at once. */
-export function ZonesForm({ onBack, ...choice }: ZoneChoiceProps & { onBack: () => void }) {
+/** B07 · Zones: "Où chercher ?", opened from "Vérifie ta recherche" and back to it, or from Le Prix du
+ * Jour (`header`). Each zone ticked is kept at once. */
+export function ZonesForm({
+  onBack,
+  header,
+  ...choice
+}: ZoneChoiceProps & { onBack: () => void; header?: { title: string; back: string } | undefined }) {
   return (
     <Screen
-      title={tb("find.title")}
+      title={header?.title ?? tb("find.title")}
       onBack={onBack}
-      backLabel={tb("publish.backZones")}
+      backLabel={header?.back ?? tb("publish.backZones")}
       dock={<Button label={tb("publish.zonesDone")} onPress={onBack} testID="zones-done" />}
       testID="publish-zones"
     >

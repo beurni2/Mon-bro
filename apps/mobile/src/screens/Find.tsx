@@ -41,6 +41,10 @@ export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { k
 const photoSpoken = (alt: string, kind: string) =>
   alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
 
+/** The entry's photo as a line read as one says it; null for one without. */
+export const entryPhotoSpoken = (entry: BuyerEntry) =>
+  entry.image ? photoSpoken(entry.image.alt, tb(`find.photoKind.${entry.image.kind}`)) : null;
+
 /** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
  * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`
  * under it at large text and across a card; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. */
@@ -50,7 +54,7 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize
     <CatalogPhoto
       photo={
         entry.image && kind
-          ? { uri: size === "small" ? entry.image.thumb : entry.image.wide, spoken: photoSpoken(entry.image.alt, kind) }
+          ? { uri: size === "wide" ? entry.image.wide : entry.image.thumb, spoken: photoSpoken(entry.image.alt, kind) }
           : null
       }
       words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
@@ -155,7 +159,7 @@ function EntryRow({
 }) {
   const line = entryLine(entry);
   const counted = count === undefined ? null : countWords(count);
-  const photo = entry.image ? photoSpoken(entry.image.alt, tb(`find.photoKind.${entry.image.kind}`)) : null;
+  const photo = entryPhotoSpoken(entry);
   return (
     <Pressable
       onPress={() => {
