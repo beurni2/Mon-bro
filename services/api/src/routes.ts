@@ -13,6 +13,7 @@ import {
   verifySecondFactorStep,
   verifySignInCode,
 } from "./auth/handlers.ts";
+import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
 import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
 import {
@@ -288,6 +289,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listBranchStock,
   recordStockMovement,
   listStockMovements,
+  listBranchPrices,
+  confirmBranchPrices,
   listBranchProducts,
   registerBranchProducts,
   updateBranchProducts,
@@ -442,8 +445,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listBranchPrices: "api/st3-confirm-prices",
-  confirmBranchPrices: "api/st3-confirm-prices",
   listDailyProducts: "api/st3-compare",
   compareDailyPrices: "api/st3-compare",
   countPriceInquiryShops: "api/st3-inquiries",

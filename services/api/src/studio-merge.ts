@@ -207,7 +207,7 @@ export async function previewVariantMerge(
             stock_lines: lines.length,
             units,
             registrations: registrations.length,
-            ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, source.id) }),
+            ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, source.id, now) }),
           },
           expires_at: contractInstant(expires),
           server_time: contractInstant(now.epochMicroseconds),

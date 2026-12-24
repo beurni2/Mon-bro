@@ -14,7 +14,7 @@ Written on 24 December 2026 by the api thread, once the founder chose « Start S
 
 ## 2. The rules, and where each is kept
 
-- **A price counts in one place.** Whether a price counts now is one SQL function, `app.price_counts`, asked only through a new module of the authorization code, `services/api/src/authz/prices.ts`, as `app.eligible` is asked through `eligibility.ts` (T6). The comparison, B10's list, Accueil, the storefront, alerts, an inquiry's published answers, a reservation's recheck, a saving's reference and Studio's checks all ask it. A price counts when all of these hold, at the server's time (T1):
+- **A price counts in one place.** Whether a price counts now is one SQL rule, `app.prices_counted`, asked only through a new module of the authorization code, `services/api/src/authz/prices.ts`, as `app.eligible` is asked through `eligibility.ts` (T6). The comparison, B10's list, Accueil, the storefront, alerts, an inquiry's published answers, a reservation's recheck, a saving's reference and Studio's checks all ask it. A price counts when all of these hold, at the server's time (T1):
     - `confirmed_at ≤ now < confirmed_at + 24 h` (T2), whatever any job has done;
     - the shop said it's in stock, and Studio hasn't withdrawn it;
     - its pack is followed in Le Prix du Jour, published, neither archived nor merged, and its latest version still allows new;
@@ -87,7 +87,7 @@ Studio's administrators choose the packs Le Prix du Jour compares (cat §9.3), f
 ## 6. Slice 4a: the shop's prices
 
 - `app.retail_quote`: one row per branch and variant, with its version, its present amount, availability, `confirmed_at`, and the catalog version it was confirmed on (T72). `app.retail_quote_version`: every confirmation, unavailability and withdrawal, append-only, with who and which request (spec §26, `quote_history`).
-- **A confirmation** takes, per ADR-071: the variants, the followed packs and the registrations `FOR SHARE`, the prices `FOR UPDATE`, several in code-point order; the clock after them (T1). Each row confirmed gets a new version and the same `confirmed_at`, unchanged amounts included. Nothing else ever sets it: no job, no midnight, no edit of the catalog (T2).
+- **A confirmation** takes, per ADR-071: the variants and the followed packs `FOR SHARE`, the registrations `FOR NO KEY UPDATE` (a first price has no row of its own to wait on), the prices `FOR UPDATE`, several in code-point order; the clock after them (T1). Each row confirmed gets a new version and the same `confirmed_at`, unchanged amounts included. Nothing else ever sets it: no job, no midnight, no edit of the catalog (T2).
 - **The version its amount last changed at** is kept beside it, so that a price confirmed again unchanged isn't news to an alert (section 10).
 - **Unavailable** takes the price out at once and keeps the row and its amount for the next day. It says nothing in Mes produits, whose own availability answers requests; the two are named apart.
 - A role without `confirm_prices`, a branch of another merchant or a suspended one answers as Stage 2's commands do (T7, T20).

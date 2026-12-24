@@ -3,7 +3,16 @@ import { describe, expect, it } from "vitest";
 import { GUEST, STAFF_ROLES, type Person, type StaffGrant, type StaffRole, type StudioStaff } from "./actor.ts";
 import { serverNow } from "../time/clock.ts";
 import { CAPABILITIES, capabilitiesOf, type Capability } from "./capabilities.ts";
-import { accessLive, decide, isActive, rolesAt, storefrontPhotosShown, type Decision, type Request } from "./decide.ts";
+import {
+  accessLive,
+  decide,
+  isActive,
+  rolesAt,
+  storefrontPhotosShown,
+  type Decision,
+  type Request,
+  type StorefrontFacts,
+} from "./decide.ts";
 
 const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
 const NOW = serverNow(NOW_US);
@@ -78,44 +87,24 @@ describe("the authorization module", () => {
     });
 
     it("lets anyone read a published storefront, the same with a session or without; an unpublished one is missing to all, its own staff included (T7, T16)", () => {
-      const facts = (verification: string, branchCreatedAt = 10n) => ({
-        verification,
-        verifiedAt: 20n,
-        branchCreatedAt,
-      });
+      // Whether one is published is the database's rule (tests/src/db/prices.test.ts; FQ88).
       for (const actor of [GUEST, ben, owner, competitorStaff, studio(["admin"]), studio([], false)]) {
-        const asked = (storefront: ReturnType<typeof facts> | null) =>
+        const asked = (storefront: StorefrontFacts | null) =>
           decide(actor, { action: "storefront.public", storefront }, NOW);
-        // Approved or restricted, with the branch there when Studio decided (spec §18, §32).
-        expect(asked(facts("approved")), actor.kind).toEqual(ALLOW);
-        expect(asked(facts("restricted")), actor.kind).toEqual(ALLOW);
-        expect(asked(facts("approved", 20n)), actor.kind).toEqual(ALLOW);
-        // Not yet, or not, published; a branch added since Studio decided (FQ88); an id nobody holds.
-        for (const status of ["draft", "submitted", "needs_information", "rejected"]) {
-          expect(asked(facts(status)), `${actor.kind} ${status}`).toEqual(NOT_FOUND);
-        }
-        expect(asked(facts("approved", 21n)), actor.kind).toEqual(NOT_FOUND);
+        expect(asked({ published: true }), actor.kind).toEqual(ALLOW);
+        expect(asked({ published: false }), actor.kind).toEqual(NOT_FOUND);
+        // An id nobody holds.
         expect(asked(null), actor.kind).toEqual(NOT_FOUND);
       }
     });
 
     it("shows a branch's photos while its storefront is published and neither it nor its merchant is suspended (ADR-056, FQ89)", () => {
-      const facts = (verification: string, suspended: boolean, branchCreatedAt = 10n) => ({
-        verification,
-        verifiedAt: 20n,
-        branchCreatedAt,
-        suspended,
-      });
-      expect(storefrontPhotosShown(facts("approved", false))).toBe(true);
-      expect(storefrontPhotosShown(facts("restricted", false))).toBe(true);
+      expect(storefrontPhotosShown({ published: true, suspended: false })).toBe(true);
       // Suspended from S14: the storefront stays published, closed, with no photo.
-      expect(storefrontPhotosShown(facts("approved", true))).toBe(false);
-      expect(storefrontPhotosShown(facts("restricted", true))).toBe(false);
+      expect(storefrontPhotosShown({ published: true, suspended: true })).toBe(false);
       // Not published: never, suspended or not.
-      for (const status of ["draft", "submitted", "needs_information", "rejected"]) {
-        expect(storefrontPhotosShown(facts(status, false)), status).toBe(false);
-      }
-      expect(storefrontPhotosShown(facts("approved", false, 21n))).toBe(false);
+      expect(storefrontPhotosShown({ published: false, suspended: false })).toBe(false);
+      expect(storefrontPhotosShown({ published: false, suspended: true })).toBe(false);
     });
   });
 

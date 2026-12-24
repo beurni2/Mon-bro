@@ -11,7 +11,6 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { storefrontPublished } from "./authz/decide.ts";
 import { registrationPage, type RegistrationQuery } from "./branch-products.ts";
 import { fold } from "./catalog-text.ts";
 import type { Deps } from "./deps.ts";
@@ -19,7 +18,7 @@ import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
 import { send } from "./respond.ts";
 import { teamOf } from "./staff.ts";
-import { branchLines, factsOf, standingOf } from "./storefront-facts.ts";
+import { branchLines, standingOf } from "./storefront-facts.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros } from "./time/instants.ts";
@@ -251,7 +250,7 @@ async function recordOf(
   for (const line of lines) {
     const branch = await branchRow(tx, line.id);
     if (branch === null) continue;
-    const published = storefrontPublished(factsOf(line));
+    const { published } = line;
     const counted = products.find((each) => each.branch_id === line.id);
     branches.push({
       branch: branchOf(line.id, branch, photos.get(line.id) ?? []),
