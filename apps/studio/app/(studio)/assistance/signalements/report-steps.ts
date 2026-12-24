@@ -83,8 +83,7 @@ export interface DecisionState {
 export type DecisionOutcome =
   { readonly ended: true } | { readonly ended: false; readonly state: DecisionState; readonly reread: boolean };
 
-/** The page's state before its first send: no key yet, so a page the browser shows again (Back)
- * never sends a key it already used; the first send makes it, on Studio's server. */
+/** The page's state before its first send: no key yet, its form holds its own (../../press-key.tsx). */
 export const UNSENT: DecisionState = {};
 
 /** A reason as kept between sends: what was typed, up to a little more than the contract takes, so a
@@ -141,7 +140,7 @@ export async function decide(
   if ("missing" in checked)
     return next({ ...kept, last: { typed, result: { kind: "missing", fields: checked.missing } } });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf({ kind, report, body }), press);
+  const command = await keyFor(from.command, await digestOf({ kind, report, body }), press);
   const { operation, path } = DECISIONS[kind];
   // The answer isn't read: the page reads the report again (`reread`).
   const result = await call<unknown>(operation, {

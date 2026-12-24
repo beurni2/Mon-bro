@@ -304,7 +304,7 @@ export async function createType(
   if (from.unanswered !== undefined && from.command.sentFor !== null && from.command.sentFor !== digest) {
     return { ended: false, state: { ...kept, problem: { kind: "doubtChanged" } } };
   }
-  const command = keyFor(from.command, digest, press);
+  const command = await keyFor(from.command, digest, press);
   const result = await call<StudioShopTypeBody>("createShopType", {
     method: "post",
     path: "/v1/studio/shop-types",

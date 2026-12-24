@@ -253,7 +253,7 @@ export async function createTerm(
   if (from.unanswered !== undefined && from.command.sentFor !== digest) {
     return stay({ ...kept, problem: { kind: "doubtChanged" } });
   }
-  const command = keyFor(from.command, digest, press);
+  const command = await keyFor(from.command, digest, press);
   const result = await call<VocabularyTermBody>("createStudioVocabularyTerm", {
     method: "post",
     path: LIST_PATH,

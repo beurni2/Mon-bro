@@ -711,7 +711,7 @@ function Changed({ record, act, pending, state }: Shared & { readonly state: Sta
         {uncertain ? <p className="strong">{t("moderation.changed.maybeYours")}</p> : null}
         {state.reason.trim() === "" ? null : (
           <div>
-            <h4>{t(uncertain ? "moderation.decide.reason" : "moderation.changed.typed")}</h4>
+            <h4>{t(uncertain ? "review.reasonInDoubt" : "moderation.changed.typed")}</h4>
             <p className="kept-text">{state.reason}</p>
           </div>
         )}

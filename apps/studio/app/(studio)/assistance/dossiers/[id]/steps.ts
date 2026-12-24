@@ -85,8 +85,8 @@ export interface CaseActionState {
 export type CaseOutcome =
   { readonly ended: true } | { readonly ended: false; readonly state: CaseActionState; readonly reread: boolean };
 
-/** The page's state before its first send: no key yet, so a page the browser shows again (Back)
- * never sends a key it already used; the first send makes them, on Studio's server. */
+/** The page's state before its first send: no key yet, its forms hold their own
+ * (../../../press-key.tsx). */
 export const UNSENT: CaseActionState = { commands: {}, unanswered: {}, doubts: {} };
 export const NOTHING_TYPED: Typed = { text: "", message: "", reason: "", outcome: null };
 
@@ -275,7 +275,7 @@ async function send(
   mock: string | undefined,
   press: Press,
 ): Promise<CaseOutcome> {
-  const command = keyFor(from.commands[action], await digestOf({ body: sent.body, version }), press);
+  const command = await keyFor(from.commands[action], await digestOf({ body: sent.body, version }), press);
   const result = await call<SupportCaseBody>(sent.operation, {
     method: "post",
     path: `${casePath(caseId)}/${ROUTES[sent.operation]}`,

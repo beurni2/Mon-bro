@@ -6,11 +6,11 @@
 // those who read it, and the reason; then the decision to check before it's sent
 // (../../decision-review.tsx), for a message with the other open reports it settles too. For
 // support, whose the decision is (the API decides anyway, T6). How the last send ended shows over
-// the form while it stays, and in its place once a decision stands, with a reason that wasn't
-// recorded under it; focus moves there, or to the field a send lacked. A report gone takes the page's
-// record with it (T7). The form posts to the server action before the page's scripts run too (T13);
-// what was chosen and typed is the page's own state, kept on every failure (`sendWith`) and cleared
-// once the decision is recorded.
+// the form while it stays, and in its place once a decision stands, with the reason typed under it,
+// said not recorded only when no send is in doubt; focus moves there, or to the field a send lacked. A
+// report gone takes the page's record with it (T7). The form posts to the server action before the
+// page's scripts run too (T13); what was chosen and typed is the page's own state, kept on every
+// failure (`sendWith`) and cleared once the decision is recorded.
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../../../src/decision.ts";
@@ -20,6 +20,7 @@ import type { StudioOperation } from "../../../../src/roles.ts";
 import { useStep } from "../../../use-step.ts";
 import { sendWith } from "../../send-with.ts";
 import { DecisionReview } from "../../decision-review.tsx";
+import { PressKey } from "../../press-key.tsx";
 import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -90,7 +91,7 @@ function ResultPanel({
   doubt,
 }: {
   readonly result: Exclude<Result, { readonly kind: "forbidden" | "gone" }>;
-  /** The reason last sent, which a report decided meanwhile didn't take. */
+  /** The reason last sent, which a report decided meanwhile didn't take, unless an earlier send did. */
   readonly typed: string;
   /** An earlier send still in doubt: a refusal then says it may have been recorded, never that nothing changed. */
   readonly doubt: boolean;
@@ -135,7 +136,7 @@ function ResultPanel({
           {result.uncertain ? <p>{t("reviews.decision.maybeYours")}</p> : null}
           {typed === "" ? null : (
             <div>
-              <h4>{t("reviews.decision.typed")}</h4>
+              <h4>{t(result.uncertain ? "review.reasonInDoubt" : "reviews.decision.typed")}</h4>
               <p className="kept-text">{typed}</p>
             </div>
           )}
@@ -287,6 +288,7 @@ export function ReportFlow({
           )}
           {form ? (
             <form action={act} onSubmit={submit} className="stack" noValidate>
+              <PressKey />
               <input type="hidden" name="report" value={reportId} />
               {checking(last) && outcome !== null ? (
                 <>

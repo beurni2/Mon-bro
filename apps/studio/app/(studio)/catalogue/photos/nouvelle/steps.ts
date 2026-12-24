@@ -114,7 +114,7 @@ export async function askTicket(
   storage: string | null,
 ): Promise<TicketOutcome> {
   if (storage === null) return { kind: "unconfigured", state: previous };
-  const command = keyFor(
+  const command = await keyFor(
     previous.command,
     await digestOf({ type: facts.type, size: facts.size, sha256: facts.sha256 }),
     pressOf(null),

@@ -270,7 +270,7 @@ export async function send(
   const body = following ? { reason } : { preview_id: from.preview.body.preview_id, reason };
   // The version is a header: another one, read since, is another command.
   const digest = await digestOf(following ? { ...body, version: from.version } : body);
-  const command = keyFor(from.command, digest, press);
+  const command = await keyFor(from.command, digest, press);
   const result = await call<DailyPackChangeBody>(operation, {
     method: "post",
     path: following

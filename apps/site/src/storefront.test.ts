@@ -42,6 +42,9 @@ function view(storefront: Record<string, unknown> = {}, rest: Record<string, unk
       ...storefront,
     },
     other_branches: [{ public_id: SENTINEL, name: SENTINEL, zone: { id: "z", name: SENTINEL }, standing: "verified" }],
+    // None that counts: the API always says so.
+    prices: [],
+    price_count: 0,
     server_time: "2026-12-02T10:00:00Z",
     ...rest,
   };
@@ -96,7 +99,6 @@ describe("pickedStorefront", () => {
       hours: WEEK,
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, width: 1200, height: 900 }],
       standing: "verified",
-      // An API that serves no price yet has none to show.
       prices: { items: [], more: false },
       serverTime: "2026-12-02T10:00:00Z",
     });
@@ -298,6 +300,7 @@ describe("the shop's prices", () => {
       expect(pricesOf([price(), broken]), JSON.stringify(broken)).toBeNull();
     }
     for (const [prices, count] of [
+      [undefined, undefined],
       [{}, 1],
       [undefined, 1],
       [[price()], undefined],

@@ -279,7 +279,7 @@ export async function applyChange(
   const kept = { view: "preview", preview: from.preview, reason: text, ...unansweredOf(from.unanswered) } as const;
   if (reason === null) return next({ ...kept, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), press);
+  const command = await keyFor(from.command, await digestOf(body), press);
   const result = await call<GeographyChangeBody>("applyGeographyChange", {
     method: "post",
     path: "/v1/studio/geography-changes",

@@ -225,7 +225,6 @@ describe("what a case and a role allow", () => {
       answerAppeal: false,
       decisionForAdmin: true,
     });
-    expect(allowedFor(c, null)).toMatchObject({ resolve: [], answerAppeal: false, decisionForAdmin: true });
   });
 
   it("lets an admin resolve an open or in-review case with the outcomes its hold allows", () => {
@@ -239,6 +238,15 @@ describe("what a case and a role allow", () => {
     expect(allowedFor({ ...c, onHold: false }, ["admin", "support"]).resolve).toEqual(["closed"]);
     expect(outcomesFor(true)).toEqual(["hold_lifted", "reservation_cancelled"]);
     expect(outcomesFor(false)).toEqual(["closed"]);
+  });
+
+  it("offers the decision while the roles are unknown, never said to be an admin's (T6)", () => {
+    const c = picked(inReview());
+    expect(allowedFor(c, null)).toEqual(allowedFor(c, ["admin"]));
+    expect(allowedFor({ ...c, state: "appealed" }, null)).toMatchObject({
+      answerAppeal: true,
+      decisionForAdmin: false,
+    });
   });
 
   it("offers the appeal's answer on an appealed case, and only a note once resolved", () => {

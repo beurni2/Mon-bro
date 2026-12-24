@@ -699,7 +699,7 @@ test("an empty list, the service not answering, a refusal and a missing category
   await expect(actions(page).locator("summary")).toHaveCount(0);
 });
 
-test("a publication refused after one that got no answer says the first may have published it, never that nothing changed", async ({
+test("a publication refused after one that got no answer says the first may have published it, never that nothing changed or that its reason was lost", async ({
   page,
   context,
 }) => {
@@ -721,4 +721,18 @@ test("a publication refused after one that got no answer says the first may have
   const posts = await sent(PUBLICATIONS, "POST");
   expect(posts).toHaveLength(2);
   expect(posts[1]?.idempotencyKey).not.toBe(posts[0]?.idempotencyKey);
+
+  // The first words again, to a draft published since: the first send may have carried them, so they're
+  // never said unrecorded.
+  await mock(context, {
+    listStudioCategories: "example=web-categories",
+    getStudioCategory: "example=web-category-televiseurs",
+    publishCategorySchema: "code=409, example=STATE_CONFLICT",
+  });
+  await reason(page).fill(REASON);
+  await publish(page).click();
+  const none = page.getByRole("status").filter({ hasText: "Plus de brouillon à publier" });
+  await expect(none).toContainText("Un envoi précédent resté sans réponse l’a peut-être publié.");
+  await expect(none).toContainText(`Votre motif${REASON}`);
+  await expect(none).not.toContainText("non enregistré");
 });

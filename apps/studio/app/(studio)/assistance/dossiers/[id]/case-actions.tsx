@@ -32,6 +32,7 @@ import { ActionRow } from "../../../action-row.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { DecisionReview } from "../../../decision-review.tsx";
 import type { Fact } from "../../../facts.tsx";
+import { PressKey } from "../../../press-key.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
@@ -329,6 +330,7 @@ export function CaseFlow({
       }}
     >
       <form action={act} onSubmit={submitFor(action)} className="stack" noValidate>
+        <PressKey />
         {hidden(action)}
         {form}
       </form>
@@ -371,6 +373,7 @@ export function CaseFlow({
           )}
           {refusal !== null || !allowed.take ? null : (
             <form action={act} onSubmit={submitFor("take")} className="stack" noValidate>
+              <PressKey />
               {hidden("take")}
               {/* The page's main action until another one is opened, whose own button then is. */}
               <button type="submit" className={open === null ? "primary" : "secondary-button"} disabled={pending}>

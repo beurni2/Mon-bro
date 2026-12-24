@@ -134,7 +134,7 @@ export async function retry(
   } as const;
   const body = retryBody(typed);
   if (body === null) return next({ ...kept, last: { typed, result: { kind: "missing" } } });
-  const command = keyFor(from.command, await digestOf({ job, version, body }), press);
+  const command = await keyFor(from.command, await digestOf({ job, version, body }), press);
   const result = await call<IndexingJobBody>("retryStudioIndexingJob", {
     method: "post",
     path: `${jobPath(job)}/retry`,

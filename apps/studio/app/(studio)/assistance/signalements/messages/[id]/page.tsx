@@ -170,7 +170,7 @@ export default async function MessageReportPage({
       action={decisionStep}
       reportId={report.id}
       open={report.state === "open"}
-      admin={allows(roles, "decideStudioMessageReport")}
+      admin={roles === null || allows(roles, "decideStudioMessageReport")}
       initial={UNSENT}
     />
   );

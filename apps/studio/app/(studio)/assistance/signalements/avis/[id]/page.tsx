@@ -163,7 +163,7 @@ export default async function ReviewReportPage({
       action={decisionStep}
       reportId={report.id}
       open={report.state === "open"}
-      admin={allows(roles, "decideStudioReviewReport")}
+      admin={roles === null || allows(roles, "decideStudioReviewReport")}
       initial={UNSENT}
     />
   );

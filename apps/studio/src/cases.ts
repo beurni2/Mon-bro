@@ -434,7 +434,8 @@ export function outcomesFor(onHold: boolean): readonly Outcome[] {
 
 /** What a case's page offers an operator: each action its state allows (StudioSupportCaseAction,
  * StudioSupportCaseDecision), the decisions for an admin only (FQ71). With no roles known (the
- * overview didn't answer), only what support may do; the API decides anyway (T6). */
+ * overview didn't answer), what an admin may do, so that no admin reads that the case isn't theirs to
+ * decide; the API refuses whoever may not (T6). */
 export interface Allowed {
   readonly take: boolean;
   readonly note: boolean;
@@ -450,7 +451,7 @@ export function allowedFor(
   c: Pick<SupportCase, "state" | "onHold" | "openedBy">,
   roles: readonly StudioRole[] | null,
 ): Allowed {
-  const admin = roles?.includes("admin") === true;
+  const admin = roles === null || roles.includes("admin");
   const decidable = c.state === "open" || c.state === "in_review" || c.state === "appealed";
   return {
     take: c.state === "open" || c.state === "appealed",

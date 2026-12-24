@@ -123,7 +123,7 @@ export async function decide(
     return next({ ...kept, last: { typed, result: { kind: "missing", fields: checked.missing } } });
   }
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf({ image, version, body }), press);
+  const command = await keyFor(from.command, await digestOf({ image, version, body }), press);
   const result = await call<CatalogImageBody>("decideCatalogImage", {
     method: "post",
     path: `/v1/studio/catalog-images/${encodeURIComponent(image)}/decisions`,

@@ -102,8 +102,8 @@ export default async function IntentPage({
       openReports={openReportIds(record.reports)}
       decidable={decidable(record)}
       admin={{
-        dismiss: allows(roles, "dismissStudioIntentReports"),
-        remove: allows(roles, "removeStudioIntent"),
+        dismiss: roles === null || allows(roles, "dismissStudioIntentReports"),
+        remove: roles === null || allows(roles, "removeStudioIntent"),
       }}
     />
   );

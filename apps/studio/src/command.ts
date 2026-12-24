@@ -43,18 +43,19 @@ export interface Press {
   readonly key: string;
   /** Sent before, with no answer in the browser: it may have been recorded. */
   readonly again: boolean;
+  /** Its key was made here, for a form that holds none: pressed twice, the form gets two. */
+  readonly made?: true;
 }
 
 /** The names a form carries its press under. */
 export const PRESS = { key: "press", again: "press-again" } as const;
 
-/** The press a form was sent by; a new one for a form sent before the page's scripts ran. */
+/** The press a form was sent by: the page's own, or the key its form holds before the page's scripts run
+ * (app/(studio)/press-key.tsx); a new one for a form that holds none, whose state has a key (`keyFor`). */
 export function pressOf(form: FormData | null): Press {
   const key = form?.get(PRESS.key);
-  return {
-    key: typeof key === "string" && UUID.test(key) ? key : crypto.randomUUID(),
-    again: form?.get(PRESS.again) === "1",
-  };
+  const again = form?.get(PRESS.again) === "1";
+  return typeof key === "string" && UUID.test(key) ? { key, again } : { key: crypto.randomUUID(), again, made: true };
 }
 
 /** The same press, for the second command it makes: a key of its own, as steady as the first. */
@@ -68,11 +69,25 @@ export function secondOf(press: Press): Press {
  * or a retry after a lost answer returns the first receipt; the press's for the form's first send, or
  * once the body changed (an edited reason), since the same key with another body is
  * IDEMPOTENCY_MISMATCH. If the first attempt had gone through, the new key meets the applied preview's
- * refusal, never a second change.
+ * refusal, never a second change. A changed body whose press holds no key takes one made of the form's
+ * own and the body: the same form sent twice before the page's scripts run stays one command.
  */
-export function keyFor(current: CommandKey | undefined, digest: string, press: Press): CommandKey {
+export async function keyFor(current: CommandKey | undefined, digest: string, press: Press): Promise<CommandKey> {
   const same = current !== undefined && (current.sentFor === null || current.sentFor === digest);
-  return { key: same ? current.key : press.key, sentFor: digest };
+  if (same) return { key: current.key, sentFor: digest };
+  const key = current !== undefined && press.made === true ? await keyOfBoth(current.key, digest) : press.key;
+  return { key, sentFor: digest };
+}
+
+/** A key as steady as the key and the digest it's made of: a hash of the two, so words changed and changed
+ * back never meet a key already sent with others. */
+async function keyOfBoth(key: string, digest: string): Promise<string> {
+  const bytes = Buffer.from(await digestOf([key, digest]), "base64url").subarray(0, 16);
+  // A version 4 UUID's fixed bits.
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
 /** A body's digest, to tell whether a retry sends the same body. */

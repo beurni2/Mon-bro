@@ -314,7 +314,7 @@ export async function publish(
     return stay({ ...base, command: from.command, ...unansweredOf(from.unanswered), missing: built.missing });
   }
   // The key is kept for this body at this version: another version is another command.
-  const command = keyFor(from.command, await digestOf({ body: built.body, version: target.version }), press);
+  const command = await keyFor(from.command, await digestOf({ body: built.body, version: target.version }), press);
   const result = await call<CatalogEntryBody>("publishCatalogEntry", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/publications`,
@@ -458,7 +458,7 @@ export async function discard(
   press: Press = pressOf(null),
 ): Promise<StepOutcome> {
   const { target } = from;
-  const command = keyFor(from.command, await digestOf({ discard: target.version }), press);
+  const command = await keyFor(from.command, await digestOf({ discard: target.version }), press);
   const result = await call<CatalogEntryBody>("discardCatalogDraft", {
     method: "post",
     path: `/v1/studio/catalog-entries/${encodeURIComponent(target.id)}/draft-discards`,

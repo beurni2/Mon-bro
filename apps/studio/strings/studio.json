@@ -253,6 +253,7 @@
     "maybeYours": "Votre envoi précédent, resté sans réponse, est peut-être celui qui a été enregistré.",
     "typed": "Votre texte, non enregistré",
     "typedInDoubt": "Votre texte",
+    "reasonInDoubt": "Votre motif",
     "refusedTitle": "Décision non enregistrée",
     "notTakenTitle": "Cet envoi n’a pas abouti",
     "askRefusedTitle": "Demande non envoyée"

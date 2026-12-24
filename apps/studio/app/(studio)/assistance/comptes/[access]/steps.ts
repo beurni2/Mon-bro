@@ -84,8 +84,8 @@ export function actionOf(value: unknown): ActionKind | null {
 
 const fresh = (): CommandKey => ({ key: randomUUID(), sentFor: null });
 
-/** The form before its first send: no key yet, so a page the browser shows again (Back) never sends
- * a key it already used; an action's first send takes the press's (src/command.ts `keyFor`). */
+/** The form before its first send: no key yet, an action's first send takes its press's
+ * (../../../press-key.tsx, src/command.ts `keyFor`). */
 export const UNSENT: FormState = { view: "form", commands: {}, unanswered: {} };
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
@@ -156,7 +156,7 @@ export async function act(
   if (reason === null) return { ended: false, state: { ...kept, missing: true }, reread: false };
   const route = ROUTES[kind];
   const body = route.body(reason);
-  const command = keyFor(from.commands[kind], await digestOf(body), press);
+  const command = await keyFor(from.commands[kind], await digestOf(body), press);
   const result = await call<AccountActionBody>(route.operation, {
     method: "post",
     path: `/v1/studio/account-accesses/${encodeURIComponent(accessId)}/${route.segment}`,

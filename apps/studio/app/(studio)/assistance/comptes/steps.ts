@@ -356,7 +356,7 @@ async function openCase(
   if (from.caseUnanswered !== undefined && from.caseCommand.sentFor !== null && from.caseCommand.sentFor !== digest) {
     return { outcome: stay({ ...from, problem: { kind: "doubtChanged" } }) };
   }
-  const caseCommand = keyFor(from.caseCommand, digest, press);
+  const caseCommand = await keyFor(from.caseCommand, digest, press);
   const result = await call<SupportCaseBody>("createStudioSupportCase", {
     method: "post",
     path: "/v1/studio/support-cases",
@@ -420,7 +420,7 @@ async function openAccount(
   press: Press,
 ): Promise<Outcome> {
   const body = { account_id: from.match.account, case_id: caseRef.id, reason };
-  const openCommand = keyFor(from.openCommand, await digestOf(body), press);
+  const openCommand = await keyFor(from.openCommand, await digestOf(body), press);
   const result = await call<AccountViewBody>("openStudioAccount", {
     method: "post",
     path: "/v1/studio/account-accesses",

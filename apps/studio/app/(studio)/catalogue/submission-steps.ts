@@ -344,7 +344,7 @@ export async function decide(
   if (movedSilently(form, version)) return changedStep(form, form.unanswered);
   const { body } = checked;
   const { operation, path } = DECISIONS[source];
-  const command = keyFor(form.command, await digestOf({ source, id, body, version }), press);
+  const command = await keyFor(form.command, await digestOf({ source, id, body, version }), press);
   const result = await call<ProposalBody | SuggestionBody>(operation, {
     method: "post",
     path: path(id),
