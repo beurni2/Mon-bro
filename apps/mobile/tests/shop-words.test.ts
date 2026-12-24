@@ -22,6 +22,7 @@ const example = (path: string, name: string) => {
 };
 const PAGE = "/v1/storefronts/{public_id}";
 const awa = example(PAGE, "maison_awa") as StorefrontBody;
+const priced = example(PAGE, "with_prices") as StorefrontBody;
 const several = example(`${PAGE}/reviews`, "several") as StorefrontReviewsBody;
 
 const at = (iso: string) => Date.parse(iso);
@@ -41,9 +42,15 @@ test("only the public projection's fields get past shopOf, and never a photo or 
       photos: [{ url: "https://x/sentinel" }],
     },
     other_branches: awa.other_branches.map((one) => ({ ...one, address: "SENTINEL" })),
+    prices: priced.prices?.map((one) => ({ ...one, stock: "SENTINEL", private_answer: 9_000, phone: "27" })),
+    price_count: 99,
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
-  expect(Object.keys(shop).sort()).toEqual(["front", "others", "serverTime"]);
+  expect(Object.keys(shop).sort()).toEqual(["front", "others", "prices", "serverTime"]);
+  // Its prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed and its end.
+  expect(shop.prices).toHaveLength(2);
+  for (const one of shop.prices)
+    expect(Object.keys(one).sort()).toEqual(["amount", "confirmedAt", "entry", "expiresAt", "id"]);
   expect(Object.keys(shop.front).sort()).toEqual(
     [
       "address",
@@ -59,7 +66,9 @@ test("only the public projection's fields get past shopOf, and never a photo or 
     ].sort(),
   );
   expect(shop.others.map((one) => Object.keys(one).sort())).toEqual([["name", "publicId", "standing", "zone"]]);
-  expect(JSON.stringify(shop)).not.toMatch(/sentinel|226|phone/i);
+  expect(JSON.stringify(shop)).not.toMatch(/sentinel|226|phone|private/i);
+  // A server that gives none yet leaves the page as it is.
+  expect(shopOf(awa).prices).toEqual([]);
 });
 
 test("a review keeps its ratings, text, month and response: never its buyer, a day or a price (FQ44)", () => {

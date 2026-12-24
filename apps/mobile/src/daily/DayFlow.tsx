@@ -19,10 +19,8 @@ import { dayPacksQuery, dayPricesQuery } from "../api/daily.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { zonesQuery } from "../api/profile.ts";
-import type { Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
-import { failureOf } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
 import { refreshedOf } from "../requests/pickupWords.ts";
@@ -31,22 +29,13 @@ import { ZonesForm } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { counts, findPacks, packViewOf, pricesViewOf } from "./dayWords.ts";
+import { cut, noneIsKnown, readNow, unread, useReadAtEnd, type Read } from "./read.ts";
 import { useDayZones, type DayZones } from "./zones.tsx";
 
 const LIST = "/prix-du-jour";
 
 /** The most packs drawn at once; typing finds the others. */
 const MOST_SHOWN = 50;
-
-type Read<T> = {
-  data: Fetched<T> | undefined;
-  error: unknown;
-  fetchStatus: string;
-};
-
-const cut = (query: Read<unknown>, online: boolean) =>
-  !online || query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
-const unread = (query: Read<unknown>) => query.error !== null && query.fetchStatus !== "fetching";
 
 /** Why there's nothing to show yet; null once there is. */
 function stoppedOf(
@@ -73,22 +62,13 @@ function staleOf(query: Read<unknown>, serverTime: string, online: boolean, retr
   };
 }
 
-const readNow = (client: QueryClient, key: string) =>
-  client.refetchQueries(
-    { queryKey: JSON.parse(key) as unknown[], exact: true, type: "active" },
-    { cancelRefetch: false },
-  );
-
-/** Reads the page again when it comes back into view, and when a price it shows ends (`over`: how many
- * have since the read), once for each; never while another page is over it. */
+/** Reads the page again when it comes back into view, and when a price it shows ends. */
 function useReadAgain(client: QueryClient, queryKey: readonly unknown[], over: number, focused: boolean) {
   const key = JSON.stringify(queryKey);
   useEffect(() => {
     if (focused) void readNow(client, key);
   }, [client, focused, key]);
-  useEffect(() => {
-    if (focused && over > 0) void readNow(client, key);
-  }, [client, focused, key, over]);
+  useReadAtEnd(client, queryKey, over, focused);
 }
 
 /** B10 · Le Prix du Jour. */
@@ -123,6 +103,7 @@ export function DayListScreen() {
   const toZones = () => {
     router.push("/prix-du-jour/zones");
   };
+  const noneKnown = noneIsKnown(packs, online, now - Date.parse(list?.serverTime ?? ""));
   const found = list ? findPacks(list.items, words) : null;
   const said =
     !found || list?.items.length === 0 ? null : found.otherFormats ? "other" : found.packs.length ? null : "none";
@@ -136,7 +117,7 @@ export function DayListScreen() {
       zones={zones.kind === "ready" ? zones.all.map((zone) => zone.name) : []}
       words={words}
       onWords={setWords}
-      packs={found?.packs.slice(0, MOST_SHOWN).map((one) => packViewOf(one, now)) ?? null}
+      packs={found?.packs.slice(0, MOST_SHOWN).map((one) => packViewOf(one, now, noneKnown)) ?? null}
       otherFormats={found?.otherFormats ?? false}
       capped={found && found.packs.length > MOST_SHOWN ? tb("daily.capped", { count: MOST_SHOWN }) : null}
       followed={(list?.items.length ?? 0) > 0}
@@ -190,20 +171,23 @@ export function DayPricesScreen() {
   );
   const view = read?.followed ? pricesViewOf(read, now) : null;
   useReadAgain(client, queryKey, view?.over ?? 0, focused);
-  // A price that left is said, with what's left (T51).
-  useAnnounce(
-    view && view.over > 0 ? `over-${String(view.over)}` : null,
-    view?.summary?.spoken ?? tb("daily.noneHere"),
-  );
   const retry = () => {
     readAgain(client, queryKey, dayPricesQuery(send, variantId, zoneIds));
   };
   const toList = () => {
     router.dismissTo(LIST);
   };
+  const notFollowed = variantId === "" || read === null || read?.followed === false;
+  const stale = read && view ? staleOf(prices, read.serverTime, online, retry) : null;
+  // No price left in what was read, and too old a copy to say there's none.
+  const unknown = view?.prices.length === 0 && !noneIsKnown(prices, online, now - Date.parse(read?.serverTime ?? ""));
+  // A price that left is said, with what's left (T51).
+  useAnnounce(
+    view && view.over > 0 ? `over-${String(view.over)}` : null,
+    view?.summary?.spoken ?? tb(unknown ? "daily.outdated" : "daily.noneHere"),
+  );
   if (read?.mergedInto && read.mergedInto !== variantId)
     return <Redirect href={{ pathname: "/prix-du-jour/[id]", params: { id: read.mergedInto } }} />;
-  const notFollowed = variantId === "" || read === null || read?.followed === false;
   return (
     <DayPrices
       onBack={() => {
@@ -215,15 +199,18 @@ export function DayPricesScreen() {
       stopped={
         notFollowed
           ? { kind: "notFollowed", onOthers: toList }
-          : stoppedOf(zones, prices, {
-              online,
-              retry,
-              onZones: () => {
-                router.push("/mes-zones");
-              },
-            })
+          : unknown && !stale
+            ? { kind: "loading" }
+            : stoppedOf(zones, prices, {
+                online,
+                retry,
+                onZones: () => {
+                  router.push("/mes-zones");
+                },
+              })
       }
-      stale={read && view ? staleOf(prices, read.serverTime, online, retry) : null}
+      stale={stale}
+      unknown={unknown}
       onShop={(publicId) => {
         toShop(router, publicId)?.();
       }}

@@ -29,11 +29,16 @@ export function DayZonesProvider({ children }: { children: ReactNode }) {
   return <AddedCtx.Provider value={{ extra, toggle }}>{children}</AddedCtx.Provider>;
 }
 
-export type DayZones =
+type NoZones =
   | { kind: "loading" }
   | { kind: "offline" | "failed"; retry: () => void }
   /** No zone chosen yet: there's nowhere to compare. */
-  | { kind: "none" }
+  | { kind: "none" };
+
+export type MyZones = NoZones | { kind: "ready"; city: Place | null; defaults: readonly Place[] };
+
+export type DayZones =
+  | NoZones
   | {
       kind: "ready";
       city: Place | null;
@@ -45,9 +50,8 @@ export type DayZones =
       toggle: (zone: Place) => void;
     };
 
-export function useDayZones(): DayZones {
-  const added = useContext(AddedCtx);
-  if (!added) throw new Error("Le Prix du Jour's zones outside their stack");
+/** Mes zones, or a guest's kept on this phone, with nothing added: Accueil's prices (B04). */
+export function useMyZones(): MyZones {
   const send = useApi();
   const { session } = useSession();
   const signedIn = session.status === "signedIn";
@@ -70,7 +74,15 @@ export function useDayZones(): DayZones {
     city = guest.data?.locality ?? null;
     defaults = guest.data?.zones ?? [];
   }
-  if (defaults.length === 0) return { kind: "none" };
+  return defaults.length === 0 ? { kind: "none" } : { kind: "ready", city, defaults };
+}
+
+export function useDayZones(): DayZones {
+  const added = useContext(AddedCtx);
+  if (!added) throw new Error("Le Prix du Jour's zones outside their stack");
+  const mine = useMyZones();
+  if (mine.kind !== "ready") return mine;
+  const { city, defaults } = mine;
   const extra = added.extra
     .filter((zone) => !defaults.some((own) => own.id === zone.id))
     .slice(0, Math.max(0, MOST_ZONES - defaults.length));

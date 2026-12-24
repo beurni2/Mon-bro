@@ -13,6 +13,7 @@ import type { Failure } from "./failures.ts";
 import { keys } from "./keys.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Ratings } from "./receipt.ts";
+import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isPublicStorefront,
@@ -79,11 +80,23 @@ export const previewQuery = (send: Send, branchId: string) => async (): Promise<
 /** One of the merchant's other published branches, as « Changer de succursale » lists it. */
 export type OtherBranch = { publicId: string; name: string; zone: string; standing: Standing };
 
-/** B31's page: the branch's projection, the other branches, and the server's time (T1). */
-export type Shop = { front: PublicFront; others: OtherBranch[]; serverTime: string };
+/** One of the shop's prices of the day (Stage 3, slice 4b), for one exact pack: public, confirmed and in
+ * stock (T2). */
+export type FrontPrice = { id: string; entry: BuyerEntry; amount: number; confirmedAt: string; expiresAt: string };
+
+/** B31's page: the branch's projection, its prices of the day (the latest confirmed first; none before the
+ * server gives them), the other branches, and the server's time (T1). */
+export type Shop = { front: PublicFront; prices: FrontPrice[]; others: OtherBranch[]; serverTime: string };
 
 export const shopOf = (body: StorefrontBody): Shop => ({
   front: publicFront(body.storefront),
+  prices: (body.prices ?? []).map((one) => ({
+    id: one.id,
+    entry: buyerVariant(one.variant),
+    amount: one.amount_xof,
+    confirmedAt: one.confirmed_at,
+    expiresAt: one.expires_at,
+  })),
   others: body.other_branches.map((one) => ({
     publicId: one.public_id,
     name: one.name,

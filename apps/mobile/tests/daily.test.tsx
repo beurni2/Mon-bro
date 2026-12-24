@@ -8,11 +8,11 @@
 // - what's typed to find a pack goes nowhere, and what the server adds later stays out (T9);
 // - zones added here are for this visit alone (T17).
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { dehydrate, onlineManager } from "@tanstack/react-query";
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
-import { asAnswered, busterFor, CACHE_KEY, persistOptions } from "../src/api/cache.ts";
+import { CACHE_KEY } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { saveGuestChoices } from "../src/prefs/guest.ts";
@@ -38,7 +38,7 @@ import {
   type Entry,
   world,
 } from "./fake-api.ts";
-import { persisted } from "./persisted.ts";
+import { persisted, phoneCopy } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -191,15 +191,44 @@ test("a price leaves at its last instant with the page open, its shop out of the
   expect(sent("GET", `/v1/daily-prices/${RIZ.id}`)).toHaveLength(before + 1);
 });
 
-test("the last price past its hour leaves « Aucun prix récent », even when the server can't be read again (T2)", async () => {
+test("the last price past its hour leaves « Aucun prix récent », even when the server can't be read again (T2); ten minutes on, only the server can say so", async () => {
   follow(RIZ, [at("Alimentation Wend", pissy, 14_000, "2026-12-08T08:01:00.000Z")]);
   await open(page(RIZ));
   expect(summary()).toBe("1 boutique · 14 000 F CFA");
   reply(READ, ...Array<typeof noAnswer>(3).fill(noAnswer));
   await pass(60_000);
   await settle();
-  expect(screen.getByTestId("day-none")).toHaveTextContent(tb("daily.noneHere"));
   expect(screen.queryByText("14 000 F CFA")).toBeNull();
+  expect(screen.getByTestId("day-none")).toHaveTextContent(tb("daily.noneHere"));
+  // Another shop may have confirmed since: the prices couldn't be read, and the page says no more.
+  await pass(10 * 60_000);
+  expect(screen.getByTestId("day-stale")).toBeTruthy();
+  expect(screen.queryByTestId("day-none")).toBeNull();
+  world.priceTime = "2026-12-09T08:12:00.000Z";
+  await press("day-stale-retry");
+  expect(screen.getByTestId("day-none")).toHaveTextContent(tb("daily.noneHere"));
+});
+
+test("opened again on a day-old copy without a price, « Aucun prix récent » waits for the server's answer", async () => {
+  follow(RIZ);
+  await open(page(RIZ));
+  expect(screen.getByTestId("day-none")).toBeTruthy();
+  const copy = phoneCopy("tag-ben");
+  await screen.unmount();
+  queryClient.clear();
+  await AsyncStorage.setItem(CACHE_KEY, copy);
+  world.packs = [];
+  follow(RIZ, [at("Maison Awa", gounghin, 14_500)]);
+  const slow = held();
+  reply(READ, slow.reply);
+  jest.setSystemTime(Date.now() + 3_600_000);
+  await renderRouter(app, { initialUrl: page(RIZ) });
+  await settle();
+  expect(screen.queryByTestId("day-none")).toBeNull();
+  expect(screen.getByTestId("day-loading")).toBeTruthy();
+  await slow.release();
+  await settle();
+  expect(shops()).toEqual(["Maison Awa · Gounghin"]);
 });
 
 test("on the list, a lowest price past its hour is no longer said, until the list is read again", async () => {
@@ -236,14 +265,7 @@ test("the phone's clock set back changes nothing: a price still leaves at its la
 
 /** The app closed and opened again on what the phone kept, `later` by its clock, the server out of reach. */
 async function reopen(url: string, later: number) {
-  // As the phone keeps it (src/api/cache.ts), written here at once: its own save waits its turn.
-  const kept = JSON.stringify(
-    asAnswered({
-      timestamp: Date.now(),
-      buster: busterFor("tag-ben"),
-      clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
-    }),
-  );
+  const kept = phoneCopy("tag-ben");
   await screen.unmount();
   queryClient.clear();
   await AsyncStorage.setItem(CACHE_KEY, kept);

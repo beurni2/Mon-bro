@@ -28,7 +28,7 @@ import {
   type PersistedClient,
 } from "@tanstack/react-query-persist-client";
 
-import { isPersistedKey } from "./keys.ts";
+import { isPersistedKey, isPersistedPriceKey } from "./keys.ts";
 import { FailureError, retryable, type Fetched } from "./query.ts";
 import { API_URL } from "../session/api.ts";
 
@@ -96,18 +96,16 @@ export const persistOptions = {
 
 let restoring: Promise<void> = Promise.resolve();
 
-/** Restores the cache saved for this session's tag, and drops one saved for anyone else. */
 /** Prices kept from a time the phone's clock hasn't reached: it was set back since, so nobody knows how old
  * they are, and a price counts for 24 hours only (T2). They go; the server's answer comes instead. */
 function dropAgeless(client: QueryClient): void {
   const now = Date.now();
   client.removeQueries({
-    predicate: ({ queryKey, state }) =>
-      state.dataUpdatedAt > now &&
-      (queryKey[0] === "daily-packs" || queryKey[0] === "daily-prices" || queryKey[2] === "prices"),
+    predicate: ({ queryKey, state }) => state.dataUpdatedAt > now && isPersistedPriceKey(queryKey),
   });
 }
 
+/** Restores the cache saved for this session's tag, and drops one saved for anyone else. */
 export function restoreCache(client: QueryClient, tag: string): Promise<void> {
   const done = persistQueryClientRestore({ ...persistOptions, queryClient: client, buster: busterFor(tag) })
     .then(() => {

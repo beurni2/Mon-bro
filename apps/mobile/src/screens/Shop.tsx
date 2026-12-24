@@ -1,19 +1,21 @@
 // B31 · La boutique (ux §27; spec §18, §20; FQ42, FQ44, FQ52; docs/plans/stage-2-app-storefront.md),
 // as handoff 3's part 1 draws it (F56 Fiche, F57 Autre succursale, F58 Fermée aujourd'hui, F59
 // Inactive ou restreinte): the branch's name and place, « Changer de succursale », what Mon Bro checked,
-// the address, the landmark and the week, the categories, what the shop offers now, and the reviews of
-// completed purchases. It draws only what the public projection says (T9); what waits for its data, or
-// for a buyer's way to do it, is left out: Le Prix du Jour's card and the words on prices and stock
-// (Stage 3), « Signaler cet avis » (the contract's report is the shop's), the shop's photo (no frame
-// draws one). Every word comes from src/requests/shopWords.ts or strings/buyer.json.
+// the address, the landmark and the week, the categories, its prices of the day (Stage 3, slice 4b), what
+// the shop offers now, and the reviews of completed purchases. It draws only what the public projection
+// says (T9); what waits for a buyer's way to do it is left out: « Signaler cet avis » (the contract's report
+// is the shop's), and the shop's photo (no frame draws one). Every word comes from
+// src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { ShopReviewView, ShopView } from "../requests/shopWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { ActionCard, Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { Screen } from "../ui/Screen.tsx";
+import { ActionCard, Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Link } from "../ui/Link.tsx";
+import { Screen, useLabAnchor } from "../ui/Screen.tsx";
+import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
 export type ShopReviewsProps =
@@ -39,6 +41,8 @@ export type ShopPageProps = {
   /** « Électronique · Maison », once the catalog's names are read. */
   categories: string;
   reviews: ShopReviewsProps;
+  /** Its prices of the day: whether all are shown or the first three, and one pack's comparison. */
+  prices: { all: boolean; onAll: () => void; onCompare: (variantId: string) => void };
   /** « Changer de succursale »: whether the other branches are listed, and the one chosen. */
   branches: { open: boolean; onToggle: () => void; onChoose: (publicId: string) => void };
 };
@@ -128,6 +132,49 @@ function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
         <Review key={one.id} review={one} />
       ))}
     </>
+  );
+}
+
+/** The latest prices shown before « Voir tous les prix », as the shop's public page shows them (W03). */
+const FIRST_PRICES = 3;
+
+/** The shop's prices of the day (Stage 3, slice 4b; spec §18), in handoff 6's plain lines (its F20): the
+ * exact pack, the price, when it was confirmed, and « Comparer ». One with none says nothing of them. */
+function Prices({ list, prices }: { list: ShopView["prices"]; prices: ShopPageProps["prices"] }) {
+  const stacked = useStacked();
+  // The Lab's « Plusieurs prix » state opens at the list (src/ui/Screen.tsx `OpensAtAnchor`).
+  const anchor = useLabAnchor();
+  if (list.length === 0) return null;
+  const shown = prices.all ? list : list.slice(0, FIRST_PRICES);
+  return (
+    <View ref={anchor} testID="shop-prices">
+      <Txt variant="section" accessibilityRole="header">
+        {tb("daily.title")}
+      </Txt>
+      <Txt variant="sub">{tb("daily.retail")}</Txt>
+      {shown.map((one) => (
+        <View key={one.id} style={[styles.price, stacked && styles.stacked]} testID={`shop-price-${one.id}`}>
+          <View accessible accessibilityLabel={one.spoken} style={stacked ? undefined : styles.words}>
+            <Txt variant="strong">{one.title}</Txt>
+            {one.detail === "" ? null : <Txt variant="sub">{one.detail}</Txt>}
+            <Txt variant="strong">{one.amount}</Txt>
+            <Txt variant="sub">{one.says}</Txt>
+          </View>
+          <Link
+            label={tb("daily.compare")}
+            accessibilityLabel={tb("daily.compareOf", { product: one.title })}
+            onPress={() => {
+              prices.onCompare(one.variantId);
+            }}
+            style={stacked ? undefined : styles.compare}
+            testID={`shop-compare-${one.id}`}
+          />
+        </View>
+      ))}
+      {shown.length < list.length ? (
+        <Link label={tb("daily.all")} role="button" onPress={prices.onAll} testID="shop-prices-all" />
+      ) : null}
+    </View>
   );
 }
 
@@ -234,6 +281,7 @@ export function ShopPage(props: ShopPageProps) {
               <Txt testID="shop-categories">{props.categories}</Txt>
             </View>
           ) : null}
+          <Prices list={view.prices} prices={props.prices} />
           <Txt variant="section">{tb("shop.opportunities")}</Txt>
           {view.standing === "closed" ? (
             <StatusCard icon="shop" title={tb("shop.noReservations")} testID="shop-no-reservations">
@@ -260,4 +308,15 @@ export function ShopPage(props: ShopPageProps) {
 const styles = StyleSheet.create({
   head: { gap: 4 },
   section: { gap: 8 },
+  words: { flex: 1 },
+  compare: { alignSelf: "center" },
+  price: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: hairline.row,
+  },
+  stacked: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
 });

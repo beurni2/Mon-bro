@@ -686,11 +686,22 @@ export const isStorefrontPreview = (value: unknown): value is PreviewBody =>
   isInstant(value.server_time) &&
   isPublicFront(value.storefront);
 
-/** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection and the merchant's other
- * published branches. */
+/** One of the shop's own prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed
+ * and its last instant. */
+const isFrontPrice = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isVariantSummary(value.variant) &&
+  isWhole(value.amount_xof, 1) &&
+  isInstant(value.confirmed_at) &&
+  isInstant(value.expires_at);
+
+/** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection, the merchant's other
+ * published branches and, once the server gives them, its prices of the day. */
 export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
   isObject(value) &&
   isPublicFront(value.storefront) &&
+  (value.prices === undefined || isListOf(value.prices, isFrontPrice)) &&
   isListOf(
     value.other_branches,
     (one) =>

@@ -15,6 +15,7 @@ import {
 
 import type { DayComparison, DayPack, DayPrice } from "../api/daily.ts";
 import type { BuyerEntry } from "../api/requests.ts";
+import type { FrontPrice } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
 import { folded } from "../prefs/search.ts";
 import { grouped } from "../pro/catalogWords.ts";
@@ -33,7 +34,7 @@ export function zonesText(names: readonly string[]): string {
 }
 
 /** Whether a price still counts at the server's time (milliseconds). */
-export const counts = (price: DayPrice, now: number) => now < Date.parse(price.expiresAt);
+export const counts = (price: Pick<DayPrice, "expiresAt">, now: number) => now < Date.parse(price.expiresAt);
 
 const shopsWords = (count: number) => (count === 1 ? tb("daily.shopsOne") : tb("daily.shops", { count }));
 
@@ -48,10 +49,11 @@ export type DayPackView = {
 };
 
 /** A pack's line in the list. Its lowest price past its last instant, the next one isn't known until
- * the list is read again: no amount is said. */
-function pricesLine({ shops, lowest }: DayPack, now: number): Said {
+ * the list is read again: no amount is said. Nor is « Aucun prix récent » from an old copy (`noneKnown`,
+ * src/daily/read.ts). */
+function pricesLine({ shops, lowest }: DayPack, now: number, noneKnown: boolean): Said {
   const same = (text: string) => ({ text, spoken: text });
-  if (lowest === null) return same(tb("daily.none"));
+  if (lowest === null) return same(tb(noneKnown ? "daily.none" : "daily.outdated"));
   if (!counts(lowest, now)) return same(tb("daily.outdated"));
   const words = shops === 1 ? "daily.packOne" : "daily.packFrom";
   return {
@@ -60,15 +62,38 @@ function pricesLine({ shops, lowest }: DayPack, now: number): Said {
   };
 }
 
-export function packViewOf(pack: DayPack, now: number): DayPackView {
+export function packViewOf(pack: DayPack, now: number, noneKnown = true): DayPackView {
   const detail = entryLine(pack.entry);
-  const line = pricesLine(pack, now);
+  const line = pricesLine(pack, now, noneKnown);
   return {
     id: pack.entry.id,
     entry: pack.entry,
     detail,
     line: line.text,
     spoken: [pack.entry.title, detail, line.spoken].filter(Boolean).join(". "),
+  };
+}
+
+/** « aujourd’hui à 08:40 », and the full date for a screen reader (T4). */
+const confirmedWhen = (at: string, now: number): Said => ({
+  text: formatConfirmedAt(at, { now: new Date(now).toISOString(), start: false }),
+  spoken: tb("daily.on", { when: formatFullDateTime(at) }),
+});
+
+/** `confirmed`: when its lowest price was; null once that price has passed its last instant. */
+export type HomePackView = DayPackView & { confirmed: string | null };
+
+/** A pack on Accueil (B04): its line in the list, and when its lowest price was confirmed, since no shop
+ * is named beside it. */
+export function homePackViewOf(pack: DayPack, now: number): HomePackView {
+  const view = packViewOf(pack, now);
+  if (pack.lowest === null || !counts(pack.lowest, now)) return { ...view, confirmed: null };
+  const when = confirmedWhen(pack.lowest.confirmedAt, now);
+  const words = pack.shops === 1 ? "daily.onlyConfirmed" : "daily.lowestConfirmed";
+  return {
+    ...view,
+    confirmed: tb(words, { when: when.text }),
+    spoken: `${view.spoken}. ${tb(words, { when: when.spoken })}`,
   };
 }
 
@@ -128,18 +153,14 @@ export type DayPricesView = {
 
 const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
   const shop = tb("daily.place", { shop: price.shop.name, zone: price.shop.zone });
-  const when = formatConfirmedAt(price.confirmedAt, { now: new Date(now).toISOString(), start: false });
+  const when = confirmedWhen(price.confirmedAt, now);
   return {
     id: price.id,
     publicId: price.shop.publicId,
     shop,
     amount: formatAmount(price.amount),
-    says: tb("daily.confirmed", { when }),
-    spoken: [
-      shop,
-      spokenAmount(price.amount),
-      tb("daily.confirmed", { when: tb("daily.on", { when: formatFullDateTime(price.confirmedAt) }) }),
-    ].join(". "),
+    says: tb("daily.confirmed", { when: when.text }),
+    spoken: [shop, spokenAmount(price.amount), tb("daily.confirmed", { when: when.spoken })].join(". "),
   };
 };
 
@@ -179,3 +200,35 @@ export function pricesViewOf(comparison: DayComparison, now: number): DayPricesV
     over,
   };
 }
+
+export type FrontPriceView = {
+  id: string;
+  variantId: string;
+  title: string;
+  /** What the title leaves out, as the list says it; empty for most. */
+  detail: string;
+  amount: string;
+  /** « En stock · confirmé aujourd’hui à 08:40 ». */
+  says: string;
+  spoken: string;
+};
+
+/** The shop's own prices that still count, on its page (B31; slice 4b), in the server's order. */
+export const frontPricesOf = (prices: readonly FrontPrice[], now: number): FrontPriceView[] =>
+  prices
+    .filter((one) => counts(one, now))
+    .map((one) => {
+      const detail = entryLine(one.entry);
+      const when = confirmedWhen(one.confirmedAt, now);
+      return {
+        id: one.id,
+        variantId: one.entry.id,
+        title: one.entry.title,
+        detail,
+        amount: formatAmount(one.amount),
+        says: tb("daily.confirmed", { when: when.text }),
+        spoken: [one.entry.title, detail, spokenAmount(one.amount), tb("daily.confirmed", { when: when.spoken })]
+          .filter(Boolean)
+          .join(". "),
+      };
+    });

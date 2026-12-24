@@ -777,14 +777,27 @@ describe("tab bar", () => {
 });
 
 describe("Accueil says each way to shop once (ADR-067)", () => {
-  test("the zones and Trouve-moi ça open their page; the two ways to come are words alone", async () => {
-    const pressed = { zones: jest.fn(), find: jest.fn() };
+  test("the zones, Trouve-moi ça and Le Prix du Jour open their page; the way to come is a name alone", async () => {
+    const pressed = { zones: jest.fn(), find: jest.fn(), compare: jest.fn() };
     const { root } = await render(
-      <Home name="Ben" zones={["Gounghin", "Pissy", "Patte d’Oie"]} onZones={pressed.zones} onFind={pressed.find} />,
+      <Home
+        name="Ben"
+        zones={["Gounghin", "Pissy", "Patte d’Oie"]}
+        onZones={pressed.zones}
+        onFind={pressed.find}
+        prices={{
+          said: { kind: "none" },
+          onRetry: null,
+          onCompare: pressed.compare,
+          onOpen: jest.fn(),
+          onZones: jest.fn(),
+        }}
+      />,
     );
     for (const [id, words] of [
       ["home-zones", tb("home.zones", { count: 3 })],
       ["home-find", tb("home.find")],
+      ["home-prices-compare", tb("daily.compare")],
     ] as const) {
       const way = screen.getByTestId(id);
       expect(texts(way).join(" ")).toContain(words);
@@ -792,20 +805,18 @@ describe("Accueil says each way to shop once (ADR-067)", () => {
     }
     for (const way of Object.values(pressed)) expect(way).toHaveBeenCalledTimes(1);
     const ways = [...screen.getAllByRole("link"), ...screen.getAllByRole("button")];
-    expect(ways.map((one) => String(one.props.testID)).sort()).toEqual(["home-find", "home-zones"]);
+    expect(ways.map((one) => String(one.props.testID)).sort()).toEqual([
+      "home-find",
+      "home-prices-compare",
+      "home-zones",
+    ]);
 
-    // Le Prix du Jour and Les bons plans until they're built: words alone, no card, and they say so.
+    // Les bons plans until they're built: a name alone, no card, and it says so.
     const all = texts(root).map((words) => words.trim());
-    for (const once of [tb("home.find"), tb("welcome.plansTitle"), tb("welcome.priceTitle")])
+    for (const once of [tb("home.find"), tb("welcome.plansTitle"), tb("daily.title"), tb("daily.noneHere")])
       expect(all.filter((words) => words === once)).toHaveLength(1);
     const soon = screen.getByTestId("home-soon");
-    expect(texts(soon)).toEqual([
-      tb("home.soon"),
-      tb("welcome.priceTitle"),
-      tb("welcome.priceLead"),
-      tb("welcome.plansTitle"),
-      tb("welcome.plansLead"),
-    ]);
+    expect(texts(soon)).toEqual([tb("home.soon"), tb("welcome.plansTitle")]);
     expect(StyleSheet.flatten(soon.props.style as StyleProp<ViewStyle>)?.borderWidth).toBeUndefined();
   });
 });

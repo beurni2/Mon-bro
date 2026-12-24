@@ -106,8 +106,18 @@ const Widen = ({ onPress }: { onPress: () => void }) => (
   <Link label={tb("daily.widen")} onPress={onPress} testID="day-widen" />
 );
 
-/** One pack (B10), the whole line its target. At large text its photo's place goes: B11 has it. */
-function PackLine({ pack, onOpen }: { pack: DayPackView; onOpen: (id: string) => void }) {
+/** One pack (B10, and B04 without the photo), the whole line its target. At large text its photo's place
+ * goes: B11 has it. */
+export function PackLine({
+  pack,
+  onOpen,
+  photo = true,
+}: {
+  /** `confirmed`: when its lowest price was, on Accueil. */
+  pack: DayPackView & { confirmed?: string | null };
+  onOpen: (id: string) => void;
+  photo?: boolean;
+}) {
   const stacked = useStacked();
   return (
     <Pressable
@@ -115,17 +125,18 @@ function PackLine({ pack, onOpen }: { pack: DayPackView; onOpen: (id: string) =>
         onOpen(pack.id);
       }}
       accessibilityRole="button"
-      accessibilityLabel={[pack.spoken, entryPhotoSpoken(pack.entry)].filter(Boolean).join(". ")}
+      accessibilityLabel={[pack.spoken, photo ? entryPhotoSpoken(pack.entry) : ""].filter(Boolean).join(". ")}
       testID={`day-pack-${pack.id}`}
       style={({ pressed }) => [styles.pack, pressed && styles.pressed]}
     >
-      {stacked ? null : <EntryPhoto entry={pack.entry} size="row" />}
+      {stacked || !photo ? null : <EntryPhoto entry={pack.entry} size="row" />}
       <View style={styles.words}>
         <Txt variant="strong">{pack.entry.title}</Txt>
         {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-        <Txt variant="sub" testID={`day-pack-${pack.id}-prices`}>
+        <Txt variant={photo ? "sub" : "body"} testID={`day-pack-${pack.id}-prices`}>
           {pack.line}
         </Txt>
+        {pack.confirmed ? <Txt variant="sub">{pack.confirmed}</Txt> : null}
       </View>
       <Icon name="forward" color={color.ink} />
     </Pressable>
@@ -265,6 +276,8 @@ export type DayPricesProps = {
   view: DayPricesView | null;
   stopped: DayStopped | null;
   stale: DayStale | null;
+  /** No price left to show, from too old a read to say there's none (src/daily/read.ts). */
+  unknown: boolean;
   onShop: (publicId: string) => void;
   /** « Élargir mes zones »: without a price, or once zones were added, to change them, also when their
    * prices couldn't be read. */
@@ -294,7 +307,7 @@ export function DayPrices(props: DayPricesProps) {
               </Txt>
               <Txt variant="sub">{tb("daily.retail")}</Txt>
             </>
-          ) : (
+          ) : props.unknown ? null : (
             <Txt variant="strong" testID="day-none">
               {tb("daily.noneHere")}
             </Txt>

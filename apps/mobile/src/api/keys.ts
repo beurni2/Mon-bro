@@ -127,11 +127,29 @@ export const keys = {
   /** Stage 3, slice 4a (B10): the packs Le Prix du Jour follows with their lowest price in some zones
    * (`zonesKey`): public, the same for everyone in those zones. */
   dailyPacks: (zones: string) => ["daily-packs", zones] as const,
+  /** Slice 4b (B04): the first of them, for Accueil: a read of its own, so Home asks for little. */
+  dailyHome: (zones: string) => ["daily-home", zones] as const,
   /** Slice 4a (B11): one pack's prices in some zones. */
   dailyPrices: (variantId: string, zones: string) => ["daily-prices", variantId, zones] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
+
+/** Those of the phone's copies that hold prices, each counting 24 hours at most (T2): their age matters, so
+ * src/api/cache.ts drops one it can't tell the age of. A new read of prices is added here. */
+export const PERSISTED_PRICES: readonly (readonly string[])[] = [
+  // Stage 3, slice 3 (M08): the branch's price list, read offline with the time of its last refresh; its
+  // fields whitelisted (src/api/prices.ts `ownPrice`): the product, the amount the shop last said, its
+  // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
+  ["branch", "*", "prices"],
+  // Slices 4a and 4b (B04, B10, B11): Le Prix du Jour's packs and a pack's prices, read offline with the
+  // time of their last refresh (ux §08), their fields whitelisted (src/api/daily.ts): what anyone reads in
+  // those zones, never a private answer (T11). A price past its last instant leaves whatever the copy
+  // says (T2).
+  ["daily-packs", "*"],
+  ["daily-home", "*"],
+  ["daily-prices", "*", "*"],
+];
 
 /** The queries kept on the phone for reading offline (T52), by the whole shape of their key, "*"
  * standing for one id: the account's own profile and Espace Pro access, the market's lists, and an
@@ -200,21 +218,11 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // numbers and that time alone (src/api/dashboard.ts `shopCounts`). Shown only for a right held now
   // (src/pro/homeWords.ts `todosOf`, T20).
   ["branch", "*", "dashboard"],
-  // Stage 3, slice 3 (M08): the branch's price list, read offline with the time of its last refresh; its
-  // fields whitelisted (src/api/prices.ts `ownPrice`): the product, the amount the shop last said, its
-  // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
-  ["branch", "*", "prices"],
-  // Stage 3, slice 4a (B10, B11): Le Prix du Jour's packs and a pack's prices, read offline with the
-  // time of their last refresh (ux §08), their fields whitelisted (src/api/daily.ts): what anyone reads in
-  // those zones, never a private answer (T11). A price past its last instant leaves whatever the copy
-  // says (T2).
-  ["daily-packs", "*"],
-  ["daily-prices", "*", "*"],
+  ...PERSISTED_PRICES,
 ];
 
-/** Whether a query's key is one of PERSISTED's shapes, segment for segment. */
-export function isPersistedKey(key: readonly unknown[]): boolean {
-  return PERSISTED.some(
+const hasShape = (shapes: readonly (readonly string[])[], key: readonly unknown[]): boolean =>
+  shapes.some(
     (shape) =>
       shape.length === key.length &&
       shape.every((part, index) => {
@@ -222,4 +230,8 @@ export function isPersistedKey(key: readonly unknown[]): boolean {
         return typeof segment === "string" && segment !== "" && (part === "*" || part === segment);
       }),
   );
-}
+
+/** Whether a query's key is one of PERSISTED's shapes, segment for segment. */
+export const isPersistedKey = (key: readonly unknown[]): boolean => hasShape(PERSISTED, key);
+/** Whether it's one of the prices kept. */
+export const isPersistedPriceKey = (key: readonly unknown[]): boolean => hasShape(PERSISTED_PRICES, key);

@@ -1803,7 +1803,7 @@ export const SHOP_TYPES = [
   { id: "sht_vetements", name: "Vêtements", category_ids: ["cat_vetements"], family_ids: [] },
 ];
 
-const cardOfEntry = (entry: Entry) => ({
+export const cardOfEntry = (entry: Entry) => ({
   id: entry.id,
   title: entry.title,
   ...(entry.brand === undefined ? {} : { brand: entry.brand }),
