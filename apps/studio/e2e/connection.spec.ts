@@ -417,8 +417,8 @@ test("the sign-in, a second send while the first waits: the page answers the sec
 });
 
 /** Expects `press` to open `address` in a tab of its own, `page` staying where it is, then closes that tab.
- * The browser is asked for its tabs itself: Playwright's own `page` event sometimes never comes for a tab a
- * click opened (docs/LIMITATIONS.md, the row of 2026-12-24 on new tabs). */
+ * The browser is asked for its tabs itself: Playwright 1.63.0's own `page` event sometimes never comes for a
+ * tab a click opened, when its address loads before Playwright reads the tab. */
 async function opensTab(page: Page, address: string, press: () => Promise<void>): Promise<void> {
   const here = page.url();
   const browser = page.context().browser();
