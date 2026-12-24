@@ -4,6 +4,7 @@
 import openapi from "@monbro/contracts/openapi.json";
 
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
+import { ownPrice } from "../src/api/prices.ts";
 
 import {
   isBranch,
@@ -65,6 +66,8 @@ import {
   isSupportCase,
   isSupportCasePage,
   isBranchDashboard,
+  isBranchPriceList,
+  isBranchPriceResults,
   isBranchPurchasePage,
   isBranchPurchase,
   isIntentGuidance,
@@ -820,6 +823,7 @@ test("a reservation's preview and the reservation are read as the contract gives
     "version",
     "intent_id",
     "offer_id",
+    "offer_version",
     "pickup",
     "branch_standing",
     "server_time",
@@ -836,6 +840,11 @@ test("a reservation's preview and the reservation are read as the contract gives
       pickup: { address: "x", hours: [{ day: "lundi", opens: "08:00", closes: "18:00" }] },
     }),
   ).toBe(false);
+  // Made at a day's price or a private answer (Stage 3): no offer and no request, the three absent together.
+  const offerless = { ...reservation, intent_id: undefined, offer_id: undefined, offer_version: undefined };
+  expect(isReservation(offerless)).toBe(true);
+  expect(isReservation({ ...offerless, offer_id: reservation.offer_id })).toBe(false);
+  expect(isReservation({ ...offerless, intent_id: null })).toBe(false);
   // No thread yet, no landmark: still a reservation.
   expect(isReservation({ ...reservation, thread_id: undefined })).toBe(true);
   expect(isReservation({ ...reservation, pickup: { ...(reservation.pickup as object), landmark: undefined } })).toBe(
@@ -947,10 +956,11 @@ test("the pickup code, a new one and the purchase are read as the contract gives
   const receipt = purchase.receipt as Record<string, unknown>;
   expect(isPurchase({ ...purchase, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
   expect(isPurchase({ ...purchase, receipt: { ...receipt, paid_at_counter_xof: 1.5 } })).toBe(false);
-  // The warranty and the fees of the version reserved (the api lane's PR #203): both required, none of
-  // either a receipt like any other.
+  // The warranty and the fees of the version reserved (the api lane's PR #203): none of either is a receipt
+  // like any other, and a shop that said nothing of a warranty (a day's price, a private answer: Stage 3) too.
   expect(isPurchase({ ...purchase, receipt: { ...receipt, warranty_months: 0, fees: [] } })).toBe(true);
-  for (const warranty of [undefined, -1, 1.5, "12", null])
+  expect(isPurchase({ ...purchase, receipt: { ...receipt, warranty_months: undefined } })).toBe(true);
+  for (const warranty of [-1, 1.5, "12", null])
     expect([warranty, isPurchase({ ...purchase, receipt: { ...receipt, warranty_months: warranty } })]).toEqual([
       warranty,
       false,
@@ -1034,13 +1044,70 @@ test("the branch's counts are read as the contract gives them, each absent for a
   expect(answers.length).toBeGreaterThan(1);
   for (const value of answers) expect(isBranchDashboard(value)).toBe(true);
   const [owner] = answers as [Record<string, unknown>];
-  for (const count of ["pickups_due", "on_hold", "stock_exceptions", "unanswered_leads", "offers_to_reconfirm"]) {
+  for (const count of [
+    "pickups_due",
+    "on_hold",
+    "stock_exceptions",
+    "unanswered_leads",
+    "offers_to_reconfirm",
+    "prices_to_confirm",
+  ]) {
     expect([count, isBranchDashboard({ ...owner, [count]: undefined })]).toEqual([count, true]);
     expect([count, isBranchDashboard({ ...owner, [count]: -1 })]).toEqual([count, false]);
     expect([count, isBranchDashboard({ ...owner, [count]: "2" })]).toEqual([count, false]);
   }
   expect(isBranchDashboard({ ...owner, server_time: undefined })).toBe(false);
   expect(isBranchDashboard({ ...owner, branch: undefined })).toBe(false);
+});
+
+test("the shop's price list and its confirmation are read as the contract gives them; a line that doesn't agree with itself is refused (M08, app/st3-shop-prices)", () => {
+  const lists = examples("listBranchPrices") as { items: Record<string, unknown>[] }[];
+  expect(lists.length).toBeGreaterThan(1);
+  for (const value of lists) expect(isBranchPriceList(value)).toBe(true);
+  const results = examples("confirmBranchPrices") as { results: Record<string, unknown>[] }[];
+  expect(results.length).toBeGreaterThan(1);
+  for (const value of results) expect(isBranchPriceResults(value)).toBe(true);
+
+  const lines = lists.flatMap((one) => one.items);
+  // The contract's examples hold every case the page tells apart.
+  expect(new Set(lines.map((one) => one.not_current_reason).filter(Boolean))).toEqual(
+    new Set(["product_unavailable", "never_priced", "expired", "unavailable", "withdrawn", "no_free_unit"]),
+  );
+  const withLine = (line: Record<string, unknown>) => isBranchPriceList({ ...lists[0], items: [line] });
+  const priced = lines.find((one) => one.not_current_reason === "expired") ?? {};
+  const seen = { ...priced, current: true, not_current_reason: undefined };
+  const never = lines.find((one) => one.not_current_reason === "never_priced") ?? {};
+  expect([withLine(priced), withLine(seen), withLine(never)]).toEqual([true, true, true]);
+  // What the shop last said comes whole or not at all.
+  for (const field of ["availability", "amount_xof", "confirmed_at", "expires_at"]) {
+    expect([field, withLine({ ...priced, [field]: undefined })]).toEqual([field, false]);
+    expect([field, withLine({ ...never, [field]: priced[field] })]).toEqual([field, false]);
+  }
+  // A price that doesn't count says why, one that counts was said in stock, and a withdrawal needs a price.
+  expect(withLine({ ...priced, not_current_reason: undefined })).toBe(false);
+  expect(withLine({ ...seen, not_current_reason: "expired" })).toBe(false);
+  expect(withLine({ ...seen, availability: "unavailable" })).toBe(false);
+  const withdrawal = { reason: "different_amount", withdrawn_at: "2026-12-02T09:00:00Z" };
+  expect(withLine({ ...priced, withdrawal })).toBe(true);
+  expect(withLine({ ...never, withdrawal })).toBe(false);
+  expect(withLine({ ...priced, withdrawal: { ...withdrawal, reason: "other" } })).toBe(false);
+  for (const wrong of [{ amount_xof: 0 }, { amount_xof: 14.5 }, { version: -1 }, { variant: undefined }])
+    expect([wrong, withLine({ ...priced, ...wrong })]).toEqual([wrong, false]);
+  expect(isBranchPriceList({ ...lists[0], hidden_reason: "other" })).toBe(false);
+  expect(isBranchPriceList({ ...lists[0], server_time: undefined })).toBe(false);
+
+  // Nothing of a line is kept but what the page reads (T9), its times never the phone's.
+  const kept = ownPrice({ ...priced, buyer: "x", note: "y" } as unknown as Parameters<typeof ownPrice>[0]);
+  expect(Object.keys(kept).sort()).toEqual(["last", "reason", "variant", "version"]);
+  expect(Object.keys(kept.last ?? {}).sort()).toEqual(["amount", "availability", "expiresAt"]);
+  expect(Object.keys(kept.variant).sort()).toEqual(["attributes", "id", "title"]);
+
+  const refused = results.flatMap((one) => one.results).find((one) => one.outcome === "refused") ?? {};
+  const withRow = (row: Record<string, unknown>) => isBranchPriceResults({ ...results[0], results: [row] });
+  expect(withRow(refused)).toBe(true);
+  expect(withRow({ ...refused, reason: "other" })).toBe(false);
+  expect(withRow({ ...refused, outcome: "confirmed", price: undefined })).toBe(false);
+  expect(withRow({ ...refused, outcome: "later" })).toBe(false);
 });
 
 test("the branch's purchases, one at the counter and its handover are read as the contract gives them; one missing what M16 or M17 shows is refused (app/st2-counter)", () => {
@@ -1103,7 +1170,8 @@ test("the branch's purchases, one at the counter and its handover are read as th
   expect(isBranchPurchase({ ...handed, receipt: { ...receipt, handed_over_at: undefined } })).toBe(false);
   // M17 keeps neither the warranty nor the fees, but reads a receipt only in the contract's shape.
   expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: 0, fees: [] } })).toBe(true);
-  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: undefined } })).toBe(false);
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: undefined } })).toBe(true);
+  expect(isBranchPurchase({ ...handed, receipt: { ...receipt, warranty_months: -1 } })).toBe(false);
   expect(isBranchPurchase({ ...handed, receipt: { ...receipt, fees: undefined } })).toBe(false);
   // Handed over comes with its receipt (the contract's PurchaseState); one to hand over has none yet.
   expect(isBranchPurchase({ ...handed, receipt: undefined })).toBe(false);

@@ -21,6 +21,7 @@ import { tb } from "../src/copy/index.ts";
 import { tooManyTitle } from "../src/screens/failures.ts";
 import {
   app,
+  atDayPrice,
   ben,
   EVIDENCE_SENTINEL,
   held,
@@ -694,6 +695,16 @@ describe("F53 to F55 · the case", () => {
     await press("case-resume");
     expect(testRouter.canGoBack()).toBe(true);
     expect(await screen.findByTestId("request")).toBeTruthy();
+  });
+
+  test("resolved, on a reservation from no request (a day's price, Stage 3): it opens the reservation", async () => {
+    const mine = atDayPrice(toCollect({ state: "resolved" }));
+    const one = supportCase(mine, decided());
+    await open(`/assistance/${one.id}`);
+    expect(await screen.findByTestId("case-status")).toBeTruthy();
+    expect(screen.queryByTestId("case-resume")).toBeNull();
+    await press("case-reservation");
+    expect(screen).toHavePathname(`/reservations/${mine.id}`);
   });
 
   test("« Contester cette décision » once, under one key; its answer lost, then sent again (F55, FQ72)", async () => {

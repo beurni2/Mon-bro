@@ -2786,6 +2786,52 @@ function changeBatch(kind: "confirm" | "stale" | "keyless", which: "first" | "co
   };
 }
 
+/**
+ * A confirmation of prices (confirmBranchPrices; M08) at the branch `at`: the followed pack at its version now
+ * and an amount drawn for this cell, readable by `readers` alone, beside a pack Studio doesn't follow and, for
+ * `stale`, at a version it hasn't reached (refused, with the price as it stands); the same key and body sent
+ * just before by a caller who may (`replay`); or without a key.
+ */
+function priceBatch(
+  kind: "fresh" | "stale" | "replay" | "keyless",
+  at: (w: ReturnType<typeof planted>) => string,
+  readers: readonly ActiveRole[],
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const branchId = at(w);
+    const amount = priceSentinel("a price a cell sends", readers);
+    const version = await w.priceVersion(branchId);
+    const body = {
+      prices: [
+        {
+          availability: "in_stock",
+          variant_id: w.dailyPacks.shown,
+          expected_version: kind === "stale" ? version + 5 : version,
+          amount_xof: amount.amount,
+        },
+        {
+          availability: "in_stock",
+          variant_id: w.dailyPacks.lacking,
+          expected_version: 0,
+          amount_xof: amount.amount,
+        },
+      ],
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && readers.includes(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${branchId}/prices`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "branch" },
+      });
+    }
+    return { body, headers, sentinels: [amount] };
+  };
+}
+
 /** The cells of a read of a branch's stock: `cell` for those who read the branch (`readers`), anyone else NOT_FOUND. */
 const stockReaders = (readers: readonly Role[], cell: Cell) =>
   shopCells(Object.fromEntries(readers.map((role) => [role, cell])));
@@ -6149,6 +6195,102 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
         request: changeBatch("confirm", "first"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A shop's prices in Le Prix du Jour (M08; spec §6; cat §9.2; T2, T7, T20): whoever holds
+    // `confirm_prices` at the branch (the owner, a manager, a sales clerk: FQ35); its cashier and finance
+    // FORBIDDEN; anyone else NOT_FOUND. One planted price counts and the others are expired: no buyer,
+    // competitor or guest reads any of their amounts or times in any answer (world.ts plantPrices).
+    operationId: "listBranchPrices",
+    states: [
+      {
+        name: "the first branch's prices, its merchant not approved",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: proposerCells(ofBranch(200)),
+      },
+      {
+        name: "the requests place's prices, shown to buyers while they count",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the competitor's prices",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
+      },
+      {
+        name: "the second branch's prices, none",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "a cursor that names no published pack",
+        database: "answers",
+        params: leadAt("place"),
+        request: () => Promise.resolve({ query: { cursor: random("var") } }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Their confirmation (M08; cat §9.2; T2, T7, T20, T54): the same people, one line at a time. At the first
+    // branch, whose merchant isn't approved, STATE_CONFLICT and nothing written. An amount is found in no
+    // answer but its branch's own staff's.
+    operationId: "confirmBranchPrices",
+    states: [
+      {
+        name: "a line refused at a version it hasn't reached",
+        database: "answers",
+        params: leadAt("place"),
+        request: priceBatch("stale", (w) => w.requests.branch, []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "a confirmation at the requests place's branch",
+        database: "answers",
+        params: leadAt("place"),
+        request: priceBatch("fresh", (w) => w.requests.branch, ["seller.eligible_branch"]),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: leadAt("place"),
+        request: priceBatch("replay", (w) => w.requests.branch, ["seller.eligible_branch"]),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "a confirmation at the first branch, its merchant not approved",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: priceBatch("fresh", (w) => w.shops.branch, []),
+        cells: proposerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a confirmation without a key",
+        database: "answers",
+        params: leadAt("place"),
+        request: priceBatch("keyless", (w) => w.requests.branch, []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: priceBatch("fresh", (w) => w.requests.branch, []),
         cells: shopCells({}),
       },
     ],

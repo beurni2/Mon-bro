@@ -41,11 +41,12 @@ const tones = {
  * box; nothing reads it out. */
 export const HANG = "\u200A";
 
-/** A narrow no-break space to put after words from data (a row's value, a fee's label, a name). Android 15 and later break a TextView's lines by the ink of its letters, React
- * Native 0.88 measures them by their advances: a bold « f » leans past its own by 0.03 em, so words
- * ending in « neuf » within that of their box were measured on one line, drawn on two, and the last
- * word was lost (`docs/LIMITATIONS.md`, 2026-12-21). Unlike a space, or HANG, this one counts at a
- * line's end, for both: the ink stays inside the words' own measure. */
+/** A narrow no-break space to put after a card's title (« Aucun prix à confirmer » lost its last word at 200 %
+ * text) and words from data (a row's value, a fee's label, a name). Android 15 and later break a TextView's
+ * lines by the ink of its letters, React Native 0.88 measures them by their advances: a bold « f » leans past
+ * its own by 0.03 em, so words ending in « neuf » within that of their box were measured on one line, drawn on
+ * two, and the last word was lost (`docs/LIMITATIONS.md`, 2026-12-21). Unlike a space, or HANG, this one counts
+ * at a line's end, for both: the ink stays inside the words' own measure. */
 export const ROOM = "\u202F";
 /** `ROOM` after the words, inside their text, at 6 points whatever theirs: it takes 0.72 of a point
  * (0.12 em in both weights) where a bold « f » needs 0.5 at the body's size, and grows with the

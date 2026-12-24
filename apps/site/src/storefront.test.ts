@@ -1,6 +1,6 @@
 // W03's model (src/storefront.ts): what the public storefront shows, picked field by field from the
 // API's answers (T9), and its words: the hours, the purchase's month, the ratings (FQ44).
-import { ID_PATTERN } from "@monbro/contracts";
+import { ID_PATTERN, PublicStorefrontView } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,9 +8,11 @@ import {
   hoursLines,
   isPublicId,
   monthWords,
+  MOST_PRICES,
   pickedReviews,
   pickedStorefront,
   ratingWords,
+  titleWords,
 } from "./storefront.ts";
 
 const N = String.fromCharCode(0xa0);
@@ -94,6 +96,8 @@ describe("pickedStorefront", () => {
       hours: WEEK,
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, width: 1200, height: 900 }],
       standing: "verified",
+      // An API that serves no price yet has none to show.
+      prices: { items: [], more: false },
       serverTime: "2026-12-02T10:00:00Z",
     });
     expect(JSON.stringify(picked)).not.toContain(SENTINEL);
@@ -102,6 +106,19 @@ describe("pickedStorefront", () => {
 
   it("leaves the business name out where it is the branch's own", () => {
     expect(pickedStorefront(view({ business_name: "Maison Awa" }), STORAGE)?.businessName).toBeNull();
+  });
+
+  it("refuses a server's time the calendar hasn't", () => {
+    expect(pickedStorefront(view({}, { server_time: "2026-12-02T10:00:00.25Z" }), STORAGE)?.name).toBe("Maison Awa");
+    for (const server_time of [
+      "2026-12-01T24:00:00Z",
+      "2026-11-31T10:00:00Z",
+      "2026-12-02T10:00:00",
+      "0001-01-01T00:00:00Z",
+      undefined,
+    ]) {
+      expect(pickedStorefront(view({}, { server_time }), STORAGE), String(server_time)).toBeNull();
+    }
   });
 
   it("reads each standing, and refuses another", () => {
@@ -162,6 +179,176 @@ describe("pickedStorefront", () => {
       { url: `${STORAGE}public/f.jpg`, width: 800, height: 600 },
     ]);
     expect(pickedStorefront(view({ photos }), null)?.photos).toEqual([]);
+  });
+});
+
+/** One of the shop's prices as the contract gives it, its ids and an unread field planted. */
+const price = (extra: Record<string, unknown> = {}, variant: Record<string, unknown> = {}) => ({
+  id: SENTINEL,
+  variant: {
+    id: SENTINEL,
+    title: "Riz parfumé Marque du Marché · sac de 25 kg",
+    brand: SENTINEL,
+    generic: false,
+    pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
+    attributes: [],
+    ...variant,
+  },
+  amount_xof: 14_500,
+  confirmed_at: "2026-12-02T08:40:00Z",
+  expires_at: "2026-12-03T08:40:00Z",
+  stock: SENTINEL,
+  ...extra,
+});
+
+const pricesOf = (prices: unknown, count: unknown = Array.isArray(prices) ? prices.length : 0) =>
+  pickedStorefront(view({}, { prices, price_count: count }), STORAGE)?.prices;
+
+describe("the shop's prices", () => {
+  const RIZ = {
+    title: "Riz parfumé Marque du Marché · sac de 25 kg",
+    pack: null,
+    amountXof: 14_500,
+    confirmedAt: "2026-12-02T08:40:00Z",
+    photo: null,
+  };
+
+  it("keep the title, the amount and the confirmation alone, in the API's order (T9, T11)", () => {
+    const second = price({ amount_xof: 5_700 }, { title: "Riz brisé · sac de 25 kg" });
+    const picked = pricesOf([price(), second]);
+    expect(picked).toEqual({
+      items: [RIZ, { ...RIZ, title: "Riz brisé · sac de 25 kg", amountXof: 5_700 }],
+      more: false,
+    });
+    expect(JSON.stringify(picked)).not.toContain(SENTINEL);
+  });
+
+  it("say the exact pack where the title doesn't (T4)", () => {
+    const packOf = (title: string, pack: unknown) => pricesOf([price({}, { title, pack })])?.items[0]?.pack;
+    const bars = { count: 12, size: { value: 400, unit: "g" }, container: "carton" };
+    expect(packOf("Savon citron", bars)).toBe(`carton de 12${N}×${N}400${N}g`);
+    expect(packOf("Savon citron", { ...bars, container: undefined })).toBe(`12${N}×${N}400${N}g`);
+    expect(packOf("Savon citron", { count: 12 })).toBe("12 unités");
+    expect(packOf("Savon citron", { count: 1, container: "sachet" })).toBe("sachet");
+    expect(packOf("Eau", { count: 1, size: { value: 1.5, unit: "l" } })).toBe(`1,5${N}L`);
+    // Stated as a part of the title, whatever its spaces and capitals.
+    expect(packOf("Savon citron · Carton de 12 × 400 g", bars)).toBeNull();
+    expect(packOf("Huile · 5 L", { count: 1, size: { value: 5, unit: "l" }, container: "bidon" })).toBe(
+      `bidon de 5${N}L`,
+    );
+    // Another pack, or a word, that holds this one's isn't it.
+    const five = { count: 1, size: { value: 5, unit: "l" } };
+    expect(packOf("Huile · 25 L", five)).toBe(`5${N}L`);
+    expect(packOf("Huile · 1,5 L", five)).toBe(`5${N}L`);
+    expect(packOf("Huile · 5 L", five)).toBeNull();
+    expect(packOf("Savon citron · 12 × 400 g", { ...bars, count: 2, container: undefined })).toBe(`2${N}×${N}400${N}g`);
+    expect(packOf("Savon citron · 12 × 400 g", { ...bars, count: 1, container: undefined })).toBe(`400${N}g`);
+    expect(packOf("Bougies · 130 unités", { count: 30 })).toBe("30 unités");
+    expect(packOf("Thé · sachet", { count: 1, container: "sac" })).toBe("sac");
+    // A single item with nothing more to say.
+    expect(packOf("Ventilateur sur pied", { count: 1 })).toBeNull();
+    for (const broken of [
+      undefined,
+      { count: 0 },
+      { count: 1, size: { value: 0, unit: "kg" } },
+      { count: 1, size: { value: 5, unit: "toString" } },
+      { count: 1, size: null },
+    ]) {
+      expect(pricesOf([price({}, { pack: broken })]), JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it("count from their confirmation until 24 hours later, never at it, by the server's time (T2)", () => {
+    const at = (confirmed_at: string) => pricesOf([price({ confirmed_at })])?.items.length;
+    expect(at("2026-12-01T10:00:00Z")).toBe(0);
+    expect(at("2026-12-01T09:59:59.999Z")).toBe(0);
+    expect(at("2026-12-01T10:00:00.001Z")).toBe(1);
+    expect(at("2026-12-02T10:00:00Z")).toBe(1);
+    // One that no longer counts leaves the others, whatever `expires_at` says.
+    const old = price({ confirmed_at: "2026-12-01T10:00:00Z", expires_at: "2026-12-05T10:00:00Z" });
+    expect(pricesOf([price(), old])).toEqual({ items: [RIZ], more: false });
+  });
+
+  it("say when the shop has more than the hundred the API sends", () => {
+    const hundred = Array.from({ length: 100 }, () => price());
+    expect(pricesOf(hundred, 104)).toEqual({ items: hundred.map(() => RIZ), more: true });
+    expect(pricesOf(hundred)?.more).toBe(false);
+    expect(pricesOf([], 0)).toEqual({ items: [], more: false });
+    expect(MOST_PRICES).toBe((PublicStorefrontView.properties.prices as { maxItems?: number }).maxItems);
+  });
+
+  it("can't be read, rather than being left out, when one breaks the contract", () => {
+    for (const broken of [
+      price({ amount_xof: undefined }),
+      price({ amount_xof: 0 }),
+      price({ amount_xof: 14_500.5 }),
+      price({ amount_xof: "14500" }),
+      price({ confirmed_at: undefined }),
+      price({ confirmed_at: "2026-12-02" }),
+      // Days and hours the calendar hasn't, two of which JavaScript reads as the next day's.
+      price({ confirmed_at: "2026-12-42T08:40:00Z" }),
+      price({ confirmed_at: "2026-11-31T12:00:00Z" }),
+      price({ confirmed_at: "2026-12-01T24:00:00Z" }),
+      // Confirmed after the server's time of the read.
+      price({ confirmed_at: "2026-12-02T10:00:00.001Z" }),
+      price({ variant: undefined }),
+      price({}, { title: " " }),
+      null,
+    ]) {
+      expect(pricesOf([price(), broken]), JSON.stringify(broken)).toBeNull();
+    }
+    for (const [prices, count] of [
+      [{}, 1],
+      [undefined, 1],
+      [[price()], undefined],
+      [[price()], 0],
+      [[price()], 2],
+      [Array.from({ length: 101 }, () => price()), 101],
+      [[price()], 1.5],
+      [[], 3],
+    ] as const) {
+      const picked = pickedStorefront(view({}, { prices, price_count: count }), STORAGE);
+      expect(picked?.prices, JSON.stringify([prices, count])).toBeNull();
+      // The rest of the page stands.
+      expect(picked?.name).toBe("Maison Awa");
+    }
+  });
+
+  it("take the approved photograph's smallest size at the storage prefix, with its kind (T71)", () => {
+    const image = {
+      id: SENTINEL,
+      kind: "representative",
+      alt_text: "Sac de riz de 25 kg",
+      sizes: [
+        { width: 160, url: `${STORAGE}public/catalog/riz/160.webp?v=2` },
+        { width: 320, url: `${STORAGE}public/catalog/riz/320.webp` },
+      ],
+    };
+    const photoOf = (over: Record<string, unknown>) =>
+      pricesOf([price({}, { image: { ...image, ...over } })])?.items[0]?.photo;
+    expect(photoOf({})).toEqual({
+      url: `${STORAGE}public/catalog/riz/160.webp?v=2`,
+      side: 160,
+      alt: "Sac de riz de 25 kg",
+      kind: "representative",
+    });
+    expect(photoOf({ kind: "exact" })?.kind).toBe("exact");
+    // Without a kind the page knows, or an address its CSP allows, « Pas de photo ».
+    for (const over of [
+      { kind: "generated" },
+      { kind: undefined },
+      { sizes: [] },
+      { sizes: undefined },
+      { sizes: [{ width: 160, url: "https://elsewhere.example/160.webp" }] },
+      { sizes: [{ width: 160, url: `${STORAGE}../../auth/v1/160.webp` }] },
+      // Not a public copy (T14, T71).
+      { sizes: [{ width: 160, url: `${STORAGE}sign/private/160.webp?token=x` }] },
+      { sizes: [{ width: 160, url: `${STORAGE}public/../sign/private/160.webp` }] },
+      { sizes: [{ width: 0, url: `${STORAGE}public/catalog/riz/160.webp` }] },
+    ]) {
+      expect(photoOf(over), JSON.stringify(over)).toBeNull();
+    }
+    expect(photoOf({ alt_text: undefined })?.alt).toBe("");
   });
 });
 
@@ -227,6 +414,12 @@ describe("pickedReviews", () => {
 });
 
 describe("the words", () => {
+  it("keeps a title's numbers with their units (ux §22)", () => {
+    expect(titleWords("Riz parfumé · sac de 25 kg")).toBe(`Riz parfumé · sac de 25${N}kg`);
+    expect(titleWords("Eau · carton de 12 × 1,5 L")).toBe(`Eau · carton de 12 × 1,5${N}L`);
+    expect(titleWords("Écran 43 pouces · 2 HDMI")).toBe("Écran 43 pouces · 2 HDMI");
+  });
+
   it("writes the week as F12 does: runs of days, then a closed day", () => {
     expect(hoursLines([...WEEK])).toEqual([
       { text: `Lundi–samedi · 8${N}h–18${N}h`, closed: false },

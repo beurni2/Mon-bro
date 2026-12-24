@@ -112,7 +112,8 @@ export async function releaseLapsed(tx: postgres.TransactionSql, line: Line, now
 /**
  * The units of a line (its branch, variant and condition, as SQL on the caller's rows) that reservations
  * past their deadline at `at` still hold until a release: given back at a read (T1), as the release will
- * give them, covering the line's uncovered units first (`covering`), then free. 0 for none.
+ * give them, covering the line's uncovered units first (`covering`), then free. 0 for none. The database's
+ * one function (db/migrations/0050), which a price counts by too.
  */
 export function lapsedUnits(
   tx: postgres.TransactionSql,
@@ -123,11 +124,7 @@ export function lapsedUnits(
   },
   at: string,
 ) {
-  return tx`
-    COALESCE((SELECT pg_catalog.sum(r.quantity) FROM app.reservation r
-              WHERE r.branch_id = ${line.branch} AND r.variant_id = ${line.variant} AND r.condition = ${line.condition}
-                AND r.state = 'reserved' AND NOT r.on_hold AND r.deadline <= ${at}), 0)::int4
-  `;
+  return tx`app.lapsed_units(${line.branch}, ${line.variant}, ${line.condition}, ${at})`;
 }
 
 /**

@@ -22,6 +22,7 @@ import { deadlineOf, newTotalLabel, payOf, tickLabel } from "../src/requests/res
 import { tooManyTitle } from "../src/screens/failures.ts";
 import {
   app,
+  atDayPrice,
   ben,
   held,
   HISENSE,
@@ -510,6 +511,24 @@ test("cancel: asked first, then sent once with the version read; the request may
   expect(screen.getByTestId("reservation-resume")).toBeTruthy();
   await press("reservation-resume-open");
   expect(screen).toHavePathname(`/recherches/${intent.id}`);
+});
+
+test("a reservation from no request (a day's price, Stage 3): no conversation, cancelled once, no search to resume", async () => {
+  signIn();
+  const { offer } = offered();
+  const made = atDayPrice(reservation(offer));
+  // Even if the server named a conversation: its page is a request's.
+  made.thread_id = "thr_1";
+  await open(`/reservations/${made.id}`);
+  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByTestId("reserve-shop")).toBeTruthy();
+  expect(screen.queryByTestId("reservation-conversation")).toBeNull();
+  await press("reservation-cancel");
+  await press("reservation-cancel-confirm");
+  expect(sent("POST", `/v1/reservations/${made.id}/cancellation`)).toHaveLength(1);
+  expect(screen.getByTestId("reservation-cancelled")).toBeTruthy();
+  expect(screen.getByText(tb("reserve.cancelledReleased"))).toBeTruthy();
+  expect(screen.queryByTestId("reservation-resume")).toBeNull();
 });
 
 test("a cancellation refused once it's no longer reserved says so and reads it again", async () => {

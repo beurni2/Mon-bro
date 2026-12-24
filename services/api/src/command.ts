@@ -544,7 +544,8 @@ export interface OutboxEvent {
     | "thread.message_hidden"
     | "intent.removed"
     | "daily_pack.followed"
-    | "daily_pack.ended";
+    | "daily_pack.ended"
+    | "price.confirmed";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -564,7 +565,8 @@ export interface OutboxEvent {
     | "purchase"
     | "review"
     | "support_case"
-    | "daily_pack";
+    | "daily_pack"
+    | "retail_quote";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;
@@ -575,12 +577,21 @@ export interface OutboxEvent {
 /** The payloads' schema version: raised when a payload's shape changes. */
 export const OUTBOX_SCHEMA_VERSION = 1;
 
-export async function outbox(tx: postgres.TransactionSql, event: OutboxEvent): Promise<void> {
-  await tx`
-    INSERT INTO app.outbox_event (event_id, event_type, aggregate_type, aggregate_id, aggregate_version,
-                                  occurred_at, correlation_id, schema_version, payload)
-    VALUES (${newId("evt")}, ${event.type}, ${event.aggregateType}, ${event.aggregateId},
-            ${event.aggregateVersion}, ${pgInstant(event.now.epochMicroseconds)}, ${event.requestId},
-            ${OUTBOX_SCHEMA_VERSION}, ${tx.json(event.payload)})
-  `;
+/** Writes the events of a command, at least one, together. */
+export async function outbox(
+  tx: postgres.TransactionSql,
+  ...events: readonly [OutboxEvent, ...OutboxEvent[]]
+): Promise<void> {
+  const rows = events.map((event) => ({
+    event_id: newId("evt"),
+    event_type: event.type,
+    aggregate_type: event.aggregateType,
+    aggregate_id: event.aggregateId,
+    aggregate_version: event.aggregateVersion,
+    occurred_at: pgInstant(event.now.epochMicroseconds),
+    correlation_id: event.requestId,
+    schema_version: OUTBOX_SCHEMA_VERSION,
+    payload: tx.json(event.payload),
+  }));
+  await tx`INSERT INTO app.outbox_event ${tx(rows)}`;
 }

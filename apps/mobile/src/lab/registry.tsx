@@ -169,8 +169,12 @@ import {
   VariantCheck,
   type ProductView,
   type RowView,
+  LONG,
   type ProductFilter,
 } from "../screens/Products.tsx";
+import type { OwnPrice } from "../api/prices.ts";
+import { Prices, type PriceLineView } from "../screens/Prices.tsx";
+import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
 import {
   AllocationRefused,
   StockCount,
@@ -190,7 +194,7 @@ import {
   StaffTeam,
 } from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
-import { movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
+import { grouped, movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
 import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
@@ -212,6 +216,7 @@ import {
   labShopReservations,
   labCounter,
   labDashboard,
+  labPrices,
   labThread,
   labCompose,
   labFind,
@@ -234,6 +239,7 @@ import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/l
 import type { ShopReservation } from "../api/reservations.ts";
 import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
 import {
+  CURRENCY,
   OfferCompose,
   OfferPage,
   OfferPreview,
@@ -827,6 +833,64 @@ const soldWith = (counts: OwnLine["counts"]) =>
     })),
     labProducts.registered.slice(0, 1),
   );
+/** M08 · Confirmer mes prix for Alimentation Wend · Pissy, as its flow draws it (src/pro/PricesFlow.tsx). */
+const prices = (
+  list: readonly OwnPrice[],
+  more: {
+    ticked?: number;
+    open?: { amount: string; last: boolean };
+    problem?: boolean;
+    result?: string;
+    hidden?: string;
+    offline?: boolean;
+  } = {},
+) => {
+  const now = Date.parse(labPrices.now);
+  const hidden = more.hidden !== undefined;
+  const views = list.map((one, index): PriceLineView => {
+    const line = priceLineOf(one, now, false, hidden);
+    return {
+      ...line,
+      ticked: !hidden && mayTick(line.state) ? index < (more.ticked ?? 0) : null,
+      ...(more.problem && index === 0 ? { problem: tp("prices.changed") } : {}),
+      way: hidden ? null : wayOf(line.state),
+    };
+  });
+  const id = (more.open?.last ? views.at(0) : views.at(-1))?.id ?? "";
+  return shop(
+    <Prices
+      header={<ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />}
+      lines={views}
+      none={list.length === 0}
+      find={list.length > LONG ? { value: "", onChange: noop } : null}
+      all={hidden || list.length === 0 ? null : { checked: false, onToggle: noop }}
+      form={
+        more.open
+          ? {
+              id,
+              amount: more.open.amount,
+              onAmount: noop,
+              amountError: more.open.amount === "" ? tp("prices.errors.amount", { currency: CURRENCY }) : undefined,
+              attempt: 0,
+              availability: "in_stock",
+              onAvailability: more.open.last ? noop : undefined,
+              busy: false,
+              onSave: noop,
+              onCancel: noop,
+            }
+          : null
+      }
+      onTick={noop}
+      onWay={noop}
+      onProducts={noop}
+      hidden={more.hidden}
+      confirm={{ label: confirmWord(more.ticked ?? 0), count: more.ticked ?? 0, onPress: noop, busy: false }}
+      result={more.result}
+      stale={more.offline ? { refreshedAt: labPrices.now, onRetry: noop } : null}
+      offline={more.offline ?? false}
+    />,
+  );
+};
 const stock = (lines: readonly StockLineItem[]) =>
   shop(<StockList header={awaHeader} lines={lines} onLine={noop} onAdd={noop} />);
 /** The TV's new line. */
@@ -2864,6 +2928,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onKeep={noop}
       />,
     ),
+  "M08-confirmer-mes-prix": () => prices(labPrices.morning),
+  // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
+  "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),
+  "M08-modifier-un-prix": () => prices(labPrices.morning, { open: { amount: grouped(14_300), last: true } }),
+  // Built from components: a first price refused empty, why a price isn't seen, one line refused of two,
+  // a long list, none followed, none of the shop's prices shown, and offline.
+  "M08-premier-prix": () => atEnd(prices(labPrices.morning, { open: { amount: "", last: false } })),
+  "M08-indisponible": () => prices(labPrices.notSeen),
+  "M08-confirmation-partielle": () => prices(labPrices.partly, { problem: true, result: resultWords(1, 1, []) }),
+  "M08-longue-liste": () => prices(labPrices.long),
+  "M08-aucun-produit": () => prices([]),
+  "M08-pas-ouvert": () => prices(labPrices.morning, { hidden: hiddenTitle("prices_off") }),
+  "M08-hors-connexion": () => prices(labPrices.morning, { offline: true }),
   "M11-aucun-article": () => stock([]),
   "M11-stock": () => stock(soldWith(labCatalog.counts)),
   // Reserved units missing (the api lane's slice 5 part 2).

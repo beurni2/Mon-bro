@@ -27,7 +27,9 @@
       "leadsOne": "{count} demande sans réponse",
       "leads": "{count} demandes sans réponse",
       "offersOne": "{count} offre à reconfirmer",
-      "offers": "{count} offres à reconfirmer"
+      "offers": "{count} offres à reconfirmer",
+      "pricesOne": "{count} prix à confirmer",
+      "prices": "{count} prix à confirmer"
     },
     "counter": {
       "title": "Réservations à remettre",
@@ -297,7 +299,9 @@
       "staffTitle": "Accès à l’équipe refusé",
       "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise.",
       "salesTitle": "Accès aux ventes refusé",
-      "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer la remise des produits."
+      "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer la remise des produits.",
+      "pricesTitle": "Accès aux prix refusé",
+      "pricesBody": "Les prix sont confirmés par les rôles qui en ont le droit dans cette boutique."
     }
   },
   "roles": {
@@ -504,6 +508,71 @@
       "invalid": "Vérifiez les informations saisies, puis réessayez."
     },
     "openNext": "Ouvrir le produit qui le remplace"
+  },
+  "prices": {
+    "entry": "Confirmer mes prix",
+    "title": "Confirmer mes prix",
+    "find": "Chercher un produit",
+    "noneMatch": "Aucun produit dans cette liste.",
+    "all": "Tout sélectionner",
+    "most": "{count} prix au plus à la fois.",
+    "none": "Aucun prix",
+    "inStock": "En stock",
+    "inStockBut": "En stock · {rest}",
+    "until": "visible jusqu’à {when}",
+    "untilTomorrow": "visible jusqu’à demain à {time}",
+    "untilDate": "visible jusqu’au {when}",
+    "untilSpoken": "En stock, visible jusqu’au {when}",
+    "expired": "expiré {when}",
+    "expiredSpoken": "En stock, prix expiré le {when}",
+    "unavailable": "Indisponible",
+    "noUnit": "Aucune unité libre dans votre stock : les acheteurs ne voient pas ce prix.",
+    "inProducts": "Indisponible dans Mes produits : les acheteurs ne voient pas ce prix.",
+    "notInProducts": "Indisponible dans Mes produits.",
+    "withdrawn": {
+      "different_amount": "Retiré par Mon Bro : en boutique, le prix n’était pas celui-ci.",
+      "unavailable": "Retiré par Mon Bro : ce produit n’était pas disponible en boutique."
+    },
+    "edit": "Modifier",
+    "editOf": "Modifier le prix, {title}",
+    "add": "Ajouter un prix",
+    "addOf": "Ajouter un prix, {title}",
+    "products": "Voir Mes produits",
+    "productsOf": "Voir Mes produits, {title}",
+    "field": "Votre prix",
+    "fieldOf": "Votre prix, {title}",
+    "availabilityOf": "Disponibilité, {title}",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "confirm": "Confirmer mes prix",
+    "confirmOne": "Confirmer ce prix",
+    "confirmMany": "Confirmer les {count} prix",
+    "busy": "Envoi…",
+    "doneOne": "{count} prix confirmé.",
+    "doneMany": "{count} prix confirmés.",
+    "leftOne": "{count} prix reste à vérifier.",
+    "leftMany": "{count} prix restent à vérifier.",
+    "noted": "Produit indiqué comme indisponible.",
+    "changed": "Ce prix a changé entre-temps. Vérifiez-le.",
+    "gone": "{title} n’est plus dans votre liste de prix.",
+    "emptyTitle": "Aucun prix à confirmer",
+    "emptyBody": "Mon Bro suit le prix de certains produits neufs. Ceux que vous vendez apparaîtront ici.",
+    "hidden": {
+      "prices_off": "Le Prix du Jour n’est pas encore ouvert pour cette boutique",
+      "not_permitted": "Cette boutique n’est pas encore autorisée à publier ses prix",
+      "branch_suspended": "Cette boutique est suspendue",
+      "zone_closed": "La zone de cette boutique n’est pas encore ouverte",
+      "branch_not_published": "Cette boutique n’a pas encore sa page publique"
+    },
+    "hiddenBody": "Les acheteurs ne voient pas vos prix, et vous ne pouvez pas en confirmer pour le moment.",
+    "errors": {
+      "amount": "Saisissez un prix entier en {currency}.",
+      "most": "Saisissez un prix de {amount} au plus.",
+      "unsure": "Pas de réponse : ce n’est peut-être pas enregistré. Réessayez.",
+      "conflict": "Ce prix a changé entre-temps. Vérifiez-le, puis enregistrez de nouveau.",
+      "refused": "Rien n’a été enregistré. Vérifiez vos prix, puis recommencez.",
+      "forbidden": "Vous ne pouvez plus confirmer les prix de cette boutique."
+    }
   },
   "storefront": {
     "link": "Fiche de la boutique",

@@ -5,7 +5,7 @@
 // - `BranchHome`: the branch's counts (`getBranchDashboard`), each only for a right held now, read
 //   again each time Accueil shows, because what was just done elsewhere in Espace Pro changes them;
 //   kept for reading offline, with the time of their last refresh until they're fresh. Each line opens where it's handled:
-//   Ventes at its filter, the stock, Demandes, Offres;
+//   Ventes at its filter, the stock, Demandes, Offres, the price list;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
 // - a role with neither (Finance) reads that nothing waits, and asks the server nothing.
@@ -113,6 +113,10 @@ function BranchHome({ context, active, onBack }: HomeProps) {
     offers: () => {
       readAgain("offers");
       router.navigate("/pro/offres");
+    },
+    prices: () => {
+      readAgain("prices");
+      router.navigate("/pro/boutique/prix", { withAnchor: true });
     },
   };
   return (

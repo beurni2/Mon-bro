@@ -201,7 +201,7 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
     setSendNotice(null);
     setOpen(next);
   };
-  const intentId = theirs?.intentId ?? null;
+  const intentId = theirs?.offer?.intentId ?? null;
   const ways: CasePageProps["ways"] = !subject
     ? []
     : cancelled && intentId !== null

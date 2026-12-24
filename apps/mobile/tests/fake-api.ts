@@ -229,6 +229,11 @@ export const world: {
   entries: Entry[];
   shopTypes: { id: string; name: string; category_ids: string[]; family_ids: string[] }[];
   products: Map<string, Registration[]>;
+  /** Stage 3, slice 3 (M08): each branch's price list, why its prices reach no buyer if they don't, and
+   * the server's time of the answers about them. */
+  prices: Map<string, FakePrice[]>;
+  hiddenPrices: Map<string, string>;
+  priceTime: string;
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
    * it (`countCatalogRegistrations`); an entry left out counts nothing. */
   families: Family[];
@@ -278,7 +283,7 @@ export const world: {
   counterReceipts: Record<string, string>;
   /** The warranty of the offer's version each reservation was made on, by reservation: its receipt
    * names it with the reservation's fees (the api lane's PR #203; T72). */
-  reservedWarranty: Record<string, number>;
+  reservedWarranty: Record<string, number | null>;
   /** Slice 8c (B24): each purchase's review as its author reads it, and the purchases their buyer may
    * not review (FQ87: someone who worked at the shop). */
   reviews: Record<string, Record<string, unknown>>;
@@ -340,6 +345,9 @@ export const world: {
   entries: [],
   shopTypes: [],
   products: new Map(),
+  prices: new Map(),
+  hiddenPrices: new Map(),
+  priceTime: SERVER_TIME,
   families: [],
   counts: {},
   schemas: {},
@@ -2215,6 +2223,14 @@ export function reservation(offer: FakeTheirOffer, more: Partial<FakeReservation
   return one;
 }
 
+/** That reservation as if made at a day's price (Stage 3): from no request and no offer, so with no
+ * conversation either, and of a shop that said nothing of a warranty. */
+export function atDayPrice(one: FakeReservation): FakeReservation {
+  Object.assign(one, { intent_id: undefined, offer_id: undefined, offer_version: undefined, thread_id: undefined });
+  world.reservedWarranty[one.id] = null;
+  return one;
+}
+
 /** A receipt's terms (the api lane's PR #203): the warranty and the fees of the offer's version the
  * reservation was made on, never the offer's as it reads since (T72). As the server's `receiptOf`, it
  * refuses a reservation without them rather than answer a receipt with none. */
@@ -2222,7 +2238,7 @@ function receiptTerms(one: FakeReservation) {
   const warranty = world.reservedWarranty[one.id];
   if (warranty === undefined || !Array.isArray(one.fees))
     throw new Error(`the fake has no reserved terms for ${one.id}: make it with reservation()`);
-  return { warranty_months: warranty, fees: one.fees };
+  return { ...(warranty === null ? {} : { warranty_months: warranty }), fees: one.fees };
 }
 
 /** `previewReservation` and `createReservation`'s checks, in the contract's order (RESERVE_CHECKS). */
@@ -3245,9 +3261,132 @@ function dashboardAnswer(method: string, path: string): Response | null {
           offers_to_reconfirm: offers.filter((offer) => offer.state === "to_reconfirm").length,
         }
       : {}),
+    // None while the branch's prices reach no buyer, whoever reads it.
+    ...(may("confirm_prices") && !world.hiddenPrices.has(branchId)
+      ? {
+          prices_to_confirm: (world.prices.get(branchId) ?? [])
+            .map(priceLine)
+            .filter(
+              (line) =>
+                line.availability === "in_stock" &&
+                (line.not_current_reason === "expired" || line.not_current_reason === "withdrawn"),
+            ).length,
+        }
+      : {}),
     server_time: world.intentTime,
     ...planted,
   });
+}
+
+// Stage 3, slice 3 (M08): a branch's price list and its confirmation, as the contract describes them
+// (`listBranchPrices`, `confirmBranchPrices`) and services/api serves them: the lines by title, whether
+// each counts judged at the server's time (T2), a row at another version refused alone with the line as
+// it is now, and nothing written while the branch's prices reach no buyer.
+export type FakePrice = {
+  entry: Entry;
+  version: number;
+  availability?: "in_stock" | "unavailable";
+  amount_xof?: number;
+  confirmed_at?: string;
+  withdrawal?: { reason: "different_amount" | "unavailable"; withdrawn_at: string };
+  /** Mes produits says it's out of stock; the counted stock has no free unit. */
+  outOfStock?: boolean;
+  noFreeUnit?: boolean;
+};
+const dayAfter = (instant: string) => new Date(Date.parse(instant) + DAY_MS).toISOString();
+
+/** A line of the branch's list, as a test sets it up: said in stock at `amount`, at `confirmedAt`, or
+ * never priced. */
+export function priceAt(
+  branchId: string,
+  entry: Entry,
+  said: { amount: number; confirmedAt: string } | null,
+  more: Partial<FakePrice> = {},
+): FakePrice {
+  const line: FakePrice = {
+    entry,
+    version: said ? 1 : 0,
+    ...(said ? { availability: "in_stock" as const, amount_xof: said.amount, confirmed_at: said.confirmedAt } : {}),
+    ...more,
+  };
+  world.prices.set(branchId, [...(world.prices.get(branchId) ?? []), line]);
+  return line;
+}
+
+function priceLine(line: FakePrice) {
+  const past =
+    line.confirmed_at !== undefined && Date.parse(world.priceTime) >= Date.parse(dayAfter(line.confirmed_at));
+  const reason = line.outOfStock
+    ? "product_unavailable"
+    : line.availability === undefined
+      ? "never_priced"
+      : past
+        ? "expired"
+        : line.availability === "unavailable"
+          ? "unavailable"
+          : line.withdrawal
+            ? "withdrawn"
+            : line.noFreeUnit
+              ? "no_free_unit"
+              : undefined;
+  return {
+    variant: cardOfEntry(line.entry),
+    version: line.version,
+    ...(line.confirmed_at === undefined
+      ? {}
+      : {
+          availability: line.availability,
+          amount_xof: line.amount_xof,
+          confirmed_at: line.confirmed_at,
+          expires_at: dayAfter(line.confirmed_at),
+        }),
+    current: reason === undefined,
+    ...(reason === undefined ? {} : { not_current_reason: reason }),
+    ...(line.withdrawal ? { withdrawal: line.withdrawal } : {}),
+    ...planted,
+  };
+}
+
+function pricesAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const branchId = /^\/v1\/branches\/([^/]+)\/prices$/.exec(path)?.[1];
+  if (branchId === undefined) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("confirm_prices")) return refusal(403, "FORBIDDEN");
+  const lines = world.prices.get(branchId) ?? [];
+  const hidden = world.hiddenPrices.get(branchId);
+  if (method === "GET") {
+    const listed = [...lines].sort((a, b) => a.entry.title.localeCompare(b.entry.title)).map(priceLine);
+    return json(200, {
+      branch: access.branch,
+      ...(hidden === undefined ? {} : { hidden_reason: hidden }),
+      ...paged(listed, query),
+      server_time: world.priceTime,
+    });
+  }
+  if (method !== "POST") return null;
+  if (hidden !== undefined) return refusal(409, "STATE_CONFLICT");
+  const { prices } = body as {
+    prices: {
+      variant_id: string;
+      availability: "in_stock" | "unavailable";
+      expected_version: number;
+      amount_xof?: number;
+    }[];
+  };
+  const results = prices.map((row) => {
+    const line = lines.find((one) => one.entry.id === row.variant_id);
+    if (!line) return { outcome: "refused", variant_id: row.variant_id, reason: "not_followed" };
+    if (line.version !== row.expected_version)
+      return { outcome: "refused", variant_id: row.variant_id, reason: "version_conflict", price: priceLine(line) };
+    line.version += 1;
+    line.availability = row.availability;
+    if (row.amount_xof !== undefined) line.amount_xof = row.amount_xof;
+    line.confirmed_at = world.priceTime;
+    delete line.withdrawal;
+    return { outcome: "confirmed", variant_id: row.variant_id, price: priceLine(line) };
+  });
+  return json(201, { branch: access.branch, results, server_time: world.priceTime });
 }
 
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
@@ -4186,6 +4325,7 @@ export function answer(
     casesAnswer(method, path, query, body) ??
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
+    pricesAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -4276,6 +4416,9 @@ export async function installFakeApi(): Promise<void> {
   world.entries = ENTRIES.map((one) => ({ ...one }));
   world.shopTypes = SHOP_TYPES.map((one) => ({ ...one }));
   world.products = new Map();
+  world.prices = new Map();
+  world.hiddenPrices = new Map();
+  world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};
   world.schemas = { cat_tv: TV_SCHEMA };

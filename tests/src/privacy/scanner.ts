@@ -675,6 +675,21 @@ const AUDIENCES: Readonly<
       "updated_at",
     ],
     BranchProductBatch: ["id", "branch", "results", "server_time"],
+    // The branch's own price list (M08): each line's last price, current or not, for its staff alone.
+    BranchPriceList: ["branch", "hidden_reason", "items", "next_cursor", "server_time"],
+    BranchPrice: [
+      "variant",
+      "version",
+      "availability",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "current",
+      "not_current_reason",
+    ],
+    BranchPriceResults: ["branch", "results", "server_time"],
+    BranchPriceConfirmed: ["outcome", "variant_id", "price"],
+    BranchPriceRefused: ["outcome", "variant_id", "reason", "price"],
     BranchProductRegistered: ["outcome", "variant_id", "condition", "registration"],
     BranchProductChanged: ["outcome", "registration_id", "registration"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
@@ -770,6 +785,7 @@ const AUDIENCES: Readonly<
       "stock_exceptions",
       "unanswered_leads",
       "offers_to_reconfirm",
+      "prices_to_confirm",
       "server_time",
     ],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
@@ -1387,7 +1403,7 @@ const AUDIENCES: Readonly<
     // change with its reason and operator.
     StudioDailyPack: ["followed", "followed_since", "gaps"],
     DailyPackGap: ["kind", "attribute_key"],
-    DailyPackUse: ["registrations"],
+    DailyPackUse: ["registrations", "prices"],
     DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     DailyPackChange: ["id", "entry", "followed", "reason", "by", "changed_at"],
     StudioCatalogVersion: [
@@ -1825,6 +1841,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
   registerBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
   updateBranchProducts: [squares("branch", "results", "[]", "registration", "variant", "image")],
+  // A shop's prices' cards (M08), on each line and beside each one refused that has a price.
+  listBranchPrices: [squares("branch", "items", "[]", "variant", "image")],
+  confirmBranchPrices: [squares("branch", "results", "[]", "price", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

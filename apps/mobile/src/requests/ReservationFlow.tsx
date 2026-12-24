@@ -97,9 +97,11 @@ function useCancel(mine: TheirReservation | null, kind: ReservationKind | null, 
       command.settle();
       client.setQueryData<Fetched<TheirReservation | null>>(keys.reservation(mine.id), answer);
       setAsking(false);
-      void client.invalidateQueries({ queryKey: keys.matchesOf(mine.intentId) });
-      void client.invalidateQueries({ queryKey: keys.intent(mine.intentId), exact: true });
-      void client.invalidateQueries({ queryKey: keys.theirOffer(mine.offerId) });
+      if (mine.offer) {
+        void client.invalidateQueries({ queryKey: keys.matchesOf(mine.offer.intentId) });
+        void client.invalidateQueries({ queryKey: keys.intent(mine.offer.intentId), exact: true });
+        void client.invalidateQueries({ queryKey: keys.theirOffer(mine.offer.id) });
+      }
       void client.invalidateQueries({ queryKey: keys.myIntents() });
       void client.invalidateQueries({ queryKey: keys.myReservations() });
     } catch (error) {
@@ -204,11 +206,12 @@ export function ReservationScreen() {
   });
   const { cancel, cancelRef } = useCancel(mine, kind, reservation.refetch);
 
-  // The request, read for « Ta recherche peut reprendre » once the reservation released it.
+  // The request, when it came from one, read for « Ta recherche peut reprendre » once the reservation released it.
+  const intentId = mine?.offer?.intentId ?? null;
   const intent = useQuery({
-    queryKey: keys.intent(mine?.intentId ?? ""),
-    queryFn: intentQuery(send, mine?.intentId ?? ""),
-    enabled: mine !== null && (kind === "expired" || kind === "cancelled"),
+    queryKey: keys.intent(intentId ?? ""),
+    queryFn: intentQuery(send, intentId ?? ""),
+    enabled: intentId !== null && (kind === "expired" || kind === "cancelled"),
     refetchOnMount: "always",
   });
   const found = intent.data?.data ?? null;
@@ -267,11 +270,11 @@ export function ReservationScreen() {
       cancelRef={cancelRef}
       reissueRef={reissueRef}
       onConversation={
-        mine?.threadId
+        mine?.threadId && intentId !== null
           ? () => {
               router.navigate({
                 pathname: "/recherches/[id]/conversation",
-                params: { id: mine.intentId, fil: mine.threadId ?? "" },
+                params: { id: intentId, fil: mine.threadId ?? "" },
               });
             }
           : undefined
@@ -287,7 +290,7 @@ export function ReservationScreen() {
       }
       follow={follow}
       onResume={() => {
-        if (mine) router.navigate({ pathname: "/recherches/[id]", params: { id: mine.intentId } });
+        if (intentId !== null) router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
       }}
       onReceipt={() => {
         if (mine) router.push({ pathname: "/recu/[id]", params: { id: mine.purchaseId } });

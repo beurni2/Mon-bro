@@ -1310,6 +1310,15 @@ describe("Espace Pro's setup and refusals as handoff 4's part 6 draws them (F01 
   );
 });
 
+// « Aucun prix à confirmer » lost « confirmer » at 200 % text on Android 15 (docs/LIMITATIONS.md, 2026-12-21): the
+// shots of `app/st3-shop-prices` at `9a29065`.
+test("a card's title keeps room after its words, in a status and in a failure, so the last one is always drawn", async () => {
+  await show("M08-aucun-produit");
+  expect(texts(screen.getByTestId("prices-empty")).slice(0, 2)).toEqual([tp("prices.emptyTitle"), ROOM]);
+  await show("M08-pas-ouvert");
+  expect(texts(screen.getByTestId("prices-hidden")).slice(0, 2)).toEqual([tp("prices.hidden.prices_off"), ROOM]);
+});
+
 describe("M07 and M11 (slice 6)", () => {
   const NBSP = "\u00A0";
   const NNBSP = "\u202F";
@@ -1611,7 +1620,11 @@ describe("M07 and M11 (slice 6)", () => {
   test("a reservation held by a case says « Remise suspendue » in a panel of its own; a stock exception in the critical colour; the way to it a button (F35)", async () => {
     await show("M12-dossier-et-ecart");
     const held = `shop-reservation-${labShopReservations.held.id}`;
-    expect(texts(screen.getByTestId(`${held}-held`))).toEqual([tp("counter.suspended.title"), tp("reservations.held")]);
+    expect(texts(screen.getByTestId(`${held}-held`))).toEqual([
+      tp("counter.suspended.title"),
+      ROOM,
+      tp("reservations.held"),
+    ]);
     expect(screen.getByTestId(`${held}-words`).props.accessibilityLabel).toContain(
       `${tp("counter.suspended.title")}. ${tp("reservations.held")}`,
     );
@@ -2574,7 +2587,7 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     const notice = screen.getByTestId("reserve-notice");
     expect(flat(notice).borderLeftColor).toBe(color.control);
     expect(holdsIcon(notice)).toBe(true);
-    expect(texts(notice)).toEqual([tb("reserve.unconfirmedTitle"), tb("reserve.unconfirmedBody")]);
+    expect(texts(notice)).toEqual([tb("reserve.unconfirmedTitle"), ROOM, tb("reserve.unconfirmedBody")]);
     expect(style("reserve-confirm")).toMatchObject(outlined);
     expect(texts(screen.getByTestId("reserve-deadline"))).toEqual(said.slice(0, -1));
   });
@@ -2761,6 +2774,7 @@ describe("B24 as handoff 4's part 5 draws it (F11 to F22)", () => {
     expect(form).not.toContain("receipt-review-publish");
     expect(texts(screen.getByTestId("receipt-review-public"))).toEqual([
       tb("receipt.review.publicTitle"),
+      ROOM,
       tb("receipt.review.publicBody"),
     ]);
     expect(held("receipt-review-publish")).toBe(false);

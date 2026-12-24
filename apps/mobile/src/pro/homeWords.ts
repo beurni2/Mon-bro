@@ -1,7 +1,7 @@
 // Espace Pro's Accueil in words (M04; docs/plans/stage-2-app-dashboard.md, docs/plans/simple-home.md),
 // for the branch's staff (vous): which of its two views a role reads, and what « À faire maintenant »
 // lists from the branch's counts, in the spec's order (KD11): the reservations to hand over, what to
-// put right, then the requests. A count is listed only
+// put right, then the requests, then the prices to confirm. A count is listed only
 // above zero and only for a right held now (T20), so a copy kept from before a role changed never
 // shows more than the role allows. The screens only draw what these give.
 import type { ShopCounts } from "../api/dashboard.ts";
@@ -10,7 +10,7 @@ import { grouped } from "./catalogWords.ts";
 import { hasCapability } from "./words.ts";
 
 /** What needs the branch's attention, in the order « À faire maintenant » lists it. */
-export type TodoKind = "pickups" | "held" | "stock" | "leads" | "offers";
+export type TodoKind = "pickups" | "held" | "stock" | "leads" | "offers" | "prices";
 
 const TODOS: readonly { kind: TodoKind; needs: string }[] = [
   { kind: "pickups", needs: "confirm_pickups" },
@@ -18,6 +18,7 @@ const TODOS: readonly { kind: TodoKind; needs: string }[] = [
   { kind: "stock", needs: "adjust_stock" },
   { kind: "leads", needs: "answer_requests" },
   { kind: "offers", needs: "answer_requests" },
+  { kind: "prices", needs: "confirm_prices" },
 ];
 
 export type Todo = { kind: TodoKind; label: string };
@@ -32,10 +33,14 @@ export const todosOf = (counts: ShopCounts, capabilities: readonly string[]): To
     return [{ kind, label: words.replace(" ", "\u00a0") }];
   });
 
+/** What every branch counts once the right is held. The prices to confirm aren't among them: none while
+ * the branch's prices can't reach buyers, whoever reads it. */
+const COUNTED = TODOS.filter(({ kind }) => kind !== "prices");
+
 /** Whether a count for a right held now isn't in this copy: one kept from before the right was given.
  * Nothing can be said of it, and never that nothing waits. */
 export const someUnread = (counts: ShopCounts, capabilities: readonly string[]) =>
-  TODOS.some(({ kind, needs }) => counts[kind] === null && hasCapability(capabilities, needs));
+  COUNTED.some(({ kind, needs }) => counts[kind] === null && hasCapability(capabilities, needs));
 
 /** M04's two views, and the one for a role with nothing of the branch's day to act on (Finance):
  * - "counter": F01, for someone whose only task there is the counter (Caisse);
@@ -50,4 +55,4 @@ export function homeViewOf(capabilities: readonly string[]): HomeView {
 /** Whether F12's line (« Les réservations à remettre, les problèmes à régler et les demandes sans
  * réponse apparaîtront ici. ») is true for this person: only for someone who will see all three there. */
 export const readsEverything = (capabilities: readonly string[]) =>
-  TODOS.every(({ needs }) => hasCapability(capabilities, needs));
+  COUNTED.every(({ needs }) => hasCapability(capabilities, needs));

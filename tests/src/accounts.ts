@@ -140,6 +140,7 @@ export async function removeMerchants(
   await tx`LOCK TABLE app.ai_session IN ACCESS EXCLUSIVE MODE`;
   await removeSessions(tx, tx`SELECT id FROM app.ai_session WHERE branch_id IN (${branches})`);
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE branch_id IN (${branches})`);
+  await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE branch_id IN (${branches})`);
   await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE branch_id IN (${branches})`;
@@ -215,6 +216,25 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
 }
 
 /**
+ * Removes the shops' prices `quotes` selects, which 0050 keeps with everything said of them: the two tables
+ * name each other, so one statement, its deferred checks run before the triggers come back.
+ */
+async function removeQuotes(tx: TransactionSql, quotes: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${quotes}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  await tx`LOCK TABLE app.retail_quote, app.retail_quote_version IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.retail_quote DISABLE TRIGGER retail_quote_never_deleted`;
+  await tx`ALTER TABLE app.retail_quote_version DISABLE TRIGGER retail_quote_version_kept`;
+  await tx`SET CONSTRAINTS app.retail_quote_says_its_version IMMEDIATE`;
+  await tx`
+    WITH said AS (DELETE FROM app.retail_quote_version WHERE quote_id = ANY(${ids}))
+    DELETE FROM app.retail_quote WHERE id = ANY(${ids})`;
+  await tx`SET CONSTRAINTS app.retail_quote_says_its_version DEFERRED`;
+  await tx`ALTER TABLE app.retail_quote_version ENABLE TRIGGER retail_quote_version_kept`;
+  await tx`ALTER TABLE app.retail_quote ENABLE TRIGGER retail_quote_never_deleted`;
+}
+
+/**
  * Removes the catalog's products, variants and entries in the categories `categoryIds`, which the
  * catalog keeps (db/migrations/0010, 0015): their delete triggers set aside in this transaction alone, as
  * `removeMerchants` does, once the proposals naming them are gone with their merchants; and the
@@ -242,6 +262,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   const variants = tx`
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE variant_id IN (${variants})`);
+  await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE variant_id IN (${variants})`);
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE variant_id IN (${variants})`;
   await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;

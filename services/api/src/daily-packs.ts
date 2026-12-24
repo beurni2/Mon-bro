@@ -16,6 +16,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { countedPrices } from "./authz/prices.ts";
 import {
   callerOf,
   entriesById,
@@ -54,20 +55,26 @@ export async function dailyPack(
 }
 
 /**
- * What rests on a pack now (the contract's DailyPackUse; T8: counts only): its active registrations sold
- * new, the shops whose price list holds it. Its prices, price requests and alerts are counted by the slices
- * that make them.
+ * What rests on a pack at `now` (the contract's DailyPackUse; T8: counts only): its active registrations
+ * sold new, the shops whose price list holds it; and their prices that count (./authz/prices.ts). Its price
+ * requests and alerts are counted by the slices that make them.
  */
 export interface DailyPackUse {
   readonly registrations: number;
+  readonly prices: number;
 }
 
-export async function dailyPackUse(tx: Tx, variantId: string): Promise<DailyPackUse> {
-  const [row] = await tx<DailyPackUse[]>`
+/** The shops whose price list holds the pack: its active registrations sold new. */
+async function packRegistrations(tx: Tx, variantId: string): Promise<number> {
+  const [row] = await tx<{ registrations: number }[]>`
     SELECT count(*)::int AS registrations FROM app.branch_product
     WHERE variant_id = ${variantId} AND state = 'active' AND condition = 'new'
   `;
-  return { registrations: row?.registrations ?? 0 };
+  return row?.registrations ?? 0;
+}
+
+export async function dailyPackUse(tx: Tx, variantId: string, now: ServerNow): Promise<DailyPackUse> {
+  return { registrations: await packRegistrations(tx, variantId), prices: await countedPrices(tx, variantId, now) };
 }
 
 /** A start or an end, as it's written. */
@@ -241,7 +248,7 @@ export async function previewDailyPackStop(
     if (row === undefined) return { refusal: "NOT_FOUND", facts: { param: "variant_id" } };
     const pack = await dailyPack(tx, row.id);
     if (pack === null || row.published === null) return { refusal: "STATE_CONFLICT" };
-    const affected = await dailyPackUse(tx, row.id);
+    const affected = await dailyPackUse(tx, row.id, now);
     const id = newId("dpp");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
     await tx`
@@ -320,7 +327,7 @@ export async function stopDailyPack(deps: Deps, request: FastifyRequest, reply: 
     }
     const expired = now.epochMicroseconds >= (fromMicros(preview.expires_us) ?? 0n);
     if (expired || pack?.changeId !== preview.change_id) return { refusal: "PREVIEW_STALE" };
-    if ((await dailyPackUse(tx, preview.variant_id)).registrations !== preview.registrations) {
+    if ((await packRegistrations(tx, preview.variant_id)) !== preview.registrations) {
       return { refusal: "PREVIEW_STALE" };
     }
     const row = (await entriesById(tx, [preview.variant_id])).get(preview.variant_id);

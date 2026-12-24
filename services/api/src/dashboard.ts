@@ -8,6 +8,7 @@ import { problem } from "./answers.ts";
 import type { Capability } from "./authz/capabilities.ts";
 import { decide } from "./authz/decide.ts";
 import { admittedIntents } from "./authz/eligibility.ts";
+import { pricesToConfirm } from "./branch-prices.ts";
 import type { Deps } from "./deps.ts";
 import { branchState, offerRows, requestOpen, standings } from "./offer-states.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -27,7 +28,9 @@ const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
  * - `adjust_stock`: the lines with uncovered units at the read, as M11 shows them (spec §9: what lapsed
  *   reservations hold covers first, ./stock.ts `listBranchStock`);
  * - `answer_requests`: the requests the eligibility predicate admits the branch to now (T65) on which it has
- *   sent no offer, and its offers that read `to_reconfirm` (T26).
+ *   sent no offer, and its offers that read `to_reconfirm` (T26);
+ * - `confirm_prices`: the prices to confirm again (./branch-prices.ts `pricesToConfirm`), absent while none of
+ *   the branch's prices can reach buyers.
  */
 export async function getBranchDashboard(
   deps: Deps,
@@ -87,6 +90,10 @@ export async function getBranchDashboard(
       counts["offers_to_reconfirm"] = offers.filter(
         (row) => branchState(row, who.now, standing.get(row.id)) === "to_reconfirm",
       ).length;
+    }
+    if (holds("confirm_prices")) {
+      const expired = await pricesToConfirm(tx, branchId, who.now);
+      if (expired !== null) counts["prices_to_confirm"] = expired;
     }
     return {
       value: {

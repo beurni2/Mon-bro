@@ -1,7 +1,7 @@
 // « Mon reçu » and « Mon avis »'s words (B24; docs/plans/simple-reservation.md), in the buyer's words (tu).
 // The receipt separates what was paid at the counter from what was paid through the partner, names the
 // fees in it and says what remains (spec §14; ux §15); what is zero and says nothing more isn't listed.
-// It names the exact product (T64), its warranty from the offer's version reserved (T72), the shop, when
+// It names the exact product (T64), its warranty when the offer reserved stated one (T72), the shop, when
 // it was handed over and the shop's own receipt number. The review is on its own page: its form, or the
 // review given with its five ratings apart (spec §20). The screens only draw what these give.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
@@ -149,7 +149,16 @@ export function receiptViewOf(purchase: MyPurchase, now: number): ReceiptView | 
     product: { ...product, lines: [...(stated === "" ? [] : [stated]), ...product.lines] },
     paid: paidOf(receipt),
     rows: [
-      { label: tb("receipt.warranty"), value: warrantyWord(receipt.warrantyMonths), testID: "receipt-warranty" },
+      // Not said by the shop, it isn't « Sans garantie »: the row isn't there.
+      ...(receipt.warrantyMonths === null
+        ? []
+        : [
+            {
+              label: tb("receipt.warranty"),
+              value: warrantyWord(receipt.warrantyMonths),
+              testID: "receipt-warranty",
+            },
+          ]),
       { label: tb("receipt.branch"), value: shop, testID: "receipt-branch" },
       { label: tb("receipt.handedOver"), value: at(receipt.handedOverAt, now), testID: "receipt-handed-over" },
       receipt.counterReference

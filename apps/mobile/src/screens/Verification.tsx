@@ -96,6 +96,8 @@ export type VerificationProps = {
   onProducts?: (() => void) | undefined;
   /** M11 · Stock de la boutique, for the active branch (slice 6). */
   onStock?: (() => void) | undefined;
+  /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
+  onPrices?: (() => void) | undefined;
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;
   /** M20's further branch, for the business's owner (slice 7a). */
@@ -157,6 +159,7 @@ export function Verification({
   onOpenPro,
   onProducts,
   onStock,
+  onPrices,
   onFiche,
   onAddBranch,
   onTeam,
@@ -370,6 +373,9 @@ export function Verification({
       ) : null}
       {onStock ? (
         <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
+      ) : null}
+      {onPrices ? (
+        <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />
       ) : null}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>

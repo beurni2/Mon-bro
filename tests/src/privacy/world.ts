@@ -486,6 +486,11 @@ export interface PlantedWorld extends World {
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
   /**
+   * The version now of a branch's price of the pack followed from the start (M08; `plantPrices`): at the
+   * world's first branch, the competitor's or the requests place's.
+   */
+  priceVersion(branchId: string): Promise<number>;
+  /**
    * Two new active variants in the world's category, for a merge (S02): the duplicate, with units on
    * hand at the first branch, and the target.
    */
@@ -2114,6 +2119,7 @@ export async function plantWorld(
   const lacking = (await plantPair()).source;
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
+  await plantPrices();
   const following = {
     fresh: await plantFollowable(),
     replay: await plantFollowable(),
@@ -2432,24 +2438,27 @@ export async function plantWorld(
                VALUES (${place.zone}, ${place.locality}, ${random("Zone")}, true, ${AT}, ${AT})`;
       const [where] = await tx<{ name: string }[]>`SELECT name FROM app.locality WHERE id = ${place.locality}`;
       const switcher = random("usr");
-      const previewId = random("fsp");
-      const switchId = random("fsw");
-      await tx`
-        INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
-                                                impact_branches, impact_buyers, impact_open_requests, created_at,
-                                                expires_at)
-        VALUES (${previewId}, ${switcher}, 'requests', 'locality', ${place.locality}, true, 0, 0, 0, 0, ${DAY_BEFORE},
-                ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
-      await tx`
-        INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
-                                               reason, operator_id, impact_branches, impact_buyers,
-                                               impact_open_requests, version, effective_at)
-        VALUES (${random("fsc")}, ${previewId}, ${switchId}, 'requests', 'locality', ${place.locality},
-                ${where?.name ?? ""}, true, ${switchReason.name}, ${switcher}, 0, 0, 0, 1, ${DAY_BEFORE})`;
-      await tx`
-        INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
-        VALUES (${switchId}, 'requests', 'locality', ${place.locality}, ${place.locality}, true, 1, ${DAY_BEFORE},
-                ${DAY_BEFORE})`;
+      // Studio opened the place's requests and its daily prices.
+      for (const key of ["requests", "daily_prices"]) {
+        const previewId = random("fsp");
+        const switchId = random("fsw");
+        await tx`
+          INSERT INTO app.feature_switch_preview (id, operator_id, key, scope, scope_id, enabled, switch_version,
+                                                  impact_branches, impact_buyers, impact_open_requests, created_at,
+                                                  expires_at)
+          VALUES (${previewId}, ${switcher}, ${key}, 'locality', ${place.locality}, true, 0, 0, 0, 0, ${DAY_BEFORE},
+                  ${DAY_BEFORE}::timestamptz + interval '10 minutes')`;
+        await tx`
+          INSERT INTO app.feature_switch_change (id, preview_id, switch_id, key, scope, scope_id, scope_name, enabled,
+                                                 reason, operator_id, impact_branches, impact_buyers,
+                                                 impact_open_requests, version, effective_at)
+          VALUES (${random("fsc")}, ${previewId}, ${switchId}, ${key}, 'locality', ${place.locality},
+                  ${where?.name ?? ""}, true, ${switchReason.name}, ${switcher}, 0, 0, 0, 1, ${DAY_BEFORE})`;
+        await tx`
+          INSERT INTO app.feature_switch (id, key, scope, scope_id, locality_id, enabled, version, created_at, changed_at)
+          VALUES (${switchId}, ${key}, 'locality', ${place.locality}, ${place.locality}, true, 1, ${DAY_BEFORE},
+                  ${DAY_BEFORE})`;
+      }
       // The catalog seller roles' family: a Stage 1 product of the world's category, adopted as every
       // Stage 1 product is (0015), with three variants: `fits` (a 43″ screen, new or used, from its
       // second published version), `unstated` (no screen size stated) and `archived` (43″, new; archived
@@ -2509,14 +2518,17 @@ export async function plantWorld(
           VALUES (${shop.grants.owner}, ${shop.merchant}, NULL, ${shop.owner}, 'owner', ${AT}, ${AT}, ${AT}),
                  (${shop.grants.clerk}, ${shop.merchant}, ${shop.branch}, ${staffUsers[shop.clerk]},
                   'sales_clerk', ${AT}, ${AT}, ${AT})`;
-        // Approved to answer requests, but the merchant Studio asked for information, and the one it
-        // restricted to daily prices after its branch was told of the roles' request.
+        // Approved to answer requests, the place's to confirm its daily prices too, but the merchant Studio
+        // asked for information, and the one it restricted to daily prices after its branch was told of the
+        // roles' request.
         const [status, activities, items]: [string, string[], string[]] =
           shop.clerk === "seller.merchant_unapproved"
             ? ["needs_information", [], ["identity_document"]]
             : shop.clerk === "seller.eligibility_lost"
               ? ["restricted", ["confirm_daily_prices"], []]
-              : ["approved", ["answer_requests"], []];
+              : shop.clerk === "seller.eligible_branch"
+                ? ["approved", ["answer_requests", "confirm_daily_prices"], []]
+                : ["approved", ["answer_requests"], []];
         await tx`
           INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason,
                                         version, submitted_at, decided_at, created_at, updated_at)
@@ -4742,6 +4754,57 @@ export async function plantWorld(
   }
 
   /**
+   * The shops' own prices (M08; T2; 0050), as confirmBranchPrices writes them. Of the pack followed from the
+   * start, each expired since the day after `AT`: at the world's first branch, whose merchant isn't approved,
+   * at the competitor's, and at the requests place's, whose prices are open. And of another pack, followed too,
+   * one the requests place confirmed in the hour before this world was made, so it counts. A price is a buyer's to read only
+   * while it counts, and no route gives one to a buyer yet: each amount, its time and its end are for those who
+   * hold `confirm_prices` at its branch alone, and its id and who confirmed it for no one.
+   */
+  async function plantPrices(): Promise<void> {
+    const place = requests.branch;
+    const old = () => new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
+    const [other] = await sql<{ variant_id: string; now_ms: string }[]>`
+      SELECT variant_id, (EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()) * 1000)::int8::text AS now_ms
+      FROM app.branch_product
+      WHERE branch_id = ${place} AND variant_id <> ${catalog.variant} AND condition = 'new' AND state = 'active'`;
+    if (!other) throw new Error("privacy: the requests place registered no second pack");
+    sentinels.push((await plantFollowed(other.variant_id)).sentinel);
+    const lately = new Date(Number(other.now_ms) - randomInt(1, 3_600_000)).toISOString();
+    const clerk: readonly Role[] = ["seller.eligible_branch"];
+    for (const [label, at, variant, when, readers] of [
+      ["the first branch's expired price", branch, catalog.variant, old(), ["staff.owner", "staff.manager", ...clerk]],
+      ["the competitor's expired price", competitorBranch, catalog.variant, old(), C_STAFF],
+      ["the requests place's expired price", place, catalog.variant, old(), clerk],
+      ["the requests place's current price", place, other.variant_id, lately, clerk],
+    ] as const) {
+      const amount = priceSentinel(`${label}'s amount`, readers);
+      const until = new Date(Date.parse(when) + 86_400_000).toISOString();
+      const [id, person] = [random("prc"), random("usr")];
+      sentinels.push(
+        amount,
+        shopSentinel(`${label}'s time`, [when], readers),
+        shopSentinel(`${label}'s end`, [until], readers),
+        shopSentinel(`${label}'s id`, [id], []),
+        shopSentinel(`${label}'s confirmer's id`, [person], []),
+      );
+      const said = {
+        version: 1,
+        availability: "in_stock",
+        amount_xof: amount.amount,
+        amount_version: 1,
+        catalog_version: 1,
+        confirmed_at: when,
+      };
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO app.retail_quote ${tx({ id, branch_id: at, variant_id: variant, ...said })}`;
+        await tx`INSERT INTO app.retail_quote_version
+                 ${tx({ quote_id: id, ...said, person_id: person, request_id: random("req") })}`;
+      });
+    }
+  }
+
+  /**
    * The owning buyer's support cases (`Cases`; slice 8), as createSupportCase and Studio's steps write them
    * (db/migrations/0032), each step by the world's admin, and the buyer's evidence uploads beside them.
    */
@@ -5114,6 +5177,12 @@ export async function plantWorld(
     async registrationVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch_product WHERE id = ${id}`;
       return row?.version ?? 0;
+    },
+    async priceVersion(branchId) {
+      const [row] = await sql<{ version: number }[]>`
+        SELECT version FROM app.retail_quote WHERE branch_id = ${branchId} AND variant_id = ${catalog.variant}`;
+      if (!row) throw new Error("privacy: the branch has no price planted");
+      return row.version;
     },
     mergeable: plantPair,
     archivable: plantArchivable,

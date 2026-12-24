@@ -153,6 +153,10 @@ export const UNIONS: Readonly<
       rejected: "BranchProductRejected",
     },
   },
+  BranchPriceResult: {
+    key: "outcome",
+    members: { confirmed: "BranchPriceConfirmed", refused: "BranchPriceRefused" },
+  },
   CatalogProposalRegistration: {
     key: "outcome",
     members: { registered: "CatalogProposalRegistered", not_registered: "CatalogProposalNotRegistered" },
@@ -796,6 +800,22 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "updated_at",
     ],
     BranchProductBatch: ["id", "branch:BranchRef", "results:BranchProductResult[]", "server_time"],
+    // The branch's own price list in Le Prix du Jour (M08; ADR-045), for its staff holding `confirm_prices`:
+    // an amount that no longer counts is read here alone (T2), and who confirmed it nowhere.
+    BranchPriceList: ["branch:BranchRef", "hidden_reason", "items:BranchPrice[]", "next_cursor", "server_time"],
+    BranchPrice: [
+      "variant:CatalogVariantSummary",
+      "version",
+      "availability",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "current",
+      "not_current_reason",
+    ],
+    BranchPriceResults: ["branch:BranchRef", "results:BranchPriceResult[]", "server_time"],
+    BranchPriceConfirmed: ["outcome", "variant_id", "price:BranchPrice"],
+    BranchPriceRefused: ["outcome", "variant_id", "reason", "price:BranchPrice"],
     BranchProductRegistered: ["outcome", "variant_id", "condition", "registration:BranchProduct"],
     BranchProductChanged: ["outcome", "registration_id", "registration:BranchProduct"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration:BranchProduct"],
@@ -893,6 +913,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "stock_exceptions",
       "unanswered_leads",
       "offers_to_reconfirm",
+      "prices_to_confirm",
       "server_time",
     ],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
@@ -1635,7 +1656,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // category's own attribute; what rests on one, in counts only, never a shop, a buyer or a target (T8).
     StudioDailyPack: ["followed", "followed_since", "gaps:DailyPackGap[]"],
     DailyPackGap: ["kind", "attribute_key"],
-    DailyPackUse: ["registrations"],
+    DailyPackUse: ["registrations", "prices"],
     DailyPackStopPreview: [
       "preview_id",
       "entry:StudioCatalogEntryRef",

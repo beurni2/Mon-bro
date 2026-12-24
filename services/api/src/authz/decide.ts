@@ -27,28 +27,14 @@ export interface BranchFacts {
 }
 
 /**
- * What decides whether a branch's storefront is public: its merchant's verification's status, when
- * Studio last decided it (`verifiedAt`: for one approved with no decision recorded, dev's seed, when it
- * was made), and when the branch was added (epoch microseconds).
+ * Whether guests read a branch's storefront (spec §18, §32: public active storefronts; FQ88), as the
+ * database's `app.branch_published` answers it (db/migrations/0050): its merchant's verification approved
+ * or restricted, and the branch there when Studio decided it, so the page shows only "verified branch
+ * information" (spec §18). A branch added since stays off the public page until the founder answers FQ88
+ * (nothing verifies one branch again yet). Written there alone, since a price counts by it too (./prices.ts).
  */
 export interface StorefrontFacts {
-  readonly verification: string;
-  readonly verifiedAt: bigint;
-  readonly branchCreatedAt: bigint;
-}
-
-/**
- * Whether guests read a branch's storefront (spec §18, §32: public active storefronts; FQ88): its
- * merchant's verification approved or restricted, and the branch there when Studio decided it, so the
- * page shows only "verified branch information" (spec §18). A branch added since stays off the public
- * page until the founder answers FQ88 (Stage 2 has no way to verify one branch again). Decided here
- * alone: the preview's `published` reads it too (../storefront.ts).
- */
-export function storefrontPublished(facts: StorefrontFacts): boolean {
-  return (
-    (facts.verification === "approved" || facts.verification === "restricted") &&
-    facts.branchCreatedAt <= facts.verifiedAt
-  );
+  readonly published: boolean;
 }
 
 /**
@@ -62,14 +48,14 @@ export interface StorefrontPhotoFacts extends StorefrontFacts {
 
 /**
  * Whether a branch's attached photos are public (ADR-056; FQ89's default): while its storefront is
- * published (`storefrontPublished`) and neither it nor its merchant is suspended. A suspension is how
+ * published (`StorefrontFacts`) and neither it nor its merchant is suspended. A suspension is how
  * Studio takes a shop's photos off the public page at once, for one it judges unfit, until the founder
  * answers FQ89; the storefront itself stays published, closed (spec §21), and lifting the suspension
  * shows the photos again. A photo taken off is never public, whatever its branch. Decided here alone:
  * the public page, the worker's jobs and its hourly look ask it (../storefront-facts.ts `photosShownOn`).
  */
 export function storefrontPhotosShown(facts: StorefrontPhotoFacts): boolean {
-  return storefrontPublished(facts) && !facts.suspended;
+  return facts.published && !facts.suspended;
 }
 
 /** What the actor asks to do, with the object's facts as the database has them. */
@@ -85,7 +71,7 @@ export type Request =
   /**
    * A branch's public storefront and its reviews (getPublicStorefront, listStorefrontReviews; W03, B31;
    * spec §18, §20; T16), with the branch's facts as the database has them, or null for a `public_id`
-   * nobody holds: anyone, signed in or not, the same, when it's published (`storefrontPublished`); to
+   * nobody holds: anyone, signed in or not, the same, when it's published (`StorefrontFacts`); to
    * everyone, its own staff included, it's missing otherwise, as an unknown one is (T7, T16). Asked before
    * a guest is refused: a public page takes no session, and a session changes nothing.
    */
@@ -379,7 +365,7 @@ export function accessLive(facts: AccessFacts, now: ServerNow): boolean {
 export function decide(actor: Actor, request: Request, now: ServerNow): Decision {
   if (request.action === "studio.sign_in") return request.roles.length > 0 ? ALLOW : refuse("FORBIDDEN");
   if (request.action === "storefront.public") {
-    return request.storefront !== null && storefrontPublished(request.storefront) ? ALLOW : refuse("NOT_FOUND");
+    return request.storefront?.published === true ? ALLOW : refuse("NOT_FOUND");
   }
   if (actor.kind === "guest") return refuse("UNAUTHENTICATED");
   if (request.action === "session.own") return ALLOW;
