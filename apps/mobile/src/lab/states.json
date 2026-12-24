@@ -107,6 +107,9 @@
     "reference": "design/reference/screens/B04-prix-du-jour.png"
   },
   {
+    "id": "B04-reponse-privee"
+  },
+  {
     "id": "B04-peu-d-offres",
     "reference": "design/reference/screens/B04-peu-d-offres.png"
   },
@@ -405,6 +408,14 @@
   {
     "id": "B08-liste",
     "reference": "design/reference/screens/B08-liste.png"
+  },
+  {
+    "id": "B08-recherches-et-prix",
+    "reference": "design/reference/screens/B08-recherches-et-prix.png"
+  },
+  {
+    "id": "B08-prix-demandes",
+    "reference": "design/reference/screens/B08-prix-demandes.png"
   },
   {
     "id": "B08-nouvelle-offre",
@@ -802,6 +813,9 @@
     "reference": "design/reference/screens/B11-aucun-prix.png"
   },
   {
+    "id": "B11-aucune-boutique"
+  },
+  {
     "id": "B11-elargir-mes-zones"
   },
   {
@@ -812,6 +826,26 @@
   },
   {
     "id": "B11-lecture-impossible"
+  },
+  {
+    "id": "B12-envoyee",
+    "reference": "design/reference/screens/B12-envoyee.png"
+  },
+  {
+    "id": "B12-deja-demandee"
+  },
+  {
+    "id": "B12-reponse-privee",
+    "reference": "design/reference/screens/B12-reponse-privee.png"
+  },
+  {
+    "id": "B12-prix-publie"
+  },
+  {
+    "id": "B12-en-attente"
+  },
+  {
+    "id": "B12-sans-reponse"
   },
   {
     "id": "B22-a-retirer",

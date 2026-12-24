@@ -28,8 +28,10 @@ export type DayPrice = {
 
 export type DayPack = {
   entry: BuyerEntry;
-  /** Shops of those zones with a price that counts. */
+  /** Shops of those zones with a price that counts, as known until `shopsUntil`: the first of these prices to
+   * end, which may not be the lowest (T2). None without a price. */
   shops: number;
+  shopsUntil?: string;
   lowest: DayPrice | null;
 };
 /** `serverTime`: the server's time of the answer (T1). */
@@ -41,7 +43,9 @@ export type DayComparison = {
   followed: boolean;
   /** The entry this one became, in the catalog (T64). */
   mergedInto: string | null;
+  /** As known until `shopsUntil`, those past the first hundred included. */
   shops: number;
+  shopsUntil?: string;
   /** The highest price of the shops counted; null without any. */
   highest: number | null;
   /** Cheapest first, then the latest confirmed (spec §6): the first hundred. */
@@ -49,7 +53,7 @@ export type DayComparison = {
   serverTime: string;
 };
 
-const dayPrice = (price: PriceBody): DayPrice => ({
+export const dayPrice = (price: PriceBody): DayPrice => ({
   id: price.id,
   shop: { publicId: price.shop.public_id, name: price.shop.name, zone: price.shop.zone.name },
   amount: price.amount_xof,
@@ -60,6 +64,7 @@ const dayPrice = (price: PriceBody): DayPrice => ({
 const dayPack = (one: DailyProductPageBody["items"][number]): DayPack => ({
   entry: buyerVariant(one.variant),
   shops: one.shops,
+  ...(one.counted_until === undefined ? {} : { shopsUntil: one.counted_until }),
   lowest: one.lowest ? dayPrice(one.lowest) : null,
 });
 
@@ -139,6 +144,7 @@ export const dayPricesQuery =
         followed: data.followed,
         mergedInto: data.merged_into?.id ?? null,
         shops: data.shops,
+        ...(data.counted_until === undefined ? {} : { shopsUntil: data.counted_until }),
         highest: data.range?.highest_xof ?? null,
         prices: data.prices.map(dayPrice),
         serverTime: data.server_time,

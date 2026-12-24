@@ -9,6 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { tb } from "../copy/index.ts";
 import type { HomePackView } from "../daily/dayWords.ts";
 import { Link } from "../ui/Link.tsx";
+import { RowLink } from "../ui/RowLink.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { PackLine } from "./Daily.tsx";
 
@@ -28,6 +29,9 @@ export type HomePricesProps = {
   onCompare: () => void;
   onOpen: (variantId: string) => void;
   onZones: () => void;
+  /** « Mes prix demandés · 1 réponse privée », while a shop's answer to this buyer holds (slice 5): how many,
+   * never an amount (T11). */
+  asked?: { line: string; onOpen: () => void } | null | undefined;
 };
 
 const Retry = ({ onRetry }: Pick<HomePricesProps, "onRetry">) =>
@@ -83,6 +87,9 @@ export function HomePrices(props: HomePricesProps) {
           />
         )}
       </View>
+      {props.asked ? (
+        <RowLink title={tb("ask.mine")} line={props.asked.line} onPress={props.asked.onOpen} testID="home-asked" />
+      ) : null}
       <Said {...props} />
     </View>
   );

@@ -61,6 +61,9 @@ import type {
   OfferRevise,
   PickupCode,
   PickupCodeReissue,
+  PriceInquiry,
+  PriceInquiryCount,
+  PriceInquiryPage,
   ProContext,
   PublicReviewPage,
   PublicStorefrontView,
@@ -216,6 +219,10 @@ export type BranchDashboardBody = Static<typeof BranchDashboard>;
 /** Stage 3, slice 4a (B10, B11): the packs Le Prix du Jour follows, and one's prices. */
 export type DailyProductPageBody = Static<typeof DailyProductPage>;
 export type DailyPriceComparisonBody = Static<typeof DailyPriceComparison>;
+/** Slice 5 (B12, B08): a price asked for with its private answers, the list, and how many shops it reaches. */
+export type PriceInquiryBody = Static<typeof PriceInquiry>;
+export type PriceInquiryPageBody = Static<typeof PriceInquiryPage>;
+export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
 export type BranchPriceConfirmationBody = Static<typeof BranchPriceConfirmation>;
@@ -1814,6 +1821,7 @@ export const isDailyProductPage = (value: unknown): value is DailyProductPageBod
       isObject(one) &&
       isVariantSummary(one.variant) &&
       isWhole(one.shops, 0) &&
+      isOptional(one.counted_until, isInstant) &&
       (one.shops === 0 ? one.lowest === undefined : isDailyPrice(one.lowest)),
   ) &&
   isObject(value) &&
@@ -1832,6 +1840,7 @@ export const isDailyPriceComparison = (value: unknown): value is DailyPriceCompa
     typeof value.followed !== "boolean" ||
     !isOptional(value.merged_into, (one) => isObject(one) && isText(one.id)) ||
     !isWhole(value.shops, 0) ||
+    !isOptional(value.counted_until, isInstant) ||
     !isListOf(value.prices, isDailyPrice) ||
     !isInstant(value.server_time)
   )
@@ -1850,6 +1859,53 @@ export const isDailyPriceComparison = (value: unknown): value is DailyPriceCompa
     amounts.every((amount, index) => index === 0 || amount >= (amounts[index - 1] ?? 0))
   );
 };
+
+/** A price asked for (B12): the pack, the zones, until when shops may answer, and whether one did. */
+const isPriceAsked = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) &&
+  isText(value.id) &&
+  isVariantSummary(value.variant) &&
+  oneOf("not_followed", "expired", "open")(value.state) &&
+  isInstant(value.asked_at) &&
+  isInstant(value.expires_at) &&
+  typeof value.answered === "boolean" &&
+  isListOf(value.zones, isRef) &&
+  isWhole(value.shops, 0) &&
+  isOptional(value.counted_until, isInstant);
+
+/** A shop's private answer, for the buyer who asked alone (T11). It has no public price's fields, so one
+ * can't be read as the other. */
+const isPriceAnswer = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isObject(value.shop) &&
+  isText(value.shop.name) &&
+  isRef(value.shop.zone) &&
+  isOptional(value.shop.public_id, isText) &&
+  isWhole(value.amount_xof, 1) &&
+  isInstant(value.answered_at) &&
+  isInstant(value.expires_at) &&
+  typeof value.reservable === "boolean";
+
+/** `POST /v1/price-inquiries`, `GET /v1/price-inquiries/{inquiry_id}` (B12). */
+export const isPriceInquiry = (value: unknown): value is PriceInquiryBody =>
+  isPriceAsked(value) &&
+  isListOf(value.answers, isPriceAnswer) &&
+  isOptional(value.lowest, isDailyPrice) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/me/price-inquiries` (B08 / Prix demandés). */
+export const isPriceInquiryPage = (value: unknown): value is PriceInquiryPageBody =>
+  isPageOf(value, (one) => isPriceAsked(one) && isWhole(one.answers, 0) && isOptional(one.answers_until, isInstant)) &&
+  isObject(value) &&
+  isWhole(value.answers, 0) &&
+  isOptional(value.answers_until, isInstant) &&
+  isInstant(value.server_time);
+
+/** `POST /v1/price-inquiry-counts` (B11 / Aucun prix). */
+export const isPriceInquiryCount = (value: unknown): value is PriceInquiryCountBody =>
+  isObject(value) && isWhole(value.shops, 0) && isInstant(value.server_time);
 
 /** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase
  * at the counter, its receipt once handed over (the contract's `PurchaseState`: "collected: handed

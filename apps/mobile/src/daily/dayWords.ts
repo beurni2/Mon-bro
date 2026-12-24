@@ -36,7 +36,7 @@ export function zonesText(names: readonly string[]): string {
 /** Whether a price still counts at the server's time (milliseconds). */
 export const counts = (price: Pick<DayPrice, "expiresAt">, now: number) => now < Date.parse(price.expiresAt);
 
-const shopsWords = (count: number) => (count === 1 ? tb("daily.shopsOne") : tb("daily.shops", { count }));
+export const shopsWords = (count: number) => (count === 1 ? tb("daily.shopsOne") : tb("daily.shops", { count }));
 
 export type DayPackView = {
   id: string;
@@ -48,13 +48,31 @@ export type DayPackView = {
   spoken: string;
 };
 
+/** Whether a count of shops is still the server's: the first of the prices it counts hasn't ended (T2). */
+export const countHolds = ({ shopsUntil }: { shopsUntil?: string }, now: number) =>
+  shopsUntil === undefined || now < Date.parse(shopsUntil);
+
+/** What the pages of prices read again for: how many of these packs say less than the server did, their
+ * lowest price or their count past its last instant. */
+export const pastOf = (packs: readonly DayPack[], now: number) =>
+  packs.filter((one) => one.lowest && (!counts(one.lowest, now) || !countHolds(one, now))).length;
+/** Every instant at which something they say ends. */
+export const endsOfPacks = (packs: readonly DayPack[]) =>
+  packs.flatMap((one) => [one.lowest?.expiresAt, one.shopsUntil].filter((end) => end !== undefined));
+
 /** A pack's line in the list. Its lowest price past its last instant, the next one isn't known until
- * the list is read again: no amount is said. Nor is « Aucun prix récent » from an old copy (`noneKnown`,
+ * the list is read again: no amount is said. A count no longer known, the lowest price stands alone. Nor is « Aucun prix récent » from an old copy (`noneKnown`,
  * src/daily/read.ts). */
-function pricesLine({ shops, lowest }: DayPack, now: number, noneKnown: boolean): Said {
+function pricesLine(pack: DayPack, now: number, noneKnown: boolean): Said {
+  const { shops, lowest } = pack;
   const same = (text: string) => ({ text, spoken: text });
   if (lowest === null) return same(tb(noneKnown ? "daily.none" : "daily.outdated"));
   if (!counts(lowest, now)) return same(tb("daily.outdated"));
+  if (shops > 1 && !countHolds(pack, now))
+    return {
+      text: tb("daily.packLowest", { amount: formatAmountShort(lowest.amount) }),
+      spoken: tb("daily.packLowest", { amount: spokenAmount(lowest.amount) }),
+    };
   const words = shops === 1 ? "daily.packOne" : "daily.packFrom";
   return {
     text: tb(words, { shops: shopsWords(shops), amount: formatAmountShort(lowest.amount) }),
@@ -151,7 +169,7 @@ export type DayPricesView = {
   over: number;
 };
 
-const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
+export const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
   const shop = tb("daily.place", { shop: price.shop.name, zone: price.shop.zone });
   const when = confirmedWhen(price.confirmedAt, now);
   return {
@@ -165,13 +183,14 @@ const priceViewOf = (price: DayPrice, now: number): DayPriceView => {
 };
 
 /** The count and the range of the prices shown, those past the first hundred included while they are the
- * server's. */
+ * server's: from `shopsUntil` on, one of those not shown may have ended, and neither is known. */
 export function pricesViewOf(comparison: DayComparison, now: number): DayPricesView {
   const { entry, prices } = comparison;
   const rows = prices.filter((one) => counts(one, now));
   const over = prices.length - rows.length;
   const [first] = rows;
-  const last = comparison.shops > prices.length ? comparison.highest : rows.at(-1)?.amount;
+  const further = comparison.shops > prices.length;
+  const last = !further ? rows.at(-1)?.amount : countHolds(comparison, now) ? comparison.highest : null;
   let summary: Said | null = null;
   if (first && last != null) {
     const shops = shopsWords(comparison.shops - over);
@@ -195,8 +214,7 @@ export function pricesViewOf(comparison: DayComparison, now: number): DayPricesV
     detail: entryLine(entry),
     summary,
     prices: rows.map((one) => priceViewOf(one, now)),
-    capped:
-      rows.length > 0 && comparison.shops > prices.length ? tb("daily.lowestShown", { count: rows.length }) : null,
+    capped: rows.length > 0 && further ? tb("daily.lowestShown", { count: rows.length }) : null,
     over,
   };
 }

@@ -131,6 +131,16 @@ export const keys = {
   dailyHome: (zones: string) => ["daily-home", zones] as const,
   /** Slice 4a (B11): one pack's prices in some zones. */
   dailyPrices: (variantId: string, zones: string) => ["daily-prices", variantId, zones] as const,
+  /** Slice 5 (B12, B08): the prices the buyer asked for, with the shops' private answers: memory only (T11,
+   * T14), read again together after a request. Whether there are any and how many answers hold (Recherches,
+   * Accueil), the list, a pack's (B11) and one with its answers. */
+  asked: () => ["asked"] as const,
+  askedCount: () => ["asked", "count"] as const,
+  askedList: () => ["asked", "list"] as const,
+  askedPack: (variantId: string) => ["asked", "pack", variantId] as const,
+  askedOne: (inquiryId: string) => ["asked", "one", inquiryId] as const,
+  /** How many shops a request for a pack would reach in some zones (B11): memory only. */
+  askedShops: (variantId: string, zones: string) => ["asked-shops", variantId, zones] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

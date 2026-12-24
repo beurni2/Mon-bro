@@ -21,6 +21,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { useAskedLine } from "../daily/AskFlow.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
 import type { NewsKept } from "../api/news.ts";
 import { buyerImage } from "../api/requests.ts";
@@ -70,6 +71,7 @@ export function MineScreen() {
     enabled: scope.signedIn,
   });
   const { draft } = useFindDraft();
+  const asked = useAskedLine();
   // Shown again (its tab pressed, or back from a request): read again if the copy is old.
   const focused = useIsFocused();
   useEffect(() => {
@@ -130,6 +132,7 @@ export function MineScreen() {
         router.push({ pathname: "/recherches/[id]", params: { id: intentId } });
       }}
       onCreate={openFind}
+      asked={asked}
       drafts={
         scope.signedIn
           ? {

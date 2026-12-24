@@ -6,9 +6,9 @@
 //   chevron every such line has (D8).
 // - B11 / Plusieurs prix, Un seul prix: the pack, the zones, how many shops and their prices' range, then
 //   each shop's price, when it was confirmed and « Voir la boutique », the same on every line, so the look
-//   recommends nobody. « Réserver » (slice 7), « Demander le prix » (slice 5), the alert (8) and the heart
-//   (9) come with their slices.
-// - B11 / Aucun prix: said once, with « Élargir mes zones », which adds zones to this comparison alone.
+//   recommends nobody. « Réserver » (slice 7), the alert (8) and the heart (9) come with their slices.
+// - B11 / Aucun prix: said once, with « Demander le prix » (src/screens/Ask.tsx) and « Élargir mes zones »,
+//   which adds zones to this comparison alone.
 // - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
 //   components. « Proposer ce produit » (FQ68) waits for a suggestion that says where it came from.
 // The flow (src/daily/DayFlow.tsx) holds every piece of state and src/daily/dayWords.ts the words.
@@ -16,16 +16,19 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
+import type { AskWords } from "../daily/askWords.ts";
 import { zonesText, type DayPackView, type DayPricesView, type DayPriceView } from "../daily/dayWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { Ask, type AskAction } from "./Ask.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 
 /** What stands in place of the page. */
@@ -40,12 +43,13 @@ export type DayStopped =
 /** The page as last read, offline or after a failed read again: when it was read (T49, T52). */
 export type DayStale = { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void };
 
-function Stopped({ stopped }: { stopped: DayStopped }) {
+/** `loading`: what the page is waiting for, in its own words. */
+export function Stopped({ stopped, loading = tb("daily.loading") }: { stopped: DayStopped; loading?: string }) {
   switch (stopped.kind) {
     case "loading":
       return (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="day-loading">
-          {tb("daily.loading")}
+          {loading}
         </Txt>
       );
     case "noZones":
@@ -80,7 +84,7 @@ function Stopped({ stopped }: { stopped: DayStopped }) {
   }
 }
 
-function Stale({ stale }: { stale: DayStale }) {
+export function Stale({ stale }: { stale: DayStale }) {
   return (
     <FailurePanel
       look="notice"
@@ -231,7 +235,7 @@ export function DayList(props: DayListProps) {
 }
 
 /** The pack over its prices: its photo's place, then its title; the photo under it at large text. */
-function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string }) {
+export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string }) {
   const stacked = useStacked();
   return (
     <View style={stacked ? styles.stack : styles.head} testID="day-head">
@@ -279,6 +283,10 @@ export type DayPricesProps = {
   /** No price left to show, from too old a read to say there's none (src/daily/read.ts). */
   unknown: boolean;
   onShop: (publicId: string) => void;
+  /** « 1 réponse privée », to read on its own page: never a line of these prices (T11). */
+  answers: { line: string; onOpen: () => void } | null;
+  /** Without a price: « Demander le prix », or what was sent (slice 5). */
+  ask: { words: AskWords; action: AskAction } | null;
   /** « Élargir mes zones »: without a price, or once zones were added, to change them, also when their
    * prices couldn't be read. */
   onWiden: (() => void) | null;
@@ -314,6 +322,10 @@ export function DayPrices(props: DayPricesProps) {
           )}
         </View>
       ) : null}
+      {props.answers ? (
+        <RowLink title={props.answers.line} onPress={props.answers.onOpen} testID="day-answers" />
+      ) : null}
+      {props.ask ? <Ask {...props.ask} answered={props.answers !== null} /> : null}
       {view && view.prices.length > 0 ? (
         <View style={styles.prices}>
           {view.prices.map((price) => (

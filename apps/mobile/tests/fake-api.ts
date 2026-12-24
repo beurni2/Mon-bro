@@ -236,6 +236,8 @@ export const world: {
   priceTime: string;
   /** Slice 4a (B10, B11): the packs Le Prix du Jour knows of, with every price shops said for them. */
   packs: FakePack[];
+  /** Slice 5 (B12): the prices asked for, another buyer's among them. */
+  inquiries: FakeInquiry[];
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
    * it (`countCatalogRegistrations`); an entry left out counts nothing. */
   families: Family[];
@@ -351,6 +353,7 @@ export const world: {
   hiddenPrices: new Map(),
   priceTime: SERVER_TIME,
   packs: [],
+  inquiries: [],
   families: [],
   counts: {},
   schemas: {},
@@ -3396,7 +3399,14 @@ function pricesAnswer(method: string, path: string, query: URLSearchParams, body
 // `compareDailyPrices`) and services/api will serve them: each price judged at the server's time (T2), the
 // zones asked alone, cheapest first then the latest confirmed, and none for a pack not followed (CAT-07).
 export type FakeDayPrice = { shop: string; zone: Place; amount: number; confirmedAt: string };
-export type FakePack = { entry: Entry; followed: boolean; mergedInto?: string; prices: FakeDayPrice[] };
+/** `sellers`: the shops that registered it, which a price request reaches. */
+export type FakePack = {
+  entry: Entry;
+  followed: boolean;
+  mergedInto?: string;
+  prices: FakeDayPrice[];
+  sellers?: { shop: string; zone: Place }[];
+};
 
 /** A pack Le Prix du Jour follows, with the prices said for it. */
 export function follow(entry: Entry, prices: FakeDayPrice[] = [], more: Partial<FakePack> = {}): FakePack {
@@ -3443,7 +3453,7 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
       .map(({ pack, prices }) => ({
         variant: cardOfEntry(pack.entry),
         shops: prices.length,
-        ...(prices[0] ? { lowest: prices[0] } : {}),
+        ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((one) => one.expires_at)) } : {}),
         ...planted,
       }));
     return json(200, { ...paged(items, query), server_time: world.priceTime });
@@ -3458,6 +3468,7 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
     followed: pack.followed,
     ...(pack.mergedInto === undefined ? {} : { merged_into: { id: pack.mergedInto } }),
     shops: prices.length,
+    ...(prices.length > 0 ? { counted_until: soonestOf(prices.map((one) => one.expires_at)) } : {}),
     ...(first
       ? { range: { lowest_xof: first.amount_xof, highest_xof: prices.at(-1)?.amount_xof ?? first.amount_xof } }
       : {}),
@@ -3465,6 +3476,132 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
     server_time: world.priceTime,
     ...planted,
   });
+}
+
+// Stage 3, slice 5 (B12, B08 / Prix demandés): a buyer's price requests, as the contract describes them
+// (`countPriceInquiryShops`, `createPriceInquiry`, `listMyPriceInquiries`, `getPriceInquiry`): one open
+// request a pack, private answers for the buyer who asked alone (T11, A07), each judged at the server's time.
+export type FakeAnswer = { shop: string; zone: Place; amount: number; answeredAt: string; page?: boolean };
+export type FakeInquiry = {
+  id: string;
+  /** Someone else's: never told from one that isn't there (T7). */
+  other?: boolean;
+  pack: FakePack;
+  zones: Place[];
+  askedAt: string;
+  answers: FakeAnswer[];
+};
+/** A price request, as a test sets it up: Ben's unless `other`. */
+export function askedFor(pack: FakePack, more: Partial<FakeInquiry> = {}): FakeInquiry {
+  const one: FakeInquiry = {
+    id: `inq_${String(world.inquiries.length + 1)}`,
+    pack,
+    zones: [gounghin, pissy],
+    askedAt: world.priceTime,
+    answers: [],
+    ...more,
+  };
+  world.inquiries.push(one);
+  return one;
+}
+/** What no buyer may read of a request, planted in each: another buyer's, who asked, a shop's own terms. */
+export const ASKED_SENTINELS = { other: "Debby-sentinel-b12", count: 987_654 };
+
+const soonestOf = (ends: string[]): string | undefined => [...ends].sort()[0];
+const holdsNow = (from: string) =>
+  Date.parse(from) <= Date.parse(world.priceTime) && Date.parse(world.priceTime) < Date.parse(dayAfter(from));
+
+function askedBody(one: FakeInquiry) {
+  const prices = dayPricesOf(
+    one.pack,
+    one.zones.map((zone) => zone.id),
+  );
+  const answers = one.answers
+    .filter((it) => holdsNow(it.answeredAt))
+    .sort((a, b) => a.amount - b.amount)
+    .map((it) => ({
+      id: `ans_${one.id}_${slug(it.shop)}`,
+      version: 1,
+      shop: { name: it.shop, zone: it.zone, ...(it.page === false ? {} : { public_id: slug(it.shop) }), ...planted },
+      amount_xof: it.amount,
+      answered_at: it.answeredAt,
+      expires_at: dayAfter(it.answeredAt),
+      reservable: false,
+      ...planted,
+    }));
+  return {
+    summary: {
+      id: one.id,
+      variant: cardOfEntry(one.pack.entry),
+      state: !one.pack.followed ? "not_followed" : holdsNow(one.askedAt) ? "open" : "expired",
+      asked_at: one.askedAt,
+      expires_at: dayAfter(one.askedAt),
+      answered: one.answers.length > 0,
+      zones: one.zones,
+      shops: prices.length,
+      ...(prices.length > 0 ? { counted_until: soonestOf(prices.map((it) => it.expires_at)) } : {}),
+      other_buyers: ASKED_SENTINELS,
+      ...planted,
+    },
+    answers,
+    lowest: prices[0],
+  };
+}
+const askedDetailOf = (one: FakeInquiry) => {
+  const { summary, answers, lowest } = askedBody(one);
+  return { ...summary, answers, ...(lowest ? { lowest } : {}), server_time: world.priceTime };
+};
+
+/** The server's answer about one request, whatever was asked for. */
+export const askedReply =
+  (one: FakeInquiry): Reply =>
+  () =>
+    Promise.resolve(json(200, askedDetailOf(one)));
+
+function askedAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const mine = world.inquiries.filter((one) => !one.other);
+  if (method === "GET" && path === "/v1/me/price-inquiries") {
+    const variant = query.get("variant_id");
+    // The last request for each pack, the last asked first.
+    const last = [...mine]
+      .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+      .filter((one, index, all) => all.findIndex((it) => it.pack === one.pack) === index)
+      .filter((one) => variant === null || one.pack.entry.id === variant)
+      .map((one) => {
+        const { summary, answers } = askedBody(one);
+        const until = soonestOf(answers.map((it) => it.expires_at));
+        return {
+          ...summary,
+          answers: answers.length,
+          ...(until ? { answers_until: until } : {}),
+        };
+      });
+    const all = soonestOf(last.flatMap((one) => one.answers_until ?? []));
+    return json(200, {
+      ...paged(last, query),
+      answers: last.reduce((sum, one) => sum + one.answers, 0),
+      ...(all ? { answers_until: all } : {}),
+      server_time: world.priceTime,
+    });
+  }
+  const read = /^\/v1\/price-inquiries\/([^/]+)$/.exec(path);
+  if (method === "GET" && read) {
+    const one = mine.find((it) => it.id === read[1]);
+    return one ? json(200, askedDetailOf(one)) : refusal(404, "NOT_FOUND");
+  }
+  const count = path === "/v1/price-inquiry-counts";
+  if (method !== "POST" || !(count || path === "/v1/price-inquiries")) return null;
+  const { variant_id: variantId, zone_ids: zoneIds } = body as { variant_id: string; zone_ids: string[] };
+  const pack = world.packs.find((one) => one.entry.id === variantId);
+  if (!pack?.followed) return refusal(409, "NOT_FOLLOWED");
+  const shops = (pack.sellers ?? []).filter((one) => zoneIds.includes(one.zone.id)).length;
+  if (count) return json(200, { shops, server_time: world.priceTime, ...planted });
+  if (dayPricesOf(pack, zoneIds).length > 0) return refusal(409, "STATE_CONFLICT");
+  if (shops === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+  const zones = [ouaga2000, patteDoie, gounghin, pissy].filter((zone) => zoneIds.includes(zone.id));
+  const open = mine.find((one) => one.pack === pack && holdsNow(one.askedAt));
+  if (open) open.zones = [...open.zones, ...zones.filter((zone) => !open.zones.some((one) => one.id === zone.id))];
+  return json(201, askedDetailOf(open ?? askedFor(pack, { zones })));
 }
 
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
@@ -4408,6 +4545,7 @@ export function answer(
     dashboardAnswer(method, path) ??
     pricesAnswer(method, path, query, body) ??
     dayAnswer(method, path, query) ??
+    askedAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -4501,6 +4639,7 @@ export async function installFakeApi(): Promise<void> {
   world.prices = new Map();
   world.hiddenPrices = new Map();
   world.packs = [];
+  world.inquiries = [];
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};

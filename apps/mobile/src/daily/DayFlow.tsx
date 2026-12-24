@@ -7,15 +7,19 @@
 //   to the catalog team (src/requests/SuggestFlow.tsx).
 // - A price leaves at its last instant by the server's clock, and the count and the range with it (T1,
 //   T2); the page then reads the server again, which may have the price confirmed since.
+// - Without a price, « Demander le prix » (slice 5; src/daily/useAsk.ts): a signed-in buyer reads how many
+//   shops it would reach and what was already sent; a guest signs in first and comes back to the same pack
+//   and zones (T19). The private answers are on their own page (src/daily/AskFlow.tsx), one line away.
 // - A pack merged into another opens that one (T64); one Le Prix du Jour doesn't follow shows no price
 //   (CAT-07).
 // - Nothing here reads or writes Trouve-moi ça's draft, its search or its session (T66).
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { dayPacksQuery, dayPricesQuery } from "../api/daily.ts";
+import { dayPacksQuery, dayPricesQuery, zonesKey } from "../api/daily.ts";
+import { askedPackQuery, askedShopsQuery } from "../api/inquiries.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { zonesQuery } from "../api/profile.ts";
@@ -23,14 +27,15 @@ import { tb } from "../copy/index.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
-import { refreshedOf } from "../requests/pickupWords.ts";
-import { DayList, DayPrices, type DayStale, type DayStopped } from "../screens/Daily.tsx";
+import { DayList, DayPrices, type DayStopped } from "../screens/Daily.tsx";
 import { ZonesForm } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
-import { counts, findPacks, packViewOf, pricesViewOf } from "./dayWords.ts";
-import { cut, noneIsKnown, readNow, unread, useReadAtEnd, type Read } from "./read.ts";
-import { useDayZones, type DayZones } from "./zones.tsx";
+import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
+import { countHolds, endsOfPacks, findPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
+import { cut, noneIsKnown, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { useAsk } from "./useAsk.ts";
+import { carryZones, useCarriedZones, useDayZones, type DayZones } from "./zones.tsx";
 
 const LIST = "/prix-du-jour";
 
@@ -51,26 +56,6 @@ function stoppedOf(
   return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 }
 
-/** The page shown is an older read: the phone is offline, or the read again failed. */
-function staleOf(query: Read<unknown>, serverTime: string, online: boolean, retry: () => void): DayStale | null {
-  const offline = cut(query, online);
-  if (!offline && !unread(query)) return null;
-  return {
-    reason: offline ? "offline" : "failed",
-    refreshedAt: refreshedOf(query.data?.at ?? serverTime),
-    onRetry: retry,
-  };
-}
-
-/** Reads the page again when it comes back into view, and when a price it shows ends. */
-function useReadAgain(client: QueryClient, queryKey: readonly unknown[], over: number, focused: boolean) {
-  const key = JSON.stringify(queryKey);
-  useEffect(() => {
-    if (focused) void readNow(client, key);
-  }, [client, focused, key]);
-  useReadAtEnd(client, queryKey, over, focused);
-}
-
 /** B10 · Le Prix du Jour. */
 export function DayListScreen() {
   usePreferencesGate();
@@ -86,17 +71,8 @@ export function DayListScreen() {
   const focused = useIsFocused();
   const packs = useQuery({ queryKey, queryFn: dayPacksQuery(send, zoneIds), enabled: focused && zoneIds !== "" });
   const list = zoneIds === "" ? undefined : packs.data?.data;
-  const now = useServerNow(
-    list?.serverTime,
-    packs.dataUpdatedAt,
-    (list?.items ?? []).flatMap((one) => (one.lowest ? [one.lowest.expiresAt] : [])),
-  );
-  useReadAgain(
-    client,
-    queryKey,
-    (list?.items ?? []).filter((one) => one.lowest && !counts(one.lowest, now)).length,
-    focused,
-  );
+  const now = useServerNow(list?.serverTime, packs.dataUpdatedAt, endsOfPacks(list?.items ?? []));
+  useReadAgain(client, queryKey, pastOf(list?.items ?? [], now), focused);
   const retry = () => {
     readAgain(client, queryKey, dayPacksQuery(send, zoneIds));
   };
@@ -145,6 +121,63 @@ export function DayListScreen() {
   );
 }
 
+/** « Demander le prix » on a pack's page: what was asked for it already, how many shops a press would reach
+ * (`priceless`: the page has no price to show), and the way to its private answers. */
+function useAskHere(variantId: string, zones: DayZones, priceless: boolean) {
+  const router = useRouter();
+  const send = useApi();
+  const client = useQueryClient();
+  const online = useOnline();
+  const focused = useIsFocused();
+  const { session } = useSession();
+  const signedIn = session.status === "signedIn";
+  const asking = useAsk({ countsShops: true });
+  const mine = useQuery({
+    queryKey: keys.askedPack(variantId),
+    queryFn: askedPackQuery(send, variantId),
+    enabled: focused && signedIn && variantId !== "",
+  });
+  const asked = signedIn ? (mine.data?.data.asked ?? null) : null;
+  const now = useServerNow(mine.data?.data.serverTime, mine.dataUpdatedAt, asked ? endsOf(asked) : []);
+  const all = zones.kind === "ready" ? zones.all : [];
+  const left = zonesKey(zonesToAsk(all, asked, now).map((zone) => zone.id));
+  // Its time over since it was read: whether a shop answered meanwhile needs a new read (T2).
+  const ended = asked?.state === "open" && !isOpen(asked, now);
+  const answers = asked ? answersNow(asked, now) : 0;
+  useReadAgain(client, keys.askedPack(variantId), ended || answers === null ? 1 : 0, focused && signedIn);
+  // The zones left to ask in depend on what was asked, and the words on how many shops are there: both are
+  // waited for, but a first try that fails holds nobody back.
+  const tried = (query: { failureCount: number } & Read<unknown>) => query.failureCount > 0 || cut(query, online);
+  const known = !signedIn || (mine.data !== undefined && !ended) || tried(mine);
+  const count = useQuery({
+    queryKey: keys.askedShops(variantId, left),
+    queryFn: askedShopsQuery(send, variantId, left),
+    enabled: priceless && signedIn && known && left !== "",
+  });
+  const shops = count.data?.data.shops ?? (!signedIn || (known && tried(count)) ? null : undefined);
+  useCarriedZones(focused, signedIn);
+  const press = () => {
+    if (signedIn) void asking.ask(variantId, variantId, left);
+    else {
+      // Those of this comparison, whatever Mes zones the account has.
+      carryZones(all);
+      router.push({ pathname: "/connexion", params: { next: `/prix-du-jour/${variantId}` } });
+    }
+  };
+  return {
+    answers:
+      asked && answers
+        ? {
+            line: answersWords(answers),
+            onOpen: () => {
+              router.push({ pathname: "/prix-du-jour/demandes/[id]", params: { id: asked.id } });
+            },
+          }
+        : null,
+    ask: { words: askWordsOf(all, known ? asked : null, shops, now), action: asking.actionFor(variantId, press) },
+  };
+}
+
 /** B11 · One pack's prices in the zones. */
 export function DayPricesScreen() {
   usePreferencesGate();
@@ -164,13 +197,13 @@ export function DayPricesScreen() {
     enabled: focused && zoneIds !== "" && variantId !== "",
   });
   const read = zoneIds === "" ? undefined : prices.data?.data;
-  const now = useServerNow(
-    read?.serverTime,
-    prices.dataUpdatedAt,
-    (read?.prices ?? []).map((one) => one.expiresAt),
-  );
+  const now = useServerNow(read?.serverTime, prices.dataUpdatedAt, [
+    ...(read?.prices ?? []).map((one) => one.expiresAt),
+    ...(read?.shopsUntil ? [read.shopsUntil] : []),
+  ]);
   const view = read?.followed ? pricesViewOf(read, now) : null;
-  useReadAgain(client, queryKey, view?.over ?? 0, focused);
+  const asking = useAskHere(variantId, zones, focused && view?.prices.length === 0);
+  useReadAgain(client, queryKey, (view?.over ?? 0) + Number(read ? !countHolds(read, now) : false), focused);
   const retry = () => {
     readAgain(client, queryKey, dayPricesQuery(send, variantId, zoneIds));
   };
@@ -211,6 +244,8 @@ export function DayPricesScreen() {
       }
       stale={stale}
       unknown={unknown}
+      answers={view ? asking.answers : null}
+      ask={view && view.prices.length === 0 && !unknown ? asking.ask : null}
       onShop={(publicId) => {
         toShop(router, publicId)?.();
       }}
