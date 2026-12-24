@@ -14,7 +14,7 @@ export default function NotFound() {
     <>
       <SiteHeader />
       <main id="contenu" className="page">
-        <StatusCard icon="search" title={t("notFound.title")} level={1}>
+        <StatusCard icon="search" title={t("notFound.title")}>
           <p>{t("notFound.body")}</p>
         </StatusCard>
       </main>
