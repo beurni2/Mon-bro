@@ -13,7 +13,7 @@
 // UPDATE` and its current code `FOR UPDATE`; the policy again with the clock after them (T1); the checks in
 // the contract's order, nothing written on any; then, in the one transaction, the line's lapsed holds
 // released, the `handover` movement (the units leave the shelf), the reservation collected and its code
-// void, the redemption with the receipt, the request fulfilled (spec §4), and `purchase.redeemed` with ids
+// void, the redemption with the receipt, what it saved (T45), the request fulfilled (spec §4), and `purchase.redeemed` with ids
 // only (T46). A repeat with the key answers the receipt (T25). The lapsed holds are released after this
 // reservation's code is locked, so other reservations of the line are locked after it, as cancelReservation
 // does (./reservations.ts): every path that locks two reservations of a line holds the line first, and a
@@ -44,6 +44,7 @@ import type { SourceType } from "./reservation-making.ts";
 import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { keepSaving } from "./savings.ts";
 import { lockLine, lockVariants, move, type Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
@@ -196,6 +197,23 @@ function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string
     ...(row.counter_receipt_reference === null ? {} : { counter_receipt_reference: row.counter_receipt_reference }),
     handed_over_at: instant(row.handed_over_us),
   };
+}
+
+/** The receipts of these purchases, by id: none for one not handed over (./savings.ts). */
+export async function receiptsOf(
+  tx: postgres.TransactionSql,
+  deps: Pick<Deps, "storage">,
+  purchaseIds: readonly string[],
+  now: ServerNow,
+): Promise<Map<string, Record<string, unknown>>> {
+  if (purchaseIds.length === 0) return new Map();
+  const rows = await purchaseRows(tx, tx`p.id = ANY(${purchaseIds as string[]})`, now);
+  return new Map(
+    rows.flatMap((row) => {
+      const receipt = receiptOf(row, deps);
+      return receipt === undefined ? [] : [[row.id, receipt] as const];
+    }),
+  );
 }
 
 /** The fields the buyer and the branch both read (the contract's purchaseFields). */
@@ -783,6 +801,8 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
       WHERE b.id = ${seen.branch_id}
     `;
+    // What it saved, for its buyer alone (T45).
+    await keepSaving(tx, purchaseId);
     // Fulfilled, unless Studio removed the request since the reservation, which it keeps (spec §19; FQ74).
     if (intent !== null) {
       await tx`

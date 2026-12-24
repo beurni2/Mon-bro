@@ -661,6 +661,11 @@ export interface PlantedWorld extends World {
   readonly favourites: Readonly<
     Record<"pack" | "shop" | "hidden" | "removing" | "others" | "nobodys" | "cursor", string>
   >;
+  /**
+   * What the owning buyer's purchase at the requests place, the one its visible review is about, saved (B27; T45;
+   * `plantSaved`): that purchase, how much, and the name kept of the shop it's measured against.
+   */
+  readonly savings: { readonly purchase: string; readonly saved: number; readonly shopName: string };
   /** An alert's version now. */
   alertVersion(alertId: string): Promise<number>;
   /**
@@ -2282,6 +2287,7 @@ export async function plantWorld(
   const nobody = await plantNobody();
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
+  const savings = await plantSaved();
   const priced = {
     price: await plantPriced("the owning buyer's reservation at a price", {
       buyer: "buyer.owner",
@@ -5438,6 +5444,66 @@ export async function plantWorld(
   }
 
   /**
+   * What the owning buyer's purchase saved (`PlantedWorld["savings"]`; B27; 0055), as createReservation and
+   * redeemPurchase write it: another approved merchant's price of the same pack counted as they reserved, at the
+   * branch of `seller.offer_holder_lost_eligibility`. That price, whose day is over, its time, the shop's name as it
+   * was then and what they saved are the buyer's, in Mes économies alone. Neither shop learns it was measured against
+   * the other.
+   */
+  async function plantSaved(): Promise<PlantedWorld["savings"]> {
+    const [bought] = await sql<{ id: string; purchase_id: string; paid: string; at: Date }[]>`
+      SELECT p.reservation_id AS id, p.id AS purchase_id, d.paid_at_counter_xof::text AS paid, d.handed_over_at AS at
+      FROM app.review w JOIN app.purchase p ON p.id = w.purchase_id JOIN app.redemption d ON d.purchase_id = p.id
+      WHERE w.id = ${requests.storefront.reviews.visible}`;
+    if (!bought) throw new Error("privacy: the reviewed purchase wasn't handed over");
+    const elsewhere = requests.offerShops["seller.offer_holder_lost_eligibility"].branch;
+    const theirs = { roles: ["buyer.owner"], onlyIn: ["getMySavings"] } as const;
+    const label = "what the owning buyer saved";
+    // Drawn again if the price it makes, a sum, could be read as a planted code (`amountSentinel`).
+    let saved = amountSentinel(label, ["buyer.owner"]);
+    while (/[6-9]{2}/u.test(String(Number(bought.paid) + saved.amount))) saved = amountSentinel(label, ["buyer.owner"]);
+    const amount = Number(bought.paid) + saved.amount;
+    const name = nameSentinel(`the name kept of the shop ${label} is measured against`, ["buyer.owner"]);
+    const [id, person] = [random("prc"), random("usr")];
+    const when = new Date(bought.at.getTime() - randomInt(4, 20) * 3_600_000 - randomInt(1, 3_600_000)).toISOString();
+    sentinels.push(
+      { ...saved, onlyIn: theirs.onlyIn },
+      { ...name, onlyIn: theirs.onlyIn },
+      { ...shopSentinel(`the price ${label} is measured against`, [String(amount)], []), alsoTo: theirs },
+      { ...shopSentinel(`the time of the price ${label} is measured against`, [when], []), alsoTo: theirs },
+      shopSentinel(`the id of the price ${label} is measured against`, [id], []),
+      shopSentinel(`the confirmer's id of the price ${label} is measured against`, [person], []),
+    );
+    const said = {
+      version: 1,
+      availability: "in_stock",
+      amount_xof: amount,
+      amount_version: 1,
+      catalog_version: 1,
+      confirmed_at: when,
+    };
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.retail_quote
+               ${tx({ id, branch_id: elsewhere, variant_id: catalog.variant, ...said })}`;
+      await tx`INSERT INTO app.retail_quote_version
+               ${tx({ quote_id: id, ...said, person_id: person, request_id: random("req") })}`;
+      await tx`
+        INSERT INTO app.price_reference (reservation_id, price_id, price_version, shop_name, zone_id, zone_name)
+        SELECT ${bought.id}, ${id}, 1, ${name.name}, z.id, z.name
+        FROM app.branch b JOIN app.zone z ON z.id = b.zone_id WHERE b.id = ${elsewhere}`;
+      await tx`INSERT INTO app.saving ${tx({
+        purchase_id: bought.purchase_id,
+        calculation: 1,
+        reference_xof: amount,
+        paid_xof: Number(bought.paid),
+        saved_xof: saved.amount,
+        recorded_at: bought.at,
+      })}`;
+    });
+    return { shopName: name.name, saved: saved.amount, purchase: bought.purchase_id };
+  }
+
+  /**
    * What buyers keep (`PlantedWorld["favourites"]`; B26; 0054), as saveFavourite writes it. A favourite's id and time are
    * its buyer's alone, in their list, and in the answer to keeping it again: no shop learns who keeps it. The one of a
    * shop whose page isn't published is for no one, not even its buyer, until it is (T7).
@@ -5896,6 +5962,7 @@ export async function plantWorld(
     inquiries,
     alerts,
     favourites,
+    savings,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,

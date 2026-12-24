@@ -69490,8 +69490,7 @@
           "total_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
-            "description": "The sum of `saved_xof` over every purchase, not this page's alone. In whole F CFA."
+            "description": "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound. In whole F CFA."
           },
           "items": {
             "type": "array",

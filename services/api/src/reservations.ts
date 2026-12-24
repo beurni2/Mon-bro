@@ -646,7 +646,7 @@ async function reserveOffer(
       totalXof: offer.total_xof,
     },
     line,
-    { buyerId: who.person.userId, keys: keysOf(deps), key, requestId: request.id, now },
+    { buyerId: who.person.userId, keys: keysOf(deps), key, requestId: request.id, clock: deps.clock, now },
   );
   await tx`
     UPDATE app.intent
