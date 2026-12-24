@@ -145,7 +145,7 @@ describe("Mes produits' answer, validated (ai §12.2; ADR-069)", () => {
 
   it("refuses a product, a quantity, a budget or a price, a brand the catalog lacks, a number not said and a condition `either`", () => {
     for (const what of ["PRODUCT", "QUANTITY", "BUDGET", "prix"]) {
-      expect(check([TV, fact("150 000 F", what, 150_000)])).toMatchObject({ problems: ["key"] });
+      expect(check([TV, fact("150 000 F", what, 150_000)])).toMatchObject({ problems: ["made_up_key"] });
     }
     expect(check([fact("Samsung", "BRAND", "Samsung")], "une Samsung")).toMatchObject({ problems: ["brand"] });
     expect(check([TV, fact("43 pouces", "ecran_pouces", 55)])).toMatchObject({ problems: ["number_not_said"] });

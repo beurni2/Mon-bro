@@ -1,4 +1,4 @@
-// What a language model answers for Trouve-moi ça and Mes produits (response version 3; ADR-069; T67; ai
+// What a language model answers for Trouve-moi ça and Mes produits (response version 4; ADR-069; T67; ai
 // §12.2; docs/plans/stage-2a-guidance-shape.md): one list of facts, each a thing the words say, with the
 // exact words that say it. Nothing in it names what the words leave out, so there is no empty field to fill.
 // Here an answer is read into its facts, whatever the mode: its shape, then the user's words each fact quotes. A
@@ -15,14 +15,20 @@ export const HOWS = ["must", "wish", "not", "unknown"] as const;
 export type How = (typeof HOWS)[number];
 
 /**
- * What a fact may be about beside an attribute's key, in capitals, as no key ever is (`^[a-z][a-z0-9_]*$`). `OTHER`
- * is a detail nothing else in the context holds (« 5 litres » of an oil whose schema has no size): the server holds
- * nothing of it, and it only keeps a model from calling it something it isn't (docs/plans/stage-2a-other-details.md).
+ * What a fact may be about beside an attribute's key, in capitals, as no key ever is (`^[a-z][a-z0-9_]*$`). The two
+ * last are what nothing else in the context holds (`isDetail`): `PACK`, what a sack, a can or a box of it weighs or
+ * holds (« 5 litres » of an oil whose schema has no size), and `OTHER`, anything else.
  */
 export const ABOUT = {
-  individual_search: ["CATEGORY", "PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "OTHER"],
-  merchant_product_selection: ["CATEGORY", "BRAND", "CONDITION", "OTHER"],
+  individual_search: ["CATEGORY", "PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "PACK", "OTHER"],
+  merchant_product_selection: ["CATEGORY", "BRAND", "CONDITION", "PACK", "OTHER"],
 } as const;
+
+/**
+ * Whether a fact is a detail no key holds. The server holds nothing of it: the search reads the words all the same, and
+ * saying so only keeps a model from calling it something it isn't (docs/plans/stage-2a-other-details.md, -pack-sizes.md).
+ */
+export const isDetail = (what: string): boolean => what === "PACK" || what === "OTHER";
 
 /** The most facts an answer holds: more than one message says, and what 256 tokens can write. */
 export const MAX_FACTS = 12;

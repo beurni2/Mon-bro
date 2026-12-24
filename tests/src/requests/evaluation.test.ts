@@ -446,7 +446,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     expect(unusable).toMatchObject({
       outcome: "read",
       valid: false,
-      refused: ["key", "key"],
+      refused: ["made_up_key", "made_up_key"],
       invented: [],
       proposed: [],
     });
