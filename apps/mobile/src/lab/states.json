@@ -1651,6 +1651,38 @@
     "id": "M07-retirer-proposition-sans-reponse"
   },
   {
+    "id": "M08-confirmer-mes-prix",
+    "reference": "design/reference/screens/M08-confirmer-mes-prix.png"
+  },
+  {
+    "id": "M08-prix-coches"
+  },
+  {
+    "id": "M08-modifier-un-prix",
+    "reference": "design/reference/screens/M08-modifier-un-prix.png"
+  },
+  {
+    "id": "M08-premier-prix"
+  },
+  {
+    "id": "M08-indisponible"
+  },
+  {
+    "id": "M08-confirmation-partielle"
+  },
+  {
+    "id": "M08-longue-liste"
+  },
+  {
+    "id": "M08-aucun-produit"
+  },
+  {
+    "id": "M08-pas-ouvert"
+  },
+  {
+    "id": "M08-hors-connexion"
+  },
+  {
     "id": "M11-aucun-article",
     "reference": "design/reference/screens/M11-aucun-article.png"
   },

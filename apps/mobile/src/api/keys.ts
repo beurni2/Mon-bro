@@ -192,6 +192,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // numbers and that time alone (src/api/dashboard.ts `shopCounts`). Shown only for a right held now
   // (src/pro/homeWords.ts `todosOf`, T20).
   ["branch", "*", "dashboard"],
+  // Stage 3, slice 3 (M08): the branch's price list, read offline with the time of its last refresh; its
+  // fields whitelisted (src/api/prices.ts `ownPrice`): the product, the amount the shop last said, its
+  // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
+  ["branch", "*", "prices"],
 ];
 
 /** Whether a query's key is one of PERSISTED's shapes, segment for segment. */

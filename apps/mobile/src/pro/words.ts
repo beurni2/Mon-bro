@@ -88,6 +88,10 @@ export const mayManage = (access: { capabilities: readonly string[] } | null) =>
 export const mayManageStaff = (access: { capabilities: readonly string[] } | null) =>
   access !== null && hasCapability(access.capabilities, "manage_staff");
 
+/** Whether a branch's access lets its holder confirm its prices (M08): `confirm_prices` there (T20). */
+export const mayConfirmPrices = (access: { capabilities: readonly string[] } | null) =>
+  access !== null && hasCapability(access.capabilities, "confirm_prices");
+
 export const hasCapability = (capabilities: readonly string[], capability: string) =>
   isCapability(capability) && capabilities.includes(capability);
 

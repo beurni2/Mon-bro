@@ -18,6 +18,9 @@ export type ShopCounts = {
   leads: number | null;
   /** Its offers to reconfirm after the buyer changed the request (`answer_requests`; T26). */
   offers: number | null;
+  /** Lines of its price list to confirm again (`confirm_prices`): last said in stock, and past their 24
+   * hours or withdrawn. Null too while none of the branch's prices can reach buyers. */
+  prices: number | null;
   /** The server's time of the answer (T1). */
   serverTime: string;
 };
@@ -29,6 +32,7 @@ export const shopCounts = (body: BranchDashboardBody): ShopCounts => ({
   stock: body.stock_exceptions ?? null,
   leads: body.unanswered_leads ?? null,
   offers: body.offers_to_reconfirm ?? null,
+  prices: body.prices_to_confirm ?? null,
   serverTime: body.server_time,
 });
 

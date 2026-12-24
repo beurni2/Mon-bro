@@ -1,5 +1,6 @@
 // A text link in forest, semibold, in a 48-point target (handoff 1's `.link`), with the forward
 // chevron after its words where the frame draws one (handoff 2's F02, F04, F14: "Réessayer ›").
+import type { ComponentRef, Ref } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { Icon } from "./Icon.tsx";
@@ -15,6 +16,7 @@ export function Link({
   chevron,
   role = "link",
   disabled = false,
+  ref,
 }: {
   label: string;
   /** Shown but not working for now (while something is sent, or offline): said as unavailable. */
@@ -28,6 +30,8 @@ export function Link({
   accessibilityLabel?: string | undefined;
   onPress?: (() => void) | undefined;
   testID?: string | undefined;
+  /** For the reader's focus to come back to it (src/ui/a11y.ts `useFocusOnClose`). */
+  ref?: Ref<ComponentRef<typeof Pressable> | null> | undefined;
 }) {
   // A box as wide as its words: « Voir mon dossier », by its ink, broke before « dossier » without `Room`.
   const words = (
@@ -39,6 +43,7 @@ export function Link({
   );
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       onPress={onPress}
       disabled={disabled}

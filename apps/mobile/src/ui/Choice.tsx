@@ -4,7 +4,7 @@
 // Each is its own 48-point target (T51), says its role and state to a screen reader, and never
 // shows its state by colour alone: the check and the edge carry it too (T49). B03 uses them for
 // the zones (F11), the city (built from this sheet) and the interests (F12).
-import { useRef, type ComponentRef } from "react";
+import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { useFocusOnAttempt } from "./a11y.ts";
@@ -40,8 +40,16 @@ export function CheckRow({
   error,
   attempt,
   focusOnError,
+  children,
   testID,
-}: Props & { error?: string | undefined; attempt?: number | undefined; focusOnError?: boolean | undefined }) {
+}: Props & {
+  error?: string | undefined;
+  attempt?: number | undefined;
+  focusOnError?: boolean | undefined;
+  /** What's drawn beside the box in place of the label, which a screen reader still hears (M08's line:
+   * its product, its price and where it stands). */
+  children?: ReactNode;
+}) {
   const row = useRef<ComponentRef<typeof Pressable>>(null);
   const group = useRef<ComponentRef<typeof View>>(null);
   useFocusOnAttempt(attempt ?? 0, Boolean(error) && focusOnError !== false, row, group);
@@ -55,12 +63,12 @@ export function CheckRow({
       accessibilityLabel={spoken ?? label}
       {...(error ? { accessibilityHint: error } : {})}
       testID={testID}
-      style={styles.row}
+      style={[styles.row, children ? styles.top : null]}
     >
       <View style={[styles.box, checked && styles.on]}>
         {checked ? <Icon name="check" size={18} color={color.cream} /> : null}
       </View>
-      <Txt style={styles.label}>{label}</Txt>
+      {children ? <View style={styles.label}>{children}</View> : <Txt style={styles.label}>{label}</Txt>}
     </Pressable>
   );
   // The group stays mounted while its form counts submits, so the box keeps its focus as the error
@@ -121,6 +129,8 @@ export function Chip({ label, checked, onPress, spoken, disabled, role = "checkb
 
 const styles = StyleSheet.create({
   row: { minHeight: touch + 8, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
+  /** Several lines beside the box: it sits at the first. */
+  top: { alignItems: "flex-start" },
   box: {
     width: 26,
     height: 26,
