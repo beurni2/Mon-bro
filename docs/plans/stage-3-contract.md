@@ -61,12 +61,22 @@ Eighteen operations:
 - **A command's answer carries `server_time` beside what it left** (`PriceAnswerResult`, `PriceAlertResult`, `FavouriteResult`), so a retry's answer read hours later can be judged (T1).
 - **One refusal more,** `NOT_FOLLOWED`. `BranchDashboard` gains `price_inquiries`, optional.
 
-**Left for a third part, `api/st3-contract-reserve`: a reservation's two new sources** (plan section 4; ADR-072), with `PRICE_STALE`. A reservation then has no request or offer when it's made at a price, and a receipt no warranty; the app's readers require all of them today, so making them optional would fail its typecheck. The app lane loosens its two readers first. Nothing waits for it before the app's slice 7 and the api's slice 6.
+## 3. Part 3, `api/st3-contract-reserve`
 
-## 3. Tests first
+No new operation: a reservation gets two new sources (plan section 9; ADR-072). It waited for the app's readers of a reservation and a receipt to stop requiring what a price doesn't have (PR 335). The API serves it in `api/st3-reserve-price`; until then it answers either source INVALID_REQUEST naming `source.type`, as the contract says.
+
+- **`ReservationCreate.source`** is a private offer, a price of the day or a private answer, told apart by `type`, each at the version the buyer read. A price of the day outside Mes zones takes its shop's zone in `accepted_zone_id` (T18).
+- **`branch_id`** is required for an offer, as before, and refused at a price: a public price never gives its branch's own id (T16). The schema can't say so, so the server does.
+- **`Reservation`, and `BranchReservation` for the shop,** say their `source`; the buyer's list doesn't need it. The request and the offer are there for an offer alone, and a receipt has no warranty when the shop stated none.
+- **Two refusals more.** `PRICE_STALE`: the price or the answer isn't the one read, with no reason. It comes before anything the version could tell of a price that isn't shown. `RESERVATION_LIMIT`: the account already holds five reservations at such prices, across every shop (FQ117); it's apart from STATE_CONFLICT, one already held of this pack there (FQ115), because the buyer does something else about it.
+- **Reviewing and reserving at such prices share a limit,** 60 in 10 minutes: too few units say how many are left.
+- **The review names the branch as an offer's does** (`BranchRef`: its id and its merchant's), so one reservation keeps one shape. A public price withholds both, so an account signed in can learn from a review which branches are one merchant's. Every buyer with an offer or a reservation already reads them, and an id grants nothing (T7).
+
+## 4. Tests first
 
 - `packages/contracts/src/contract.test.ts`: every endpoint's rules for the seven operations (217 now); the fields of each new answer pinned at every depth, the public ones without a branch's own id; only the two reads are a guest's; the examples' range, count and order are their rows', in the comparison, B10's list and the shop's page, no price in them is past its 24 hours, and no two shops share a price's id; every line of the shop's list agrees with itself (what the shop said, whether it counts, why not, a withdrawal); a confirmation takes 1 to 50 lines, whole amounts, a version, and no time.
 - **Part 2,** in the same file: 235 operations; the eighteen new answers' fields pinned; which operations may answer a private answer, its shop's copy, a target and a saving; the examples agree with themselves (an answer's 24 hours, one row per pack, an alert reached by a price that counts, spec §20's subtraction, a price honoured never taken down); the bodies refuse a time, a budget and a fraction of a franc.
+- **Part 3,** in the same file: a price and an answer reserve without a branch or a request, an offer as before; the answers' pinned fields; a reservation at a price has no request, offer or thread, and its receipt no warranty, in the examples the mock serves. In `tests/src/counter/reservations.test.ts`: both sources refused until they're served, a guest first; an offer without its branch.
 - `packages/contracts/src/mock.test.ts`: the mock answers each with its default example.
 - `services/api/src/app.test.ts`: each is planned, none registered.
 - `apps/mobile/tests/api-shapes.test.ts` (the app lane's) passes on the new examples.

@@ -1,6 +1,7 @@
 // The counter (spec §14, §17, §20; ux B22 to B24, B31, M04, M12, M16, M17, W03; T13, T22 to T25, T27,
-// T72): a reservation of a private offer, its pickup code, the purchase it makes, the handover and its
-// receipt, a purchase's review, and the public storefront that shows reviews. A pickup code is in
+// T72; ADR-072): a reservation of a private offer, a day's price or a private answer, its pickup code, the
+// purchase it makes, the handover and its receipt, a purchase's review, and the public storefront that shows
+// reviews. A pickup code is in
 // `PickupCode` alone, the answer of `getPickupCode` to the reservation's buyer (T13): never in a list,
 // a receipt, an idempotency record or a shop's answer. A shop sees a reservation and a purchase by
 // their reference, never a buyer's name or phone (FQ48), and never the request's budget (T8).
@@ -21,7 +22,7 @@ import {
   version,
   ZoneRef,
 } from "../common.ts";
-import { named, opt } from "../registry.ts";
+import { named, opt, tagged } from "../registry.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
 import { countUntil, StorefrontPrice } from "./prices.ts";
 import { OpeningHours, PublicStorefront } from "./pro.ts";
@@ -40,7 +41,7 @@ const quantity = () => Type.Integer({ minimum: 1, maximum: 1000 });
 
 export const OfferReservationSource = named(
   "OfferReservationSource",
-  "Reserve a private offer, at the version the buyer reviewed (T27). Stage 3 adds a current retail price as another source.",
+  "Reserve a private offer, at the version the buyer reviewed (T27).",
   input({
     type: Type.Literal("offer"),
     offer_id: id(),
@@ -52,16 +53,71 @@ export const OfferReservationSource = named(
   }),
 );
 
+export const DailyPriceReservationSource = named(
+  "DailyPriceReservationSource",
+  "Reserve at a shop's current price in Le Prix du Jour, at the version the buyer read (T2, T27; ADR-072).",
+  input({
+    type: Type.Literal("daily_price"),
+    price_id: id("`DailyPrice.id`: one branch's and one pack's."),
+    price_version: Type.Integer({
+      minimum: 1,
+      description:
+        "`DailyPrice.version`: a price that changed, reached its 24 hours or was withdrawn since answers PRICE_STALE.",
+    }),
+    accepted_zone_id: opt(
+      id(
+        "The shop's zone, when it isn't one of Mes zones: the buyer accepts going there, for this reservation alone (T18). Without it, or with another zone, INVALID_REQUEST naming it. A review given it accepts nothing: it shows the address first.",
+      ),
+    ),
+  }),
+);
+
+export const PriceAnswerReservationSource = named(
+  "PriceAnswerReservationSource",
+  "Reserve at a shop's private answer, for the buyer it was given to and nobody else (T11; ADR-072). Its zone is one they asked in.",
+  input({
+    type: Type.Literal("price_answer"),
+    answer_id: id("`PriceAnswer.id`."),
+    answer_version: Type.Integer({
+      minimum: 1,
+      description:
+        "`PriceAnswer.version`: an answer given again, taken back or past its 24 hours since answers PRICE_STALE.",
+    }),
+  }),
+);
+
+export const ReservationSource = tagged(
+  "ReservationSource",
+  "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072). Until the API serves the last two (docs/plans/stage-3-api.md, slice 6), they answer INVALID_REQUEST naming `source.type`.",
+  "type",
+  [OfferReservationSource, DailyPriceReservationSource, PriceAnswerReservationSource],
+);
+
+export const ReservationSourceType = named(
+  "ReservationSourceType",
+  "What it was reserved at: a private offer, a price of the day or a private answer. A reservation without it was made at an offer.",
+  Type.Enum(["offer", "daily_price", "price_answer"]),
+);
+
 export const ReservationCreate = named(
   "ReservationCreate",
-  "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw. At the offer's current version, each as that version states it, else INVALID_REQUEST naming the field; an older version answers OFFER_STALE whatever it names. The server checks the offer's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
+  "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw. At the offer's current version, each as that version states it, else INVALID_REQUEST naming the field; an older version answers OFFER_STALE whatever it names. The server checks the source's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
   input({
-    source: OfferReservationSource,
-    branch_id: id("The offer's branch, as reviewed."),
-    variant_id: id("The offer's variant, as reviewed."),
-    quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "The offer's quantity, as reviewed." }),
+    source: ReservationSource,
+    branch_id: opt(
+      id(
+        "With an offer, required: its branch, as reviewed. With a price or an answer, INVALID_REQUEST: each is one branch's, which the buyer knows by its page (T16).",
+      ),
+    ),
+    variant_id: id("The variant, as reviewed."),
+    quantity: Type.Integer({
+      minimum: 1,
+      maximum: 1000,
+      description:
+        "With an offer, its quantity, as reviewed. With a price or an answer, as many as the buyer wants, 5 at most (FQ115): more answers INVALID_REQUEST naming it.",
+    }),
     accepted_total_xof: amountXof(
-      'The total the buyer accepted, as "À payer au retrait" showed it: the offer version\'s total.',
+      'The total the buyer accepted, as "À payer au retrait" showed it: the offer version\'s total, or the price times the quantity.',
       1,
     ),
   }),
@@ -90,7 +146,7 @@ export const ReservationPreview = named(
     branch: BranchRef,
     product: OfferProduct,
     quantity: quantity(),
-    total_xof: amountXof("The offer version's total."),
+    total_xof: amountXof("The offer version's total, or the price times the quantity."),
     amount_due_xof: amountXof('"À payer au retrait".'),
     deadline: instant("The deadline a reservation made now would have."),
     pickup: PickupPlace,
@@ -100,6 +156,7 @@ export const ReservationPreview = named(
 
 const reservedTerms = {
   id: id(),
+  source: opt(ReservationSourceType),
   reference: reference("Its purchase's reference, which the buyer shows at the counter beside the code."),
   state: ReservationState,
   branch: BranchRef,
@@ -124,13 +181,13 @@ const reservedTerms = {
 
 export const Reservation = named(
   "Reservation",
-  "A reservation, for its buyer (B22, B23): the offer's terms as reserved (T72), the branch and where to collect, the deadline and what the counter collects. Never the pickup code itself (T13): `getPickupCode` reads it.",
+  "A reservation, for its buyer (B22, B23): the terms of its offer, its price or its answer as reserved (T72), the branch and where to collect, the deadline and what the counter collects. Never the pickup code itself (T13): `getPickupCode` reads it.",
   Type.Object({
     ...reservedTerms,
     version: version(),
-    intent_id: id("The request it reserves for."),
-    offer_id: id(),
-    offer_version: Type.Integer({ minimum: 1, description: "The offer version reserved." }),
+    intent_id: opt(id("With an offer alone: the request it reserves for.")),
+    offer_id: opt(id("With an offer alone.")),
+    offer_version: opt(Type.Integer({ minimum: 1, description: "With an offer alone: the version reserved." })),
     unit_price_xof: amountXof("One unit's price."),
     fees: Type.Array(OfferFee),
     pickup: PickupPlace,
@@ -318,15 +375,18 @@ export const PurchaseState = named(
 
 export const Receipt = named(
   "Receipt",
-  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees of the offer's version reserved, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+  "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees when an offer's version stated them, what was paid at the counter and through the partner, what remains, and when it was handed over.",
   Type.Object({
     product: OfferProduct,
     quantity: quantity(),
     branch: BranchRef,
-    warranty_months: Type.Integer({
-      minimum: 0,
-      description: "The warranty of the offer's version reserved, in months: 0 for none (T72).",
-    }),
+    warranty_months: opt(
+      Type.Integer({
+        minimum: 0,
+        description:
+          "The warranty of the offer's version reserved, in months: 0 for none (T72). Absent for a price or a private answer, where the shop stated none either way.",
+      }),
+    ),
     fees: Type.Array(OfferFee, {
       description: "The fees of the offer's version reserved, in the total (spec §5): none when empty (T72).",
     }),

@@ -1559,7 +1559,9 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("PackSize", ["value", "unit"]),
     ];
     const reservation = [
+      // `source` says which of the shop's own prices it was made at, never the request, the offer or the answer.
       ...of("BranchReservation", [
+        "source",
         "id",
         "reference",
         "state",
@@ -2517,7 +2519,8 @@ describe("the request schemas", () => {
       accepted_total_xof: 165_000,
     };
     expect(reserve.Check(ok)).toBe(true);
-    for (const field of ["source", "branch_id", "variant_id", "quantity", "accepted_total_xof"]) {
+    // The branch is optional since a price names its own; the API requires it with an offer (INVALID_REQUEST).
+    for (const field of ["source", "variant_id", "quantity", "accepted_total_xof"]) {
       const without = Object.fromEntries(Object.entries(ok).filter(([name]) => name !== field));
       expect(reserve.Check(without), field).toBe(false);
     }
@@ -2528,6 +2531,34 @@ describe("the request schemas", () => {
     expect(reserve.Check({ ...ok, accepted_total_xof: 0 })).toBe(false);
     expect(reserve.Check({ ...ok, accepted_total_xof: 165_000.5 })).toBe(false);
     expect(reserve.Check({ ...ok, max_total_xof: 185_000 })).toBe(false);
+  });
+
+  it("reserve at a day's price or a private answer at the version read, one source's fields at a time (spec §9, §14; T2, T11, T18; ADR-072)", () => {
+    const reserve = Schema.Compile(ReservationCreate);
+    const terms = { variant_id: "var_huile_5l", quantity: 1, accepted_total_xof: 6_500 };
+    const price = { type: "daily_price", price_id: "prc_1", price_version: 3 };
+    const answer = { type: "price_answer", answer_id: "pra_1", answer_version: 1 };
+    expect(reserve.Check({ source: price, ...terms })).toBe(true);
+    expect(reserve.Check({ source: { ...price, accepted_zone_id: "zone_tampouy" }, ...terms })).toBe(true);
+    expect(reserve.Check({ source: answer, ...terms })).toBe(true);
+    expect(reserve.Check({ source: { type: "daily_price", price_id: "prc_1" }, ...terms })).toBe(false);
+    expect(reserve.Check({ source: { ...answer, accepted_zone_id: "zone_tampouy" }, ...terms })).toBe(false);
+    expect(reserve.Check({ source: { ...price, answer_id: "pra_1" }, ...terms })).toBe(false);
+    expect(reserve.Check({ source: { ...price, amount_xof: 6_500 }, ...terms })).toBe(false);
+    expect(reserve.Check({ source: { ...price, price_version: 0 }, ...terms })).toBe(false);
+  });
+
+  it("read back a reservation at a price without a request, an offer or a thread, and its receipt without a warranty (T72; ADR-072)", () => {
+    const made = ["createReservation", "getReservation"].map((id) => SUCCESS_EXAMPLES[id]?.["at_a_price"]?.value);
+    for (const value of made as JsonObject[]) {
+      expect(value["source"]).toBe("daily_price");
+      for (const field of ["intent_id", "offer_id", "offer_version", "thread_id"])
+        expect(value).not.toHaveProperty(field);
+      expect(value["total_xof"]).toBe((value["unit_price_xof"] as number) * (value["quantity"] as number));
+    }
+    const purchase = SUCCESS_EXAMPLES["getPurchase"]?.["at_a_price"]?.value as JsonObject;
+    expect(purchase["receipt"]).toMatchObject({ total_xof: 28_000, fees: [] });
+    expect(purchase["receipt"]).not.toHaveProperty("warranty_months");
   });
 
   it("confirm a handover with six digits, the balance the cashier confirmed and the shop's receipt number (spec §14, §28; T13, T25)", () => {

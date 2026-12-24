@@ -1,7 +1,7 @@
 // The counter's operations (spec §14, §17, §18, §20, §28; ux B22 to B24, B31, M04, M12, M16, M17, W03;
-// T13, T20, T22 to T25, T27, T54, T72): reserving a private offer, the buyer's pickup code, the
-// branch's reservations and purchases, the handover, the buyer's purchases, reviews and the public
-// storefront. A branch's operations name the branch (T20): the caller's capability there is checked
+// T13, T20, T22 to T25, T27, T54, T72): reserving a private offer, a day's price or a private answer, the
+// buyer's pickup code, the branch's reservations and purchases, the handover, the buyer's purchases, reviews
+// and the public storefront. A branch's operations name the branch (T20): the caller's capability there is checked
 // before the record is looked up, so FORBIDDEN says nothing of what exists, and another branch's
 // record answers NOT_FOUND, exactly as one that doesn't exist (T7). Every state is as of the read,
 // by the server's clock (T1). Built by Stage 2's slices 5 (reservations, the code, M12), 6 (the
@@ -14,8 +14,11 @@ import { opt } from "../registry.ts";
 import * as c from "../schemas/counter.ts";
 import { ReportCreate, ReportReceipt } from "../schemas/intents.ts";
 
+const PRICE_CHECKS =
+  "At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.";
+
 const RESERVE_CHECKS =
-  "In this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
+  "At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.";
 
 export const COUNTER_OPERATIONS: Operation[] = [
   {
@@ -23,21 +26,21 @@ export const COUNTER_OPERATIONS: Operation[] = [
     method: "post",
     path: "/v1/reservation-previews",
     summary: "Review a reservation before making it",
-    description: `For the request's buyer (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as \`createReservation\`: ${RESERVE_CHECKS}`,
+    description: `For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as \`createReservation\`: ${RESERVE_CHECKS} ${PRICE_CHECKS}`,
     body: c.ReservationCreate,
     ok: { status: 200, json: c.ReservationPreview },
-    errors: ["OFFER_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "INTENT_EXPIRED"],
+    errors: ["OFFER_STALE", "PRICE_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "RESERVATION_LIMIT", "INTENT_EXPIRED"],
   },
   {
     id: "createReservation",
     method: "post",
     path: "/v1/reservations",
-    summary: "Reserve an offer",
-    description: `For the request's buyer (B22; spec §14, §28), signed in (T19): one transaction checks the offer's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves the request to reserved and issues one pickup code (T23, T24). "À payer au retrait": nothing is paid upfront. ${RESERVE_CHECKS} Nothing is reserved on any error.`,
+    summary: "Reserve",
+    description: `For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). "À payer au retrait": nothing is paid upfront. ${RESERVE_CHECKS} ${PRICE_CHECKS} Nothing is reserved on any error.`,
     idempotent: true,
     body: c.ReservationCreate,
     ok: { status: 201, json: c.Reservation },
-    errors: ["OFFER_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "INTENT_EXPIRED"],
+    errors: ["OFFER_STALE", "PRICE_STALE", "STOCK_CONFLICT", "STATE_CONFLICT", "RESERVATION_LIMIT", "INTENT_EXPIRED"],
   },
   {
     id: "getReservation",
@@ -64,7 +67,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/reservations/{reservation_id}/cancellation",
     summary: "Cancel a reservation",
     description:
-      "For its buyer (B22): the units return to free stock once (A05), the code stops working, the request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
+      "For its buyer (B22): the units return to free stock once (A05), the code stops working, an offer's request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: c.Reservation },
@@ -139,7 +142,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/purchases/{purchase_id}/redeem",
     summary: "Confirm the handover",
     description:
-      "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; the request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
+      "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; an offer's request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
     idempotent: true,
     body: c.Redemption,
     ok: { status: 201, json: c.BranchPurchase },

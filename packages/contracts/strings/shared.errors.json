@@ -18,6 +18,8 @@
     "NO_ELIGIBLE_BRANCH": "Aucun produit correspondant n’a encore été trouvé dans ces zones.",
     "INTENT_EXPIRED": "Cette recherche a expiré. La prolonger pour continuer.",
     "OFFER_STALE": "L’offre ou la recherche a changé entre-temps. Recharger pour voir la dernière version.",
+    "PRICE_STALE": "Ce prix a changé ou n’est plus valable. Recharger pour voir les prix actuels.",
+    "RESERVATION_LIMIT": "Trop de réservations en cours dans Le Prix du Jour. Retirer un achat en boutique ou annuler une réservation avant de continuer.",
     "NOT_FOLLOWED": "Ce produit n’est plus suivi dans Le Prix du Jour.",
     "PICKUP_CODE_REFUSED": "Ce code de retrait n’est pas accepté. Rien n’a été enregistré.",
     "BALANCE_CHANGED": "Le montant à encaisser a changé. Recharger le retrait avant de confirmer.",

@@ -30379,6 +30379,91 @@
                       },
                       "reviewable": false
                     }
+                  },
+                  "at_a_price": {
+                    "summary": "Collected at a price of the day: its shop stated no warranty, so its receipt says nothing of one",
+                    "value": {
+                      "id": "pur_riz25_wend",
+                      "reference": "R5HC-2WNK",
+                      "state": "collected",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 2,
+                      "amount_due_xof": 0,
+                      "on_hold": false,
+                      "reservation_id": "res_riz25_wend",
+                      "deadline": "2026-12-03T09:15:00Z",
+                      "server_time": "2026-12-03T08:32:00Z",
+                      "receipt": {
+                        "branch": {
+                          "id": "br_alimentation_wend_pissy",
+                          "merchant_id": "mer_alimentation_wend",
+                          "name": "Alimentation Wend",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          }
+                        },
+                        "product": {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new",
+                          "alternative": false
+                        },
+                        "quantity": 2,
+                        "fees": [],
+                        "total_xof": 28000,
+                        "paid_at_counter_xof": 28000,
+                        "paid_online_xof": 0,
+                        "outstanding_xof": 0,
+                        "counter_receipt_reference": "F-0097",
+                        "handed_over_at": "2026-12-03T08:30:00Z"
+                      },
+                      "reviewable": true
+                    }
                   }
                 }
               }
@@ -30474,7 +30559,7 @@
       "post": {
         "operationId": "redeemPurchase",
         "summary": "Confirm the handover",
-        "description": "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; the request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
+        "description": "\"Confirmer la remise\" (M17; spec §14, §28; T25; A10): for staff holding `confirm_pickups` at the purchase's branch, the branch named in the body. In one transaction the server checks the code, the branch, the deadline, any hold and the purchase's state, then records the redemption, the fulfilment, the stock's handover and the sale, and answers the immutable receipt; an offer's request is fulfilled (spec §4). A retry with the same key answers the recorded receipt. In this order: without `confirm_pickups` at the branch named, FORBIDDEN, before the purchase is looked up; a purchase not at that branch, NOT_FOUND (T7); one handed over or cancelled, STATE_CONFLICT; one a case holds, PURCHASE_ON_HOLD; one past its deadline, STATE_CONFLICT, as the board shows it; an amount to collect other than the one the cashier confirmed, BALANCE_CHANGED; money to collect without the shop's receipt number, INVALID_REQUEST naming `counter_receipt_reference`; then the limits, in a transaction before the handover's: once the purchase has had 5 attempts in 15 minutes, by any staff, or the staff account, across its sessions, 30 in 15 minutes that handed nothing over, RATE_LIMITED with the seconds left; then fewer units on the shelf than the reservation holds (a count or a discrepancy found them gone, spec §9), STATE_CONFLICT; then the code: a wrong or replaced one answers PICKUP_CODE_REFUSED, the same for each, saying nothing about any buyer. An attempt that reaches the limits and passes them is kept (the staff account, the request and the time, never the code) and counts, whatever follows; the refusals before the limits count nothing, and a retry of an answered key is never limited. Nothing else is recorded on any error. A purchase made before its branch's suspension can still be handed over until its deadline (FQ46).",
         "parameters": [
           {
             "name": "purchase_id",
@@ -31007,7 +31092,7 @@
       "post": {
         "operationId": "previewReservation",
         "summary": "Review a reservation before making it",
-        "description": "For the request's buyer (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: In this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available.",
+        "description": "For the offer's buyer, the buyer a private answer was given to, or anyone signed in at a day's price (B22's review; spec §14: confirm the pickup address, deadline and total before reserving): the deadline reserving now would give, by FQ47's rule from the server's clock (T1), where and when to collect, and what the counter collects. Nothing is held or kept. The same body and checks as `createReservation`: At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -31156,6 +31241,86 @@
                       },
                       "server_time": "2026-12-02T10:29:00Z"
                     }
+                  },
+                  "at_a_price": {
+                    "summary": "Before reserving two bags at a price of the day: 28 000 F CFA to pay at pickup",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 2,
+                      "total_xof": 28000,
+                      "amount_due_xof": 28000,
+                      "deadline": "2026-12-03T09:14:00Z",
+                      "pickup": {
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T09:14:00Z"
+                    }
                   }
                 }
               }
@@ -31202,7 +31367,7 @@
             }
           },
           "409": {
-            "description": "OFFER_STALE, STOCK_CONFLICT, STATE_CONFLICT, INTENT_EXPIRED",
+            "description": "OFFER_STALE, PRICE_STALE, STOCK_CONFLICT, STATE_CONFLICT, RESERVATION_LIMIT, INTENT_EXPIRED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -31217,11 +31382,17 @@
                   "OFFER_STALE": {
                     "$ref": "#/components/examples/OFFER_STALE"
                   },
+                  "PRICE_STALE": {
+                    "$ref": "#/components/examples/PRICE_STALE"
+                  },
                   "STOCK_CONFLICT": {
                     "$ref": "#/components/examples/STOCK_CONFLICT"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "RESERVATION_LIMIT": {
+                    "$ref": "#/components/examples/RESERVATION_LIMIT"
                   },
                   "INTENT_EXPIRED": {
                     "$ref": "#/components/examples/INTENT_EXPIRED"
@@ -31279,8 +31450,8 @@
     "/v1/reservations": {
       "post": {
         "operationId": "createReservation",
-        "summary": "Reserve an offer",
-        "description": "For the request's buyer (B22; spec §14, §28), signed in (T19): one transaction checks the offer's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves the request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. In this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. Nothing is reserved on any error.",
+        "summary": "Reserve",
+        "description": "For the offer's buyer, or a signed-in buyer at a day's price or at the answer given to them (B22; spec §14, §28; T19): one transaction checks the source's version, price, branch, zone rules, expiry and registration and the free stock again, allocates the units, snapshots the terms (T72), creates the reservation and its purchase, moves an offer's request to reserved and issues one pickup code (T23, T24). \"À payer au retrait\": nothing is paid upfront. At an offer, in this order: an offer the caller can't see (another buyer's, one above the budget, or one that isn't there) answers NOT_FOUND before any term is compared (T7, T8); no `branch_id`, INVALID_REQUEST naming it; a version the offer hasn't reached, INVALID_REQUEST naming `source.offer_version`; at the offer's current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an older version, whatever terms it names (so no answer tells apart a version the buyer can't read: T8), a revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn, declined, suspended or reserved, a request reserved (another of its offers is held), closed, fulfilled or removed (FQ74), a registration paused, unavailable or merged into another variant, a variant no longer active, or a branch suspended, its zone closed or its merchant no longer approved since (A14; FQ46), STATE_CONFLICT; an expired request, INTENT_EXPIRED; too little free stock, STOCK_CONFLICT with what is available. At a day's price or a private answer (Stage 3; ADR-072), in this order: a price that isn't there, or an answer that isn't the caller's, NOT_FOUND (T7, T11); a price that no longer counts or an answer that no longer holds, its shop no longer selling the pack or suspended, or a pack no longer followed, whatever version is named, then an older version, PRICE_STALE, with no reason told; a version it hasn't reached, INVALID_REQUEST naming it; at the current version, `branch_id` sent, another variant, a sixth unit, another total, or a shop outside Mes zones without `accepted_zone_id` (T18), INVALID_REQUEST naming it; the same buyer already holding a reservation of this pack there at such a price, STATE_CONFLICT (FQ115); an account already holding five at such prices, across every shop, RESERVATION_LIMIT (FQ117); a line the branch doesn't count or with too few free units, STOCK_CONFLICT with what is available (FQ111). An account reviews and reserves at such prices at most 60 times in 10 minutes, RATE_LIMITED past it. Nothing is reserved on any error.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -31298,7 +31469,7 @@
         },
         "responses": {
           "201": {
-            "description": "Reserve an offer",
+            "description": "Reserve",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -31454,6 +31625,99 @@
                       "thread_id": "thr_tv43_boutique_a",
                       "server_time": "2026-12-02T10:30:00Z"
                     }
+                  },
+                  "at_a_price": {
+                    "summary": "Two bags at Alimentation Wend's price of the day: no request, no offer",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 2,
+                      "total_xof": 28000,
+                      "amount_due_xof": 28000,
+                      "deadline": "2026-12-03T09:15:00Z",
+                      "id": "res_riz25_wend",
+                      "source": "daily_price",
+                      "reference": "R5HC-2WNK",
+                      "state": "reserved",
+                      "on_hold": false,
+                      "stock_exception": false,
+                      "purchase_id": "pur_riz25_wend",
+                      "created_at": "2026-12-02T09:15:00Z",
+                      "version": 1,
+                      "unit_price_xof": 14000,
+                      "fees": [],
+                      "pickup": {
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ]
+                      },
+                      "branch_standing": "active",
+                      "storefront_id": "bq_3Wd8Pq1Hs6",
+                      "server_time": "2026-12-02T09:15:00Z"
+                    }
                   }
                 }
               }
@@ -31500,7 +31764,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, OFFER_STALE, STOCK_CONFLICT, STATE_CONFLICT, INTENT_EXPIRED",
+            "description": "IDEMPOTENCY_MISMATCH, OFFER_STALE, PRICE_STALE, STOCK_CONFLICT, STATE_CONFLICT, RESERVATION_LIMIT, INTENT_EXPIRED",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -31518,11 +31782,17 @@
                   "OFFER_STALE": {
                     "$ref": "#/components/examples/OFFER_STALE"
                   },
+                  "PRICE_STALE": {
+                    "$ref": "#/components/examples/PRICE_STALE"
+                  },
                   "STOCK_CONFLICT": {
                     "$ref": "#/components/examples/STOCK_CONFLICT"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "RESERVATION_LIMIT": {
+                    "$ref": "#/components/examples/RESERVATION_LIMIT"
                   },
                   "INTENT_EXPIRED": {
                     "$ref": "#/components/examples/INTENT_EXPIRED"
@@ -32186,6 +32456,99 @@
                       "thread_id": "thr_tv43_boutique_a",
                       "server_time": "2026-12-01T15:20:00Z"
                     }
+                  },
+                  "at_a_price": {
+                    "summary": "Reserved at a price of the day, to pay at the counter",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 2,
+                      "total_xof": 28000,
+                      "amount_due_xof": 28000,
+                      "deadline": "2026-12-03T09:15:00Z",
+                      "id": "res_riz25_wend",
+                      "source": "daily_price",
+                      "reference": "R5HC-2WNK",
+                      "state": "reserved",
+                      "on_hold": false,
+                      "stock_exception": false,
+                      "purchase_id": "pur_riz25_wend",
+                      "created_at": "2026-12-02T09:15:00Z",
+                      "version": 1,
+                      "unit_price_xof": 14000,
+                      "fees": [],
+                      "pickup": {
+                        "address": "Adresse fictive, Pissy",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ]
+                      },
+                      "branch_standing": "active",
+                      "storefront_id": "bq_3Wd8Pq1Hs6",
+                      "server_time": "2026-12-02T09:20:00Z"
+                    }
                   }
                 }
               }
@@ -32281,7 +32644,7 @@
       "post": {
         "operationId": "cancelReservation",
         "summary": "Cancel a reservation",
-        "description": "For its buyer (B22): the units return to free stock once (A05), the code stops working, the request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
+        "description": "For its buyer (B22): the units return to free stock once (A05), the code stops working, an offer's request is active again if it's still valid (spec §4, §14), and the thread and history stay linked. A reservation a case holds can be cancelled too: the case goes on (spec §17). A retry with the same key answers the cancellation it made; a reservation no longer reserved answers STATE_CONFLICT.",
         "parameters": [
           {
             "name": "reservation_id",
@@ -59059,6 +59422,9 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
           },
+          "source": {
+            "$ref": "#/components/schemas/ReservationSourceType"
+          },
           "reference": {
             "type": "string",
             "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$",
@@ -62526,6 +62892,37 @@
           }
         }
       },
+      "DailyPriceReservationSource": {
+        "description": "Reserve at a shop's current price in Le Prix du Jour, at the version the buyer read (T2, T27; ADR-072).",
+        "type": "object",
+        "required": [
+          "type",
+          "price_id",
+          "price_version"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "daily_price"
+          },
+          "price_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "`DailyPrice.id`: one branch's and one pack's."
+          },
+          "price_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "`DailyPrice.version`: a price that changed, reached its 24 hours or was withdrawn since answers PRICE_STALE."
+          },
+          "accepted_zone_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The shop's zone, when it isn't one of Mes zones: the buyer accepts going there, for this reservation alone (T18). Without it, or with another zone, INVALID_REQUEST naming it. A review given it accepts nothing: it shows the address first."
+          }
+        },
+        "additionalProperties": false
+      },
       "DailyPriceShop": {
         "description": "The branch behind a price, as its public storefront names it: shown \"<name> · <zone>\" (\"Alimentation Wend · Pissy\"), with the id of its page (B31, W03) and nothing else (T4, T9).",
         "type": "object",
@@ -62743,6 +63140,8 @@
           "NO_ELIGIBLE_BRANCH",
           "INTENT_EXPIRED",
           "OFFER_STALE",
+          "PRICE_STALE",
+          "RESERVATION_LIMIT",
           "NOT_FOLLOWED",
           "PICKUP_CODE_REFUSED",
           "BALANCE_CHANGED",
@@ -66220,7 +66619,7 @@
         }
       },
       "OfferReservationSource": {
-        "description": "Reserve a private offer, at the version the buyer reviewed (T27). Stage 3 adds a current retail price as another source.",
+        "description": "Reserve a private offer, at the version the buyer reviewed (T27).",
         "type": "object",
         "required": [
           "type",
@@ -66931,6 +67330,32 @@
             "type": "integer",
             "minimum": 0,
             "description": "The branch's answer as read: 0 when it gave none. Another version answers VERSION_CONFLICT (T54): a colleague answered since."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PriceAnswerReservationSource": {
+        "description": "Reserve at a shop's private answer, for the buyer it was given to and nobody else (T11; ADR-072). Its zone is one they asked in.",
+        "type": "object",
+        "required": [
+          "type",
+          "answer_id",
+          "answer_version"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "price_answer"
+          },
+          "answer_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "`PriceAnswer.id`."
+          },
+          "answer_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "`PriceAnswer.version`: an answer given again, taken back or past its 24 hours since answers PRICE_STALE."
           }
         },
         "additionalProperties": false
@@ -68241,13 +68666,12 @@
         }
       },
       "Receipt": {
-        "description": "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees of the offer's version reserved, what was paid at the counter and through the partner, what remains, and when it was handed over.",
+        "description": "The handover's receipt, immutable (spec §14; B24, M17): the product as reserved, the branch, the warranty and the fees when an offer's version stated them, what was paid at the counter and through the partner, what remains, and when it was handed over.",
         "type": "object",
         "required": [
           "product",
           "quantity",
           "branch",
-          "warranty_months",
           "fees",
           "total_xof",
           "paid_at_counter_xof",
@@ -68270,7 +68694,7 @@
           "warranty_months": {
             "type": "integer",
             "minimum": 0,
-            "description": "The warranty of the offer's version reserved, in months: 0 for none (T72)."
+            "description": "The warranty of the offer's version reserved, in months: 0 for none (T72). Absent for a price or a private answer, where the shop stated none either way."
           },
           "fees": {
             "type": "array",
@@ -68493,7 +68917,7 @@
         ]
       },
       "Reservation": {
-        "description": "A reservation, for its buyer (B22, B23): the offer's terms as reserved (T72), the branch and where to collect, the deadline and what the counter collects. Never the pickup code itself (T13): `getPickupCode` reads it.",
+        "description": "A reservation, for its buyer (B22, B23): the terms of its offer, its price or its answer as reserved (T72), the branch and where to collect, the deadline and what the counter collects. Never the pickup code itself (T13): `getPickupCode` reads it.",
         "type": "object",
         "required": [
           "id",
@@ -68510,9 +68934,6 @@
           "purchase_id",
           "created_at",
           "version",
-          "intent_id",
-          "offer_id",
-          "offer_version",
           "unit_price_xof",
           "fees",
           "pickup",
@@ -68524,6 +68945,9 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReservationSourceType"
           },
           "reference": {
             "type": "string",
@@ -68589,17 +69013,17 @@
           "intent_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The request it reserves for."
+            "description": "With an offer alone: the request it reserves for."
           },
           "offer_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
+            "description": "With an offer alone."
           },
           "offer_version": {
             "type": "integer",
             "minimum": 1,
-            "description": "The offer version reserved."
+            "description": "With an offer alone: the version reserved."
           },
           "unit_price_xof": {
             "type": "integer",
@@ -68643,40 +69067,39 @@
         }
       },
       "ReservationCreate": {
-        "description": "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw. At the offer's current version, each as that version states it, else INVALID_REQUEST naming the field; an older version answers OFFER_STALE whatever it names. The server checks the offer's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
+        "description": "Reserve (spec §14, §28): the source at the version reviewed, then the branch, the variant, the quantity and the total the buyer saw. At the offer's current version, each as that version states it, else INVALID_REQUEST naming the field; an older version answers OFFER_STALE whatever it names. The server checks the source's version, price, branch, zone rules, expiry, registration and free stock again, then reserves, in one transaction (T23, T28). Nothing is paid upfront.",
         "type": "object",
         "required": [
           "source",
-          "branch_id",
           "variant_id",
           "quantity",
           "accepted_total_xof"
         ],
         "properties": {
           "source": {
-            "$ref": "#/components/schemas/OfferReservationSource"
+            "$ref": "#/components/schemas/ReservationSource"
           },
           "branch_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The offer's branch, as reviewed."
+            "description": "With an offer, required: its branch, as reviewed. With a price or an answer, INVALID_REQUEST: each is one branch's, which the buyer knows by its page (T16)."
           },
           "variant_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The offer's variant, as reviewed."
+            "description": "The variant, as reviewed."
           },
           "quantity": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "The offer's quantity, as reviewed."
+            "description": "With an offer, its quantity, as reviewed. With a price or an answer, as many as the buyer wants, 5 at most (FQ115): more answers INVALID_REQUEST naming it."
           },
           "accepted_total_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The total the buyer accepted, as \"À payer au retrait\" showed it: the offer version's total. In whole F CFA."
+            "description": "The total the buyer accepted, as \"À payer au retrait\" showed it: the offer version's total, or the price times the quantity. In whole F CFA."
           }
         },
         "additionalProperties": false
@@ -68738,7 +69161,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The offer version's total. In whole F CFA."
+            "description": "The offer version's total, or the price times the quantity. In whole F CFA."
           },
           "amount_due_xof": {
             "type": "integer",
@@ -68762,6 +69185,37 @@
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
+      },
+      "ReservationSource": {
+        "description": "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072). Until the API serves the last two (docs/plans/stage-3-api.md, slice 6), they answer INVALID_REQUEST naming `source.type`.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OfferReservationSource"
+          },
+          {
+            "$ref": "#/components/schemas/DailyPriceReservationSource"
+          },
+          {
+            "$ref": "#/components/schemas/PriceAnswerReservationSource"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "offer": "#/components/schemas/OfferReservationSource",
+            "daily_price": "#/components/schemas/DailyPriceReservationSource",
+            "price_answer": "#/components/schemas/PriceAnswerReservationSource"
+          }
+        }
+      },
+      "ReservationSourceType": {
+        "description": "What it was reserved at: a private offer, a price of the day or a private answer. A reservation without it was made at an offer.",
+        "type": "string",
+        "enum": [
+          "offer",
+          "daily_price",
+          "price_answer"
+        ]
       },
       "ReservationState": {
         "description": "reserved: held until its deadline; collected: handed over (spec §14); cancelled by the buyer; expired at its deadline, by the server's clock at every read (T1), whatever the sweep has done, unless a case holds it (`on_hold`); resolved by a support case (spec §17). Each but reserved has released its units once (A05), or handed them over. A shop never ends a buyer's reservation (FQ45): one past its deadline is already expired and its units free, so there's nothing for the branch to release.",
@@ -77322,6 +77776,22 @@
           "message": "L’offre ou la recherche a changé entre-temps. Recharger pour voir la dernière version.",
           "request_id": "req_mock_0001",
           "param": "intent_revision"
+        }
+      },
+      "PRICE_STALE": {
+        "summary": "The price or the private answer isn't one the buyer may still take: it changed, its 24 hours passed, it was withdrawn, or its shop no longer sells the pack at it, whatever the reason, which isn't said (T2, T27, T65). Read it again; nothing was written.",
+        "value": {
+          "code": "PRICE_STALE",
+          "message": "Ce prix a changé ou n’est plus valable. Recharger pour voir les prix actuels.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "RESERVATION_LIMIT": {
+        "summary": "The account already holds as many reservations as one may at a day's price or a private answer, across every shop (FQ117): nothing was reserved. One collected, cancelled or expired makes room.",
+        "value": {
+          "code": "RESERVATION_LIMIT",
+          "message": "Trop de réservations en cours dans Le Prix du Jour. Retirer un achat en boutique ou annuler une réservation avant de continuer.",
+          "request_id": "req_mock_0001"
         }
       },
       "NOT_FOLLOWED": {
