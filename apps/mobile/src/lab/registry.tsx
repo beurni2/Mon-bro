@@ -139,7 +139,6 @@ import {
   type SuggestionViewProps,
 } from "../screens/Suggest.tsx";
 import { draftShown, suggestionCardOf } from "../requests/SuggestFlow.tsx";
-import { CatalogSearch, type ResultItem } from "../screens/Catalog.tsx";
 import {
   ProposalAsked,
   ProposalForm,
@@ -172,7 +171,14 @@ import {
   type RowView,
   type ProductFilter,
 } from "../screens/Products.tsx";
-import { AllocationRefused, StockCount, StockGap, StockHistory, StockList } from "../screens/Stock.tsx";
+import {
+  AllocationRefused,
+  StockCount,
+  StockGap,
+  StockHistory,
+  StockList,
+  type StockLineItem,
+} from "../screens/Stock.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import {
   StaffInvitation,
@@ -184,14 +190,9 @@ import {
   StaffTeam,
 } from "../screens/Staff.tsx";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
-import {
-  movementUnits,
-  movementWord,
-  proposalStatusWord,
-  recordedBy,
-  settleFirst,
-  variantHead,
-} from "../pro/catalogWords.ts";
+import { movementUnits, movementWord, recordedBy } from "../pro/catalogWords.ts";
+import { stockItems } from "../pro/StockFlow.tsx";
+import type { OwnLine } from "../api/catalog.ts";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
@@ -414,26 +415,6 @@ const shop = (children: ReactNode) => (
 /** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
  * and F16 draw them. */
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
-const rizResult: ResultItem = {
-  id: labCatalog.riz.id,
-  ...variantHead(labCatalog.riz),
-  stocked: true,
-};
-const mine = labCatalog.mine.map((one) => ({ ...one, status: proposalStatusWord(one.status) }));
-/** F23 of handoff 4's part 6: the shared catalogue, opened from the stock. */
-const sharedCatalog = () =>
-  shop(
-    <CatalogSearch
-      header={awaHeader}
-      words={labCatalog.riz.product_name}
-      onWords={noop}
-      state={{ kind: "results", items: [rizResult] }}
-      onChoose={noop}
-      onNotFound={noop}
-      proposals={mine}
-      onProposal={noop}
-    />,
-  );
 /** M07 · Mes produits for Maison Awa · Gounghin (slice 3a), as handoff 3's part 2 F02 to F11 draw
  * it, in the Boutique tab. */
 const mine3 = labProducts.registered.map((one): ProductView => ({
@@ -463,7 +444,7 @@ const products = (offline: boolean, none = false, filter?: ProductFilter) =>
       onToggle={noop}
       onManage={noop}
       onAdd={noop}
-      pending={none ? [] : [pendingOf(labProposals.submitted)]}
+      pending={none ? [] : [pendingOf(labProposals.submitted), pendingOf(labProposals.refused)]}
       onFollow={noop}
       offline={offline}
     />,
@@ -833,16 +814,22 @@ const movementItem = (movement: (typeof labCatalog.movements)[number] | (typeof 
   ...(movement.note === undefined ? {} : { note: movement.note }),
 });
 const movementItems = labCatalog.movements.map(movementItem);
-const stockLines = labCatalog.lines.map((line) => ({ ...line, conditionWord: conditionWord(line.condition) }));
-/** The TV's line with reserved units missing (the api lane's slice 5 part 2). */
-const shortLines = settleFirst(
-  stockLines.map((line) =>
-    line.id === labCatalog.tv.id && line.condition === "new" ? { ...line, counts: labUncovered.counts } : line,
-  ),
-);
-const stock = (lines: typeof stockLines) =>
-  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onCatalog={noop} />);
-/** The TV's new line: the catalog allows it used too, and the branch holds none used yet. */
+/** What the branch sells, by name: its lines, and a television registered and not counted yet; `counts`,
+ * the 43-inch one's numbers. */
+const soldWith = (counts: OwnLine["counts"]) =>
+  stockItems(
+    labCatalog.lines.map(({ id, label, ...line }) => ({
+      ...line,
+      variant: { id, label },
+      counts: id === labCatalog.tv.id ? counts : line.counts,
+      version: 1,
+      updated_at: labServerTime,
+    })),
+    labProducts.registered.slice(0, 1),
+  );
+const stock = (lines: readonly StockLineItem[]) =>
+  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onAdd={noop} />);
+/** The TV's new line. */
 const history = (offline: boolean) =>
   shop(
     <StockHistory
@@ -854,7 +841,6 @@ const history = (offline: boolean) =>
       now={labServerTime}
       onCount={noop}
       onGap={noop}
-      onCountOther={{ condition: "used", onPress: noop }}
       offline={offline}
       // F30 of part 6: read at 09:30.
       stale={offline ? { refreshedAt: "2026-12-02T09:30:00.000Z", onRetry: noop } : null}
@@ -2718,7 +2704,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M06-aucune-offre": () => (
     <WithTabs active="offres" pro>
-      <ProEmpty tab="offers" header={awaHeader} onBack={noop} onRequests={noop} onCatalog={noop} />
+      <ProEmpty tab="offers" header={awaHeader} onBack={noop} onRequests={noop} />
     </WithTabs>
   ),
   "M06-redaction": () => offerCompose(labOffers.fields),
@@ -2762,8 +2748,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  "M07-catalogue-partage": () => sharedCatalog(),
-  "M07-catalogue-partage-bas": () => atEnd(sharedCatalog()),
   "M07-mes-produits": () => products(false),
   "M07-mes-produits-bas": () => atEnd(products(false)),
   // A list longer than ten products: its one filter, on those available.
@@ -2881,8 +2865,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M11-aucun-article": () => stock([]),
-  "M11-stock": () => stock(stockLines),
-  "M11-stock-manquant": () => stock(shortLines),
+  "M11-stock": () => stock(soldWith(labCatalog.counts)),
+  // Reserved units missing (the api lane's slice 5 part 2).
+  "M11-stock-manquant": () => stock(soldWith(labUncovered.counts)),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
   "M11-hors-connexion": () => history(true),
@@ -2904,23 +2889,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
-  // A count of an article held in neither condition, which the catalog allows new and used, before
-  // one is chosen (src/pro/StockFlow.tsx `CountChoice`; part 6's F32).
-  "M11-comptage-etat": () =>
+  "M11-comptage-premier": () =>
     shop(
       <StockCount
         header={awaHeader}
         label={labProducts.cards.hisense.title}
-        product={cardOf(labProducts.cards.hisense)}
-        unstocked
-        choice={{
-          options: (["new", "used"] as const).map((value) => ({ value, label: conditionWord(value) })),
-          value: null,
-          onChoose: noop,
-        }}
+        condition={conditionWord("new")}
         place={awaPlace}
         counts={null}
-        counted=""
+        counted="4"
         onCounted={noop}
         note=""
         onNote={noop}

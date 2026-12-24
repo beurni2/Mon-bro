@@ -50,7 +50,6 @@ import {
   isTicket,
   isUpload,
   isVariant,
-  isVariantPage,
   isVerification,
   isZoneList,
   type MovementBody,
@@ -189,7 +188,6 @@ test("every example of POST /v1/uploads and GET /v1/uploads/{id} passes its guar
 
 test("every example of the catalog's and the stock's answers passes its guard (slice 6)", () => {
   const cases: [string, (value: unknown) => boolean][] = [
-    ["searchVariants", isVariantPage],
     ["getVariant", isVariant],
     ["proposeVariant", isCatalogProposal],
     ["listCatalogProposals", isCatalogProposalPage],

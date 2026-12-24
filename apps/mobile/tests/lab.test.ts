@@ -71,7 +71,6 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
     ["M11-historique-manquant", "M11-historique-manquant"],
     ["M11-historique-manquant-bas", "M11-historique-manquant"],
     ["M11-comptage", "M11-comptage"],
-    ["M11-comptage-etat", "M11-comptage-etat"],
     ["M11-reference-fusionnee", "M11-reference-fusionnee"],
     ["M11-ecart", "M11-ecart"],
     ["M11-allocation-refusee", "M11-allocation-refusee"],
@@ -102,12 +101,10 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
   expect(STATES.find((s) => s.id === "M07-mes-produits-hors-connexion")?.reference).toBeUndefined();
 });
 
-test("M07's shared catalogue, proposals and withdrawal sit beside handoff 4's part 6 F23 to F28; the brands and the product already registered beside its references R04 to R06 (app/st2a-frames-pro-products)", () => {
+test("M07's proposals and withdrawal sit beside handoff 4's part 6 F24 to F28; the brands and the product already registered beside its references R04 to R06 (app/st2a-frames-pro-products)", () => {
   const screens = "design/reference/screens";
   const references = "design/reference/claude-design/handoff-4/part-6/png/references";
   const framed: [string, string][] = [
-    ["M07-catalogue-partage", `${screens}/M07-catalogue-partage.png`],
-    ["M07-catalogue-partage-bas", `${screens}/M07-catalogue-partage.png`],
     ["M07-ma-proposition", `${screens}/M07-ma-proposition.png`],
     ["M07-ma-proposition-bas", `${screens}/M07-ma-proposition.png`],
     ["M07-proposition-non-enregistree", `${screens}/M07-proposition-non-enregistree.png`],

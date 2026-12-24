@@ -45,7 +45,7 @@ import {
   type OwnProduct,
 } from "../api/products.ts";
 import { categoriesQuery } from "../api/profile.ts";
-import { branchProposalsQuery, isPending } from "../api/proposals.ts";
+import { branchProposalsQuery, type OwnProposal } from "../api/proposals.ts";
 import { FailureError, type Fetched } from "../api/query.ts";
 import { categorySchemaQuery } from "../api/requests.ts";
 import { selectionVoice } from "../api/selection.ts";
@@ -73,7 +73,6 @@ import {
 import { waitText } from "../screens/failures.ts";
 import type { Stopped } from "../screens/Register.tsx";
 import { FindVoice, proVoice, type VoiceSlot } from "../screens/Voice.tsx";
-import { CATALOG_TASKS } from "./CatalogFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useSelectionGuide } from "./guide.ts";
 import {
@@ -102,7 +101,7 @@ import {
   type InFlight,
   type Picked,
 } from "./selection.ts";
-import { hasCapability } from "./words.ts";
+import { CATALOG_TASKS, hasCapability } from "./words.ts";
 
 /** How long the typing rests before the search is sent. */
 const SETTLE_MS = 350;
@@ -175,8 +174,9 @@ const productOf = (product: OwnProduct): ProductView => ({
 
 type ProductList = Fetched<{ items: OwnProduct[] }>;
 
-/** The active branch's registrations, read for anyone at the branch (and kept for offline). */
-function useProducts(branchId: string) {
+/** The active branch's registrations, read for anyone at the branch (and kept for offline); M11's stock
+ * reads them too. */
+export function useProducts(branchId: string) {
   const send = useApi();
   return useQuery({
     queryKey: keys.branch(branchId, "products"),
@@ -286,7 +286,7 @@ export function ProductsHome() {
   const merchantId = context.active?.branch.merchant_id ?? "";
   const products = useProducts(branchId);
   useLost(products.error);
-  // The branch's proposals waiting (cat §5.1): read for anyone at the branch, kept for offline.
+  // The branch's proposals, waiting or answered (cat §5.1): read for anyone at the branch, kept for offline.
   const proposals = useQuery({
     queryKey: keys.branch(branchId, "proposals"),
     queryFn: branchProposalsQuery(send, merchantId, branchId),
@@ -432,13 +432,25 @@ export function ProductsHome() {
         say(null);
         router.push("/pro/boutique/produits/types");
       }}
-      pending={proposals.data?.data.items.filter(isPending).map(pendingOf)}
+      pending={proposals.data?.data.items.filter((one) => !isHeld(one, all)).map(pendingOf)}
       onFollow={(id) => {
         say(null);
         router.push({ pathname: PROPOSAL, params: { id } });
       }}
       offline={!online}
     />
+  );
+}
+
+/** One approved, then added by the shop itself, is among its products now: in the condition it was
+ * proposed in, or in the only one the catalog takes. */
+function isHeld({ variant, condition, registration }: OwnProposal, products: readonly OwnProduct[]): boolean {
+  const elsewhere = registration?.outcome === "not_registered" && registration.reason === "condition_not_allowed";
+  return products.some(
+    (held) =>
+      held.state !== "removed" &&
+      held.variant.id === variant?.id &&
+      (condition === undefined || held.condition === condition || elsewhere),
   );
 }
 

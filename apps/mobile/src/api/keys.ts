@@ -15,9 +15,8 @@ export const keys = {
   guest: () => ["guest"] as const,
   branch: (branchId: string, ...rest: string[]) => ["branch", branchId, ...rest] as const,
   merchant: (merchantId: string, ...rest: string[]) => ["merchant", merchantId, ...rest] as const,
-  /** A catalog search (M07), by its words: kept in memory only. */
-  catalog: (words: string) => ["catalog", words] as const,
-  /** One variant of the shared catalog (M11's count of an article not yet stocked): memory only. */
+  /** One variant of the shared catalog, by its id (M11: a product counted from a link, and what a merged
+   * one became): memory only. */
   variant: (variantId: string) => ["variant", variantId] as const,
   /** Slice 3a (M07): the shop types, public, kept for reading offline. */
   shopTypes: () => ["shop-types"] as const,
@@ -144,17 +143,15 @@ export const PERSISTED: readonly (readonly string[])[] = [
   ["merchant", "*"],
   ["branch", "*"],
   // Slice 6 (M07, M11): the branch's stock lines and each line's history (by variant and condition,
-  // ADR-052), read offline with the time of their last refresh; the merchant's proposals, their
-  // photos by id alone (src/api/proposals.ts).
+  // ADR-052), read offline with the time of their last refresh.
   ["branch", "*", "stock"],
   ["branch", "*", "movements", "*", "*"],
-  ["merchant", "*", "proposals"],
   // Slice 3a (M07): the shop types, and the branch's registrations, read offline with the time of
   // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).
   ["shop-types"],
   ["branch", "*", "products"],
-  // Slice 3b (M07): the branch's proposals, for Mes produits' pending cards offline; their fields
-  // whitelisted and their photos by id alone (src/api/proposals.ts `ownProposal`). One proposal read
+  // Slice 3b (M07): the branch's proposals that Mes produits lists (`listedOf`), for its cards offline;
+  // their fields whitelisted and their photos by id alone (src/api/proposals.ts `ownProposal`). One read
   // alone (`["merchant", id, "proposal", id]`) stays in memory.
   ["branch", "*", "proposals"],
   // Part 4c (B08): the buyer's requests, read offline with the time of their last refresh; their

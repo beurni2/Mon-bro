@@ -2,7 +2,7 @@
 // product's line ("Marque · Référence · Taille L · Coton"), its rows, its status, the branch it came
 // from ("Maison Awa · Gounghin"), and Studio's exchanges with their times.
 import type { Condition } from "../api/products.ts";
-import type { OwnProposal, OwnProposed } from "../api/proposals.ts";
+import { isPending, type OwnProposal, type OwnProposed } from "../api/proposals.ts";
 import { tp } from "../copy/index.ts";
 import type { PendingView, PhotoView } from "../screens/Products.tsx";
 import type { ExchangeView, ProposalCardView, ProposalViewProps } from "../screens/Proposals.tsx";
@@ -25,16 +25,22 @@ export function proposedLine(proposed: OwnProposed): string {
 export const proposedName = (proposed: OwnProposed): string =>
   [proposed.product_name, proposedLine(proposed)].filter(Boolean).join(" · ");
 
-export const statusWord = (proposal: OwnProposal): string => tp(`catalog.status.${proposal.status}`);
+/** Where a proposal Mes produits lists stands: waiting, refused, or approved and not added (one added
+ * is among the products, one withdrawn isn't listed). */
+const listedWord = (proposal: OwnProposal): string =>
+  proposal.status === "accepted" || proposal.status === "matched"
+    ? tp("proposals.approved.notRegistered")
+    : tp(`proposals.status.${proposal.status}`);
 
-/** A proposal waiting, as F02's pending card shows it. */
+/** A proposal in Mes produits' list, as its card shows it. */
 export function pendingOf(proposal: OwnProposal): PendingView {
   const described = describedOf(proposal);
   return {
     id: proposal.id,
     title: described.product_name,
     line: proposedLine(described),
-    status: statusWord(proposal),
+    status: listedWord(proposal),
+    answered: !isPending(proposal),
   };
 }
 

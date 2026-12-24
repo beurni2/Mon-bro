@@ -1511,14 +1511,6 @@
     "reference": "design/reference/screens/M06-guidage-indisponible.png"
   },
   {
-    "id": "M07-catalogue-partage",
-    "reference": "design/reference/screens/M07-catalogue-partage.png"
-  },
-  {
-    "id": "M07-catalogue-partage-bas",
-    "reference": "design/reference/screens/M07-catalogue-partage.png"
-  },
-  {
     "id": "M07-mes-produits",
     "reference": "design/reference/screens/M07-mes-produits.png"
   },
@@ -1699,8 +1691,7 @@
     "reference": "design/reference/screens/M11-comptage.png"
   },
   {
-    "id": "M11-comptage-etat",
-    "reference": "design/reference/screens/M11-comptage-etat.png"
+    "id": "M11-comptage-premier"
   },
   {
     "id": "M11-ecart",

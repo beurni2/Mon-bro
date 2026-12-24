@@ -606,3 +606,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the description is optional. When the buyer writes none, the request goes with the catalog's title of its product as its text, which shops already read above it: nothing personal, nothing invented, never the words typed in the search, which could hold the budget (T8). « Vérifie ta recherche » shows no description then, nor does the shop's page; an edit opens with an empty field, and another product chosen there sends its own title.
     - The other readings: the description stays required before going on; or the contract lets a request have none, a change for the api lane.
     - Needed by: `app/st2-simple-publish`.
+- **FQ107. How long a shop still sees a proposal Studio answered.**
+    - The catalog specification wants a shop to see where its proposals stand (cat §6.1, §12) and gives no end for one refused, or approved without being registered. Until now the only page that listed them was « Catalogue partagé », the stock's search of the whole catalog, with no end either; `app/st2-simple-count` retires it (`docs/plans/simple-count.md`), so Mes produits lists them. Raised by the app lane; reserved through the coordinator, 2026-12-23.
+    - **Default:** 30 days after the answer, by the server's clock, on the screen alone: nothing is deleted, and Studio keeps the whole history. One leaves sooner when the shop holds the product as it proposed it. A proposal still waiting has no end.
+    - The other readings: until the shop puts it away itself, one more button on the page; or always, a list that only grows.
+    - Needed by: `app/st2-simple-count`.

@@ -1,15 +1,13 @@
-// M07 and M11 as a person uses them (docs/plans/stage-1-app-pro-catalog-stock.md), over Expo
-// Router's testing library and the fake API in tests/fake-api.ts:
-// - the search sends 2 characters or more once the typing settles; each result names its pack; no
-//   result offers the proposal; "Je ne trouve pas mon produit" only for a role that may propose (the
-//   proposal itself, Mes produits' F12 since slice 3b, is tests/proposals.test.tsx);
-// - choosing a reference opens its count; a count sends the line's version (0 for a new article),
-//   and a count against a line that moved is shown again with the number typed (T22);
+// M11 as a person uses it (docs/plans/stage-1-app-pro-catalog-stock.md, docs/plans/simple-count.md),
+// over Expo Router's testing library and the fake API in tests/fake-api.ts:
+// - the stock lists the products the branch sells (Mes produits), each with its numbers or « pas encore
+//   compté », which opens its count; one is added in Mes produits, nothing else is searched here;
+// - a count sends the line's version (0 for a product not counted yet), and a count against a line that
+//   moved is shown again with the number typed (T22);
 // - a discrepancy takes units below stock on hand, with what happened; the server's refusals said;
 // - a person without `adjust_stock` sees F11 and no action; offline, the lines read from the phone
 //   with their time, and nothing is sent (T52);
-// - after ADR-052, a line is a variant in one condition: each named, read, moved and keyed by both;
-//   a count of an article held in neither asks the condition when the catalog allows two.
+// - after ADR-052, a line is a variant in one condition: each named, read, moved and keyed by both.
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
@@ -21,8 +19,8 @@ import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
-import { CATALOG_TASKS } from "../src/pro/CatalogFlow.tsx";
 import { forgetDrafts } from "../src/pro/drafts.ts";
+import { CATALOG_TASKS } from "../src/pro/words.ts";
 import {
   addMerchant,
   app,
@@ -33,7 +31,10 @@ import {
   installFakeApi,
   json,
   pissy,
+  POLO_M,
+  POLO_S,
   refusal,
+  registered,
   removeFakeApi,
   reply,
   RIZ,
@@ -41,6 +42,7 @@ import {
   SERVER_TIME,
   session,
   stockAt,
+  TCL,
   TV,
   type Movement,
   world,
@@ -112,17 +114,17 @@ function staff(capabilities = ["answer_requests"], roles = ["sales_clerk"]) {
   signIn();
 }
 
-const settle = () =>
-  act(async () => {
-    await jest.advanceTimersByTimeAsync(400);
-  });
+/** The television and the rice as catalog v2 publishes them (an entry's id and title are its variant's id
+ * and label, ADR-044). */
+const TV_ENTRY = { ...HISENSE, id: TV.id, title: TV.label };
+const RIZ_ENTRY = { ...HISENSE, id: RIZ.id, title: RIZ.label };
 
-async function search(words: string) {
-  await fireEvent.changeText(await screen.findByTestId("catalog-search"), words);
-  await settle();
-}
+/** What the stock's list says, top to bottom: each product's whole label. */
+const listed = () => screen.getAllByTestId(/^stock-line-/u).map((one) => one.props.accessibilityLabel as string);
+const notCounted = (label: string, condition: string) => `${label}. ${condition}${NBSP}· pas encore compté`;
+/** The television published new and used: the catalog takes a move in either (ADR-052). */
+const tvBothWays = () => world.entries.push({ ...TV_ENTRY, conditions: ["new", "used"] });
 
-const searches = () => sent("GET", "/v1/catalog/variants");
 const writesSent = () => world.calls.filter((call) => call.method !== "GET");
 
 /** The server does it, and its answer is lost on the way back. */
@@ -137,56 +139,26 @@ const savedCache = () =>
     asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
   );
 
-test("M06's Catalogue partagé opens M07; the search waits for 2 characters and for the typing to settle, and each result names its pack", async () => {
-  const router = await openAs("/pro/offres");
-  await fireEvent.press(await screen.findByTestId("pro-catalog"));
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/offres/catalogue");
-
-  await search("r");
-  expect(screen.getByTestId("catalog-short")).toBeTruthy();
-  await fireEvent.changeText(screen.getByTestId("catalog-search"), "riz");
-  await fireEvent.changeText(screen.getByTestId("catalog-search"), "riz 25 ");
-  expect(screen.getByTestId("catalog-loading")).toBeTruthy();
-  expect(searches()).toEqual([]);
-  await settle();
-
-  expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
-  expect(searches()).toHaveLength(1);
-  expect(searches()[0]?.query).toBe("?q=riz%2025&limit=20");
-  // F23: the product with its brand, its pack under them, said once, « Pas de photo ».
-  expect(screen.getByText("Riz parfumé · Marque du Marché")).toBeTruthy();
-  expect(screen.getAllByText(`Sac de 25${NBSP}kg`)).toHaveLength(1);
-  expect(screen.getByText(tp("products.photoNone"))).toBeTruthy();
-  expect(screen.getByText(tp("catalog.check"))).toBeTruthy();
-  expect(screen.queryByTestId(`catalog-result-${TV.id}`)).toBeNull();
-  // A search is read, never saved on the phone.
-  expect(savedCache()).not.toContain('"catalog"');
+test("M06 / Aucune offre leads to the requests alone: what a shop sells is Mes produits' (docs/plans/simple-count.md)", async () => {
+  await openAs("/pro/offres");
+  expect(await screen.findByTestId("pro-see-requests")).toBeTruthy();
+  expect(screen.queryByTestId("pro-catalog")).toBeNull();
 });
 
-test("offline, the search says so at once instead of waiting, and sends nothing (T52)", async () => {
-  await openAs("/pro/offres/catalogue");
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  await act(() => {
-    onlineManager.setOnline(false);
-  });
-  await search("riz");
-  expect(await screen.findAllByTestId("catalog-stopped")).not.toHaveLength(0);
-  expect(screen.queryByTestId("catalog-loading")).toBeNull();
-  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
-  expect(searches()).toEqual([]);
-});
-
-test("choosing a reference opens its count in Boutique; the first count sends version 0, then its history shows the initial count", async () => {
-  const router = await openAs("/pro/offres/catalogue");
-  await search("smart tv");
-  await fireEvent.press(await screen.findByTestId(`catalog-choose-${TV.id}`));
+test("a product of Mes produits not counted yet stands in the stock, saying so; it opens its first count, sent at version 0, then its history", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TV_ENTRY);
+  stockAt(BRANCH, RIZ, { on_hand: 3 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/comptage");
+  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "new" });
   expect(screen.getByText(TV.label)).toBeTruthy();
   expect(screen.getByTestId("stock-count-new")).toBeTruthy();
-  // No read of the variant: the search's answer named it.
-  expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toEqual([]);
+  // Mes produits named it: neither the catalog's variant nor its entry is read.
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/catalog/"))).toEqual([]);
 
   // The branch whose stock it counts, right above the save (T20).
   expect(screen.getByTestId("dock-place")).toHaveTextContent("Maison Awa · Gounghin");
@@ -216,6 +188,156 @@ test("choosing a reference opens its count in Boutique; the first count sends ve
   const saved = savedCache();
   expect(saved).toContain('"stock"');
   expect(saved).toContain('"movements"');
+  // Counted, it stands in the list with its numbers, once.
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toEqual([
+    `${RIZ.label}. ${freeLine("Neuf", 3)}`,
+    `${TV.label}. ${stockLine("Neuf", `1${NNBSP}200 en boutique`, "0 réservé", `1${NNBSP}200 libres`)}`,
+  ]);
+});
+
+test("the stock lists what Mes produits sells: paused and unavailable too, not what was removed there or left the catalog, unless it still has a line", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, HISENSE, { state: "paused" });
+  registered(BRANCH, POLO_M, { availability: "unavailable" });
+  registered(BRANCH, POLO_S, { state: "removed" });
+  registered(BRANCH, TCL, { variant_status: "archived" });
+  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
+  stockAt(BRANCH, RIZ, { on_hand: 3 });
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  // What's to settle first, then what's counted, then the rest, each by name.
+  expect(listed()).toEqual([
+    expect.stringContaining(`${TV.label}. ${tp("stock.short", { units: `1${NBSP}unité` })}`),
+    `${RIZ.label}. ${freeLine("Neuf", 3)}`,
+    notCounted(HISENSE.title, "Neuf"),
+    notCounted(POLO_M.title, "Neuf"),
+  ]);
+});
+
+test("a product sold new and used is there twice, each counted in its own condition, nothing asked", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  tvBothWays();
+  registered(BRANCH, TV_ENTRY);
+  registered(BRANCH, TV_ENTRY, { condition: "used" });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toEqual([notCounted(TV.label, "Neuf"), notCounted(TV.label, "D’occasion")]);
+  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-used`));
+  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
+  expect(screen.queryAllByRole("radio")).toEqual([]);
+  expect(screen.getByTestId("stock-article-condition")).toHaveTextContent("D’occasion");
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "5");
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(sent("POST", MOVES).map((call) => call.body)).toEqual([
+    { reason: "count", variant_id: TV.id, condition: "used", counted_on_hand: 5, expected_version: 0 },
+  ]);
+  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "used" });
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toEqual([`${TV.label}. ${freeLine("D’occasion", 5)}`, notCounted(TV.label, "Neuf")]);
+});
+
+test("a product counted past the first hundred lines isn't said to be uncounted: every page of the stock is read", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  for (let n = 1; n <= 100; n += 1) {
+    const name = `Article ${String(n).padStart(3, "0")}`;
+    stockAt(BRANCH, { ...TV, id: `var_${String(n)}`, label: name }, { on_hand: n });
+  }
+  stockAt(BRANCH, TV, { on_hand: 7 });
+  registered(BRANCH, TV_ENTRY);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toHaveLength(101);
+  expect(listed().at(-1)).toBe(`${TV.label}. ${freeLine("Neuf", 7)}`);
+  expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).toEqual([
+    { limit: "100" },
+    { limit: "100", cursor: "100" },
+  ]);
+});
+
+test("a product removed from Mes produits leaves the stock with its last unit; one still sold stays at zero", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
+  registered(BRANCH, TV_ENTRY);
+  stockAt(BRANCH, RIZ, { on_hand: 1 });
+  stockAt(BRANCH, TV, { on_hand: 0 });
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 1)}`, `${TV.label}. ${freeLine("Neuf", 0)}`]);
+  world.stock.set(BRANCH, []);
+  stockAt(BRANCH, RIZ, { on_hand: 0 });
+  stockAt(BRANCH, TV, { on_hand: 0 });
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  expect(listed()).toEqual([`${TV.label}. ${freeLine("Neuf", 0)}`]);
+});
+
+test("the numbers show while Mes produits is still being read, and nothing above moves once it is; coming back reads both again", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, HISENSE);
+  stockAt(BRANCH, RIZ, { on_hand: 3 });
+  signIn();
+  const products = held();
+  reply(`GET /v1/branches/${BRANCH}/products`, products.reply);
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();
+  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`]);
+  expect(screen.getByText(tp("loading"))).toBeTruthy();
+  await products.release();
+  expect(await screen.findByTestId(`stock-line-${HISENSE.id}-new`)).toBeTruthy();
+  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`, notCounted(HISENSE.title, "Neuf")]);
+  expect(screen.queryByText(tp("loading"))).toBeNull();
+
+  // A product added meanwhile, on this phone or another, is there on the way back.
+  await fireEvent.press(screen.getByTestId(`stock-line-${RIZ.id}-new`));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  registered(BRANCH, TV_ENTRY);
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(31_000);
+  });
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
+});
+
+test("products that can't be read never hide the stock; with no line either, the page waits with Réessayer, never says there's none", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, TV_ENTRY);
+  const failed = refusal(500, "INTERNAL");
+  reply(`GET /v1/branches/${BRANCH}/products`, failed, failed, failed);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await fireEvent.press(await screen.findByTestId("pro-retry", {}, { timeout: 5000 }));
+  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
+
+  await screen.unmount();
+  queryClient.clear();
+  stockAt(BRANCH, RIZ, { on_hand: 3 });
+  reply(`GET /v1/branches/${BRANCH}/products`, failed, failed, failed);
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  // The phone is online and the numbers fresh: under them, what's missing and Réessayer.
+  expect(await screen.findByTestId("stock-retry", {}, { timeout: 5000 })).toBeTruthy();
+  expect(screen.getByText(tp("stopped.unavailableTitle"))).toBeTruthy();
+  expect(screen.getByText(tp("stopped.unavailableBody"))).toBeTruthy();
+  expect(screen.queryByTestId("stock-stale")).toBeNull();
+  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`]);
+  await fireEvent.press(screen.getByTestId("stock-retry"));
+  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
+  expect(screen.queryByText(tp("stopped.unavailableTitle"))).toBeNull();
 });
 
 test("a count against a line that moved since it started is refused, shown again with the new counts and the number typed, then confirmed (T22)", async () => {
@@ -679,7 +801,7 @@ test("a count on a reference Studio merged meanwhile names the reference it beca
 test("merges are followed five deep, no further; an article new to the branch isn't said to have moved stock", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   signIn();
-  // From M07: the rice isn't in this branch's stock yet.
+  // Opened by a link: the rice isn't in this branch's stock, nor in Mes produits.
   const survivor = mergeRice(5);
   world.stock.set(BRANCH, []);
   await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
@@ -774,7 +896,7 @@ test("a merged reference's page stands once the phone is back online, though its
   expect(screen.queryByTestId("stock-gap-save")).toBeNull();
 });
 
-test("the same for a count opened on an article the catalog doesn't publish, whose entry is read again too (F31)", async () => {
+test("the same for a count, though its line reads as gone (F31)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, RIZ, { on_hand: 10 });
   signIn();
@@ -783,43 +905,36 @@ test("the same for a count opened on an article the catalog doesn't publish, who
   mergeRice(1);
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByTestId("stock-open-next")).toBeTruthy();
-  const again = held();
-  reply(`GET /v1/catalog/entries/${RIZ.id}`, again.reply);
-  const reads = sent("GET", `/v1/catalog/entries/${RIZ.id}`).length;
+  const reads = sent("GET", `/v1/branches/${BRANCH}/stock`).length;
   await backOnline();
-  expect(sent("GET", `/v1/catalog/entries/${RIZ.id}`).length).toBeGreaterThan(reads);
-  // The entry's read is on its way: the page stays, never the wait in its place.
-  expect(screen.getByTestId("stock-open-next")).toBeTruthy();
-  await again.release();
+  expect(sent("GET", `/v1/branches/${BRANCH}/stock`).length).toBeGreaterThan(reads);
   expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(RIZ.label)).toBeTruthy();
   expect(screen.getByTestId("stock-counted").props).toMatchObject({ value: "8", editable: false });
   expect(screen.queryByTestId("stock-count-save")).toBeNull();
 });
 
-test("a count whose condition was chosen, its reference merged and its entry archived with it: the page names the condition and stands (F31)", async () => {
+test("a first count whose reference was merged meanwhile, its product gone from Mes produits with it: the page names both and stands (F31)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  world.entries.push({ ...HISENSE, id: RIZ.id, title: RIZ.label, conditions: ["new", "used"] });
+  registered(BRANCH, RIZ_ENTRY, { condition: "used" });
   signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}` });
-  await fireEvent.press(await screen.findByTestId("stock-condition-used"));
+  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${RIZ.id}&condition=used` });
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "3");
-  await screen.findByTestId("stock-count-new");
   mergeRice(1);
   world.stock.set(BRANCH, []);
-  const entry = world.entries.find((one) => one.id === RIZ.id);
-  if (entry) entry.status = "archived";
+  world.products.set(BRANCH, []);
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByTestId("stock-open-next")).toBeTruthy();
-  // Past the entry's half minute, so it's read again.
+  const reads = sent("GET", `/v1/branches/${BRANCH}/products`).length;
+  // Past the products' half minute, so they're read again.
   await act(async () => {
     await jest.advanceTimersByTimeAsync(31_000);
   });
-  const reads = sent("GET", `/v1/catalog/entries/${RIZ.id}`).length;
   await backOnline();
-  expect(sent("GET", `/v1/catalog/entries/${RIZ.id}`).length).toBeGreaterThan(reads);
+  expect(sent("GET", `/v1/branches/${BRANCH}/products`).length).toBeGreaterThan(reads);
   expect(screen.getByText(tp("stock.errors.mergedTitle"))).toBeTruthy();
+  expect(screen.getByText(RIZ.label)).toBeTruthy();
   expect(screen.getByText(occasion)).toBeTruthy();
-  expect(screen.queryByTestId("stock-condition-used")).toBeNull();
   expect(screen.getByTestId("stock-counted").props).toMatchObject({ value: "3", editable: false });
 });
 
@@ -841,15 +956,22 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
   expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
 });
 
-test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le catalogue opens M07 inside Boutique, whose Back returns to the stock", async () => {
+test("Boutique's Stock de la boutique with nothing sold yet says to add products first, as Mes produits does, which stands beneath; Back leads there, then to the stock", async () => {
   const router = await openAs("/pro/boutique");
   await fireEvent.press(await screen.findByTestId("verification-stock"));
   expect(await screen.findByTestId("stock-empty")).toBeTruthy();
   expect(screen.getByText(tp("stock.emptyTitle"))).toBeTruthy();
   expect(proBranch()).toBe("Gounghin");
-  await fireEvent.press(screen.getByTestId("stock-catalog"));
-  expect(await screen.findByTestId("catalog-short")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/catalogue");
+  const add = screen.getByTestId("stock-add");
+  expect(add).toHaveTextContent(tp("products.add"));
+  await fireEvent.press(add);
+  expect(await screen.findByTestId("products-types")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/types");
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
   await act(() => {
     navigation.back();
   });
@@ -857,49 +979,31 @@ test("Boutique's Stock de la boutique opens F16 with no article, and Ouvrir le c
   expect(router.getPathname()).toBe("/pro/boutique/stock");
 });
 
-test("a role without the right to manage stock sees F11 at the stock, no read of it, and results it can't choose", async () => {
+test("a role without the right to manage stock sees F11 at the stock, and neither it nor its products are read", async () => {
   staff();
   const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
   await fireEvent.press(await screen.findByTestId("role-stock"));
   expect(await screen.findByTestId("denied-stock")).toBeTruthy();
   expect(screen.getByText(tp("branches.denied.stockTitle"))).toBeTruthy();
-  expect(world.calls.filter((call) => call.path.includes("/stock"))).toEqual([]);
+  expect(world.calls.filter((call) => /\/(stock|products)/u.test(call.path))).toEqual([]);
   await fireEvent.press(screen.getByTestId("denied-back"));
   expect(router.getPathname()).toBe("/pro/boutique");
-
-  await act(() => {
-    navigation.push("/pro/offres/catalogue");
-  });
-  await search("riz");
-  expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
-  expect(screen.queryByTestId(`catalog-choose-${RIZ.id}`)).toBeNull();
-  expect(screen.queryByText(tp("catalog.check"))).toBeNull();
 });
 
-test("a cashier searches the catalog but is offered no proposal, and a typed link goes back to Mes produits (the api lane's catalog.propose)", async () => {
-  staff(["confirm_pickups"], ["cashier"]);
-  const router = await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
-  await search("riz");
-  expect(await screen.findByTestId(`catalog-result-${RIZ.id}`)).toBeTruthy();
-  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
-  await search("introuvable");
-  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
-  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
-  await act(() => {
-    navigation.push("/pro/offres/proposer");
-  });
-  expect(await screen.findByTestId("products-none")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
-  expect(sent("POST", "/v1/catalog/proposals")).toEqual([]);
-});
-
-test("finance staff search the catalog and are offered no proposal either", async () => {
-  staff(["view_settlements"], ["finance"]);
-  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
-  await search("introuvable");
-  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
-  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
-});
+test.each([
+  ["a cashier", "cashier", "confirm_pickups"],
+  ["finance staff", "finance", "view_settlements"],
+])(
+  "%s may propose no product: a typed link goes back to Mes produits (the api lane's catalog.propose)",
+  async (_who, role, task) => {
+    staff([task], [role]);
+    const router = await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+    expect(await screen.findByTestId("products-none")).toBeTruthy();
+    expect(router.getPathname()).toBe("/pro/boutique/produits");
+    expect(screen.queryByTestId("products-add")).toBeNull();
+    expect(sent("POST", "/v1/catalog/proposals")).toEqual([]);
+  },
+);
 
 test("the active branch decides: a cashier there is offered no proposal, though a sales clerk at another branch", async () => {
   staff(["confirm_pickups"], ["cashier"]);
@@ -908,10 +1012,9 @@ test("the active branch decides: a cashier there is offered no proposal, though 
     roles: ["sales_clerk"],
     capabilities: ["answer_requests", "confirm_prices"],
   });
-  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
-  await search("introuvable");
-  expect(await screen.findByTestId("catalog-none-panel")).toBeTruthy();
-  expect(screen.queryByTestId("catalog-not-found")).toBeNull();
+  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(screen.queryByTestId("products-add")).toBeNull();
 });
 
 test("the app's tasks that may propose are the server's (services/api/src/authz/decide.ts CATALOG_TASKS)", () => {
@@ -978,25 +1081,42 @@ test("a stock read refused because the right is gone reads Espace Pro again, the
   expect(sent("GET", "/v1/me/pro").length).toBeGreaterThan(1);
 });
 
-test("a sales clerk is offered the proposal", async () => {
+test("a sales clerk may propose a product", async () => {
   staff(["answer_requests", "confirm_prices"]);
-  await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
-  await search("introuvable");
-  expect(await screen.findByTestId("catalog-not-found")).toBeTruthy();
+  await renderRouter(app, { initialUrl: "/pro/offres/proposer" });
+  expect(await screen.findByTestId("propose")).toBeTruthy();
 });
 
-test("offline, the stock shows what was read with the time of its last answer, and its moves wait", async () => {
+test("offline, the stock shows what was read with the older of its two reads' times, and its moves wait", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10 });
   stockAt(BRANCH, RIZ, { on_hand: 3 });
+  registered(BRANCH, HISENSE);
   signIn();
+  // Mes produits was answered three hours before the numbers.
+  reply(`GET /v1/branches/${BRANCH}/products`, (next) => {
+    const answer = next();
+    answer.headers.set("date", new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toUTCString());
+    return Promise.resolve(answer);
+  });
   const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
   expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();
   expect(screen.getByText(freeLine("Neuf", 3), AS_IS)).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
-  expect(await screen.findByTestId("stock-stale")).toBeTruthy();
+  expect(await screen.findByTestId("stock-stale")).toHaveTextContent(
+    /Dernière actualisation\s·\s9\sdécembre\sà\s5\sh/u,
+  );
+  // A product not counted yet still says so; its first count needs its line read afresh: it waits.
+  expect(listed()).toContain(notCounted(HISENSE.title, "Neuf"));
+  expect(screen.getByTestId("stock-add").props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(screen.getByTestId(`stock-line-${HISENSE.id}-new`));
+  expect(await screen.findByTestId("stock-count-waiting")).toBeTruthy();
+  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
   await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/article");
@@ -1010,18 +1130,12 @@ test("offline, the stock shows what was read with the time of its last answer, a
 // After ADR-052 (docs/plans/stage-2-app-mes-produits.md, "the stock line's condition"): a branch may
 // hold a variant new and used, each its own line.
 
-/** The TV published in catalog v2, new and used (its entry's id is its Stage 1 id, ADR-044). */
-function tvBothWays() {
-  world.entries.push({ ...HISENSE, id: TV.id, title: TV.label, conditions: ["new", "used"] });
-}
-
 const queryOf = (call: { query: string } | undefined) => Object.fromEntries(new URLSearchParams(call?.query ?? ""));
 const neuf = tp("products.condition.new");
 const occasion = tp("products.condition.used");
 
 test("a variant held new and used: two lines, each named, each opening its own history, read by variant and condition", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
   stockAt(BRANCH, TV, { on_hand: 10 });
   stockAt(BRANCH, TV, { on_hand: 2 }, "used");
   signIn();
@@ -1038,8 +1152,6 @@ test("a variant held new and used: two lines, each named, each opening its own h
   const stockReads = sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf);
   expect(stockReads).toContainEqual({ variant_id: TV.id, condition: "used", limit: "1" });
   expect(queryOf(sent("GET", MOVES).at(-1))).toEqual({ variant_id: TV.id, condition: "used", limit: "50" });
-  // Both held: the other condition opens from the list, not from here.
-  expect(screen.queryByTestId("stock-count-other")).toBeNull();
 });
 
 test("a count and a discrepancy on the used line send its condition and move that line alone", async () => {
@@ -1049,15 +1161,13 @@ test("a count and a discrepancy on the used line send its condition and move tha
   stockAt(BRANCH, TV, { on_hand: 2 }, "used");
   signIn();
   await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}&condition=used` });
-  const entryReads = () => sent("GET", `/v1/catalog/entries/${TV.id}`).length;
   await screen.findByTestId("stock-history");
-  const readsBefore = entryReads();
   await fireEvent.press(await screen.findByTestId("stock-count"));
   expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   expect(screen.getByText(occasion)).toBeTruthy();
-  // The condition is known: nothing asked, no catalog read for the count.
-  expect(screen.queryByTestId("stock-condition-new")).toBeNull();
-  expect(entryReads()).toBe(readsBefore);
+  // The condition is known: nothing asked, and the catalog isn't read.
+  expect(screen.queryAllByRole("radio")).toEqual([]);
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/catalog/"))).toEqual([]);
   await fireEvent.changeText(screen.getByTestId("stock-counted"), "4");
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
@@ -1076,88 +1186,16 @@ test("a count and a discrepancy on the used line send its condition and move tha
   expect(screen.getByLabelText(`${tp("stock.onHand")}, 3${NBSP}unités`)).toBeTruthy();
 });
 
-test("a count of an article held in neither condition asks it when the catalog allows two, and sends the one chosen", async () => {
-  tvBothWays();
-  const router = await openAs("/pro/offres/catalogue");
-  await search("smart tv");
-  await fireEvent.press(await screen.findByTestId(`catalog-choose-${TV.id}`));
-  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
-  expect(router.getSearchParams()).toEqual({ variant: TV.id });
-  expect(screen.getByText(tp("stock.conditionLabel"))).toBeTruthy();
-  // None chosen (F32): no line read yet, the save held with its reason, the count's fields after.
-  // The branch holds the article in no condition: said already.
-  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
-  expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).not.toContainEqual(
-    expect.objectContaining({ variant_id: TV.id }),
-  );
-  expect(screen.queryByTestId("stock-counted")).toBeNull();
-  expect(screen.getByTestId("stock-count-save").props.accessibilityHint).toBe(tp("stock.errors.chooseCondition"));
-  await fireEvent.press(screen.getByTestId("stock-count-save"));
-  expect(writesSent()).toEqual([]);
-
-  await fireEvent.press(screen.getByTestId("stock-condition-used"));
-  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
-  expect(screen.getByTestId("stock-count-save").props.accessibilityHint).toBeUndefined();
-  // The chosen line is read afresh.
-  await fireEvent.changeText(screen.getByTestId("stock-counted"), "5");
-  expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).toContainEqual({
-    variant_id: TV.id,
-    condition: "used",
-    limit: "1",
-  });
-  await fireEvent.press(screen.getByTestId("stock-count-save"));
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(sent("POST", MOVES).map((call) => call.body)).toEqual([
-    { reason: "count", variant_id: TV.id, condition: "used", counted_on_hand: 5, expected_version: 0 },
-  ]);
-  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "used" });
-  // The new condition isn't held: F37 offers its count.
-  expect(screen.getByTestId("stock-count-other")).toBeTruthy();
-  expect(screen.getByText(tp("stock.countNew"))).toBeTruthy();
-});
-
-test("F37 offers the other condition's count while the branch holds none, and Catalogue partagé opens a held line", async () => {
+test("a condition the catalog no longer allows is refused in words, nothing moved", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
+  // Studio's latest version allows used alone; Mes produits still holds it new.
+  world.entries.push({ ...TV_ENTRY, conditions: ["used"] });
+  registered(BRANCH, TV_ENTRY);
   stockAt(BRANCH, TV, { on_hand: 2 }, "used");
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/offres/catalogue" });
-  await search("smart tv");
-  await fireEvent.press(await screen.findByTestId(`catalog-choose-${TV.id}`));
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "used" });
-  await fireEvent.press(await screen.findByTestId("stock-count-other"));
-  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
-  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "new" });
-  expect(screen.getByText(neuf)).toBeTruthy();
-  expect(screen.getByTestId("stock-count-new")).toBeTruthy();
-});
-
-test("a variant the catalog allows new alone asks nothing, and its history offers no other count", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  world.entries.push({ ...HISENSE, id: TV.id, title: TV.label, conditions: ["new"] });
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
-  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
-  expect(screen.queryByTestId("stock-condition-new")).toBeNull();
-  await fireEvent.changeText(screen.getByTestId("stock-counted"), "6");
-  await fireEvent.press(screen.getByTestId("stock-count-save"));
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(sent("POST", MOVES)[0]?.body).toMatchObject({ condition: "new" });
-  expect(screen.queryByTestId("stock-count-other")).toBeNull();
-});
-
-test("a condition the catalog no longer allows is refused in words, the catalog read again so F37 stops offering it, nothing moved", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  stockAt(BRANCH, TV, { on_hand: 2 }, "used");
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}&condition=used` });
-  await fireEvent.press(await screen.findByTestId("stock-count-other"));
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "1");
-  // Studio's new version allows used alone.
-  world.entries[world.entries.length - 1] = { ...HISENSE, id: TV.id, title: TV.label, conditions: ["used"] };
-  const entryReads = sent("GET", `/v1/catalog/entries/${TV.id}`).length;
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByText(tp("stock.errors.condition"))).toBeTruthy();
   expect(sent("POST", MOVES).map((call) => call.body)).toEqual([
@@ -1165,13 +1203,6 @@ test("a condition the catalog no longer allows is refused in words, the catalog 
   ]);
   expect(world.movements).toEqual([]);
   expect((world.stock.get(BRANCH) ?? [])[0]).toMatchObject({ condition: "used", version: 1, counts: { on_hand: 2 } });
-  // The history beneath reads the catalog again and no longer offers the refused condition.
-  await act(() => {
-    navigation.back();
-  });
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(sent("GET", `/v1/catalog/entries/${TV.id}`).length).toBeGreaterThan(entryReads);
-  expect(screen.queryByTestId("stock-count-other")).toBeNull();
 });
 
 test("a count on the used line that moved meanwhile reads the used line again and confirms at its version (T22)", async () => {
@@ -1216,117 +1247,6 @@ test("a count on a used line Studio merged meanwhile opens the reference it beca
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
   expect(router.getSearchParams()).toEqual({ variant: survivor.id, condition: "used" });
   expect(screen.getByText(occasion)).toBeTruthy();
-});
-
-test("a condition asked of an article the branch holds in the other: « pas encore dans votre stock » only once the one it doesn't hold is chosen (F32)", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  stockAt(BRANCH, TV, { on_hand: 10 });
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
-  expect(await screen.findByTestId("stock-condition-new")).toBeTruthy();
-  expect(await screen.findByTestId(`products-head-${TV.id}`)).toBeTruthy();
-  // The catalog's card names it: the reference isn't read for its name alone.
-  expect(sent("GET", `/v1/catalog/variants/${TV.id}`)).toHaveLength(0);
-  expect(screen.queryByTestId("stock-count-new")).toBeNull();
-  await fireEvent.press(screen.getByTestId("stock-condition-new"));
-  expect(await screen.findByTestId("stock-count-counts")).toBeTruthy();
-  expect(screen.queryByTestId("stock-count-new")).toBeNull();
-  await fireEvent.press(screen.getByTestId("stock-condition-used"));
-  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
-  expect(screen.queryByTestId("stock-count-counts")).toBeNull();
-});
-
-test("changing the condition keeps the form, its options and what was typed while that line is read; the save waits", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
-  await fireEvent.press(await screen.findByTestId("stock-condition-new"));
-  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "5");
-  await screen.findByTestId("stock-count-new");
-  const line = held();
-  reply(`GET /v1/branches/${BRANCH}/stock`, line.reply);
-  await fireEvent.press(screen.getByTestId("stock-condition-used"));
-  expect(screen.getByTestId("stock-count-form")).toBeTruthy();
-  expect(screen.getByTestId("stock-condition-used").props.accessibilityState).toMatchObject({ checked: true });
-  expect(screen.getByTestId("stock-count-reading")).toBeTruthy();
-  expect(screen.getByTestId("stock-counted").props.value).toBe("5");
-  expect(screen.getByTestId("stock-count-save").props.accessibilityState).toMatchObject({ disabled: true });
-  await line.release();
-  expect(await screen.findByTestId("stock-count-new")).toBeTruthy();
-  expect(screen.getByTestId("stock-count-save").props.accessibilityState).not.toMatchObject({ disabled: true });
-  expect(writesSent()).toEqual([]);
-});
-
-test("after a count whose answer was lost, the options hold until it's settled, so the retry goes as the same move (T54)", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
-  await fireEvent.press(await screen.findByTestId("stock-condition-used"));
-  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "5");
-  await screen.findByTestId("stock-count-new");
-  reply(`POST ${MOVES}`, lostAfterDone);
-  await fireEvent.press(screen.getByTestId("stock-count-save"));
-  expect(await screen.findByTestId("stock-count-stopped")).toBeTruthy();
-  expect(screen.getByTestId("stock-condition-new").props.accessibilityState).toMatchObject({ disabled: true });
-  await fireEvent.press(screen.getByTestId("stock-count-retry"));
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  const [first, again] = sent("POST", MOVES);
-  expect(again?.key).toBe(first?.key);
-  expect(again?.body).toEqual(first?.body);
-  expect(world.movements).toHaveLength(1);
-});
-
-test("an archived catalog entry asks no condition and offers no other count; its save says it's no longer active", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  world.entries.push({ ...HISENSE, id: TV.id, title: TV.label, conditions: ["new", "used"], status: "archived" });
-  stockAt(BRANCH, TV, { on_hand: 2 }, "used");
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}&condition=used` });
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  await screen.findByTestId("stock-movements");
-  expect(screen.queryByTestId("stock-count-other")).toBeNull();
-  await act(() => {
-    navigation.navigate({ pathname: "/pro/boutique/comptage", params: { variant: TV.id } });
-  });
-  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
-  expect(screen.queryByTestId("stock-condition-new")).toBeNull();
-});
-
-test("a catalog entry that can't be read: the count waits with Réessayer and sends nothing; the history offers no other count", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  stockAt(BRANCH, TV, { on_hand: 2 }, "used");
-  signIn();
-  const fail = refusal(500, "INTERNAL");
-  reply(`GET /v1/catalog/entries/${TV.id}`, fail, fail, fail, fail, fail, fail);
-  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}&condition=used` });
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  await screen.findByTestId("stock-movements");
-  expect(screen.queryByTestId("stock-count-other")).toBeNull();
-  await act(() => {
-    navigation.navigate({ pathname: "/pro/boutique/comptage", params: { variant: TV.id } });
-  });
-  expect(await screen.findByTestId("stock-count-waiting")).toBeTruthy();
-  // After the read's own retries (2, a weak network's), Réessayer.
-  expect(await screen.findByTestId("pro-retry", {}, { timeout: 5000 })).toBeTruthy();
-  expect(writesSent()).toEqual([]);
-});
-
-test("offline, F37's other count is held like the others, and nothing is sent (T52)", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  tvBothWays();
-  stockAt(BRANCH, TV, { on_hand: 2 }, "used");
-  signIn();
-  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}&condition=used` });
-  expect(await screen.findByTestId("stock-count-other")).toBeTruthy();
-  await act(() => {
-    onlineManager.setOnline(false);
-  });
-  expect(screen.getByTestId("stock-count-other").props.accessibilityState).toMatchObject({ disabled: true });
-  expect(writesSent()).toEqual([]);
 });
 
 test("a Stage 1 link without a condition opens the new line, read as new", async () => {

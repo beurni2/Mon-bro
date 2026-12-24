@@ -1,8 +1,8 @@
 // A missing product proposed from a branch, and its review (M07; cat §6.1, §6.2; FQ54; T20, T54,
 // T64, T65, T71; docs/plans/stage-2-app-mes-produits.md, slice 3b), on the api lane's submissions v2
 // (slice 2d part 1, PR #133):
-// - the merchant's proposals (Catalogue partagé's list) and one branch's (Mes produits' pending
-//   cards), every page, kept for reading offline; one proposal, read again for its screen;
+// - a branch's proposals that Mes produits lists (`isListed`), from every page, kept for reading
+//   offline; one proposal, read again for its screen;
 // - three commands, each under one key held for every retry of the same action (T54), each naming
 //   the branch the proposal came from in its body (T20): the proposal, with the shop's consent to
 //   its registration on approval only when given (`register_if_approved`); the answer to Studio's
@@ -29,6 +29,20 @@ export type ProposalStatus = "submitted" | "needs_information" | "accepted" | "m
 /** Waiting for Studio, or for the shop's answer: it grants nothing yet (T65), and may be withdrawn. */
 export const isPending = (proposal: { status: ProposalStatus }) =>
   proposal.status === "submitted" || proposal.status === "needs_information";
+
+/** How long Mes produits still lists a proposal answered without joining the shop's products. */
+const ANSWER_LISTED_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The proposals Mes produits lists (cat §5.1, §6.1, §15): those waiting, and for 30 days after Studio's
+ * answer (by `now`, the server's time in the answer that lists them, T1), those that put nothing in the
+ * shop: refused, or approved and not added. One added is among the shop's products; one withdrawn, the
+ * shop knows of. */
+function isListed(proposal: Pick<OwnProposal, "status" | "decided_at" | "registration">, now: string | null): boolean {
+  if (isPending(proposal)) return true;
+  if (proposal.status === "withdrawn" || proposal.registration?.outcome === "registered") return false;
+  if (now === null || proposal.decided_at === undefined) return true;
+  return Date.parse(now) - Date.parse(proposal.decided_at) < ANSWER_LISTED_MS;
+}
 
 export type SizeUnit = "g" | "kg" | "ml" | "l";
 
@@ -157,48 +171,43 @@ function ownProposal(proposal: ProposalBody): OwnProposal {
 /** The most pages read of one list: 250 proposals, beyond what a pilot shop makes. */
 const MOST_PAGES = 5;
 
-async function proposalPages(
-  send: Send,
-  merchantId: string,
-  branchId: string | null,
-): Promise<Fetched<{ items: OwnProposal[] }>> {
-  const items: OwnProposal[] = [];
-  let cursor: string | undefined;
-  let at: string | null = null;
-  for (let page = 0; page < MOST_PAGES; page += 1) {
-    const answer: Fetched<ProposalPageBody> = await fetched(
-      send,
-      {
-        method: "GET",
-        path: "/v1/merchants/{merchant_id}/catalog-proposals",
-        params: { merchant_id: merchantId },
-        query: { limit: 50, ...(branchId ? { branch_id: branchId } : {}), ...(cursor ? { cursor } : {}) },
-      },
-      isCatalogProposalPage,
-    );
-    // Another merchant's proposal, or another branch's in one branch's list, is taken as no answer (T20).
-    const elsewhere = answer.data.items.some(
-      (one) => one.branch.merchant_id !== merchantId || (branchId !== null && one.branch.id !== branchId),
-    );
-    if (elsewhere) throw new FailureError({ kind: "unavailable" });
-    at ??= answer.at;
-    items.push(...answer.data.items.map(ownProposal));
-    cursor = answer.data.next_cursor;
-    if (!cursor) break;
-  }
-  return { data: { items }, at };
-}
+/** The proposals Mes produits lists, as its list keeps them: all the phone keeps of them (T14). One
+ * answered stands without Studio's reason and the exchanges, which its own read gives. */
+export const listedOf = (proposals: readonly OwnProposal[], now: string | null): OwnProposal[] =>
+  proposals
+    .filter((one) => isListed(one, now))
+    .map((one) => (isPending(one) ? one : { ...one, reason: undefined, exchanges: [] }));
 
-/** `GET /v1/merchants/{id}/catalog-proposals`: the proposals made from the caller's branches,
- * newest first (Catalogue partagé's Mes propositions). */
-export const proposalsQuery = (send: Send, merchantId: string) => () => proposalPages(send, merchantId, null);
-
-/** The same, for one branch, keeping only the proposals still waiting: Mes produits' pending cards
- * (cat §5.1), and all the phone keeps of them (a decided one's reason and exchanges stay off it). */
-export const branchProposalsQuery = (send: Send, merchantId: string, branchId: string) => async () => {
-  const answer = await proposalPages(send, merchantId, branchId);
-  return { data: { items: answer.data.items.filter(isPending) }, at: answer.at };
-};
+/** `GET /v1/merchants/{id}/catalog-proposals` for one branch, newest first, keeping those Mes produits
+ * lists (`listedOf`). */
+export const branchProposalsQuery =
+  (send: Send, merchantId: string, branchId: string) => async (): Promise<Fetched<{ items: OwnProposal[] }>> => {
+    const items: OwnProposal[] = [];
+    let cursor: string | undefined;
+    let at: string | null = null;
+    for (let page = 0; page < MOST_PAGES; page += 1) {
+      const answer: Fetched<ProposalPageBody> = await fetched(
+        send,
+        {
+          method: "GET",
+          path: "/v1/merchants/{merchant_id}/catalog-proposals",
+          params: { merchant_id: merchantId },
+          query: { limit: 50, branch_id: branchId, ...(cursor ? { cursor } : {}) },
+        },
+        isCatalogProposalPage,
+      );
+      // Another merchant's proposal, or another branch's, is taken as no answer (T20).
+      const elsewhere = answer.data.items.some(
+        (one) => one.branch.merchant_id !== merchantId || one.branch.id !== branchId,
+      );
+      if (elsewhere) throw new FailureError({ kind: "unavailable" });
+      at ??= answer.at;
+      items.push(...answer.data.items.map(ownProposal));
+      cursor = answer.data.next_cursor;
+      if (!cursor) break;
+    }
+    return { data: { items: listedOf(items, at) }, at };
+  };
 
 /** `GET /v1/catalog/proposals/{id}`: one proposal, read again for its screen. */
 export const proposalQuery = (send: Send, proposalId: string) => async (): Promise<Fetched<OwnProposal>> => {

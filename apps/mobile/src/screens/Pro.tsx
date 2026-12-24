@@ -5,8 +5,7 @@
 // "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
 // "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
 // M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17) (M04's is
-// src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes
-// and its "Catalogue partagé" M07 (slice 6). "Revenir à mes achats" returns to the buyer's Moi, where
+// src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes. "Revenir à mes achats" returns to the buyer's Moi, where
 // the mode was entered: the frames draw no way back but Android's Back, and iOS has none.
 //
 // M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
@@ -262,7 +261,6 @@ export function ProEmpty({
   tab,
   onBack,
   onRequests,
-  onCatalog,
   onProducts,
   header,
   head,
@@ -271,8 +269,6 @@ export function ProEmpty({
   onBack?: () => void;
   /** Opens Demandes (M06's "Voir les demandes"). */
   onRequests?: () => void;
-  /** Opens M07 · Catalogue partagé (M06, slice 6). */
-  onCatalog?: () => void;
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
@@ -290,9 +286,6 @@ export function ProEmpty({
       </StatusCard>
       {tab === "offers" && onRequests ? (
         <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
-      ) : null}
-      {tab === "offers" && onCatalog ? (
-        <Link label={tp("catalogEntry")} onPress={onCatalog} chevron testID="pro-catalog" />
       ) : null}
       {tab === "requests" && onProducts ? (
         <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />

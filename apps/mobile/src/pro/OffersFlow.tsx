@@ -1062,9 +1062,6 @@ export function OffersHome() {
         onRequests={() => {
           router.navigate(LEADS);
         }}
-        onCatalog={() => {
-          router.push("/pro/offres/catalogue");
-        }}
       />
     );
   const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();

@@ -76,7 +76,6 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*"],
     ["branch", "*", "stock"],
     ["branch", "*", "movements", "*", "*"],
-    ["merchant", "*", "proposals"],
     ["shop-types"],
     ["branch", "*", "products"],
     ["branch", "*", "proposals"],
@@ -94,7 +93,8 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.branch("b-1", "stock"))).toBe(true);
   // A line's history, by variant and condition (ADR-052).
   expect(isPersistedKey(keys.branch("b-1", "movements", "var-1", "used"))).toBe(true);
-  expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(true);
+  // The merchant's proposals went with Catalogue partagé: a copy kept before isn't saved again.
+  expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(false);
   expect(isPersistedKey(keys.shopTypes())).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
   // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
@@ -136,7 +136,6 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     // the phone.
     keys.shop("bq-1"),
     keys.shopReviews("bq-1"),
-    keys.catalog("riz"),
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
     keys.entries("q=tv", ""),
     keys.entry("var-1"),

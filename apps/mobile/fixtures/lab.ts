@@ -237,25 +237,7 @@ export const labCatalog = {
       counts: { on_hand: 2, free: 2, reserved: 0, pooled: 0 },
     },
   ],
-  /** F34's proposal, its variant still to say; Mes propositions' three. */
-  proposed: {
-    category_id: "cat_alimentation",
-    product_name: "Riz parfumé",
-    brand: "Marque du Marché",
-    pack: { count: 1, container: "sac", size: { value: 25, unit: "kg" as const } },
-    specs: [{ key: "variante", label: "Variante", value: "Grain long" }],
-  },
   sentAt: at,
-  rejection: "Cette référence existe déjà\u00A0: Riz parfumé · Marque du Marché · sac de 25 kg.",
-  mine: [
-    {
-      id: "prp_3",
-      product: "Riz parfumé · Marque du Marché · Grain long · sac de 25 kg",
-      status: "submitted" as const,
-    },
-    { id: "prp_2", product: "Savon de Marseille · Le Chat · carton de 1\u00A0kg", status: "rejected" as const },
-    { id: "prp_1", product: "Huile de palme · bidon de 5 l", status: "accepted" as const },
-  ],
 };
 
 /** M11 once a discrepancy found fewer units than reservations hold (the api lane's slice 5 part 2):
@@ -484,6 +466,22 @@ export const labProposals = {
     reason: "Cette référence existe déjà\u00A0: Polo en coton · Taille L · coton.",
   },
   withdrawn: { ...proposal, status: "withdrawn" as const, version: 2 },
+  /** Another product, refused two days before: as Mes produits' list keeps it, without its reason. */
+  refused: {
+    ...proposal,
+    id: "cpr_savon",
+    proposed: {
+      category_id: "cat_alimentation",
+      product_name: "Savon de Marseille",
+      brand: "Le Chat",
+      pack: { count: 1, container: "carton", size: { value: 1, unit: "kg" as const } },
+      specs: [],
+    },
+    status: "rejected" as const,
+    version: 2,
+    created_at: "2026-11-29T10:00:00.000Z",
+    decided_at: "2026-11-30T10:00:00.000Z",
+  },
   /** The screens' now: after Studio decided. */
   now: "2026-12-02T11:30:00.000Z",
 };

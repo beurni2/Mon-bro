@@ -37,7 +37,7 @@ type Props = {
   /** "words" for a name (the default), "sentences" for a note or a variant. */
   autoCapitalize?: TextInputProps["autoCapitalize"];
   /** False for words searched as typed, which the keyboard would rewrite: a zone's name (« Gounghin »,
-   * « Pissy »), a mark (M07 / Catalogue partagé). */
+   * « Pissy »). */
   autoCorrect?: boolean | undefined;
   /** What a screen reader says for the field when its label repeats on the screen ("Ouverture, Lundi
    * à samedi"); the label still shows. */
