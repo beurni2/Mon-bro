@@ -51,3 +51,26 @@ After the merge and its deployment, `ai-eval` from `main`, on a UTC day whose fr
 **On 75 other sentences.** The instructions were corrected from what the first 75 missed, so better figures on those would only show that. `SAMPLE` now starts from the ninth case instead of the first: of the ten ways to take every tenth case, one with as many budgets (22), requirements (32), questions (20) and entries to find (54), chosen on those counts alone. What its sentences are wasn't looked at, and no figure on them exists. So the two runs' figures sit beside each other as two draws of the same 750, not as one sentence read twice, and a sample this small still doesn't tell close models apart.
 
 The figures go to the founder. All three read them once more, since the code still names the three and the two others cost a quarter of it: whether Gemma's slow answers were that hour's shows too. Mistral's 750 sentences come after, by a pull request that leaves it alone in `EVALUATED_MODELS`: they need about 52 000 neurons, so Cloudflare's Workers Paid plan (US$5 a month), which is the founder's call.
+
+## 7. The run of 24 December 2026
+
+`ai-eval` 51468996070 from `main` at `d3c6e49a4`, 00:01 to 00:13 UTC, every lane's merges held; `aev_riJp4Bv4rdhI7pCcCkKUFg` and the two beside it, at `gates/gate-b/ai/2026-12-24-aev_riJp4Bv4rdhI7pCcCkKUFg/` on `evidence`. The three runs were read whole, on the 75 sentences of section 6, by our own count for some 6 430 neurons.
+
+| Figure | Target | Granite 4.0 h-micro | Gemma 4 26B | Mistral Small 3.1 24B | Mistral on 23 December, other sentences |
+| --- | --- | --- | --- | --- | --- |
+| Sentences answered in time | all | 75 of 75 | 70 of 75 | 75 of 75 | 75 of 75 |
+| Budget | 99 % | 21 of 22 | 20 of 22 | 21 of 22 | 19 of 20 |
+| Mandatory requirements | 99 % | 53 of 68 | 59 of 68 | 64 of 68 | 56 of 57 |
+| Category | 97 % | 57 of 63 | 58 of 63 | 62 of 63 | 60 of 62 |
+| Ambiguities | 95 % | 8 of 20 | 19 of 20 | 18 of 20 | 13 of 18 |
+| Recall at 5 | 95 % | 51 of 54 | 48 of 54 | 52 of 54 | 53 of 54 |
+| Valid answers | 99 % | 64 of 75 | 68 of 70 | 72 of 75 | 68 of 75 |
+| Made up and held at once; waiting for a tap | 0; 0 | 2; 8 | 0; 1 | 0; 2 | 0; 9 |
+| The interpretation, P95 | 3 s | 5.4 s | 8.0 s | 3.8 s | 2.2 s |
+| A thousand sentences | - | US$0.041 | US$0.205 | US$0.715 | US$0.647 |
+
+- **Mistral stays first,** and Gemma left five sentences unanswered at eight seconds, after three the day before: its slow answers weren't that hour's.
+- **What the correction was for went the right way:** fewer values nobody said and more valid answers for the three models, more right questions for Mistral and Gemma. Two draws of 75 don't prove it.
+- **What went the other way:** Mistral's mandatory requirements, its P95 and one entry found less; and two values Granite held at once that nobody said, where it had one. Three of its four missed requirements are in sentences that name a brand's own product (« Téléviseur Lumivo 32 pouces neuf. », « riz parfumé Marque du Marché, 25 kg », « Du ciment CPJ 45. »); the fourth is « sac de riz brisé 25 ». Four answers of 75 passed three seconds, two of them repairs.
+- **« Au moins 100 000 F CFA »** came back as the most the buyer would pay, waiting for their tap: a minimum isn't a budget, and the instructions don't say so.
+- The answers themselves aren't kept, so why each was missed is read from the counts alone. Nothing is corrected from these before the 750: a sample this small would have each run chase the last one's misses.

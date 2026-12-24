@@ -7,7 +7,7 @@ import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { DIMENSIONS, EmbeddingFailure, embedWithin } from "./embedding.ts";
 import { interpretWithin, ModelFailure, type LanguageCall } from "./language.ts";
-import { costOf, EVALUATED_MODELS, type ActiveModel } from "./models.ts";
+import { costOf, EVALUATED_MODELS, LANGUAGE_CANDIDATES, type ActiveModel } from "./models.ts";
 import { shapeOf } from "./responses.ts";
 import { SpeechFailure, transcribeWithin } from "./speech.ts";
 import {
@@ -23,7 +23,7 @@ import {
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const TOKEN = `cfut_${"Ab1_".repeat(11)}`;
 const KEYS = { accountId: ACCOUNT, token: TOKEN };
-const [MODEL, GEMMA, MISTRAL] = EVALUATED_MODELS.languages;
+const [MODEL, GEMMA, MISTRAL] = LANGUAGE_CANDIDATES;
 const EMBEDDING = EVALUATED_MODELS.embedding;
 const SPEECH = EVALUATED_MODELS.speech;
 const CONTEXT = '{"schemas":[{"attributes":[{"key":"wifi"}]}],"words":"Une télé, 185 000 maximum"}';
@@ -520,6 +520,8 @@ describe("workersAiKeys", () => {
     const env = { MONBRO_ENV: "dev", CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CLOUDFLARE_AI_TOKEN: TOKEN };
     const models = evaluatedModels(env);
     expect(models?.languages.map(({ model }) => model)).toEqual(EVALUATED_MODELS.languages);
+    // The founder's choice, alone (ADR-070).
+    expect(EVALUATED_MODELS.languages).toEqual([MISTRAL]);
     expect([models?.embedding.model, models?.speech.model]).toEqual([EMBEDDING, SPEECH]);
     expect(evaluatedModels({ ...env, MONBRO_ENV: "prod" })).toBeUndefined();
   });

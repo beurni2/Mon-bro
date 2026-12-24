@@ -11,6 +11,7 @@ import { join } from "node:path";
 import {
   askEvaluation,
   EVALUATED_MODELS,
+  LANGUAGE_CANDIDATES,
   evaluationAt,
   fingerprintOf,
   prepareClock,
@@ -54,9 +55,11 @@ const RECORDINGS = join(ROOT, "services", "api", "src", "ai", "eval", "recording
 /** A few of each family's cases: `ops ai-eval`'s test below reads them all. */
 const SOME = CASES.filter((each) => each.id.endsWith("5") || each.family === "adversarial");
 const GUIDANCE = ["ai_request_guidance", "ai_merchant_guidance"] as const;
-const [GRANITE, GEMMA, MISTRAL] = EVALUATED_MODELS.languages;
-/** The evaluation of one language model alone, which reads every case and hears the recordings. */
-const ALONE = { ...EVALUATED_MODELS, languages: [GRANITE] };
+const [GRANITE, GEMMA, MISTRAL] = LANGUAGE_CANDIDATES;
+/** The founder's choice, alone: its run reads every case and hears the recordings. */
+const [CHOSEN] = EVALUATED_MODELS.languages;
+/** The comparison of every candidate, each on the same sample. */
+const COMPARED = { ...EVALUATED_MODELS, languages: LANGUAGE_CANDIDATES };
 
 /** One run's adapters: a language model with the two others. */
 interface Adapters extends Pick<EvaluatedAdapters, "embedding" | "speech"> {
@@ -101,7 +104,7 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
     const pool = asPool(tx);
     // The report's models, answered by the test adapter: `ops ai-eval` asks for a run of the live one's.
     const models = {
-      language: fakeLanguage({ model: GRANITE }),
+      language: fakeLanguage({ model: CHOSEN }),
       embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
       speech: fakeSpeech({ model: EVALUATED_MODELS.speech }),
     };
@@ -136,7 +139,7 @@ async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
 
 /** The run that `deps`' first language model makes of `cases`, then the recordings. */
 const runOf = ({ evaluated }: WorkerDeps, cases: readonly EvalCase[]): EvaluationRun => ({
-  language: evaluated?.languages[0]?.model ?? GRANITE,
+  language: evaluated?.languages[0]?.model ?? CHOSEN,
   embedding: evaluated?.embedding.model ?? EVALUATED_MODELS.embedding,
   speech: evaluated?.speech.model ?? EVALUATED_MODELS.speech,
   cases,
@@ -622,7 +625,7 @@ describe("a run of the evaluation", () => {
         ...models.embedding,
         embed: (text, use) => models.embedding.embed(use === "query" ? entry.text : text, use),
       };
-      const language = fakeLanguage({ keep: true, model: GRANITE });
+      const language = fakeLanguage({ keep: true, model: CHOSEN });
       const using = reading({ embedding, language });
       const one = (place: number, finds: readonly string[]): EvalCase => ({
         // A run's scores are read back by the harness's own ids.
@@ -889,7 +892,6 @@ describe("ops ai-eval", () => {
         const said: string[] = [];
         await aiEval({
           sql: pool,
-          models: ALONE,
           out: join(folder, "ai"),
           sleep: async () => {
             await work(60_000, { ...deps, clock, commit: "c".repeat(40) }, CASES);
@@ -897,11 +899,11 @@ describe("ops ai-eval", () => {
           say: (line) => said.push(line),
         });
         expect(said.at(-1)).toMatch(
-          /^@cf\/ibm-granite\/granite-4\.0-h-micro: 750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
+          /^@cf\/mistralai\/mistral-small-3\.1-24b-instruct: 750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
         );
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
         expect(report).toContain("750 of 750 cases done");
-        expect(report).toContain("- language: `@cf/ibm-granite/granite-4.0-h-micro` (cloudflare_workers_ai).");
+        expect(report).toContain("- language: `@cf/mistralai/mistral-small-3.1-24b-instruct` (cloudflare_workers_ai).");
         expect(report).toContain("- embedding: `@cf/google/embeddinggemma-2` (cloudflare_workers_ai).");
         expect(report).toContain("- speech: `@cf/openai/whisper-large-v3-turbo` (cloudflare_workers_ai).");
         expect(report).toContain("the entries were found by name and value alone");
@@ -929,7 +931,7 @@ describe("ops ai-eval", () => {
         // Its report can be written again, without another run.
         const id = /^run (aev_\S+),/u.exec(said[0] ?? "")?.[1] ?? "";
         await rm(join(folder, "ai"), { recursive: true });
-        const again = { sql: pool, models: ALONE, out: join(folder, "ai"), sleep: never, say: () => undefined };
+        const again = { sql: pool, out: join(folder, "ai"), sleep: never, say: () => undefined };
         await aiEval({ ...again, run: id });
         expect(await readFile(join(folder, "ai", "report.md"), "utf8")).toBe(report);
         await expect(aiEval({ ...again, run: "aev_none" })).rejects.toThrow("ai-eval: there's no run aev_none");
@@ -954,7 +956,7 @@ describe("ops ai-eval", () => {
         let silent = true;
         const asked = new Map<string, string[]>();
         const heard = fakeSpeech({ model: EVALUATED_MODELS.speech });
-        const languages = EVALUATED_MODELS.languages.map((model): LanguageAdapter => {
+        const languages = LANGUAGE_CANDIDATES.map((model): LanguageAdapter => {
           const fake = fakeLanguage({ model });
           return {
             model,
@@ -976,9 +978,15 @@ describe("ops ai-eval", () => {
         const read = async () => {
           // Whatever run is due, by the worker's own list of them.
           const job = await claimJob({ ...deps, clock });
-          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000);
+          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000, runsOf(COMPARED));
         };
-        const running = aiEval({ sql: pool, out: folder, sleep: read, say: (line) => said.push(line) });
+        const running = aiEval({
+          sql: pool,
+          models: COMPARED,
+          out: folder,
+          sleep: read,
+          say: (line) => said.push(line),
+        });
         await expect(running).rejects.toThrow(
           /^ai-eval: @cf\/google\/gemma-4-26b-a4b-it stopped after 10 cases and 0 recordings: a model didn't answer ten calls in a row/u,
         );
@@ -1023,7 +1031,7 @@ describe("ops ai-eval", () => {
         );
         // By its first run's id, only the one that stopped is asked again.
         silent = false;
-        const again = { sql: pool, out: folder, say: () => undefined };
+        const again = { sql: pool, models: COMPARED, out: folder, say: () => undefined };
         await aiEval({ ...again, run: file.id, sleep: read });
         const whole = await readFile(join(folder, "report.md"), "utf8");
         expect(whole).toContain("| Sentences answered in time | all | 75 of 75 | 75 of 75 | 75 of 75 |");
@@ -1056,11 +1064,13 @@ describe("ops ai-eval", () => {
         const said: string[] = [];
         const running = aiEval({
           sql: pool,
+          models: COMPARED,
           out: folder,
           sleep: async () => {
             const job = await claimJob({ ...deps, clock });
             // A worker without the keys: the next run would stop the same way.
-            if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated: undefined }, job);
+            if (job !== undefined)
+              await evaluateCases({ ...deps, clock, evaluated: undefined }, job, 60_000, runsOf(COMPARED));
           },
           say: (line) => said.push(line),
         });
@@ -1085,18 +1095,18 @@ describe("ops ai-eval", () => {
         await tx.unsafe(await readFile(DEV_CLOCK_SQL, "utf8"));
         const clock = await prepareClock("dev", pool);
         const evaluated: EvaluatedAdapters = {
-          languages: EVALUATED_MODELS.languages.map((model) => fakeLanguage({ model })),
+          languages: LANGUAGE_CANDIDATES.map((model) => fakeLanguage({ model })),
           embedding: fakeEmbedding({ model: EVALUATED_MODELS.embedding }),
           speech: fakeSpeech({ model: EVALUATED_MODELS.speech }),
         };
         const read = async () => {
           const job = await claimJob({ ...deps, clock });
-          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000);
+          if (job !== undefined) await evaluateCases({ ...deps, clock, evaluated }, job, 60_000, runsOf(COMPARED));
         };
         // Other tests' runs, kept in this database.
         const kept = await tx`SELECT 1 FROM app.ai_evaluation`;
         // The last candidate's run in an earlier comparison, which is no part of this one.
-        const [, , last] = runsOf();
+        const [, , last] = runsOf(COMPARED);
         if (last === undefined) throw new Error("evaluation: no third candidate");
         await tx`
           INSERT INTO app.ai_evaluation (id, fingerprint, state, asked_at, ended_at)
@@ -1105,6 +1115,7 @@ describe("ops ai-eval", () => {
         let waited = 0;
         const asking = aiEval({
           sql: pool,
+          models: COMPARED,
           out: folder,
           sleep: async (ms) => {
             // The first run is read half an hour in, and then the worker is gone.
@@ -1123,7 +1134,14 @@ describe("ops ai-eval", () => {
         // Its job is gone too, as when the worker died too often: it's made again.
         const lost = await tx`DELETE FROM app.job WHERE kind = 'ai.evaluate' AND subject_id = ${ids[1] ?? ""}`;
         expect(lost.count).toBe(1);
-        await aiEval({ sql: pool, out: folder, run: ids[0], sleep: read, say: (line) => said.push(line) });
+        await aiEval({
+          sql: pool,
+          models: COMPARED,
+          out: folder,
+          run: ids[0],
+          sleep: read,
+          say: (line) => said.push(line),
+        });
         const file = JSON.parse(await readFile(join(folder, "scores.json"), "utf8")) as {
           id: string;
           beside: { id: string; language: string }[];
@@ -1147,7 +1165,6 @@ describe("ops ai-eval", () => {
         const clock = await prepareClock("dev", pool);
         const run = aiEval({
           sql: pool,
-          models: ALONE,
           out: folder,
           sleep: async () => {
             await put(tx, "ai_request_guidance", false);
@@ -1156,7 +1173,7 @@ describe("ops ai-eval", () => {
           say: () => undefined,
         });
         await expect(run).rejects.toThrow(
-          /^ai-eval: @cf\/ibm-granite\/granite-4\.0-h-micro stopped after 0 cases and 0 recordings: ai_request_guidance or /u,
+          /^ai-eval: @cf\/mistralai\/mistral-small-3\.1-24b-instruct stopped after 0 cases and 0 recordings: ai_request_guidance or /u,
         );
         expect(await readFile(join(folder, "report.md"), "utf8")).toContain("**Not a whole run: ai_request_guidance");
       });

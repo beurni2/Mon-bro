@@ -2,7 +2,7 @@
 // one, whatever the rounding; what missed something is named; a run that stopped, and calls that failed, say so.
 
 import { describe, expect, it } from "vitest";
-import { EVALUATED_MODELS } from "../models.ts";
+import { EVALUATED_MODELS, LANGUAGE_CANDIDATES as languages } from "../models.ts";
 import type { EvalCase } from "./case.ts";
 import { comparisonOf, percent, publishedScores, publishedSpoken, reportOf, type Reported } from "./report.ts";
 import type { CaseScore } from "./score.ts";
@@ -37,7 +37,7 @@ const score = (more: Partial<CaseScore> = {}): CaseScore => ({
   costUsdMicros: 18,
   ...more,
 });
-const { languages, embedding, speech } = EVALUATED_MODELS;
+const { embedding, speech } = EVALUATED_MODELS;
 const run = (more: Partial<Reported> = {}): Reported => ({
   id: "aev_1",
   askedAt: "2026-12-22T08:40:00.000Z",
