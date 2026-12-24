@@ -25,7 +25,7 @@ export const PRICE_OPERATIONS: readonly Operation[] = [
     path: "/v1/daily-prices",
     summary: "List the packs Le Prix du Jour follows",
     description:
-      "The followed packs with their lowest current price in the zones asked (B10; Accueil's first ones, B04; spec §6; cat §9.1): those with a price first, then by title. A pack with none is listed without a price. Prices are the shops' own, confirmed less than 24 hours ago by the server's clock (T1, T2); never a private answer, an offer or a campaign (T11, T66; FQ51). Public (T19).",
+      "The followed packs of the categories offered, with their lowest current price in the zones asked (B10; Accueil's first ones, B04; spec §6; cat §9.1): those with a price first, then by title. A pack with none is listed without a price. Prices are the shops' own, confirmed less than 24 hours ago by the server's clock (T1, T2); never a private answer, an offer or a campaign (T11, T66; FQ51). Public (T19).",
     public: true,
     query: Type.Object({
       zone_id: zoneIds(),

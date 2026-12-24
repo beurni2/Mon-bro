@@ -1,0 +1,350 @@
+// Le Prix du Jour as buyers and guests read it (the contract's listDailyProducts and compareDailyPrices, and
+// a storefront's prices in getPublicStorefront; B04, B10, B11, B31, W03; spec §6, §18; cat §9.1; FQ51; T1, T2,
+// T4, T6, T9, T11, T16, T19, T64; docs/plans/stage-3-compare.md).
+//
+// Public reads of prices that count now, by the one rule (./authz/prices.ts): of the zones the caller names,
+// which change nothing they saved (T17), and of the shops there, each by its public page's id, its name and
+// its zone alone. No price that doesn't count is answered, nor said to have been one; and nothing here reads a
+// private offer, a private answer or a campaign's price (T11, T66).
+//
+// A count, the range and the prices under it come from one statement, so they can't disagree, each at the
+// server's time the answer gives (T1). That time is read before the statement, so a shop may confirm a price
+// in between: a price from later than the answer's time doesn't count, though the one it replaced did. Such a
+// read is made again, at a time that has reached it (`atOneTime`).
+
+import { ID_PATTERN } from "@monbro/contracts";
+import { quoteExpiresAt } from "@monbro/domain/time";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type postgres from "postgres";
+import { problem } from "./answers.ts";
+import { atOneTime, packCompared, pricesAhead, pricesCounted, type Lines } from "./authz/prices.ts";
+import { mergedInto, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
+import { matching, queryOf } from "./catalog-search.ts";
+import type { Deps } from "./deps.ts";
+import { send } from "./respond.ts";
+import type { ServerNow } from "./time/clock.ts";
+import { contractInstant, fromMicros } from "./time/instants.ts";
+
+type Tx = postgres.TransactionSql;
+
+const ID = new RegExp(ID_PATTERN, "u");
+const NUMBER = /^[1-9][0-9]{0,8}$/u;
+/** The prices a comparison or a storefront lists; their count and range are of all of them. */
+const LISTED = 100;
+
+/** An instant's column, or an expression, as whole microseconds in text (./time/instants.ts). */
+const micros = (tx: Tx, instant: postgres.PendingQuery<postgres.Row[]>) =>
+  tx`(EXTRACT(EPOCH FROM ${instant}) * 1000000)::int8::text`;
+
+/** The prices are listed by amount, then the latest confirmation, then id (spec §6): the columns of `price`. */
+const byAmount = (tx: Tx) => tx`price.amount_xof, price.confirmed_at DESC, price.id COLLATE "C"`;
+
+/** The branches of these zones, as the rule takes them. A zone that isn't there has none. */
+const branchesIn = (tx: Tx, zoneIds: readonly string[]) =>
+  tx`ARRAY(SELECT b.id FROM app.branch b WHERE b.zone_id = ANY(${zoneIds as string[]}))`;
+
+/** When a price confirmed at `us` stops counting (T2). */
+const endOf = (us: string): string => {
+  const confirmed = fromMicros(us);
+  if (confirmed === null) throw new Error("daily-prices: a price without its confirmation");
+  return contractInstant(quoteExpiresAt(confirmed));
+};
+const startOf = (us: string): string => {
+  const confirmed = fromMicros(us);
+  if (confirmed === null) throw new Error("daily-prices: a price without its confirmation");
+  return contractInstant(confirmed);
+};
+/** Beside a count: when the first of the prices it counts ends, given the oldest confirmation among them. */
+const countedUntil = (oldest: string | null) => (oldest === null ? {} : { counted_until: endOf(oldest) });
+
+/** A price as its statement gives it: the row `q` of the prices that count, its branch `b` and its zone `z`. */
+interface PriceJson {
+  readonly id: string;
+  readonly version: number;
+  readonly amount_xof: number;
+  readonly confirmed_us: string;
+  readonly public_id: string;
+  readonly name: string;
+  readonly zone_id: string;
+  readonly zone_name: string;
+}
+const priceJson = (tx: Tx) => tx`
+  pg_catalog.jsonb_build_object(
+    'id', q.id, 'version', q.version, 'amount_xof', q.amount_xof, 'confirmed_us', ${micros(tx, tx`q.confirmed_at`)},
+    'public_id', b.public_id, 'name', b.name, 'zone_id', z.id, 'zone_name', z.name)`;
+
+/** The contract's DailyPrice: the shop by its public page, and nothing else of it (T9, T16). */
+const dailyPrice = (price: PriceJson): Record<string, unknown> => ({
+  id: price.id,
+  version: price.version,
+  shop: {
+    public_id: price.public_id,
+    name: price.name,
+    zone: { id: price.zone_id, name: price.zone_name },
+  },
+  amount_xof: price.amount_xof,
+  confirmed_at: startOf(price.confirmed_us),
+  expires_at: endOf(price.confirmed_us),
+  // No price can be reserved at until slice 6 builds it (docs/plans/stage-3-api.md section 9), and the contract
+  // has it false until then, whatever the shop's stock.
+  reservable: false,
+});
+
+// ---- The list (B10, B04).
+
+interface ListQuery {
+  readonly zone_id: string[];
+  readonly q?: string;
+  readonly category_id?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+}
+
+/** A row of the list's statement: whether a price is from later than its time, and a pack of the page, if any. */
+interface PackRow {
+  readonly ahead: boolean;
+  readonly id: string | null;
+  readonly number: number;
+  readonly unpriced: boolean;
+  readonly published: VersionJson;
+  readonly shops: number | null;
+  readonly oldest: string | null;
+  readonly lowest: PriceJson | null;
+}
+
+/**
+ * A cursor as listDailyProducts writes it: whether the last pack had no price, its id, and the number of the
+ * version its title came from, which never changes, so the next page starts where the last one ended.
+ */
+function cursorOf(cursor: string): { unpriced: boolean; id: string; number: number } | null {
+  const [unpriced, id, number, ...rest] = cursor.split(":");
+  if (unpriced === undefined || id === undefined || number === undefined || rest.length > 0) return null;
+  if (!["0", "1"].includes(unpriced) || !ID.test(id) || !NUMBER.test(number)) return null;
+  return { unpriced: unpriced === "1", id, number: Number(number) };
+}
+
+/**
+ * The packs Le Prix du Jour compares, with what the shops of the zones named confirmed for each (listDailyProducts;
+ * B10, B04; public): those with a price first, then by title in French order, then id; found by `q` and within
+ * `category_id` as searchCatalog finds them, so never in a category Studio doesn't offer. A pack with no price
+ * that counts is listed without one, and never said to have had one. A cursor that isn't one is INVALID_REQUEST.
+ */
+export async function listDailyProducts(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { zone_id: zoneIds, q, category_id: categoryId, cursor, limit = 20 } = request.query as ListQuery;
+  const after = cursor === undefined ? undefined : cursorOf(cursor);
+  if (after === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
+  const list = await deps.sql.begin(async (tx) => {
+    let title: string | undefined;
+    if (after !== undefined) {
+      const [from] = await tx<{ title: string }[]>`
+        SELECT title FROM app.catalog_version
+        WHERE entry_id = ${after.id} AND number = ${after.number} AND kind = 'variant' AND state = 'published'`;
+      if (from === undefined) return null;
+      ({ title } = from);
+    }
+    const query = q === undefined ? undefined : await queryOf(tx, q);
+    // Words that fold to nothing find nothing (after the cursor's check, as any words).
+    if (query === null) return { rows: [], now: await deps.clock.sample(tx) };
+    const filters = { kind: "variant" as const, ...(categoryId === undefined ? {} : { category_id: categoryId }) };
+    const { where } = matching(tx, filters, query);
+    const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), async (at) => {
+      const lines: Lines = { branches: branchesIn(tx, zoneIds), variants: tx`ARRAY(SELECT p.id FROM pack p)` };
+      const rows = await tx<PackRow[]>`
+        WITH pack AS MATERIALIZED (
+          SELECT s.entry_id AS id, s.title, s.number
+          FROM app.daily_pack d JOIN app.catalog_search s ON s.entry_id = d.variant_id
+          WHERE ${where} AND ${packCompared(tx, tx`s.entry_id`)}
+        ),
+        price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)}),
+        counted AS (
+          SELECT variant_id, pg_catalog.count(*)::int4 AS shops, pg_catalog.min(confirmed_at) AS oldest,
+                 (pg_catalog.array_agg(id ORDER BY ${byAmount(tx)}))[1] AS lowest_id
+          FROM price GROUP BY variant_id
+        ),
+        page AS (
+          SELECT p.*, c.shops, c.oldest, c.lowest_id, c.variant_id IS NULL AS unpriced
+          FROM pack p LEFT JOIN counted c ON c.variant_id = p.id
+          WHERE ${after === undefined}
+             OR (c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C")
+                > (${after?.unpriced ?? false}::boolean, ${title ?? ""}::text COLLATE app.fr,
+                   ${after?.id ?? ""}::text COLLATE "C")
+          ORDER BY c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C"
+          LIMIT ${limit + 1}
+        )
+        SELECT a.ahead, page.id, page.number, page.unpriced, published.version AS published, page.shops,
+               ${micros(tx, tx`page.oldest`)} AS oldest,
+               CASE WHEN q.id IS NOT NULL THEN ${priceJson(tx)} END AS lowest
+        FROM (SELECT ${pricesAhead(tx, lines, at)} AS ahead) a
+        LEFT JOIN page ON true
+        LEFT JOIN LATERAL (${versionOf(tx, tx`page.id`, "published")}) published ON true
+        LEFT JOIN price q ON q.id = page.lowest_id
+        LEFT JOIN app.branch b ON b.id = q.branch_id
+        LEFT JOIN app.zone z ON z.id = b.zone_id
+        ORDER BY page.unpriced, page.title COLLATE app.fr, page.id COLLATE "C"
+      `;
+      return { rows, ahead: rows[0]?.ahead === true };
+    });
+    return { rows: answer.rows.filter((row): row is PackRow & { id: string } => row.id !== null), now };
+  });
+  if (list === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
+  const shown = list.rows.slice(0, limit);
+  const last = list.rows.length > limit ? shown.at(-1) : undefined;
+  return send(reply, 200, "everyone", "DailyProductPage", {
+    items: shown.map((row) => ({
+      variant: variantCard(row.id, row.published, deps.storage),
+      shops: row.shops ?? 0,
+      ...(row.lowest === null ? {} : { lowest: dailyPrice(row.lowest) }),
+      ...countedUntil(row.oldest),
+    })),
+    ...(last === undefined ? {} : { next_cursor: `${last.unpriced ? "1" : "0"}:${last.id}:${String(last.number)}` }),
+    server_time: contractInstant(list.now.epochMicroseconds),
+  });
+}
+
+// ---- The comparison (B11).
+
+/** The comparison's row: the pack as it's published now, and the zones' prices that count, with the first listed. */
+interface ComparisonRow {
+  readonly ahead: boolean;
+  readonly published: VersionJson;
+  readonly followed: boolean;
+  readonly merged_id: string | null;
+  readonly merged_title: string | null;
+  readonly shops: number;
+  readonly lowest_xof: number | null;
+  readonly highest_xof: number | null;
+  readonly oldest: string | null;
+  readonly prices: PriceJson[] | null;
+}
+
+/**
+ * One exact pack's prices in the zones named (compareDailyPrices; B11; spec §6; public): the count and the range
+ * of every one that counts, and the first hundred by amount, the latest confirmation, then id. A pack Le Prix
+ * du Jour doesn't compare (never followed, archived, no longer sold new, merged into another it names) answers
+ * without a price; a family, or an entry never published, NOT_FOUND, as one that isn't there (T7, T64).
+ */
+export async function compareDailyPrices(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { variant_id: variantId } = request.params as { variant_id: string };
+  const { zone_id: zoneIds } = request.query as { zone_id: string[] };
+  const found = await deps.sql.begin(async (tx) => {
+    const lines: Lines = { branches: branchesIn(tx, zoneIds), variants: tx`ARRAY[${variantId}]` };
+    const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), async (at) => {
+      const [row] = await tx<ComparisonRow[]>`
+        WITH price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)})
+        SELECT ${pricesAhead(tx, lines, at)} AS ahead, published.version AS published,
+               ${packCompared(tx, tx`e.id`)} AS followed, merged.merged_id, merged.merged_title,
+               t.shops, t.lowest_xof, t.highest_xof, t.oldest, listed.prices
+        FROM app.catalog_entry e
+        JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
+        LEFT JOIN LATERAL (${mergedInto(tx, tx`e.id`)}) merged ON true
+        CROSS JOIN (
+          SELECT pg_catalog.count(*)::int4 AS shops, pg_catalog.min(amount_xof)::int4 AS lowest_xof,
+                 pg_catalog.max(amount_xof)::int4 AS highest_xof,
+                 ${micros(tx, tx`pg_catalog.min(confirmed_at)`)} AS oldest
+          FROM price
+        ) t
+        CROSS JOIN (
+          SELECT pg_catalog.jsonb_agg(${priceJson(tx)} ORDER BY q.place) AS prices
+          FROM (SELECT price.*, pg_catalog.row_number() OVER (ORDER BY ${byAmount(tx)}) AS place
+                FROM price ORDER BY place LIMIT ${LISTED}) q
+          JOIN app.branch b ON b.id = q.branch_id
+          JOIN app.zone z ON z.id = b.zone_id
+        ) listed
+        WHERE e.id = ${variantId} AND e.kind = 'variant'
+      `;
+      return { row, ahead: row?.ahead === true };
+    });
+    return { row: answer.row, now };
+  });
+  const { row, now } = found;
+  if (row === undefined) return problem(reply, "NOT_FOUND");
+  return send(reply, 200, "everyone", "DailyPriceComparison", {
+    variant: variantCard(variantId, row.published, deps.storage),
+    variant_version: row.published.number,
+    followed: row.followed,
+    ...(row.merged_id === null || row.merged_title === null
+      ? {}
+      : { merged_into: { id: row.merged_id, title: row.merged_title } }),
+    shops: row.shops,
+    ...(row.lowest_xof === null ? {} : { range: { lowest_xof: row.lowest_xof, highest_xof: row.highest_xof } }),
+    prices: (row.prices ?? []).map(dailyPrice),
+    ...countedUntil(row.oldest),
+    server_time: contractInstant(now.epochMicroseconds),
+  });
+}
+
+// ---- A shop's own page (B31, W03).
+
+/** A row of a storefront's prices: their count and the oldest among them, and one of those listed, if any. */
+interface StorefrontRow {
+  readonly ahead: boolean;
+  readonly price_count: number;
+  readonly oldest: string | null;
+  readonly id: string | null;
+  readonly variant_id: string;
+  readonly published: VersionJson;
+  readonly amount_xof: number;
+  readonly confirmed_us: string;
+}
+
+/**
+ * A branch's prices on its public page (the contract's PublicStorefrontView `prices`, `price_count` and
+ * `counted_until`; spec §18): those that count now, by the comparison's own rule, so none of a branch whose
+ * prices aren't shown; the latest confirmed first, then by title in French order, then id; the first hundred,
+ * though the count is of all of them; with the time they were read at, the page's `server_time`.
+ */
+export async function storefrontPrices(
+  deps: Deps,
+  tx: Tx,
+  branchId: string,
+): Promise<{ readonly shown: Record<string, unknown>; readonly now: ServerNow }> {
+  const lines: Lines = { branches: tx`ARRAY[${branchId}]`, variants: null };
+  const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), async (at) => {
+    const rows = await tx<StorefrontRow[]>`
+      WITH price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)}),
+      titled AS (
+        SELECT q.id, q.variant_id, q.amount_xof, q.confirmed_at, published.version AS published,
+               published.version OPERATOR(pg_catalog.->>) 'title' AS title
+        FROM price q CROSS JOIN LATERAL (${versionOf(tx, tx`q.variant_id`, "published")}) published
+      )
+      SELECT ${pricesAhead(tx, lines, at)} AS ahead, t.price_count, t.oldest, p.id, p.variant_id,
+             p.published, p.amount_xof::int4 AS amount_xof,
+             ${micros(tx, tx`p.confirmed_at`)} AS confirmed_us
+      FROM (SELECT pg_catalog.count(*)::int4 AS price_count, ${micros(tx, tx`pg_catalog.min(confirmed_at)`)} AS oldest
+            FROM price) t
+      LEFT JOIN LATERAL (
+        SELECT * FROM titled
+        ORDER BY confirmed_at DESC, title COLLATE app.fr, id COLLATE "C"
+        LIMIT ${LISTED}
+      ) p ON true
+      ORDER BY p.confirmed_at DESC, p.title COLLATE app.fr, p.id COLLATE "C"
+    `;
+    return { rows, ahead: rows[0]?.ahead === true };
+  });
+  const [first] = answer.rows;
+  if (first === undefined) throw new Error("daily-prices: a storefront's prices returned no row");
+  return {
+    shown: {
+      prices: answer.rows
+        .filter((row) => row.id !== null)
+        .map((row) => ({
+          id: row.id,
+          variant: variantCard(row.variant_id, row.published, deps.storage),
+          amount_xof: row.amount_xof,
+          confirmed_at: startOf(row.confirmed_us),
+          expires_at: endOf(row.confirmed_us),
+        })),
+      price_count: first.price_count,
+      ...countedUntil(first.oldest),
+    },
+    now,
+  };
+}

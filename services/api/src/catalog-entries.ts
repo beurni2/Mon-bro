@@ -175,6 +175,22 @@ export const versionNumbered = (
   WHERE v.entry_id = ${entry} AND v.number = ${number}`;
 
 /**
+ * What a merged variant (a column or a value) reads as now, by its published title: the end of its chain of merges, since
+ * the one it joined may have been merged too (0011). No row for one that wasn't merged.
+ */
+export const mergedInto = (sql: Sql, variant: postgres.PendingQuery<postgres.Row[]>) => sql`
+  WITH RECURSIVE became (id, hops) AS (
+    SELECT v.merged_into, 1 FROM app.variant v WHERE v.id = ${variant} AND v.merged_into IS NOT NULL
+    UNION ALL
+    SELECT v.merged_into, b.hops + 1 FROM became b JOIN app.variant v ON v.id = b.id
+    WHERE v.merged_into IS NOT NULL AND b.hops < 32
+  )
+  SELECT b.id AS merged_id,
+         (SELECT t.title FROM app.catalog_version t WHERE t.entry_id = b.id AND t.state = 'published'
+          ORDER BY t.number DESC LIMIT 1) AS merged_title
+  FROM became b ORDER BY b.hops DESC LIMIT 1`;
+
+/**
  * The entries as Studio reads them, by id, one statement so an entry's version and its versions come
  * from one snapshot. A variant's family by its current title (its draft's, else its published
  * version's); its comparison key and the variant Stage 1 merged it into once Stage 1's row exists;
@@ -1251,12 +1267,10 @@ export async function publicCards(
            published.version AS published,
            (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
             ORDER BY f.number DESC LIMIT 1) AS family_title,
-           sv.merged_into AS merged_id,
-           (SELECT t.title FROM app.catalog_version t WHERE t.entry_id = sv.merged_into AND t.state = 'published'
-            ORDER BY t.number DESC LIMIT 1) AS merged_title
+           merged.merged_id, merged.merged_title
     FROM app.catalog_entry e
     JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
-    LEFT JOIN app.variant sv ON sv.id = e.id AND e.kind = 'variant'
+    LEFT JOIN LATERAL (${mergedInto(tx, tx`e.id`)}) merged ON true
     WHERE e.id = ANY(${[...ids]})
   `;
   for (const row of rows) {

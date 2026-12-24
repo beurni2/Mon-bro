@@ -41,6 +41,7 @@ import {
   publishCatalogEntry,
 } from "./catalog-publish.ts";
 import { followDailyPack, previewDailyPackStop, stopDailyPack } from "./daily-packs.ts";
+import { compareDailyPrices, listDailyProducts } from "./daily-prices.ts";
 import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
 import {
   createCatalogImageReadUrl,
@@ -335,6 +336,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   previewShopType,
   listShopTypes,
   searchCatalog,
+  listDailyProducts,
+  compareDailyPrices,
   listCatalogBrands,
   createStudioCatalogUpload,
   listStudioCatalogImages,
@@ -445,8 +448,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listDailyProducts: "api/st3-compare",
-  compareDailyPrices: "api/st3-compare",
   countPriceInquiryShops: "api/st3-inquiries",
   createPriceInquiry: "api/st3-inquiries",
   listMyPriceInquiries: "api/st3-inquiries",

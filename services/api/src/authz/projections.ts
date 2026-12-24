@@ -241,6 +241,26 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CatalogBrand: ["name", "entries"],
     ShopTypeList: ["items:ShopType[]"],
     ShopType: ["id", "name", "category_ids[]", "family_ids[]"],
+    // Le Prix du Jour as everyone reads it (B10, B11; spec §6; FQ51; T4, T11): a pack's prices that count
+    // now, each with its shop by its public page's id, name and zone alone, never the branch's own id, its
+    // stock, who confirmed it, or a price that no longer counts.
+    DailyProductPage: ["items:DailyProduct[]", "next_cursor", "server_time"],
+    DailyProduct: ["variant:CatalogVariantSummary", "shops", "lowest:DailyPrice", "counted_until"],
+    DailyPrice: ["id", "version", "shop:DailyPriceShop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
+    DailyPriceShop: ["public_id", "name", "zone:ZoneRef"],
+    ZoneRef: ["id", "name"],
+    DailyPriceComparison: [
+      "variant:CatalogVariantSummary",
+      "variant_version",
+      "followed",
+      "merged_into:CatalogVariantRef",
+      "shops",
+      "range:DailyPriceRange",
+      "prices:DailyPrice[]",
+      "counted_until",
+      "server_time",
+    ],
+    DailyPriceRange: ["lowest_xof", "highest_xof"],
   },
   self: {
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
@@ -1133,9 +1153,22 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
     // The public page (getPublicStorefront; W03, B31): the storefront above, and the merchant's other
-    // branches by their public id, name, zone and standing alone (T16).
-    PublicStorefrontView: ["storefront:PublicStorefront", "other_branches:StorefrontLink[]", "server_time"],
+    // branches by their public id, name, zone and standing alone (T16); its prices in Le Prix du Jour that
+    // count now, as the comparison has them (FQ51), and never another it registered (ai §1.2).
+    PublicStorefrontView: [
+      "storefront:PublicStorefront",
+      "other_branches:StorefrontLink[]",
+      "prices:StorefrontPrice[]",
+      "price_count",
+      "counted_until",
+      "server_time",
+    ],
     StorefrontLink: ["public_id", "name", "zone:ZoneRef", "standing"],
+    StorefrontPrice: ["id", "variant:CatalogVariantSummary", "amount_xof", "confirmed_at", "expires_at"],
+    ...VARIANT_CARD,
+    ...STATED,
+    Pack: ["count", "container", "size:PackSize"],
+    PackSize: ["value", "unit"],
     // Its reviews (listStorefrontReviews; spec §20; FQ44): the ratings, the text, the purchase's month and
     // the branch's response; never the buyer, the purchase, its price, a day, or whether it was reported.
     PublicReviewPage: ["summary:RatingSummary", "items:PublicReview[]", "next_cursor"],

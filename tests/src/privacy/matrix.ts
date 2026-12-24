@@ -141,8 +141,8 @@ export interface CellContext {
 export interface Prepared {
   readonly body?: Readonly<Record<string, unknown>>;
   readonly headers?: Readonly<Record<string, string>>;
-  /** The query's parameters, before the probe's own. */
-  readonly query?: Readonly<Record<string, string>>;
+  /** The query's parameters, before the probe's own; one said several times as the list of its values. */
+  readonly query?: Readonly<Record<string, string | readonly string[]>>;
   /** Values the request plants, with the roles that may see them in an answer. */
   readonly sentinels?: readonly Sentinel[];
   /** Values an answer may carry but no log line: a code, a challenge, a token the cell sends. */
@@ -6202,8 +6202,8 @@ export const MATRIX: readonly Row[] = [
   {
     // A shop's prices in Le Prix du Jour (M08; spec §6; cat §9.2; T2, T7, T20): whoever holds
     // `confirm_prices` at the branch (the owner, a manager, a sales clerk: FQ35); its cashier and finance
-    // FORBIDDEN; anyone else NOT_FOUND. One planted price counts and the others are expired: no buyer,
-    // competitor or guest reads any of their amounts or times in any answer (world.ts plantPrices).
+    // FORBIDDEN; anyone else NOT_FOUND. One planted price counts, which everyone reads in the public
+    // reads of prices alone; the others are expired, and nobody else reads their amounts or times (world.ts plantPrices).
     operationId: "listBranchPrices",
     states: [
       {
@@ -12196,11 +12196,135 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Public (B10, B04; spec §6; cat §9.1; T2, T4, T9, T11, T19): the packs followed with the price that counts
+    // in the zones asked, for anyone alike: the requests place's, planted for everyone in these reads. The
+    // expired ones, at the first branch, the competitor's and the requests place's own, read nowhere here, nor do
+    // the fresh ones hidden: at the place's merchant's suspended branch, and at the rival's, not permitted.
+    operationId: "listDailyProducts",
+    states: [
+      {
+        name: "the requests place's zone, where one of its two prices counts",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: planted(world).requests.zone } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the first branch's and the competitor's zone, each price expired, and one that isn't there",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: [world.ids.zone, unknownId("zon")] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "both zones, a page of one",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [world.ids.zone, planted(world).requests.zone], limit: "1" } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "words of the world's catalog",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: planted(world).requests.zone, q: planted(world).catalog.word } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that names a draft",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            query: { zone_id: planted(world).requests.zone, cursor: `0:${planted(world).entries.draft}:1` },
+          }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a cursor that names a variant never published",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            query: { zone_id: planted(world).requests.zone, cursor: `0:${planted(world).entries.unpublished}:1` },
+          }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a cursor that names a published variant's draft version",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            query: { zone_id: planted(world).requests.zone, cursor: `0:${planted(world).entries.material}:2` },
+          }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no zone",
+        database: "answers",
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Public (B11; spec §6; T2, T4, T9, T11, T19, T64): one pack's prices that count, for anyone alike, each with
+    // its shop by its page's id, name and zone, never the branch's own id. A pack never published is missing.
+    operationId: "compareDailyPrices",
+    states: [
+      {
+        name: "the pack whose price at the requests place counts",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).dailyPacks.counted }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: [planted(world).requests.zone, world.ids.zone] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the pack whose every price expired but one, hidden",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).dailyPacks.shown }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: [planted(world).requests.zone, world.ids.zone] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a pack merged into another, so compared no longer",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).catalog.merged }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a published variant with a draft version, not followed",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).entries.material }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a variant never published",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).entries.unpublished }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        params: (world) => ({ variant_id: planted(world).entries.draft }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "a pack that isn't there",
+        database: "answers",
+        params: () => ({ variant_id: unknownId("var") }),
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // Public (W03, B31; spec §18; T16): the same PublicStorefront as the preview, for anyone alike, once its
     // merchant is published; missing to everyone until then, its own staff included, as an id nobody holds
     // (T7). Its photos are their public copies (ADR-056): the world's planted copy of the place's photo
     // reads here, everyone's; the copy of its photo taken off, and the unpublished first branch's photo's,
-    // nobody's (the sentinels' keys).
+    // nobody's (the sentinels' keys). Its prices are those that count now (FQ51): the requests place's current
+    // one, planted for everyone, and not its expired one, which is its staff's alone.
     operationId: "getPublicStorefront",
     states: [
       {

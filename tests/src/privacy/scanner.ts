@@ -190,6 +190,25 @@ const AUDIENCES: Readonly<
     CatalogBrand: ["name", "entries"],
     ShopTypeList: ["items"],
     ShopType: ["id", "name", "category_ids", "family_ids"],
+    // Le Prix du Jour's public reads (B10, B11; spec §6; FQ51): a price that counts, with its shop by its
+    // page's id, its name and its zone; never the branch's own id, its stock or who confirmed it.
+    DailyProductPage: ["items", "next_cursor", "server_time"],
+    DailyProduct: ["variant", "shops", "lowest", "counted_until"],
+    DailyPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
+    DailyPriceShop: ["public_id", "name", "zone"],
+    ZoneRef: ["id", "name"],
+    DailyPriceComparison: [
+      "variant",
+      "variant_version",
+      "followed",
+      "merged_into",
+      "shops",
+      "range",
+      "prices",
+      "counted_until",
+      "server_time",
+    ],
+    DailyPriceRange: ["lowest_xof", "highest_xof"],
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -989,9 +1008,14 @@ const AUDIENCES: Readonly<
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "width", "height"],
     // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
-    // price, a day, or whether the branch reported a review.
-    PublicStorefrontView: ["storefront", "other_branches", "server_time"],
+    // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51).
+    PublicStorefrontView: ["storefront", "other_branches", "prices", "price_count", "counted_until", "server_time"],
     StorefrontLink: ["public_id", "name", "zone", "standing"],
+    StorefrontPrice: ["id", "variant", "amount_xof", "confirmed_at", "expires_at"],
+    ...SCANNED_VARIANT_CARD,
+    ...SCANNED_STATED,
+    Pack: ["count", "container", "size"],
+    PackSize: ["value", "unit"],
     PublicReviewPage: ["summary", "items", "next_cursor"],
     RatingSummary: ["reviews", "price_compliance", "accuracy", "availability", "service", "collection"],
     PublicReview: [
@@ -1802,7 +1826,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   getPublicStorefront: [
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
+    squares("storefront", "prices", "[]", "variant", "image"),
   ],
+  // Le Prix du Jour's packs' cards, for everyone.
+  listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
+  compareDailyPrices: [squares("everyone", "variant", "image")],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   // A shop's page: its branches' photos, as in its verification's file. Its products' public squares.
