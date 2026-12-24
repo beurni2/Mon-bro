@@ -38,6 +38,7 @@ import {
   Pack,
   PackInput,
 } from "./catalog.ts";
+import { DailyPackUse, StudioDailyPack } from "./prices.ts";
 import { Operator, StudioSubmissionRef } from "./studio.ts";
 import { UploadTicket } from "./uploads.ts";
 
@@ -248,6 +249,7 @@ export const StudioCatalogEntry = named(
     updated_at: instant("When it last changed."),
     archived_at: opt(instant("When it was archived.")),
     index_status: opt(StudioIndexStatus),
+    daily_pack: opt(StudioDailyPack),
   }),
 );
 
@@ -443,6 +445,7 @@ export const CatalogArchivePreview = named(
       registrations: count("Active registrations that stop granting demand."),
       open_requests: count("Open requests that name it, which keep their snapshot."),
       open_offers: count("Open offers that name it."),
+      daily_pack: opt(DailyPackUse),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),
@@ -458,6 +461,41 @@ export const CatalogArchive = named(
     reason: Type.String(),
     by: Operator,
     archived_at: instant("When it took effect."),
+  }),
+);
+
+// The packs Le Prix du Jour follows (cat §9.3).
+
+export const DailyPackFollow = named("DailyPackFollow", "Follow a pack, with the reason.", input({ reason: reason() }));
+
+export const DailyPackStopPreviewRequest = named(
+  "DailyPackStopPreviewRequest",
+  "Preview following a pack no longer.",
+  input({ variant_id: id() }),
+);
+
+export const DailyPackStopPreview = named(
+  "DailyPackStopPreview",
+  "What stops with it, counted now. Prices, price requests and alerts come and go all day: they're shown, and applying the preview compares the registrations alone. Its prices leave buyers' pages, its open price requests end and its alerts stop watching. Its registrations, and the reservations already made at a price, stay (T72).",
+  Type.Object({
+    preview_id: previewId(),
+    entry: StudioCatalogEntryRef,
+    affected: DailyPackUse,
+    expires_at: instant("When the preview can no longer be applied."),
+    server_time: serverTime(),
+  }),
+);
+
+export const DailyPackChange = named(
+  "DailyPackChange",
+  "A pack followed, or no longer: audited, with its reason (T57).",
+  Type.Object({
+    id: id(),
+    entry: StudioCatalogEntryRef,
+    followed: Type.Boolean(),
+    reason: Type.String(),
+    by: Operator,
+    changed_at: instant("When it took effect."),
   }),
 );
 

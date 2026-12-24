@@ -1,0 +1,311 @@
+// Le Prix du Jour as the mock serves it (B10, B11, M08; the ux renders of B11 and M08): Wednesday
+// 2 December 2026 at 9:10 in Ouagadougou, the rice's three shops, and Alimentation Wend's own list. Everything is synthetic (T60), and no pack has a photograph (FQ19).
+import type { Examples } from "./examples.ts";
+import { branches, zones } from "./world.ts";
+
+const READ = "2026-12-02T09:10:00Z";
+const CONFIRMED = "2026-12-02T08:40:00Z";
+const UNTIL = "2026-12-03T08:40:00Z";
+
+const rizCard = {
+  id: "var_riz_parfume_marque_du_marche_25kg",
+  title: "Riz parfumé Marque du Marché · sac de 25 kg",
+  brand: "Marque du Marché",
+  grade: "parfumé",
+  generic: false,
+  pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
+  attributes: [],
+};
+const riz10Card = {
+  ...rizCard,
+  id: "var_riz_parfume_marque_du_marche_10kg",
+  title: "Riz parfumé Marque du Marché · sac de 10 kg",
+  pack: { count: 1, size: { value: 10, unit: "kg" }, container: "sac" },
+};
+const huileCard = {
+  id: "var_huile_vegetale_5l",
+  title: "Huile végétale · 5 L",
+  generic: true,
+  pack: { count: 1, size: { value: 5, unit: "l" }, container: "bidon" },
+  attributes: [],
+};
+
+const briseCard = {
+  id: "var_riz_brise_25kg",
+  title: "Riz brisé · sac de 25 kg",
+  grade: "brisé",
+  generic: true,
+  pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
+  attributes: [],
+};
+
+const alimentationWend = { public_id: "bq_3Wd8Pq1Hs6", name: "Alimentation Wend", zone: zones.pissy };
+const maisonAwa = { public_id: "bq_7Rk2Lm9Xa4", name: "Maison Awa", zone: zones.gounghin };
+const comptoirDuRiz = { public_id: "bq_6Cr2Zn5Lf8", name: "Comptoir du riz", zone: zones.pissy };
+
+const rizWend = {
+  id: "prq_alimentation_wend_riz_25kg",
+  version: 4,
+  shop: alimentationWend,
+  amount_xof: 14_000,
+  confirmed_at: CONFIRMED,
+  expires_at: UNTIL,
+  reservable: true,
+};
+const rizAwa = {
+  id: "prq_maison_awa_riz_25kg",
+  version: 2,
+  shop: maisonAwa,
+  amount_xof: 14_500,
+  confirmed_at: "2026-12-02T09:05:00Z",
+  expires_at: "2026-12-03T09:05:00Z",
+  reservable: false,
+};
+const rizComptoir = {
+  id: "prq_comptoir_du_riz_riz_25kg",
+  version: 7,
+  shop: comptoirDuRiz,
+  amount_xof: 15_000,
+  confirmed_at: "2026-12-02T08:55:00Z",
+  expires_at: "2026-12-03T08:55:00Z",
+  reservable: false,
+};
+const huileWend = {
+  id: "prq_alimentation_wend_huile_5l",
+  version: 3,
+  shop: alimentationWend,
+  amount_xof: 5_500,
+  confirmed_at: CONFIRMED,
+  expires_at: UNTIL,
+  reservable: false,
+};
+const huileAwa = {
+  ...rizAwa,
+  id: "prq_maison_awa_huile_5l",
+  version: 6,
+  amount_xof: 5_750,
+};
+const briseComptoir = {
+  ...rizComptoir,
+  id: "prq_comptoir_du_riz_brise_25kg",
+  version: 1,
+  amount_xof: 16_500,
+};
+const range = (lowest_xof: number, highest_xof: number) => ({ lowest_xof, highest_xof });
+/** Maison Awa's own page (W03, B31): the same prices, under the same ids, as in the comparison (FQ51). */
+const onItsPage = ({ id, amount_xof, confirmed_at, expires_at }: typeof rizAwa, variant: object) => ({
+  id,
+  variant,
+  amount_xof,
+  confirmed_at,
+  expires_at,
+});
+/** Confirmed together, so by title. */
+export const storefrontPrices = [onItsPage(huileAwa, huileCard), onItsPage(rizAwa, rizCard)];
+export const PRICES_READ = READ;
+
+// Alimentation Wend's list on the morning of 2 December, before and after it confirms its two prices.
+const before = "2026-12-02T08:39:00Z";
+const yesterday = {
+  availability: "in_stock",
+  confirmed_at: "2026-12-01T08:30:00Z",
+  expires_at: "2026-12-02T08:30:00Z",
+};
+const today = { availability: "in_stock", confirmed_at: CONFIRMED, expires_at: UNTIL };
+const expired = { ...yesterday, current: false, not_current_reason: "expired" };
+const huileLine = { variant: huileCard, version: 3, amount_xof: 5_500, ...today, current: true };
+const rizLine = { variant: rizCard, version: 4, amount_xof: 14_000, ...today, current: true };
+const riz10Line = { variant: riz10Card, version: 0, current: false, not_current_reason: "never_priced" };
+const wend = branches.alimentationWendPissy;
+
+export const PRICE_EXAMPLES: Record<string, Examples> = {
+  listDailyProducts: {
+    all: {
+      summary: "Gounghin and Pissy: three packs with a price, one without",
+      value: {
+        items: [
+          { variant: huileCard, shops: 2, lowest: huileWend },
+          { variant: briseCard, shops: 1, lowest: briseComptoir },
+          { variant: rizCard, shops: 3, lowest: rizWend },
+          { variant: riz10Card, shops: 0 },
+        ],
+        server_time: READ,
+      },
+    },
+    without_price: {
+      summary: "No shop of these zones confirmed a price in the last 24 hours",
+      value: {
+        items: [
+          { variant: huileCard, shops: 0 },
+          { variant: rizCard, shops: 0 },
+        ],
+        server_time: READ,
+      },
+    },
+    nothing: { summary: "No followed pack matches", value: { items: [], server_time: READ } },
+  },
+  compareDailyPrices: {
+    several: {
+      summary: "The 25 kg rice in Gounghin and Pissy: three shops, 14 000 to 15 000 F CFA (B11)",
+      value: {
+        variant: rizCard,
+        variant_version: 1,
+        followed: true,
+        shops: 3,
+        range: range(14_000, 15_000),
+        prices: [rizWend, rizAwa, rizComptoir],
+        server_time: READ,
+      },
+    },
+    one: {
+      summary: "The broken rice: one shop",
+      value: {
+        variant: briseCard,
+        variant_version: 1,
+        followed: true,
+        shops: 1,
+        range: range(16_500, 16_500),
+        prices: [briseComptoir],
+        server_time: READ,
+      },
+    },
+    none: {
+      summary: "The 10 kg rice: no current price in these zones",
+      value: { variant: riz10Card, variant_version: 1, followed: true, shops: 0, prices: [], server_time: READ },
+    },
+    last_instant: {
+      summary: "At 08:40:00 the next day Alimentation Wend's price no longer counts: two shops are left (A06)",
+      value: {
+        variant: rizCard,
+        variant_version: 1,
+        followed: true,
+        shops: 2,
+        range: range(14_500, 15_000),
+        prices: [rizAwa, rizComptoir],
+        server_time: UNTIL,
+      },
+    },
+    not_followed: {
+      summary: "Le Prix du Jour no longer follows this pack",
+      value: { variant: rizCard, variant_version: 1, followed: false, shops: 0, prices: [], server_time: READ },
+    },
+    merged: {
+      summary: "A duplicate Studio merged into the 25 kg rice",
+      value: {
+        variant: { ...rizCard, id: "var_riz_parfume_25kg_doublon", title: "Riz parfumé Marque du Marché · 25 kg" },
+        variant_version: 1,
+        followed: false,
+        merged_into: { id: rizCard.id, title: rizCard.title },
+        shops: 0,
+        prices: [],
+        server_time: READ,
+      },
+    },
+  },
+  listBranchPrices: {
+    to_confirm: {
+      summary: "Alimentation Wend · Pissy, two prices to confirm this morning and a pack never priced (M08)",
+      value: {
+        branch: wend,
+        items: [{ ...huileLine, version: 2, ...expired }, riz10Line, { ...rizLine, version: 3, ...expired }],
+        server_time: before,
+      },
+    },
+    reasons: {
+      summary: "Each reason a price isn't seen",
+      value: {
+        branch: wend,
+        items: [
+          { ...huileLine, current: false, not_current_reason: "product_unavailable" },
+          {
+            ...riz10Line,
+            version: 2,
+            amount_xof: 6_000,
+            ...today,
+            availability: "unavailable",
+            not_current_reason: "unavailable",
+          },
+          {
+            ...rizLine,
+            version: 5,
+            current: false,
+            not_current_reason: "withdrawn",
+            withdrawal: { reason: "different_amount", withdrawn_at: "2026-12-02T09:00:00Z" },
+          },
+          {
+            ...rizLine,
+            variant: {
+              ...rizCard,
+              id: "var_riz_parfume_marque_du_marche_50kg",
+              title: "Riz parfumé Marque du Marché · sac de 50 kg",
+            },
+            amount_xof: 27_000,
+            current: false,
+            not_current_reason: "no_free_unit",
+          },
+        ],
+        server_time: READ,
+      },
+    },
+    withdrawn_yesterday: {
+      summary: "Withdrawn yesterday afternoon and expired since: the line still says why",
+      value: {
+        branch: wend,
+        items: [
+          {
+            ...rizLine,
+            ...expired,
+            version: 5,
+            withdrawal: { reason: "unavailable", withdrawn_at: "2026-12-01T16:10:00Z" },
+          },
+        ],
+        server_time: before,
+      },
+    },
+    not_open: {
+      summary: "Le Prix du Jour is off there: no price reaches buyers",
+      value: { branch: wend, hidden_reason: "prices_off", items: [riz10Line], server_time: before },
+    },
+    nothing: {
+      summary: "No product of the branch is followed yet",
+      value: { branch: wend, items: [], server_time: before },
+    },
+  },
+  confirmBranchPrices: {
+    confirmed: {
+      summary: "The two prices confirmed at 08:40, the rice's at the same amount as yesterday",
+      value: {
+        branch: wend,
+        results: [
+          { outcome: "confirmed", variant_id: huileCard.id, price: huileLine },
+          { outcome: "confirmed", variant_id: rizCard.id, price: rizLine },
+        ],
+        server_time: CONFIRMED,
+      },
+    },
+    partly: {
+      summary: "One confirmed; someone had just confirmed the other at another amount",
+      value: {
+        branch: wend,
+        results: [
+          { outcome: "confirmed", variant_id: huileCard.id, price: huileLine },
+          {
+            outcome: "refused",
+            variant_id: rizCard.id,
+            reason: "version_conflict",
+            price: { ...rizLine, amount_xof: 14_250, confirmed_at: before, expires_at: "2026-12-03T08:39:00Z" },
+          },
+        ],
+        server_time: CONFIRMED,
+      },
+    },
+    not_followed: {
+      summary: "A pack Studio stopped following since the list was read",
+      value: {
+        branch: wend,
+        results: [{ outcome: "refused", variant_id: riz10Card.id, reason: "not_followed" }],
+        server_time: CONFIRMED,
+      },
+    },
+  },
+};

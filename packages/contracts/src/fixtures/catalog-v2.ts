@@ -429,6 +429,9 @@ const regTelesahelUsed = registration({
   availability: "unknown",
 });
 
+/** What rests on the 43-inch Écranor once Le Prix du Jour follows it (Stage 3). */
+const ecranorUse = { registrations: 2, prices: 2, price_inquiries: 1, price_alerts: 3 };
+
 export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   listStudioCategories: {
     all: {
@@ -521,6 +524,18 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       summary: "Écranor 43EX1, its published version indexed for retrieval by meaning (Stage 2A)",
       value: { ...studioEcranorWithDraft, index_status: "current" },
     },
+    followed: {
+      summary: "Écranor 43EX1, followed in Le Prix du Jour (Stage 3)",
+      value: { ...studioEcranor, daily_pack: { followed: true, followed_since: SERVER_TIME, gaps: [] } },
+    },
+    can_be_followed: {
+      summary: "Écranor 43EX1, which can be followed (Stage 3)",
+      value: { ...studioEcranor, daily_pack: { followed: false, gaps: [] } },
+    },
+    cannot_be_followed: {
+      summary: "Télésahel 32TS, a draft: not published yet (Stage 3)",
+      value: { ...studioTelesahel32Draft, daily_pack: { followed: false, gaps: [{ kind: "unpublished" }] } },
+    },
   },
   createCatalogFamily: {
     created: { summary: "Smart TV 32 pouces, a draft", value: studioFamilyTv32Draft },
@@ -604,6 +619,16 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    followed: {
+      summary: "Archiving Écranor 43EX1, followed in Le Prix du Jour, would end its prices too (Stage 3)",
+      value: {
+        preview_id: "prv_archive_ecranor_43ex1",
+        entry: ref(studioEcranor, ecranorCard.title),
+        affected: { variants: 0, registrations: 2, open_requests: 1, open_offers: 1, daily_pack: ecranorUse },
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
   },
   archiveCatalogEntry: {
     archived: {
@@ -614,6 +639,54 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         reason: "Modèle retiré de la vente par le fabricant.",
         by: founder,
         archived_at: SERVER_TIME,
+      },
+    },
+  },
+  followDailyPack: {
+    followed: {
+      summary: "Écranor 43EX1 followed in Le Prix du Jour",
+      value: {
+        id: "dpc_ecranor_43ex1_follow",
+        entry: ref(studioEcranor, ecranorCard.title),
+        followed: true,
+        reason: "Vendu dans plusieurs boutiques de Ouagadougou.",
+        by: founder,
+        changed_at: SERVER_TIME,
+      },
+    },
+  },
+  previewDailyPackStop: {
+    preview: {
+      summary: "Two shops list it, two prices count, one buyer asked and three watch it",
+      value: {
+        preview_id: "prv_daily_stop_ecranor_43ex1",
+        entry: ref(studioEcranor, ecranorCard.title),
+        affected: ecranorUse,
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+    registrations_only: {
+      summary: "Before the shops' prices exist: the registrations alone",
+      value: {
+        preview_id: "prv_daily_stop_ecranor_43ex1_registrations",
+        entry: ref(studioEcranor, ecranorCard.title),
+        affected: { registrations: 2 },
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  stopDailyPack: {
+    stopped: {
+      summary: "Écranor 43EX1 followed no longer",
+      value: {
+        id: "dpc_ecranor_43ex1_stop",
+        entry: ref(studioEcranor, ecranorCard.title),
+        followed: false,
+        reason: "Modèle remplacé par le fabricant.",
+        by: founder,
+        changed_at: SERVER_TIME,
       },
     },
   },

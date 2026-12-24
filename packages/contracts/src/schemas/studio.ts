@@ -36,6 +36,7 @@ import {
   PublicPhoto,
   VerificationStatus,
 } from "./pro.ts";
+import { DailyPackUse } from "./prices.ts";
 import { UploadContentType } from "./uploads.ts";
 
 const reason = (description = "The operator's reason, kept in the audit trail (spec §19).") =>
@@ -321,6 +322,7 @@ export const VariantMergePreview = named(
           "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c.",
         ),
       ),
+      daily_pack: opt(DailyPackUse),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),
