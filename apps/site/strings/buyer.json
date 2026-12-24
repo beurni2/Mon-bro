@@ -53,8 +53,6 @@
       }
     },
     "photoMissing": "Photo de la boutique · visuel non disponible",
-    "photoMissingTitle": "Photo de la boutique",
-    "photoMissingLine": "Visuel non disponible",
     "photoAlt": "Photo de {name}",
     "photoAltOf": "Photo {n} sur {count} de {name}",
     "addressTitle": "Adresse et repère",
@@ -72,6 +70,21 @@
     "pricesTitle": "Le Prix du Jour",
     "pricesNone": "Aucun prix récent",
     "pricesNoneBody": "Aucun prix confirmé dans les dernières 24 heures.",
+    "pricesUnavailable": "Prix indisponibles",
+    "pricesUnavailableBody": "Réessaie plus tard.",
+    "pricesAll": "Voir tous les prix",
+    "pricesNewest": "Les {shown} prix confirmés le plus récemment sont affichés.",
+    "pricesNote": "Prix en boutique, valables 24 heures après leur confirmation.",
+    "priceConfirmed": "En stock · confirmé le {when}",
+    "pack": {
+      "units": "{count} unités",
+      "inContainer": "{container} de {inner}"
+    },
+    "priceNoPhoto": "Pas de photo",
+    "pricePhoto": {
+      "exact": "Photo exacte",
+      "representative": "Photo représentative"
+    },
     "reviewsTitle": "Avis issus d’achats terminés",
     "reviewsNone": "Aucun avis pour le moment",
     "reviewsNoneBody": "Les avis issus d’achats vérifiés apparaîtront ici.",
@@ -81,7 +94,7 @@
     "reviewsAverages": "Moyenne de chaque note",
     "reviewsNewest": "Les {shown} avis les plus récents sont affichés.",
     "reviewsNewestOne": "L’avis le plus récent est affiché.",
-    "verified": "Achat vérifié",
+    "verified": "Achat vérifié · {month}",
     "month": "{month} {year}",
     "rating": "{value} / 5",
     "ratings": {
