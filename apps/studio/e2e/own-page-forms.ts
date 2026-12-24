@@ -78,6 +78,33 @@ export const FORMS: readonly Form[] = [
     after: ["Revenir au produit", `${PRODUCTS}/var_telesahel_43ts`],
   },
   {
+    name: "a product to follow in Le Prix du Jour",
+    path: `${PRODUCTS}/var_telesahel_43ts/prix-du-jour`,
+    answers: { getStudioCatalogEntry: "example=web-entry-telesahel-not-followed" },
+    fill: async (page) => {
+      await text(page, "Motif").fill("Vendu dans plusieurs boutiques.");
+    },
+    send: "Suivre ce produit",
+    operation: "followDailyPack",
+    cancel: `${PRODUCTS}/var_telesahel_43ts`,
+    after: ["Revenir au produit", `${PRODUCTS}/var_telesahel_43ts`],
+  },
+  {
+    name: "a product to follow no longer",
+    path: `${PRODUCTS}/var_telesahel_43ts/prix-du-jour`,
+    answers: {
+      getStudioCatalogEntry: "example=web-entry-telesahel-followed",
+      previewDailyPackStop: "example=web-daily-stop",
+    },
+    fill: async (page) => {
+      await text(page, "Motif").fill("Modèle remplacé par le fabricant.");
+    },
+    send: "Arrêter le suivi",
+    operation: "stopDailyPack",
+    cancel: `${PRODUCTS}/var_telesahel_43ts`,
+    after: ["Revenir au produit", `${PRODUCTS}/var_telesahel_43ts`],
+  },
+  {
     name: "a new category",
     path: `${SCHEMAS}/nouvelle`,
     answers: CATEGORIES,

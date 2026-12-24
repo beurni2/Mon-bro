@@ -4,9 +4,9 @@
 // the rest for the page's forms (./flow.tsx).
 // - A preview (the contract's previewCatalogArchive) counts what archiving touches, counts only
 //   (T8): the active registrations that stop granting demand, the open requests and offers that name
-//   the entry and keep their snapshot, and a family's published variants. It comes with a new
-//   Idempotency-Key for its archive (T54) and the time it stays valid, counted down on the API's
-//   clock (T1).
+//   the entry and keep their snapshot, a family's published variants, and what rests on a variant that
+//   Le Prix du Jour follows. It comes with a new Idempotency-Key for its archive (T54) and the time it
+//   stays valid, counted down on the API's clock (T1).
 // - The archive sends the preview's id and the trimmed reason (the contract's PreviewApplication),
 //   with the key kept while the body is the same (src/command.ts keyFor): a double press or a retry
 //   after a lost answer gets the first receipt, never a second archive.
@@ -48,6 +48,7 @@ import {
   unansweredOf,
   uncertainIf,
 } from "../../../../../../src/command.ts";
+import { dailyUseOf } from "../../../../../../src/daily-pack.ts";
 import { entryIdOf } from "../../../../../../src/entries.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
@@ -158,6 +159,7 @@ function previewedOf(value: unknown): Previewed | null {
   const registrations = count(affected["registrations"]);
   const requests = count(affected["open_requests"]);
   const offers = count(affected["open_offers"]);
+  const daily = dailyUseOf(affected["daily_pack"]);
   const { expires_at: expiresAt, server_time: serverTime } = body;
   if (previewId === null || entryId === null || kind === undefined || !isText(title, 512)) return null;
   if (variants === null || registrations === null || requests === null || offers === null) return null;
@@ -166,7 +168,13 @@ function previewedOf(value: unknown): Previewed | null {
     body: {
       preview_id: previewId,
       entry: { id: entryId, kind, title },
-      affected: { variants, registrations, open_requests: requests, open_offers: offers },
+      affected: {
+        variants,
+        registrations,
+        open_requests: requests,
+        open_offers: offers,
+        ...(daily === null ? {} : { daily_pack: daily }),
+      },
       expires_at: expiresAt,
       server_time: serverTime,
     },

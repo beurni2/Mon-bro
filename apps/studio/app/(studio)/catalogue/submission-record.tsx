@@ -163,6 +163,10 @@ export function SuggestionRecord({
                   value: <span className="kept-text">{now.details}</span>,
                   long: true,
                 },
+            // Said only of Le Prix du Jour, where the product must then be followed to be compared.
+            suggestion.feature === "daily_prices"
+              ? { label: t("catalog.suggestion.madeIn"), value: t("catalog.suggestion.madeInDailyPrices") }
+              : null,
             { label: t("catalog.suggestion.received"), value: when(suggestion.created_at) },
             suggestion.current === undefined
               ? null

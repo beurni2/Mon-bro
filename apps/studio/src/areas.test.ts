@@ -82,6 +82,7 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/produits/x": "catalog/products",
   "/catalogue/produits/x/archiver": "catalog/products",
   "/catalogue/produits/x/modifier": "catalog/products",
+  "/catalogue/produits/x/prix-du-jour": "catalog/products",
   "/catalogue/recherche": "catalog/search",
   "/catalogue/recherches-sans-resultat": "catalog/search/unmet",
   "/catalogue/schemas": "catalog/schemas",

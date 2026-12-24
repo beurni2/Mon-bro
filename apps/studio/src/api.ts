@@ -11,6 +11,8 @@ import type {
   CatalogPublishPreview,
   CategoryList,
   CodeChallenge,
+  DailyPackChange,
+  DailyPackStopPreview,
   DocumentReadUrl,
   FeatureSwitchChange,
   FeatureSwitchChangePage,
@@ -71,7 +73,6 @@ import type {
   Variant,
   VariantMerge,
   VariantMergePreview,
-  VariantPage,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -102,7 +103,6 @@ export type ProposalBody = Answer<typeof StudioCatalogProposal>;
 export type SubmissionPageBody = Answer<typeof StudioCatalogSubmissionPage>;
 export type SuggestionBody = Answer<typeof StudioCatalogSuggestion>;
 export type VariantBody = Answer<typeof Variant>;
-export type VariantPageBody = Answer<typeof VariantPage>;
 export type MergePreviewBody = Answer<typeof VariantMergePreview>;
 export type MergeBody = Answer<typeof VariantMerge>;
 export type FeatureSwitchListBody = Answer<typeof FeatureSwitchList>;
@@ -122,6 +122,8 @@ export type CatalogPageBody = Answer<typeof StudioCatalogPage>;
 export type PublishPreviewBody = Answer<typeof CatalogPublishPreview>;
 export type ArchivePreviewBody = Answer<typeof CatalogArchivePreview>;
 export type ArchiveBody = Answer<typeof CatalogArchive>;
+export type DailyPackStopPreviewBody = Answer<typeof DailyPackStopPreview>;
+export type DailyPackChangeBody = Answer<typeof DailyPackChange>;
 export type AccountSearchResultBody = Answer<typeof StudioAccountSearchResult>;
 export type SupportCaseBody = Answer<typeof StudioSupportCase>;
 export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
@@ -174,7 +176,6 @@ export type OperationId =
   | "decideCatalogSuggestion"
   | "getStudioCatalogProposal"
   | "decideCatalogSubmission"
-  | "searchVariants"
   | "getVariant"
   | "previewVariantMerge"
   | "mergeVariants"
@@ -194,6 +195,9 @@ export type OperationId =
   | "createCatalogVariant"
   | "previewCatalogArchive"
   | "archiveCatalogEntry"
+  | "followDailyPack"
+  | "previewDailyPackStop"
+  | "stopDailyPack"
   | "createStudioCategory"
   | "getStudioCategory"
   | "saveCategorySchemaDraft"

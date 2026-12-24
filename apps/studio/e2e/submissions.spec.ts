@@ -395,6 +395,17 @@ test("a buyer's suggestion is read without its buyer: its facts, its exchanges a
   await shoot(page, "S02-suggestion");
 });
 
+test("a suggestion made in Le Prix du Jour says so, and no other does (FQ68)", async ({ page, context }) => {
+  const madeIn = facts(page, "Télévision Télésahel 43 pouces").filter({ hasText: "Suggérée dans" });
+  await openSuggestion(page, context, "web-suggestion-daily");
+  await expect(madeIn).toHaveText(/^Suggérée dans\s*Le Prix du Jour, pour en comparer le prix$/u);
+  await accessible(page);
+  await shoot(page, "S02-suggestion-prix-du-jour", ["1280", "390"]);
+  await openSuggestion(page, context, "web-suggestion-answered");
+  await expect(facts(page, "Télévision Télésahel 43 pouces").first()).toBeVisible();
+  await expect(madeIn).toHaveCount(0);
+});
+
 test("a suggestion corrected by its buyer, waiting for an answer, resolved or refused", async ({ page, context }) => {
   await openSuggestion(page, context, "web-suggestion-answered");
   const product = facts(page, "Télévision Télésahel 43 pouces");

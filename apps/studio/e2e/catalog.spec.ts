@@ -145,7 +145,7 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
   page,
   context,
 }) => {
-  await signIn(context, { getVariant: "example=web-tv-pair", searchVariants: "example=web-tv-search" });
+  await signIn(context, { getVariant: "example=web-tv-pair", listStudioCatalog: "example=web-tv-search" });
   await page.goto("/catalogue/fusion");
   await expect(title(page)).toHaveText("Choisir le doublon");
   await expect(page.getByText("Le doublon devient un alias du produit gardé.")).toBeVisible();
@@ -156,7 +156,13 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
   await page.getByRole("searchbox", { name: "Chercher un produit" }).fill("tv 43");
   await page.getByRole("button", { name: "Rechercher", exact: true }).click();
   await expect(page).toHaveURL(/\/catalogue\/fusion\?q=tv\+43$/u);
-  await expect(page.getByRole("region", { name: "Résultats pour « tv 43 »" }).getByRole("listitem")).toHaveCount(2);
+  const results = page.getByRole("region", { name: "Résultats pour « tv 43 »" }).getByRole("listitem");
+  await expect(results).toHaveCount(2);
+  await expect(results.first()).toContainText(/À l’unité\s+· Écran\s+: 43 pouces/u);
+  // Among Studio's published variants alone: a family, a draft or an archived one is never merged.
+  expect(new URLSearchParams((await sent("/v1/studio/catalog-entries"))[0]?.path.split("?")[1]).toString()).toBe(
+    "q=tv+43&kind=variant&state=published&limit=100",
+  );
   await page.getByRole("link", { name: "Choisir comme doublon TV intelligente 43 pouces" }).click();
   await expect(page).toHaveURL(/doublon=var_smart_tv_43_doublon/u);
   await expect(title(page)).toHaveText("Choisir le produit à garder");
@@ -184,6 +190,60 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-fusion-choix");
+});
+
+test("a duplicate followed in Le Prix du Jour leaves it with the merge, and the preview counts what ends (cat §9.3)", async ({
+  page,
+  context,
+}) => {
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-followed" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  const daily = page.getByRole("region", { name: "Le Prix du Jour" });
+  await expect(daily.locator("dt")).toHaveText([
+    "Prix confirmés en cours",
+    "Demandes de prix ouvertes",
+    "Alertes de prix actives",
+  ]);
+  await expect(daily.locator("dd")).toHaveText(["2", "1", "3"]);
+  await expect(daily).toContainText("Le doublon n’est plus suivi, et ses prix ne s’affichent plus.");
+  await expect(daily).toContainText(
+    "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête sinon.",
+  );
+  await accessible(page);
+  await shoot(page, "S02-fusion-suivi");
+  // Before the API counts any of them, no empty list, and nothing said of what doesn't exist.
+  await openMerge(page, context, { previewVariantMerge: "example=web-merge-followed-uncounted" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  await expect(daily).toContainText("Le doublon n’est plus suivi, et ses prix ne s’affichent plus.");
+  await expect(daily.locator("dl")).toHaveCount(0);
+  await expect(daily).not.toContainText("acheteurs");
+});
+
+test("the merge's search says when more match, what it reads when nothing does, and when the API refuses it", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { getVariant: "example=web-tv-pair", listStudioCatalog: "example=web-tv-search-more" });
+  await page.goto("/catalogue/fusion?q=tv");
+  await expect(page.getByText("D’autres produits correspondent")).toBeVisible();
+  await mock(context, { getVariant: "example=web-tv-pair", listStudioCatalog: "example=web-tv-search" });
+  await page.goto("/catalogue/fusion?q=tv");
+  await expect(page.getByRole("region", { name: "Résultats pour « tv »" })).toBeVisible();
+  await expect(page.getByText("D’autres produits correspondent")).toHaveCount(0);
+  // Nothing found: what the search reads, since a pack's size isn't in it yet.
+  await mock(context, { listStudioCatalog: "example=nothing" });
+  await page.goto("/catalogue/fusion?q=riz+25kg");
+  await expect(page.getByRole("status").filter({ hasText: "Aucun produit actif" })).toHaveText(
+    /^Aucun produit actif ne correspond à «\sriz 25kg\s»\. Cherchez par son nom, sa marque, sa référence ou son code-barres\.$/u,
+  );
+  await mock(context, { listStudioCatalog: "example=web-catalog-forbidden" });
+  await page.goto("/catalogue/fusion?q=tv");
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.locator("main")).toContainText("req_web_catalog_forbidden");
+  // The session the API no longer takes ends there, instead of a search that never answers.
+  await mock(context, { listStudioCatalog: "code=401, example=UNAUTHENTICATED" });
+  await page.goto("/catalogue/fusion?q=tv");
+  await expect(page).toHaveURL(/\/connexion/u);
 });
 
 test("a preview shows what the merge moves, and the merge goes out only with the three checks and a reason", async ({

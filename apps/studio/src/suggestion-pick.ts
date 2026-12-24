@@ -82,6 +82,7 @@ export function pickSuggestion(suggestion: SuggestionBody): SuggestionBody {
     id: suggestion.id,
     suggested: describedOf(suggestion.suggested),
     ...(suggestion.current === undefined ? {} : { current: describedOf(suggestion.current) }),
+    ...(suggestion.feature === undefined ? {} : { feature: suggestion.feature }),
     status: suggestion.status,
     exchanges: suggestion.exchanges.map(exchangeOf),
     duplicates: suggestion.duplicates.map(groupRefOf),

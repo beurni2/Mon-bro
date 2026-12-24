@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { secondsLeft } from "../../../../../../src/command.ts";
+import { dailyEnds, dailyUseFacts } from "../../../../../../src/daily-pack.ts";
 import { entryHref, type EntryPlace } from "../../../../../../src/entries.ts";
 import { duration } from "../../../../../../src/format.ts";
 import { t, type StringKey } from "../../../../../../src/strings.ts";
@@ -182,6 +183,7 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
               family ? { label: t("catalog.entries.archive.variants"), value: affected.variants, figure: true } : null,
               { label: t("catalog.entries.archive.requests"), value: affected.open_requests, figure: true },
               { label: t("catalog.entries.archive.offers"), value: affected.open_offers, figure: true },
+              ...(affected.daily_pack === undefined ? [] : dailyUseFacts(affected.daily_pack)),
             ]}
           />
         </section>
@@ -192,6 +194,10 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
           <li>{t("catalog.entries.archive.stops")}</li>
           <li>{t("catalog.entries.archive.stopsRegistrations")}</li>
           {family ? <li>{t("catalog.entries.archive.stopsFamily")}</li> : null}
+          {affected?.daily_pack === undefined ? null : <li>{t("catalog.entries.daily.leaves")}</li>}
+          {dailyEnds(affected?.daily_pack).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
       </section>
       <section className="stack" aria-labelledby="stays">

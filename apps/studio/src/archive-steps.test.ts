@@ -382,6 +382,26 @@ describe("what goes to the browser (T9)", () => {
     });
   });
 
+  it("keeps the counts of a product Le Prix du Jour follows, and nothing about anyone (cat §9.3, T8)", async () => {
+    const daily = { registrations: 2, prices: 2, price_inquiries: 1, price_alerts: 3 };
+    called.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: {
+        ...PREVIEW,
+        affected: { ...PREVIEW.affected, daily_pack: { ...daily, buyers: ["usr_deb"] } as never },
+      },
+    });
+    expect(stateIn(await previewArchive(START, ENTRY, "", "tok", undefined))).toMatchObject({
+      preview: { body: { affected: { ...PREVIEW.affected, daily_pack: daily } } },
+    });
+    // What the browser sends back is checked the same, and a count that isn't one is dropped.
+    const kept = { ...PREVIEW, affected: { ...PREVIEW.affected, daily_pack: { ...daily, prices: -2 } } };
+    expect(stateOf({ ...previewing(), preview: { ...PREVIEWED, body: kept } }, ENTRY)).toMatchObject({
+      preview: { body: { affected: { daily_pack: { registrations: 2, price_inquiries: 1, price_alerts: 3 } } } },
+    });
+  });
+
   it("opens nothing from a preview Studio can't read", async () => {
     called.mockResolvedValueOnce({
       ok: true,
