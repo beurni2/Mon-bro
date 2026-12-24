@@ -67,11 +67,18 @@ export interface PriceJson {
   readonly name: string;
   readonly zone_id: string;
   readonly zone_name: string;
+  readonly counted: boolean;
 }
+/**
+ * `counted`: the branch counts the pack's stock. A price that counts on such a line has a free unit (T2), so one
+ * can be reserved at it (FQ111); without a line, nobody knows.
+ */
 export const priceJson = (tx: Tx) => tx`
   pg_catalog.jsonb_build_object(
     'id', q.id, 'version', q.version, 'amount_xof', q.amount_xof, 'confirmed_us', ${micros(tx, tx`q.confirmed_at`)},
-    'public_id', b.public_id, 'name', b.name, 'zone_id', z.id, 'zone_name', z.name)`;
+    'public_id', b.public_id, 'name', b.name, 'zone_id', z.id, 'zone_name', z.name,
+    'counted', EXISTS (SELECT FROM app.branch_stock s
+                       WHERE s.branch_id = q.branch_id AND s.variant_id = q.variant_id AND s.condition = 'new'))`;
 
 /** The contract's DailyPrice: the shop by its public page, and nothing else of it (T9, T16). */
 export const dailyPrice = (price: PriceJson): Record<string, unknown> => ({
@@ -85,9 +92,7 @@ export const dailyPrice = (price: PriceJson): Record<string, unknown> => ({
   amount_xof: price.amount_xof,
   confirmed_at: startOf(price.confirmed_us),
   expires_at: endOf(price.confirmed_us),
-  // No price can be reserved at until slice 6 builds it (docs/plans/stage-3-api.md section 9), and the contract
-  // has it false until then, whatever the shop's stock.
-  reservable: false,
+  reservable: price.counted,
 });
 
 // ---- The list (B10, B04).

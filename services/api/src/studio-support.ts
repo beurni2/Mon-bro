@@ -31,9 +31,9 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { lockIntent } from "./intents.ts";
+import { lockIntentOf } from "./intents.ts";
 import { jobAt } from "./jobs.ts";
-import { endHold, releaseLapsed } from "./reservation-holds.ts";
+import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { reservationAt } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { lockLine, lockVariants } from "./stock-ledger.ts";
@@ -383,7 +383,8 @@ export async function updateStudioSupportCase(
 /** What a held reservation's lock read gives: its request, line and the hours it was reserved with. */
 interface HeldFacts {
   readonly reservation_id: string;
-  readonly intent_id: string;
+  /** Null for one made at a price, which has no request (ADR-072). */
+  readonly intent_id: string | null;
   readonly variant_id: string;
   readonly branch_id: string;
   readonly condition: "new" | "used";
@@ -439,9 +440,7 @@ export async function resolveStudioSupportCase(
         WHERE c.id = ${caseId} AND c.kind = 'pickup_problem' AND c.resolved_at IS NULL
       `;
       if (facts !== undefined) {
-        if ((await lockIntent(tx, facts.intent_id)) === undefined) {
-          throw new Error("studio-support: a held reservation's request went missing");
-        }
+        await lockIntentOf(tx, facts.intent_id);
         if (cancelling) await lockVariants(tx, [facts.variant_id], "share");
       }
       const line =
@@ -501,18 +500,20 @@ export async function resolveStudioSupportCase(
           const left = fromMicros(facts.hold_left_us) ?? 0n;
           const beyond = left > HOLD_LIFETIME ? left - HOLD_LIFETIME : 0n;
           newDeadline = holdDeadline(now.epochMicroseconds + beyond, facts.pickup_hours);
-          await liftHold(tx, held, facts.intent_id, newDeadline, request.id, now);
+          await liftHold(tx, held, newDeadline, request.id, now);
         } else {
           if (line === undefined) throw new Error("studio-support: a cancellation's line wasn't locked");
           const released = await releaseLapsed(tx, line, now);
           await endHold(tx, released, held, { state: "resolved", key: receipt.key, requestId: request.id }, now);
           // Open again, unless Studio removed the request since the reservation, which it kept (FQ74).
-          await tx`
-            UPDATE app.intent
-            SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
-                version = version + 1, updated_at = ${at}
-            WHERE id = ${facts.intent_id}
-          `;
+          if (facts.intent_id !== null) {
+            await tx`
+              UPDATE app.intent
+              SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
+                  version = version + 1, updated_at = ${at}
+              WHERE id = ${facts.intent_id}
+            `;
+          }
         }
       }
       await addEvent(tx, caseId, { kind: "resolved", text: body.message, photos: 0, operatorId: operator.userId }, now);
@@ -575,14 +576,7 @@ async function decided(
  */
 async function liftHold(
   tx: postgres.TransactionSql,
-  held: {
-    readonly id: string;
-    readonly version: number;
-    readonly intent_id: string;
-    readonly offer_id: string;
-    readonly branch_id: string;
-  },
-  intentId: string,
+  held: Omit<Held, "user_id" | "quantity">,
   deadline: bigint,
   requestId: string,
   now: ServerNow,
@@ -594,12 +588,14 @@ async function liftHold(
     UPDATE app.reservation SET on_hold = false, deadline = ${until}, version = ${version}, updated_at = ${at}
     WHERE id = ${held.id}
   `;
-  await tx`
-    UPDATE app.intent
-    SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE ${until}::timestamptz END,
-        version = version + 1, updated_at = ${at}
-    WHERE id = ${intentId}
-  `;
+  if (held.intent_id !== null) {
+    await tx`
+      UPDATE app.intent
+      SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE ${until}::timestamptz END,
+          version = version + 1, updated_at = ${at}
+      WHERE id = ${held.intent_id}
+    `;
+  }
   await jobAt(tx, "reservation.lapse", held.id, newId("job"), deadline, now);
   await outbox(tx, {
     type: "reservation.hold_lifted",
@@ -608,6 +604,6 @@ async function liftHold(
     aggregateVersion: version,
     requestId,
     now,
-    payload: { reservation_id: held.id, intent_id: held.intent_id, offer_id: held.offer_id, branch_id: held.branch_id },
+    payload: idsOf(held),
   });
 }

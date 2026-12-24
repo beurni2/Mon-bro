@@ -43,7 +43,7 @@ export const DailyPrice = named(
     expires_at: expiresAt(),
     reservable: Type.Boolean({
       description:
-        "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. False for every price until a reservation can be made at one (docs/plans/stage-3-api.md, slice 6). Reserving checks it again (T27).",
+        "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27).",
     }),
   }),
 );

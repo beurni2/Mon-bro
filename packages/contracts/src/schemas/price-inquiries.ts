@@ -80,7 +80,7 @@ export const PriceAnswer = named(
     expires_at: instant("24 hours after `answered_at`: from then on, it no longer holds (T2)."),
     reservable: Type.Boolean({
       description:
-        "Whether one can be reserved at this price now: the branch could still answer for this pack (T65; FQ46), it counts the pack's stock and has a free unit (FQ111). False once the pack is no longer followed. False for every answer until a reservation can be made at one, as `DailyPrice.reservable`.",
+        "Whether one can be reserved at this price now: the branch could still answer for this pack (T65; FQ46), it counts the pack's stock and has a free unit (FQ111). False once the pack is no longer followed.",
     }),
   }),
 );

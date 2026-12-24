@@ -933,6 +933,9 @@ Decision:
 - **After that, nothing differs** but the warranty, which only an offer states: the stock movement, the deadline, the purchase, the pickup code, the counter, the receipt, the review and a support case. Only an offer's reservation touches a request.
 - **Limits of its own,** since the shop agreed to no quantity: 5 units at most, and one reservation held for each buyer, branch and pack (FQ115's default), kept by the database.
 - **The recheck is the source's own:** a price must still count, and an answer's branch must still be one the eligibility predicate admits, both under the locks.
+- **Slice 6 adds two details, for the founder with its PR (24 December 2026):**
+    - an account holds 5 such reservations in all (FQ117's default). The API alone keeps this one, under the account's lock; the database keeps the other two;
+    - a price that exists but no longer counts answers `PRICE_STALE` to whoever names its id, as an expired one does, while one that never existed is `NOT_FOUND`. It says nothing of why, or whether buyers ever saw it. A private answer stays `NOT_FOUND` to anyone but its buyer (T7, T11).
 Alternatives:
 - **A second table for reservations at a price:** two counters, two receipts and two ways to count a unit, where T22 wants one.
 - **A hidden request and offer made for each:** the shop would find a request nobody wrote in its list and its counts, and T66 keeps the two features apart.

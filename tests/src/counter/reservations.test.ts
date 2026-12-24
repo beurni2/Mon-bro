@@ -305,6 +305,7 @@ async function world(options: { stock?: number; hours?: readonly Period[]; price
 
 const RESERVATION_KEYS = [
   "id",
+  "source",
   "reference",
   "state",
   "branch",
@@ -366,6 +367,7 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
       ),
     );
     expect(value).toMatchObject({
+      source: "offer",
       state: "reserved",
       branch: { id: at.branchId },
       product: { variant: { id: idOf(hisense) }, condition: "new", alternative: false },
@@ -472,29 +474,6 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     const value = made(await reserve(awa, reservation(offer)));
     expect(value["deadline"]).toBe("2026-12-12T13:00:00.000Z");
     expect((value["pickup"] as Json)["hours"]).toEqual(hours);
-  });
-
-  it("serves an offer alone until Stage 3's slice 6: a day's price and a private answer INVALID_REQUEST naming the source, a guest UNAUTHENTICATED (ADR-072)", async () => {
-    const { at, awa, offer } = await world({ stock: 1 });
-    const { branch_id: branchId, ...terms } = reservation(offer);
-    expect(branchId).toBe(at.branchId);
-    for (const source of [
-      { type: "daily_price", price_id: "prc_1", price_version: 1 },
-      { type: "price_answer", answer_id: "pra_1", answer_version: 1 },
-    ]) {
-      const body = { ...terms, source };
-      for (const answer of [await preview(awa, body), await reserve(awa, body), await reserve(awa, body, null)]) {
-        expect([answer.statusCode, answer.json<Json>()]).toMatchObject([
-          422,
-          { code: "INVALID_REQUEST", param: "source.type" },
-        ]);
-      }
-      for (const path of ["/v1/reservation-previews", "/v1/reservations"]) {
-        const guest = await call(kit, "POST", path, undefined, { payload: body, headers: keyed(randomUUID()) });
-        expect(guest.json<Json>()).toMatchObject({ code: "UNAUTHENTICATED" });
-      }
-    }
-    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 1, reserved: 0, pooled: 0 });
   });
 
   it("answers in the contract's order: NOT_FOUND, then INVALID_REQUEST naming the term, OFFER_STALE, STATE_CONFLICT, STOCK_CONFLICT", async () => {
@@ -864,7 +843,7 @@ describe("reading a reservation (getReservation, listMyReservations, listBranchR
       const answer = await branchList(who, at.branchId);
       expect(answer.statusCode, answer.body).toBe(200);
       const [item] = items(answer);
-      expect(Object.keys(item ?? {})).toEqual(RESERVATION_KEYS.slice(0, 13));
+      expect(Object.keys(item ?? {})).toEqual(RESERVATION_KEYS.slice(0, 14));
       expect(item).toMatchObject({
         id: idOf(value),
         reference: value["reference"],

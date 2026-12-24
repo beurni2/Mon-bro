@@ -4,6 +4,10 @@
 // FQ47, FQ48; ADR-042; A05, A08; T1, T6, T7, T8, T13, T19, T20, T22, T23, T24, T26, T27, T46, T54, T72;
 // docs/plans/stage-2-reservations.md).
 //
+// A reservation is made at an offer here, or at a price of the day or a private answer by
+// ./price-reservations.ts (Stage 3; ADR-072); each keeps it through ./reservation-making.ts, and all that
+// follows is one: these reads, the cancellation, the code, the counter.
+//
 // A buyer reserves an offer they can see (their own request's, within its budget: T7, T8) at the version
 // they reviewed, as one command (T54): the request `FOR NO KEY UPDATE`, which moves to reserved, the offer
 // `FOR NO KEY UPDATE`, the variants `FOR SHARE` (the offer's, and the variant of the request's lapsed
@@ -29,7 +33,6 @@ import { variantCard, versionNumbered, type VersionJson } from "./catalog-entrie
 import {
   idempotencyKey,
   ifMatch,
-  outbox,
   receiptKept,
   requestHash,
   runCommand,
@@ -37,27 +40,28 @@ import {
   type Receipt,
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
-import { newId } from "./ids.ts";
-import { drawReference, lockIntent, REFERENCE_DRAWS } from "./intents.ts";
+import { lockIntent, lockIntentOf } from "./intents.ts";
 import { offerRows, requestStateAt, stillAnswering, withinBudget, type Fee, type OfferRow } from "./offer-states.ts";
+import { openPickupCode, pickupKeys, type PickupKeys } from "./pickup-codes.ts";
 import {
-  newPickupCode,
-  openPickupCode,
-  pickupDigest,
-  pickupKeys,
-  sealPickupCode,
-  type PickupKeys,
-} from "./pickup-codes.ts";
+  mayReserveAtPrice,
+  pricingTurn,
+  reserveAtPrice,
+  reviewAtPrice,
+  type Made,
+  type PriceBody,
+} from "./price-reservations.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
 import { endHold, freeOn, lapsedUnits, releaseLapsed, type Held } from "./reservation-holds.ts";
+import { issueCode, keepReservation, pickupPlace, type Period, type SourceType } from "./reservation-making.ts";
 import { send } from "./respond.ts";
-import { lineOrder, lockLine, lockVariants, move, type Condition, type Line, type LineKey } from "./stock-ledger.ts";
+import { lineOrder, lockLine, lockVariants, type Condition, type Line, type LineKey } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 /** The contract's ReservationCreate, at an offer. */
-interface ReserveBody {
+interface OfferBody {
   readonly source: { readonly type: "offer"; readonly offer_id: string; readonly offer_version: number };
   /** Required here, though the contract can't say so: a price's branch is never named (T16). */
   readonly branch_id?: string;
@@ -65,6 +69,8 @@ interface ReserveBody {
   readonly quantity: number;
   readonly accepted_total_xof: number;
 }
+type ReserveBody = OfferBody | PriceBody;
+const atPrice = (body: ReserveBody): body is PriceBody => body.source.type !== "offer";
 
 /** The contract's ReservationState. */
 type ReservationState = "reserved" | "collected" | "cancelled" | "expired" | "resolved";
@@ -94,20 +100,15 @@ export function keysOf(deps: Pick<Deps, "auth">): PickupKeys {
 
 // ---- Reading a reservation.
 
-/** One opening period, as the branch kept it and the reservation snapshotted it. */
-export interface Period {
-  readonly day: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
-  readonly opens: string;
-  readonly closes: string;
-}
-
 /** A reservation with its purchase, its branch now and the product as reserved (T72). */
 interface ReservationRow {
   readonly id: string;
   readonly user_id: string;
-  readonly intent_id: string;
-  readonly offer_id: string;
-  readonly offer_version: number;
+  readonly source: SourceType;
+  /** An offer's alone, as its offer and the version reserved (ADR-072). */
+  readonly intent_id: string | null;
+  readonly offer_id: string | null;
+  readonly offer_version: number | null;
   readonly branch_id: string;
   readonly variant_id: string;
   readonly catalog_version: number;
@@ -176,7 +177,7 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
     at,
   );
   return tx<ReservationRow[]>`
-    SELECT r.id, r.user_id, r.intent_id, r.offer_id, r.offer_version, r.branch_id, r.variant_id, r.catalog_version,
+    SELECT r.id, r.user_id, r.source, r.intent_id, r.offer_id, r.offer_version, r.branch_id, r.variant_id, r.catalog_version,
            r.condition, r.alternative, r.quantity, r.unit_price_xof::int4 AS unit_price_xof, r.fees,
            r.total_xof::int4 AS total_xof, ${us(tx, tx`r.deadline`)} AS deadline_us, r.pickup_address,
            r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, r.on_hold,
@@ -249,6 +250,7 @@ const pickupOf = (address: string, landmark: string | null, hours: readonly Peri
 function termsOf(row: ReservationRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
   return {
     id: row.id,
+    source: row.source,
     reference: row.reference,
     state: row.state,
     branch: branchOf(row),
@@ -269,9 +271,9 @@ function reservationOf(row: ReservationRow, deps: Pick<Deps, "storage">, now: Se
   return {
     ...termsOf(row, deps),
     version: row.version,
-    intent_id: row.intent_id,
-    offer_id: row.offer_id,
-    offer_version: row.offer_version,
+    ...(row.source === "offer"
+      ? { intent_id: row.intent_id, offer_id: row.offer_id, offer_version: row.offer_version }
+      : {}),
     unit_price_xof: row.unit_price_xof,
     fees: row.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof })),
     pickup: pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
@@ -323,8 +325,8 @@ async function mayOwn(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   reservationId: string,
-): Promise<{ readonly person: Person; readonly now: ServerNow; readonly intentId: string } | Refused> {
-  const [owner] = await tx<{ user_id: string; intent_id: string }[]>`
+): Promise<{ readonly person: Person; readonly now: ServerNow; readonly intentId: string | null } | Refused> {
+  const [owner] = await tx<{ user_id: string; intent_id: string | null }[]>`
     SELECT user_id, intent_id FROM app.reservation WHERE id = ${reservationId}
   `;
   if (owner === undefined) {
@@ -401,11 +403,12 @@ interface Standing {
 }
 
 /**
- * The checks, in the contract's order (RESERVE_CHECKS), once the policy has passed and the offer reads within
- * the budget: a version that doesn't exist, INVALID_REQUEST naming `source.offer_version`, and, at the
- * current version, a branch, variant, quantity or total other than its own, INVALID_REQUEST naming it; an
- * older version (its terms never compared, so no version the buyer can't read is told apart: T8), a
- * revision of the request since or a lapsed validity, OFFER_STALE (T26, T27); an offer withdrawn or
+ * An offer's checks, in the contract's order (RESERVE_CHECKS), once the policy has passed and the offer reads
+ * within the budget: no branch named, INVALID_REQUEST naming `branch_id`; a version that doesn't exist,
+ * INVALID_REQUEST naming `source.offer_version`, and, at the current version, a branch, variant, quantity or
+ * total other than its own, INVALID_REQUEST naming it; an older version (its terms never compared, so no
+ * version the buyer can't read is told apart: T8), a revision of the request since or a lapsed validity,
+ * OFFER_STALE (T26, T27); an offer withdrawn or
  * declined, reserved, a request reserved, closed, fulfilled or removed (FQ74), a registration no longer
  * active and available or moved to another variant by a merge, the variant no longer active, or a branch
  * the request's terms no longer take (suspended, its zone closed, its registration no longer matching:
@@ -415,7 +418,7 @@ interface Standing {
  */
 async function reserveRefused(
   tx: postgres.TransactionSql,
-  body: ReserveBody,
+  body: OfferBody,
   standing: Standing,
   now: ServerNow,
 ): Promise<Refused | undefined> {
@@ -452,18 +455,6 @@ async function reserveRefused(
     : undefined;
 }
 
-/** The branch's address, landmark and hours now: where to collect (spec §14). */
-async function pickupPlace(
-  tx: postgres.TransactionSql,
-  branchId: string,
-): Promise<{ readonly address: string; readonly landmark: string | null; readonly hours: Period[] }> {
-  const [row] = await tx<{ address: string; landmark: string | null; hours: Period[] }[]>`
-    SELECT address, landmark, hours FROM app.branch WHERE id = ${branchId}
-  `;
-  if (row === undefined) throw new Error("reservations: an offer's branch went missing");
-  return row;
-}
-
 /** The offer's line: its version's branch, variant and condition. */
 const lineOf = (offer: Pick<OfferRow, "branch_id" | "variant_id" | "condition">): LineKey => ({
   branchId: offer.branch_id,
@@ -473,16 +464,65 @@ const lineOf = (offer: Pick<OfferRow, "branch_id" | "variant_id" | "condition">)
 
 const lineName = (key: LineKey) => `${key.branchId} ${key.variantId} ${key.condition}`;
 
-/**
- * A reservation at a day's price or a private answer (ADR-072), which the contract carries and nothing here
- * serves before Stage 3's slice 6 (docs/plans/stage-3-api.md section 9): INVALID_REQUEST naming its source, once
- * the caller is known (T19), whatever it names. None for an offer.
- */
-async function notServedYet(deps: Deps, request: FastifyRequest): Promise<Refused | undefined> {
-  const { source } = request.body as { readonly source: { readonly type: string } };
-  if (source.type === "offer") return undefined;
-  const who = await deps.sql.begin((tx) => allowed(deps, tx, request, { action: "app.call" }, false));
-  return "refusal" in who ? who : invalid("source.type");
+/** What a review shows of the terms a reservation made at `now` would keep, at an offer or a price. */
+interface Reviewed {
+  readonly branchId: string;
+  readonly product: Pick<ReservationRow, "variant_id" | "catalog_version" | "condition" | "alternative" | "product">;
+  readonly quantity: number;
+  readonly totalXof: number;
+  readonly now: ServerNow;
+}
+
+/** An offer's review: the policy, then `reserveRefused` at this read, with no lock. */
+async function reviewOffer(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  body: OfferBody,
+): Promise<Reviewed | Refused> {
+  const who = await mayReserve(deps, tx, request, body.source.offer_id);
+  if ("refusal" in who) return who;
+  const { now } = who;
+  const [offer] = await offerRows(tx, tx`o.id = ${body.source.offer_id}`, now, { budget: true });
+  if (offer === undefined || !withinBudget(offer)) return NOT_FOUND;
+  const [registration] = await tx<Registration[]>`
+    SELECT variant_id, condition, state, availability FROM app.branch_product WHERE id = ${offer.registration_id}
+  `;
+  const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${offer.variant_id}`;
+  // Unlocked, so the line and its lapsed units are read in one statement (one snapshot).
+  const free = await freeOn(tx, lineOf(offer), now);
+  const standing = { offer, registration, variantActive: variant?.status === "active", free };
+  const refused = await reserveRefused(tx, body, standing, now);
+  if (refused) return refused;
+  return { branchId: offer.branch_id, product: offer, quantity: offer.quantity, totalXof: offer.total_xof, now };
+}
+
+/** A price's or an answer's review (./price-reservations.ts), with the pack at the version it would keep. */
+async function reviewPrice(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  body: PriceBody,
+): Promise<Reviewed | Refused> {
+  const found = await reviewAtPrice(deps, tx, request, body);
+  if ("refusal" in found) return found;
+  const { terms, now } = found;
+  const { variantId, catalogVersion, condition, alternative, quantity, totalXof } = terms;
+  const [pack] = await tx<{ version: VersionJson }[]>`${versionNumbered(tx, tx`${variantId}`, tx`${catalogVersion}`)}`;
+  if (pack === undefined) throw new Error("reservations: a price's pack has no such version");
+  return {
+    branchId: terms.branchId,
+    product: {
+      variant_id: variantId,
+      catalog_version: catalogVersion,
+      condition,
+      alternative,
+      product: pack.version,
+    },
+    quantity,
+    totalXof,
+    now,
+  };
 }
 
 /**
@@ -496,50 +536,26 @@ export async function previewReservation(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const unserved = await notServedYet(deps, request);
-  if (unserved) return problem(reply, unserved.refusal, unserved.facts);
   const body = request.body as ReserveBody;
+  const turn = atPrice(body) ? await pricingTurn(deps, request) : undefined;
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   const answer = await deps.sql.begin(async (tx) => {
-    const who = await mayReserve(deps, tx, request, body.source.offer_id);
-    if ("refusal" in who) return who;
-    const { now } = who;
-    const [offer] = await offerRows(tx, tx`o.id = ${body.source.offer_id}`, now, { budget: true });
-    if (offer === undefined || !withinBudget(offer)) return NOT_FOUND;
-    const [registration] = await tx<Registration[]>`
-      SELECT variant_id, condition, state, availability FROM app.branch_product WHERE id = ${offer.registration_id}
-    `;
-    const [variant] = await tx<{ status: string }[]>`SELECT status FROM app.variant WHERE id = ${offer.variant_id}`;
-    // Unlocked, so the line and its lapsed units are read in one statement (one snapshot).
-    const free = await freeOn(tx, lineOf(offer), now);
-    const refused = await reserveRefused(
-      tx,
-      body,
-      { offer, registration, variantActive: variant?.status === "active", free },
-      now,
-    );
-    if (refused) return refused;
-    const place = await pickupPlace(tx, offer.branch_id);
-    const deadline = holdDeadline(now.epochMicroseconds, place.hours);
+    const found = atPrice(body)
+      ? await reviewPrice(deps, tx, request, body)
+      : await reviewOffer(deps, tx, request, body);
+    if ("refusal" in found) return found;
+    const place = await pickupPlace(tx, found.branchId);
+    const instantNow = found.now.epochMicroseconds;
     return {
       preview: {
-        branch: {
-          id: offer.branch_id,
-          merchant_id: offer.merchant_id,
-          name: offer.branch_name,
-          zone: { id: offer.zone_id, name: offer.zone_name },
-        },
-        product: {
-          variant: variantCard(offer.variant_id, offer.product, deps.storage),
-          catalog_version: offer.catalog_version,
-          condition: offer.condition,
-          alternative: offer.alternative,
-        },
-        quantity: offer.quantity,
-        total_xof: offer.total_xof,
-        amount_due_xof: offer.total_xof,
-        deadline: contractInstant(deadline),
+        branch: await readBranchRef(tx, found.branchId),
+        product: productOf(found.product, deps),
+        quantity: found.quantity,
+        total_xof: found.totalXof,
+        amount_due_xof: found.totalXof,
+        deadline: contractInstant(holdDeadline(instantNow, place.hours)),
         pickup: pickupOf(place.address, place.landmark, place.hours),
-        server_time: contractInstant(now.epochMicroseconds),
+        server_time: contractInstant(instantNow),
       },
     };
   });
@@ -547,65 +563,122 @@ export async function previewReservation(
   return send(reply, 200, "self", "ReservationPreview", answer.preview);
 }
 
-/** Inserts the reservation's purchase under a fresh reference (FQ48), drawn again on a clash. */
-async function insertPurchase(
-  tx: postgres.TransactionSql,
-  reservationId: string,
-  amountDue: number,
-  at: string,
-): Promise<void> {
-  for (let draw = 0; draw < REFERENCE_DRAWS; draw += 1) {
-    const inserted = await tx`
-      INSERT INTO app.purchase (id, reservation_id, reference, amount_due_xof, state, created_at)
-      VALUES (${newId("pur")}, ${reservationId}, ${drawReference()}, ${amountDue}, 'pending', ${at})
-      ON CONFLICT (reference) DO NOTHING
-      RETURNING 1
-    `;
-    if (inserted.length > 0) return;
-  }
-  throw new Error("reservations: no free reference after every draw");
-}
-
-/** Issues the reservation's current pickup code (T13): its keyed digest and its encrypted copy, never the code. */
-async function issueCode(
-  tx: postgres.TransactionSql,
-  keys: PickupKeys,
-  reservationId: string,
-  issued: { readonly by: string; readonly requestId: string; readonly at: string },
-): Promise<void> {
-  const code = newPickupCode();
-  await tx`
-    INSERT INTO app.pickup_credential (id, reservation_id, digest, sealed, issued_by, request_id, issued_at)
-    VALUES (${newId("pkc")}, ${reservationId}, ${pickupDigest(keys, reservationId, code)},
-            ${sealPickupCode(keys, reservationId, code)}, ${issued.by}, ${issued.requestId}, ${issued.at})
-  `;
-}
-
 /**
- * Reserves an offer (createReservation; B22; spec §14, §28), as one command with a key (T54): the policy
+ * Reserves an offer (spec §14, §28), within createReservation's command, whose key is `key`: the policy
  * (`mayReserve`: NOT_FOUND for an offer the caller can't see, T7, T8), then T24's locks (ADR-042): the
  * request `FOR NO KEY UPDATE`, the offer `FOR NO KEY UPDATE`, the variants `FOR SHARE` (the offer version's,
  * and the line of a reservation the request still holds, stored, which may have lapsed), the registration
  * `FOR SHARE`, the lines `FOR UPDATE` in the ledger's order; the policy again with the clock after them
- * (T1); every lapsed hold on those lines released (A05); the checks (`reserveRefused`). Then the reserve
- * movement under the command's key (T22), the reservation with the version's terms and the branch's pickup
- * place as reserved (T72), its purchase, its first code, the request reserved until the deadline (FQ47),
- * the `reservation.lapse` job due then, `reservation.created` with ids only (T46), the receipt, which
- * never holds a code (T13). A retry with the key answers its receipt once the policy is asked again.
+ * (T1); every lapsed hold on those lines released (A05); the checks (`reserveRefused`). Then the reservation
+ * with the version's terms (./reservation-making.ts), and the request reserved until its deadline (FQ47).
+ */
+async function reserveOffer(
+  deps: Deps,
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  body: OfferBody,
+  key: string,
+): Promise<Made | Refused> {
+  const offerId = body.source.offer_id;
+  const first = await mayReserve(deps, tx, request, offerId);
+  if ("refusal" in first) return first;
+  const intent = await lockIntent(tx, first.intentId);
+  if (intent === undefined) throw new Error("reservations: an offer's request went missing");
+  const [terms] = await tx<{ branch_id: string; registration_id: string; variant_id: string; condition: Condition }[]>`
+    SELECT o.branch_id, o.registration_id, ov.variant_id, ov.condition
+    FROM app.offer o JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
+    WHERE o.id = ${offerId}
+    FOR NO KEY UPDATE OF o
+  `;
+  if (terms === undefined) throw new Error("reservations: an offer went missing");
+  // The request's reservation still stored reserved: its hold may have lapsed, unreleased, and is then
+  // released below, under its line's lock, before this one is made (one held per request).
+  const [before] = await tx<{ branch_id: string; variant_id: string; condition: Condition }[]>`
+    SELECT branch_id, variant_id, condition FROM app.reservation WHERE intent_id = ${first.intentId} AND state = 'reserved'
+  `;
+  const variants = await lockVariants(
+    tx,
+    [terms.variant_id, ...(before === undefined ? [] : [before.variant_id])],
+    "share",
+  );
+  const [registration] = await tx<Registration[]>`
+    SELECT variant_id, condition, state, availability FROM app.branch_product
+    WHERE id = ${terms.registration_id} FOR SHARE
+  `;
+  const wanted = lineOf(terms);
+  const keys = new Map<string, LineKey>([[lineName(wanted), wanted]]);
+  if (before !== undefined) {
+    const held = { branchId: before.branch_id, variantId: before.variant_id, condition: before.condition };
+    keys.set(lineName(held), held);
+  }
+  const locked: Line[] = [];
+  for (const line of [...keys.values()].sort(lineOrder)) locked.push(await lockLine(tx, line));
+  // The policy again after the locks, at the clock read after them (T1, T54).
+  const who = await mayReserve(deps, tx, request, offerId);
+  if ("refusal" in who) return who;
+  const { now } = who;
+  const lines = new Map<string, Line>();
+  for (const line of locked) lines.set(lineName(line), await releaseLapsed(tx, line, now));
+  const line = lines.get(lineName(wanted));
+  if (line === undefined) throw new Error("reservations: the offer's line went unlocked");
+  const [offer] = await offerRows(tx, tx`o.id = ${offerId}`, now, { budget: true });
+  if (offer === undefined || !withinBudget(offer)) return NOT_FOUND;
+  const refused = await reserveRefused(
+    tx,
+    body,
+    { offer, registration, variantActive: variants.get(offer.variant_id)?.status === "active", free: line.free },
+    now,
+  );
+  if (refused) return refused;
+  const { reservationId, deadline } = await keepReservation(
+    tx,
+    {
+      madeAt: { type: "offer", intentId: offer.intent_id, offerId, version: offer.version },
+      branchId: offer.branch_id,
+      registrationId: offer.registration_id,
+      variantId: offer.variant_id,
+      catalogVersion: offer.catalog_version,
+      condition: offer.condition,
+      alternative: offer.alternative,
+      quantity: offer.quantity,
+      unitPriceXof: offer.unit_price_xof,
+      fees: offer.fees,
+      totalXof: offer.total_xof,
+    },
+    line,
+    { buyerId: who.person.userId, keys: keysOf(deps), key, requestId: request.id, now },
+  );
+  await tx`
+    UPDATE app.intent
+    SET state = 'reserved', reserved_until = ${pgInstant(deadline)}, version = ${intent.version + 1},
+        updated_at = ${pgInstant(now.epochMicroseconds)}
+    WHERE id = ${offer.intent_id}
+  `;
+  return { reservationId, now };
+}
+
+/**
+ * Reserves (createReservation; B22; spec §14, §28; ADR-072), as one command with a key (T54): at an offer
+ * (`reserveOffer`), or at a price of the day or a private answer (./price-reservations.ts), each with its own
+ * policy, locks and checks; then the reservation as its buyer reads it, in the receipt, which never holds a
+ * code (T13). A retry with the key answers its receipt once the policy is asked again.
  */
 export async function createReservation(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const unserved = await notServedYet(deps, request);
-  if (unserved) return problem(reply, unserved.refusal, unserved.facts);
   const body = request.body as ReserveBody;
-  const offerId = body.source.offer_id;
+  const may = async (tx: postgres.TransactionSql): Promise<Refused | undefined> => {
+    const found = atPrice(body)
+      ? await mayReserveAtPrice(deps, tx, request, body.source)
+      : await mayReserve(deps, tx, request, body.source.offer_id);
+    return "refusal" in found ? found : undefined;
+  };
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) {
-    const found = await deps.sql.begin((tx) => mayReserve(deps, tx, request, offerId));
-    if ("refusal" in found) return problem(reply, found.refusal, found.facts);
+    const refused = await deps.sql.begin(may);
+    if (refused) return problem(reply, refused.refusal, refused.facts);
     return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
   }
   const receipt: Receipt = {
@@ -613,118 +686,17 @@ export async function createReservation(
     operationId: "createReservation",
     key,
     hash: requestHash(request.method, request.url, request.body),
-    mayReplay: async (tx) => {
-      const found = await mayReserve(deps, tx, request, offerId);
-      return "refusal" in found ? found : undefined;
-    },
+    mayReplay: may,
   };
+  const turn = atPrice(body) ? await pricingTurn(deps, request, receipt) : undefined;
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
-    const first = await mayReserve(deps, tx, request, offerId);
-    if ("refusal" in first) return first;
-    const intent = await lockIntent(tx, first.intentId);
-    if (intent === undefined) throw new Error("reservations: an offer's request went missing");
-    const [terms] = await tx<
-      { branch_id: string; registration_id: string; variant_id: string; condition: Condition }[]
-    >`
-      SELECT o.branch_id, o.registration_id, ov.variant_id, ov.condition
-      FROM app.offer o JOIN app.offer_version ov ON ov.offer_id = o.id AND ov.version = o.version
-      WHERE o.id = ${offerId}
-      FOR NO KEY UPDATE OF o
-    `;
-    if (terms === undefined) throw new Error("reservations: an offer went missing");
-    // The request's reservation still stored reserved: its hold may have lapsed, unreleased, and is then
-    // released below, under its line's lock, before this one is made (one held per request).
-    const [before] = await tx<{ branch_id: string; variant_id: string; condition: Condition }[]>`
-      SELECT branch_id, variant_id, condition FROM app.reservation WHERE intent_id = ${first.intentId} AND state = 'reserved'
-    `;
-    const variants = await lockVariants(
-      tx,
-      [terms.variant_id, ...(before === undefined ? [] : [before.variant_id])],
-      "share",
-    );
-    const [registration] = await tx<Registration[]>`
-      SELECT variant_id, condition, state, availability FROM app.branch_product
-      WHERE id = ${terms.registration_id} FOR SHARE
-    `;
-    const wanted = lineOf(terms);
-    const keys = new Map<string, LineKey>([[lineName(wanted), wanted]]);
-    if (before !== undefined) {
-      const held = { branchId: before.branch_id, variantId: before.variant_id, condition: before.condition };
-      keys.set(lineName(held), held);
-    }
-    const locked: Line[] = [];
-    for (const line of [...keys.values()].sort(lineOrder)) locked.push(await lockLine(tx, line));
-    // The policy again after the locks, at the clock read after them (T1, T54).
-    const who = await mayReserve(deps, tx, request, offerId);
-    if ("refusal" in who) return who;
-    const { now } = who;
-    const lines = new Map<string, Line>();
-    for (const line of locked) lines.set(lineName(line), await releaseLapsed(tx, line, now));
-    const line = lines.get(lineName(wanted));
-    if (line === undefined) throw new Error("reservations: the offer's line went unlocked");
-    const [offer] = await offerRows(tx, tx`o.id = ${offerId}`, now, { budget: true });
-    if (offer === undefined || !withinBudget(offer)) return NOT_FOUND;
-    const refused = await reserveRefused(
-      tx,
-      body,
-      { offer, registration, variantActive: variants.get(offer.variant_id)?.status === "active", free: line.free },
-      now,
-    );
-    if (refused) return refused;
-
-    const place = await pickupPlace(tx, offer.branch_id);
-    const deadline = holdDeadline(now.epochMicroseconds, place.hours);
-    const at = pgInstant(now.epochMicroseconds);
-    const until = pgInstant(deadline);
-    const reservationId = newId("rsv");
-    const buyerId = who.person.userId;
-    await tx`
-      INSERT INTO app.reservation (id, user_id, intent_id, offer_id, offer_version, branch_id, registration_id,
-                                   variant_id, catalog_version, condition, alternative, quantity, unit_price_xof,
-                                   fees, total_xof, deadline, pickup_address, pickup_landmark, pickup_hours, state,
-                                   on_hold, version, created_at, updated_at)
-      VALUES (${reservationId}, ${buyerId}, ${offer.intent_id}, ${offerId}, ${offer.version}, ${offer.branch_id},
-              ${offer.registration_id}, ${offer.variant_id}, ${offer.catalog_version}, ${offer.condition},
-              ${offer.alternative}, ${offer.quantity}, ${offer.unit_price_xof},
-              ${tx.json(offer.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof })))},
-              ${offer.total_xof}, ${until}, ${place.address}, ${place.landmark}, ${tx.json(place.hours)},
-              'reserved', false, 1, ${at}, ${at})
-    `;
-    await move(tx, line, {
-      reason: "reserve",
-      delta: { on_hand: 0, free: -offer.quantity, reserved: offer.quantity, pooled: 0, uncovered: 0 },
-      recorder: { source: "reservation", buyerId, reservationId },
-      key,
-      requestId: request.id,
-      now,
-    });
-    await insertPurchase(tx, reservationId, offer.total_xof, at);
-    await issueCode(tx, keysOf(deps), reservationId, { by: buyerId, requestId: request.id, at });
-    await tx`
-      UPDATE app.intent
-      SET state = 'reserved', reserved_until = ${until}, version = ${intent.version + 1}, updated_at = ${at}
-      WHERE id = ${offer.intent_id}
-    `;
-    await tx`
-      INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
-      VALUES (${newId("job")}, 'reservation.lapse', ${reservationId}, 'queued', 0, 0, 0, ${until}, ${at}, ${at})
-    `;
-    await outbox(tx, {
-      type: "reservation.created",
-      aggregateType: "reservation",
-      aggregateId: reservationId,
-      aggregateVersion: 1,
-      requestId: request.id,
-      now,
-      payload: {
-        reservation_id: reservationId,
-        intent_id: offer.intent_id,
-        offer_id: offerId,
-        branch_id: offer.branch_id,
-      },
-    });
-    const value = await readOne(tx, deps, reservationId, now);
-    return { ok: { status: 201, audience: "self", schema: "Reservation", value, now } };
+    const made = atPrice(body)
+      ? await reserveAtPrice(deps, tx, request, body, { keys: keysOf(deps), key })
+      : await reserveOffer(deps, tx, request, body, key);
+    if ("refusal" in made) return made;
+    const value = await readOne(tx, deps, made.reservationId, made.now);
+    return { ok: { status: 201, audience: "self", schema: "Reservation", value, now: made.now } };
   });
 }
 
@@ -945,8 +917,7 @@ export async function cancelReservation(
   return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
     const first = await mayOwn(deps, tx, request, reservationId);
     if ("refusal" in first) return first;
-    const intent = await lockIntent(tx, first.intentId);
-    if (intent === undefined) throw new Error("reservations: a reservation's request went missing");
+    const intent = await lockIntentOf(tx, first.intentId);
     const seen = await reservationAt(tx, reservationId, false);
     if (seen === undefined) throw new Error("reservations: a reservation went missing");
     await lockVariants(tx, [seen.variant_id], "share");
@@ -968,12 +939,14 @@ export async function cancelReservation(
     const released = await releaseLapsed(tx, line, now);
     await endHold(tx, released, held, { state: "cancelled", key: receipt.key, requestId: request.id }, now);
     // Open again, unless Studio removed the request since the reservation, which it kept (spec §19; FQ74).
-    await tx`
-      UPDATE app.intent
-      SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
-          version = ${intent.version + 1}, updated_at = ${pgInstant(now.epochMicroseconds)}
-      WHERE id = ${held.intent_id}
-    `;
+    if (intent !== null) {
+      await tx`
+        UPDATE app.intent
+        SET state = CASE WHEN state = 'removed' THEN state ELSE 'active' END, reserved_until = NULL,
+            version = ${intent.version + 1}, updated_at = ${pgInstant(now.epochMicroseconds)}
+        WHERE id = ${held.intent_id}
+      `;
+    }
     const value = await readOne(tx, deps, reservationId, now);
     return { ok: { status: 201, audience: "self", schema: "Reservation", value, now } };
   });

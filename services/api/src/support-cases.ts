@@ -31,9 +31,10 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { drawReference, lockIntent, REFERENCE_DRAWS } from "./intents.ts";
+import { drawReference, lockIntentOf, REFERENCE_DRAWS } from "./intents.ts";
 import { PHOTO_URL_SECONDS, signPhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
+import { idsOf } from "./reservation-holds.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -493,7 +494,8 @@ interface CaseCreate {
 /** The subject as the database has it, read with no lock: its buyer, and the reservation behind a purchase. */
 interface Found {
   readonly buyerId: string;
-  readonly intentId: string;
+  /** Null for a reservation or a purchase made at a price, which has no request (ADR-072). */
+  readonly intentId: string | null;
   readonly reservationId: string | null;
   readonly purchaseId: string | null;
 }
@@ -505,7 +507,7 @@ async function findSubject(tx: postgres.TransactionSql, subject: CaseCreate["sub
     const [row] = await tx<{ user_id: string }[]>`SELECT user_id FROM app.intent WHERE id = ${subject.id}`;
     return row && { buyerId: row.user_id, intentId: subject.id, reservationId: null, purchaseId: null };
   }
-  const [row] = await tx<{ user_id: string; intent_id: string; reservation_id: string; purchase_id: string }[]>`
+  const [row] = await tx<{ user_id: string; intent_id: string | null; reservation_id: string; purchase_id: string }[]>`
     SELECT r.user_id, r.intent_id, r.id AS reservation_id, pc.id AS purchase_id
     FROM app.reservation r JOIN app.purchase pc ON pc.reservation_id = r.id
     WHERE ${subject.type === "reservation" ? tx`r.id = ${subject.id}` : tx`pc.id = ${subject.id}`}
@@ -582,10 +584,7 @@ export async function createSupportCase(
         if (!decide(first.person, { action, buyerId: found.buyerId }, first.now).allowed) return notFound;
       }
       // The locks, in ADR-042's order: the request, then the reservation; the uploads last.
-      if (found !== undefined) {
-        const intent = await lockIntent(tx, found.intentId);
-        if (intent === undefined) throw new Error("support-cases: a subject's request went missing");
-      }
+      if (found !== undefined) await lockIntentOf(tx, found.intentId);
       if (found?.reservationId != null) {
         await tx`SELECT 1 FROM app.reservation WHERE id = ${found.reservationId} FOR NO KEY UPDATE`;
       }
@@ -631,7 +630,7 @@ export async function createSupportCase(
         now,
       );
       await attachEvidence(tx, caseId, photoIds, opened, now);
-      if (held?.reservationId != null) await startHold(tx, held.reservationId, held.intentId, request.id, now);
+      if (held?.reservationId != null) await startHold(tx, held.reservationId, request.id, now);
       await outbox(tx, {
         type: "support_case.opened",
         aggregateType: "support_case",
@@ -737,22 +736,23 @@ export async function insertCase(
 async function startHold(
   tx: postgres.TransactionSql,
   reservationId: string,
-  intentId: string,
   requestId: string,
   now: ServerNow,
 ): Promise<void> {
   const at = pgInstant(now.epochMicroseconds);
-  const [moved] = await tx<{ version: number; branch_id: string; offer_id: string }[]>`
+  const [moved] = await tx<(Parameters<typeof idsOf>[0] & { readonly version: number })[]>`
     UPDATE app.reservation SET on_hold = true, version = version + 1, updated_at = ${at}
-    WHERE id = ${reservationId} RETURNING version, branch_id, offer_id
+    WHERE id = ${reservationId} RETURNING id, version, branch_id, intent_id, offer_id
   `;
   if (moved === undefined) throw new Error("support-cases: a held reservation went missing");
-  await tx`
-    UPDATE app.intent
-    SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE 'infinity'::timestamptz END,
-        version = version + 1, updated_at = ${at}
-    WHERE id = ${intentId}
-  `;
+  if (moved.intent_id !== null) {
+    await tx`
+      UPDATE app.intent
+      SET reserved_until = CASE WHEN state = 'removed' THEN NULL ELSE 'infinity'::timestamptz END,
+          version = version + 1, updated_at = ${at}
+      WHERE id = ${moved.intent_id}
+    `;
+  }
   await outbox(tx, {
     type: "reservation.held",
     aggregateType: "reservation",
@@ -760,12 +760,7 @@ async function startHold(
     aggregateVersion: moved.version,
     requestId,
     now,
-    payload: {
-      reservation_id: reservationId,
-      intent_id: intentId,
-      offer_id: moved.offer_id,
-      branch_id: moved.branch_id,
-    },
+    payload: idsOf(moved),
   });
 }
 

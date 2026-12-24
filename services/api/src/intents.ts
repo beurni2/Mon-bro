@@ -597,6 +597,17 @@ export async function lockIntent(tx: postgres.TransactionSql, intentId: string):
 }
 
 /**
+ * Locks the request a reservation was made for, or null when it has none: only one made at an offer does (ADR-072),
+ * and nothing else of a request moves with the others.
+ */
+export async function lockIntentOf(tx: postgres.TransactionSql, intentId: string | null): Promise<Locked | null> {
+  if (intentId === null) return null;
+  const intent = await lockIntent(tx, intentId);
+  if (intent === undefined) throw new Error("intents: a reservation's request went missing");
+  return intent;
+}
+
+/**
  * The account's turn at the predicate's answer for a command (./read-limits.ts, `intent_preview`): a
  * publication, and an edit that changes the product, the requirements, the condition or the zones, each
  * tell whether any branch is admitted for terms the caller chose (NO_ELIGIBLE_BRANCH, the answer's

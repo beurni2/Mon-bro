@@ -12,6 +12,8 @@
 // A release gives its units back to the line's uncovered units first, then to free stock (spec §9;
 // ./stock-ledger.ts `covering`): units a count didn't find were never there to come back.
 //
+// A reservation made at a price has no request and no offer (ADR-072): only its ids differ here.
+//
 // A release at the deadline never touches the request: its lock comes before the line's (ADR-042), so a
 // command holding a line can't take it. A request whose hold has passed reads as it would unreserved
 // (`app.intent_state`; ./request-state.ts `stateAt`), whatever its stored state says.
@@ -27,12 +29,21 @@ import { pgInstant } from "./time/instants.ts";
 export interface Held {
   readonly id: string;
   readonly user_id: string;
-  readonly intent_id: string;
-  readonly offer_id: string;
+  /** An offer's reservation alone has a request and an offer (ADR-072). */
+  readonly intent_id: string | null;
+  readonly offer_id: string | null;
   readonly branch_id: string;
   readonly quantity: number;
   readonly version: number;
 }
+
+/** What an event of a reservation says of it: ids alone (T46), the request's and the offer's when it has them. */
+export const idsOf = (held: Pick<Held, "id" | "intent_id" | "offer_id" | "branch_id">): Record<string, string> => ({
+  reservation_id: held.id,
+  ...(held.intent_id === null ? {} : { intent_id: held.intent_id }),
+  ...(held.offer_id === null ? {} : { offer_id: held.offer_id }),
+  branch_id: held.branch_id,
+});
 
 /**
  * Ends `held` at `now`, after its line's lock (`line`, the line it holds) and its own: its units back,
@@ -79,12 +90,7 @@ export async function endHold(
     aggregateVersion: version,
     requestId,
     now,
-    payload: {
-      reservation_id: held.id,
-      intent_id: held.intent_id,
-      offer_id: held.offer_id,
-      branch_id: held.branch_id,
-    },
+    payload: idsOf(held),
   });
   return released.line;
 }
@@ -126,6 +132,23 @@ export function lapsedUnits(
 ) {
   return tx`app.lapsed_units(${line.branch}, ${line.variant}, ${line.condition}, ${at})`;
 }
+
+/**
+ * Whether a branch counts a pack, new, and has a free unit of it at `at`, as SQL on the caller's rows: with what
+ * its lapsed reservations will give back (`lapsedUnits`). False for a line no movement has made: nothing there
+ * can be reserved (FQ111).
+ */
+export const freeUnitOf = (
+  tx: postgres.TransactionSql,
+  line: {
+    readonly branch: postgres.PendingQuery<postgres.Row[]>;
+    readonly variant: postgres.PendingQuery<postgres.Row[]>;
+  },
+  at: string,
+) => tx`
+  EXISTS (SELECT FROM app.branch_stock fs
+          WHERE fs.branch_id = ${line.branch} AND fs.variant_id = ${line.variant} AND fs.condition = 'new'
+            AND (fs.free > 0 OR ${lapsedUnits(tx, { branch: tx`fs.branch_id`, variant: tx`fs.variant_id`, condition: tx`fs.condition` }, at)} > fs.uncovered))`;
 
 /**
  * `line`'s free units at `now`, with or without what it stores as free: what its reservations past their

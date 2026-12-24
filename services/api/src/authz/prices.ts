@@ -100,6 +100,21 @@ export async function comparedPacks(tx: Tx, variantIds: readonly string[]): Prom
   return new Map(rows.map((row) => [row.id, row.number]));
 }
 
+/**
+ * Whether a branch's price of a pack stands now: it counts, or would but for a free unit (T27). A price that
+ * doesn't is one a buyer can no longer take; one that does but has no unit left is short of stock, which the
+ * caller says from the line it locked.
+ */
+export async function priceStands(tx: Tx, branchId: string, variantId: string, now: ServerNow): Promise<boolean> {
+  const lines = { branches: tx`ARRAY[${branchId}]`, variants: tx`ARRAY[${variantId}]` };
+  const [row] = await tx<{ stands: boolean }[]>`
+    SELECT EXISTS (SELECT FROM app.prices_shown(${lines.branches}::app.id[]) b WHERE b.shown = 'shown')
+       AND EXISTS (SELECT FROM ${priceLines(tx, lines, now)} l WHERE l.standing IN ('current', 'no_free_unit'))
+             AS stands
+  `;
+  return row?.stands === true;
+}
+
 /** How many branches' prices of this pack count now, for Studio (T8: a count, naming none). */
 export async function countedPrices(tx: Tx, variantId: string, now: ServerNow): Promise<number> {
   const lines = {

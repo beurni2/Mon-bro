@@ -34,12 +34,13 @@ import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome, type Receipt } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { lockIntent } from "./intents.ts";
+import { lockIntentOf } from "./intents.ts";
 import type { Fee } from "./offer-states.ts";
 import { pickupCodeMatches, redemptionDigest } from "./pickup-codes.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { secondsLeft } from "./read-limits.ts";
 import { releaseLapsed } from "./reservation-holds.ts";
+import type { SourceType } from "./reservation-making.ts";
 import { myReviewOf, reviewsOfPurchases, type ReviewRow } from "./review-reads.ts";
 import { branchOf, callerId, keysOf, mayConfirm, productOf, reservationAt, us } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -98,6 +99,7 @@ interface PurchaseRow {
   readonly alternative: boolean;
   readonly quantity: number;
   readonly total_xof: number;
+  readonly source: SourceType;
   /** The fees and the warranty of the offer's version reserved (T72); no warranty without an offer version. */
   readonly fees: Fee[];
   readonly warranty_months: number | null;
@@ -144,7 +146,7 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
   const at = pgInstant(now.epochMicroseconds);
   return tx<PurchaseRow[]>`
     SELECT p.id, p.reference, p.reservation_id, r.user_id, r.branch_id, r.variant_id, r.catalog_version, r.condition,
-           r.alternative, r.quantity, r.total_xof::int4 AS total_xof, r.fees, ov.warranty_months,
+           r.alternative, r.quantity, r.total_xof::int4 AS total_xof, r.source, r.fees, ov.warranty_months,
            (CASE WHEN ${readState(tx, at)} = 'ready' THEN p.amount_due_xof ELSE 0 END)::int4 AS amount_due_xof,
            ${us(tx, tx`r.deadline`)} AS deadline_us, ${us(tx, tx`p.created_at`)} AS created_us,
            ${readState(tx, at)} AS state, r.on_hold, b.merchant_id, b.name AS branch_name, z.id AS zone_id,
@@ -172,9 +174,10 @@ function purchaseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<p
  */
 function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string, unknown> | undefined {
   if (row.handed_over_us === null) return undefined;
-  // Every Stage 2 reservation comes from an offer's version (0027's foreign key): a later source of
-  // reservations says where its warranty comes from, rather than losing its purchases to a join.
-  if (row.warranty_months === null) throw new Error("purchases: a receipt's offer version is missing");
+  // A reservation made at a price has no warranty to say: its shop stated none either way (ADR-072).
+  if (row.source === "offer" && row.warranty_months === null) {
+    throw new Error("purchases: a receipt's offer version is missing");
+  }
   return {
     product: productOf(row, deps),
     quantity: row.quantity,
@@ -184,7 +187,7 @@ function receiptOf(row: PurchaseRow, deps: Pick<Deps, "storage">): Record<string
       zone_id: row.receipt_zone_id ?? row.zone_id,
       zone_name: row.receipt_zone_name ?? row.zone_name,
     }),
-    warranty_months: row.warranty_months,
+    ...(row.warranty_months === null ? {} : { warranty_months: row.warranty_months }),
     fees: row.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof })),
     total_xof: row.total_xof,
     paid_at_counter_xof: row.paid_at_counter_xof ?? 0,
@@ -668,7 +671,8 @@ async function attemptTurn(
 /** The purchase as the handover finds it before its locks. */
 interface Found {
   readonly reservation_id: string;
-  readonly intent_id: string;
+  /** Null for one made at a price, which has no request (ADR-072). */
+  readonly intent_id: string | null;
   readonly branch_id: string;
   readonly variant_id: string;
   readonly condition: Condition;
@@ -724,8 +728,7 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       WHERE p.id = ${purchaseId}
     `;
     if (seen?.branch_id !== body.branch_id) return NOT_FOUND;
-    const intent = await lockIntent(tx, seen.intent_id);
-    if (intent === undefined) throw new Error("purchases: a reservation's request went missing");
+    const intent = await lockIntentOf(tx, seen.intent_id);
     await lockVariants(tx, [seen.variant_id], "share");
     const line = await lockLine(tx, {
       branchId: seen.branch_id,
@@ -781,12 +784,14 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
       WHERE b.id = ${seen.branch_id}
     `;
     // Fulfilled, unless Studio removed the request since the reservation, which it keeps (spec §19; FQ74).
-    await tx`
-      UPDATE app.intent
-      SET state = CASE WHEN state = 'removed' THEN state ELSE 'fulfilled' END, reserved_until = NULL,
-          version = ${intent.version + 1}, updated_at = ${at}
-      WHERE id = ${seen.intent_id}
-    `;
+    if (intent !== null) {
+      await tx`
+        UPDATE app.intent
+        SET state = CASE WHEN state = 'removed' THEN state ELSE 'fulfilled' END, reserved_until = NULL,
+            version = ${intent.version + 1}, updated_at = ${at}
+        WHERE id = ${seen.intent_id}
+      `;
+    }
     // A purchase is written once, at its handover: its first and only version.
     await outbox(tx, {
       type: "purchase.redeemed",
@@ -799,7 +804,7 @@ export async function redeemPurchase(deps: Deps, request: FastifyRequest, reply:
         purchase_id: purchaseId,
         reservation_id: held.id,
         branch_id: seen.branch_id,
-        intent_id: seen.intent_id,
+        ...(seen.intent_id === null ? {} : { intent_id: seen.intent_id }),
       },
     });
     const value = branchPurchaseOf(await readOne(tx, purchaseId, now), deps, now);
