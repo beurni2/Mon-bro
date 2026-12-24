@@ -1,0 +1,13 @@
+{
+  "status": "proposed_for_founder_decision",
+  "separate_from_brand_tokens": true,
+  "grid": "24 x 24",
+  "stroke_width": 1.8,
+  "stroke_color_existing_brand_token": "forest #14533C",
+  "stroke_caps_and_joins": "round",
+  "touch_target": "at least 48 x 48 points, independent of the icon size",
+  "icons": [
+    {"name": "favoris-non-enregistre", "file": "favoris-outline.svg", "screen_reader": "Ajouter aux favoris", "state": "not saved"},
+    {"name": "favoris-enregistre", "file": "favoris-filled.svg", "screen_reader": "Retirer des favoris", "state": "saved"}
+  ]
+}
