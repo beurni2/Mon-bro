@@ -82,7 +82,7 @@ export default async function CatalogMeasuresPage({
             {t("common.retry")}
           </Link>
         </StatusPanel>
-        <PeriodChoice action={HERE} period={period} className="filters" />
+        <PeriodChoice action={HERE} period={period} />
       </>
     );
   }
@@ -117,7 +117,7 @@ export default async function CatalogMeasuresPage({
       </section>
       <section className="stack" aria-labelledby="over-title">
         <h2 id="over-title">{periodWords(view.period)}</h2>
-        <PeriodChoice action={HERE} period={period} className="filters" />
+        <PeriodChoice action={HERE} period={period} />
         <Facts
           facts={[
             figure(

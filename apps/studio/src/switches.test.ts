@@ -18,6 +18,7 @@ import {
   inverseOf,
   isAi,
   isWidest,
+  mayTurn,
   merchantQueryOf,
   paidJoinsOpen,
   pickFrom,
@@ -226,6 +227,27 @@ describe("a change's way back", () => {
     expect(inverseOf(ai({ version: 2, enabled: false }))).toEqual(aiPick("ai_voice", true));
     // Off where none is set: a first version that turned it off changed nothing.
     expect(inverseOf(ai({ version: 1, enabled: false }))).toBeNull();
+  });
+});
+
+describe("a change the environment lets be made", () => {
+  const paid = (enabled: boolean) =>
+    ({ key: "paid_joins", scope: "locality", scopeId: "loc_ouagadougou", enabled }) as const;
+
+  it("is any on dev, and any left to the API when the environment isn't known", () => {
+    for (const environment of ["dev", null]) {
+      for (const pick of [paid(true), paid(false), aiPick("ai_voice", true), aiPick("ai_voice", false)]) {
+        expect(mayTurn(pick, environment)).toBe(true);
+      }
+    }
+  });
+
+  it("outside dev, is any but paid joins (T44) or the AI (FQ59) turned on", () => {
+    expect(mayTurn(paid(true), "prod")).toBe(false);
+    expect(mayTurn(aiPick("ai_voice", true), "prod")).toBe(false);
+    expect(mayTurn(paid(false), "prod")).toBe(true);
+    expect(mayTurn(aiPick("ai_voice", false), "prod")).toBe(true);
+    expect(mayTurn({ ...paid(true), key: "daily_prices" }, "prod")).toBe(true);
   });
 });
 

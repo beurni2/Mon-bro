@@ -1,9 +1,6 @@
-// S14 / Droits (handoff 1's F55; spec §19, §32; T13): Studio's operators, masked: the name, the
-// number's last two digits, the roles, whether the second factor is enrolled, and the last
-// sign-in. Read-only: roles are granted and withdrawn by the repository's `ops` workflow for now,
-// so F55's edit controls ("Enregistrer les droits", "Retirer l'accès"), its "Portée" column, its
-// checklist of an operator's rights and its "Accès financiers" panel have no data in the contract
-// and are left out (docs/plans/stage-1-web.md, slice 4's known differences).
+// S14 / Équipe et accès (spec §19, §32; studio §10.2; T13): Studio's operators, masked: the name, the
+// number's last two digits, the roles, whether the second factor is set up, and the last sign-in. Read
+// only: roles are given and withdrawn by the repository's `ops` workflow, not from Studio.
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
 // (403) shows the refused state and keeps the session (F47).
 import { formatDateTime } from "@monbro/domain/format";
@@ -17,6 +14,7 @@ import { roleNames } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { maskedPhone } from "../../../../src/verification.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
+import { Empty } from "../../empty.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -71,17 +69,17 @@ export default async function TeamPage() {
   return (
     <>
       <PageHead title={t("team.title")}>
-        <p className="secondary">{t("team.subtitle")}</p>
         {answeredAt === undefined ? null : (
           <p className="secondary">
             {t("common.refreshed", { time: formatDateTime(answeredAt, { now: answeredAt }) })}
           </p>
         )}
+        <p>{t("team.granted")}</p>
       </PageHead>
       {items.length === 0 ? (
-        <p className="card">{t("team.empty")}</p>
+        <Empty title={t("team.emptyTitle")} words={t("team.empty")} />
       ) : (
-        <table className="datatable team" role="table">
+        <table className="datatable worklist" role="table">
           <caption className="visually-hidden">{t("team.caption")}</caption>
           <thead role="rowgroup">
             <tr role="row">
@@ -119,7 +117,7 @@ export default async function TeamPage() {
                 <td role="cell" data-label={t("team.secondFactor")}>
                   {t(member.second_factor_enrolled ? "team.enrolled" : "team.notEnrolled")}
                 </td>
-                <td role="cell" data-label={t("team.lastSignIn")}>
+                <td role="cell" className="when" data-label={t("team.lastSignIn")}>
                   {member.last_signed_in_at === undefined
                     ? t("team.never")
                     : formatDateTime(member.last_signed_in_at, { now: answeredAt ?? member.last_signed_in_at })}
@@ -129,11 +127,6 @@ export default async function TeamPage() {
           </tbody>
         </table>
       )}
-      <section className="card" aria-labelledby="granted">
-        <h2 id="granted">{t("team.grantedTitle")}</h2>
-        <p>{t("team.granted")}</p>
-        <p className="secondary">{t("team.masked")}</p>
-      </section>
     </>
   );
 }

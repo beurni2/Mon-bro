@@ -1,14 +1,13 @@
-// S01 / Localités et zones (handoff 2's F26; spec §2, §19; ux §19, §27): every locality and zone,
-// active or not, with each zone's branches, then the change each offers to an administrator
-// (./flow.tsx). Support reads it without the changes (spec §32). The time shown is the API's
-// answer's (its Date header: the list carries no server_time; T52).
-// `?apercu=<action>:<id>` opens that change's preview: the history's "Prévisualiser la
-// désactivation" (F31) links here. A preview changes nothing (the contract's
-// previewGeographyChange), so a link may open one; only an administrator's link does.
+// S01 / Localités et zones (spec §2, §19; studio §10.1): every locality and zone, active or not, with
+// each zone's shops, then the change each offers to an administrator (./flow.tsx). Support reads it
+// without the changes (spec §32). The time shown is the API's answer's (its Date header: the list
+// carries no server_time; T52).
+// `?apercu=<action>:<id>` opens that change's preview: the history's way back links here. A preview
+// changes nothing (the contract's previewGeographyChange), so a link may open one; only an
+// administrator's link does.
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
-// (403) shows the refused state and keeps the session (F47; docs/plans/stage-1-web.md). When the
-// overview can't say what the viewer's roles are, the changes are offered and the API decides
-// (the plan's "The rail"): a refusal then shows the refused state.
+// (403) shows the refused state and keeps the session. When the overview can't say what the viewer's
+// roles are, the changes are offered and the API decides: a refusal then shows the refused state.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -116,8 +115,6 @@ export default async function GeographyPage({
       list={result.data}
       refreshed={answeredAt === undefined ? null : formatDateTime(answeredAt, { now: answeredAt })}
       canChange={canChange}
-      readOnly={!canChange}
-      roles={roles}
       initial={initial}
       figures={<Figures />}
     />

@@ -102,6 +102,7 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/reglages/equipe": "settings/team",
   "/reglages/fonctions": "settings/switches",
   "/reglages/fonctions/historique": "settings/switches",
+  "/reglages/fonctions/nouveau": "settings/switches",
   "/reglages/ia": "settings/ai",
   "/reglages/ia/budget": "settings/ai/aiBudget",
   "/reglages/ia/modeles": "settings/ai/aiModels",
@@ -337,7 +338,8 @@ describe("the addresses Studio had before", () => {
 
   /** Next's reading of a rule: `:path*` is zero segments or more. */
   const leads = (address: string) => {
-    for (const { source, destination } of OLD_ADDRESSES) {
+    for (const { source, destination, has } of OLD_ADDRESSES) {
+      if (has !== undefined) continue; // Only with a query, which no address here has.
       const base = source.replace("/:path*", "");
       if (address === base) return destination.replace("/:path*", "");
       if (source.endsWith("/:path*") && address.startsWith(`${base}/`)) {

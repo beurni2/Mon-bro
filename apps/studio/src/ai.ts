@@ -202,18 +202,6 @@ export function pickSpending(value: unknown): SpendingView | null {
   };
 }
 
-/** The highest threshold crossed this month while inference still runs, for S14's warning (FQ98:
- * each crossing with its time); null before the first, and once stopped, which says more. */
-export function lastCrossed(
-  view: SpendingView,
-): { readonly threshold: AiThreshold; readonly crossedAt: string } | null {
-  if (view.stopped) return null;
-  const crossed = view.thresholds.flatMap(({ threshold, crossedAt }) =>
-    crossedAt === null ? [] : [{ threshold, crossedAt }],
-  );
-  return crossed.at(-1) ?? null;
-}
-
 /** S01's line once a threshold is crossed (FQ98; handoff 4's part 2, F01: one line, not a card): its
  * words, and whether inference stopped; null with no line, and for a line the contract doesn't
  * allow, so the overview shows without it. What a threshold means is the budget's to say. */
