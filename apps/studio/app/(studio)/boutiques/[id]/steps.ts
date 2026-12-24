@@ -146,7 +146,7 @@ export async function decide(
   const checked = decisionBody(draft);
   if ("missing" in checked) return next({ ...form, missing: checked.missing });
   const { body } = checked;
-  const command = keyFor(form.command, await digestOf({ id, body, version }), press);
+  const command = await keyFor(form.command, await digestOf({ id, body, version }), press);
   const result = await call<VerificationBody>("decideVerification", {
     method: "post",
     path: `/v1/studio/verifications/${encodeURIComponent(id)}/decisions`,

@@ -26,10 +26,12 @@ export function CreateFlow({
   readonly initial: CreateState;
 }) {
   const [state, act, pending] = useStep(createStep, initial);
-  const [name, setName] = useState("");
-  const [parent, setParent] = useState("");
+  // What a form sent before the page's scripts ran held: its answer is a page of its own.
+  const typed = state.view === "form" ? { name: state.name, parent: state.parent } : { name: "", parent: "" };
+  const [name, setName] = useState(typed.name);
+  const [parent, setParent] = useState(typed.parent);
   // The form as last sent, so a refusal shows only while its field is as sent.
-  const [sent, setSent] = useState<{ readonly name: string; readonly parent: string } | null>(null);
+  const [sent, setSent] = useState(typed);
   const shown = useRef<CreateState | null>(null);
   useEffect(() => {
     const before = shown.current;
@@ -57,8 +59,8 @@ export function CreateFlow({
     );
   }
   const invalid: CreateInvalid = {
-    ...(state.invalid?.name !== undefined && sent?.name === name ? { name: state.invalid.name } : {}),
-    ...(state.invalid?.parent !== undefined && sent?.parent === parent ? { parent: state.invalid.parent } : {}),
+    ...(state.invalid?.name !== undefined && sent.name === name ? { name: state.invalid.name } : {}),
+    ...(state.invalid?.parent !== undefined && sent.parent === parent ? { parent: state.invalid.parent } : {}),
   };
   const nameWords =
     invalid.name === undefined

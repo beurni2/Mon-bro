@@ -294,7 +294,7 @@ export async function applyMerge(
   const checked = mergeBody(from.preview.body.preview_id, checks, text);
   if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, missing: checked.missing });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf(body), press);
+  const command = await keyFor(from.command, await digestOf(body), press);
   const result = await call<MergeBody>("mergeVariants", {
     method: "post",
     path: "/v1/studio/variant-merges",

@@ -36,5 +36,5 @@ Slice 3 of `docs/plans/stage-3-web.md`. A shop's public page (W03) shows the pri
 
 ## 6. After
 
-- **Once the API serves the prices on `dev`:** look at a real shop's page there, then treat an answer without `prices` as broken (« Prix indisponibles »), in the web lane's next slice. Until then it reads as none (`src/storefront.ts` `pickedPrices`).
+- **The API serves the prices since its #340,** an empty list included, so an answer without them is broken (« Prix indisponibles ») since `web/st3-after-prices` (`src/storefront.ts` `pickedPrices`).
 - **Stage 6** fills « Plans d'offre actifs ».

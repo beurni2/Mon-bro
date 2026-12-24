@@ -100,8 +100,9 @@ export const OPERATION_ROLES = {
 
 export type StudioOperation = keyof typeof OPERATION_ROLES;
 
-/** True when one of the viewer's roles may call the operation. Unknown roles (null) allow
- * nothing: Studio then shows no action, and the API decides what the page can read. */
+/** True when one of the viewer's roles may call the operation, false while the roles are unknown (null).
+ * A page's action is offered then all the same (`roles === null || allows(…)`), since "reserved to an
+ * administrator" would be said to one: the API refuses whoever may not (T6). */
 export function allows(roles: readonly StudioRole[] | null, operation: StudioOperation): boolean {
   if (roles === null) return false;
   const permitted: readonly StudioRole[] = OPERATION_ROLES[operation];

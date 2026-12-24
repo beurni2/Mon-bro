@@ -30,6 +30,7 @@ import { useStep } from "../../../../../use-step.ts";
 import { Facts, Lines } from "../../../../facts.tsx";
 import { Leave } from "../../../../leave.tsx";
 import { PageHead } from "../../../../head.tsx";
+import { PressKey } from "../../../../press-key.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
@@ -311,6 +312,7 @@ function FormView({
     <>
       <PageHead title={t("photos.revoke.title")} titleRef={titleRef} />
       <form action={act} onSubmit={sendWith(act)} onKeyDown={noImplicitSend} className="edit-form" noValidate>
+        <PressKey />
         <input type="hidden" name="image" value={image.id} />
         <input type="hidden" name="version" value={String(image.version)} />
         {result === undefined ? null : (

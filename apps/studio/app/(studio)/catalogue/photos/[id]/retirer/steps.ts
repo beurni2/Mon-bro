@@ -145,7 +145,7 @@ export async function revoke(
   if ("missing" in checked)
     return next({ ...kept, last: { typed, result: { kind: "missing", fields: checked.missing } } });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf({ image, version, body }), press);
+  const command = await keyFor(from.command, await digestOf({ image, version, body }), press);
   const result = await call<CatalogImageRevocationBody>("revokeCatalogImage", {
     method: "post",
     path: `/v1/studio/catalog-images/${encodeURIComponent(image)}/revocations`,

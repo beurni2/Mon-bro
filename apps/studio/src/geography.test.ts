@@ -90,15 +90,15 @@ describe("the command's Idempotency-Key (T54)", () => {
 
   it("is kept for the first send and for every retry of the same body", async () => {
     const digest = await digestOf({ preview_id: "gpv_1", reason: "Motif" });
-    const first = keyFor({ key: "key-1", sentFor: null }, digest, press);
+    const first = await keyFor({ key: "key-1", sentFor: null }, digest, press);
     expect(first).toEqual({ key: "key-1", sentFor: digest });
     const again = await digestOf({ preview_id: "gpv_1", reason: "Motif" });
-    expect(keyFor(first, again, press)).toEqual({ key: "key-1", sentFor: digest });
+    expect(await keyFor(first, again, press)).toEqual({ key: "key-1", sentFor: digest });
   });
 
   it("is new once the body changed, so the API never sees one key with two bodies", async () => {
     const sent = { key: "key-1", sentFor: await digestOf({ preview_id: "gpv_1", reason: "Motif" }) };
     const edited = await digestOf({ preview_id: "gpv_1", reason: "Autre motif" });
-    expect(keyFor(sent, edited, press)).toEqual({ key: "key-new", sentFor: edited });
+    expect(await keyFor(sent, edited, press)).toEqual({ key: "key-new", sentFor: edited });
   });
 });

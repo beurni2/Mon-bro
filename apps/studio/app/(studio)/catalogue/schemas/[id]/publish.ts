@@ -127,7 +127,7 @@ export async function publish(
   const reason = cleanReason(typed);
   if (reason === null) return { ended: false, state: { ...kept, reasonMissing: true } };
   const body = { draft_number: target.draftNumber, reason };
-  const command = keyFor(from.command, await digestOf({ body, version: target.version }), press);
+  const command = await keyFor(from.command, await digestOf({ body, version: target.version }), press);
   const result = await call<StudioCategory>("publishCategorySchema", {
     method: "post",
     path: `/v1/studio/categories/${encodeURIComponent(target.categoryId)}/schema-publications`,

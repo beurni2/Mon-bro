@@ -128,7 +128,7 @@ export async function retire(
   } as const;
   const body = retireBody(typed);
   if (body === null) return next({ ...kept, last: { typed, result: { kind: "missing" } } });
-  const command = keyFor(from.command, await digestOf({ term, version, body }), press);
+  const command = await keyFor(from.command, await digestOf({ term, version, body }), press);
   const result = await call<VocabularyTermBody>("retireStudioVocabularyTerm", {
     method: "post",
     path: `${termPath(term)}/retirement`,

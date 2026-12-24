@@ -317,7 +317,7 @@ export async function applySwitch(
   const kept = { view: "preview", preview: from.preview, before: from.before, reason: text } as const;
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), press);
+  const command = await keyFor(from.command, await digestOf(body), press);
   const result = await call<FeatureSwitchChangeBody>("applyFeatureSwitch", {
     method: "post",
     path: "/v1/studio/feature-switch-changes",

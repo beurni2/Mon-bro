@@ -94,8 +94,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #331, merged at 07:10 UTC on 2026-12-24 (`a56a191f6`, at the approved head, `150f1056e`): the redesign's Réglages: localities, team, functions and AI.
     - PR #336, merged at 09:08 UTC on 2026-12-24 (`649ccea5b`, at the approved head, `1979684d2`): the redesign's last slice, the whole Studio in order.
     - PR #338, merged at 10:56 UTC on 2026-12-24 (`b8799f1df`, at the approved head, `92fa05050`): a shop's current prices on its public page (W03).
-- **In progress:** `web/st3-followed-packs`: Stage 3, the products Le Prix du Jour compares, chosen in Studio (S02), built and reviewed, PR #339, waiting for the coordinator's go.
-- **Next:** this branch's PR; then `web/st3-price-checks`, once its routes answer on `dev`; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
+    - PR #339, merged at 13:16 UTC on 2026-12-24 (`ce58c6484`, at the approved head, `5fbd5e932`): the products Le Prix du Jour compares, chosen in Studio (S02).
+- **In progress:** `web/st3-after-prices`: small corrections after the prices, built and reviewed, its PR to open.
+- **Next:** this branch's PR; then `web/st3-price-guidance`'s words, which the api lane waits for; then `web/st3-price-checks`, once its routes answer on `dev`; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api (2026-12-23), agreed at 03:32 UTC, built after its open work (`docs/plans/studio-redesign.md`, section 6):** `getStudioOverview`'s queues limited to those the operator may list; every shop's list and one shop's own record; whether a shop was told of a decision.
     - **api (2026-12-22, slice 6.4a), answered in its PR #269 and used by slice 6.5:** the signed-in operator's own display name on `getStudioOverview`, without an id, Studio's examples naming "Ben", in a small contract PR of its own after its PR #260; it says when that PR is open and when it's on `dev`. Then `OperatorLine` and the rail's foot take the name, and the line replaces "Accès à la décision" (`access.tsx`) on parts 2's and 7's pages.

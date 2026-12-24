@@ -281,12 +281,10 @@ export const MOST_PRICES = 100;
  * breaks the contract, even in one price: a price left out for that would leave the shop without it,
  * or say "Aucun prix récent" of a shop that has one. The API sends only current ones; the page checks
  * again and leaves out one whose 24 hours have passed. One confirmed after the server's time of the
- * read is a broken answer. An API that doesn't serve prices yet has none to show: once it does, both
- * fields absent is a broken answer too (docs/plans/stage-3-web-public-prices.md section 6). */
+ * read is a broken answer, and so is one without the prices: the API always sends them, none included. */
 function pickedPrices(view: Fields, serverTime: string, storage: string | null): Prices | null {
   const sent = field(view, "prices" satisfies keyof ViewBody);
   const count = field(view, "price_count" satisfies keyof ViewBody);
-  if (sent === undefined && count === undefined) return { items: [], more: false };
   if (!Array.isArray(sent) || !Number.isInteger(count)) return null;
   // As many as there are, or the first hundred of them.
   if (sent.length !== Math.min(count as number, MOST_PRICES)) return null;

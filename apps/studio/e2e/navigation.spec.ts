@@ -180,6 +180,30 @@ test("a frame whose operator isn't known yet asks again at the next link, whatev
   await standsIn(page, "Réglages", null);
 });
 
+test("a decision is offered while the operator's roles are unknown, never said to be an administrator's (T6)", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    getStudioOverview: "code=502",
+    getStudioSupportCase: "example=web-case-held",
+    getStudioReviewReport: "example=open",
+    getStudioMessageReport: "example=open",
+    getStudioIntent: "example=web-intent",
+  });
+  for (const [path, heading, offered] of [
+    ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
+    ["/assistance/signalements/avis/rpt_rev_awa_b", "Examiner un avis signalé", "Vérifier la décision"],
+    ["/assistance/signalements/messages/rpt_msg_awa_r", "Examiner un message signalé", "Vérifier la décision"],
+    ["/assistance/signalements/demandes/int_tv43_r", "Examiner une demande signalée", "Préparer le retrait"],
+  ] as const) {
+    await page.goto(path);
+    await expect(title(page)).toHaveText(heading);
+    await expect(page.locator("main").locator("button, summary").filter({ hasText: offered })).toBeVisible();
+    await expect(page.getByText("Seul un administrateur")).toHaveCount(0);
+  }
+});
+
 test("Signalements is one page, with a choice between the three types", async ({ page, context }) => {
   await signedIn(context, {
     listStudioIntentReports: "example=queue",

@@ -103,7 +103,7 @@ export async function createCategory(
   if (from.unanswered !== undefined && from.command.sentFor !== null && from.command.sentFor !== digest) {
     return stay({ ...kept, problem: { kind: "doubtChanged" } });
   }
-  const command = keyFor(from.command, digest, press);
+  const command = await keyFor(from.command, digest, press);
   const result = await call<StudioCategory>("createStudioCategory", {
     method: "post",
     path: "/v1/studio/categories",

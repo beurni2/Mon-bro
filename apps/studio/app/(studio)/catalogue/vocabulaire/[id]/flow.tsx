@@ -15,6 +15,7 @@ import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
+import { PressKey } from "../../../press-key.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { SaidOnce } from "../../../said-once.tsx";
@@ -79,6 +80,7 @@ export function TermActions({
         {retires ? (
           <ActionRow group="term" title={t("vocabulary.retire.title")} open={open} onOpen={setOpen}>
             <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+              <PressKey />
               <input type="hidden" name="term" value={term.id} />
               <input type="hidden" name="version" value={String(term.version)} />
               <p>{t("vocabulary.retire.intro")}</p>

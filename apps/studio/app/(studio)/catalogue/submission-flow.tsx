@@ -18,6 +18,7 @@ import { ActionRow } from "../action-row.tsx";
 import { DecisionEnding } from "../decision-ending.tsx";
 import { DecisionReview } from "../decision-review.tsx";
 import type { Fact } from "../facts.tsx";
+import { PressKey } from "../press-key.tsx";
 import { ReasonField } from "../reason-field.tsx";
 import { useRecordForms } from "../record-forms.ts";
 import { Refused } from "../refused.tsx";
@@ -315,6 +316,7 @@ function DecisionForm({
   );
   const shell = (children: ReactNode) => (
     <form action={forms.act} onSubmit={forms.submit(view)} className="stack" noValidate>
+      <PressKey />
       {hidden}
       {children}
     </form>

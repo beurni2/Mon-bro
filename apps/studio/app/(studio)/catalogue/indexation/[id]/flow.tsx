@@ -15,6 +15,7 @@ import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
+import { PressKey } from "../../../press-key.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { sendWith } from "../../../send-with.ts";
@@ -68,6 +69,7 @@ export function JobActions({
         {offered ? (
           <ActionRow group="job" title={t("indexing.retry.title")} open={open} onOpen={setOpen}>
             <form action={act} onSubmit={sendWith(act)} className="stack" noValidate>
+              <PressKey />
               <input type="hidden" name="job" value={job.id} />
               <input type="hidden" name="version" value={String(job.version)} />
               <p>{t("indexing.retry.intro")}</p>

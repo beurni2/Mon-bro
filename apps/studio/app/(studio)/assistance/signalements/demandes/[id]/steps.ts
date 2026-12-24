@@ -269,7 +269,7 @@ export async function applyRemoval(
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), press);
+  const command = await keyFor(from.command, await digestOf(body), press);
   const result = await call<IntentDecisionBody>("removeStudioIntent", {
     method: "post",
     path: "/v1/studio/intent-removals",
@@ -332,7 +332,7 @@ export async function applyDismissal(
   const checked = dismissalBody(reports, text);
   if ("missing" in checked) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const { body } = checked;
-  const command = keyFor(from.command, await digestOf({ intentId, body }), press);
+  const command = await keyFor(from.command, await digestOf({ intentId, body }), press);
   const result = await call<IntentDecisionBody>("dismissStudioIntentReports", {
     method: "post",
     path: `/v1/studio/intents/${encodeURIComponent(intentId)}/report-dismissals`,

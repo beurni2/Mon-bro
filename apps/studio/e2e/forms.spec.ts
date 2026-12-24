@@ -64,6 +64,17 @@ let refused = 0;
 const pressedTo = (pathname: string) => (r: Response) =>
   r.request().method() === "POST" && r.request().isNavigationRequest() && new URL(r.url()).pathname === pathname;
 
+/** From now on the browser sends each press on the page twice, as a second press or a resent form would. */
+const twice = (page: Page, pathname: string) =>
+  page.route(
+    (url) => url.pathname === pathname,
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch({ maxRedirects: 0 });
+      return route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) });
+    },
+  );
+
 test.describe("before the page's scripts run", () => {
   test.beforeEach(async ({ page }) => {
     refused = 0;
@@ -114,15 +125,7 @@ test.describe("before the page's scripts run", () => {
       .getByRole("group", { name: "Attributs de la famille" })
       .getByRole("textbox", { name: "Écran" })
       .fill("32");
-    // The browser sends the press twice, as a second press or a resent form would.
-    await page.route(
-      (url) => url.pathname === here,
-      async (route) => {
-        if (route.request().method() !== "POST") return route.fallback();
-        await route.fetch({ maxRedirects: 0 });
-        return route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) });
-      },
-    );
+    await twice(page, here);
     const pressed = page.waitForResponse(pressedTo(here));
     await page.getByRole("button", { name: "Créer le brouillon" }).click();
     await pressed;
@@ -374,4 +377,174 @@ test.describe("before the page's scripts run", () => {
     await expect(page.getByRole("textbox", { name: "Motif" })).toHaveValue("Ajouter les 32 pouces.");
     expect((await seenByApi()).filter((r) => r.method === "PATCH")).toEqual([]);
   });
+
+  test("a category whose name is taken, renamed and pressed twice before the scripts run, is one category (T54)", async ({
+    page,
+    context,
+  }) => {
+    const choices = { listStudioCategories: "example=web-categories" };
+    await signIn(context, { ...choices, createStudioCategory: "example=web-category-name-taken" });
+    const here = "/catalogue/schemas/nouvelle";
+    await page.goto(here);
+    expect(refused).toBeGreaterThan(0);
+    const name = page.getByRole("textbox", { name: "Nom" });
+    const create = page.locator("main").getByRole("button", { name: "Créer la catégorie" });
+    await name.fill("Téléviseurs");
+    const taken = page.waitForResponse(pressedTo(here));
+    await create.click();
+    await taken;
+    await expect(page.getByText("Une catégorie porte déjà ce nom à cet endroit.")).toBeVisible();
+    await expect(name).toHaveValue("Téléviseurs");
+    await twice(page, here);
+    await name.fill("Projecteurs");
+    const pressed = page.waitForResponse(pressedTo(here));
+    await create.click();
+    await pressed;
+    const posts = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/categories");
+    expect(posts).toHaveLength(3);
+    expect(posts[1]?.idempotencyKey).not.toBe(posts[0]?.idempotencyKey);
+    expect(posts[2]?.idempotencyKey).toBe(posts[1]?.idempotencyKey);
+    expect(posts[2]?.body).toEqual(posts[1]?.body);
+  });
+
+  // A form whose page has made no key yet holds one (app/(studio)/press-key.tsx): the decisions checked
+  // before they're sent, then the others sent at once.
+  const open = async (page: Page, line: string | RegExp) => {
+    await page.locator("summary").filter({ hasText: line }).click();
+    return page.locator("details[open]");
+  };
+  for (const sending of [
+    {
+      path: "/boutiques/mer_maison_awa",
+      fill: async (page: Page) => {
+        const form = await open(page, /^Refuser$/u);
+        await form.getByRole("textbox", { name: "Motif lu par la boutique" }).fill("Pièce illisible.");
+      },
+      confirm: "Confirmer et refuser",
+      to: "/decisions",
+    },
+    {
+      path: "/catalogue/cpr_telesahel_43ts",
+      fill: async (page: Page) => {
+        const form = await open(page, "Refuser la proposition");
+        await form.getByRole("textbox", { name: "Motif lu par la boutique" }).fill("Pièce illisible.");
+      },
+      confirm: "Confirmer et refuser",
+      to: "/reviews",
+    },
+    {
+      path: "/assistance/dossiers/cas_debby_a",
+      fill: async (page: Page) => {
+        const form = await open(page, "Résoudre le dossier");
+        await form.getByRole("radio", { name: /^Annuler la réservation/u }).check();
+        await form.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill("Ta réservation est annulée.");
+        await form.getByRole("textbox", { name: "Motif interne" }).fill("Autre modèle en rayon.");
+      },
+      confirm: "Confirmer et annuler la réservation",
+      to: "/resolution",
+    },
+    {
+      path: "/assistance/signalements/avis/rpt_rev_awa_b",
+      fill: async (page: Page) => {
+        await page.getByRole("radio", { name: /^Masquer l’avis/u }).check();
+        await page.getByRole("textbox", { name: "Motif" }).fill("L’avis contient un numéro.");
+      },
+      confirm: "Confirmer et masquer l’avis",
+      to: "/decision",
+    },
+    {
+      path: "/boutiques/mer_maison_awa",
+      fill: async (page: Page) => {
+        const form = await open(page, "Demander des informations");
+        await form.getByRole("checkbox", { name: "Photo de la façade" }).check();
+        await form.getByRole("textbox", { name: /^Message/u }).fill("Envoyez une photo plus nette.");
+      },
+      send: "Envoyer la demande",
+      to: "/decisions",
+    },
+    {
+      path: "/catalogue/cpr_telesahel_43ts",
+      fill: async (page: Page) => {
+        const form = await open(page, "Demander des informations");
+        await form.getByRole("textbox", { name: /^Message/u }).fill("Précisez la référence.");
+      },
+      send: "Envoyer la demande",
+      to: "/reviews",
+    },
+    {
+      path: "/assistance/dossiers/cas_debby_a",
+      fill: async (page: Page) => {
+        const form = await open(page, "Ajouter une note interne");
+        await form.getByRole("textbox", { name: /^Note interne/u }).fill("Rappeler la boutique.");
+      },
+      send: "Enregistrer la note interne",
+      to: "/actions",
+    },
+    { path: "/assistance/dossiers/cas_ben_recovery", fill: null, send: "Prendre en charge", to: "/actions" },
+    {
+      path: "/assistance/comptes/acs_ben_1/recuperation",
+      fill: async (page: Page) => {
+        const form = await open(page, "Révoquer les anciennes sessions");
+        await form.getByRole("textbox", { name: "Motif" }).fill("Numéro perdu.");
+      },
+      send: "Révoquer les sessions",
+      to: "/session-revocations",
+    },
+    {
+      path: "/catalogue/photos/img_telesahel_43ts/retirer",
+      fill: async (page: Page) => {
+        await page.getByRole("textbox", { name: "Motif" }).fill("Droits retirés.");
+        await page.getByRole("checkbox", { name: "Je confirme le retrait de cette photo." }).check();
+      },
+      send: "Retirer la photo",
+      to: "/revocations",
+    },
+    {
+      path: "/catalogue/vocabulaire/voc_ventilo",
+      fill: async (page: Page) => {
+        const form = await open(page, "Retirer ce mot");
+        await form.getByRole("textbox", { name: "Motif" }).fill("Trop vague.");
+      },
+      send: "Retirer ce mot",
+      to: "/retirement",
+    },
+    {
+      path: "/catalogue/indexation/idx_telesahel_43ts_2",
+      fill: async (page: Page) => {
+        const form = await open(page, "Relancer");
+        await form.getByRole("textbox", { name: "Motif" }).fill("Service revenu.");
+      },
+      send: "Relancer",
+      to: "/retry",
+    },
+  ]) {
+    const send = "send" in sending ? sending.send : sending.confirm;
+    test(`${sending.path}: « ${send} » pressed twice before the scripts run goes under one key (T54)`, async ({
+      page,
+      context,
+    }) => {
+      const shown = PAGES.find((one) => one.path === sending.path);
+      await signIn(context, shown?.choices);
+      await page.goto(sending.path);
+      await expect(title(page)).toHaveText(shown?.heading ?? "");
+      expect(refused).toBeGreaterThan(0);
+      const here = new URL(page.url()).pathname;
+      await sending.fill?.(page);
+      if ("confirm" in sending) {
+        const checked = page.waitForResponse(pressedTo(here));
+        await page.locator("form:visible").getByRole("button", { name: "Vérifier la décision" }).click();
+        await checked;
+        await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+      }
+      await twice(page, here);
+      const pressed = page.waitForResponse(pressedTo(here));
+      await page.getByRole("button", { name: send, exact: true }).click();
+      await pressed;
+      const posts = (await seenByApi()).filter((r) => r.method === "POST" && r.path.endsWith(sending.to));
+      expect(posts).toHaveLength(2);
+      expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
+      expect(posts[1]?.body).toEqual(posts[0]?.body);
+    });
+  }
 });

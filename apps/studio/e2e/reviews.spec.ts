@@ -330,8 +330,10 @@ test("S04 / Avis signalé / décision peut-être enregistrée and déjà décid�
     ),
   ).toBeVisible();
   await expect(page.getByRole("alert").filter({ has: result(page) })).toContainText(
-    /Votre motif, non enregistré\s*L’avis contient un numéro de téléphone personnel\./u,
+    /Votre motif\s*L’avis contient un numéro de téléphone personnel\./u,
   );
+  // The earlier send may have carried these very words with the other choice: never said unrecorded.
+  await expect(page.getByRole("alert").filter({ has: result(page) })).not.toContainText("non enregistré");
   const all = await sent(`${AWA}/decision`, "POST");
   expect(all).toHaveLength(3);
   expect(all[2]?.idempotencyKey).toMatch(UUID);

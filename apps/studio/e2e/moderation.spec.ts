@@ -624,7 +624,7 @@ test("S05 / Demande / changée: a report came meanwhile, or the request closed: 
   await expect(changed).toContainText(/la décision enregistrée est peut-être la vôtre/u);
   // Nor that the reason wasn't recorded: that dismissal may have carried the same words.
   await expect(typed).toHaveCount(0);
-  await expect(changed.getByRole("heading", { name: "Motif", exact: true })).toBeVisible();
+  await expect(changed.getByRole("heading", { name: "Votre motif", exact: true })).toBeVisible();
   await expect(changed).toContainText("Non fondé, relu.");
   await expect(page.getByText(/rien n’a été/u)).toHaveCount(0);
 });

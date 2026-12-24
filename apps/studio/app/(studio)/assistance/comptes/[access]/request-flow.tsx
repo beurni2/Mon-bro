@@ -23,6 +23,7 @@ import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
+import { PressKey } from "../../../press-key.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { sendWith } from "../../../send-with.ts";
@@ -189,6 +190,7 @@ export function RequestFlow({
                       noValidate
                       aria-label={t(`support.request.${kind}.title`)}
                     >
+                      <PressKey />
                       <input type="hidden" name="access" value={account.accessId} />
                       <input type="hidden" name="action" value={kind} />
                       <p>{t(`support.request.${kind}.help`)}</p>

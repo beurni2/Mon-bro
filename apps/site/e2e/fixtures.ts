@@ -93,7 +93,7 @@ const HUILE = price("Huile végétale Marque du Marché · bidon de 5 L", 5_700,
 });
 const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ prices, price_count: count });
 
-function storefront(publicId: string, fields: Record<string, unknown> = {}, prices?: Prices): Answer {
+function storefront(publicId: string, fields: Record<string, unknown> = {}, prices = allOf([])): Answer {
   return {
     status: 200,
     body: {

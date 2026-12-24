@@ -296,7 +296,7 @@ export async function applyArchive(
   const doubt = from.unanswered === undefined ? {} : { unanswered: from.unanswered };
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.body.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), press);
+  const command = await keyFor(from.command, await digestOf(body), press);
   const result = await call<ArchiveBody>("archiveCatalogEntry", {
     method: "post",
     path: "/v1/studio/catalog-archives",

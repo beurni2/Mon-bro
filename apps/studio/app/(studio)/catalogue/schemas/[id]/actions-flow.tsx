@@ -213,7 +213,7 @@ function ProblemPanel({
   const kept =
     typed === "" ? null : (
       <div>
-        <h4>{t("catalog.schemas.typed")}</h4>
+        <h4>{t(doubt ? "review.reasonInDoubt" : "catalog.schemas.typed")}</h4>
         <p className="kept-text">{typed}</p>
       </div>
     );
