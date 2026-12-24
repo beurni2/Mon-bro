@@ -196,6 +196,18 @@ export function matrixPart(
         expect(theirs).not.toContain(rival);
         await app.close();
       }
+      // And the price that counts reaches the owning buyer's alert: the scanner had their target and that price to
+      // read, in their list.
+      if (rows.some((row) => row.operationId === "listMyPriceAlerts")) {
+        const { alerts, dailyPacks } = planted();
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: "/v1/me/price-alerts", headers });
+        expect(body).toContain(alerts.reached);
+        expect(body).toContain(`"amount_xof":${String(dailyPacks.countedAmount)}`);
+        expect(body).not.toContain(alerts.others);
+        await app.close();
+      }
     });
   });
 }

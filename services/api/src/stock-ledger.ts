@@ -30,7 +30,9 @@
 // the one that covers its last closes it (`move`; db/migrations/0028).
 
 import type postgres from "postgres";
+import { packCompared } from "./authz/prices.ts";
 import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -188,7 +190,9 @@ export interface Movement {
  * the line's first units opens its exception, naming the reservations of the line then reserved (spec §9:
  * "snapshot the affected customers"); one that covers its last closes it. The caller has checked that
  * nothing goes below zero and that free stock is zero while units are uncovered; the database refuses
- * either anyway.
+ * either anyway. One that brings free units back to a line sold out may make its price count again: the
+ * worker looks for the alerts it reaches (./price-alert-jobs.ts), by a job of this movement alone, so no
+ * other command waits on it.
  */
 export async function move(
   tx: postgres.TransactionSql,
@@ -255,6 +259,11 @@ export async function move(
         AND closed_at IS NULL
     `;
     if (closed.count !== 1) throw new Error("stock-ledger: a line with uncovered units had no open exception");
+  }
+  if (line.condition === "new" && line.free === 0 && after.free > 0) {
+    // Asked of the pack, not of its price: one confirmed at this instant isn't there to read yet.
+    const compared = await tx`SELECT 1 WHERE ${packCompared(tx, tx`${line.variantId}`)}`;
+    if (compared.length > 0) await jobDue(tx, "stock_move.match", id, newId("job"), movement.now);
   }
   return {
     movement: {

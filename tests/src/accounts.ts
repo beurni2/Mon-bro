@@ -152,12 +152,16 @@ export async function removeMerchants(
        UNION SELECT inquiry_id FROM app.price_answer WHERE branch_id IN (${branches})`,
   );
   await tx`DELETE FROM app.price_inquiry_notice WHERE branch_id IN (${branches})`;
+  // Their alerts, with what reached them (0053), and the looks the worker still has to take at these branches' prices.
+  await removeAlerts(tx, tx`SELECT id FROM app.price_alert WHERE user_id = ANY(${users})`);
+  await tx`DELETE FROM app.job WHERE kind = 'branch_prices.match' AND subject_id IN (${branches})`;
   await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE branch_id IN (${branches})`);
   await tx`LOCK TABLE app.branch_product, app.stock_move, app.branch_stock IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
   await tx`DELETE FROM app.branch_product WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.branch_product ENABLE TRIGGER branch_product_not_deleted`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await removeLooks(tx, tx`SELECT id FROM app.stock_move WHERE branch_id IN (${branches})`);
   await tx`DELETE FROM app.stock_move WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
   await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
@@ -225,6 +229,17 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
   await tx`ALTER TABLE app.catalog_image DISABLE TRIGGER catalog_image_not_deleted`;
   await tx`DELETE FROM app.catalog_image WHERE id = ANY(${ids})`;
   await tx`ALTER TABLE app.catalog_image ENABLE TRIGGER catalog_image_not_deleted`;
+}
+
+/** Removes the looks the worker still has to take for these movements (0053). */
+const removeLooks = (tx: TransactionSql, moves: PendingQuery<Row[]>) =>
+  tx`DELETE FROM app.job WHERE kind = 'stock_move.match' AND subject_id IN (${moves})`;
+
+/** Removes the alerts `alerts` selects, their zones and hits with them, and their open jobs. */
+export async function removeAlerts(tx: TransactionSql, alerts: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${alerts}`).map((row) => row.id);
+  await tx`DELETE FROM app.price_alert WHERE id = ANY(${ids})`;
+  await tx`DELETE FROM app.job WHERE kind = 'price_alert.match' AND subject_id = ANY(${ids})`;
 }
 
 /**
@@ -320,6 +335,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   const merges = tx`
     SELECT id FROM app.variant_merge WHERE source_variant_id IN (${variants}) OR target_variant_id IN (${variants})`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await removeLooks(tx, tx`SELECT id FROM app.stock_move WHERE variant_id IN (${variants}) OR merge_id IN (${merges})`);
   await tx`DELETE FROM app.stock_move WHERE variant_id IN (${variants}) OR merge_id IN (${merges})`;
   await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
   await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
@@ -484,6 +500,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
   );
   await tx`LOCK TABLE app.stock_move IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.stock_move DISABLE TRIGGER stock_move_kept`;
+  await removeLooks(tx, moves);
   await tx`DELETE FROM app.stock_move WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
   await tx`ALTER TABLE app.reservation DISABLE TRIGGER reservation_kept`;

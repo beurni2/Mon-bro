@@ -644,6 +644,17 @@ export interface PlantedWorld extends World {
     >;
   };
   /**
+   * The prices buyers wait for (B25; T7, T8; `plantAlerts`), each by its id. The owning buyer's: on the pack whose
+   * price counts, which reaches it (`reached`); on the pack followed from the start, paused; one whose 30 days are
+   * over (`expired`); one of a pack no longer followed (`unfollowed`); and one to delete (`deleting`). The other
+   * buyer's, on the pack followed from the start: only hidden or expired prices are under its target.
+   */
+  readonly alerts: Readonly<
+    Record<"reached" | "paused" | "expired" | "unfollowed" | "deleting" | "others" | "nobodys", string>
+  >;
+  /** An alert's version now. */
+  alertVersion(alertId: string): Promise<number>;
+  /**
    * The catalog's indexing (S02 / Indexation; ADR-048): the job the world's active variant's adoption queued,
    * pending (no worker runs here), and jobs of new variants, each failed after its three tries (F25), for
    * Studio's retry: one to retry, one retried twice under one key, one under a key first sent with another
@@ -1432,6 +1443,13 @@ const DUE_AT_THE_COUNTER = {
   roles: ["staff.owner", "cashier.branch"],
   onlyIn: ["listBranchReservations", "getBranchPurchase", "listBranchPurchases"],
 } as const satisfies Sentinel["alsoTo"];
+
+/** The operations a buyer's alerts are read in, by that buyer alone (B25; T7, T8). */
+export const ALERT_READS: readonly string[] = ["listMyPriceAlerts", "createPriceAlert", "updatePriceAlert"];
+/** The owning buyer, whose alert the price that counts reaches: it says that price, and its shop (T2). */
+const REACHED_THEM = { roles: ["buyer.owner"], onlyIn: ALERT_READS } as const satisfies Sentinel["alsoTo"];
+/** Anyone signed in to the app who makes an alert on that pack, at that amount or more: it reaches them at once. */
+const REACHED_AT_ONCE = { roles: PERSON_ROLES, onlyIn: ["createPriceAlert"] } as const satisfies Sentinel["alsoTo"];
 
 /** The owning buyer, in the question they asked about the pack whose price counts: its lowest price (B12). */
 const PRICE_ASKED_FOR = {
@@ -2249,6 +2267,8 @@ export async function plantWorld(
   sentinels.push(shown.sentinel);
   const { counted, countedAmount, prices } = await plantPrices();
   const { inquiries, askers, answered } = await plantInquiries(counted);
+  const nobody = await plantNobody();
+  const alerts = await plantAlerts(counted, prices.counted);
   const priced = {
     price: await plantPriced("the owning buyer's reservation at a price", {
       buyer: "buyer.owner",
@@ -2363,8 +2383,19 @@ export async function plantWorld(
           ...nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
           // Its branch's price counts too (`plantPrices`), so the reads that compare prices name it.
           // And it answered a price each buyer asked for (`plantInquiries`).
-          // And it's where a reservation at that price is collected.
-          ...(storefront ? { alsoTo: [PUBLIC_STOREFRONT, PRICED_BRANCH, ANSWERED_TO, RESERVED_AT_PRICE] } : {}),
+          // And it's where a reservation at that price is collected, and whose price reaches an alert.
+          ...(storefront
+            ? {
+                alsoTo: [
+                  PUBLIC_STOREFRONT,
+                  PRICED_BRANCH,
+                  ANSWERED_TO,
+                  RESERVED_AT_PRICE,
+                  REACHED_THEM,
+                  REACHED_AT_ONCE,
+                ],
+              }
+            : {}),
         },
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
@@ -4894,6 +4925,21 @@ export async function plantWorld(
     return source;
   }
 
+  /** An account that plays no role: what's its own stays there for every role to try, and is none of theirs (T7). */
+  async function plantNobody(): Promise<string> {
+    const id = random("usr");
+    const name = nameSentinel("the name of an account that plays no role", []);
+    const phone = phoneSentinel("the number of an account that plays no role");
+    sentinels.push(name, phone, shopSentinel("the id of an account that plays no role", [id], []));
+    phones.push(phone.e164);
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+               VALUES (${id}, ${name.name}, 1, ${AT}, ${AT})`;
+      await tx`INSERT INTO app.user_phone (user_id, phone_e164, verified_at) VALUES (${id}, ${phone.e164}, ${AT})`;
+    });
+    return id;
+  }
+
   /** A pack followed (`PlantedWorld["dailyPacks"]`), as followDailyPack writes it. */
   async function plantFollowed(which?: string): Promise<{ variant: string; change: string; sentinel: Sentinel }> {
     const variant = which ?? (await plantFollowable());
@@ -4918,7 +4964,7 @@ export async function plantWorld(
    * a buyer's to read only while it counts. So each other one's amount, its time and its end are for those who
    * hold `confirm_prices` at its branch alone, and its id for no one; the one that counts is also everyone's,
    * with its id, in the public reads of prices, and the owning buyer's in the question they asked about that
-   * pack (`plantInquiries`), and nowhere else but in what's reserved at it: any person's own reservations at the
+   * pack (`plantInquiries`), and in the alerts it reaches (`plantAlerts`); and nowhere else but in what's reserved at it: any person's own reservations at the
    * one that counts, whose place holds units of that pack for them, and the owning buyer's at the first branch's
    * (`plantPriced`), which its counter collects and Studio reads in their case about it. Who confirmed one is for no one.
    */
@@ -4970,12 +5016,14 @@ export async function plantWorld(
       ["the rival's fresh price, not permitted", requests.rival, catalog.variant, lately(), C_STAFF],
     ] as const) {
       const counts = shown !== undefined && shown !== "reserved";
-      const alsoTo = counts ? { alsoTo: [shown, PRICE_ASKED_FOR] } : {};
-      const endAlsoTo = counts ? { alsoTo: [shown, PRICE_ASKED_FOR, PRICE_ASKED_FOR_UNTIL] } : {};
+      const alsoTo = counts ? { alsoTo: [shown, PRICE_ASKED_FOR, REACHED_THEM, REACHED_AT_ONCE] } : {};
+      const endAlsoTo = counts
+        ? { alsoTo: [shown, PRICE_ASKED_FOR, PRICE_ASKED_FOR_UNTIL, REACHED_THEM, REACHED_AT_ONCE] }
+        : {};
       const amount = priceSentinel(`${label}'s amount`, readers);
       // What's reserved at a price keeps its amount, never its time or its id.
       const amountAlsoTo = counts
-        ? { alsoTo: [shown, PRICE_ASKED_FOR, RESERVED_AT_PRICE] }
+        ? { alsoTo: [shown, PRICE_ASKED_FOR, RESERVED_AT_PRICE, REACHED_THEM, REACHED_AT_ONCE] }
         : shown === "reserved"
           ? { alsoTo: [OWNERS_RESERVED, DUE_AT_THE_COUNTER, STUDIO_CASE_SUBJECTS] }
           : {};
@@ -5302,6 +5350,76 @@ export async function plantWorld(
       },
       askers,
       answered,
+    };
+  }
+
+  /**
+   * The prices buyers wait for (`PlantedWorld["alerts"]`; B25; 0053), as createPriceAlert and updatePriceAlert write
+   * them. An alert's id, target and end are its buyer's alone, in their alerts alone: no shop, Studio page or other
+   * buyer learns that anyone waits, or for how much (T8, A12). When it was made, or found reached, is for no one. The owning
+   * buyer's watch a zone only they chose too. Each target is above every planted price, so the hidden and expired
+   * ones would reach the other buyer's were the rule not asked.
+   */
+  async function plantAlerts(counted: string, price: string): Promise<PlantedWorld["alerts"]> {
+    const [clock] = await sql<{ ms: string }[]>`
+      SELECT (EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()) * 1000)::int8::text AS ms`;
+    const now = Number(clock?.ms);
+    const watch = async (
+      label: string,
+      by: "buyer.owner" | "buyer.other" | "nobody",
+      pack: string,
+      { days = 0, paused = false }: { readonly days?: number; readonly paused?: boolean } = {},
+    ): Promise<string> => {
+      const id = random("pal");
+      const made = now - days * 86_400_000 - randomInt(60_000, 3_600_000);
+      const [at, until] = [made, made + 30 * 86_400_000].map((ms) => new Date(ms).toISOString()) as [string, string];
+      const readers: readonly Role[] = by === "nobody" ? [] : [by];
+      const target = priceSentinel(`${label}'s target`, readers, true);
+      sentinels.push(
+        { ...target, onlyIn: ALERT_READS },
+        { ...shopSentinel(`${label}'s id`, [id], readers), onlyIn: ALERT_READS },
+        { ...shopSentinel(`${label}'s end`, [until], readers), onlyIn: ALERT_READS },
+        shopSentinel(`${label}'s time`, [at], []),
+      );
+      const row = {
+        id,
+        version: 1,
+        user_id: { "buyer.owner": owner, "buyer.other": other, nobody }[by],
+        variant_id: pack,
+        target_xof: target.amount,
+        paused: false,
+        created_at: at,
+        updated_at: at,
+        renewed_at: at,
+        expires_at: until,
+      };
+      const zones = by === "buyer.owner" ? [requests.zone, ownZones.owner.open.id] : [requests.zone];
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO app.price_alert ${tx(row)}`;
+        await tx`INSERT INTO app.price_alert_zone ${tx(zones.map((zone_id) => ({ alert_id: id, zone_id })))}`;
+        if (paused) await tx`UPDATE app.price_alert SET version = 2, paused = true WHERE id = ${id}`;
+      });
+      return id;
+    };
+    const followed = async () => {
+      const { variant, sentinel } = await plantFollowed();
+      sentinels.push(sentinel);
+      return variant;
+    };
+    const mine = "buyer.owner";
+    const reached = await watch("the owning buyer's alert its pack's price reaches", mine, counted);
+    const found = new Date(now - randomInt(1, 60_000)).toISOString();
+    sentinels.push(shopSentinel("when a price was found to reach an alert", [found], []));
+    await sql`INSERT INTO app.price_alert_hit (alert_id, price_id, amount_version, found_at)
+              VALUES (${reached}, ${price}, 1, ${found})`;
+    return {
+      reached,
+      paused: await watch("the owning buyer's paused alert", mine, catalog.variant, { paused: true }),
+      expired: await watch("the owning buyer's expired alert", mine, await followed(), { days: 40 }),
+      unfollowed: await watch("the owning buyer's alert on a pack not followed", mine, await plantFollowable()),
+      deleting: await watch("the owning buyer's alert to delete", mine, await followed()),
+      others: await watch("the other buyer's alert", "buyer.other", catalog.variant),
+      nobodys: await watch("the alert of an account that plays no role", "nobody", catalog.variant),
     };
   }
 
@@ -5717,10 +5835,15 @@ export async function plantWorld(
       },
     },
     inquiries,
+    alerts,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,
     vocabulary,
+    async alertVersion(alertId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.price_alert WHERE id = ${alertId}`;
+      return row?.version ?? 0;
+    },
     async indexJobVersion(jobId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.catalog_index_job WHERE id = ${jobId}`;
       return row?.version ?? 0;

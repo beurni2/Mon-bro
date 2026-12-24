@@ -27,6 +27,7 @@ import { versionOf, variantCard, type VersionJson } from "./catalog-entries.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -497,9 +498,24 @@ export async function registerBranchProducts(
     });
     // The open requests the branch is admitted to now and wasn't told of in their routing are told of it
     // (T46), after the writes: the predicate decides which.
-    if (written) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
+    if (written) await nowCounted(tx, branchId, request.id, who.now);
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
+}
+
+/**
+ * What a registration that may grant again brings the branch: the open requests it's admitted to and wasn't told of
+ * (T46), and the worker's look at the alerts its prices reach, since one kept from before counts again
+ * (./price-alert-jobs.ts).
+ */
+async function nowCounted(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  requestId: string,
+  now: ServerNow,
+): Promise<void> {
+  await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId, now });
+  await jobDue(tx, "branch_prices.match", branchId, newId("job"), now);
 }
 
 type Change =
@@ -645,7 +661,7 @@ export async function updateBranchProducts(
     }
     // A registration resumed or available again: the open requests the branch is admitted to now and
     // wasn't told of in their routing are told of it (T46), after the writes; the predicate decides which.
-    if (moved) await dispatchNewlyAdmitted(tx, { branchIds: [branchId], requestId: request.id, now: who.now });
+    if (moved) await nowCounted(tx, branchId, request.id, who.now);
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }

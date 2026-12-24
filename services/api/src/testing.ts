@@ -101,6 +101,7 @@ export {
   UNATTACHED_KEEP_MS,
 } from "./upload-retention.ts";
 export { backoffMs, claimJob, finishJob, jobDue, LEASE_MS, MAX_ATTEMPTS, waitJob, type ClaimedJob } from "./jobs.ts";
+export { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 export { lapseReservation } from "./reservation-lapse.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";

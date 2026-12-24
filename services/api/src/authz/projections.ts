@@ -283,6 +283,19 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     PriceAnswer: ["id", "version", "shop:PriceAnswerShop", "amount_xof", "answered_at", "expires_at", "reservable"],
     PriceAnswerShop: ["name", "zone:ZoneRef", "public_id"],
+    // Mes alertes, for their buyer alone (B25; T8): the target, and the lowest price that reached it, which is anyone's.
+    PriceAlertList: ["items:PriceAlert[]", "limit", "server_time"],
+    PriceAlertResult: ["alert:PriceAlert", "server_time"],
+    PriceAlert: [
+      "id",
+      "version",
+      "variant:CatalogVariantSummary",
+      "target_xof",
+      "zones:ZoneRef[]",
+      "state",
+      "expires_at",
+      "reached:DailyPrice",
+    ],
     PriceInquiryPage: ["items:PriceInquirySummary[]", "answers", "answers_until", "next_cursor", "server_time"],
     PriceInquirySummary: [
       "id",
@@ -1741,7 +1754,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // category's own attribute; what rests on one, in counts only, never a shop, a buyer or a target (T8).
     StudioDailyPack: ["followed", "followed_since", "gaps:DailyPackGap[]"],
     DailyPackGap: ["kind", "attribute_key"],
-    DailyPackUse: ["registrations", "prices", "price_inquiries"],
+    DailyPackUse: ["registrations", "prices", "price_inquiries", "price_alerts"],
     DailyPackStopPreview: [
       "preview_id",
       "entry:StudioCatalogEntryRef",
