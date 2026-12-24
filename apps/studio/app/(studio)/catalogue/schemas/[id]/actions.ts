@@ -5,9 +5,10 @@
 // is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { field } from "../../../../../src/form.ts";
-import { endSession } from "../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../src/session-over.ts";
 import { publish, publishStateOf, targetOf, type PublishResult } from "./publish.ts";
 
 export async function publishStep(previous: unknown, form: FormData): Promise<PublishResult> {
@@ -19,12 +20,16 @@ export async function publishStep(previous: unknown, form: FormData): Promise<Pu
   // A form that names nothing Studio would send does nothing: the page keeps what it shows.
   if (target === null) return { state: from };
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
-  const outcome = await publish(from, target, field(form, "reason"), session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (session === null) return sessionOver(form);
+  const outcome = await publish(
+    from,
+    target,
+    field(form, "reason"),
+    session.access_token,
+    await mockCookie(),
+    pressOf(form),
+  );
+  if (outcome.ended) return sessionOver(form);
   if ("published" in outcome) {
     redirect(`/catalogue/schemas/${encodeURIComponent(target.categoryId)}?publiee=${String(outcome.published)}`);
   }

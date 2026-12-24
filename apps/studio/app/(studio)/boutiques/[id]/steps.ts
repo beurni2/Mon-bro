@@ -37,10 +37,11 @@ import {
   digestOf,
   keyFor,
   otherKeysOf,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../src/command.ts";
 import { allows, type StudioRole } from "../../../../src/roles.ts";
 import {
@@ -139,13 +140,13 @@ export async function decide(
   version: number,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const { view, id, draft } = form;
   const checked = decisionBody(draft);
   if ("missing" in checked) return next({ ...form, missing: checked.missing });
   const { body } = checked;
-  const fresh = (): CommandKey => ({ key: randomUUID(), sentFor: null });
-  const command = keyFor(form.command ?? fresh(), await digestOf({ id, body, version }), randomUUID);
+  const command = keyFor(form.command, await digestOf({ id, body, version }), press);
   const result = await call<VerificationBody>("decideVerification", {
     method: "post",
     path: `/v1/studio/verifications/${encodeURIComponent(id)}/decisions`,
@@ -157,7 +158,7 @@ export async function decide(
   });
   // The page reads the dossier again: the answer gives only what was recorded.
   if (result.ok) return next({ view: "recorded", status: result.data.status }, true);
-  const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const others = form.others === undefined ? {} : { others: form.others };
   const kept: VerificationForm = { ...formFor(RECORD, view, id, draft), ...others, ...doubt };
@@ -170,7 +171,7 @@ export async function decide(
     case "FORBIDDEN":
       // The role is checked before anything stored under the key is answered: nothing is said of an
       // earlier send under it.
-      return refusal(reference, form.unanswered);
+      return refusal(reference, unanswered);
     case "NOT_FOUND":
       return next({ view: "gone", ...doubt });
     case "VERSION_CONFLICT":
@@ -180,7 +181,7 @@ export async function decide(
       // Not expected (keyFor changes the key with the body or the version). The API keeps a key's
       // receipt only for a command it made, so a decision was made under this key: it stays in doubt,
       // the dossier is read again, and a new key is the way out.
-      return next({ ...kept, command: fresh(), problem: refused }, true);
+      return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: refused }, true);
     default:
       // The API's own word on a text the page let through is said at its field.
       return next({ ...kept, command, ...(param === "reason" ? { missing: ["reason"] } : {}), problem: refused });

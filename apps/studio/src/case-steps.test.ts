@@ -188,6 +188,14 @@ describe("an attempt with no answer", () => {
     expect(conflict).toMatchObject({ reread: true });
   });
 
+  it("keeps the words of a note sent again after a cut and throttled, so the case is read before a later one", async () => {
+    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
+    const press = { key: "2f7d4c1a-9b3e-4f60-8a57-6c1d0e9b2a34", again: true };
+    const throttled = stateIn(await act(UNSENT, "note", CASE, 5, READ, typed({ text: NOTE }), "tok", undefined, press));
+    expect(throttled.unanswered.note).toBe(press.key);
+    expect(throttled.doubts.note).toEqual([{ typed: typed({ text: NOTE }), version: 5, since: READ }]);
+  });
+
   it("puts a first attempt throttled in no doubt: the throttle came before its key", async () => {
     called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
     const throttled = stateIn(await run(UNSENT, "note", { text: NOTE }));

@@ -1,22 +1,6 @@
-// While the page loads: a skeleton of its head and its figures that nothing can be pressed in (ux §22; studio
-// §14.2), and the state in words for assistive technology.
 import { t } from "../../../../src/strings.ts";
+import { PageLoading } from "../../page-loading.tsx";
 
-export default function Loading() {
-  return (
-    <div className="loading" role="status">
-      <p className="visually-hidden">{t("usage.measures.loading")}</p>
-      <div className="page-head" aria-hidden="true">
-        <span className="bone title" />
-        <span className="bone half" />
-      </div>
-      {[0, 1, 2].map((item) => (
-        <div key={item} className="card" aria-hidden="true">
-          <span className="bone third" />
-          <span className="bone wide" />
-          <span className="bone wide" />
-        </div>
-      ))}
-    </div>
-  );
-}
+const Loading = () => <PageLoading words={t("usage.measures.loading")} shape="list" />;
+
+export default Loading;

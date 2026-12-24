@@ -17,11 +17,13 @@ import type { StudioOperation, StudioRole } from "../../../src/roles.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { Facts, type Fact } from "../facts.tsx";
+import { Leave } from "../leave.tsx";
 import { PageHead } from "../head.tsx";
 import { ReasonField } from "../reason-field.tsx";
 import { Refused } from "../refused.tsx";
 import { useSecondsLeft } from "../seconds-left.ts";
 import { StatusPanel } from "../status.tsx";
+import { Doing } from "../../interrupted.tsx";
 
 /** Why a step didn't go through, when the page stays where it was. */
 export type ChangeProblem =
@@ -88,14 +90,12 @@ function BackTo({
   readonly words?: string;
   readonly pending: boolean;
 }) {
-  return back.href === undefined || pending ? (
+  return back.href === undefined ? (
     <button type="submit" name="intent" value="cancel" className="secondary-button" disabled={pending}>
       {words}
     </button>
   ) : (
-    <Link className="secondary-button" href={back.href} prefetch={false}>
-      {words}
-    </Link>
+    <Leave href={back.href} pending={pending} words={words} />
   );
 }
 
@@ -310,10 +310,16 @@ export function ChangeForm({
             className="primary"
             disabled={pending}
           >
-            {outOfDate ? t("change.again") : pending && sent === "apply" ? t("change.saving") : confirm}
+            {outOfDate ? (
+              t("change.again")
+            ) : (
+              <Doing pending={pending && sent === "apply"} busy={t("change.saving")}>
+                {confirm}
+              </Doing>
+            )}
           </button>
         )}
-        <BackTo back={back} words={doubt || again === null ? back.words : t("change.cancel")} pending={pending} />
+        <BackTo back={back} words={doubt || again === null ? back.words : t("common.cancel")} pending={pending} />
       </div>
     </form>
   );

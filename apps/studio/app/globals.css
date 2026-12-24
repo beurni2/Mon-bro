@@ -216,6 +216,7 @@ a.secondary-button {
   display: inline-flex;
   align-items: center;
   gap: var(--mon_bro-space-2);
+  min-width: var(--mon_bro-touch-target);
   min-height: var(--mon_bro-touch-target);
   padding: 0;
   border: 0;
@@ -297,24 +298,6 @@ h3 {
   font-size: var(--type-title-size);
   line-height: var(--type-title-line-height);
   font-weight: 700;
-}
-
-.signin-steps {
-  list-style: none;
-  padding: 0;
-  margin: var(--mon_bro-space-4) 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mon_bro-space-4);
-}
-
-.signin-steps [aria-current="step"] {
-  font-weight: 700;
-}
-
-.signin-opens {
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
 }
 
 .signin-body {
@@ -642,6 +625,10 @@ h3 {
   height: auto;
 }
 
+.lost .actions-row {
+  display: grid;
+}
+
 /* A state in words (studio §4.1: "Use badges only for operational state"). */
 .badge {
   display: inline-flex;
@@ -657,7 +644,7 @@ h3 {
   font-weight: 600;
 }
 
-/* The skeleton while the overview loads: shapes only, nothing to press (ux §22). */
+/* A page's shape while it loads: shapes only, nothing to press (ux §22; page-loading.tsx). */
 .loading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -689,8 +676,16 @@ h3 {
   width: 58%;
 }
 
-.bone.third {
-  width: 40%;
+.bone.field {
+  width: 100%;
+  height: 3rem;
+}
+
+.bone-rows > div {
+  display: grid;
+  align-items: center;
+  min-height: 4rem;
+  border-top: 1px solid var(--hairline);
 }
 
 /* S01's geography, as handoff 2's F26 to F31 draw it, with handoff 1's F48 and F49 for a zone's
@@ -793,35 +788,6 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
-.with-circle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.circle {
-  width: 2.25rem;
-  height: 2.25rem;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--mon_bro-control);
-  border-radius: 50%;
-  background: var(--mon_bro-cream);
-  color: var(--mon_bro-forest);
-}
-
-.decision {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-2);
-}
-
-.decision .secondary-button {
-  width: 100%;
-}
-
 /* F27's reason; empty, it carries F49's critical edge, with the button disabled. */
 .reason-field {
   width: 100%;
@@ -866,8 +832,7 @@ h3 {
   padding: 0;
 }
 
-.choices + .choices,
-.choices + .decision {
+.choices + .choices {
   margin-top: var(--mon_bro-space-3);
 }
 
@@ -1136,8 +1101,7 @@ h3 {
 }
 
 @media (max-width: 959px) {
-  /* F51 and F52: the panel becomes a cream bar, the wordmark and the name; "Étape n sur 3" carries
-     the step. */
+  /* F51 and F52: the panel becomes a cream bar, the wordmark and the name. */
   .signin {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -1172,12 +1136,6 @@ h3 {
     line-height: var(--type-body-line-height);
   }
 
-  .signin-lead,
-  .signin-steps,
-  .signin-opens {
-    display: none;
-  }
-
   .signin-body {
     justify-content: start;
     max-width: none;
@@ -1186,10 +1144,6 @@ h3 {
 }
 
 @media (max-width: 1023px) {
-  .recordgrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* Fields one a line. */
   .fieldgrid {
     grid-template-columns: minmax(0, 1fr);
@@ -1563,14 +1517,6 @@ h3 {
    table gives a column at least its longest part. */
 .model-name {
   overflow-wrap: anywhere;
-}
-
-.panel.compact {
-  padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
-}
-
-.status.confirmed {
-  border-left-color: var(--mon_bro-forest);
 }
 
 /* A page's own way to add one ("Nouvel interrupteur"): under the title at its own width; from

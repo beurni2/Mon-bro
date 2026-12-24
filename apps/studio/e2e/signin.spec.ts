@@ -123,9 +123,7 @@ test("the panel reads from its top on a wide screen, and is a bar on a narrow on
   expect(wide.mark.y).toBeLessThan(80);
   expect(wide.product.y).toBeGreaterThan(wide.mark.y + wide.mark.height);
   expect(wide.title.x).toBeGreaterThan(wide.box.x + wide.box.width);
-  await expect(page.getByText("3 · Application d’authentification")).toBeVisible();
   await page.setViewportSize({ width: 320, height: 800 });
-  await expect(page.getByText("3 · Application d’authentification")).toBeHidden();
   const narrow = await look();
   // The wordmark and "Founder Studio" on one line, over the step, in the other ink on the other ground.
   expect(narrow.box.height).toBeLessThan(72);
@@ -197,9 +195,6 @@ test("staff sign in with the SMS code, then the second factor, and reach the ove
   await expect(page.getByText("Étape 3 sur 3 · second facteur")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Code du téléphone vérifié" })).toBeVisible();
   await expect(page.getByText("Code envoyé au +226 •• •• •• 01")).toBeVisible();
-  await expect(page.getByRole("list", { name: "Étapes de connexion" }).locator("[aria-current=step]")).toHaveText(
-    "3 · Application d’authentification",
-  );
   await accessible(page);
   await shoot(page, "S01-connexion-second-facteur");
 

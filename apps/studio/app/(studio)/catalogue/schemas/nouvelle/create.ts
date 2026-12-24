@@ -13,12 +13,15 @@ import { randomUUID } from "node:crypto";
 import { call } from "../../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { categoryIdOf, nameOf, NAME_MAX, type SchemaInvalid, type StudioCategory } from "../../../../../src/schemas.ts";
@@ -48,7 +51,13 @@ export type CreateState =
       /** The key of an attempt that got no answer, "*" for several: it may have gone through. */
       readonly unanswered?: string;
     }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type FormState = Extract<CreateState, { view: "form" }>;
 
@@ -78,6 +87,7 @@ export async function createCategory(
   typedParent: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<CreateOutcome> {
   const typed = { name: typedName.slice(0, NAME_MAX + 100), parent: typedParent.slice(0, 64) };
   const kept = { view: "form", command: from.command, ...typed, ...unansweredOf(from.unanswered) } as const;
@@ -93,7 +103,7 @@ export async function createCategory(
   if (from.unanswered !== undefined && from.command.sentFor !== null && from.command.sentFor !== digest) {
     return stay({ ...kept, problem: { kind: "doubtChanged" } });
   }
-  const command = keyFor(from.command, digest, randomUUID);
+  const command = keyFor(from.command, digest, press);
   const result = await call<StudioCategory>("createStudioCategory", {
     method: "post",
     path: "/v1/studio/categories",
@@ -106,10 +116,10 @@ export async function createCategory(
     const id = categoryIdOf(result.data.id);
     if (id !== null) return { ended: false, created: id };
     // Created, but with an id Studio wouldn't open: kept in doubt, so a retry gets the same receipt.
-    const still = unansweredAfter(from.unanswered, command.key, false);
+    const still = unansweredAfter(from.unanswered, command.key, false, press);
     return stay({ view: "form", command, ...typed, ...unansweredOf(still), problem: { kind: "unreachable" } });
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (fields: Pick<FormState, "invalid" | "problem">, next: CommandKey = command): CreateOutcome =>
     stay({ view: "form", command: next, ...typed, ...doubt, ...fields });
@@ -118,7 +128,12 @@ export async function createCategory(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return stay({ view: "refused", roles: await viewerRoles(), reference: result.error.request_id });
+      return stay({
+        view: "refused",
+        roles: await viewerRoles(),
+        reference: result.error.request_id,
+        ...uncertainIf(unanswered !== undefined),
+      });
     case "INVALID_REQUEST":
       if (result.error.param === "name") return form({ invalid: { name: "taken" } });
       if (result.error.param === "parent_id") return form({ invalid: { parent: "tooDeep" } });

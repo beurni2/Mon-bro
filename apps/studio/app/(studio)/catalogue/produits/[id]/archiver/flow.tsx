@@ -10,13 +10,15 @@
 // Each step posts to one server action (./actions.ts) and shows what comes back; focus moves to the
 // title when the step changes, and to what went wrong when a step fails and stays (T51).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { secondsLeft } from "../../../../../../src/command.ts";
 import { entryHref, type EntryPlace } from "../../../../../../src/entries.ts";
 import { duration } from "../../../../../../src/format.ts";
 import { t, type StringKey } from "../../../../../../src/strings.ts";
+import { useStep } from "../../../../../use-step.ts";
 import { Facts } from "../../../../facts.tsx";
+import { Leave } from "../../../../leave.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
 import { Refused } from "../../../../refused.tsx";
@@ -25,6 +27,7 @@ import { StatusPanel } from "../../../../status.tsx";
 import { OperatorLine } from "../../../../viewer-access.tsx";
 import { archiveStep } from "./actions.ts";
 import type { ArchiveEntry, ArchiveState, Previewed, Problem } from "./steps.ts";
+import { Doing } from "../../../../../interrupted.tsx";
 
 type Act = (form: FormData) => void;
 
@@ -52,7 +55,7 @@ export function ArchiveFlow({
   /** The first preview, run by the page, or what stopped it. */
   readonly initial: ArchiveState;
 }) {
-  const [state, act, pending] = useActionState(archiveStep, initial);
+  const [state, act, pending] = useStep(archiveStep, initial);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<ArchiveState | null>(null);
   useEffect(() => {
@@ -103,7 +106,13 @@ export function ArchiveFlow({
       return (
         <>
           <PageHead title={t("refused.title")} titleRef={title} />
-          <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+          <Refused
+            operation={state.operation}
+            scope="action"
+            roles={state.roles}
+            reference={state.reference}
+            earlier={state.uncertain === true}
+          >
             <Link className="secondary-button" href={back} prefetch={false}>
               {t("catalog.entries.archive.toEntry")}
             </Link>
@@ -272,8 +281,14 @@ function PreviewAgain({
   act,
   pending,
   initial,
+  doubt = false,
   onSend,
-}: Shared & { readonly initial: string; readonly onSend?: (() => void) | undefined }) {
+}: Shared & {
+  readonly initial: string;
+  /** An earlier send may have archived it: there's nothing left to cancel. */
+  readonly doubt?: boolean;
+  readonly onSend?: (() => void) | undefined;
+}) {
   const [reason, setReason] = useState(initial);
   return (
     <form action={act} onSubmit={onSend} className="stack">
@@ -285,9 +300,7 @@ function PreviewAgain({
         <button type="submit" name="intent" value="preview" className="primary" disabled={pending}>
           {t("catalog.entries.archive.previewAgain")}
         </button>
-        <Link className="secondary-button" href={back} prefetch={false}>
-          {t("catalog.entries.archive.cancel")}
-        </Link>
+        <Leave href={back} pending={pending} words={doubt ? t("catalog.entries.archive.toEntry") : null} />
       </div>
     </form>
   );
@@ -398,11 +411,15 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Ar
         <OperatorLine operation="archiveCatalogEntry" effect="access.takesEffect" />
         <div className="actions-row">
           <button type="submit" name="intent" value="archive" className="primary" disabled={pending}>
-            {pending ? t("catalog.entries.archive.saving") : t("catalog.entries.archive.confirm")}
+            <Doing pending={pending} busy={t("catalog.entries.archive.saving")}>
+              {t("catalog.entries.archive.confirm")}
+            </Doing>
           </button>
-          <Link className="secondary-button" href={back} prefetch={false}>
-            {t("catalog.entries.archive.cancel")}
-          </Link>
+          <Leave
+            href={back}
+            pending={pending}
+            words={state.unanswered === undefined ? null : t("catalog.entries.archive.toEntry")}
+          />
         </div>
       </form>
     </StepView>
@@ -429,7 +446,7 @@ function StaleView({
           <p className="secondary">{t("catalog.entries.archive.previewedAt", { time: state.preview.at })}</p>
         )}
       </div>
-      <PreviewAgain {...shared} initial={state.reason} onSend={onSend} />
+      <PreviewAgain {...shared} initial={state.reason} doubt={doubt} onSend={onSend} />
     </StepView>
   );
 }

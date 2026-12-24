@@ -21,12 +21,13 @@
 // do, so no form is offered again until the page is read again. A case gone takes the record with it
 // (T7). That answer settles its own step's key; another step still in doubt is said there, since
 // reading the page again starts every step afresh.
-import { useActionState, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { REASON_MAX } from "../../../../../src/command.ts";
 import { decisionStepOf } from "../../../../../src/decision.ts";
 import { TEXT_MAX, type Allowed, type CaseAction, type Missing, type Outcome } from "../../../../../src/cases.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
+import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { DecisionReview } from "../../../decision-review.tsx";
@@ -37,6 +38,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { caseStep } from "./actions.ts";
 import { review } from "./check.ts";
 import type { CaseActionState, Result } from "./steps.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 const DONE: Readonly<Record<CaseAction, StringKey>> = {
   take: "cases.actions.doneTake",
@@ -189,7 +191,7 @@ export function CaseFlow({
   readonly studioCase: boolean;
   readonly initial: CaseActionState;
 }) {
-  const [answered, act, pending] = useActionState(caseStep, initial);
+  const [answered, act, pending] = useStep(caseStep, initial);
   // A decision's check, or its words again, shown by the page over the last answer it stands on.
   const [own, setOwn] = useState<{ readonly over: CaseActionState; readonly state: CaseActionState } | null>(null);
   const shownHere = own !== null && own.over === answered;
@@ -372,7 +374,9 @@ export function CaseFlow({
               {hidden("take")}
               {/* The page's main action until another one is opened, whose own button then is. */}
               <button type="submit" className={open === null ? "primary" : "secondary-button"} disabled={pending}>
-                {sending("take") ? t("cases.actions.sending") : t("cases.actions.take")}
+                <Doing pending={sending("take")} busy={t("cases.actions.sending")}>
+                  {t("cases.actions.take")}
+                </Doing>
               </button>
               <p className="secondary">{t("cases.actions.takeHelp")}</p>
             </form>
@@ -392,7 +396,9 @@ export function CaseFlow({
                     onChange={setNote}
                   />
                   <button type="submit" className="primary" disabled={pending}>
-                    {sending("note") ? t("cases.actions.sending") : t("cases.actions.noteSubmit")}
+                    <Doing pending={sending("note")} busy={t("cases.actions.sending")}>
+                      {t("cases.actions.noteSubmit")}
+                    </Doing>
                   </button>
                 </>,
               )}
@@ -410,7 +416,9 @@ export function CaseFlow({
                         onChange={setMessage}
                       />
                       <button type="submit" className="primary" disabled={pending}>
-                        {sending("message") ? t("cases.actions.sending") : t("cases.actions.messageSubmit")}
+                        <Doing pending={sending("message")} busy={t("cases.actions.sending")}>
+                          {t("cases.actions.messageSubmit")}
+                        </Doing>
                       </button>
                     </>,
                   )

@@ -43,13 +43,15 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { before, inverseOf, pickFrom, pickOf, type Pick } from "../../../../src/switches.ts";
@@ -307,6 +309,7 @@ export async function applySwitch(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, KEPT_MAX);
   const reason = cleanReason(text);
@@ -314,7 +317,7 @@ export async function applySwitch(
   const kept = { view: "preview", preview: from.preview, before: from.before, reason: text } as const;
   if (reason === null) return next({ ...kept, ...doubt, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
+  const command = keyFor(from.command, await digestOf(body), press);
   const result = await call<FeatureSwitchChangeBody>("applyFeatureSwitch", {
     method: "post",
     path: "/v1/studio/feature-switch-changes",
@@ -332,7 +335,7 @@ export async function applySwitch(
     );
   }
   const pick = pickFrom(from.preview);
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const stillDoubt = unanswered === undefined ? {} : { unanswered };
   const uncertain = unanswered !== undefined;
   if (result.kind === "error") {

@@ -63,11 +63,11 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S01 / Connexion | `S01-connexion` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
 | S01 / Bureau | `S01-bureau` | `/` | `/a-traiter` | FS-01 | 1 | built | `overview.spec.ts` |
 | S01 / Bureau / files de Litiges | `S01-bureau-files-litiges` | `/` | `/a-traiter` | FS-01 | 1 | built | `overview.spec.ts` |
-| S01 / Connexion / Numéro | `S01-connexion-numero` | `/connexion` | `/connexion` | FS-00 | 1 | received 2 | `signin.spec.ts` |
-| S01 / Connexion / Code | `S01-connexion-code` | `/connexion` | `/connexion` | FS-00 | 1 | received 2 | `signin.spec.ts` |
-| S01 / Connexion / Enrôlement | `S01-connexion-enrolement` | `/connexion` | `/connexion` | FS-00 | 1 | received 2 | `signin.spec.ts` |
-| S01 / Connexion / Compte bloqué | `S01-connexion-compte-bloque` | `/connexion` | `/connexion` | FS-00 | 1 | received 2 | `signin.spec.ts` |
-| S01 / Connexion / Accès refusé | `S01-connexion-acces-refuse` | `/connexion` | `/connexion` | FS-00 | 1 | received 2 | `signin.spec.ts` |
+| S01 / Connexion / Numéro | `S01-connexion-numero` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
+| S01 / Connexion / Code | `S01-connexion-code` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
+| S01 / Connexion / Enrôlement | `S01-connexion-enrolement` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
+| S01 / Connexion / Compte bloqué | `S01-connexion-compte-bloque` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
+| S01 / Connexion / Accès refusé | `S01-connexion-acces-refuse` | `/connexion` | `/connexion` | FS-00 | 1 | built | `signin.spec.ts` |
 | S01 / Activer une zone | `S01-activer-une-zone` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Désactiver | `S01-desactiver` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Localités et zones | `S01-localites-et-zones` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
@@ -77,6 +77,9 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S01 / Changement appliqué | `S01-changement-applique` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Historique | `S01-historique` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
 | S01 / Bureau / budget IA | `S01-bureau-budget-ia` | `/` | `/a-traiter` | FS-01 | 1 | built | `ai.spec.ts` |
+| S01 / Connexion interrompue | `S01-connexion-interrompue` | none | every page with a form, and `/connexion` | FS-00 | 8 | built | `connection.spec.ts` |
+| S01 / Studio mis à jour | `S01-studio-mis-a-jour` | none | the same | FS-00 | 8 | built | `connection.spec.ts` |
+| S01 / Page en panne | `S01-page-en-panne` | none | every page | FS-00 | 8 | built | `connection.spec.ts` |
 | S02 / Variantes manquantes | `S02-variantes-manquantes` | `/catalogue` | `/catalogue` | FS-02, FS-03 | 3 | built | `submissions.spec.ts` |
 | S02 / Fusion | `S02-fusion` | `/catalogue/fusion` | `/catalogue/fusion` | FS-04 | 4 | built | `catalog.spec.ts` |
 | S02 / Choisir la cible | `S02-choisir-la-cible` | `/catalogue/fusion` | `/catalogue/fusion` | FS-04 | 4 | built | `catalog.spec.ts` |
@@ -167,17 +170,17 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S02 / Variante / image | `S02-variante-image` | `/catalogue/produits/<id>` | `/catalogue/produits/<id>/modifier` | FS-04 | 4 | built | `editor.spec.ts` |
 | S02 / Informations demandées | `S02-informations-demandees` | `/catalogue/<id>` | `/catalogue/<id>` | FS-03 | 3 | built | `decisions.spec.ts` |
 | S02 / Vocabulaire | `S02-vocabulaire` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary.spec.ts` |
-| S02 / Vocabulaire / Vide | `S02-vocabulaire-vide` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary.spec.ts` |
+| S02 / Vocabulaire / Vide | `S02-vocabulaire-vide` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary.spec.ts` |
 | S02 / Vocabulaire / Nouveau terme | `S02-vocabulaire-nouveau-terme` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
 | S02 / Vocabulaire / Conflit | `S02-vocabulaire-conflit` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Nouveau terme / incomplet | `S02-vocabulaire-nouveau-terme-incomplet` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Nouveau terme / phrase à clarifier | `S02-vocabulaire-nouveau-terme-clarifier` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Création sans réponse | `S02-vocabulaire-creation-sans-reponse` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Terme créé | `S02-vocabulaire-terme-cree` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Modifier | `S02-vocabulaire-modifier` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
-| S02 / Vocabulaire / Modifier / changé entre-temps | `S02-vocabulaire-modifier-change` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Nouveau terme / incomplet | `S02-vocabulaire-nouveau-terme-incomplet` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Nouveau terme / phrase à clarifier | `S02-vocabulaire-nouveau-terme-clarifier` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Création sans réponse | `S02-vocabulaire-creation-sans-reponse` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Terme créé | `S02-vocabulaire-terme-cree` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Modifier | `S02-vocabulaire-modifier` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
+| S02 / Vocabulaire / Modifier / changé entre-temps | `S02-vocabulaire-modifier-change` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary-terms.spec.ts` |
 | S02 / Vocabulaire / Terme | `S02-vocabulaire-terme` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary.spec.ts` |
-| S02 / Vocabulaire / Terme retiré | `S02-vocabulaire-terme-retire` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | new | `vocabulary.spec.ts` |
+| S02 / Vocabulaire / Terme retiré | `S02-vocabulaire-terme-retire` | `/catalogue/vocabulaire`, `/catalogue/vocabulaire/<id>`, `/catalogue/vocabulaire/<id>/modifier`, `/catalogue/vocabulaire/nouveau` | the same | FS-06 | 5b | built | `vocabulary.spec.ts` |
 | S02 / Indexation | `S02-indexation` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5b | built | `indexing.spec.ts` |
 | S02 / Indexation / Échec | `S02-indexation-echec` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5b | built | `indexing.spec.ts` |
 | S02 / Indexation / Suspendue | `S02-indexation-suspendue` | `/catalogue/indexation`, `/catalogue/indexation/<id>` | the same | FS-06 | 5b | built | `indexing.spec.ts` |
@@ -268,7 +271,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S13 / Abonnements | `S13-abonnements` | not built | Réglages, « permitted business settings » | FS-13 | Stage 8 | spec only | none |
 | S13 / IA / Vue d'ensemble | `S13-ia-vue-d-ensemble` | `/marches/usage-ia` | `/reglages/ia/usage` | FS-13 | 7 | built | `ai-usage.spec.ts` |
 | S13 / IA / Vue d'ensemble / Vide | `S13-ia-vue-d-ensemble-vide` | `/marches/usage-ia` | `/reglages/ia/usage` | FS-13 | 7 | built | `ai-usage.spec.ts` |
-| S13 / IA / Vue d'ensemble / Adaptateur de test | `S13-ia-vue-d-ensemble-adaptateur-de-test` | `/marches/usage-ia` | `/reglages/ia/usage` | FS-13 | 7 | new | `ai-usage.spec.ts` |
+| S13 / IA / Vue d'ensemble / Adaptateur de test | `S13-ia-vue-d-ensemble-adaptateur-de-test` | `/marches/usage-ia` | `/reglages/ia/usage` | FS-13 | 7 | built | `ai-usage.spec.ts` |
 | S13 / Recherches sans résultat | `S13-recherches-sans-resultat` | `/marches/recherches-sans-resultat` | `/catalogue/recherches-sans-resultat` | FS-06 | 5b | built | `ai-usage.spec.ts` |
 | S13 / Recherches sans résultat / Vide | `S13-recherches-sans-resultat-vide` | `/marches/recherches-sans-resultat` | `/catalogue/recherches-sans-resultat` | FS-06 | 5b | built | `ai-usage.spec.ts` |
 | S13 / Catalogue et demande | `S13-catalogue-et-demande` | `/marches/catalogue-et-demande` | `/catalogue/demande` | FS-06 | 5b | built | `ai-usage.spec.ts` |

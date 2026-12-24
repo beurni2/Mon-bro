@@ -414,7 +414,7 @@ test("a document the API doesn't give shows no link: no answer, gone, refused, t
   await prepare(page).click();
   // An administrator holds the role, so the refusal isn't about roles: no link, only the reference.
   await expect(piece(page).getByRole("region", { name: "Le service a refusé cette action." })).toContainText(
-    /Rôle actif · Administration\s*Référence req_/u,
+    /Si le refus continue, donnez cette référence à un administrateur\.\s*Référence req_/u,
   );
   // The decision beside it is still there to take.
   await expect(actions(page).locator("summary")).toHaveCount(4);

@@ -15,7 +15,7 @@
 // Each step posts to one server action (./actions.ts) and shows what comes back.
 import { formatDateTime } from "@monbro/domain/format";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { FeatureSwitchListBody, LocalityListBody, ShopPageBody, OverviewBody } from "../../../../src/api.ts";
 import { t } from "../../../../src/strings.ts";
@@ -36,6 +36,7 @@ import {
   PLATFORM,
   type Pick,
 } from "../../../../src/switches.ts";
+import { useStep } from "../../../use-step.ts";
 import type { Fact } from "../../facts.tsx";
 import { Facts } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";
@@ -47,6 +48,7 @@ import { switchStep } from "./actions.ts";
 import type { Problem, SwitchState } from "./steps.ts";
 import { SwitchTable, type SwitchLine } from "./table.tsx";
 import { featureName, scopeLine, scopeWords, stateWord, subject } from "./words.ts";
+import { Doing } from "../../../interrupted.tsx";
 
 const LIST: SwitchState = { view: "list" };
 const HERE = "/reglages/fonctions";
@@ -93,7 +95,7 @@ interface Shared extends Known {
 
 /** The steps, and where the focus goes from one to the next. */
 function useSwitchSteps(initial: SwitchState) {
-  const [state, act, pending] = useActionState(switchStep, initial);
+  const [state, act, pending] = useStep(switchStep, initial);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useStepFocus(state, state.view === "preview" ? `preview ${state.preview.preview_id}` : state.view, titleRef);
   return { state, act, pending, titleRef };
@@ -325,7 +327,7 @@ function ListView({
           </Link>
         ) : null}
         <p role="status" className="secondary">
-          {pending ? t("change.previewing") : null}
+          <Doing pending={pending} busy={t("change.previewing")} />
         </p>
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" gone={t("switches.gone")} />}
@@ -369,7 +371,7 @@ function NewSwitch({
       <PageHead title={t("switches.new.title")} titleRef={titleRef}>
         <p>{t("switches.new.note")}</p>
         <p role="status" className="secondary">
-          {pending ? t("change.previewing") : null}
+          <Doing pending={pending} busy={t("change.previewing")} />
         </p>
       </PageHead>
       {problem === undefined ? null : <ProblemPanel problem={problem} step="preview" gone={t("switches.gone")} />}

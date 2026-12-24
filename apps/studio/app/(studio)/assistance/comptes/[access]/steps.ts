@@ -17,13 +17,15 @@ import {
   answerOf,
   cleanReason,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { ACTION_KINDS, pickAction, type ActionKind, type DoneAction } from "../../../../../src/support.ts";
@@ -83,34 +85,32 @@ export function actionOf(value: unknown): ActionKind | null {
 const fresh = (): CommandKey => ({ key: randomUUID(), sentFor: null });
 
 /** The form before its first send: no key yet, so a page the browser shows again (Back) never sends
- * a key it already used; `requestStateOf` makes them at the first send, on Studio's server. */
+ * a key it already used; an action's first send takes the press's (src/command.ts `keyFor`). */
 export const UNSENT: FormState = { view: "form", commands: {}, unanswered: {} };
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
 /**
  * The form's state as the browser sent it back (`useActionState` keeps it in the page), checked
- * before it's used: each action's key and its doubt; a key that's missing or malformed is a new one.
- * The page starts with none, so its first send makes them.
+ * before it's used: each action's key and its doubt; a key that's malformed counts as none.
  */
-export function requestStateOf(
-  value: unknown,
-): FormState & { readonly commands: Readonly<Record<ActionKind, CommandKey>> } {
+export function requestStateOf(value: unknown): FormState {
   const record = isRecord(value) && value["view"] === "form" ? value : {};
   const commands = isRecord(record["commands"]) ? record["commands"] : {};
   const unanswered = isRecord(record["unanswered"]) ? record["unanswered"] : {};
-  const keys = Object.fromEntries(ACTION_KINDS.map((kind) => [kind, commandOf(commands[kind]) ?? fresh()]));
+  const keys = Object.fromEntries(
+    ACTION_KINDS.flatMap((kind) => {
+      const command = commandOf(commands[kind]);
+      return command === null ? [] : [[kind, command]];
+    }),
+  );
   const doubts = Object.fromEntries(
     ACTION_KINDS.flatMap((kind) => {
       const doubt = unansweredOf(unanswered[kind]).unanswered;
       return doubt === undefined ? [] : [[kind, doubt]];
     }),
   );
-  return {
-    view: "form",
-    commands: keys as Record<ActionKind, CommandKey>,
-    unanswered: doubts,
-  };
+  return { view: "form", commands: keys, unanswered: doubts };
 }
 
 const ROUTES: Readonly<
@@ -148,6 +148,7 @@ export async function act(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<RequestOutcome> {
   const last = { kind, reason: clip(typed, KEPT_REASON) };
   const kept: FormState = { view: "form", commands: from.commands, unanswered: from.unanswered, last };
@@ -155,7 +156,7 @@ export async function act(
   if (reason === null) return { ended: false, state: { ...kept, missing: true }, reread: false };
   const route = ROUTES[kind];
   const body = route.body(reason);
-  const command = keyFor(from.commands[kind] ?? fresh(), await digestOf(body), randomUUID);
+  const command = keyFor(from.commands[kind], await digestOf(body), press);
   const result = await call<AccountActionBody>(route.operation, {
     method: "post",
     path: `/v1/studio/account-accesses/${encodeURIComponent(accessId)}/${route.segment}`,
@@ -165,7 +166,7 @@ export async function act(
     mock,
   });
   const answered = result.ok ? pickAction(result.data) !== null : answerOf(result);
-  const doubt = unansweredAfter(from.unanswered[kind], command.key, answered);
+  const doubt = unansweredAfter(from.unanswered[kind], command.key, answered, press);
   const others = Object.fromEntries(Object.entries(from.unanswered).filter(([other]) => other !== kind));
   const unanswered = doubt === undefined ? others : { ...others, [kind]: doubt };
   const form = (problem: RequestProblem, reread = false, key: CommandKey = command): RequestOutcome => ({

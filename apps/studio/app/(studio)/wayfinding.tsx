@@ -18,9 +18,29 @@ import { ViewerContext } from "./viewer-context.tsx";
 /** Where each page was left, by its address, for this visit: a page loaded whole forgets them. */
 const leftAt = new Map<string, number>();
 
+/** Runs `then` once the page is read: at once, or when what stands for it (./page-loading.tsx), too
+ * short to be scrolled, gives way to it. Returns what gives up waiting. */
+function onceRead(then: () => void): (() => void) | undefined {
+  const reading = () => document.querySelector(".loading") !== null;
+  if (!reading()) {
+    then();
+    return undefined;
+  }
+  const watch = new MutationObserver(() => {
+    if (reading()) return;
+    watch.disconnect();
+    then();
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    watch.disconnect();
+  };
+}
+
 /** Remembers where each page is scrolled, and takes a page reached by its way back to where it was. */
 function useKeptPlace(here: string): (href: string) => void {
-  const returning = useRef<string | null>(null);
+  // Its place is taken as the way back is pressed: a shorter page on the way there would move it.
+  const returning = useRef<{ readonly to: string; readonly place: number } | null>(null);
   useEffect(() => {
     const keep = () => {
       leftAt.set(listAddress(location.pathname, new URLSearchParams(location.search)), window.scrollY);
@@ -33,12 +53,19 @@ function useKeptPlace(here: string): (href: string) => void {
   useEffect(() => {
     // A page reached any other way starts where the browser put it; and a list whose page has emptied
     // answers with its first one, from the top.
-    if (returning.current !== null) window.scrollTo(0, returning.current === here ? (leftAt.get(here) ?? 0) : 0);
-    leftAt.set(here, window.scrollY);
+    const back = returning.current;
     returning.current = null;
+    if (back === null) {
+      leftAt.set(here, window.scrollY);
+      return undefined;
+    }
+    return onceRead(() => {
+      window.scrollTo(0, back.to === here ? back.place : 0);
+      leftAt.set(here, window.scrollY);
+    });
   }, [here]);
   return (href) => {
-    returning.current = href;
+    returning.current = { to: href, place: leftAt.get(href) ?? 0 };
   };
 }
 

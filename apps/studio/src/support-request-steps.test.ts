@@ -78,23 +78,17 @@ describe("what the page's forms send", () => {
     expect(actionOf("move_number")).toBeNull();
   });
 
-  it("takes the state back only as Studio wrote it, with a new key for any missing", () => {
+  it("takes the state back only as Studio wrote it, with no key for any missing", () => {
     const state = form({ unanswered: { revoke_sessions: REVOKE } });
     expect(requestStateOf(JSON.parse(JSON.stringify(state)))).toEqual(state);
-    const fresh = requestStateOf(undefined);
-    expect(Object.values(fresh.commands).map((c) => c.key)).toEqual([
-      expect.stringMatching(UUID),
-      expect.stringMatching(UUID),
-      expect.stringMatching(UUID),
-    ]);
-    expect(new Set(Object.values(fresh.commands).map((c) => c.key)).size).toBe(3);
+    expect(requestStateOf(undefined)).toEqual(UNSENT);
     const tampered = requestStateOf({
       ...state,
       commands: { ...state.commands, record_recovery: { key: "nope", sentFor: null } },
       unanswered: { revoke_sessions: "nope", record_deletion: DELETION },
     });
-    expect(tampered.commands.revoke_sessions.key).toBe(REVOKE);
-    expect(tampered.commands.record_recovery.key).not.toBe(RECOVERY);
+    expect(tampered.commands.revoke_sessions?.key).toBe(REVOKE);
+    expect(tampered.commands).not.toHaveProperty("record_recovery");
     expect(tampered.unanswered).toEqual({ record_deletion: DELETION });
   });
 });
@@ -197,14 +191,19 @@ describe("an action on the account opened", () => {
     expect(throttled.problem).toEqual({ kind: "refused", reference: "req_rate_limited" });
   });
 
-  it("starts with no key, and makes each at the first send, so a page shown again never reuses one", async () => {
+  it("starts with no key: the first send takes its press's, the same when that press is sent again, and a page shown again never reuses one", async () => {
     expect(UNSENT).toEqual({ view: "form", commands: {}, unanswered: {} });
-    const first = requestStateOf(UNSENT);
-    expect(Object.values(first.commands).every((c) => UUID.test(c.key) && c.sentFor === null)).toBe(true);
-    expect(requestStateOf(UNSENT).commands.revoke_sessions.key).not.toBe(first.commands.revoke_sessions.key);
+    const press = { key: "2f7d4c1a-9b3e-4f60-8a57-6c1d0e9b2a34", again: false };
+    called.mockResolvedValueOnce(unreachable);
+    await act(requestStateOf(UNSENT), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined, press);
+    called.mockResolvedValueOnce(ok(revoked));
+    const again = { ...press, again: true };
+    await act(requestStateOf(UNSENT), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined, again);
+    expect(called.mock.calls.map(([, sent]) => sent.idempotencyKey)).toEqual([press.key, press.key]);
     called.mockResolvedValueOnce(ok(revoked));
     expect(stateIn(await act(UNSENT, "revoke_sessions", "acs_ben_1", REASON, "tok", undefined)).view).toBe("done");
-    expect(called.mock.calls[0]?.[1].idempotencyKey).toMatch(UUID);
+    expect(called.mock.calls[2]?.[1].idempotencyKey).toMatch(UUID);
+    expect(called.mock.calls[2]?.[1].idempotencyKey).not.toBe(press.key);
   });
 
   it("gives back the action sent and its reason until it goes through, so its form stays open with its words", async () => {

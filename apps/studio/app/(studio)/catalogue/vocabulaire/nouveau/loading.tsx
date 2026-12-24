@@ -1,6 +1,6 @@
-// While a new term's form loads (../form-loading.tsx).
-import { FormLoading } from "../form-loading.tsx";
+import { t } from "../../../../../src/strings.ts";
+import { PageLoading } from "../../../page-loading.tsx";
 
-export default function Loading() {
-  return <FormLoading />;
-}
+const Loading = () => <PageLoading words={t("common.formLoading")} shape="form" />;
+
+export default Loading;

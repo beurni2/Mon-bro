@@ -8,11 +8,11 @@
 // nothing: the entry is read again and says it changed. A session the API no longer takes is
 // forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { field } from "../../../../../src/form.ts";
-import { endSession } from "../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../src/session-over.ts";
 import {
   checkAgain,
   discard,
@@ -28,11 +28,8 @@ import {
   type StepOutcome,
 } from "./steps.ts";
 
-async function settle(outcome: StepOutcome): Promise<EntryState> {
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+async function settle(form: FormData, outcome: StepOutcome): Promise<EntryState> {
+  if (outcome.ended) return sessionOver(form);
   if (outcome.reread) refresh();
   return outcome.state;
 }
@@ -54,21 +51,23 @@ export async function entryStep(previous: unknown, form: FormData): Promise<Entr
     return { view: "entry", notice: "changed" };
   }
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const mock = await mockCookie();
-  if (intent === "check" && from.view === "entry") return settle(await openPreview(target, session.access_token, mock));
+  if (intent === "check" && from.view === "entry")
+    return settle(form, await openPreview(target, session.access_token, mock));
   if (intent === "again" && from.view === "preview") {
-    return settle(await checkAgain(from, field(form, "reason"), session.access_token, mock));
+    return settle(form, await checkAgain(from, field(form, "reason"), session.access_token, mock));
   }
   if (intent === "publish" && from.view === "preview") {
     const ticked = tickedOf(
       from.preview,
       form.getAll("not_duplicate").filter((v): v is string => typeof v === "string"),
     );
-    return settle(await publish(from, ticked, field(form, "reason"), session.access_token, mock));
+    return settle(form, await publish(from, ticked, field(form, "reason"), session.access_token, mock, pressOf(form)));
   }
   if (intent === "discard-open" && from.view === "entry") return openDiscard(target);
-  if (intent === "discard" && from.view === "discard") return settle(await discard(from, session.access_token, mock));
+  if (intent === "discard" && from.view === "discard")
+    return settle(form, await discard(from, session.access_token, mock, pressOf(form)));
   // A form that no longer fits the step (a second press queued behind a step that went through)
   // does nothing: the page keeps what it shows, a publication's record included, which stateOf
   // would drop. That state is the browser's own, sent back to it, and nothing is sent from it.

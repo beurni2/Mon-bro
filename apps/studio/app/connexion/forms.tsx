@@ -3,15 +3,16 @@
 // (the SMS code), F23 (the enrolment), F24 (the account locked) and F25 (no access), and handoff 1's
 // F46 (the authenticator's code). Each form posts to its server action (./actions.ts) and shows what
 // comes back: an inline message tied to its field (aria-describedby), focus moved to the field at fault.
-import { Fragment, useActionState, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { countdown } from "../../src/format.ts";
 import { PHONE_LENGTH } from "../../src/phone.ts";
 import { codeDigits, nextCode, type StepResult } from "../../src/steps.ts";
 import { t } from "../../src/strings.ts";
-import { CircleCard } from "../(studio)/circle-card.tsx";
+import { StatusPanel } from "../(studio)/status.tsx";
 import { Icon } from "../icons.tsx";
 import { useHydrated } from "../use-hydrated.ts";
+import { useStep } from "../use-step.ts";
 import {
   requestCode,
   resendCode,
@@ -21,6 +22,7 @@ import {
   verifySecondFactor,
   type EnrolmentResult,
 } from "./actions.ts";
+import { Doing } from "../interrupted.tsx";
 
 export type Step = "phone" | "code" | "secondFactor";
 
@@ -92,7 +94,7 @@ function Message({ id, result }: { readonly id: string; readonly result: StepRes
  * number refused isn't shown back: nothing of a refused sign-in is kept (T21).
  */
 export function PhoneStep({ notice, refused = false }: { readonly notice?: string; readonly refused?: boolean }) {
-  const [result, action, pending] = useActionState(requestCode, NOTHING);
+  const [result, action, pending] = useStep(requestCode, NOTHING);
   const [typing, setTyping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useFocusOnError(result, input);
@@ -139,7 +141,9 @@ export function PhoneStep({ notice, refused = false }: { readonly notice?: strin
         </div>
         <Message id="phone-error" result={refusal ? { message: t("signin.notStaff") } : result} />
         <button type="submit" className="primary" disabled={pending}>
-          {pending ? t("signin.sending") : t("signin.phone.submit")}
+          <Doing pending={pending} busy={t("signin.sending")}>
+            {t("signin.phone.submit")}
+          </Doing>
         </button>
       </form>
       {refused ? (
@@ -248,7 +252,7 @@ function CodeField({
 }
 
 export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string; readonly resendInSeconds: number }) {
-  const [result, action, pending] = useActionState(verifyCode, NOTHING);
+  const [result, action, pending] = useStep(verifyCode, NOTHING);
   return (
     <>
       <Head title={t("signin.code.title")} line={t("signin.stepOf.code", { suffix })} lineId="code-sent" />
@@ -256,7 +260,9 @@ export function CodeStep({ suffix, resendInSeconds }: { readonly suffix: string;
         <form action={action} className="step" noValidate>
           <CodeField label={t("signin.code.label")} describedBy="code-sent" result={result} />
           <button type="submit" className="primary" disabled={pending}>
-            {pending ? t("signin.checking") : t("signin.code.submit")}
+            <Doing pending={pending} busy={t("signin.checking")}>
+              {t("signin.code.submit")}
+            </Doing>
           </button>
         </form>
         <Resend initialSeconds={resendInSeconds} />
@@ -280,7 +286,7 @@ async function resendAgain(previous: Round): Promise<Round> {
 /** "Recevoir un nouveau code", unlocked when the server's resend time comes: the page's, or the one a
  * refused resend gave. A resend that failed otherwise can be asked again at once. */
 function Resend({ initialSeconds }: { readonly initialSeconds: number }) {
-  const [result, action, pending] = useActionState(resendAgain, FIRST);
+  const [result, action, pending] = useStep(resendAgain, FIRST);
   const seconds = result.message === undefined ? initialSeconds : (result.retryAfter ?? 0);
   return (
     <form action={action} className="resend">
@@ -327,21 +333,25 @@ function ResendButton({ seconds, pending }: { readonly seconds: number; readonly
   );
 }
 
-/** "Modifier le numéro": back to the number, forgetting the steps so far. */
-function ChangeNumber() {
+/** Back to the number, forgetting the steps so far. */
+function Restart({ form, button, words }: { readonly form: string; readonly button: string; readonly words: string }) {
+  const [, action] = useStep(restart, null);
   return (
-    <form action={restart} className="restart">
-      <button type="submit" className="link-button">
-        {t("signin.code.changeNumber")}
+    <form action={action} className={form}>
+      <button type="submit" className={button}>
+        {words}
       </button>
     </form>
   );
 }
 
+/** "Modifier le numéro", under a step's form. */
+const ChangeNumber = () => <Restart form="restart" button="link-button" words={t("signin.code.changeNumber")} />;
+
 /** The third step: the authenticator's code (F46), or the authenticator added first when the account
  * has none (F23). Its last wrong code locks the account, which ends the step (F24). */
 export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; readonly enrol: boolean }) {
-  const [result, action, pending] = useActionState(verifySecondFactor, NOTHING);
+  const [result, action, pending] = useStep(verifySecondFactor, NOTHING);
   if (result.locked === true) return <Locked />;
   if (enrol) {
     return (
@@ -352,7 +362,9 @@ export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; r
           <form action={action} className="step" noValidate>
             <CodeField label={t("signin.enrol.code")} result={result} />
             <button type="submit" className="primary" disabled={pending}>
-              {pending ? t("signin.checking") : t("signin.enrol.submit")}
+              <Doing pending={pending} busy={t("signin.checking")}>
+                {t("signin.enrol.submit")}
+              </Doing>
             </button>
           </form>
           <ChangeNumber />
@@ -376,7 +388,9 @@ export function SecondFactorStep({ suffix, enrol }: { readonly suffix: string; r
         <form action={action} className="step" noValidate>
           <CodeField label={t("signin.secondFactor.label")} instruction result={result} />
           <button type="submit" className="primary" disabled={pending}>
-            {pending ? t("signin.checking") : t("signin.secondFactor.submit")}
+            <Doing pending={pending} busy={t("signin.checking")}>
+              {t("signin.secondFactor.submit")}
+            </Doing>
           </button>
         </form>
         <Help question={t("signin.secondFactor.help")}>{t("signin.secondFactor.helpBody")}</Help>
@@ -391,14 +405,10 @@ function Locked() {
   return (
     <>
       <Head title={t("signin.secondFactor.lockedTitle")} focused />
-      <CircleCard id="locked-title" icon="lock" tone="warn" role="alert" title={t("signin.secondFactor.locked")}>
+      <StatusPanel tone="critical" role="alert" titleId="locked-title" title={t("signin.secondFactor.locked")}>
         <p>{t("signin.secondFactor.lockedNext")}</p>
-      </CircleCard>
-      <form action={restart} className="stack">
-        <button type="submit" className="secondary-button wide">
-          {t("signin.secondFactor.lockedBack")}
-        </button>
-      </form>
+      </StatusPanel>
+      <Restart form="stack" button="secondary-button wide" words={t("signin.secondFactor.lockedBack")} />
     </>
   );
 }
@@ -408,7 +418,7 @@ const NO_KEY: EnrolmentResult = {};
 /** The authenticator's key, shown once, on the operator's ask (F23): the QR code beside the key, its
  * time limit and what to do with it. */
 function Enrolment() {
-  const [result, action, pending] = useActionState(startEnrolment, NO_KEY);
+  const [result, action, pending] = useStep(startEnrolment, NO_KEY);
   // The key takes the place of the button that asked for it, and the focus with it (T51).
   const key = useRef<HTMLParagraphElement>(null);
   const shown = result.secret !== undefined;

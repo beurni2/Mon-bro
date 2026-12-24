@@ -3,11 +3,10 @@
 // (./creation-actions.ts) runs it for the forms of ./nouvelle-famille and ./nouvelle-variante.
 // - Studio reads the category's published schema (and, for a variant, the family) again itself, and
 //   builds the body from what the form sent (src/entry-form.ts familyCreateBody, variantCreateBody).
-// - The creation carries an Idempotency-Key, kept while the body is the same (src/command.ts
-//   keyFor): a double press or a retry after a lost answer gets the first receipt, never a second
-//   entry. While an attempt is in doubt, only the same body is sent again: another body would need
-//   another key, and could create a second entry if the first went through, so Studio says to look
-//   for it in the catalog first.
+// - A form makes one entry: every creation it sends carries the form's one Idempotency-Key, whatever its
+//   words became, a title corrected included. The API keeps a key's receipt only for what it made (a
+//   refusal leaves none), so the same words get the first receipt, and other words are taken only if
+//   nothing was made yet; if one was, IDEMPOTENCY_MISMATCH, and Studio says to look for it in the catalog.
 // - The answer is the new entry, a draft: the page opens it. INVALID_REQUEST marks the field it
 //   names; NOT_FOUND and STATE_CONFLICT say the category or family no longer takes an entry;
 //   FORBIDDEN shows the refused state without signing out; 401 ends the session.
@@ -16,12 +15,14 @@ import { randomUUID } from "node:crypto";
 import { call, type CatalogEntryBody, type StudioCategoryListBody } from "../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
-  keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../src/command.ts";
 import { entryIdOf } from "../../../../src/entries.ts";
 import {
@@ -47,8 +48,10 @@ export type CreateProblem =
   | { readonly kind: "refused"; readonly reference: string }
   /** The category or family no longer takes a new entry (NOT_FOUND, STATE_CONFLICT). */
   | { readonly kind: "parentGone" }
-  /** An attempt is in doubt and the form changed since: nothing sent. */
-  | { readonly kind: "doubtChanged" };
+  /** An earlier attempt is in doubt, maybe with other words: nothing else was made. */
+  | { readonly kind: "doubtChanged" }
+  /** The form had made a product already; it has a new key now. */
+  | { readonly kind: "alreadyUsed" };
 
 export type CreateState =
   | {
@@ -64,6 +67,8 @@ export type CreateState =
       readonly operation: CreateOperation;
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 export type CreateOutcome =
@@ -121,12 +126,20 @@ export async function create(
   values: FormValues,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<CreateOutcome> {
   const operation: CreateOperation = parent.kind === "family" ? "createCatalogFamily" : "createCatalogVariant";
-  const kept = { view: "form", command: from.command, ...unansweredOf(from.unanswered) } as const;
+  // A press sent again got no answer the first time, whatever is refused before it's sent (T54).
+  const before = unansweredAfter(from.unanswered, from.command.key, null, press);
   const built = await bodyFor(parent, values, token, mock);
+  const kept = { view: "form", command: from.command, ...unansweredOf(before) } as const;
   if ("failed" in built) {
-    if (built.failed.kind === "unreachable") return stay({ ...kept, problem: { kind: "unreachable" } });
+    // With no body, the words can't be compared with an earlier attempt's: « Créez-le à nouveau sans rien
+    // modifier » is said only when there was none before this press.
+    const first = from.unanswered === undefined;
+    if (built.failed.kind === "unreachable") {
+      return stay({ ...kept, problem: { kind: first ? "unreachable" : "doubtChanged" } });
+    }
     switch (built.failed.error.code) {
       case "UNAUTHENTICATED":
         return { ended: true };
@@ -136,6 +149,7 @@ export async function create(
           operation,
           roles: await viewerRoles(),
           reference: built.failed.error.request_id,
+          ...uncertainIf(before !== undefined),
         });
       case "NOT_FOUND":
         return stay({ ...kept, problem: { kind: "parentGone" } });
@@ -149,10 +163,10 @@ export async function create(
       : stay({ ...kept, problem: { kind: "parentGone" } });
   }
   const digest = await digestOf(built.body);
-  if (from.unanswered !== undefined && from.command.sentFor !== null && from.command.sentFor !== digest) {
-    return stay({ ...kept, problem: { kind: "doubtChanged" } });
-  }
-  const command = keyFor(from.command, digest, randomUUID);
+  // Whether an attempt already in doubt was sent with these very words.
+  const same = from.unanswered === undefined || from.command.sentFor === digest;
+  const command: CommandKey = { key: from.command.key, sentFor: same ? digest : null };
+  const lost = { kind: same ? "unreachable" : "doubtChanged" } as const;
   const result = await call<CatalogEntryBody>(operation, {
     method: "post",
     path: parent.kind === "family" ? "/v1/studio/catalog-families" : "/v1/studio/catalog-variants",
@@ -165,34 +179,43 @@ export async function create(
     const id = entryIdOf(result.data.id);
     if (id !== null) return { ended: false, created: id };
     // Created, but with an id Studio wouldn't open: kept in doubt, so a retry gets the same receipt.
-    const unanswered = unansweredAfter(from.unanswered, command.key, false);
-    return stay({ view: "form", command, ...unansweredOf(unanswered), problem: { kind: "unreachable" } });
+    const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
+    return stay({ view: "form", command, ...unansweredOf(unanswered), problem: lost });
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
-  if (result.kind === "unreachable") return stay({ view: "form", command, ...doubt, problem: { kind: "unreachable" } });
+  if (result.kind === "unreachable") return stay({ view: "form", command, ...doubt, problem: lost });
   switch (result.error.code) {
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return stay({ view: "refused", operation, roles: await viewerRoles(), reference: result.error.request_id });
+      return stay({
+        view: "refused",
+        operation,
+        roles: await viewerRoles(),
+        reference: result.error.request_id,
+        ...uncertainIf(unanswered !== undefined),
+      });
     case "INVALID_REQUEST": {
+      // Refused for its words, before its key is looked up: it says nothing of an earlier attempt.
+      const refused = { view: "form", command, ...unansweredOf(before) } as const;
       const field = fieldOf(result.error.param);
       if (field === "family_id" || field === "category_id") {
-        return stay({ view: "form", command, ...doubt, problem: { kind: "parentGone" } });
+        return stay({ ...refused, problem: { kind: "parentGone" } });
       }
-      return stay({ view: "form", command, ...doubt, invalid: { [field]: "format" } });
+      return stay({ ...refused, invalid: { [field]: "format" } });
     }
     case "NOT_FOUND":
     case "STATE_CONFLICT":
       return stay({ view: "form", command, ...doubt, problem: { kind: "parentGone" } });
     case "IDEMPOTENCY_MISMATCH":
-      return stay({
-        view: "form",
-        command: { key: randomUUID(), sentFor: null },
-        ...doubt,
-        problem: { kind: "refused", reference: result.error.request_id },
-      });
+      // A product was made under this key, with other words. With no attempt in doubt, the form was opened
+      // again after its creation: it says so, and another product goes under a new key.
+      return stay(
+        before === undefined
+          ? { view: "form", command: { key: randomUUID(), sentFor: null }, problem: { kind: "alreadyUsed" } }
+          : { view: "form", command: { ...command, sentFor: null }, ...doubt, problem: { kind: "doubtChanged" } },
+      );
     default:
       return stay({
         view: "form",

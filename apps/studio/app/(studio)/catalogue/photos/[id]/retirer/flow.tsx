@@ -14,7 +14,7 @@
 // title when the step changes, to how the last send ended when the form stays, or to the first field a
 // send lacked. Enter in a field sends nothing: only the button withdraws.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { entryHref } from "../../../../../../src/entries.ts";
 import {
@@ -26,7 +26,9 @@ import {
 } from "../../../../../../src/photos.ts";
 import type { RevokeField } from "../../../../../../src/revocation.ts";
 import { t } from "../../../../../../src/strings.ts";
+import { useStep } from "../../../../../use-step.ts";
 import { Facts, Lines } from "../../../../facts.tsx";
+import { Leave } from "../../../../leave.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { ReasonField } from "../../../../reason-field.tsx";
 import { Refused } from "../../../../refused.tsx";
@@ -36,6 +38,7 @@ import { ChoiceImage } from "../../photo-choice.tsx";
 import { revokeStep } from "./actions.ts";
 import type { Result, RevokeState } from "./steps.ts";
 import { OperatorLine } from "../../../../viewer-access.tsx";
+import { Doing } from "../../../../../interrupted.tsx";
 
 /** The image as the page read it, only what the form shows (T9). */
 export interface RevokeImage {
@@ -84,7 +87,7 @@ export function RevokeFlow({
   readonly more: boolean;
   readonly initial: RevokeState;
 }) {
-  const [state, act, pending] = useActionState(revokeStep, initial);
+  const [state, act, pending] = useStep(revokeStep, initial);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<string | null>(null);
   const step = stepOf(state, image);
@@ -110,7 +113,13 @@ export function RevokeFlow({
     return (
       <>
         <PageHead title={t("refused.title")} titleRef={title} />
-        <Refused operation="revokeCatalogImage" scope="action" roles={state.roles} reference={state.reference}>
+        <Refused
+          operation="revokeCatalogImage"
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+          earlier={state.uncertain === true}
+        >
           <Link className="secondary-button" href={toPhoto} prefetch={false}>
             {t("photos.revoke.toImage")}
           </Link>
@@ -450,11 +459,15 @@ function FormView({
           <OperatorLine operation="revokeCatalogImage" />
           <div className="actions-row">
             <button type="submit" className="primary" disabled={pending || ended}>
-              {pending ? t("photos.revoke.sending") : t("photos.revoke.submit")}
+              <Doing pending={pending} busy={t("photos.revoke.sending")}>
+                {t("photos.revoke.submit")}
+              </Doing>
             </button>
-            <Link className="secondary-button" href={toPhoto} prefetch={false}>
-              {t("photos.revoke.cancel")}
-            </Link>
+            <Leave
+              href={toPhoto}
+              pending={pending}
+              words={state.unanswered === undefined ? null : t("photos.revoke.toImage")}
+            />
           </div>
         </div>
       </form>

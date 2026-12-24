@@ -9,8 +9,9 @@ import { Suspense, type ReactNode } from "react";
 import { knownRoles } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
 import { environmentOf, viewerName, viewerRoles } from "../../src/viewer.ts";
+import { Interrupted } from "../interrupted.tsx";
 import { Wordmark } from "../wordmark.tsx";
-import { signOut } from "./actions.ts";
+import { SignOut } from "./sign-out.tsx";
 import { Drawer } from "./drawer.tsx";
 import { Menu, MenuStart } from "./menu.tsx";
 import { Environment, ViewerName } from "./viewer-access.tsx";
@@ -39,16 +40,6 @@ function Areas() {
         <Menu />
       </Suspense>
     </nav>
-  );
-}
-
-function SignOut() {
-  return (
-    <form action={signOut}>
-      <button type="submit" className="text-button">
-        {t("nav.signOut")}
-      </button>
-    </form>
   );
 }
 
@@ -88,6 +79,7 @@ export default function StudioLayout({ children }: { readonly children: ReactNod
             <main id="contenu" className="content">
               {children}
             </main>
+            <Interrupted />
           </div>
         </div>
       </div>

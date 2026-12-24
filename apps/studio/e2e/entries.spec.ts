@@ -209,7 +209,7 @@ test("the catalog is an administrator's: another role gets the refused state", a
   });
   await page.goto("/catalogue/produits");
   await expect(title(page)).toHaveText("Accès refusé");
-  await expect(page.getByText("Votre rôle Support ne permet pas d’ouvrir cet écran.")).toBeVisible();
+  await expect(page.getByText("Votre rôle est Support. Un administrateur peut vous donner cet accès.")).toBeVisible();
   await expect(page.getByText("Référence req_web_catalog_forbidden")).toBeVisible();
   await accessible(page);
 });

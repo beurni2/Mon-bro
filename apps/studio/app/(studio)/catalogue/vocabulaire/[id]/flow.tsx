@@ -8,11 +8,12 @@
 // on every failure (`sendWith`). Focus moves to how the send ended, or to the reason when it lacked
 // one or the API refused it.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cleanReason } from "../../../../../src/command.ts";
 import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
+import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -22,6 +23,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
 import { retireStep } from "./actions.ts";
 import type { RetireState } from "./steps.ts";
+import { Doing } from "../../../../interrupted.tsx";
 
 const LIST = "/catalogue/vocabulaire";
 
@@ -44,7 +46,7 @@ export function TermActions({
   readonly done: string | null;
   readonly initial: RetireState;
 }) {
-  const [state, act, pending] = useActionState(retireStep, initial);
+  const [state, act, pending] = useStep(retireStep, initial);
   const last = state.view === "form" ? state.last : undefined;
   const [reason, setReason] = useState(last?.typed.reason ?? "");
   const [touched, setTouched] = useState(false);
@@ -94,7 +96,9 @@ export function TermActions({
               />
               <OperatorLine operation="retireStudioVocabularyTerm" />
               <button type="submit" className="primary" disabled={pending}>
-                {pending ? t("vocabulary.retire.sending") : t("vocabulary.retire.title")}
+                <Doing pending={pending} busy={t("vocabulary.retire.sending")}>
+                  {t("vocabulary.retire.title")}
+                </Doing>
               </button>
             </form>
           </ActionRow>
@@ -126,6 +130,7 @@ function Ending({ state, retired }: { readonly state: RetireState; readonly reti
           roles={state.roles}
           reference={state.reference}
           titleId="result-title"
+          earlier={state.uncertain === true}
         >
           <Link className="secondary-button" href={LIST} prefetch={false}>
             {t("vocabulary.term.back")}

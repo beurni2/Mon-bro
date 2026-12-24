@@ -36,15 +36,43 @@ export interface CommandKey {
   readonly sentFor: string | null;
 }
 
+/** One press of a form's button, as the page marks what it sends (app/use-step.ts): it's sent again as
+ * it was when the connection to Studio drops, so a command it makes keeps one key (T54). */
+export interface Press {
+  /** The key of a command this press makes, when its form holds none yet or its words changed. */
+  readonly key: string;
+  /** Sent before, with no answer in the browser: it may have been recorded. */
+  readonly again: boolean;
+}
+
+/** The names a form carries its press under. */
+export const PRESS = { key: "press", again: "press-again" } as const;
+
+/** The press a form was sent by; a new one for a form sent before the page's scripts ran. */
+export function pressOf(form: FormData | null): Press {
+  const key = form?.get(PRESS.key);
+  return {
+    key: typeof key === "string" && UUID.test(key) ? key : crypto.randomUUID(),
+    again: form?.get(PRESS.again) === "1",
+  };
+}
+
+/** The same press, for the second command it makes: a key of its own, as steady as the first. */
+export function secondOf(press: Press): Press {
+  const digit = (parseInt(press.key.charAt(0), 16) ^ 1).toString(16);
+  return { ...press, key: digit + press.key.slice(1) };
+}
+
 /**
- * The key to send a body with (T54): the same key while the body is the same, so a double press
- * or a retry after a lost answer returns the first receipt; a new key once the body changed (an
- * edited reason), since the same key with another body is IDEMPOTENCY_MISMATCH. If the first
- * attempt had gone through, the new key meets the applied preview's refusal, never a second change.
+ * The key to send a body with (T54): the form's own while the body is the same, so a double press
+ * or a retry after a lost answer returns the first receipt; the press's for the form's first send, or
+ * once the body changed (an edited reason), since the same key with another body is
+ * IDEMPOTENCY_MISMATCH. If the first attempt had gone through, the new key meets the applied preview's
+ * refusal, never a second change.
  */
-export function keyFor(current: CommandKey, digest: string, makeKey: () => string): CommandKey {
-  if (current.sentFor === null || current.sentFor === digest) return { key: current.key, sentFor: digest };
-  return { key: makeKey(), sentFor: digest };
+export function keyFor(current: CommandKey | undefined, digest: string, press: Press): CommandKey {
+  const same = current !== undefined && (current.sentFor === null || current.sentFor === digest);
+  return { key: same ? current.key : press.key, sentFor: digest };
 }
 
 /** A body's digest, to tell whether a retry sends the same body. */
@@ -60,16 +88,18 @@ export async function digestOf(body: unknown): Promise<string> {
  * the first receipt for a key it applied, T54); an answer to another key (the body was edited since)
  * settles nothing about the first, and "*" stands for several keys in doubt. An attempt refused before
  * its key was looked up (`answered` null: a throttle or a role's refusal, `answerOf`) wasn't made, and
- * leaves the doubt as it was.
+ * leaves the doubt as it was. A press sent again was first an attempt with no answer.
  */
 export function unansweredAfter(
   previous: string | undefined,
   key: string,
   answered: boolean | null,
+  press?: Press,
 ): string | undefined {
-  if (answered === null) return previous;
-  if (answered) return previous === key ? undefined : previous;
-  return previous === undefined || previous === key ? key : "*";
+  const before = press?.again === true ? unansweredAfter(previous, key, false) : previous;
+  if (answered === null) return before;
+  if (answered) return before === key ? undefined : before;
+  return before === undefined || before === key ? key : "*";
 }
 
 /**
@@ -105,6 +135,9 @@ export function answerOf(result: ApiResult<unknown>): boolean | null {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** What a step that ended says of an earlier attempt still in doubt. */
+export const uncertainIf = (doubt: boolean): { uncertain?: true } => (doubt ? { uncertain: true } : {});
 
 /** The attempt in doubt as the browser sent it back: a UUID or "*", else none. */
 export function unansweredOf(value: unknown): { unanswered?: string } {

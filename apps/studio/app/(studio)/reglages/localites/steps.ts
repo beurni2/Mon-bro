@@ -26,7 +26,7 @@ import { randomUUID } from "node:crypto";
 import { formatDateTime } from "@monbro/domain/format";
 
 import { call, type ApiResult, type GeographyChangeBody, type GeographyPreviewBody } from "../../../../src/api.ts";
-import { answerOf, clip, unansweredAfter, unansweredOf } from "../../../../src/command.ts";
+import { answerOf, clip, type Press, pressOf, unansweredAfter, unansweredOf } from "../../../../src/command.ts";
 import {
   cleanReason,
   digestOf,
@@ -272,13 +272,14 @@ export async function applyChange(
   typed: string,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<Outcome> {
   const text = clip(typed, REASON_MAX + 100);
   const reason = cleanReason(text);
   const kept = { view: "preview", preview: from.preview, reason: text, ...unansweredOf(from.unanswered) } as const;
   if (reason === null) return next({ ...kept, command: from.command, reasonMissing: true });
   const body = { preview_id: from.preview.preview_id, reason };
-  const command = keyFor(from.command, await digestOf(body), randomUUID);
+  const command = keyFor(from.command, await digestOf(body), press);
   const result = await call<GeographyChangeBody>("applyGeographyChange", {
     method: "post",
     path: "/v1/studio/geography-changes",
@@ -294,7 +295,7 @@ export async function applyChange(
   }
   const picked = { action: from.preview.action, targetId: from.preview.target_id };
   // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was.
-  const doubt = unansweredOf(unansweredAfter(from.unanswered, command.key, answerOf(result)));
+  const doubt = unansweredOf(unansweredAfter(from.unanswered, command.key, answerOf(result), press));
   const stays = { view: "preview", preview: from.preview, reason: text, ...doubt } as const;
   if (result.kind === "error") {
     const code: string = result.error.code;

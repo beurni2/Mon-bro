@@ -34,7 +34,13 @@ export function ProblemPanel({
           ? "catalog.entries.problem.discardTitle"
           : "catalog.entries.problem.previewTitle";
   return (
-    <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t(title)} level={level}>
+    <StatusPanel
+      tone={unknown ? "neutral" : "critical"}
+      role="alert"
+      titleId="problem-title"
+      title={t(title)}
+      level={level}
+    >
       {words(problem, step, doubt)}
       {unknown || problem.kind === "refused" ? <p className="secondary">{t("common.help")}</p> : null}
     </StatusPanel>

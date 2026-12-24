@@ -14,9 +14,9 @@
 //   the `base-*` fields the form sends back) and takes its version, so a second press is the
 //   operator's own, made knowing what it replaces. A term retired ends the form (STATE_CONFLICT, or the
 //   read). A change that got no answer is in doubt until the term is read: moved, it says whether the
-//   change went through; still at the form's version, it didn't, and the doubt is settled. Only a
-//   version conflict right after that read may be the attempt in doubt landing late, so the term read
-//   again weighs it.
+//   change went through; still at the form's version, it hadn't, and the change is sent
+//   again, whose own answer settles the doubt; a version conflict right after that read may be the
+//   attempt in doubt landing late, so the term read again weighs it.
 // - INVALID_REQUEST naming `phrase` is a phrase another active term holds: Studio looks for it
 //   (listStudioVocabulary, `q` the phrase) to name it at the field, as F21 does, and says only that the
 //   phrase is taken when it can't find it. Naming `value`, a value not in the category's published
@@ -34,12 +34,16 @@ import {
 } from "../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
+  settlesDoubt,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import {
@@ -104,7 +108,13 @@ export type CreateState =
       /** The key of an attempt that got no answer, "*" for several: it may have gone through. */
       readonly unanswered?: string;
     })
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type CreateFormState = Extract<CreateState, { view: "form" }>;
 
@@ -121,9 +131,15 @@ export type SaveState =
       /** A change got no answer: it may have gone through. */
       readonly unanswered?: true;
     })
-  /** The term is retired: nothing more to change. */
-  | { readonly view: "retired" }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  /** The term is retired: nothing more to change; `uncertain` when an earlier change is still in doubt. */
+  | { readonly view: "retired"; readonly uncertain?: true }
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type SaveFormState = Extract<SaveState, { view: "form" }>;
 
@@ -224,6 +240,7 @@ export async function createTerm(
   typed: TermTyped,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<CreateOutcome> {
   const stay = (state: CreateState): CreateOutcome => ({ ended: false, state });
   const kept = { view: "form" as const, command: from.command, typed, ...unansweredOf(from.unanswered) };
@@ -236,7 +253,7 @@ export async function createTerm(
   if (from.unanswered !== undefined && from.command.sentFor !== digest) {
     return stay({ ...kept, problem: { kind: "doubtChanged" } });
   }
-  const command = keyFor(from.command, digest, randomUUID);
+  const command = keyFor(from.command, digest, press);
   const result = await call<VocabularyTermBody>("createStudioVocabularyTerm", {
     method: "post",
     path: LIST_PATH,
@@ -251,12 +268,12 @@ export async function createTerm(
     if (created !== null && created.kind === body.kind) return { ended: false, created: created.id };
     // Created, but answered with what Studio won't read as this term: kept in doubt, so a retry gets
     // the same receipt.
-    const still = unansweredAfter(from.unanswered, command.key, false);
+    const still = unansweredAfter(from.unanswered, command.key, false, press);
     return stay({ view: "form", command, typed, ...unansweredOf(still), problem: { kind: "unreachable" } });
   }
   // A throttle comes before the key is looked up (src/command.ts answerOf): this attempt wasn't made,
   // and one in doubt before it stays so.
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const form = (shown: Shown, next: CommandKey = command): CreateOutcome =>
     stay({ view: "form", command: next, typed, ...unansweredOf(unanswered), ...shown });
   if (result.kind === "unreachable") return form({ problem: { kind: "unreachable" } });
@@ -265,7 +282,12 @@ export async function createTerm(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return stay({ view: "refused", roles: await viewerRoles(), reference });
+      return stay({
+        view: "refused",
+        roles: await viewerRoles(),
+        reference,
+        ...uncertainIf(unanswered !== undefined),
+      });
     case "IDEMPOTENCY_MISMATCH":
       // Not expected (keyFor changes the key with the body), but a new key is the way out: for this
       // body only, as the key in doubt stays so.
@@ -326,7 +348,12 @@ export async function saveTerm(
       case "UNAUTHENTICATED":
         return { ended: true };
       case "FORBIDDEN":
-        return stay({ view: "refused", roles: await viewerRoles(), reference: failed.error.request_id });
+        return stay({
+          view: "refused",
+          roles: await viewerRoles(),
+          reference: failed.error.request_id,
+          ...uncertainIf(still),
+        });
       case "NOT_FOUND":
         return stay({ ...shown, problem: { kind: "gone" } });
       default:
@@ -336,7 +363,7 @@ export async function saveTerm(
 
   /** The term read now, against the form's version: done, retired, moved, or to be sent. */
   const against = (term: PickedTerm, body: TermInput, still: boolean): SaveOutcome | null => {
-    if (term.status === "retired") return stay({ view: "retired" });
+    if (term.status === "retired") return stay({ view: "retired", ...uncertainIf(still) });
     if (term.version === target.version) return null;
     // Moved since the form was made: this form's change in doubt, if the term now says what the form
     // says; otherwise someone else's (or this one's, changed again since), shown with the version now
@@ -393,12 +420,13 @@ export async function saveTerm(
       return after ?? stay({ ...kept, problem: { kind: "refused", reference: result.error.request_id } });
     }
     case "STATE_CONFLICT":
-      return stay({ view: "retired" });
+      return stay({ view: "retired", ...uncertainIf(doubt) });
     default: {
       const field = await refusedField(result, body, target.termId, token, mock);
       if (field !== null) return stay({ ...plain, ...field, problem: { kind: "fields" } });
-      // The read at the form's version settled any doubt: a throttle or a refusal leaves none.
-      return failure(result, false);
+      // A throttle or a role's refusal comes before the change is looked at: an earlier change in doubt
+      // stays so (src/command.ts settlesDoubt).
+      return failure(result, doubt && !settlesDoubt(result.error.code));
     }
   }
 }

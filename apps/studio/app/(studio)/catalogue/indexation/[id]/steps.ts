@@ -25,12 +25,15 @@ import { randomUUID } from "node:crypto";
 import { call, type IndexingJobBody } from "../../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../../src/command.ts";
 import { jobPath, pickJob, retryBody, type RetryTyped } from "../../../../../src/indexing.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
@@ -74,6 +77,8 @@ export type RetryState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A send's result: the next state, or the session's end; and whether to read the page again. */
@@ -118,6 +123,7 @@ export async function retry(
   typed: RetryTyped,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<RetryOutcome> {
   const { job } = from;
   const kept = {
@@ -128,8 +134,7 @@ export async function retry(
   } as const;
   const body = retryBody(typed);
   if (body === null) return next({ ...kept, last: { typed, result: { kind: "missing" } } });
-  const current = from.command ?? { key: randomUUID(), sentFor: null };
-  const command = keyFor(current, await digestOf({ job, version, body }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ job, version, body }), press);
   const result = await call<IndexingJobBody>("retryStudioIndexingJob", {
     method: "post",
     path: `${jobPath(job)}/retry`,
@@ -144,7 +149,7 @@ export async function retry(
     if (retried !== null && (retried.id !== job || retried.state === "failed")) {
       // Not this job back in the queue: nothing shows as done, and the attempt stays in doubt, so a
       // retry sends the same key and gets the same receipt.
-      const unanswered = unansweredAfter(from.unanswered, command.key, false);
+      const unanswered = unansweredAfter(from.unanswered, command.key, false, press);
       return next({
         view: "form",
         job,
@@ -159,7 +164,7 @@ export async function retry(
   }
   // A throttle comes before the key is looked up (src/command.ts answerOf): this attempt wasn't made,
   // and it says nothing of one in doubt before it, which stays so.
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const base = { view: "form", job, command, ...(unanswered === undefined ? {} : { unanswered }) } as const;
   const ending = (outcome: Result, reread = false, state: Extract<RetryState, { view: "form" }> = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);
@@ -169,10 +174,16 @@ export async function retry(
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return next({ view: "refused", job, roles: await viewerRoles(), reference });
+      return next({
+        view: "refused",
+        job,
+        roles: await viewerRoles(),
+        reference,
+        ...uncertainIf(unanswered !== undefined),
+      });
     case "STATE_CONFLICT":
       // `unanswered` here is an earlier attempt still in doubt (this answer settled its own key).
-      return next({ view: "decided", job, ...(unanswered === undefined ? {} : { uncertain: true }) }, true);
+      return next({ view: "decided", job, ...uncertainIf(unanswered !== undefined) }, true);
     case "VERSION_CONFLICT":
       return ending({ kind: "changed" }, true);
     case "NOT_FOUND":

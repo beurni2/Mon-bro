@@ -21,13 +21,16 @@ import { randomUUID } from "node:crypto";
 import { call, type ApiResult, type StudioShopTypeBody, type StudioShopTypeListBody } from "../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   settlesDoubt,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
+  uncertainIf,
 } from "../../../../src/command.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { categoryIdOf } from "../../../../src/schemas.ts";
@@ -78,7 +81,13 @@ export type SaveState =
       /** A change got no answer: it may have gone through. */
       readonly unanswered?: true;
     }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type SaveOutcome =
   | { readonly ended: true }
@@ -121,7 +130,12 @@ async function failure(failed: Failed, typed: TypeForm, doubt: boolean): Promise
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return stay({ view: "refused", roles: await viewerRoles(), reference: failed.error.request_id });
+      return stay({
+        view: "refused",
+        roles: await viewerRoles(),
+        reference: failed.error.request_id,
+        ...uncertainIf(doubt),
+      });
     case "NOT_FOUND":
       return stay({ ...kept, problem: { kind: "gone" } });
     default:
@@ -247,7 +261,13 @@ export type CreateState =
       /** The key of an attempt that got no answer, "*" for several: it may have gone through. */
       readonly unanswered?: string;
     }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type CreateFormState = Extract<CreateState, { view: "form" }>;
 
@@ -274,6 +294,7 @@ export async function createType(
   typed: TypeForm,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<CreateOutcome> {
   const kept = { view: "form" as const, command: from.command, typed, ...unansweredOf(from.unanswered) };
   const verdict = checkedType(typed);
@@ -283,7 +304,7 @@ export async function createType(
   if (from.unanswered !== undefined && from.command.sentFor !== null && from.command.sentFor !== digest) {
     return { ended: false, state: { ...kept, problem: { kind: "doubtChanged" } } };
   }
-  const command = keyFor(from.command, digest, randomUUID);
+  const command = keyFor(from.command, digest, press);
   const result = await call<StudioShopTypeBody>("createShopType", {
     method: "post",
     path: "/v1/studio/shop-types",
@@ -296,13 +317,13 @@ export async function createType(
     const created = pickedShopType(result.data);
     if (created !== null) return { ended: false, created: created.id };
     // Created, but answered with what Studio won't read: kept in doubt, so a retry gets the same receipt.
-    const still = unansweredAfter(from.unanswered, command.key, false);
+    const still = unansweredAfter(from.unanswered, command.key, false, press);
     return {
       ended: false,
       state: { view: "form", command, typed, ...unansweredOf(still), problem: { kind: "unreachable" } },
     };
   }
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const form = (fields: Pick<CreateFormState, "invalid" | "problem">, next: CommandKey = command): CreateOutcome => ({
     ended: false,
@@ -315,7 +336,12 @@ export async function createType(
     case "FORBIDDEN":
       return {
         ended: false,
-        state: { view: "refused", roles: await viewerRoles(), reference: result.error.request_id },
+        state: {
+          view: "refused",
+          roles: await viewerRoles(),
+          reference: result.error.request_id,
+          ...uncertainIf(unanswered !== undefined),
+        },
       };
     case "INVALID_REQUEST":
       if (result.error.param === "name") return form({ invalid: { name: "taken" } });

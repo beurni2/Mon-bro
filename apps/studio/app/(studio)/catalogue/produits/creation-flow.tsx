@@ -10,11 +10,13 @@
 // proposalValues), a word that it's prefilled, the proposal's description beside it, and the
 // proposal's id, sent with the form so the draft opens with the way back to the proposal.
 import Link from "next/link";
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type { Attribute, EntryKind } from "../../../../src/entries.ts";
 import { EMPTY, stillInvalid, type FormValues, type SchemaAttribute } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
+import { useStep } from "../../../use-step.ts";
+import { Leave } from "../../leave.tsx";
 import { PageHead } from "../../head.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
@@ -36,16 +38,13 @@ function ProblemPanel({
   readonly unanswered: boolean;
   readonly here: string;
 }) {
+  const unknown = problem.kind === "doubtChanged" || (problem.kind === "unreachable" && unanswered);
   return (
     <StatusPanel
-      tone="critical"
+      tone={unknown ? "neutral" : "critical"}
       role="alert"
       titleId="problem-title"
-      title={t(
-        problem.kind === "unreachable" && unanswered
-          ? "catalog.entries.problem.unknownTitle"
-          : "catalog.entries.create.problemTitle",
-      )}
+      title={t(unknown ? "catalog.entries.problem.unknownTitle" : "catalog.entries.create.problemTitle")}
     >
       {problem.kind === "unreachable" ? (
         <p>{t(unanswered ? "catalog.entries.create.unknown" : "catalog.entries.create.unreachable")}</p>
@@ -54,7 +53,8 @@ function ProblemPanel({
         <p>
           {t(
             kind === "family" ? "catalog.entries.create.parentGoneFamily" : "catalog.entries.create.parentGoneVariant",
-          )}
+          )}{" "}
+          {t(unanswered ? "common.earlier" : "catalog.entries.create.nothing")}
         </p>
       ) : null}
       {problem.kind === "doubtChanged" ? (
@@ -68,6 +68,16 @@ function ProblemPanel({
             <a className="link-button" href={here}>
               {t("catalog.entries.create.newForm")}
             </a>
+          </div>
+        </>
+      ) : null}
+      {problem.kind === "alreadyUsed" ? (
+        <>
+          <p>{t("catalog.entries.create.alreadyUsed")}</p>
+          <div className="actions-row">
+            <Link className="link-button" href={BACK} prefetch={false}>
+              {t("catalog.entries.create.searchCatalog")}
+            </Link>
           </div>
         </>
       ) : null}
@@ -123,7 +133,7 @@ export function CreationFlow({
   /** Where "Annuler" goes: the catalog, or the proposal the variant is prepared for. */
   readonly cancel?: string;
 }) {
-  const [state, act, pending] = useActionState(createStep, initial);
+  const [state, act, pending] = useStep(createStep, initial);
   const [values, setValues] = useState<FormValues>(start);
   // The form as a refusal found it: a field changed since no longer says it was refused.
   const [refused, setRefused] = useState<{ readonly from: CreateState; readonly values: FormValues } | null>(null);
@@ -142,7 +152,13 @@ export function CreationFlow({
     return (
       <>
         <PageHead title={t("refused.title")} />
-        <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+        <Refused
+          operation={state.operation}
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+          earlier={state.uncertain === true}
+        >
           <Link className="link-button" href="/catalogue/produits" prefetch={false}>
             {t("catalog.entries.entry.back")}
           </Link>
@@ -164,7 +180,7 @@ export function CreationFlow({
       {state.problem === undefined ? null : (
         <ProblemPanel kind={kind} problem={state.problem} unanswered={unanswered} here={here} />
       )}
-      {state.problem === undefined && unanswered ? (
+      {state.problem === undefined && state.invalid === undefined && unanswered ? (
         <StatusPanel tone="neutral" role="status" title={t("catalog.entries.problem.unknownTitle")}>
           <p>{t("catalog.entries.create.unknown")}</p>
         </StatusPanel>
@@ -176,7 +192,9 @@ export function CreationFlow({
           titleId="problem-title"
           title={t("catalog.entries.create.problemTitle")}
         >
-          <p>{t("catalog.entries.create.invalid")}</p>
+          <p>
+            {t("catalog.entries.create.invalid")} {t(unanswered ? "common.earlier" : "catalog.entries.create.nothing")}
+          </p>
           {elsewhere.map(([name, why]) => (
             <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
           ))}
@@ -213,9 +231,11 @@ export function CreationFlow({
               <button type="submit" className="primary" disabled={pending}>
                 {t("catalog.entries.create.submit")}
               </button>
-              <Link className="secondary-button" href={cancel} prefetch={false}>
-                {t("catalog.entries.create.cancel")}
-              </Link>
+              <Leave
+                href={unanswered ? BACK : cancel}
+                pending={pending}
+                words={unanswered ? t("catalog.entries.entry.back") : null}
+              />
             </div>
           </div>
         </form>

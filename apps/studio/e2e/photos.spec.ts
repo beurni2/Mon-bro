@@ -25,7 +25,7 @@ import {
   studioSession,
   wayBack,
 } from "./helpers.ts";
-import { ORIGINAL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
+import { ORIGINAL, PIXEL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -40,12 +40,6 @@ interface StorageSeen {
   readonly headers: Readonly<Record<string, string>>;
   readonly bytes: number;
 }
-
-/** One transparent pixel, as a PNG: something to draw, and no picture. */
-const PIXEL = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  "base64",
-);
 
 /** Answers the storage host: a `PUT` with `putStatus` (200 unless said); an original signed for
  * review, the pixel (or 404 with `originals: 404`); anything else 404, so no picture is ever served. */

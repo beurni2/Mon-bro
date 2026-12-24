@@ -5,16 +5,14 @@
 // searched (T13).
 import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { field } from "../../../../src/form.ts";
-import { endSession } from "../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../src/session-over.ts";
 import { back, choose, open, search, stateOf, type Outcome, type SupportState } from "./steps.ts";
 
-async function settle(outcome: Outcome): Promise<SupportState> {
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+async function settle(form: FormData, outcome: Outcome): Promise<SupportState> {
+  if (outcome.ended) return sessionOver(form);
   if ("opened" in outcome) redirect(`/assistance/comptes/${encodeURIComponent(outcome.opened)}`);
   return outcome.state;
 }
@@ -26,9 +24,9 @@ export async function supportStep(previous: unknown, form: FormData): Promise<Su
   if (intent === "choose" && from.view === "search") return choose(from, field(form, "account"));
   if (intent === "back" && from.view === "reason") return back(from);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const mock = await mockCookie();
-  if (intent === "search") return settle(await search(field(form, "query"), session.access_token, mock));
+  if (intent === "search") return settle(form, await search(field(form, "query"), session.access_token, mock));
   if (intent === "open" && from.view === "reason") {
     const sent = {
       case: field(form, "case"),
@@ -36,7 +34,7 @@ export async function supportStep(previous: unknown, form: FormData): Promise<Su
       statement: field(form, "statement"),
       reason: field(form, "reason"),
     };
-    return settle(await open(from, sent, session.access_token, mock));
+    return settle(form, await open(from, sent, session.access_token, mock, pressOf(form)));
   }
   // A form that no longer fits the step (a second press queued behind one that went through) does
   // nothing: the page keeps what it shows.

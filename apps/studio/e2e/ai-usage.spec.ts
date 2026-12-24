@@ -467,7 +467,7 @@ test("support reads the searches without adding a product; finance the usage alo
   await page.goto("/catalogue/recherches-sans-resultat");
   await expect(
     page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." }),
-  ).toContainText(/Votre\srôle\sFinances\sne\spermet\spas\sd’ouvrir\scet\sécran\./u);
+  ).toContainText(/Votre rôle est Finances\. Un administrateur peut vous donner cet accès\./u);
   await mock(context, {
     getStudioOverview: "example=web-finance",
     getStudioCatalogMeasures: "code=403, example=FORBIDDEN",

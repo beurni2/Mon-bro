@@ -26,6 +26,7 @@ import { EntryChoices, type Listed } from "./entry-choices.tsx";
 import { submissionStep } from "./submission-actions.ts";
 import { formFor, review, type Choice, type SubmissionForm, type SubmissionState } from "./submission-form.ts";
 import type { Prepared } from "./submission-steps.ts";
+import { Doing } from "../../interrupted.tsx";
 
 /** The submission as the page read it. */
 export interface SubmissionRecord {
@@ -155,9 +156,8 @@ export function SubmissionFlow({
           roles={state.roles}
           reference={state.reference}
           titleId="result-title"
-        >
-          {state.unanswered === undefined ? undefined : <p className="strong">{t("common.earlier")}</p>}
-        </Refused>
+          earlier={state.unanswered !== undefined}
+        />
       </>
     );
   }
@@ -182,8 +182,10 @@ export function SubmissionFlow({
               roles={state.roles}
               reference={state.reference}
               titleId="result-title"
+              earlier={state.unanswered !== undefined}
             >
-              {state.unanswered === undefined ? <></> : <p className="strong">{t("common.earlier")}</p>}
+              {/* The way back is above the page's title. */}
+              <></>
             </Refused>
           ) : null}
           {open ? (
@@ -346,7 +348,9 @@ function DecisionForm({
           }}
         />
         <button type="submit" name="step" value="confirm" className="primary" disabled={forms.pending}>
-          {forms.sending(view) ? t("review.sending") : t("review.send")}
+          <Doing pending={forms.sending(view)} busy={t("review.sending")}>
+            {t("review.send")}
+          </Doing>
         </button>
       </>,
     );

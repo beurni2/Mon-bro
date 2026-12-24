@@ -522,12 +522,12 @@ test("a role the page lacks shows the refusal and keeps the session (F47)", asyn
   await resetSeen();
   await page.goto("/reglages/localites");
   await expect(title(page)).toHaveText("Accès refusé");
-  await expect(
-    page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." }),
-  ).toContainText(/Votre rôle Finances ne permet pas d’ouvrir cet écran\.\s*Rôle actif · Finances/u);
-  const how = page.getByRole("region", { name: "Pour obtenir cet accès" });
-  await expect(how).toContainText("Un administrateur peut attribuer les droits nécessaires.");
-  await expect(how.getByRole("link", { name: "Revenir à la page À traiter" })).toHaveAttribute("href", "/a-traiter");
+  const refused = page.getByRole("region", { name: "Cet écran demande le rôle Administration ou Support." });
+  await expect(refused).toContainText("Votre rôle est Finances. Un administrateur peut vous donner cet accès.");
+  await expect(refused.getByRole("link", { name: "Revenir à la page À traiter" })).toHaveAttribute(
+    "href",
+    "/a-traiter",
+  );
   expect((await context.cookies()).find((c) => c.name === "__Host-mb_session")).toBeDefined();
   expect(await sent("/v1/auth/sign-out")).toEqual([]);
   await accessible(page);
@@ -546,7 +546,7 @@ test("a change refused for want of the administrator's role says so, and leads b
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("region", { name: "Cette action est réservée aux administrateurs." })).toContainText(
-    /Votre rôle Support ne permet pas d’effectuer cette action\.\s*Rôle actif · Support\s*Référence req_/u,
+    /Votre rôle est Support\. Un administrateur peut vous donner cet accès\.\s*Référence req_/u,
   );
   await accessible(page);
   await shoot(page, "S14-reserve-aux-administrateurs");
@@ -562,11 +562,10 @@ test("a change refused to an administrator says the service refused it, with its
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();
   await expect(title(page)).toHaveText("Accès refusé");
   const refused = page.getByRole("region", { name: "Le service a refusé cette action." });
-  await expect(refused).toContainText(/Rôle actif · Administration\s*Référence req_/u);
-  await expect(refused).not.toContainText("ne permet pas");
-  await expect(page.getByRole("region", { name: "Si le refus continue" })).toContainText(
-    "Prévenez un administrateur en lui donnant la référence.",
+  await expect(refused).toContainText(
+    /Si le refus continue, donnez cette référence à un administrateur\.\s*Référence req_/u,
   );
+  await expect(refused).not.toContainText("Votre rôle");
   await accessible(page);
 });
 

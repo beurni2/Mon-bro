@@ -8,18 +8,20 @@
 // - "Changement enregistré", from the API's answer; "Changement déjà en place"; and the refused state.
 // Each step posts to one server action (./actions.ts) and shows what comes back.
 import Link from "next/link";
-import { useActionState, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import type { GeographyPreviewBody, LocalityListBody } from "../../../../src/api.ts";
 import { actionFor, findTarget, onLocality, opens } from "../../../../src/geography.ts";
 import { allows } from "../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
+import { useStep } from "../../../use-step.ts";
 import { Facts, Lines } from "../../facts.tsx";
 import { PageHead } from "../../head.tsx";
 import { ChangeEnded, ChangeForm, ChangeRefused, ProblemPanel, useStepFocus } from "../change.tsx";
 import { madeBy } from "../change-log.tsx";
 import { geographyStep } from "./actions.ts";
 import type { GeographyState, Picked, Problem } from "./steps.ts";
+import { Doing } from "../../../interrupted.tsx";
 
 const LIST: GeographyState = { view: "list" };
 const HISTORY = "/reglages/localites/historique";
@@ -48,7 +50,7 @@ export function GeographyFlow({
   /** The step to start at: a preview opened from the history's link. */
   readonly initial?: GeographyState;
 }) {
-  const [state, act, pending] = useActionState(geographyStep, initial);
+  const [state, act, pending] = useStep(geographyStep, initial);
   const title = useRef<HTMLHeadingElement>(null);
   useStepFocus(state, state.view === "preview" ? `preview ${state.preview.preview_id}` : state.view, title);
   useEffect(() => {
@@ -180,7 +182,7 @@ function ListView({
         {refreshed === null ? null : <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>}
         {canChange ? null : <p>{t("geography.readOnly")}</p>}
         <p role="status" className="secondary">
-          {pending ? t("change.previewing") : null}
+          <Doing pending={pending} busy={t("change.previewing")} />
         </p>
       </PageHead>
       {figures}

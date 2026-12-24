@@ -7,11 +7,12 @@
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 
+import { pressOf } from "../../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { entryHref, entryPlaceOf } from "../../../../../../src/entries.ts";
 import { formValuesOf } from "../../../../../../src/entry-form.ts";
 import { field } from "../../../../../../src/form.ts";
-import { endSession } from "../../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../../src/session-over.ts";
 import { save } from "../save.ts";
 import { stateOf, targetOf, type EntryState } from "../steps.ts";
 
@@ -21,13 +22,10 @@ export async function saveStep(previous: unknown, form: FormData): Promise<Entry
   const target = targetOf(field(form, "entry"), field(form, "version"));
   if (target === null) return from;
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
-  const doubt = from.view === "entry" && from.saveDoubt === true;
+  if (session === null) return sessionOver(form);
+  const doubt = (from.view === "entry" && from.saveDoubt === true) || pressOf(form).again;
   const outcome = await save(target, formValuesOf(form), doubt, session.access_token, await mockCookie());
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (outcome.ended) return sessionOver(form);
   const { state } = outcome;
   if (state.view === "entry" && state.saved !== undefined) {
     const place = entryPlaceOf(Object.fromEntries(new URLSearchParams(field(form, "place"))));

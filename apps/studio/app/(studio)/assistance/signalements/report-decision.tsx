@@ -11,12 +11,13 @@
 // record with it (T7). The form posts to the server action before the page's scripts run too (T13);
 // what was chosen and typed is the page's own state, kept on every failure (`sendWith`) and cleared
 // once the decision is recorded.
-import { useActionState, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../../../src/decision.ts";
 import { excerpt, OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import type { StudioOperation } from "../../../../src/roles.ts";
+import { useStep } from "../../../use-step.ts";
 import { sendWith } from "../../send-with.ts";
 import { DecisionReview } from "../../decision-review.tsx";
 import { ReasonField } from "../../reason-field.tsx";
@@ -184,7 +185,7 @@ export function ReportFlow({
   readonly admin: boolean;
   readonly initial: DecisionState;
 }) {
-  const [answered, act, pending] = useActionState(action, initial);
+  const [answered, act, pending] = useStep(action, initial);
   // The decision's check, or its words again, shown by the page over the last answer it stands on.
   const [own, setOwn] = useState<{ readonly over: DecisionState; readonly state: DecisionState } | null>(null);
   const shownHere = own !== null && own.over === answered;

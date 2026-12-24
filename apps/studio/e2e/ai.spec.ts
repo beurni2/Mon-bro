@@ -202,7 +202,7 @@ test("finance reads the budget and the use alone under Réglages; the models are
   await page.goto("/reglages/ia/modeles");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("region", { name: "Cet écran est réservé aux administrateurs." })).toContainText(
-    /Votre\srôle\sFinances\sne\spermet\spas\sd’ouvrir\scet\sécran\.\s*Rôle\sactif\s·\sFinances\s*Référence\sreq_/u,
+    /Votre rôle est Finances\. Un administrateur peut vous donner cet accès\.\s*Référence\sreq_/u,
   );
   await accessible(page);
 });

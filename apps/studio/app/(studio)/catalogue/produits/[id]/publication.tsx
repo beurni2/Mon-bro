@@ -32,6 +32,7 @@ import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
+import { sendWith } from "../../../send-with.ts";
 import { StatusPanel } from "../../../status.tsx";
 import { OperatorLine } from "../../../viewer-access.tsx";
 import { CatalogPhoto } from "../catalog-photo.tsx";
@@ -230,7 +231,7 @@ export function ReadyView({ record, changes, state, act, pending }: Step) {
       <PageHead title={t("catalog.entries.preview.titleReady", { number: preview.draft_number })}>
         <About record={record} />
       </PageHead>
-      <form action={act} className="record">
+      <form action={act} onSubmit={sendWith(act)} className="record">
         <Target record={record} />
         <div className="record-main">
           {probable.length === 0 ? null : (

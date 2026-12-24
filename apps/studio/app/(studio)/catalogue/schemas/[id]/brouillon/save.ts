@@ -19,7 +19,7 @@
 //   version gave another meaning; NOT_FOUND, the category is gone (T7); FORBIDDEN shows the refused
 //   state; 401 ends the session. A category holding a type Studio doesn't know is never saved.
 import { call, type ApiResult } from "../../../../../../src/api.ts";
-import { settlesDoubt } from "../../../../../../src/command.ts";
+import { settlesDoubt, uncertainIf } from "../../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import {
   categoryIdOf,
@@ -55,7 +55,13 @@ export type SaveState =
       /** The category as read again, when it moved since the editor was made: nothing was sent. */
       readonly changed?: EditedCategory;
     }
-  | { readonly view: "refused"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | {
+      readonly view: "refused";
+      readonly roles: readonly StudioRole[] | null;
+      readonly reference: string;
+      /** An earlier send that got no answer is still in doubt. */
+      readonly uncertain?: true;
+    };
 
 export type SaveOutcome =
   | { readonly ended: true }
@@ -98,7 +104,12 @@ async function failure(failed: Failed, doubt: boolean): Promise<SaveOutcome> {
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
-      return stay({ view: "refused", roles: await viewerRoles(), reference: failed.error.request_id });
+      return stay({
+        view: "refused",
+        roles: await viewerRoles(),
+        reference: failed.error.request_id,
+        ...uncertainIf(doubt),
+      });
     case "NOT_FOUND":
       return stay({ view: "form", problem: { kind: "gone" }, ...unanswered });
     default:

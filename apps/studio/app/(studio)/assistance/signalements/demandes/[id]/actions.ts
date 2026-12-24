@@ -5,12 +5,12 @@
 // form names the request the page shows (`intent`), and the step it came from is checked for that
 // request. A session the API no longer takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { field } from "../../../../../../src/form.ts";
 import { intentIdOf } from "../../../../../../src/intents.ts";
-import { endSession } from "../../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../../src/session-over.ts";
 import {
   applyDismissal,
   applyRemoval,
@@ -23,11 +23,8 @@ import {
   type Outcome,
 } from "./steps.ts";
 
-async function settle(outcome: Outcome): Promise<ModerationState> {
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+async function settle(form: FormData, outcome: Outcome): Promise<ModerationState> {
+  if (outcome.ended) return sessionOver(form);
   return outcome.state;
 }
 
@@ -38,7 +35,7 @@ export async function moderationStep(previous: unknown, form: FormData): Promise
   // The step the form came from, as the browser sent it back: checked, never trusted (./steps.ts).
   const from = stateOf(previous, intentId);
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const mock = await mockCookie();
   const step = field(form, "step");
   const reason = field(form, "reason");
@@ -53,16 +50,16 @@ export async function moderationStep(previous: unknown, form: FormData): Promise
     return reports === null ? from : dismissalFrom(intentId, reports, reason);
   }
   if (step === "dismiss" && from.view === "dismissal") {
-    return settle(await applyDismissal(from, reason, session.access_token, mock));
+    return settle(form, await applyDismissal(from, reason, session.access_token, mock, pressOf(form)));
   }
   // A preview whose time ran out shows "Aperçu périmé" in the page alone (./flow.tsx), so its new
   // preview is asked from the preview step, as from that out-of-date one.
   if (step === "preview" && (from.view === "start" || from.view === "stale" || from.view === "preview")) {
     const start = from.view === "preview" ? staleFrom(from, reason) : from;
-    return settle(await previewRemoval(start, intentId, reason, session.access_token, mock));
+    return settle(form, await previewRemoval(start, intentId, reason, session.access_token, mock));
   }
   if (step === "remove" && from.view === "preview") {
-    return settle(await applyRemoval(from, reason, session.access_token, mock));
+    return settle(form, await applyRemoval(from, reason, session.access_token, mock, pressOf(form)));
   }
   // A form that no longer fits the step (a second press queued behind a decision that went through)
   // does nothing: the page keeps what it shows. That state is the browser's own.

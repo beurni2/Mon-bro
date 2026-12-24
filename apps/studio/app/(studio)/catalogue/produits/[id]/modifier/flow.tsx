@@ -8,7 +8,7 @@
 // rebase). A field someone else changed too says the value saved meanwhile, and a change the
 // published version now fixes is dropped, and said. Focus moves to how a save ended (T51).
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   entryHref,
@@ -26,6 +26,8 @@ import {
   type SchemaAttribute,
 } from "../../../../../../src/entry-form.ts";
 import { t } from "../../../../../../src/strings.ts";
+import { useStep } from "../../../../../use-step.ts";
+import { Leave } from "../../../../leave.tsx";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { sendWith } from "../../../../send-with.ts";
@@ -90,7 +92,7 @@ export function EditorFlow({
   /** Where another product like it is created, once the published version fixes what it is. */
   readonly another: string | null;
 }) {
-  const [state, act, pending] = useActionState(saveStep, START);
+  const [state, act, pending] = useStep(saveStep, START);
   const { start, fixed } = record;
   const [form, setForm] = useState<EditorForm>({
     version: record.version,
@@ -140,7 +142,13 @@ export function EditorFlow({
     return (
       <>
         <PageHead title={t("refused.title")} />
-        <Refused operation={state.operation} scope="action" roles={state.roles} reference={state.reference}>
+        <Refused
+          operation={state.operation}
+          scope="action"
+          roles={state.roles}
+          reference={state.reference}
+          earlier={state.uncertain === true}
+        >
           {toRecord(t("catalog.entries.preview.back"))}
         </Refused>
       </>
@@ -208,9 +216,15 @@ export function EditorFlow({
             <button type="submit" className="primary" disabled={pending}>
               {t("catalog.entries.edit.save")}
             </button>
-            <Link className="secondary-button" href={back} prefetch={false}>
-              {t("catalog.entries.edit.cancel")}
-            </Link>
+            <Leave
+              href={back}
+              pending={pending}
+              words={
+                state.view === "entry" && (state.saveDoubt === true || state.uncertain === true)
+                  ? t("catalog.entries.preview.back")
+                  : null
+              }
+            />
           </div>
         </div>
       </form>
@@ -225,7 +239,7 @@ function SaveOutcome({ state, form }: { readonly state: EntryState; readonly for
   if (state.notice !== undefined) {
     return (
       <StatusPanel
-        tone="critical"
+        tone={state.uncertain === true ? "neutral" : "critical"}
         role="status"
         titleId="problem-title"
         title={t("catalog.entries.problem.changedTitle")}

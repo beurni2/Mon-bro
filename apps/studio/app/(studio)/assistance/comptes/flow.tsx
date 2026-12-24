@@ -11,11 +11,12 @@
 //   case opened here is chosen and kept, so a retry opens no second one; the words typed stay on
 //   every failure.
 // The fields are the page's own state, kept when a send is refused (`sendWith`).
-import { useActionState, useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { cleanReason } from "../../../../src/command.ts";
 import { t } from "../../../../src/strings.ts";
 import { caseLine, casesOf, NEW_CASE_KINDS, statementOf, type NewCaseKind } from "../../../../src/support.ts";
+import { useStep } from "../../../use-step.ts";
 import { sendWith } from "../../send-with.ts";
 import { PageHead } from "../../head.tsx";
 import { ReasonField } from "../../reason-field.tsx";
@@ -24,13 +25,14 @@ import { StatusPanel } from "../../status.tsx";
 import { supportStep } from "./actions.ts";
 import { MaskedPhone, WithReferences } from "../masked.tsx";
 import type { Found, OpenProblem, ReasonState, SearchProblem, SearchState, SupportState } from "./steps.ts";
+import { Doing } from "../../../interrupted.tsx";
 
 type Act = (form: FormData) => void;
 
 const START: SupportState = { view: "search" };
 
 export function SupportFlow() {
-  const [state, act, pending] = useActionState(supportStep, START);
+  const [state, act, pending] = useStep(supportStep, START);
   const [query, setQuery] = useState("");
   // The access reason's fields, emptied for each account chosen.
   const [caseChoice, setCaseChoice] = useState<string | null>(null);
@@ -157,7 +159,9 @@ function SearchView({
               />
             </label>
             <button type="submit" className="primary" disabled={pending}>
-              {pending ? t("support.search.searching") : t("support.search.submit")}
+              <Doing pending={pending} busy={t("support.search.searching")}>
+                {t("support.search.submit")}
+              </Doing>
             </button>
           </div>
           <p id="query-error" className="field-error" role="alert">
@@ -461,10 +465,12 @@ function ReasonView({
           <p>{t("support.reason.limits")}</p>
           <div className="actions-row">
             <button type="submit" name="intent" value="open" className="primary" disabled={pending}>
-              {pending ? t("support.reason.opening") : t("support.reason.submit")}
+              <Doing pending={pending} busy={t("support.reason.opening")}>
+                {t("support.reason.submit")}
+              </Doing>
             </button>
             <button type="submit" name="intent" value="back" className="secondary-button" disabled={pending}>
-              {t("support.reason.cancel")}
+              {t("common.cancel")}
             </button>
           </div>
         </form>

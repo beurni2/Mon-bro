@@ -21,12 +21,14 @@ import { randomUUID } from "node:crypto";
 import { call, type CatalogImageBody } from "../../../../../src/api.ts";
 import {
   answerOf,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../../src/command.ts";
 import { decisionBody, photoIdOf, type DecisionField, type DecisionTyped } from "../../../../../src/photos.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
@@ -107,6 +109,7 @@ export async function decide(
   typed: DecisionTyped,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<DecisionOutcome> {
   // A state from another image's page keeps nothing: its key is that image's.
   const from = previous.image === image ? previous : UNSENT;
@@ -120,8 +123,7 @@ export async function decide(
     return next({ ...kept, last: { typed, result: { kind: "missing", fields: checked.missing } } });
   }
   const { body } = checked;
-  const current = from.command ?? { key: randomUUID(), sentFor: null };
-  const command = keyFor(current, await digestOf({ image, version, body }), randomUUID);
+  const command = keyFor(from.command, await digestOf({ image, version, body }), press);
   const result = await call<CatalogImageBody>("decideCatalogImage", {
     method: "post",
     path: `/v1/studio/catalog-images/${encodeURIComponent(image)}/decisions`,
@@ -131,7 +133,7 @@ export async function decide(
     ifMatch: version,
     mock,
   });
-  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result));
+  const unanswered = unansweredAfter(from.unanswered, command.key, answerOf(result), press);
   const base = { image, command, ...(unanswered === undefined ? {} : { unanswered }) };
   const ending = (outcome: Result, reread = false, state: DecisionState = base) =>
     next({ ...state, last: { typed, result: outcome } }, reread);

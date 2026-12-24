@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { LocalityListBody } from "./api.ts";
+import type { Press } from "./command.ts";
 import {
   actionFor,
   cleanReason,
@@ -85,19 +86,19 @@ describe("the reason", () => {
 });
 
 describe("the command's Idempotency-Key (T54)", () => {
-  const fresh = () => "key-new";
+  const press: Press = { key: "key-new", again: false };
 
   it("is kept for the first send and for every retry of the same body", async () => {
     const digest = await digestOf({ preview_id: "gpv_1", reason: "Motif" });
-    const first = keyFor({ key: "key-1", sentFor: null }, digest, fresh);
+    const first = keyFor({ key: "key-1", sentFor: null }, digest, press);
     expect(first).toEqual({ key: "key-1", sentFor: digest });
     const again = await digestOf({ preview_id: "gpv_1", reason: "Motif" });
-    expect(keyFor(first, again, fresh)).toEqual({ key: "key-1", sentFor: digest });
+    expect(keyFor(first, again, press)).toEqual({ key: "key-1", sentFor: digest });
   });
 
   it("is new once the body changed, so the API never sees one key with two bodies", async () => {
     const sent = { key: "key-1", sentFor: await digestOf({ preview_id: "gpv_1", reason: "Motif" }) };
     const edited = await digestOf({ preview_id: "gpv_1", reason: "Autre motif" });
-    expect(keyFor(sent, edited, fresh)).toEqual({ key: "key-new", sentFor: edited });
+    expect(keyFor(sent, edited, press)).toEqual({ key: "key-new", sentFor: edited });
   });
 });

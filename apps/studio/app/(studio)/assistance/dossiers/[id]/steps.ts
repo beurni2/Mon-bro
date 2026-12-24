@@ -19,13 +19,15 @@ import { call, type SupportCaseBody } from "../../../../../src/api.ts";
 import {
   answerOf,
   clip,
+  type CommandKey,
   commandOf,
   digestOf,
   keyFor,
+  type Press,
+  pressOf,
   REASON_MAX,
   unansweredAfter,
   unansweredOf,
-  type CommandKey,
 } from "../../../../../src/command.ts";
 import {
   actionBody,
@@ -208,6 +210,7 @@ export async function act(
   typed: Typed,
   token: string,
   mock: string | undefined,
+  press: Press = pressOf(null),
 ): Promise<CaseOutcome> {
   const base: CaseActionState = { commands: from.commands, unanswered: from.unanswered, doubts: from.doubts };
   const settle = (state: CaseActionState, result: Result, reread: boolean): CaseOutcome => ({
@@ -249,9 +252,9 @@ export async function act(
     // The case doesn't show it: that attempt wasn't made, and this one goes on.
   }
   if ((from.doubts[action] ?? []).some((doubt) => doubt.version !== version)) {
-    return send(withoutDoubt(base, action), action, sent, caseId, version, readAt, typed, token, mock);
+    return send(withoutDoubt(base, action), action, sent, caseId, version, readAt, typed, token, mock, press);
   }
-  return send(base, action, sent, caseId, version, readAt, typed, token, mock);
+  return send(base, action, sent, caseId, version, readAt, typed, token, mock, press);
 }
 
 function withoutDoubt(state: CaseActionState, action: CaseAction): CaseActionState {
@@ -270,8 +273,9 @@ async function send(
   typed: Typed,
   token: string,
   mock: string | undefined,
+  press: Press,
 ): Promise<CaseOutcome> {
-  const command = keyFor(from.commands[action] ?? fresh(), await digestOf({ body: sent.body, version }), randomUUID);
+  const command = keyFor(from.commands[action], await digestOf({ body: sent.body, version }), press);
   const result = await call<SupportCaseBody>(sent.operation, {
     method: "post",
     path: `${casePath(caseId)}/${ROUTES[sent.operation]}`,
@@ -282,11 +286,13 @@ async function send(
     mock,
   });
   const answered = result.ok ? pickCase(result.data) !== null : answerOf(result);
-  const doubtKey = unansweredAfter(from.unanswered[action], command.key, answered);
+  const doubtKey = unansweredAfter(from.unanswered[action], command.key, answered, press);
   const others = withoutDoubt(from, action);
-  // This attempt joins those in doubt only when it got no answer (a throttled one wasn't made).
+  // This attempt joins those in doubt only when it got no answer, now or the first time it was sent (a
+  // throttled one wasn't made).
   const kept = from.doubts[action] ?? [];
-  const attempts = answered === false ? [...kept, { typed, version, since: readAt }].slice(-DOUBTS_KEPT) : kept;
+  const lost = answered === false || (answered === null && press.again);
+  const attempts = lost ? [...kept, { typed, version, since: readAt }].slice(-DOUBTS_KEPT) : kept;
   const state = (key: CommandKey = command): CaseActionState => ({
     commands: { ...from.commands, [action]: key },
     unanswered: doubtKey === undefined ? others.unanswered : { ...others.unanswered, [action]: doubtKey },

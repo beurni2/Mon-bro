@@ -1,12 +1,14 @@
 // S01 / Connexion: staff sign-in, the phone code then the second factor (ux §27; spec §32; T21).
-// A forest panel with the three steps, then the step as its frame draws it (./forms.tsx): handoff 2's
+// A forest panel with Studio's name, then the step as its frame draws it (./forms.tsx): handoff 2's
 // F21 to F25, and handoff 1's F46 for the authenticator's code; at 320 points and 200 % text, F51 and F52.
+// The frames' panel also listed the three steps: "Étape n sur 3" says it once, over each step (ADR-066).
 // The frames' "Ben · Administration" isn't here: nobody is signed in yet (handoff 2's D1).
 import type { Metadata } from "next";
 
 import { secondFactorState, signInState } from "../../src/cookies.ts";
 import { secondsUntil } from "../../src/session.ts";
 import { t } from "../../src/strings.ts";
+import { Interrupted } from "../interrupted.tsx";
 import { Wordmark } from "../wordmark.tsx";
 import { CodeStep, PhoneStep, SecondFactorStep, type Step } from "./forms.tsx";
 
@@ -18,25 +20,9 @@ export const metadata: Metadata = { title: t("signin.title") };
 const NOTICES: ReadonlyMap<string, string> = new Map([
   ["fin", t("signin.signedOut")],
   ["session", t("signin.sessionExpired")],
+  ["envoi", t("signin.sessionExpiredSending")],
   ["etape", t("signin.stepExpired")],
 ]);
-
-const ORDER: readonly Step[] = ["phone", "code", "secondFactor"];
-
-/** The three steps, in the forest panel: the current one marked, the ones before it done. */
-function Steps({ current }: { readonly current: Step }) {
-  const at = ORDER.indexOf(current);
-  return (
-    <ol className="signin-steps" aria-label={t("signin.steps.label")}>
-      {ORDER.map((step, index) => (
-        <li key={step} aria-current={index === at ? "step" : undefined}>
-          {t("signin.steps.item", { number: index + 1, name: t(`signin.steps.${step}`) })}
-          {index < at ? <span className="visually-hidden">{t("signin.steps.done")}</span> : null}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 interface Props {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -64,9 +50,6 @@ export default async function SignInPage({ searchParams }: Props) {
           <Wordmark />
         </span>
         <p className="signin-product">{t("app.name")}</p>
-        <p className="signin-lead">{t("signin.lead")}</p>
-        <Steps current={step} />
-        <p className="signin-opens">{t("signin.opens")}</p>
       </header>
       <main id="contenu" className="signin-body">
         {step === "phone" ? (
@@ -81,6 +64,7 @@ export default async function SignInPage({ searchParams }: Props) {
         {step === "secondFactor" && secondFactor !== null ? (
           <SecondFactorStep suffix={secondFactor.phone_suffix} enrol={secondFactor.enrollment_required} />
         ) : null}
+        <Interrupted signingIn />
       </main>
     </div>
   );

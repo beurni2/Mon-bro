@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 
 import { allows, operationRoles, roleNames, type StudioOperation, type StudioRole } from "../../src/roles.ts";
 import { t } from "../../src/strings.ts";
-import { Icon } from "../icons.tsx";
+import { StatusPanel } from "./status.tsx";
 
 export function Refused({
   operation,
@@ -47,51 +47,24 @@ export function Refused({
     : adminOnly
       ? t(page ? "refused.adminPage" : "refused.adminAction")
       : t(page ? "refused.page" : "refused.action", { roles: roleNames(asked, "either") });
-  const many = roles !== null && roles.length > 1;
   return (
-    <>
-      <section className="card neutral" aria-labelledby={titleId ?? "refused-what"}>
-        <div className="with-circle">
-          <span className="circle">
-            <Icon name="lock" />
-          </span>
-          <h2 id={titleId ?? "refused-what"} className="card-lead" tabIndex={titleId === undefined ? undefined : -1}>
-            {what}
-          </h2>
-        </div>
-        {roles === null || held ? null : (
-          <p>
-            {t(
-              page
-                ? many
-                  ? "refused.yoursPageMany"
-                  : "refused.yoursPageOne"
-                : many
-                  ? "refused.yoursActionMany"
-                  : "refused.yoursActionOne",
-              { roles: roleNames(roles) },
-            )}
-          </p>
-        )}
-        {roles === null ? null : (
-          <p className="secondary">
-            {t(many ? "refused.activeMany" : "refused.activeOne", { roles: roleNames(roles) })}
-          </p>
-        )}
-        {earlier ? <p className="strong">{t("common.earlier")}</p> : null}
-        {reference === undefined ? null : <p className="secondary">{t("common.reference", { reference })}</p>}
-      </section>
-      <section className="card" aria-labelledby="refused-how">
-        <h2 id="refused-how">{t(held ? "refused.otherHowTitle" : "refused.howTitle")}</h2>
-        <p>{t(held ? "refused.otherHow" : "refused.how")}</p>
-        <div className="decision">
-          {children ?? (
-            <Link className="secondary-button" href="/a-traiter" prefetch={false}>
-              {t("refused.back")}
-            </Link>
-          )}
-        </div>
-      </section>
-    </>
+    <StatusPanel tone="neutral" title={what} titleId={titleId ?? "refused-title"}>
+      {earlier ? <p className="strong">{t("common.earlier")}</p> : null}
+      {held ? null : (
+        <p>
+          {roles === null || roles.length === 0
+            ? null
+            : `${t(roles.length > 1 ? "refused.yoursMany" : "refused.yoursOne", { roles: roleNames(roles) })} `}
+          {t("refused.how")}
+        </p>
+      )}
+      {held ? <p>{t("refused.again")}</p> : null}
+      {reference === undefined ? null : <p className="secondary">{t("common.reference", { reference })}</p>}
+      {children ?? (
+        <Link className="secondary-button" href="/a-traiter" prefetch={false}>
+          {t("refused.back")}
+        </Link>
+      )}
+    </StatusPanel>
   );
 }

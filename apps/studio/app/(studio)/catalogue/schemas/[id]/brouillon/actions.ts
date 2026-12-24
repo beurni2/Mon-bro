@@ -5,9 +5,10 @@
 // A session the API no longer takes is forgotten, and the sign-in says so.
 import { redirect } from "next/navigation";
 
+import { pressOf } from "../../../../../../src/command.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { field } from "../../../../../../src/form.ts";
-import { endSession } from "../../../../../../src/sign-out.ts";
+import { sessionOver } from "../../../../../../src/session-over.ts";
 import { doubtOf, saveDraft, saveTargetOf, type SaveState } from "./save.ts";
 
 export async function saveStep(previous: unknown, form: FormData): Promise<SaveState> {
@@ -16,18 +17,15 @@ export async function saveStep(previous: unknown, form: FormData): Promise<SaveS
   // nothing the browser sent back is returned to it.
   if (target === null) return { view: "form" };
   const session = await sessionState();
-  if (session === null) redirect("/connexion");
+  if (session === null) return sessionOver(form);
   const outcome = await saveDraft(
     target,
     field(form, "attributes"),
-    doubtOf(previous),
+    doubtOf(previous) || pressOf(form).again,
     session.access_token,
     await mockCookie(),
   );
-  if (outcome.ended) {
-    await endSession();
-    redirect("/connexion?motif=session");
-  }
+  if (outcome.ended) return sessionOver(form);
   if ("saved" in outcome) {
     redirect(`/catalogue/schemas/${encodeURIComponent(target.categoryId)}?enregistre=${String(outcome.saved.number)}`);
   }
