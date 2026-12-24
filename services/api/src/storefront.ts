@@ -136,7 +136,7 @@ export async function getStorefrontPreview(
  * The branch a `public_id` names, if it's published, after the authorization module's decision
  * (`storefront.public`): a session changes nothing (T16). An unknown or unpublished one is missing (T7).
  */
-async function publicBranch(
+export async function publicBranch(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,

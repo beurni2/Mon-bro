@@ -64,6 +64,7 @@ describe("the authorization module", () => {
         { action: "intent.own", buyerId: "usr_ben" },
         { action: "price_inquiry.own", buyerId: "usr_ben" },
         { action: "price_alert.own", buyerId: "usr_ben" },
+        { action: "favourite.own", buyerId: "usr_ben" },
         { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search", routeMode: "individual_search" },
         {
           action: "guidance.branch",
@@ -196,6 +197,14 @@ describe("the authorization module", () => {
       }
     });
 
+    it("shows what a buyer keeps to that buyer alone, never to the shop kept (T7)", () => {
+      const request: Request = { action: "favourite.own", buyerId: "usr_ben" };
+      expect(decide(ben, request, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("sales_clerk"), competitor, person("usr_debby")]) {
+        expect(decide(actor, request, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+    });
+
     it("shows a guidance session to its buyer alone, on its own mode's route: to anyone else, or on another mode's route, it's missing (T7, T66)", () => {
       const own = { action: "guidance.own", buyerId: "usr_ben", mode: "individual_search" } as const;
       expect(decide(ben, { ...own, routeMode: "individual_search" }, NOW)).toEqual(ALLOW);
@@ -282,6 +291,7 @@ describe("the authorization module", () => {
         { action: "intent.own", buyerId: "usr_staff" },
         { action: "price_inquiry.own", buyerId: "usr_staff" },
         { action: "price_alert.own", buyerId: "usr_staff" },
+        { action: "favourite.own", buyerId: "usr_staff" },
         { action: "reservation.own", buyerId: "usr_staff" },
         { action: "upload.own", uploaderId: "usr_staff", purpose: "request_photo" },
       ] satisfies Request[]) {

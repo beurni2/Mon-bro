@@ -165,6 +165,7 @@ export const UNIONS: Readonly<
     key: "source",
     members: { shop: "StudioShopSubmission", buyer: "StudioBuyerSubmission" },
   },
+  Favourite: { key: "type", members: { pack: "FavouritePack", shop: "FavouriteShop" } },
   Requirement: {
     key: "type",
     members: { choice: "ChoiceRequirement", number: "NumberRequirement", boolean: "BooleanRequirement" },
@@ -283,6 +284,20 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     PriceAnswer: ["id", "version", "shop:PriceAnswerShop", "amount_xof", "answered_at", "expires_at", "reservable"],
     PriceAnswerShop: ["name", "zone:ZoneRef", "public_id"],
+    // Favoris, for their buyer alone (B26): what's kept, and what it is now as anyone reads it (T2, T16).
+    FavouritePage: ["items:Favourite[]", "next_cursor", "server_time"],
+    FavouriteResult: ["favourite:Favourite", "server_time"],
+    FavouritePack: [
+      "type",
+      "id",
+      "saved_at",
+      "variant:CatalogVariantSummary",
+      "followed",
+      "shops",
+      "lowest:DailyPrice",
+      "counted_until",
+    ],
+    FavouriteShop: ["type", "id", "saved_at", "shop:DailyPriceShop", "standing"],
     // Mes alertes, for their buyer alone (B25; T8): the target, and the lowest price that reached it, which is anyone's.
     PriceAlertList: ["items:PriceAlert[]", "limit", "server_time"],
     PriceAlertResult: ["alert:PriceAlert", "server_time"],

@@ -196,6 +196,22 @@ export function matrixPart(
         expect(theirs).not.toContain(rival);
         await app.close();
       }
+      // What the owning buyer keeps names the shop there, not the one whose page isn't published, nor a price outside
+      // their zones.
+      if (rows.some((row) => row.operationId === "listMyFavourites")) {
+        const { favourites, dailyPacks, requests } = planted();
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: "/v1/me/favourites", headers });
+        expect(JSON.parse(body)).toMatchObject({
+          items: expect.arrayContaining([expect.objectContaining({ id: favourites.pack, shops: 0 })]) as unknown,
+        });
+        for (const id of [favourites.pack, favourites.shop, requests.storefront.publicId]) expect(body).toContain(id);
+        for (const id of [favourites.hidden, favourites.others, `"amount_xof":${String(dailyPacks.countedAmount)}`]) {
+          expect(body).not.toContain(id);
+        }
+        await app.close();
+      }
       // And the price that counts reaches the owning buyer's alert: the scanner had their target and that price to
       // read, in their list.
       if (rows.some((row) => row.operationId === "listMyPriceAlerts")) {
