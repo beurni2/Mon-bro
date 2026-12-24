@@ -466,6 +466,7 @@ export interface AuditEvent {
     | "intent"
     | "indexing_job"
     | "ai_vocabulary_term"
+    | "price_check"
     /** None only for a search of accounts, which records who and when, never what (0033; T13). */
     | null;
   readonly targetId: string | null;
@@ -477,7 +478,7 @@ export interface AuditEvent {
    * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
    * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
    * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032), and with a case Studio
-   * opens for an account and a search of accounts (0033).
+   * opens for an account and a search of accounts (0033), and with what a price check found (0056).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -546,6 +547,7 @@ export interface OutboxEvent {
     | "daily_pack.followed"
     | "daily_pack.ended"
     | "price.confirmed"
+    | "price.withdrawn"
     | "price_inquiry.opened"
     | "price_answer.given"
     | "price_answer.withdrawn";

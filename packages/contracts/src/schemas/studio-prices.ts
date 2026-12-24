@@ -24,7 +24,7 @@ export const StudioPriceCheckResult = named(
     note: opt(Type.String({ description: "The operator's note, for Studio alone." })),
     price_withdrawn: Type.Boolean({
       description:
-        "Whether recording it took the price down: true for a price not honoured whose amount buyers still read (`StudioPriceCheck.current`). False when it was honoured, or when the shop had changed it since or its 24 hours had ended: nothing was left to take down.",
+        "Whether recording it took the price down: true for a price not honoured that was still the shop's (`StudioPriceCheck.current` until then). False when it was honoured, or when the shop had changed it since, its 24 hours had ended or another check had taken it down: nothing was left to take down.",
     }),
     by: Operator,
     recorded_at: instant("When it was recorded, by the server's clock (T1)."),
@@ -43,7 +43,9 @@ const drawn = {
   shop: StudioCheckedShop,
   amount_xof: amountXof("The price drawn, for one pack.", 1),
   confirmed_at: instant("When the shop had confirmed it."),
-  expires_at: instant("Its 24 hours' end: it leaves the day's list then, unchecked and uncounted (FQ118)."),
+  expires_at: instant(
+    "Its 24 hours' end. It leaves the day's list then, unchecked and uncounted (FQ118), or a day after the draw while the shop has confirmed the same amount again since.",
+  ),
 };
 
 export const StudioPriceCheckSummary = named(
@@ -73,7 +75,7 @@ export const StudioPriceCheck = named(
     place: PickupPlace,
     current: Type.Boolean({
       description:
-        "Whether buyers still read the amount drawn: true when the shop confirmed it again unchanged since. False once the shop changed it or said it's unavailable, its 24 hours ended, or it was withdrawn. A visit made before can still be recorded.",
+        "Whether the amount drawn is still the shop's last word on this price, within its 24 hours: what a result that isn't honoured takes down. True too when it confirmed the same amount again since, and while buyers don't read it for another reason (no free unit, the product marked out of stock in Mes produits, its pack no longer compared, the shop's prices not shown). False once its price says another amount or that the product is unavailable, once its 24 hours ended, or once a check took it down. A visit made before can still be recorded.",
     }),
     result: opt(StudioPriceCheckResult),
     server_time: serverTime(),

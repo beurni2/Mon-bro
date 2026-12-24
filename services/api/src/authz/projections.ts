@@ -910,7 +910,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "expires_at",
       "current",
       "not_current_reason",
+      "withdrawal:PriceWithdrawal",
     ],
+    // Why Mon Bro took it down (FQ120): what the check found, never the operator or their note.
+    PriceWithdrawal: ["reason", "withdrawn_at"],
     BranchPriceResults: ["branch:BranchRef", "results:BranchPriceResult[]", "server_time"],
     BranchPriceConfirmed: ["outcome", "variant_id", "price:BranchPrice"],
     BranchPriceRefused: ["outcome", "variant_id", "reason", "price:BranchPrice"],
@@ -2025,6 +2028,41 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "received_at",
       "decision:StudioReportDecision",
     ],
+    // S05's checks of the day's prices (spec §35; FQ118 to FQ121): the price drawn, its shop and where to go, then
+    // what was found, with the operator and their note. No buyer, and no number of the shop's (FQ119).
+    StudioPriceCheckPage: [
+      "items:StudioPriceCheckSummary[]",
+      "honoured",
+      "different_amount",
+      "unavailable",
+      "next_cursor",
+      "server_time",
+    ],
+    StudioPriceCheckSummary: [
+      "id",
+      "variant:CatalogVariantSummary",
+      "shop:StudioCheckedShop",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "outcome",
+      "recorded_at",
+    ],
+    StudioCheckedShop: ["branch_id", "name", "zone:ZoneRef"],
+    StudioPriceCheck: [
+      "id",
+      "variant:CatalogVariantSummary",
+      "shop:StudioCheckedShop",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "place:PickupPlace",
+      "current",
+      "result:StudioPriceCheckResult",
+      "server_time",
+    ],
+    StudioPriceCheckResult: ["outcome", "note", "price_withdrawn", "by:Operator", "recorded_at"],
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
     // S05's reported requests (spec §19; slice 8's part 4; FQ69, FQ74): a request's terms, photos and reports,
     // the buyer by their account reference alone, its offers by branch with their totals, its decisions; never
     // its budget (T8), a name or a number (T13).

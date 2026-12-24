@@ -144,7 +144,7 @@ Studio's administrators choose the packs Le Prix du Jour compares (cat §9.3), f
 
 ## 12. Slice 10: Studio's checks
 
-- **The draw** (FQ118's default): each day the worker draws up to five current prices per open locality, one per shop at most. Everyone who opens the page reads the same list, and nobody picks a shop. A price nobody went to see by its 24 hours leaves the list and isn't counted, so a check is never late and has no queue in Studio's overview.
+- **The draw** (FQ118's default): each day the worker draws up to five current prices per open locality, one per shop at most. Everyone who opens the page reads the same list, and nobody picks a shop. A price nobody went to see by its 24 hours leaves the list and isn't counted (one its shop has confirmed again since at the same amount stays for a day after the draw: `docs/plans/stage-3-price-checks.md` section 1), so a check is never late and has no queue in Studio's overview.
 - **Three results:** honoured; a different amount asked; unavailable. A shop found closed gets none.
 - **A result is always kept, on the price that was drawn,** even if the shop has changed it since or its 24 hours have ended, or a price corrected after the visit would leave the figure. With one of the last two, the price is withdrawn in the same command if the one drawn is still the current one, and the answer says whether it was. The shop reads the result's code as the reason, never the operator's note, and may confirm again at once. No sanction follows by itself, and reservations keep their price (T72).
 - **Who** (FQ121's default): an administrator records; support reads.
