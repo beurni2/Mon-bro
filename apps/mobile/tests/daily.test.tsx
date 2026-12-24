@@ -399,6 +399,20 @@ test("typing shortens the list on the phone and sends nothing (T14)", async () =
   expect(world.calls).toHaveLength(calls);
 });
 
+test("the search's question wraps instead of being cut, and its box never takes a new line (T51)", async () => {
+  rice();
+  follow(RIZ_50);
+  follow(HUILE);
+  await open(LIST);
+  const box = screen.getByTestId("day-search");
+  expect(box.props.multiline).toBe(true);
+  expect(box.props.submitBehavior).toBe("blurAndSubmit");
+  await fireEvent.changeText(box, "riz \n50kg");
+  await settle();
+  expect(screen.getByTestId("day-search").props.value).toBe("riz 50kg");
+  expect(packs()).toEqual([RIZ_50.id]);
+});
+
 test("nothing found says so; another format of the product shows the others, said as such", async () => {
   rice();
   follow(HUILE);

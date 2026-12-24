@@ -224,7 +224,9 @@ export function WordsBox({
   );
 }
 
-/** The search field: the magnifier, then what's typed; its label is its placeholder's words. */
+/** The search field: the magnifier, then what's typed; its label is its placeholder's words. The words
+ * wrap, so the hint is never cut on a narrow phone or at 200 % (T51); the keyboard's search key still
+ * closes it, never a new line, and a pasted one is a space. */
 export function SearchField({
   label,
   value,
@@ -249,7 +251,9 @@ export function SearchField({
         <TextInput
           testID={testID}
           value={value}
-          onChangeText={onChange}
+          onChangeText={(text) => {
+            onChange(text.replace(/\s*[\r\n]+\s*/gu, " "));
+          }}
           onFocus={() => {
             setFocused(true);
           }}
@@ -262,7 +266,10 @@ export function SearchField({
           accessibilityLabel={label}
           autoCorrect={false}
           returnKeyType="search"
+          multiline
+          submitBehavior="blurAndSubmit"
           onSubmitEditing={onSubmit}
+          scrollEnabled={false}
           style={[styles.input, styles.grow]}
         />
       </View>
