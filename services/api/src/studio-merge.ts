@@ -4,7 +4,7 @@
 // A preview counts what merging a duplicate into another variant would touch: the branches that hold
 // its units, its stock lines and their units, its branches' registrations, for the operator who made
 // it, for PREVIEW_MINUTES. The merge is a command (./command.ts): its receipt; both variants locked,
-// then the duplicate's registrations and the target's at those branches (ADR-053), then the
+// then the duplicate's row in Le Prix du Jour (ADR-071), then the duplicate's registrations and the target's at those branches (ADR-053), then the
 // duplicate's lines and the target's at those branches, in the ledger's order (./stock-ledger.ts);
 // the clock; the policy; the preview checked again, the duplicate's lines' reservations past their
 // deadline released (./reservation-holds.ts: free units, as the preview read them); then, at each branch
@@ -12,7 +12,8 @@
 // (ADR-052), a `merge_out` emptying the duplicate's line and a `merge_in` adding its units to the
 // target's; each registration of the duplicate moved to the target, or removed where the branch has
 // the target registered in that condition already or the target's catalog entry doesn't take it (not
-// a published variant, archived, or its latest version not allowing the condition); the duplicate marked merged into the target, the
+// a published variant, archived, or its latest version not allowing the condition); the duplicate marked merged
+// into the target and its following in Le Prix du Jour ended (./daily-packs.ts), the
 // merge's row, its audit event and its outbox events, together. Nothing that names the duplicate is
 // rewritten: its movements and proposals keep it (spec §26: a merge can't change an agreement).
 
@@ -28,6 +29,7 @@ import {
   type RegistrationFacts,
 } from "./branch-products.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
+import { dailyPack, dailyPackUse, endDailyPack } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
@@ -179,15 +181,17 @@ export async function previewVariantMerge(
     const branches = new Set(lines.filter((line) => line.on_hand > 0).map((line) => line.branch_id)).size;
     const units = lines.reduce((sum, line) => sum + line.on_hand, 0);
     const registrations = await sourceRegistrations(tx, source.id);
+    const followed = await dailyPack(tx, source.id);
     const id = newId("vmp");
     const expires = later(now, PREVIEW_MINUTES * 60_000);
     await tx`
       INSERT INTO app.variant_merge_preview (id, operator_id, source_variant_id, target_variant_id, source_version,
                                              target_version, branches, stock_lines, units, lines, registrations,
-                                             registration_key, created_at, expires_at)
+                                             registration_key, source_daily_pack, created_at, expires_at)
       VALUES (${id}, ${operator.userId}, ${source.id}, ${target.id}, ${source.version}, ${target.version},
               ${branches}, ${lines.length}, ${units}, ${tx.json(linesKey(lines))}, ${registrations.length},
-              ${tx.json(registrations)}, ${pgInstant(now.epochMicroseconds)}, ${pgInstant(expires)})
+              ${tx.json(registrations)}, ${followed?.changeId ?? null}, ${pgInstant(now.epochMicroseconds)},
+              ${pgInstant(expires)})
     `;
     return {
       ok: {
@@ -198,7 +202,13 @@ export async function previewVariantMerge(
           preview_id: id,
           source: ref(source),
           target: ref(target),
-          affected: { branches, stock_lines: lines.length, units, registrations: registrations.length },
+          affected: {
+            branches,
+            stock_lines: lines.length,
+            units,
+            registrations: registrations.length,
+            ...(followed === null ? {} : { daily_pack: await dailyPackUse(tx, source.id) }),
+          },
           expires_at: contractInstant(expires),
           server_time: contractInstant(now.epochMicroseconds),
         },
@@ -216,6 +226,7 @@ interface PreviewRow {
   target_version: number;
   lines: unknown[];
   registration_key: [string, number][];
+  source_daily_pack: string | null;
   expires_us: string;
 }
 
@@ -224,7 +235,8 @@ interface PreviewRow {
  * that's missing or another operator's is NOT_FOUND naming `preview_id`; expired, or a variant that
  * changed since, PREVIEW_STALE; units reserved or pooled on the duplicate now, UNITS_COMMITTED; a line
  * of the duplicate made, moved or gone since, a target's line grown past what the cap leaves for the
- * duplicate's units, or a registration of the duplicate made, changed or removed since, PREVIEW_STALE.
+ * duplicate's units, a registration of the duplicate made, changed or removed since, or the duplicate
+ * followed or stopped in Le Prix du Jour since, PREVIEW_STALE.
  */
 export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as { preview_id: string; reason: string };
@@ -251,11 +263,11 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // A preview never changes (db/migrations/0011), so it's read before the locks, to know what to lock.
     const [preview] = await tx<PreviewRow[]>`
       SELECT operator_id, source_variant_id, target_variant_id, source_version, target_version, lines,
-             registration_key, (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
+             registration_key, source_daily_pack, (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
       FROM app.variant_merge_preview WHERE id = ${body.preview_id}
     `;
-    // The locks: both variants whole; then, once no registration or movement can be made of the
-    // duplicate, its registrations and the target's at those branches (ADR-053); then its lines and
+    // The locks: both variants whole; then the duplicate's row in Le Prix du Jour; then, once no
+    // registration or movement can be made of the duplicate, its registrations and the target's at those branches (ADR-053); then its lines and
     // the target's at those branches, by branch, variant and condition.
     const variants =
       preview === undefined
@@ -264,6 +276,8 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     const source = preview === undefined ? undefined : variants.get(preview.source_variant_id);
     const target = preview === undefined ? undefined : variants.get(preview.target_variant_id);
     const usable = source?.status === "active" && target?.status === "active";
+    // The duplicate's row in Le Prix du Jour, if it's followed there, which the merge ends (ADR-071).
+    const followed = usable ? await dailyPack(tx, source.id, "update") : null;
     const registrations = usable ? await lockRegistrations(tx, source.id, target.id) : [];
     // Which lines to lock, by branch and condition alone: their counts are read again under the locks, at
     // the clock read after them (T1), so the clock sampled here decides nothing.
@@ -306,6 +320,7 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     if (expired || !usable || source.version !== preview.source_version || target.version !== preview.target_version) {
       return { refusal: "PREVIEW_STALE" };
     }
+    if ((followed?.changeId ?? null) !== preview.source_daily_pack) return { refusal: "PREVIEW_STALE" };
     // The duplicate's lines as locked, each after releasing what reservations past their deadline hold
     // (A05): the preview counted those units free, and a release moves none on hand.
     const pairs: { out: Line; into: Line; units: number; locked: number }[] = [];
@@ -389,6 +404,16 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
       UPDATE app.variant SET status = 'merged', merged_into = ${target.id}, version = ${version}, updated_at = ${at}
       WHERE id = ${source.id}
     `;
+    if (followed !== null) {
+      await endDailyPack(tx, {
+        variantId: source.id,
+        change: "merged",
+        reason: body.reason,
+        operatorId: operator.userId,
+        requestId: request.id,
+        now,
+      });
+    }
     // The duplicate's catalog entry is archived with it, and a draft of its next version discarded,
     // so it takes no new version, registration or request (ADR-044; db/migrations/0015). The entry's
     // row first, then its draft, the order Studio's save and discard take them in

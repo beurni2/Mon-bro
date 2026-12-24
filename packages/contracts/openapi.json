@@ -14540,6 +14540,20 @@
                       "version": 1,
                       "created_at": "2026-12-01T19:00:00Z"
                     }
+                  },
+                  "daily_prices": {
+                    "summary": "Ben suggests a pack of rice from Le Prix du Jour",
+                    "value": {
+                      "id": "csg_riz_etuve_5kg",
+                      "suggested": {
+                        "product_name": "Riz étuvé, sac de 5 kg"
+                      },
+                      "feature": "daily_prices",
+                      "status": "submitted",
+                      "exchanges": [],
+                      "version": 1,
+                      "created_at": "2026-12-02T08:00:00Z"
+                    }
                   }
                 }
               }
@@ -61092,6 +61106,9 @@
           "current": {
             "$ref": "#/components/schemas/CatalogSuggestionDescription"
           },
+          "feature": {
+            "$ref": "#/components/schemas/SuggestionFeature"
+          },
           "status": {
             "$ref": "#/components/schemas/CatalogSuggestionStatus"
           },
@@ -61143,7 +61160,51 @@
             "description": "The answer, as Studio reads it. Never an email address or a messaging link (FQ80)."
           },
           "suggested": {
-            "$ref": "#/components/schemas/CatalogSuggestionCreate"
+            "$ref": "#/components/schemas/CatalogSuggestionCorrection"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CatalogSuggestionCorrection": {
+        "description": "A product as a buyer describes it (B06). Described again, whole: the feature it was suggested from stays.",
+        "type": "object",
+        "required": [
+          "product_name"
+        ],
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The category, when the buyer knows it."
+          },
+          "product_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "\"Ventilateur sur pied\"."
+          },
+          "brand": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The brand, when the buyer knows it."
+          },
+          "details": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What else the buyer knows about it: sizes, compatible models, a reference. Never an email address or a messaging link (FQ80)."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttributeValueInput"
+            },
+            "maxItems": 40,
+            "description": "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema."
           }
         },
         "additionalProperties": false
@@ -61188,6 +61249,9 @@
             },
             "maxItems": 40,
             "description": "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema."
+          },
+          "feature": {
+            "$ref": "#/components/schemas/SuggestionFeature"
           }
         },
         "additionalProperties": false
@@ -72175,6 +72239,9 @@
           "current": {
             "$ref": "#/components/schemas/CatalogSuggestionDescription"
           },
+          "feature": {
+            "$ref": "#/components/schemas/SuggestionFeature"
+          },
           "status": {
             "$ref": "#/components/schemas/CatalogSuggestionStatus"
           },
@@ -75175,6 +75242,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "SuggestionFeature": {
+        "description": "The feature the buyer suggested it from, when it isn't Trouve-moi ça: daily_prices, from Le Prix du Jour, where they want its price compared (FQ68). Absent for Trouve-moi ça, so each feature's page speaks of its own (T66).",
+        "type": "string",
+        "enum": [
+          "daily_prices"
+        ]
       },
       "SupportAppeal": {
         "description": "The buyer's appeal and, once given, the admin's answer, which records any remedy agreed and leaves the resolution as it was (FQ72).",

@@ -333,13 +333,15 @@ const AUDIENCES: Readonly<
     ThreadMessage: ["id", "author", "body", "hidden", "sent_at"],
     ReportReceipt: ["id", "received_at"],
     // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
-    // requests by what they read, a rejection's reason, the entry's public card; never the operator,
+    // requests by what they read, a rejection's reason, the entry's public card, and the part of the app it
+    // was made in when that's Le Prix du Jour; never the operator,
     // Studio's own note, a resolution's note or the duplicate group.
     CatalogSuggestionPage: ["items", "next_cursor"],
     CatalogSuggestion: [
       "id",
       "suggested",
       "current",
+      "feature",
       "status",
       "exchanges",
       "entry",
@@ -1106,6 +1108,7 @@ const AUDIENCES: Readonly<
       "id",
       "suggested",
       "current",
+      "feature",
       "status",
       "exchanges",
       "duplicates",
@@ -1126,7 +1129,7 @@ const AUDIENCES: Readonly<
     // S02's merges (spec §19; ux §27): what a merge would touch, by counts, never which branches;
     // the merge made, with its reason and operator.
     VariantMergePreview: ["preview_id", "source", "target", "affected", "expires_at", "server_time"],
-    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations"],
+    "VariantMergePreview.affected": ["branches", "stock_lines", "units", "registrations", "daily_pack"],
     VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
     // S14 (spec §19; T13, T44): the switches with their scopes' names, a preview's counts, the
     // history with its operators; the operators, masked (T13).
@@ -1377,7 +1380,16 @@ const AUDIENCES: Readonly<
       "updated_at",
       "archived_at",
       "index_status",
+      "daily_pack",
     ],
+    // The packs Le Prix du Jour compares (S02; cat §9.3): whether one is followed and what it lacks to be, by
+    // its category's own attribute; what rests on one in counts, never a shop, a buyer or a target (T8); a
+    // change with its reason and operator.
+    StudioDailyPack: ["followed", "followed_since", "gaps"],
+    DailyPackGap: ["kind", "attribute_key"],
+    DailyPackUse: ["registrations"],
+    DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
+    DailyPackChange: ["id", "entry", "followed", "reason", "by", "changed_at"],
     StudioCatalogVersion: [
       "number",
       "title",
@@ -1410,7 +1422,7 @@ const AUDIENCES: Readonly<
     CatalogPublishDuplicate: ["id", "kind", "title", "nameable"],
     ...SCANNED_CARD,
     CatalogArchivePreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
-    "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers"],
+    "CatalogArchivePreview.affected": ["variants", "registrations", "open_requests", "open_offers", "daily_pack"],
     CatalogArchive: ["id", "entry", "reason", "by", "archived_at"],
     // The photo library (S02 / Photothèque; ADR-046): the upload's signed URL to the admin who asked;
     // each image's record, state, entries and public squares; its original only through ImageReadUrl.

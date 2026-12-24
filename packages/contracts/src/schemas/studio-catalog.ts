@@ -37,6 +37,7 @@ import {
   ItemCondition,
   Pack,
   PackInput,
+  SuggestionFeature,
 } from "./catalog.ts";
 import { DailyPackUse, StudioDailyPack } from "./prices.ts";
 import { Operator, StudioSubmissionRef } from "./studio.ts";
@@ -777,6 +778,7 @@ export const StudioCatalogSuggestion = named(
     id: id(),
     suggested: CatalogSuggestionDescription,
     current: opt(CatalogSuggestionDescription),
+    feature: opt(SuggestionFeature),
     status: CatalogSuggestionStatus,
     exchanges: Type.Array(StudioSuggestionExchange, { description: "Oldest first." }),
     duplicates: Type.Array(StudioSubmissionRef, {

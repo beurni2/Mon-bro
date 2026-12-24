@@ -106,6 +106,7 @@ interface SuggestionRow {
   details: string | null;
   attributes: ValueInput[] | null;
   schema_attributes: Attribute[] | null;
+  feature: "daily_prices" | null;
   status: "submitted" | "needs_information" | "resolved" | "rejected";
   version: number;
   entry_id: string | null;
@@ -125,7 +126,7 @@ interface SuggestionRow {
 async function suggestionRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<SuggestionRow[]>`
     SELECT s.id, s.buyer_id, s.category_id, s.product_name, s.brand, s.details, s.attributes,
-           cs.attributes AS schema_attributes, s.status, s.version, s.entry_id, e.kind AS entry_kind,
+           cs.attributes AS schema_attributes, s.feature, s.status, s.version, s.entry_id, e.kind AS entry_kind,
            (SELECT v.title FROM app.catalog_version v WHERE v.entry_id = s.entry_id AND v.state = 'published'
             ORDER BY v.number DESC LIMIT 1) AS entry_title,
            s.reason, s.decided_by, u.display_name AS decider_name,
@@ -225,6 +226,7 @@ function common(row: SuggestionRow, exchanges: readonly ExchangeRow[]): Record<s
     id: row.id,
     suggested: describedOf(row),
     ...(current === null ? {} : { current }),
+    ...(row.feature === null ? {} : { feature: row.feature }),
     status: row.status,
     ...(row.status === "rejected" && row.reason !== null ? { reason: row.reason } : {}),
     version: row.version,
@@ -454,7 +456,8 @@ function callerId(request: FastifyRequest): string {
 /**
  * A buyer's suggestion of a product the catalog lacks (suggestCatalogProduct; B06 / Produit à suggérer;
  * cat §6.3; FQ55), as one command (T54): the receipt; the clock and the policy (any account signed in to
- * the app); the description checked (`checked`); then the suggestion, waiting for Studio, its name folded
+ * the app); the description checked (`checked`); then the suggestion, waiting for Studio, with the feature it
+ * was made in when that's Le Prix du Jour, its name folded
  * for Studio's duplicate groups. Nothing reaches any shop; no event, since Studio's queue reads the table.
  */
 export async function suggestCatalogProduct(
@@ -462,7 +465,7 @@ export async function suggestCatalogProduct(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const body = request.body as Described;
+  const body = request.body as Described & { readonly feature?: "daily_prices" };
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
   const receipt = {
@@ -484,12 +487,12 @@ export async function suggestCatalogProduct(
     const suggestionId = newId("csg");
     await tx`
       INSERT INTO app.catalog_suggestion (id, buyer_id, category_id, product_name, brand, details, attributes,
-                                          schema_version, name_key, request_id, created_at, status, version)
+                                          schema_version, name_key, feature, request_id, created_at, status, version)
       VALUES (${suggestionId}, ${who.person.userId}, ${body.category_id ?? null}, ${body.product_name},
               ${body.brand ?? null}, ${body.details ?? null},
               ${body.attributes === undefined ? null : tx.json(attributesJson(body.attributes))},
-              ${facts.schemaVersion}, ${facts.nameKey}, ${request.id}, ${pgInstant(who.now.epochMicroseconds)},
-              'submitted', 1)
+              ${facts.schemaVersion}, ${facts.nameKey}, ${body.feature ?? null}, ${request.id},
+              ${pgInstant(who.now.epochMicroseconds)}, 'submitted', 1)
     `;
     const value = await buyerSuggestion(tx, deps, suggestionId);
     return { ok: { status: 201, audience: "self", schema: "CatalogSuggestion", value, now: who.now } };

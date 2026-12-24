@@ -652,18 +652,26 @@ const suggestedFields = {
   ),
 };
 
+const suggestedInput = {
+  ...suggestedFields,
+  attributes: opt(
+    Type.Array(AttributeValueInput, {
+      maxItems: 40,
+      description: "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema.",
+    }),
+  ),
+};
+
+export const SuggestionFeature = named(
+  "SuggestionFeature",
+  "The feature the buyer suggested it from, when it isn't Trouve-moi ça: daily_prices, from Le Prix du Jour, where they want its price compared (FQ68). Absent for Trouve-moi ça, so each feature's page speaks of its own (T66).",
+  Type.Enum(["daily_prices"]),
+);
+
 export const CatalogSuggestionCreate = named(
   "CatalogSuggestionCreate",
   `${SUGGESTED} Text that holds an email address or a messaging link answers INVALID_REQUEST naming its field. A phone number is the buyer's to keep or remove after the app's warning (T14), kept as written, since sizes, compatibility lists and barcodes read as numbers (FQ80).`,
-  input({
-    ...suggestedFields,
-    attributes: opt(
-      Type.Array(AttributeValueInput, {
-        maxItems: 40,
-        description: "With `category_id` only: the attributes the buyer knows, keyed by its latest published schema.",
-      }),
-    ),
-  }),
+  input({ ...suggestedInput, feature: opt(SuggestionFeature) }),
 );
 
 export const CatalogSuggestionStatus = named(
@@ -702,6 +710,7 @@ export const CatalogSuggestion = named(
     id: id(),
     suggested: CatalogSuggestionDescription,
     current: opt(CatalogSuggestionDescription),
+    feature: opt(SuggestionFeature),
     status: CatalogSuggestionStatus,
     exchanges: Type.Array(CatalogSuggestionExchange, { description: "Oldest first." }),
     entry: opt(CatalogEntry),
@@ -718,11 +727,17 @@ export const CatalogSuggestionPage = page(
   CatalogSuggestion,
 );
 
+export const CatalogSuggestionCorrection = named(
+  "CatalogSuggestionCorrection",
+  `${SUGGESTED} Described again, whole: the feature it was suggested from stays.`,
+  input(suggestedInput),
+);
+
 export const CatalogSuggestionAnswer = named(
   "CatalogSuggestionAnswer",
   "The buyer's answer to Studio's request for information: a message, and the product described again when Studio asked for it. An email address or a messaging link answers INVALID_REQUEST, as in a suggestion (FQ80).",
   input({
     message: noteText(500, "The answer, as Studio reads it. Never an email address or a messaging link (FQ80)."),
-    suggested: opt(CatalogSuggestionCreate),
+    suggested: opt(CatalogSuggestionCorrection),
   }),
 );

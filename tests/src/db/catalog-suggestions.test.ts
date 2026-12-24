@@ -66,6 +66,7 @@ interface Made {
   schemaVersion?: number | null;
   productName?: string;
   details?: string | null;
+  feature?: string;
 }
 
 /** A suggestion by `w.usr`, as suggestCatalogProduct writes it: submitted, at version 1, in `w.cat`. */
@@ -83,6 +84,7 @@ async function suggest(sp: TransactionSql, w: World, made: Made = {}): Promise<s
     name_key: "ventilateur sur pied",
     request_id: REQUEST,
     created_at: AT,
+    feature: made.feature ?? null,
     status: made.status ?? "submitted",
     version: made.version ?? 1,
   };
@@ -163,6 +165,7 @@ describe("a buyer's suggestion (app.catalog_suggestion, 0021)", () => {
       expect(await sqlState(tx, (sp) => suggest(sp, w, { productName: " Ventilateur" }))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => suggest(sp, w, { productName: "V".repeat(81) }))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => suggest(sp, w, { details: "x".repeat(501) }))).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => suggest(sp, w, { feature: "requests" }))).toBe(CHECK);
       expect(await sqlState(tx, (sp) => suggest(sp, w, { category: id("cat") }))).toBe(FOREIGN);
     });
   });
@@ -184,6 +187,19 @@ describe("a buyer's suggestion (app.catalog_suggestion, 0021)", () => {
           await sqlState(tx, (sp) => sp`UPDATE app.catalog_suggestion SET ${change}, version = 2 WHERE id = ${csg}`),
         ).toBe(REFUSED);
       }
+      // The feature it was made in, on a move that's otherwise allowed (0049).
+      const moved = (which: string, feature: string | null) =>
+        sqlState(
+          tx,
+          (sp) =>
+            sp`UPDATE app.catalog_suggestion SET status = 'needs_information', version = 2, feature = ${feature}
+               WHERE id = ${which}`,
+        );
+      expect(await moved(csg, "daily_prices")).toBe(REFUSED);
+      expect(await moved(csg, null)).toBe("none");
+      const priced = await suggest(tx, w, { feature: "daily_prices" });
+      expect(await moved(priced, null)).toBe(REFUSED);
+      expect(await moved(priced, "daily_prices")).toBe("none");
     });
   });
 

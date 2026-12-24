@@ -542,7 +542,9 @@ export interface OutboxEvent {
     | "support_case.appealed"
     | "review.hidden"
     | "thread.message_hidden"
-    | "intent.removed";
+    | "intent.removed"
+    | "daily_pack.followed"
+    | "daily_pack.ended";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -561,7 +563,8 @@ export interface OutboxEvent {
     | "reservation"
     | "purchase"
     | "review"
-    | "support_case";
+    | "support_case"
+    | "daily_pack";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

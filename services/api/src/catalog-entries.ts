@@ -32,6 +32,7 @@ import {
 } from "./catalog-entry-rules.ts";
 import { catalogImageOf, imageAllowed, imageRefused, shownImageSql, type ShownImage } from "./catalog-images.ts";
 import { fold } from "./catalog-text.ts";
+import { packGaps, type PackGap } from "./daily-pack-rules.ts";
 import { audit, idempotencyKey, ifMatch, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
@@ -101,6 +102,10 @@ export interface EntryRow {
   readonly registrations: number;
   /** Whether retrieval finds its published version by meaning (`indexStatusSql`); null with none. */
   readonly index_status: "current" | "pending" | "failed" | "suspended" | null;
+  /** Since when Le Prix du Jour follows it, null when it doesn't (./daily-packs.ts). */
+  readonly followed_us: string | null;
+  /** The attributes its category's latest published schema requires, in its order. */
+  readonly required_keys: string[];
 }
 
 /**
@@ -191,7 +196,16 @@ export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map
             WHERE p.state = 'active'
               AND (p.variant_id = e.id
                    OR p.variant_id IN (SELECT c.id FROM app.catalog_entry c WHERE c.family_id = e.id))) AS registrations,
-           ${indexStatusSql(sql)} AS index_status
+           ${indexStatusSql(sql)} AS index_status,
+           (SELECT (EXTRACT(EPOCH FROM d.followed_since) * 1000000)::int8::text
+            FROM app.daily_pack d WHERE d.variant_id = e.id) AS followed_us,
+           ARRAY(SELECT a.item ->> 'key'
+                 FROM (SELECT cs.attributes FROM app.category_schema cs
+                       WHERE cs.category_id = e.category_id AND cs.state = 'published'
+                       ORDER BY cs.number DESC LIMIT 1) AS latest,
+                      pg_catalog.jsonb_array_elements(latest.attributes) WITH ORDINALITY AS a (item, at)
+                 WHERE (a.item ->> 'required')::boolean
+                 ORDER BY a.at) AS required_keys
     FROM app.catalog_entry e
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "draft")}) draft ON true
@@ -307,6 +321,20 @@ function stateOf(row: EntryRow): "draft" | "review" | "published" | "archived" {
   return row.draft?.ready_for_review === true ? "review" : "draft";
 }
 
+/** What a variant lacks to be followed in Le Prix du Jour (./daily-pack-rules.ts), judged as published. */
+export const entryGaps = (row: EntryRow): PackGap[] =>
+  packGaps({
+    published: row.published === null ? null : contentOf(row.published),
+    archived: row.archived_us !== null,
+    required: row.required_keys,
+  });
+
+/** The contract's StudioDailyPack; one followed has nothing to show as missing, whatever its category requires since. */
+const dailyPackOf = (row: EntryRow): Record<string, unknown> =>
+  row.followed_us === null
+    ? { followed: false, gaps: entryGaps(row) }
+    : { followed: true, followed_since: instant(row.followed_us), gaps: [] };
+
 /** The contract's StudioCatalogEntry. Registrations come with slice 2c. */
 function studioEntryOf(row: EntryRow): Record<string, unknown> {
   return {
@@ -329,6 +357,7 @@ function studioEntryOf(row: EntryRow): Record<string, unknown> {
     updated_at: instant(row.updated_us),
     ...(row.archived_us === null ? {} : { archived_at: instant(row.archived_us) }),
     ...(row.index_status === null ? {} : { index_status: row.index_status }),
+    ...(row.kind === "variant" ? { daily_pack: dailyPackOf(row) } : {}),
   };
 }
 
@@ -353,6 +382,7 @@ interface ListQuery {
   readonly state?: "draft" | "review" | "published" | "archived";
   readonly category_id?: string;
   readonly family_id?: string;
+  readonly followed?: boolean;
   readonly cursor?: string;
   readonly limit?: number;
 }
@@ -367,7 +397,8 @@ const currentTitle = (sql: Sql) => sql`
  * included, by current title in French order, then id. `q`'s words each start a word of the folded
  * title, brand, model, grade, barcode or aliases of the entry's draft or latest published version
  * (`app.starts_a_word`: "4" doesn't find "43"); a `q` of nothing but punctuation finds nothing.
- * `category_id` takes the categories under it, three deep at most. The cursor is the last entry's id:
+ * `category_id` takes the categories under it, three deep at most; `followed` keeps the variants Le Prix du
+ * Jour follows, or those it doesn't. The cursor is the last entry's id:
  * its place is computed again, whatever happened to it since.
  */
 export async function listStudioCatalog(
@@ -405,6 +436,9 @@ export async function listStudioCatalog(
         FROM app.catalog_entry e
         WHERE (${query.kind ?? null}::text IS NULL OR e.kind = ${query.kind ?? null})
           AND (${query.family_id ?? null}::text IS NULL OR e.family_id = ${query.family_id ?? null})
+          AND (${query.followed ?? null}::boolean IS NULL
+               OR (e.kind = 'variant'
+                   AND EXISTS (SELECT 1 FROM app.daily_pack d WHERE d.variant_id = e.id) = ${query.followed ?? null}))
           AND (${category}::text IS NULL OR e.category_id IN (
                  SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
                  WHERE ${category} IN (c.id, c.parent_id, up.parent_id)))

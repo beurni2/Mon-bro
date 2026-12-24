@@ -583,6 +583,21 @@ export interface PlantedWorld extends World {
   /** A new published family in the world's category, at version 1, for an archive (S02; part 3). */
   archivable(): Promise<string>;
   /**
+   * Packs of Le Prix du Jour (S02; cat §9.3; 0049). `lacking`, a variant that doesn't state the attribute its
+   * category requires, so it can't be followed; `following`'s, each exact enough to be, its entry at version 1;
+   * `shown`, the catalog's variant the world's branches have registered, followed from the start, so every
+   * read of it is scanned with its reason planted; and a new one the world's admin follows (`followed`). Each
+   * reason is Studio's admin's alone.
+   */
+  readonly dailyPacks: {
+    readonly lacking: string;
+    readonly shown: string;
+    readonly following: Readonly<Record<"fresh" | "replay" | "mismatch" | "refused", string>>;
+    followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
+    /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
+    foreignStopPreview(): Promise<{ readonly preview: string; readonly sentinel: Sentinel }>;
+  };
+  /**
    * The catalog's indexing (S02 / Indexation; ADR-048): the job the world's active variant's adoption queued,
    * pending (no worker runs here), and jobs of new variants, each failed after its three tries (F25), for
    * Studio's retry: one to retry, one retried twice under one key, one under a key first sent with another
@@ -2096,6 +2111,15 @@ export async function plantWorld(
   const offerSessions = await plantOfferSessions();
   const cases = await plantCases();
   const accounts = await plantAccesses();
+  const lacking = (await plantPair()).source;
+  const shown = await plantFollowed(catalog.variant);
+  sentinels.push(shown.sentinel);
+  const following = {
+    fresh: await plantFollowable(),
+    replay: await plantFollowable(),
+    mismatch: await plantFollowable(),
+    refused: await plantFollowable(),
+  };
 
   /**
    * A buyer's upload (no merchant; db/migrations/0023), ready with its checked copy in the fake Storage
@@ -3917,10 +3941,11 @@ export async function plantWorld(
         sentinels.push(...[name, brand, details].filter((s) => s !== undefined));
         const productName = options.name ?? name?.name ?? "";
         await tx`
-          INSERT INTO app.catalog_suggestion (id, buyer_id, category_id, product_name, brand, details, name_key,
-                                              request_id, created_at, status, version)
+          INSERT INTO app.catalog_suggestion (id, buyer_id, category_id, product_name, brand, details, feature,
+                                              name_key, request_id, created_at, status, version)
           VALUES (${id}, ${options.buyer}, ${options.categorized ? category : null}, ${productName},
-                  ${brand?.name ?? null}, ${details?.name ?? null}, ${fold(productName)}, ${`req_${letters(11)}`},
+                  ${brand?.name ?? null}, ${details?.name ?? null}, ${options.described ? "daily_prices" : null},
+                  ${fold(productName)}, ${`req_${letters(11)}`},
                   ${DAY_BEFORE}, 'submitted', 1)`;
         return id;
       };
@@ -4679,6 +4704,44 @@ export async function plantWorld(
   }
 
   /**
+   * A new variant Le Prix du Jour can follow (`PlantedWorld["dailyPacks"]`): one of `plantPair`'s, whose next
+   * version, published, states the screen its category requires; its entry stays at version 1.
+   */
+  async function plantFollowable(): Promise<string> {
+    const { source } = await plantPair();
+    const by = random("usr");
+    await sql.begin(async (tx) => {
+      const screen = [{ type: "number", key: "ecran_pouces", value: 43 }];
+      await tx`
+        INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
+                                         title, generic, pack_count, pack_container, size_value, size_unit, attributes,
+                                         conditions, aliases, placeholder, saved_at, saved_by)
+        SELECT entry_id, kind, category_id, number + 1, 'draft', false, schema_version, title, generic, pack_count,
+               pack_container, size_value, size_unit, ${tx.json(screen)}, '{new}', aliases, placeholder, ${AT}, ${by}
+        FROM app.catalog_version WHERE entry_id = ${source}`;
+      const published = await tx`
+        UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
+        WHERE entry_id = ${source} AND state = 'draft' RETURNING 1`;
+      if (published.length !== 1) throw new Error("privacy: a pack to follow has no published version");
+    });
+    return source;
+  }
+
+  /** A pack followed (`PlantedWorld["dailyPacks"]`), as followDailyPack writes it. */
+  async function plantFollowed(which?: string): Promise<{ variant: string; change: string; sentinel: Sentinel }> {
+    const variant = which ?? (await plantFollowable());
+    const change = random("dpc");
+    const reason = nameSentinel("a followed pack's reason", ["studio.admin"]);
+    await sql.begin(async (tx) => {
+      await tx`
+        INSERT INTO app.daily_pack_change (id, variant_id, number, change, reason, operator_id, changed_at)
+        VALUES (${change}, ${variant}, 1, 'followed', ${reason.name}, ${studioUsers["studio.admin"]}, ${AT})`;
+      await tx`INSERT INTO app.daily_pack (variant_id, change_id, followed_since) VALUES (${variant}, ${change}, ${AT})`;
+    });
+    return { variant, change, sentinel: reason };
+  }
+
+  /**
    * The owning buyer's support cases (`Cases`; slice 8), as createSupportCase and Studio's steps write them
    * (db/migrations/0032), each step by the world's admin, and the buyer's evidence uploads beside them.
    */
@@ -5054,6 +5117,25 @@ export async function plantWorld(
     },
     mergeable: plantPair,
     archivable: plantArchivable,
+    dailyPacks: {
+      lacking,
+      shown: shown.variant,
+      following,
+      async followed() {
+        const { variant, sentinel } = await plantFollowed();
+        return { variant, sentinel };
+      },
+      async foreignStopPreview() {
+        const { variant, change, sentinel } = await plantFollowed();
+        const id = random("dpp");
+        await sql`
+          INSERT INTO app.daily_pack_stop_preview (id, operator_id, variant_id, change_id, registrations, created_at,
+                                                   expires_at)
+          VALUES (${id}, ${random("usr")}, ${variant}, ${change}, 0, pg_catalog.clock_timestamp(),
+                  pg_catalog.clock_timestamp() + interval '10 minutes')`;
+        return { preview: id, sentinel };
+      },
+    },
     indexing,
     vocabulary,
     async indexJobVersion(jobId) {
