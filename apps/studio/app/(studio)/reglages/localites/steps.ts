@@ -11,13 +11,13 @@
 //   doubt until an answer to its own key settles it (`unanswered`, src/command.ts unansweredAfter),
 //   so a refusal after the reason was edited, under another key, never says nothing changed.
 // - A preview the API no longer takes (expired, out of date, or not this operator's) shows "Aperçu
-//   périmé" (F29) with the reason kept, and the list read again: if the change is already in place
+//   périmé" with the reason kept, and the list read again: if the change is already in place
 //   (made by another operator, or by a first attempt whose answer was lost), the page says so
-//   rather than offering the opposite change (./flow.tsx StaleView). A preview of a change already
+//   rather than offering the opposite change (./flow.tsx OutOfDate). A preview of a change already
 //   in place (the API's INVALID_REQUEST naming `action`: another operator made it, or the history's
 //   way back was asked after a later change) goes to the same step, marked in place on the API's
-//   word, so the page says so instead of showing a refusal. FORBIDDEN shows the refused state (F47)
-//   without signing out.
+//   word, so the page says so instead of showing a refusal. FORBIDDEN shows the refused state
+//   without signing out. Each keeps what an earlier attempt left in doubt (`uncertain`).
 // Each step says when the list must be read again (`reread`), and when the session ended (401),
 // which only the caller can act on: an action forgets the session, a page goes through /deconnexion.
 // Studio's server calls the API with the session's token; the page gets back only what it shows.
@@ -50,17 +50,28 @@ export interface Picked {
   readonly targetId: string;
 }
 
-/** A preview as the page shows it, with the time it was made in words ("2 décembre à 08:40"). */
-export interface Previewed {
-  readonly body: GeographyPreviewBody;
-  readonly at: string;
+/** A change made, as the page shows it: picked from the API's answer field by field, so nothing else of it
+ * reaches the browser (T9). */
+export interface GeographyChanged {
+  readonly action: GeographyChangeBody["action"];
+  readonly target_id: string;
+  readonly reason: string;
+  /** Who made it, when the API names them. */
+  readonly by: string | undefined;
 }
+
+const changedOf = (change: GeographyChangeBody): GeographyChanged => ({
+  action: change.action,
+  target_id: change.target_id,
+  reason: change.reason,
+  by: change.by.display_name,
+});
 
 export type GeographyState =
   | { readonly view: "list"; readonly problem?: Problem }
   | {
       readonly view: "preview";
-      readonly preview: Previewed;
+      readonly preview: GeographyPreviewBody;
       readonly command: CommandKey;
       /** The reason as typed, kept across a failed attempt. */
       readonly reason: string;
@@ -73,19 +84,18 @@ export type GeographyState =
   | {
       readonly view: "stale";
       readonly picked: Picked;
-      /** The last preview, whose counts F29 still shows; none when a new one failed. */
-      readonly preview: Previewed | null;
       readonly reason: string;
       /** True when the API refused the preview as asking for the state the place already has:
        * the change is in place whatever the list read beside it says. */
       readonly inPlace?: true;
+      /** An earlier attempt got no answer: the change may have been made. */
+      readonly uncertain?: true;
       readonly problem?: Problem;
     }
   | {
       readonly view: "applied";
-      readonly change: GeographyChangeBody;
+      readonly change: GeographyChanged;
       readonly effectiveAt: string;
-      readonly preview: Previewed;
     }
   | {
       readonly view: "refused";
@@ -94,6 +104,8 @@ export type GeographyState =
       readonly roles: readonly StudioRole[] | null;
       /** The refusal's request id, for an administrator to look up. */
       readonly reference: string;
+      /** An earlier attempt got no answer: the change may have been made. */
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, or the session's end; and whether to read the list again. */
@@ -115,13 +127,15 @@ const STALE: ReadonlySet<string> = new Set(["STATE_CONFLICT", "NOT_FOUND", "PREV
 /** The list, the step every flow starts and ends at. */
 export const LIST: GeographyState = { view: "list" };
 
+/** An attempt still in doubt, as the steps after it carry it. */
+const uncertainOf = (uncertain: boolean): { uncertain?: true } => (uncertain ? { uncertain: true } : {});
+
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
-function previewedOf(value: unknown): Previewed | null {
-  if (!isRecord(value) || !isText(value["at"], 64) || !isRecord(value["body"])) return null;
-  const body = value["body"];
+function previewedOf(body: unknown): GeographyPreviewBody | null {
+  if (!isRecord(body)) return null;
   const impact = body["impact"];
   const branches = body["affected_branches"];
   const valid =
@@ -141,7 +155,7 @@ function previewedOf(value: unknown): Previewed | null {
         isRecord(branch["zone"]) &&
         isText(branch["zone"]["name"], 512),
     );
-  return valid ? { body: body as unknown as GeographyPreviewBody, at: value["at"] } : null;
+  return valid ? (body as unknown as GeographyPreviewBody) : null;
 }
 
 /**
@@ -166,8 +180,13 @@ export function stateOf(value: unknown): GeographyState {
   if (value["view"] === "stale" && isRecord(value["picked"])) {
     const picked = pickedOf(`${String(value["picked"]["action"])}:${String(value["picked"]["targetId"])}`);
     if (picked === null) return LIST;
-    const stale = { view: "stale", picked, preview: previewedOf(value["preview"]), reason } as const;
-    return value["inPlace"] === true ? { ...stale, inPlace: true } : stale;
+    return {
+      view: "stale",
+      picked,
+      reason,
+      ...(value["inPlace"] === true ? { inPlace: true } : {}),
+      ...uncertainOf(value["uncertain"] === true),
+    };
   }
   return LIST;
 }
@@ -189,12 +208,20 @@ async function refused(
   picked: Picked,
   operation: "previewGeographyChange" | "applyGeographyChange",
   reference: string,
+  uncertain: boolean,
 ) {
-  return next({ view: "refused", picked, operation, roles: await viewerRoles(), reference });
+  return next({
+    view: "refused",
+    picked,
+    operation,
+    roles: await viewerRoles(),
+    reference,
+    ...uncertainOf(uncertain),
+  });
 }
 
-/** Previews a change. `from` is the step it was asked from: the list, or "Aperçu périmé" (whose
- * reason is kept). */
+/** Previews a change. `from` is the step it was asked from: the list, a preview whose time ran out in
+ * the page, or "Aperçu périmé" (whose reason is kept). */
 export async function previewChange(
   from: GeographyState,
   picked: Picked,
@@ -211,28 +238,32 @@ export async function previewChange(
     mock,
   });
   if (result.ok) {
-    const preview = {
-      body: result.data,
-      at: formatDateTime(result.data.server_time, { now: result.data.server_time }),
-    };
-    return next({ view: "preview", preview, command: { key: randomUUID(), sentFor: null }, reason: kept });
+    return next({
+      view: "preview",
+      preview: result.data,
+      command: { key: randomUUID(), sentFor: null },
+      reason: kept,
+    });
   }
-  const last = from.view === "stale" ? from.preview : from.view === "preview" ? from.preview : null;
+  // No new preview to say how the place stands now: an attempt in doubt stays so.
+  const uncertain = from.view === "stale" && from.uncertain === true;
   if (result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") return { ended: true };
-    if (result.error.code === "FORBIDDEN") return refused(picked, "previewGeographyChange", result.error.request_id);
+    if (result.error.code === "FORBIDDEN") {
+      return refused(picked, "previewGeographyChange", result.error.request_id, uncertain);
+    }
     // The locality or zone isn't there any more: the list is read again.
     if (result.error.code === "NOT_FOUND") return next({ view: "list", problem: { kind: "gone" } }, true);
     // Opening what's open or closing what's closed: "Changement déjà en place" with the history,
     // and nothing to confirm, on the API's word even if the list, read again behind it, lags.
     if (result.error.code === "INVALID_REQUEST" && result.error.param === "action") {
-      return next({ view: "stale", picked, preview: last, reason: kept, inPlace: true }, true);
+      return next({ view: "stale", picked, reason: kept, inPlace: true, ...uncertainOf(uncertain) }, true);
     }
   }
   // From the list, the list says what failed; from "Aperçu périmé", it stays, with the reason.
   const problem = problemOf(result);
   if (from.view === "list") return next({ view: "list", problem });
-  return next({ view: "stale", picked, preview: last, reason: kept, problem });
+  return next({ view: "stale", picked, reason: kept, problem, ...uncertainOf(uncertain) });
 }
 
 /** Applies the preview the page shows, with the reason typed. */
@@ -246,7 +277,7 @@ export async function applyChange(
   const reason = cleanReason(text);
   const kept = { view: "preview", preview: from.preview, reason: text, ...unansweredOf(from.unanswered) } as const;
   if (reason === null) return next({ ...kept, command: from.command, reasonMissing: true });
-  const body = { preview_id: from.preview.body.preview_id, reason };
+  const body = { preview_id: from.preview.preview_id, reason };
   const command = keyFor(from.command, await digestOf(body), randomUUID);
   const result = await call<GeographyChangeBody>("applyGeographyChange", {
     method: "post",
@@ -259,18 +290,19 @@ export async function applyChange(
   if (result.ok) {
     const now = result.answeredAt ?? result.data.effective_at;
     const effectiveAt = formatDateTime(result.data.effective_at, { now });
-    return next({ view: "applied", change: result.data, effectiveAt, preview: from.preview }, true);
+    return next({ view: "applied", change: changedOf(result.data), effectiveAt }, true);
   }
-  const picked = { action: from.preview.body.action, targetId: from.preview.body.target_id };
+  const picked = { action: from.preview.action, targetId: from.preview.target_id };
   // An answer to this key settles it, but a key conflict; a throttle leaves the doubt as it was.
   const doubt = unansweredOf(unansweredAfter(from.unanswered, command.key, answerOf(result)));
   const stays = { view: "preview", preview: from.preview, reason: text, ...doubt } as const;
   if (result.kind === "error") {
     const code: string = result.error.code;
     if (code === "UNAUTHENTICATED") return { ended: true };
-    if (code === "FORBIDDEN") return refused(picked, "applyGeographyChange", result.error.request_id);
+    const uncertain = doubt.unanswered !== undefined;
+    if (code === "FORBIDDEN") return refused(picked, "applyGeographyChange", result.error.request_id, uncertain);
     // The geography may have moved: the list is read again behind "Aperçu périmé".
-    if (STALE.has(code)) return next({ view: "stale", picked, preview: from.preview, reason: text }, true);
+    if (STALE.has(code)) return next({ view: "stale", picked, reason: text, ...uncertainOf(uncertain) }, true);
     // Not expected (keyFor changes the key with the body), but a new key is the way out.
     if (code === "IDEMPOTENCY_MISMATCH") {
       return next({ ...stays, command: { key: randomUUID(), sentFor: null }, problem: problemOf(result) });

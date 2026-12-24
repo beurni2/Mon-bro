@@ -49,7 +49,7 @@ const BODY = {
 
 const preview: SwitchState = {
   view: "preview",
-  preview: { body: BODY, at: "2 décembre à 09:05" },
+  preview: BODY,
   before: true,
   command: { key: KEY, sentFor: null },
   reason: "",
@@ -88,7 +88,7 @@ describe("the switches' forms", () => {
       LIST,
       formData({ intent: "preview", pick: "buying_plans:locality:loc_ouagadougou:off" }),
     );
-    expect(state).toMatchObject({ view: "preview", preview: { body: BODY } });
+    expect(state).toMatchObject({ view: "preview", preview: BODY });
     expect(called).toHaveBeenCalledWith(
       "previewFeatureSwitch",
       expect.objectContaining({
@@ -162,7 +162,7 @@ describe("the switches' forms", () => {
   it("check the state the browser sends back before using it", async () => {
     called.mockResolvedValueOnce({ ok: false, kind: "unreachable" });
     // A forged preview with an id the contract can't hold is the list: the apply sends nothing.
-    const forged = { ...preview, preview: { body: { ...BODY, preview_id: "../x" }, at: "x" } } as SwitchState;
+    const forged = { ...preview, preview: { ...BODY, preview_id: "../x" } } as SwitchState;
     expect(await switchStep(forged, formData({ intent: "apply", reason: "Pause" }))).toBe(forged);
     expect(called).not.toHaveBeenCalled();
   });

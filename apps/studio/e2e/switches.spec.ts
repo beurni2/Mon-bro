@@ -1,17 +1,17 @@
-// S14 against the contract's mock (spec §19, §32, §40; ux §19, §27; T1, T13, T44, T54): the
-// switches (handoff 1's F56), a switch's preview and change (handoff 2's F45, with F56's reason),
-// "Aperçu d’interrupteur périmé" (F36), "Aucun changement à appliquer" (F37), "Activation refusée"
-// for paid joins outside `dev` (F38), "Interrupteur modifié" (F39), the history and its way back (F46),
-// the team's access (F55), and the refused state for the other roles, with what Studio's server sent
-// the API: the switch's fields, the change's Idempotency-Key kept across a retry of the same body, and
-// the session's token.
+// S14 / Fonctions against the contract's mock (spec §19, §32, §40; studio §10.3, §14.1, §15; T1, T9, T13,
+// T44, T54): the switches, a new one's own page, a change previewed then made with its reason, a preview
+// out of date, a change already in place, paid joins refused outside `dev`, the history and its way back,
+// the team's access, and the refused state for the other roles; with what Studio's server sent the API:
+// the switch's fields, the change's Idempotency-Key kept across a retry of the same body, and the
+// session's token.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import {
   accessible,
-  confirmedBy,
+  fact,
   mock,
   plant,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -20,10 +20,12 @@ import {
 } from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const HERE = "/reglages/fonctions";
+const NEW = `${HERE}/nouveau`;
 const PREVIEWS = "/v1/studio/feature-switch-previews";
 const CHANGES = "/v1/studio/feature-switch-changes";
 
-/** The page's answers: F56's switches, F45's preview and the change, unless a test says otherwise. */
+/** The page's answers: the switches, one's preview and its change, unless a test says otherwise. */
 const SWITCHES = {
   listFeatureSwitches: "example=web-switches",
   previewFeatureSwitch: "example=web-prices-off",
@@ -45,93 +47,100 @@ async function open(
 
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const reasonField = (page: Page) => page.getByRole("textbox", { name: "Motif de la décision" });
+const what = (page: Page) => page.getByRole("region", { name: "Ce qui change" });
+/** Where the change is, under the page's title. */
+const place = (page: Page) => page.locator(".page-head").getByRole("paragraph").first();
 const sent = async (path: string) => (await seenByApi()).filter((r) => r.path.split("?")[0] === path);
 const pricesOff = (page: Page) =>
   page.getByRole("button", { name: "Désactiver Le Prix du Jour · Ouagadougou", exact: true });
+const confirmOff = (page: Page) => page.getByRole("button", { name: "Désactiver la fonction", exact: true });
+const features = (page: Page) =>
+  page.getByRole("table", { name: "Fonctions, de la portée la plus large à la plus étroite" });
 
-test("the switches list every feature from the widest scope to the narrowest, with paid joins simulated on dev (F56)", async ({
+/** A new switch, from its own page's form to its preview. */
+async function ask(page: Page, feature: string, where: string, state: "Activer" | "Désactiver"): Promise<void> {
+  await page.getByRole("combobox", { name: "Fonction", exact: true }).selectOption(feature);
+  await page.getByRole("combobox", { name: "Où", exact: true }).selectOption(where);
+  await page.getByRole("radio", { name: state, exact: true }).check();
+  await page.getByRole("button", { name: "Voir l’aperçu" }).click();
+}
+
+test("the switches list every feature from the widest scope to the narrowest, with paid joins simulated on dev", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions");
+  await open(page, context, HERE);
   await expect(title(page)).toHaveText("Fonctions");
-  await expect(page.getByText("Aperçu de portée et motif avant toute modification")).toBeVisible();
   // The API's answer's time: "à 21 h" on the hour, "à 21:02" otherwise (T48).
   await expect(page.getByText(/^Dernière\sactualisation\s·\s.+\sà\s(?:\d\d:\d\d|\d{1,2}\s+h)$/u)).toBeVisible();
   await expect(
-    page.getByText(/^Une\sportée\splus\sétroite\sne\speut\sque\sfermer\sce\squ’une\sportée\splus\slarge\sa\souvert\./u),
+    page.getByText(
+      "Une fonction est ouverte dans une boutique quand sa localité l’ouvre et qu’aucune zone, aucun commerce ni aucune boutique ne la ferme.",
+    ),
   ).toBeVisible();
-  const features = ["Trouve-moi ça", "Le Prix du Jour", "Plans d’achat", "Plans d’offre", "Participations payantes"];
-  for (const feature of features) await expect(page.getByRole("region", { name: feature, exact: true })).toBeVisible();
-  // Trouve-moi ça: Ouagadougou on, then Alimentation Wend's merchant switch off.
-  const requests = page.getByRole("table", { name: /^Trouve-moi\sça\s·\sinterrupteurs/u });
-  await expect(requests.getByRole("row")).toHaveCount(3);
-  await expect(requests.getByRole("row").nth(1)).toContainText(
-    /Localité\s·\sOuagadougou\s*Activé\s*15\snovembre\sà\s9\sh\s*Désactiver/u,
+  const rows = features(page).getByRole("row");
+  await expect(rows.nth(0)).toHaveText(/^Fonction\s*Où\s*État\s*Depuis\s*Action$/u);
+  // Each line says its feature, where, its state, since when, and the change it offers: a zone's names its
+  // locality, a boutique's its zone.
+  await expect(rows.nth(1)).toHaveText(
+    /^Trouve-moi ça\s*Localité · Ouagadougou\s*Activé\s*15\snovembre à 9\sh\s*Désactiver Trouve-moi ça · Ouagadougou$/u,
   );
-  await expect(requests.getByRole("row").nth(2)).toContainText(
-    /Commerce\s·\sAlimentation\sWend\s*Désactivé\s*1er\sdécembre\sà\s10:30\s*Activer/u,
+  await expect(rows.nth(2)).toHaveText(
+    /^Trouve-moi ça\s*Commerce · Alimentation Wend\s*Désactivé\s*1er\sdécembre à 10:30\s*Activer/u,
   );
-  // Le Prix du Jour: a branch's switch names its zone.
-  const prices = page.getByRole("table", { name: /^Le\sPrix\sdu\sJour\s·\sinterrupteurs/u });
-  await expect(prices.getByRole("row").nth(2)).toContainText(/Boutique\s·\sMaison\sAwa\s·\sGounghin\s*Désactivé/u);
-  // Plans d'offre: a zone's switch names its locality.
-  const offers = page.getByRole("table", { name: /^Plans\sd’offre\s·\sinterrupteurs/u });
-  await expect(offers.getByRole("row").nth(2)).toContainText(/Zone\s·\sPissy\s·\sOuagadougou\s*Désactivé/u);
-  // Each change's button names its feature and scope for assistive technology.
+  const line = (words: string) => rows.filter({ hasText: words });
+  await expect(line("Boutique · Maison Awa · Gounghin")).toHaveText(/^Le Prix du Jour.*Désactivé/u);
+  await expect(line("Zone · Pissy · Ouagadougou")).toHaveText(/^Plans d’offre.*Désactivé/u);
+  // Each change's button names its feature and place for assistive technology.
   await expect(pricesOff(page)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Activer Plans d’offre · Pissy · Ouagadougou", exact: true }),
   ).toBeVisible();
   // On dev, paid joins run only against the simulated partner (T44).
-  const dev = page.getByRole("region", { name: "Environnement dev" }).first();
-  await expect(dev).toContainText(/Participations\spayantes\ssimulées\s*Désactivées/u);
-  await expect(dev).toContainText("Partenaire simulé · transactions de test uniquement.");
+  await expect(
+    page.getByText(
+      /^Sur dev, les participations payantes sont simulées\s: partenaire simulé, transactions de test uniquement\.$/u,
+    ),
+  ).toBeVisible();
   await standsIn(page, "Réglages", { tab: "Fonctions" });
-  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Historique des changements" })).toHaveAttribute(
     "href",
-    "/reglages/fonctions/historique",
+    `${HERE}/historique`,
   );
+  await expect(page.getByRole("link", { name: "Nouvel interrupteur" })).toHaveAttribute("href", NEW);
   await accessible(page);
   await shoot(page, "S14-interrupteurs");
-});
-
-test("paid joins switched on on dev say where, simulated only", async ({ page, context }) => {
-  await open(page, context, "/reglages/fonctions", { listFeatureSwitches: "example=web-switches-paid-on" });
-  await expect(page.getByRole("region", { name: "Environnement dev" }).first()).toContainText(
-    /Participations\spayantes\ssimulées\s*Activées\s·\sOuagadougou/u,
-  );
 });
 
 test("outside dev, paid joins are locked, and turning them on is refused before any reason (T44)", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", {
+  await open(page, context, HERE, {
     getStudioOverview: "example=web-prod",
     previewFeatureSwitch: "code=409, example=PAID_JOINS_LOCKED",
   });
-  await expect(page.getByText("Environnement dev", { exact: true })).toHaveCount(0);
-  const prod = page.getByRole("region", { name: "Hors dev" });
-  await expect(prod).toContainText(/Participations\spayantes\s*Désactivées/u);
-  await expect(prod).toContainText("Activation bloquée");
-  await expect(prod).toContainText("Le partenaire et les preuves requises doivent être validés.");
+  await expect(page.getByText(/^Sur dev/u)).toHaveCount(0);
+  await expect(
+    page.getByText(
+      /^Participations payantes\s: activation bloquée\. Le partenaire et les preuves requises doivent être validés\.$/u,
+    ),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Activer Participations payantes · Ouagadougou", exact: true }).click();
   await expect(title(page)).toHaveText("Activation refusée");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText("Participations payantes · Ouagadougou", { exact: true })).toBeVisible();
+  await expect(place(page)).toHaveText("Participations payantes · Ouagadougou");
   await expect(page.getByRole("region", { name: "Activation bloquée hors dev" })).toHaveText(
-    /^Activation\sbloquée\shors\sdev\s*Les\sparticipations\spayantes\srestent\sdésactivées\.\sAucun\sinterrupteur\sn’a\sété\scréé\sou\smodifié\.$/u,
+    /^Activation bloquée hors dev\s*Les participations payantes restent désactivées\. Aucun interrupteur n’a été créé ou modifié\.$/u,
   );
-  await expect(page.getByRole("region", { name: "Activation demandée" })).toHaveText(
-    /^Activation\sdemandée\s*Environnement\s*Production\s*État\sdemandé\s*Activé\s*État\seffectif\s*Désactivé\s*Les\sparticipations\ssimulées\srestent\slimitées\sà\sl’environnement\sdev\.$/u,
+  await expect(fact(page.locator("main"), "État actuel")).toHaveText("Désactivé");
+  await expect(fact(page.locator("main"), "Contrôles requis")).toHaveText(
+    "Partenaire contractuel et preuves du parcours financier à valider.",
   );
-  const checks = page.getByRole("region", { name: "Contrôles requis" });
-  await expect(checks).toContainText("Partenaire contractuel et preuves du parcours financier à valider.");
-  await expect(checks.getByRole("button", { name: "Activer les participations payantes" })).toBeDisabled();
+  // Nothing to confirm: the way back is the only button.
+  await expect(page.getByRole("main").getByRole("button")).toHaveText(["Revenir aux fonctions"]);
   await expect(reasonField(page)).toHaveCount(0);
-  const previews = await sent(PREVIEWS);
-  expect(previews.map((r) => r.fields)).toEqual([
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "paid_joins", scope: "locality", scope_id: "loc_ouagadougou", enabled: "true" },
   ]);
   expect(await sent(CHANGES)).toEqual([]);
@@ -141,45 +150,45 @@ test("outside dev, paid joins are locked, and turning them on is refused before 
   await expect(title(page)).toHaveText("Fonctions");
 });
 
-test("a switch's preview shows before and after, who it affects and what it does, then the change is made with a reason (F45, F56)", async ({
+test("a switch's preview shows before and after, who it touches and what it does, then the change is made with a reason", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions");
+  await open(page, context, HERE);
   await pricesOff(page).click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(title(page)).toHaveText(/^Désactiver «\sLe Prix du Jour\s»$/u);
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText("Le Prix du Jour · Ouagadougou", { exact: true })).toBeVisible();
-  const change = page.getByRole("region", { name: "Changement envisagé" });
-  await expect(change).toContainText(/Avant\s*Activé\s*Après\s*Désactivé\s*Prise\sd’effet\s*À\sla\sconfirmation/u);
-  const impact = page.getByRole("region", { name: "Impact prévu" });
-  await expect(impact).toContainText(
-    /Boutiques\sconcernées\s*6\s*Acheteurs\sconcernés\s*14\s*Demandes\souvertes\sconcernées\s*0/u,
+  await expect(place(page)).toHaveText("Ouagadougou");
+  await expect(what(page)).toContainText(
+    /État\s*Activé → Désactivé\s*Prise d’effet\s*À la confirmation\s*Boutiques concernées\s*6\s*Acheteurs concernés\s*14\s*Demandes ouvertes concernées\s*0/u,
   );
-  await expect(impact).toContainText(
+  await expect(what(page)).toContainText(
     "Les nouvelles publications seront suspendues. Les enregistrements historiques restent consultables.",
   );
+  await expect(what(page)).toContainText(
+    "Le changement inverse reste possible ensuite, avec un nouvel aperçu et un motif.",
+  );
   await expect(page.getByText(/^Aperçu\svalable\sencore\s\d+\s+min/u)).toBeVisible();
-  const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
-  await expect(confirm).toBeDisabled();
-  await confirmedBy(page, page.getByRole("button", { name: "Enregistrer la modification", exact: true }));
+  // Without a reason, nothing is sent, and the field says what it wants.
+  await confirmOff(page).click();
+  await expect(reasonField(page)).toBeFocused();
+  await expect(page.getByText("Indiquez le motif de la décision, en 500 caractères au plus.")).toBeVisible();
+  expect(await sent(CHANGES)).toEqual([]);
+  await reasonField(page).fill("  Vérification des publications de démonstration.  ");
   await accessible(page);
   await shoot(page, "S14-apercu-d-un-interrupteur");
-  await reasonField(page).fill("  Vérification des publications de démonstration.  ");
-  await confirm.click();
-  await expect(title(page)).toHaveText("Interrupteur modifié");
+  await confirmOff(page).click();
+  await expect(title(page)).toHaveText("Changement enregistré");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("region", { name: "Le Prix du Jour · désactivé" })).toHaveText(
-    /^Le\sPrix\sdu\sJour\s·\sdésactivé\s*Fermé\sà\scette\sportée\s:\sOuagadougou\.\sLes\snouvelles\sactivités\sy\ssont\ssuspendues\.$/u,
+  await expect(place(page)).toHaveText("Le Prix du Jour · Ouagadougou");
+  await expect(page.getByRole("region", { name: "Fonction désactivée" })).toHaveText(
+    /^Fonction désactivée\s*Les nouvelles activités sont suspendues ici\.$/u,
   );
-  await expect(page.getByRole("region", { name: "Ce qui a changé" })).toContainText(
-    /Avant\s*Activé\s*Après\s*Désactivé\s*Portée\s*Ouagadougou\s·\s6\sboutiques\s*Prise\sd’effet\s*\d/u,
-  );
-  await expect(page.getByRole("region", { name: "Action enregistrée" })).toContainText(
-    /Ben\s·\s\d.*Motif\s·\sVérification\sdes\spublications\sde\sdémonstration\./u,
-  );
-  const previews = await sent(PREVIEWS);
-  expect(previews.map((r) => r.fields)).toEqual([
+  const main = page.locator("main");
+  await expect(fact(main, "Enregistré")).toHaveText(/^Ben · \d/u);
+  await expect(fact(main, "Motif")).toHaveText("Vérification des publications de démonstration.");
+  await expect(page.getByRole("link", { name: "Voir l’historique" })).toHaveAttribute("href", `${HERE}/historique`);
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "daily_prices", scope: "locality", scope_id: "loc_ouagadougou", enabled: "false" },
   ]);
   const changes = await sent(CHANGES);
@@ -192,25 +201,27 @@ test("a switch's preview shows before and after, who it affects and what it does
   expect(changes[0]?.bearer).toBe("mock-access-token-studio");
   await accessible(page);
   await shoot(page, "S14-interrupteur-modifie");
-  // The way back (F39): the opposite at the same scope, previewed at once, as from the list.
-  await page.getByRole("button", { name: "Prévisualiser l’action inverse" }).click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  // The way back: the opposite at the same place, previewed at once, as from the list.
+  await page.getByRole("button", { name: "Annuler ce changement" }).click();
+  await expect(what(page)).toBeVisible();
   // The mock answers its one example whatever is asked; the request is what Studio decides.
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "daily_prices", scope: "locality", scope_id: "loc_ouagadougou", enabled: "false" },
     { key: "daily_prices", scope: "locality", scope_id: "loc_ouagadougou", enabled: "true" },
   ]);
+  // A new change starts with no reason.
+  await expect(reasonField(page)).toHaveValue("");
   expect(await sent(CHANGES)).toHaveLength(1);
   await page.getByRole("button", { name: "Annuler" }).click();
   await expect(title(page)).toHaveText("Fonctions");
 });
 
 test("a change made leads back to the switches", async ({ page, context }) => {
-  await open(page, context, "/reglages/fonctions");
+  await open(page, context, HERE);
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification des publications de démonstration.");
-  await page.getByRole("button", { name: "Enregistrer la modification" }).click();
-  await expect(title(page)).toHaveText("Interrupteur modifié");
+  await confirmOff(page).click();
+  await expect(title(page)).toHaveText("Changement enregistré");
   await page.getByRole("button", { name: "Revenir aux fonctions" }).click();
   await expect(title(page)).toHaveText("Fonctions");
   await expect(title(page)).toBeFocused();
@@ -218,148 +229,189 @@ test("a change made leads back to the switches", async ({ page, context }) => {
   expect(await sent(CHANGES)).toHaveLength(1);
 });
 
-test("a new switch at a zone starts from no switch there; turning a narrower scope on says it only closes", async ({
+test("a new switch at a zone starts from no switch there, and a change made leads back to the list", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", { previewFeatureSwitch: "example=web-pissy-prices-off" });
-  const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
-  await form.getByRole("combobox", { name: "Fonctionnalité" }).selectOption("daily_prices");
-  await form.getByRole("combobox", { name: "Portée" }).selectOption("zone:zone_pissy");
-  await form.getByRole("radio", { name: "Désactiver", exact: true }).check();
-  await form.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  await expect(page.getByText("Le Prix du Jour · Zone · Pissy · Ouagadougou", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Aucun\sinterrupteur\sà\scette\sportée\s*Après\s*Désactivé/u,
-  );
+  await open(page, context, HERE, { previewFeatureSwitch: "example=web-pissy-prices-off" });
+  await page.getByRole("link", { name: "Nouvel interrupteur" }).click();
+  await page.waitForURL((url) => url.pathname === NEW);
+  await expect(title(page)).toHaveText("Nouvel interrupteur");
+  await expect(
+    page.getByText(
+      "Cet interrupteur ne remplace ni l’inscription des produits ni les contrôles de compatibilité et de zone.",
+    ),
+  ).toBeVisible();
+  await standsIn(page, "Réglages", { back: "Fonctions" });
+  // The market features alone: each AI workflow has one switch, for Mon Bro as a whole.
+  await expect(page.getByRole("combobox", { name: "Fonction", exact: true }).getByRole("option")).toHaveText([
+    "Trouve-moi ça",
+    "Le Prix du Jour",
+    "Plans d’achat",
+    "Plans d’offre",
+    "Participations payantes",
+  ]);
+  await expect(page.getByRole("combobox", { name: "Où", exact: true })).toHaveValue("locality:loc_ouagadougou");
+  await expect(page.getByRole("radio", { name: "Désactiver", exact: true })).toBeChecked();
+  await accessible(page);
+  await shoot(page, "S14-nouvel-interrupteur");
+  await ask(page, "daily_prices", "zone:zone_pissy", "Désactiver");
+  await expect(title(page)).toHaveText(/^Désactiver «\sLe Prix du Jour\s»$/u);
+  await expect(title(page)).toBeFocused();
+  await expect(place(page)).toHaveText("Zone · Pissy · Ouagadougou");
+  await expect(what(page)).toContainText(/État\s*Aucun interrupteur → Désactivé/u);
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "daily_prices", scope: "zone", scope_id: "zone_pissy", enabled: "false" },
   ]);
-  await page.getByRole("button", { name: "Annuler" }).click();
+  await reasonField(page).fill("Vérification des publications de démonstration.");
+  await confirmOff(page).click();
+  await expect(title(page)).toHaveText("Changement enregistré");
+  // The page of its own form is done with: the way back is the list, at its own address.
+  await page.getByRole("link", { name: "Revenir aux fonctions" }).click();
+  await page.waitForURL((url) => url.pathname === HERE);
   await expect(title(page)).toHaveText("Fonctions");
-  // Pissy's Plans d'offre switch, turned on again: a narrower scope opens nothing a wider one closed.
-  await mock(context, { ...SWITCHES, previewFeatureSwitch: "example=web-pissy-offers-on" });
+});
+
+test("turning a narrower scope on says it only closes, before and after", async ({ page, context }) => {
+  await open(page, context, HERE, {
+    previewFeatureSwitch: "example=web-pissy-offers-on",
+    applyFeatureSwitch: "example=web-pissy-offers-switched-on",
+  });
   await page.getByRole("button", { name: /^Activer\sPlans\sd’offre\s·\sPissy/u }).click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  await expect(page.getByText("Plans d’offre · Zone · Pissy · Ouagadougou", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Désactivé\s*Après\s*Activé/u,
+  await expect(title(page)).toHaveText(/^Activer «\sPlans d’offre\s»$/u);
+  await expect(place(page)).toHaveText("Zone · Pissy · Ouagadougou");
+  await expect(what(page)).toContainText(/État\s*Désactivé → Activé/u);
+  await expect(what(page)).toContainText(
+    /Cet interrupteur ne fermera plus la fonction ici\. Une portée plus étroite ne peut que fermer\s: rien ne s’ouvrira si une portée plus large reste fermée\./u,
   );
-  await expect(page.getByRole("region", { name: "Impact prévu" })).toContainText(
-    "Une portée plus étroite ne peut que fermer : rien ne s’ouvrira si une portée plus large reste fermée.",
+  await reasonField(page).fill("Reprise des plans à Pissy.");
+  await page.getByRole("button", { name: "Activer la fonction" }).click();
+  await expect(title(page)).toHaveText("Changement enregistré");
+  // The switch is on; whether the function is open there, the wider scopes say.
+  await expect(page.getByRole("region", { name: "Interrupteur activé" })).toHaveText(
+    /^Interrupteur activé\s*Une portée plus étroite ne peut que fermer\s: rien ne s’ouvrira si une portée plus large reste fermée\.$/u,
   );
+});
+
+test("a new switch whose preview fails keeps what was chosen, and says why", async ({ page, context }) => {
+  await open(page, context, NEW, { previewFeatureSwitch: "code=502" });
+  await ask(page, "offer_plans", "zone:zone_pissy", "Activer");
+  const problem = page.getByRole("alert").filter({ hasText: "Aperçu indisponible" });
+  await expect(problem).toContainText("Le service ne répond pas. Rien n’a été modifié.");
+  await expect(problem.getByRole("heading")).toBeFocused();
+  await expect(page.getByRole("combobox", { name: "Fonction", exact: true })).toHaveValue("offer_plans");
+  await expect(page.getByRole("combobox", { name: "Où", exact: true })).toHaveValue("zone:zone_pissy");
+  await expect(page.getByRole("radio", { name: "Activer", exact: true })).toBeChecked();
 });
 
 test("a new switch at a merchant or one of its branches: the merchant found by name, then the preview", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", {
+  await open(page, context, NEW, {
     listStudioShops: "example=awa",
     previewFeatureSwitch: "example=web-awa-branch-off",
   });
-  const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
-  await card.getByRole("searchbox", { name: "Chercher un commerce" }).fill("  awa ");
-  await card.getByRole("button", { name: "Chercher" }).click();
-  await expect(page).toHaveURL(/\/reglages\/fonctions\?commerce=\+*awa\+*$/u);
-  const found = card.locator("#merchant-results");
+  const search = page.getByRole("search");
+  const words = search.getByRole("searchbox", { name: "Commerce ou boutique (facultatif)" });
+  await expect(words).toHaveAccessibleDescription(/^Pour un seul commerce ou une seule boutique, cherchez son nom/u);
+  await words.fill("  awa ");
+  await search.getByRole("button", { name: "Chercher" }).click();
+  await expect(page).toHaveURL(/\/reglages\/fonctions\/nouveau\?commerce=\+*awa\+*$/u);
+  const found = page.locator("#merchant-results");
   await expect(found).toBeFocused();
   await expect(found).toHaveText(
-    /^Résultats pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
+    /^Résultats pour «\sawa\s»\s: choisissez le commerce ou une de ses boutiques dans «\sOù\s»\.$/u,
   );
   expect((await sent("/v1/studio/shops")).map((r) => r.path)).toEqual(["/v1/studio/shops?q=awa"]);
-  const scope = card.getByRole("combobox", { name: "Portée" });
-  await expect(scope).toHaveValue("merchant:mer_maison_awa");
-  await expect(scope.locator("optgroup[label='Maison Awa'] option")).toHaveText([
+  const where = page.getByRole("combobox", { name: "Où", exact: true });
+  await expect(where).toHaveValue("merchant:mer_maison_awa");
+  await expect(where.locator("optgroup[label='Maison Awa'] option")).toHaveText([
     "Maison Awa · tout le commerce",
     "Maison Awa · Gounghin",
     "Boutique Awa · Pissy",
   ]);
-  await expect(card.getByRole("searchbox", { name: "Chercher un commerce" })).toHaveValue("awa");
-  // F40: each merchant found, with its branches' count and zones.
-  await expect(card.getByRole("list", { name: "Commerces trouvés" }).getByRole("listitem").first()).toHaveText(
-    /^Maison\sAwa\s*2\sboutiques\s·\sGounghin,\sPissy$/u,
-  );
-  await expect(card).toContainText(
-    "Cet interrupteur ne remplace ni l’inscription des produits ni les contrôles de compatibilité et de zone.",
-  );
+  await expect(words).toHaveValue("awa");
   await accessible(page);
   await shoot(page, "S14-nouvel-interrupteur-commerce", ["1280", "390"]);
-  await scope.selectOption("branch:br_boutique_awa_pissy");
-  await card.getByRole("radio", { name: "Désactiver", exact: true }).check();
-  await card.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  await expect(page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Aucun\sinterrupteur\sà\scette\sportée\s*Après\s*Désactivé/u,
-  );
+  await ask(page, "requests", "branch:br_boutique_awa_pissy", "Désactiver");
+  await expect(title(page)).toHaveText(/^Désactiver «\sTrouve-moi ça\s»$/u);
+  await expect(place(page)).toHaveText("Boutique · Boutique Awa · Pissy");
+  await expect(what(page)).toContainText(/État\s*Aucun interrupteur → Désactivé/u);
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "requests", scope: "branch", scope_id: "br_boutique_awa_pissy", enabled: "false" },
   ]);
 });
 
-test("a merchant search that finds nothing, fails or finds more says so; a merchant or branch turned on with no switch there is already so", async ({
+test("a merchant search that finds nothing, fails or finds more says so", async ({ page, context }) => {
+  await open(page, context, `${NEW}?commerce=zzz`, { listStudioShops: "example=empty" });
+  const found = page.locator("#merchant-results");
+  const where = page.getByRole("combobox", { name: "Où", exact: true });
+  await expect(found).toHaveText(/^Aucun commerce ne correspond à «\szzz\s»\.$/u);
+  // The localities and zones stay offered.
+  await expect(where).toHaveValue("locality:loc_ouagadougou");
+  await mock(context, { ...SWITCHES, listStudioShops: "code=502" });
+  await page.goto(`${NEW}?commerce=awa`);
+  await expect(found).toHaveText("La recherche de commerces ne répond pas pour le moment. Réessayez.");
+  await expect(found).toBeFocused();
+  await expect(where).toHaveValue("locality:loc_ouagadougou");
+  await expect(page.locator("option[value^='merchant:'], option[value^='branch:']")).toHaveCount(0);
+  // More merchants behind the first page: the page says to narrow the name.
+  await mock(context, { ...SWITCHES, listStudioShops: "example=web-merchants-more" });
+  await page.goto(`${NEW}?commerce=awa`);
+  await expect(found).toHaveText(
+    /^Premiers résultats pour «\sawa\s»\s: d’autres commerces correspondent, précisez le nom pour les voir\.$/u,
+  );
+  await expect(where).toHaveValue("merchant:mer_maison_awa");
+  // One of its boutiques, when that is what was named: never the whole shop in its place.
+  await page.goto(`${NEW}?commerce=boutique+awa`);
+  await expect(where).toHaveValue("branch:br_boutique_awa_pissy");
+  // Words outside the contract's 1 to 80 characters search nothing.
+  await resetSeen();
+  await page.goto(`${NEW}?commerce=${"a".repeat(81)}`);
+  await expect(where).toBeVisible();
+  await expect(found).toHaveCount(0);
+  await page.goto(`${NEW}?commerce=%20%20`);
+  await expect(where).toBeVisible();
+  await expect(found).toHaveCount(0);
+  expect(await sent("/v1/studio/shops")).toEqual([]);
+});
+
+test("the localities out of reach, a new switch still goes to a merchant found by name", async ({ page, context }) => {
+  await open(page, context, NEW, { listStudioLocalities: "code=502", listStudioShops: "example=awa" });
+  await expect(
+    page.getByText(/^Les localités et les zones sont indisponibles\s: cherchez un commerce\.$/u),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Voir l’aperçu" })).toHaveCount(0);
+  await page.goto(`${NEW}?commerce=awa`);
+  await expect(page.getByRole("combobox", { name: "Où", exact: true })).toHaveValue("merchant:mer_maison_awa");
+  await expect(page.getByRole("button", { name: "Voir l’aperçu" })).toBeVisible();
+});
+
+test("a merchant or a branch turned on with no switch there is already so, and no history names it", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions?commerce=zzz", { listStudioShops: "example=empty" });
-  const card = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
-  await expect(card.locator("#merchant-results")).toHaveText(/^Aucun commerce ne correspond à «\szzz\s»\.$/u);
-  // The localities and zones stay offered.
-  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
-  await mock(context, { ...SWITCHES, listStudioShops: "code=502" });
-  await page.goto("/reglages/fonctions?commerce=awa");
-  await expect(card.locator("#merchant-results")).toHaveText(
-    "La recherche de commerces ne répond pas pour le moment. Réessayez.",
-  );
-  await expect(card.locator("#merchant-results")).toBeFocused();
-  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
-  await expect(card.locator("option[value^='merchant:'], option[value^='branch:']")).toHaveCount(0);
-  // More merchants behind the first page: the page says to narrow the name.
-  await mock(context, { ...SWITCHES, listStudioShops: "example=web-merchants-more" });
-  await page.goto("/reglages/fonctions?commerce=awa");
-  await expect(card.locator("#merchant-results")).toHaveText(
-    /^Premiers résultats pour «\sawa\s»\s: d’autres commerces correspondent, précisez le nom pour les voir\. Choisissez le commerce ou une de ses boutiques dans «\sPortée\s»\.$/u,
-  );
-  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("merchant:mer_maison_awa");
-  // One of its boutiques, when that is what was named: never the whole shop in its place.
-  await page.goto("/reglages/fonctions?commerce=boutique+awa");
-  await expect(card.getByRole("combobox", { name: "Portée" })).toHaveValue("branch:br_boutique_awa_pissy");
-  // Words outside the contract's 1 to 80 characters search nothing.
-  await resetSeen();
-  await page.goto(`/reglages/fonctions?commerce=${"a".repeat(81)}`);
-  await expect(card.locator("#merchant-results")).toHaveCount(0);
-  await page.goto("/reglages/fonctions?commerce=%20%20");
-  await expect(card.locator("#merchant-results")).toHaveCount(0);
-  expect(await sent("/v1/studio/shops")).toEqual([]);
-  await mock(context, {
-    ...SWITCHES,
+  await open(page, context, `${NEW}?commerce=awa`, {
     listStudioShops: "example=awa",
     previewFeatureSwitch: "example=web-switch-in-place",
   });
-  await page.goto("/reglages/fonctions?commerce=awa");
-  await card.getByRole("radio", { name: "Activer", exact: true }).check();
-  await card.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(title(page)).toHaveText("Aucun changement à appliquer");
+  await ask(page, "requests", "merchant:mer_maison_awa", "Activer");
+  await expect(title(page)).toHaveText("Changement déjà en place");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText("Trouve-moi ça · Commerce · Maison Awa", { exact: true })).toBeVisible();
-  // No switch at that scope: no change made it so, so no history names one.
-  const none = page.getByRole("region", { name: "Aucun interrupteur applicable" });
+  await expect(place(page)).toHaveText("Trouve-moi ça · Commerce · Maison Awa");
+  const none = page.getByRole("region", { name: "Aucun interrupteur ici" });
   await expect(none).toContainText(
-    /Aucun\sinterrupteur\sne\sferme\scette\sfonctionnalité\sà\scette\sportée\s: elle y suit déjà les portées plus larges\. Rien n’a été modifié\.\s*Une portée plus étroite ne peut que fermer.*Aucun\sévénement\sde\smodification\sn’est\scréé\./u,
+    /Aucun interrupteur ne ferme cette fonction ici\s: elle y suit déjà les portées plus larges\. Rien n’a été modifié\.\s*Une portée plus étroite ne peut que fermer/u,
   );
-  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voir l’historique" })).toHaveCount(0);
   await expect(reasonField(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S14-aucun-interrupteur-a-cette-portee");
   // The same for one of its branches, named as the search found it.
-  await page.getByRole("button", { name: "Revenir aux fonctions" }).click();
-  await expect(title(page)).toHaveText("Fonctions");
-  await card.getByRole("combobox", { name: "Portée" }).selectOption("branch:br_boutique_awa_pissy");
-  await card.getByRole("radio", { name: "Activer", exact: true }).check();
-  await card.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true })).toBeVisible();
+  await page.goto(`${NEW}?commerce=awa`);
+  await ask(page, "requests", "branch:br_boutique_awa_pissy", "Activer");
+  await expect(place(page)).toHaveText("Trouve-moi ça · Boutique · Boutique Awa · Pissy");
   await expect(none).toContainText("elle y suit déjà les portées plus larges");
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "requests", scope: "merchant", scope_id: "mer_maison_awa", enabled: "true" },
@@ -372,56 +424,38 @@ test("a branch's preview out of date names the branch from the preview, with no 
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions?apercu=requests%3Abranch%3Abr_boutique_awa_pissy%3Aoff", {
+  await open(page, context, `${HERE}?apercu=requests%3Abranch%3Abr_boutique_awa_pissy%3Aoff`, {
     previewFeatureSwitch: "example=web-awa-branch-off",
     applyFeatureSwitch: "code=409, example=PREVIEW_STALE",
   });
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  const line = page.getByText("Trouve-moi ça · Boutique · Boutique Awa · Pissy", { exact: true });
-  await expect(line).toBeVisible();
+  await expect(title(page)).toHaveText(/^Désactiver «\sTrouve-moi ça\s»$/u);
+  await expect(place(page)).toHaveText("Boutique · Boutique Awa · Pissy");
   await reasonField(page).fill("Boutique fermée pour inventaire.");
-  await page.getByRole("button", { name: "Enregistrer la modification" }).click();
-  await expect(title(page)).toHaveText("Aperçu d’interrupteur périmé");
-  await expect(line).toBeVisible();
-  await expect(page.getByRole("region", { name: "L’état demandé est déjà en place" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Aperçu à recalculer" })).toContainText(
-    /Portée\sà\svérifier\s*Boutique\sAwa\s·\sPissy/u,
-  );
-  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeVisible();
+  await confirmOff(page).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Aperçu périmé" })).toBeVisible();
+  await expect(place(page)).toHaveText("Boutique · Boutique Awa · Pissy");
+  await expect(page.getByRole("button", { name: "Refaire l’aperçu" })).toBeVisible();
   expect(await sent("/v1/studio/shops")).toEqual([]);
 });
 
-test("with no switch set anywhere, each feature says it stays closed, and a new switch is offered", async ({
+test("with no switch set anywhere, each feature has its line, closed everywhere, and a new switch is offered", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", { listFeatureSwitches: "example=web-switches-none" });
+  await open(page, context, HERE, { listFeatureSwitches: "example=web-switches-none" });
   await expect(title(page)).toHaveText("Fonctions");
-  await expect(page.getByText("Aucune règle d’ouverture enregistrée", { exact: true })).toBeVisible();
-  const table = page.getByRole("table", { name: "Les fonctionnalités, sans interrupteur" });
-  await expect(table.getByRole("columnheader")).toHaveText(["Fonctionnalité", "État effectif"]);
-  await expect(table.getByRole("rowheader")).toHaveText([
+  await expect(features(page).getByRole("rowheader")).toHaveText([
     "Trouve-moi ça",
     "Le Prix du Jour",
     "Plans d’achat",
     "Plans d’offre",
     "Participations payantes",
   ]);
-  await expect(table.getByRole("cell")).toHaveCount(5);
-  for (const cell of await table.getByRole("cell").all()) {
-    await expect(cell).toHaveText("Aucun interrupteur pour cette fonctionnalité : elle reste fermée partout.");
+  for (const row of (await features(page).getByRole("row").all()).slice(1)) {
+    await expect(row).toHaveText(/Partout\s*Désactivé · aucun interrupteur$/u);
   }
-  // No market feature's own table; from Stage 2A, the AI workflows' table beside it (ai-switches.spec.ts).
-  await expect(page.getByRole("table")).toHaveCount(2);
-  await expect(page.getByRole("table").nth(1)).toHaveAccessibleName("Les traitements d’IA, pour tout Mon Bro");
-  await expect(page.getByRole("link", { name: "Créer un interrupteur" })).toHaveAttribute("href", "#new-switch");
-  await expect(
-    page.getByText(
-      "Toute ouverture demande une portée, un aperçu des effets et un motif. Les contrôles des participations payantes restent applicables.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" })).toBeVisible();
+  await expect(features(page).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Nouvel interrupteur" })).toHaveAttribute("href", NEW);
   await accessible(page);
   await shoot(page, "S14-aucun-interrupteur", ["1280", "390"]);
   // Closing a locality no switch opens: already so, nothing to confirm, no history to offer.
@@ -430,48 +464,37 @@ test("with no switch set anywhere, each feature says it stays closed, and a new 
     listFeatureSwitches: "example=web-switches-none",
     previewFeatureSwitch: "example=web-switch-in-place",
   });
-  const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
-  await expect(form.getByRole("combobox", { name: "Portée" })).toHaveValue("locality:loc_ouagadougou");
-  await form.getByRole("radio", { name: "Désactiver", exact: true }).check();
-  await form.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(title(page)).toHaveText("Aucun changement à appliquer");
-  const none = page.getByRole("region", { name: "Aucun interrupteur applicable" });
+  await page.goto(NEW);
+  await ask(page, "requests", "locality:loc_ouagadougou", "Désactiver");
+  await expect(title(page)).toHaveText("Changement déjà en place");
+  const none = page.getByRole("region", { name: "Aucun interrupteur ici" });
   await expect(none).toContainText(
-    "Aucun interrupteur n’ouvre cette fonctionnalité à cette portée : elle y est déjà fermée. Rien n’a été modifié.",
+    /Aucun interrupteur n’ouvre cette fonction ici\s: elle y est déjà fermée\. Rien n’a été modifié\./u,
   );
   await expect(none).not.toContainText("Une portée plus étroite");
-  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voir l’historique" })).toHaveCount(0);
   expect(await sent(CHANGES)).toEqual([]);
 });
 
 test("a switch asked for that's already in place says so, with nothing to confirm", async ({ page, context }) => {
-  await open(page, context, "/reglages/fonctions", { previewFeatureSwitch: "example=web-pissy-offers-off" });
-  const form = page.getByRole("region", { name: "Prévisualiser un nouvel interrupteur" });
-  await form.getByRole("combobox", { name: "Fonctionnalité" }).selectOption("offer_plans");
-  await form.getByRole("combobox", { name: "Portée" }).selectOption("zone:zone_pissy");
-  await form.getByRole("radio", { name: "Désactiver", exact: true }).check();
-  await form.getByRole("button", { name: "Prévisualiser" }).click();
-  await expect(title(page)).toHaveText("Aucun changement à appliquer");
+  await open(page, context, NEW, { previewFeatureSwitch: "example=web-pissy-offers-off" });
+  await ask(page, "offer_plans", "zone:zone_pissy", "Désactiver");
+  await expect(title(page)).toHaveText("Changement déjà en place");
   await expect(title(page)).toBeFocused();
-  await expect(page.getByText("Plans d’offre · Zone · Pissy · Ouagadougou", { exact: true })).toBeVisible();
-  // No "Rien n’a été modifié" (F37): a preview that finds it so may follow the operator's own
-  // attempt that got no answer and made it so (T54).
-  await expect(page.getByRole("region", { name: "L’état demandé est déjà en place" })).toHaveText(
-    /^L’état\sdemandé\sest\sdéjà\sen\splace\s*L’interrupteur\sexistant\sest\sdéjà\sdésactivé\.$/u,
+  await expect(place(page)).toHaveText("Plans d’offre · Zone · Pissy · Ouagadougou");
+  // No "Rien n’a été modifié": a preview that finds it so may follow the operator's own attempt that got
+  // no answer and made it so (T54).
+  await expect(page.getByRole("region", { name: "L’interrupteur existant est déjà désactivé." })).toHaveText(
+    /^L’interrupteur existant est déjà désactivé\.\s*L’historique indique qui a fait ce changement, quand et pourquoi\.$/u,
   );
-  await expect(page.getByRole("region", { name: "Interrupteur existant" })).toContainText(
-    /État\sactuel\set\sdemandé\s*Désactivé\s*Dernière\smodification\s·\s\d.*L’historique\sindique\squi\sa\sfait\sce\schangement/u,
-  );
+  await expect(fact(page.locator("main"), "Dernier changement")).toHaveText(/\d/u);
   await expect(reasonField(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Enregistrer la modification" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
-    "href",
-    "/reglages/fonctions/historique",
-  );
+  await expect(page.getByRole("link", { name: "Voir l’historique" })).toHaveAttribute("href", `${HERE}/historique`);
   expect(await sent(CHANGES)).toEqual([]);
   await accessible(page);
   await shoot(page, "S14-deja-en-place");
-  await page.getByRole("button", { name: "Revenir aux fonctions" }).click();
+  await page.getByRole("link", { name: "Revenir aux fonctions" }).click();
+  await page.waitForURL((url) => url.pathname === HERE);
   await expect(title(page)).toHaveText("Fonctions");
 });
 
@@ -479,45 +502,43 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", { previewFeatureSwitch: "example=web-prices-off-soon" });
+  await open(page, context, HERE, { previewFeatureSwitch: "example=web-prices-off-soon" });
   await pricesOff(page).click();
   await expect(page.getByText(/^Aperçu\svalable\sencore\s[123]\s+s$/u)).toBeVisible();
   await reasonField(page).fill("Vérification.");
-  await expect(title(page)).toHaveText("Aperçu d’interrupteur périmé", { timeout: 6000 });
-  await expect(title(page)).toBeFocused();
-  await expect(page.getByRole("region", { name: "L’aperçu n’est plus à jour" })).toHaveText(
-    /^L’aperçu\sn’est\splus\sà\sjour\s*Le\sdélai\sde\sl’aperçu\sest\sdépassé,\sou\sl’interrupteur\sou\ssa\sportée\sont\schangé\.\sRecalculez\sles\seffets\savant\sde\sconfirmer\.$/u,
+  await reasonField(page).blur();
+  const stale = page.getByRole("alert").filter({ hasText: "Aperçu périmé" });
+  await expect(stale).toHaveText(
+    /^Aperçu périmé\s*Rien n’a été modifié\.\s*Le délai de l’aperçu est dépassé, ou la situation a changé\. Refaites l’aperçu avant de confirmer\.$/u,
+    { timeout: 6000 },
   );
-  await expect(page.getByRole("region", { name: "Aperçu à recalculer" })).toContainText(
-    /Aperçu\sinitial\s*\d.*Changement\sdemandé\s*Activé\s→\sDésactivé\s*Portée\sà\svérifier\s*Ouagadougou/u,
-  );
-  await expect(page.getByRole("textbox", { name: "Motif", exact: true })).toHaveValue("Vérification.");
-  await expect(page.getByText("Votre motif est conservé pour le nouvel aperçu.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Enregistrer la modification" })).toBeDisabled();
+  await expect(stale.getByRole("heading")).toBeFocused();
+  await expect(title(page)).toHaveText(/^Désactiver «\sLe Prix du Jour\s»$/u);
+  await expect(what(page)).toHaveCount(0);
+  await expect(reasonField(page)).toHaveValue("Vérification.");
+  await expect(confirmOff(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S14-apercu-perime");
-  // The new preview is asked from the page's own out-of-date step, with the reason typed; focus
-  // moves to the new step's title.
-  // While it runs (held here for a moment), the page stays out of date: it never says a change
-  // is on its way.
+  // While the new preview is on its way (held here for a moment), the page stays out of date: it never
+  // says a change is being recorded.
   await mock(context, SWITCHES);
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(
-    (url) => url.pathname === "/reglages/fonctions",
+    (url) => url.pathname === HERE,
     async (route) => {
       if (route.request().method() === "POST") await held;
       await route.continue();
     },
   );
-  await page.getByRole("button", { name: "Prévisualiser à nouveau" }).click();
-  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeDisabled();
-  await expect(title(page)).toHaveText("Aperçu d’interrupteur périmé");
+  await page.getByRole("button", { name: "Refaire l’aperçu" }).click();
+  await expect(page.getByRole("button", { name: "Refaire l’aperçu" })).toBeDisabled();
+  await expect(stale).toBeVisible();
   await expect(page.getByText("Enregistrement…")).toHaveCount(0);
   release();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
+  await expect(what(page)).toBeVisible();
   await expect(title(page)).toBeFocused();
   await expect(reasonField(page)).toHaveValue("Vérification.");
   await expect(page.getByText(/^Aperçu\svalable\sencore\s\d+\s+min/u)).toBeVisible();
@@ -530,29 +551,24 @@ test("a preview the API no longer takes is out of date; a switch already in plac
   context,
 }) => {
   const stale = { ...SWITCHES, applyFeatureSwitch: "code=409, example=PREVIEW_STALE" };
-  await open(page, context, "/reglages/fonctions", stale);
+  await open(page, context, HERE, stale);
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification.");
-  await page.getByRole("button", { name: "Enregistrer la modification" }).click();
-  await expect(title(page)).toHaveText("Aperçu d’interrupteur périmé");
-  await expect(page.getByRole("region", { name: "Aperçu à recalculer" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toBeVisible();
+  await confirmOff(page).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Aperçu périmé" }).getByRole("heading")).toBeFocused();
+  await expect(page.getByRole("button", { name: "Refaire l’aperçu" })).toBeVisible();
   await page.getByRole("button", { name: "Annuler" }).click();
   // Another operator switches it off meanwhile: the list read again behind the out-of-date preview says so.
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification.");
   await mock(context, { ...stale, listFeatureSwitches: "example=web-switches-prices-off" });
-  await page.getByRole("button", { name: "Enregistrer la modification" }).click();
-  await expect(title(page)).toHaveText("Aucun changement à appliquer");
-  const done = page.getByRole("region", { name: "L’état demandé est déjà en place" });
-  await expect(done).toContainText("L’interrupteur existant est déjà désactivé.");
+  await confirmOff(page).click();
+  await expect(title(page)).toHaveText("Changement déjà en place");
+  await expect(page.getByRole("region", { name: "L’interrupteur existant est déjà désactivé." })).toBeVisible();
   // A change was sent: the page doesn't say nothing was (T54).
-  await expect(done).not.toContainText("Rien n’a été modifié");
-  await expect(page.getByRole("button", { name: "Prévisualiser à nouveau" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Consulter l’historique" })).toHaveAttribute(
-    "href",
-    "/reglages/fonctions/historique",
-  );
+  await expect(page.getByText(/Rien n’a été modifié/u)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Refaire l’aperçu" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voir l’historique" })).toHaveAttribute("href", `${HERE}/historique`);
   await accessible(page);
 });
 
@@ -560,16 +576,18 @@ test("a change that got no answer may have been made: its retry sends the same k
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", { applyFeatureSwitch: "code=502" });
+  await open(page, context, HERE, { applyFeatureSwitch: "code=502" });
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification.");
-  const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
-  await confirm.click();
+  await confirmOff(page).click();
   const problem = page.getByRole("alert").filter({ hasText: "Réponse non reçue" });
-  await expect(problem).toContainText("la modification a peut-être été enregistrée");
+  await expect(problem).toContainText("le changement a peut-être été enregistré");
   await expect(problem.getByRole("heading")).toBeFocused();
   await expect(reasonField(page)).toHaveValue("Vérification.");
-  await confirm.click();
+  // Nothing is left to cancel: the way back says where it goes.
+  await expect(page.getByRole("button", { name: "Annuler" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Revenir aux fonctions" })).toBeVisible();
+  await confirmOff(page).click();
   await expect.poll(async () => (await sent(CHANGES)).length).toBe(2);
   const keys = (await sent(CHANGES)).map((r) => r.idempotencyKey);
   expect(keys[0]).toMatch(UUID);
@@ -577,7 +595,7 @@ test("a change that got no answer may have been made: its retry sends the same k
   await shoot(page, "S14-sans-reponse");
   // The reason edited: a new key, since the same key with another body is refused.
   await reasonField(page).fill("Vérification des prix.");
-  await confirm.click();
+  await confirmOff(page).click();
   await expect.poll(async () => (await sent(CHANGES)).length).toBe(3);
   expect((await sent(CHANGES))[2]?.idempotencyKey).not.toBe(keys[0]);
 });
@@ -586,19 +604,18 @@ test("a change in doubt keeps its preview when the time runs out, so its retry k
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", {
+  await open(page, context, HERE, {
     previewFeatureSwitch: "example=web-prices-off-soon",
     applyFeatureSwitch: "code=502",
   });
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification.");
-  const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
-  await confirm.click();
+  await confirmOff(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
   await expect(page.getByText("Délai de l’aperçu dépassé")).toBeVisible({ timeout: 6000 });
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
+  await expect(what(page)).toBeVisible();
+  await expect(confirmOff(page)).toBeEnabled();
+  await confirmOff(page).click();
   await expect.poll(async () => (await sent(CHANGES)).length).toBe(2);
   const keys = (await sent(CHANGES)).map((r) => r.idempotencyKey);
   expect(keys[1]).toBe(keys[0]);
@@ -608,67 +625,86 @@ test("a refused retry after an attempt with no answer says the change may have b
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions", { applyFeatureSwitch: "code=502" });
+  await open(page, context, HERE, { applyFeatureSwitch: "code=502" });
   await pricesOff(page).click();
   await reasonField(page).fill("Vérification.");
-  const confirm = page.getByRole("button", { name: "Enregistrer la modification" });
-  await confirm.click();
+  await confirmOff(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "Réponse non reçue" })).toBeVisible();
   await mock(context, { ...SWITCHES, applyFeatureSwitch: "code=422, example=INVALID_REQUEST" });
   await reasonField(page).fill("Vérification des prix.");
-  await confirm.click();
-  const problem = page.getByRole("alert").filter({ hasText: "Cet envoi a été refusé" });
-  await expect(problem).toContainText("la modification a peut-être été enregistrée");
-  await expect(problem).toContainText("Consultez l’historique avant de recommencer.");
+  await confirmOff(page).click();
+  // The title says no more than this attempt's end, and the history says what became of the first.
+  const problem = page.getByRole("alert").filter({ hasText: "Cet envoi n’a pas abouti" });
+  await expect(page.getByText("Changement non enregistré")).toHaveCount(0);
+  await expect(problem.getByRole("link", { name: "Voir l’historique" })).toHaveAttribute("href", `${HERE}/historique`);
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
 });
 
-test("the history lists each change with who, when, the scope, before and after, and the reason; the newest leads back (F46)", async ({
+test("while a change is on its way, nothing leads off its page, where its answer would be lost (T54)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, NEW, { previewFeatureSwitch: "example=web-pissy-prices-off" });
+  await ask(page, "daily_prices", "zone:zone_pissy", "Désactiver");
+  await reasonField(page).fill("Vérification.");
+  // Before it's sent, the way back is a link to the functions.
+  await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", HERE);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === NEW,
+    async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    },
+  );
+  await confirmOff(page).click();
+  await expect(page.getByRole("button", { name: "Enregistrement…" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Annuler" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Annuler" })).toBeDisabled();
+  release();
+  await expect(title(page)).toHaveText("Changement enregistré");
+  expect(await sent(CHANGES)).toHaveLength(1);
+});
+
+test("the history lists each change with its place, before and after, its reason, who and when; the newest leads back", async ({
   page,
   context,
 }) => {
   // The list as it is after the newest change: Le Prix du Jour off at Ouagadougou.
-  await open(page, context, "/reglages/fonctions/historique", {
+  await open(page, context, `${HERE}/historique`, {
     listFeatureSwitchChanges: "example=web-switch-history",
     listFeatureSwitches: "example=web-switches-prices-off",
     previewFeatureSwitch: "example=web-prices-on",
   });
-  await expect(title(page)).toHaveText("Historique des interrupteurs");
-  const rows = page
-    .getByRole("table", { name: "Changements d’interrupteurs, du plus récent au plus ancien" })
-    .getByRole("row");
+  await expect(title(page)).toHaveText("Historique des fonctions");
+  const rows = page.getByRole("table", { name: "Historique des fonctions" }).getByRole("row");
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(1)).toContainText(
-    /Ben\s·\s2\sdécembre\sà\s09:05\s*Le\sPrix\sdu\sJour\s·\sOuagadougou\s·\sActivé\s→\sDésactivé\s*Vérification\sdes\spublications\sde\sdémonstration\./u,
+  await expect(rows.nth(1)).toHaveText(
+    /^Le Prix du Jour · Ouagadougou · Activé → Désactivé\s*Vérification des publications de démonstration\.\s*Ben · 2\sdécembre à 09:05\s*Annuler ce changement$/u,
   );
-  await expect(rows.nth(2)).toContainText(
-    /Opérateur\s·\s1er\sdécembre\sà\s10:30\s*Trouve-moi\sça\s·\sCommerce\s·\sAlimentation\sWend\s·\sActivé\s→\sDésactivé/u,
+  // An operator the API doesn't name is still said to be one.
+  await expect(rows.nth(2)).toHaveText(
+    /^Trouve-moi ça · Commerce · Alimentation Wend · Activé → Désactivé.*Opérateur · 1er\sdécembre à 10:30$/u,
   );
   await expect(rows.nth(3)).toContainText(
-    /Le\sPrix\sdu\sJour\s·\sBoutique\s·\sMaison\sAwa\s·\sGounghin\s·\sAucun\sinterrupteur\sà\scette\sportée\s→\sDésactivé/u,
+    "Le Prix du Jour · Boutique · Maison Awa · Gounghin · Aucun interrupteur → Désactivé",
   );
-  const back = page.getByRole("region", { name: "Revenir sur le changement" });
-  await expect(back).toContainText("Dernier changement · Le Prix du Jour · Ouagadougou · Activé → Désactivé");
-  await expect(back).toContainText(
-    "Prévisualisez l’action inverse avec les données actuelles, puis saisissez un motif avant de confirmer.",
-  );
-  const link = back.getByRole("link", { name: "Prévisualiser le retour en arrière" });
-  await expect(link).toHaveAttribute(
-    "href",
-    "/reglages/fonctions?apercu=daily_prices%3Alocality%3Aloc_ouagadougou%3Aon",
-  );
-  await expect(page.getByRole("link", { name: "Changements plus anciens" })).toHaveAttribute(
-    "href",
-    "/reglages/fonctions/historique?curseur=page-2",
-  );
+  // The newest change alone has its way back: a new preview of the opposite one.
+  const link = page.getByRole("link", { name: "Annuler ce changement" });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute("href", `${HERE}?apercu=daily_prices%3Alocality%3Aloc_ouagadougou%3Aon`);
   await standsIn(page, "Réglages", { back: "Fonctions" });
   await accessible(page);
   await shoot(page, "S14-historique");
   // The way back opens its preview; a reload shows the list, not another preview.
   await link.click();
-  await expect(title(page)).toHaveText("Prévisualiser un interrupteur");
-  await expect(page.getByRole("region", { name: "Changement envisagé" })).toContainText(
-    /Avant\s*Désactivé\s*Après\s*Activé/u,
-  );
+  await expect(title(page)).toHaveText(/^Activer «\sLe Prix du Jour\s»$/u);
+  // The page opens on a change, which the document's title doesn't say: the focus does (T51).
+  await expect(title(page)).toBeFocused();
+  await expect(what(page)).toContainText(/État\s*Désactivé → Activé/u);
   await expect.poll(() => new URL(page.url()).search).toBe("");
   expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
     { key: "daily_prices", scope: "locality", scope_id: "loc_ouagadougou", enabled: "true" },
@@ -679,42 +715,44 @@ test("the history's other states: older pages, no change yet, a newest change no
   page,
   context,
 }) => {
-  await open(page, context, "/reglages/fonctions/historique?curseur=page-2", {
-    listFeatureSwitchChanges: "example=web-switch-history",
-  });
-  // An older page leads back to the newest, and offers no way back of its own.
-  await expect(page.getByRole("region", { name: "Revenir sur le changement" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Revenir aux plus récents" })).toHaveAttribute(
-    "href",
-    "/reglages/fonctions/historique",
-  );
-  expect((await sent(CHANGES)).map((r) => r.path)).toEqual([`${CHANGES}?cursor=page-2`]);
+  await open(page, context, `${HERE}/historique`, { listFeatureSwitchChanges: "example=web-switch-history" });
+  const pages = page.getByRole("navigation", { name: "Pages de la liste" });
+  await pages.getByRole("link").click();
+  await page.waitForURL((url) => url.searchParams.get("curseur") === "page-2");
+  // An older page offers no way back of its own.
+  await expect(page.getByRole("link", { name: "Annuler ce changement" })).toHaveCount(0);
+  expect((await sent(CHANGES)).map((r) => r.path)).toEqual([CHANGES, `${CHANGES}?cursor=page-2`]);
   await mock(context, { listFeatureSwitchChanges: "example=empty" });
-  await page.goto("/reglages/fonctions/historique");
-  await expect(page.getByText("Aucun changement d’interrupteur enregistré pour l’instant.")).toBeVisible();
+  await page.goto(`${HERE}/historique`);
+  await expect(page.getByRole("region", { name: "Aucun changement" })).toBeVisible();
+  await expect(pages).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S14-historique-vide", ["390"]);
   await mock(context, { listFeatureSwitchChanges: "example=web-switch-history-first" });
-  await page.goto("/reglages/fonctions/historique");
+  await page.goto(`${HERE}/historique`);
   await expect(page.getByRole("row").nth(1)).toContainText(
-    /Le\sPrix\sdu\sJour\s·\sZone\s·\sPissy\s·\sAucun\sinterrupteur\sà\scette\sportée\s→\sActivé/u,
+    "Le Prix du Jour · Zone · Pissy · Aucun interrupteur → Activé",
   );
-  await expect(page.getByRole("region", { name: "Revenir sur le changement" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Annuler ce changement" })).toHaveCount(0);
   await mock(context, { listFeatureSwitchChanges: "code=502" });
-  await page.goto("/reglages/fonctions/historique");
+  await page.goto(`${HERE}/historique`);
   await expect(page.getByRole("alert", { name: "Historique indisponible" })).toContainText(
     /Historique\sindisponible\s*Le\sservice\sne\srépond\spas/u,
   );
   await shoot(page, "S14-historique-indisponible", ["390"]);
 });
 
-test("the team's access shows each operator masked: name, last two digits, roles, second factor, last sign-in (F55)", async ({
+test("the team's access shows each operator masked: name, last two digits, roles, second factor, last sign-in", async ({
   page,
   context,
 }) => {
   await open(page, context, "/reglages/equipe", { listStudioStaff: "example=web-team" });
   await expect(title(page)).toHaveText("Équipe et accès");
-  await expect(page.getByText("Les permissions portent sur les activités et les dossiers autorisés.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Les rôles sont attribués et retirés par le flux de travail ops du dépôt, pas depuis Founder Studio.",
+    ),
+  ).toBeVisible();
   const rows = page.getByRole("table", { name: "Opérateurs de Founder Studio" }).getByRole("row");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText(
@@ -723,9 +761,6 @@ test("the team's access shows each operator masked: name, last two digits, roles
   await expect(rows.nth(2)).toContainText(
     /Debby\s*\+226\s••\s••\s••\s47\s*Support\s*Pas\sencore\sconfiguré\s*Aucune\sconnexion/u,
   );
-  await expect(page.getByRole("region", { name: "Attribution des rôles" })).toContainText(
-    "Les rôles sont attribués et retirés par le flux de travail ops du dépôt, pas depuis Founder Studio.",
-  );
   // Read-only: nothing to press but the narrow bar's "Menu" and the sign-out.
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
   await standsIn(page, "Réglages", { tab: "Équipe et accès" });
@@ -733,7 +768,8 @@ test("the team's access shows each operator masked: name, last two digits, roles
   await shoot(page, "S14-droits");
   await mock(context, { listStudioStaff: "example=web-team-empty" });
   await page.goto("/reglages/equipe");
-  await expect(page.getByText("Aucun opérateur enregistré.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Aucun opérateur" })).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
   await shoot(page, "S14-droits-vide", ["390"]);
 });
 
@@ -742,7 +778,7 @@ test("the switches' and the team's loading, and the API not answering", async ({
   await expect(title(page)).toHaveText("Fonctions");
   await mock(context, { listFeatureSwitches: "wait=5" });
   const loading = page.goto("/reglages/fonctions");
-  await expect(page.getByRole("status").filter({ hasText: "Chargement des interrupteurs…" })).toBeAttached();
+  await expect(page.getByRole("status").filter({ hasText: "Chargement des fonctions…" })).toBeAttached();
   await loading;
   await mock(context, { listFeatureSwitches: "code=502" });
   await page.goto("/reglages/fonctions");
@@ -758,7 +794,10 @@ test("the switches' and the team's loading, and the API not answering", async ({
   );
 });
 
-test("support sees neither page; each shows the refusal and keeps the session (F47)", async ({ page, context }) => {
+test("support sees none of these pages; each shows the refusal and keeps the session (F47)", async ({
+  page,
+  context,
+}) => {
   await open(page, context, "/reglages", { getStudioOverview: "example=web-support" });
   await expect(title(page)).toHaveText("Localités et zones");
   await expect(page.getByRole("link", { name: "Fonctions" })).toHaveCount(0);
@@ -766,6 +805,7 @@ test("support sees neither page; each shows the refusal and keeps the session (F
   expect(await sent("/v1/studio/feature-switches")).toEqual([]);
   for (const [path, operation] of [
     ["/reglages/fonctions", "listFeatureSwitches"],
+    ["/reglages/fonctions/nouveau", "listFeatureSwitches"],
     ["/reglages/fonctions/historique", "listFeatureSwitchChanges"],
     ["/reglages/equipe", "listStudioStaff"],
   ] as const) {

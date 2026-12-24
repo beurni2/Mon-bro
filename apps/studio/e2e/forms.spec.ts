@@ -170,10 +170,16 @@ const PAGES: readonly Shown[] = [
     },
   },
   {
-    path: "/reglages/fonctions?commerce=awa",
+    path: "/reglages/fonctions",
     heading: "Fonctions",
-    // The switches' changes, the merchant search, the new switch, and from Stage 2A the AI workflows'.
-    forms: 4,
+    forms: 1,
+    choices: { listFeatureSwitches: "example=web-switches" },
+  },
+  {
+    path: "/reglages/fonctions/nouveau?commerce=awa",
+    heading: "Nouvel interrupteur",
+    // The merchant search, and the new switch.
+    forms: 2,
     choices: { listFeatureSwitches: "example=web-switches", listStudioShops: "example=awa" },
   },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },

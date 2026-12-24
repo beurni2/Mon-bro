@@ -13,8 +13,9 @@ export interface Fact {
 
 /** Several things under one label, one a line. */
 export function Lines({ lines }: { readonly lines: readonly string[] }) {
-  return lines.map((line) => (
-    <span key={line} className="block">
+  return lines.map((line, index) => (
+    // Two shops may bear one name: their order is the key.
+    <span key={index} className="block">
       {line}
     </span>
   ));

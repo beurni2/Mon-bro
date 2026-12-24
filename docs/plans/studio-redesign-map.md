@@ -44,7 +44,7 @@ The old addresses lead to the new ones from slice 1, with their ids and their fi
 | `/litiges/comptes/<access>`, `/litiges/comptes/<access>/recuperation`, `/litiges/comptes/<access>/suppression` | `/assistance/comptes/<access>`, `/assistance/comptes/<access>/recuperation`, `/assistance/comptes/<access>/suppression` | FS-09 | 6 | `getStudioAccount` (support, administration) | `revokeStudioAccountSessions` (support, administration); `recordStudioAccountRequest` (support, administration) |
 | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | `listStudioLocalities` (administration, support) | `previewGeographyChange` (administration); `applyGeographyChange` (administration); `listGeographyChanges` (administration, support) |
 | `/parametres/droits` | `/reglages/equipe` | FS-13 | 7 | `listStudioStaff` (administration) | none |
-| `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | `listFeatureSwitches` (administration) | `listStudioMerchants` (administration); `previewFeatureSwitch` (administration); `applyFeatureSwitch` (administration); `listFeatureSwitchChanges` (administration) |
+| `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/nouveau`, `/reglages/fonctions/historique` | FS-13 | 7 | `listFeatureSwitches` (administration) | `listStudioShops` (administration); `previewFeatureSwitch` (administration); `applyFeatureSwitch` (administration); `listFeatureSwitchChanges` (administration) |
 | none | `/reglages/ia` | FS-13 | 1, 7 | none: a short list of the three pages below, each for its roles | none |
 | `/parametres/ia/modeles` | `/reglages/ia/modeles` | FS-13 | 7 | `getStudioAiModels` (administration) | none |
 | `/parametres/ia/budget` | `/reglages/ia/budget` | FS-13 | 7 | `getStudioAiBudget` (administration, finances) | none |
@@ -281,7 +281,8 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S14 / Activation bloquée | `S14-activation-bloquee` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `switches.spec.ts` |
 | S14 / Interrupteur modifié | `S14-interrupteur-modifie` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `switches.spec.ts` |
 | S14 / Réservé aux administrateurs | `S14-reserve-aux-administrateurs` | `/geographie`, `/geographie/historique` | `/reglages/localites`, `/reglages/localites/historique` | FS-13 | 7 | built | `geography.spec.ts` |
-| S14 / Nouvel interrupteur · commerce | `S14-nouvel-interrupteur-commerce` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `switches.spec.ts` |
+| S14 / Nouvel interrupteur | `S14-nouvel-interrupteur` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions/nouveau` | FS-13 | 7 | built | `switches.spec.ts` |
+| S14 / Nouvel interrupteur · commerce | `S14-nouvel-interrupteur-commerce` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions/nouveau` | FS-13 | 7 | built | `switches.spec.ts` |
 | S14 / Aucun interrupteur | `S14-aucun-interrupteur` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `switches.spec.ts` |
 | S14 / Interrupteurs / IA | `S14-interrupteurs-ia` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `ai-switches.spec.ts` |
 | S14 / Interrupteurs / IA / Aperçu | `S14-interrupteurs-ia-apercu` | `/parametres/interrupteurs`, `/parametres/interrupteurs/historique` | `/reglages/fonctions`, `/reglages/fonctions/historique` | FS-13 | 7 | built | `ai-switches.spec.ts` |
@@ -298,7 +299,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 237 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 18, W03 7. Of Studio's 230, 207 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 28), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 238 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 19, W03 7. Of Studio's 231, 208 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 29), 21 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

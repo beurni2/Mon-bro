@@ -1550,6 +1550,25 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ],
     },
   },
+  // Plans d'offre turned on again at Pissy.
+  "web-pissy-offers-switched-on": {
+    operation: "applyFeatureSwitch",
+    method: "POST",
+    path: "/v1/studio/feature-switch-changes",
+    status: 201,
+    body: {
+      id: "fsc_pissy_offers_on",
+      key: "offer_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      enabled: true,
+      reason: "Reprise des plans à Pissy.",
+      by: ben,
+      version: 2,
+      effective_at: "2026-12-02T09:05:00Z",
+    },
+  },
   "web-ai-voice-switched-on": {
     operation: "applyFeatureSwitch",
     method: "POST",

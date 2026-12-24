@@ -302,18 +302,18 @@ export type MeasureKey =
   | "policyRejects"
   | "cost";
 
-/** F11's measures, in its order. */
+/** The measures, what was used and what it cost first, then how it went, then its volumes. */
 export const MEASURES: readonly MeasureKey[] = [
   "requests",
+  "cost",
+  "errors",
+  "policyRejects",
+  "latencyMedian",
+  "latencyP95",
+  "cache",
   "inputTokens",
   "outputTokens",
   "audio",
-  "cache",
-  "latencyMedian",
-  "latencyP95",
-  "errors",
-  "policyRejects",
-  "cost",
 ];
 
 /** One measure of a set of figures, in words; the cache's share where the API gives one (the test
@@ -330,9 +330,7 @@ export function measureWords(key: MeasureKey, figures: UsageFigures & Partial<Sh
     case "audio":
       return durationWords(figures.audioSeconds);
     case "cache":
-      return figures.cacheShare === undefined
-        ? counted("cacheHits", figures.cacheHits)
-        : shareWords(figures.cacheShare);
+      return figures.cacheShare === undefined ? whole(figures.cacheHits) : shareWords(figures.cacheShare);
     case "latencyMedian":
       return latency(figures.latencyMedianMs);
     case "latencyP95":
@@ -344,36 +342,6 @@ export function measureWords(key: MeasureKey, figures: UsageFigures & Partial<Sh
     case "cost":
       return usd(figures.costMicros);
   }
-}
-
-type Counted = "requests" | "inputTokens" | "outputTokens" | "errors" | "rejects" | "cacheHits";
-
-/** A count with its noun, singular for 0 and 1 as French writes them: "1 requête", "1 240 requêtes". */
-export const counted = (noun: Counted, count: number): string =>
-  t(`usage.ai.count.${noun}.${count <= 1 ? "one" : "other"}`, { count: whole(count) });
-
-/** F11's summary of the whole period, the test adapter's apart, in three lines. */
-export function summaryWords(total: UsageFigures & Shared): {
-  readonly head: string;
-  readonly line: string;
-  readonly counts: string;
-} {
-  return {
-    head: t("usage.ai.summaryHead", { requests: counted("requests", total.requests), cost: usd(total.costMicros) }),
-    // Within a sentence, "sans objet" and "non mesurée" in lower case.
-    line: t("usage.ai.summaryLine", {
-      cache: total.cacheShare === null ? t("usage.ai.notApplicableInline") : shareWords(total.cacheShare),
-      median: total.latencyMedianMs === null ? t("usage.ai.notMeasuredInline") : latencyWords(total.latencyMedianMs),
-      p95: total.latencyP95Ms === null ? t("usage.ai.notMeasuredInline") : latencyWords(total.latencyP95Ms),
-    }),
-    counts: t("usage.ai.summaryCounts", {
-      input: counted("inputTokens", total.inputTokens),
-      output: counted("outputTokens", total.outputTokens),
-      audio: durationWords(total.audioSeconds),
-      errors: counted("errors", total.errors),
-      rejects: counted("rejects", total.policyRejects),
-    }),
-  };
 }
 
 export const measureLabel = (key: MeasureKey): StringKey => `usage.ai.measure.${key}`;

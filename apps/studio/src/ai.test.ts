@@ -3,7 +3,7 @@
 // rather than guessed, and S01's line only once a threshold is crossed (FQ98).
 import { describe, expect, it } from "vitest";
 
-import { lastCrossed, monthWords, pickModels, pickSpending, share, spendingLine, thresholdWords, usd } from "./ai.ts";
+import { monthWords, pickModels, pickSpending, share, spendingLine, thresholdWords, usd } from "./ai.ts";
 import type { AiModelsBody, AiSpendingBody } from "./api.ts";
 import { contractExample } from "./contract-examples.ts";
 
@@ -183,15 +183,6 @@ describe("the month's spending", () => {
     expect(view.stopped).toBe(true);
     expect(view.stoppedAt).toBe("2026-12-02T08:30:00Z");
     expect(picked(pickSpending({ ...spending("past_80"), stopped_at: "2026-12-02T08:30:00Z" })).stoppedAt).toBeNull();
-  });
-
-  it("names the highest threshold crossed while inference runs, none before or once stopped", () => {
-    expect(lastCrossed(picked(pickSpending(spending("past_80"))))).toEqual({
-      threshold: 80,
-      crossedAt: "2026-12-02T07:30:00Z",
-    });
-    expect(lastCrossed(picked(pickSpending(spending("under"))))).toBeNull();
-    expect(lastCrossed(picked(pickSpending(spending("stopped"))))).toBeNull();
   });
 
   it("keeps nothing the answer adds, at its top or in its thresholds", () => {

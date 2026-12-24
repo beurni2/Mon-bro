@@ -1,11 +1,9 @@
-// S14 / IA / Modèles et consignes (ai §12.1, §17; FQ59: Studio shows the model in use), built from
-// handoff 4's part 2 (F05 to F07): the one active model per role (language, embedding, speech) with
-// its provider and since when, then each mode's prompt and response-schema versions; a line when the
-// month's budget stopped every call (the overview's word, read for the menu already); the test
-// adapter said as such, with no provider called and nothing spent. Below 1024 points each row is a
-// card (F06). Read only: a change of model or prompt is a PR the founder approves, evaluated first
-// (ADR-047). The answer is picked field by field (src/ai.ts `pickModels`, T9), and the contract
-// carries no account id, token or endpoint (T57).
+// S14 / IA / Modèles et consignes (ai §12.1, §17; studio §10.4; FQ59): the one active model per role
+// (language, embedding, speech) with its provider and since when, then each mode's prompt and
+// response-schema versions; a line when the month's budget stopped every call, and one when the test
+// adapter answers. Read only: a change of model or prompt is a PR the founder approves, evaluated first
+// (ADR-047). The answer is picked field by field (src/ai.ts `pickModels`, T9), and the contract carries no
+// account id, token or endpoint (T57).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks
 // (403, admin only) shows the refused state and keeps the session (F47).
 import { formatDateTime } from "@monbro/domain/format";
@@ -77,22 +75,17 @@ export default async function ModelsPage() {
   return (
     <>
       <PageHead title={t("ai.models.title")}>
-        <p className="secondary">{t("ai.models.subtitle")}</p>
         <p className="secondary">{t("common.refreshed", { time: formatDateTime(now, { now }) })}</p>
+        <p>{t("ai.models.readOnly")}</p>
       </PageHead>
-      {stopped === true ? <p className="secondary strong">{t("ai.models.stopped")}</p> : null}
-      {view.testAdapter ? (
-        <section className="adapter-notice" aria-labelledby="test-adapter">
-          <h2 id="test-adapter">{t("ai.models.testTitle")}</h2>
-          <p className="secondary">{t("ai.models.testBody")}</p>
-        </section>
-      ) : null}
-      <section aria-labelledby="models">
+      {stopped === true ? <p className="strong">{t("ai.models.stopped")}</p> : null}
+      {view.testAdapter ? <p>{t("ai.models.testAdapter")}</p> : null}
+      <section className="stack" aria-labelledby="models">
         <h2 id="models">{t("ai.models.modelsTitle")}</h2>
         {view.models.length === 0 ? (
-          <p className="card">{t("ai.models.noModels")}</p>
+          <p>{t("ai.models.noModels")}</p>
         ) : (
-          <table className="datatable cards" role="table" aria-labelledby="models">
+          <table className="datatable worklist" role="table" aria-labelledby="models">
             <thead role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader">
@@ -104,6 +97,9 @@ export default async function ModelsPage() {
                 <th scope="col" role="columnheader">
                   {t("ai.models.provider")}
                 </th>
+                <th scope="col" role="columnheader">
+                  {t("ai.models.since")}
+                </th>
               </tr>
             </thead>
             <tbody role="rowgroup">
@@ -112,16 +108,16 @@ export default async function ModelsPage() {
                   <th scope="row" role="rowheader">
                     {roleWords(row.role)}
                   </th>
-                  <td role="cell" className="strong-cell">
-                    <span className="code" translate="no">
+                  <td role="cell" data-label={t("ai.models.model")}>
+                    <span className="model-name" translate="no">
                       {row.model}
                     </span>
                   </td>
-                  <td role="cell">
+                  <td role="cell" data-label={t("ai.models.provider")}>
                     {providerWords(row.provider)}
-                    <span className="cell-line secondary">
-                      {t("ai.models.sinceLine", { time: formatDateTime(row.since, { now }) })}
-                    </span>
+                  </td>
+                  <td role="cell" className="when" data-label={t("ai.models.since")}>
+                    {formatDateTime(row.since, { now })}
                   </td>
                 </tr>
               ))}
@@ -129,12 +125,12 @@ export default async function ModelsPage() {
           </table>
         )}
       </section>
-      <section aria-labelledby="prompts">
+      <section className="stack" aria-labelledby="prompts">
         <h2 id="prompts">{t("ai.models.promptsTitle")}</h2>
         {view.prompts.length === 0 ? (
-          <p className="card">{t("ai.models.noPrompts")}</p>
+          <p>{t("ai.models.noPrompts")}</p>
         ) : (
-          <table className="datatable cards pairs" role="table" aria-labelledby="prompts">
+          <table className="datatable worklist" role="table" aria-labelledby="prompts">
             <thead role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader">
@@ -166,7 +162,6 @@ export default async function ModelsPage() {
           </table>
         )}
       </section>
-      <p className="secondary">{t("ai.models.readOnly")}</p>
     </>
   );
 }
