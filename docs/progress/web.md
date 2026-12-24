@@ -93,7 +93,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #327, merged at 05:01 UTC on 2026-12-24 (`d15c0cd53`, at the approved head, `da6bf808e`): the web lane's Stage 3 plan.
     - PR #331, merged at 07:10 UTC on 2026-12-24 (`a56a191f6`, at the approved head, `150f1056e`): the redesign's Réglages: localities, team, functions and AI.
     - PR #336, merged at 09:08 UTC on 2026-12-24 (`649ccea5b`, at the approved head, `1979684d2`): the redesign's last slice, the whole Studio in order.
-- **In progress:** `web/st3-public-prices`: Stage 3, a shop's current prices on its public page (W03), built and reviewed, its PR to open.
+- **In progress:** `web/st3-public-prices`: Stage 3, a shop's current prices on its public page (W03), built and reviewed, PR #338, waiting for the coordinator's go.
 - **Next:** this branch's PR; then `web/st3-followed-packs`, whose routes answer on `dev`; the founder's signed-in checks on `dev` (S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api (2026-12-23), agreed at 03:32 UTC, built after its open work (`docs/plans/studio-redesign.md`, section 6):** `getStudioOverview`'s queues limited to those the operator may list; every shop's list and one shop's own record; whether a shop was told of a decision.
