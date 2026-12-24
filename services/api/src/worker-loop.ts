@@ -24,6 +24,7 @@ import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./ca
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
+import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
@@ -49,6 +50,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "price_alert.match": matchPriceAlert,
   "branch_prices.match": matchBranchPrices,
   "stock_move.match": matchStockMove,
+  "price_checks.draw": drawPriceChecks,
 };
 
 /** The wait between looks when no job is due. */
@@ -58,7 +60,7 @@ export const CLAIM_RETRY_MS = 5_000;
 /**
  * How often the worker makes sure the recurring jobs exist (./upload-retention.ts `ensureRetention`,
  * ./ai/purge.ts `ensureAiPurge`, ./catalog-index.ts `ensureCatalogUpkeep`, ./voice-sweep.ts
- * `ensureVoiceSweep`) and
+ * `ensureVoiceSweep`, ./price-check-jobs.ts `ensurePriceChecks`) and
  * looks for storefront photos whose public copy is missing or no longer shown
  * (./branch-photo-jobs.ts `ensureBranchPhotoCopies`), in the process's own time: at its start, then
  * hourly, so one that died comes back.
@@ -225,6 +227,7 @@ export async function runWorker(
     { name: "ai_purge", run: ensureAiPurge, at: performance.now() },
     { name: "catalog_upkeep", run: ensureCatalogUpkeep, at: performance.now() },
     { name: "voice_sweep", run: ensureVoiceSweep, at: performance.now() },
+    { name: "price_checks", run: ensurePriceChecks, at: performance.now() },
   ];
   while (!signal.aborted) {
     for (const look of looks) {

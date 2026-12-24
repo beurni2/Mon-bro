@@ -30,7 +30,8 @@ export type JobKind =
   | "ai.evaluate"
   | "price_alert.match"
   | "branch_prices.match"
-  | "stock_move.match";
+  | "stock_move.match"
+  | "price_checks.draw";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {

@@ -222,6 +222,15 @@ export function matrixPart(
         for (const field of ["saved_xof", "total_xof"]) expect(body).toContain(`"${field}":${String(savings.saved)}`);
         await app.close();
       }
+      // The shop reads when its price was taken down and why, never who or their note, which Studio reads.
+      if (rows.some((row) => row.operationId === "listBranchPrices")) {
+        const { checks, shops } = planted();
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("staff.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: `/v1/branches/${shops.branch}/prices`, headers });
+        expect(body).toContain(`"withdrawal":{"reason":"different_amount","withdrawn_at":"${checks.withdrawnAt}"}`);
+        await app.close();
+      }
       // And the price that counts reaches the owning buyer's alert: the scanner had their target and that price to
       // read, in their list.
       if (rows.some((row) => row.operationId === "listMyPriceAlerts")) {

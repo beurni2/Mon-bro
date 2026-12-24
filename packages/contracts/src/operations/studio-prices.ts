@@ -14,7 +14,7 @@ export const STUDIO_PRICE_OPERATIONS: readonly Operation[] = [
     path: "/v1/studio/price-checks",
     summary: "List the prices to check, or checked",
     description:
-      "The prices the server drew to be checked today, the same for whoever reads them, or those checked, with the last 30 days' figure (S05; spec §35; FQ118). One whose 24 hours ended without a result is in neither list, and isn't counted.",
+      "The prices the server drew to be checked today, the same for whoever reads them, or those checked, with the last 30 days' figure (S05; spec §35; FQ118). One that left the day's list without a result (`expires_at`) is in neither, and isn't counted.",
     studioRoles: ["admin", "support"],
     query: Type.Object({
       state: opt(Type.Enum(["to_check", "checked"], { default: "to_check", description: "to_check unless asked." })),

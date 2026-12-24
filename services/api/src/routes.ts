@@ -66,6 +66,7 @@ import { listMyFavourites, removeFavourite, saveFavourite } from "./favourites.t
 import { createPriceAlert, deletePriceAlert, listMyPriceAlerts, updatePriceAlert } from "./price-alerts.ts";
 import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
 import { getMySavings } from "./savings.ts";
+import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
   applyGeographyChange,
@@ -465,18 +466,16 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   previewStudioIntentRemoval,
   dismissStudioIntentReports,
   removeStudioIntent,
+  listStudioPriceChecks,
+  getStudioPriceCheck,
+  recordStudioPriceCheck,
 };
 
 /**
- * The operations not built yet, and what builds each: Le Prix du Jour's, which its contract slices
- * declare before any route (docs/plans/stage-3-contract.md; the slices are docs/plans/stage-3-api.md
- * section 3's). Until built, each answers as a path the API doesn't serve.
+ * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
+ * (docs/plans/stage-3-contract.md). Until built, each answers as a path the API doesn't serve. None now.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  listStudioPriceChecks: "api/st3-price-checks",
-  getStudioPriceCheck: "api/st3-price-checks",
-  recordStudioPriceCheck: "api/st3-price-checks",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

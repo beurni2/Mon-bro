@@ -6,7 +6,8 @@
 // Whoever holds `confirm_prices` there (the owner, a manager, a sales clerk: FQ35) reads and confirms them.
 // `app.retail_quote` holds what was last said of each line, and `app.retail_quote_version` everything said,
 // for good. A confirmation says it's in stock at an amount, sent even when it hasn't changed, or that it
-// isn't in stock now; nothing else ever sets when a price was confirmed (T2). Whether it counts is decided
+// isn't in stock now; nothing else ever sets when a price was confirmed (T2). Studio's check that takes one down
+// makes a version of it too, which keeps that time (./price-checks.ts; FQ120). Whether it counts is decided
 // at each read, by the one rule (./authz/prices.ts).
 //
 // Locks, in ADR-071's order: the variants shared, so no merge or archive moves under the batch; the
@@ -52,6 +53,9 @@ export interface PriceRow {
   readonly availability: Availability | null;
   readonly amount_xof: number | null;
   readonly confirmed_us: string | null;
+  /** What Studio's check found, when it took this price down and the shop has said nothing since (FQ120). */
+  readonly withdrawn_for: "different_amount" | "unavailable" | null;
+  readonly withdrawn_us: string | null;
 }
 
 /** Lines in the list's order: by published title in French order, then id. */
@@ -83,9 +87,11 @@ export const priceRows = (
     l AS MATERIALIZED (SELECT * FROM titled WHERE ${rest})
     SELECT l.variant_id, l.title, published.version AS published, l.standing, q.version, q.availability,
            q.amount_xof::int4 AS amount_xof,
-           (EXTRACT(EPOCH FROM q.confirmed_at) * 1000000)::int8::text AS confirmed_us
+           (EXTRACT(EPOCH FROM q.confirmed_at) * 1000000)::int8::text AS confirmed_us,
+           w.outcome AS withdrawn_for, (EXTRACT(EPOCH FROM w.recorded_at) * 1000000)::int8::text AS withdrawn_us
     FROM l
     LEFT JOIN app.retail_quote q ON q.branch_id = l.branch_id AND q.variant_id = l.variant_id
+    LEFT JOIN app.price_check w ON w.price_id = q.id AND w.withdrawn_version = q.version
     CROSS JOIN LATERAL (${versionOf(tx, tx`l.variant_id`, "published")}) published
     ORDER BY l.title COLLATE app.fr, l.variant_id COLLATE "C"
   `;
@@ -93,6 +99,7 @@ export const priceRows = (
 /** A line as the branch's staff read it (the contract's BranchPrice). */
 export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
   const confirmed = fromMicros(row.confirmed_us);
+  const withdrawn = fromMicros(row.withdrawn_us);
   return {
     variant: variantCard(row.variant_id, row.published, deps.storage),
     version: row.version ?? 0,
@@ -106,6 +113,9 @@ export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
         }),
     current: row.standing === "current",
     ...(row.standing === "current" ? {} : { not_current_reason: row.standing }),
+    ...(withdrawn === null || row.withdrawn_for === null
+      ? {}
+      : { withdrawal: { reason: row.withdrawn_for, withdrawn_at: contractInstant(withdrawn) } }),
   };
 }
 
@@ -187,8 +197,8 @@ export async function listBranchPrices(
 
 /**
  * The branch's prices to confirm again (the contract's `prices_to_confirm`; M04): its lines last in stock
- * whose 24 hours have passed; null while none of its prices can reach buyers. One confirmed after the
- * dashboard's clock was read isn't one to confirm.
+ * whose 24 hours have passed, or that Studio's check took down; null while none of its prices can reach
+ * buyers. One confirmed after the dashboard's clock was read isn't one to confirm.
  */
 export async function pricesToConfirm(tx: Tx, branchId: string, now: ServerNow): Promise<number | null> {
   if ((await pricesHidden(tx, branchId)) !== null) return null;
@@ -196,7 +206,7 @@ export async function pricesToConfirm(tx: Tx, branchId: string, now: ServerNow):
     SELECT pg_catalog.count(*)::int4 AS n
     FROM ${priceLines(tx, { branches: tx`ARRAY[${branchId}]`, variants: null }, now)} l
     JOIN app.retail_quote q ON q.branch_id = l.branch_id AND q.variant_id = l.variant_id
-    WHERE l.standing = 'expired' AND q.availability = 'in_stock'
+    WHERE l.standing IN ('expired', 'withdrawn') AND q.availability = 'in_stock'
       AND q.confirmed_at <= ${pgInstant(now.epochMicroseconds)}
   `;
   return row?.n ?? 0;

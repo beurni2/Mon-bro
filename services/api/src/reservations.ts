@@ -240,7 +240,7 @@ export const productOf = (
 });
 
 /** The contract's PickupPlace. */
-const pickupOf = (address: string, landmark: string | null, hours: readonly Period[]) => ({
+export const pickupOf = (address: string, landmark: string | null, hours: readonly Period[]) => ({
   address,
   ...(landmark === null ? {} : { landmark }),
   hours: hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
