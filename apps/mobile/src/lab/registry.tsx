@@ -59,6 +59,9 @@ import type { CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
+import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
+import type { DayComparison } from "../api/daily.ts";
+import { findPacks, packViewOf, pricesViewOf } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
 import {
@@ -216,6 +219,7 @@ import {
   labShopReservations,
   labCounter,
   labDashboard,
+  labDay,
   labPrices,
   labThread,
   labCompose,
@@ -1308,6 +1312,21 @@ const suggestionAdded = () =>
     { onResume: noop, onSearch: noop },
   );
 
+/** The same, of a product proposed from Le Prix du Jour: « Voir Le Prix du Jour », and no search's draft. */
+const suggestionPriced = () =>
+  suggestion(
+    {
+      status: "resolved",
+      name: labDay.packs[0]?.entry.title ?? "",
+      brand: undefined,
+      details: undefined,
+      decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now),
+      entry: labDay.packs[0]?.entry,
+      prices: true,
+    },
+    { onResume: noop, onSearch: noop, draft: null },
+  );
+
 /** B06 for Ben, as handoff 3's part 1 F06 draws it; each state's change on top. */
 const compose = (props: Partial<ComposeFormProps>) => (
   <ComposeForm
@@ -1779,6 +1798,41 @@ const shopPage = (
     categories={labShop.categories}
     reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
     branches={{ open: false, onToggle: noop, onChoose: noop }}
+    {...more}
+  />
+);
+
+/** B10 and B11 · Le Prix du Jour (Stage 3, slice 4a), as its flow draws them (src/daily/DayFlow.tsx). */
+const dayList = (typed = "", more: Partial<DayListProps> = {}) => {
+  const found = findPacks(labDay.packs, typed);
+  return (
+    <DayList
+      onBack={noop}
+      zones={labDay.zones}
+      words={typed}
+      onWords={noop}
+      packs={found.packs.map((one) => packViewOf(one, Date.parse(labDay.now)))}
+      otherFormats={found.otherFormats}
+      capped={null}
+      followed
+      stopped={null}
+      stale={null}
+      onOpen={noop}
+      onWiden={null}
+      onPropose={noop}
+      {...more}
+    />
+  );
+};
+const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProps> = {}) => (
+  <DayPrices
+    onBack={noop}
+    zones={labDay.zones}
+    view={comparison ? pricesViewOf(comparison, Date.parse(labDay.now)) : null}
+    stopped={null}
+    stale={null}
+    onShop={noop}
+    onWiden={comparison?.prices.length === 0 ? noop : null}
     {...more}
   />
 );
@@ -2280,6 +2334,28 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onOpen: noop,
       },
     }),
+  // A product proposed from Le Prix du Jour, under the page as it is without it.
+  "B08-produit-propose-prix-du-jour": () =>
+    searches({
+      mine: { items: [], serverTime: labSuggest.now },
+      drafts: {
+        draft: null,
+        suggestions: [],
+        proposed: [
+          suggestionCardOf(
+            {
+              id: labSuggest.id,
+              status: "submitted",
+              name: labDay.packs[0]?.entry.title ?? "",
+              createdAt: labSuggest.sentAt,
+              prices: true,
+            },
+            labSuggest.now,
+          ),
+        ],
+        onOpen: noop,
+      },
+    }),
   // F38: in review again after an answer, the exchanges under the product.
   "B08-ma-suggestion": () => suggestion({ exchanges: [asked, answered] }),
   "B08-ma-suggestion-bas": () => atEnd(suggestion({ exchanges: [asked, answered] })),
@@ -2287,6 +2363,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-informations-demandees-bas": () => atEnd(suggestionAsked()),
   "B08-produit-ajoute": () => suggestionAdded(),
   "B08-produit-ajoute-bas": () => atEnd(suggestionAdded()),
+  "B08-produit-ajoute-prix-du-jour": () => suggestionPriced(),
   "B08-suggestion-refusee": () => suggestionRefused(),
   "B08-suggestion-refusee-bas": () => atEnd(suggestionRefused()),
   "B08-reponse-non-confirmee": () => atEnd(suggestionAsked({}, { kind: "lost" })),
@@ -2928,6 +3005,29 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onKeep={noop}
       />,
     ),
+  "B10-produits": () => dayList(),
+  // Built from components: another format of the product, nothing found, and no zone chosen.
+  "B10-format-non-suivi": () => dayList("riz 5 kg"),
+  "B10-aucun-produit": () => dayList("attiéké"),
+  "B10-sans-zone": () =>
+    dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
+  "B11-plusieurs-prix": () => dayPrices(labDay.several),
+  "B11-un-seul-prix": () => dayPrices(labDay.one),
+  "B11-aucun-prix": () => dayPrices(labDay.none),
+  // Built from components: the zones added to this comparison (T17), the last read offline (T52), a pack
+  // no longer followed (CAT-07), and a first read that failed.
+  "B11-elargir-mes-zones": () =>
+    zonesForm({
+      header: { title: tb("daily.title"), back: tb("daily.back") },
+      extra: labPublish.added,
+      added: { title: tb("daily.added"), note: tb("daily.addedNote") },
+    }),
+  "B11-cache-hors-ligne": () =>
+    dayPrices(labDay.several, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labDay.now), onRetry: noop },
+    }),
+  "B11-non-suivi": () => dayPrices(null, { stopped: { kind: "notFollowed", onOthers: noop } }),
+  "B11-lecture-impossible": () => dayPrices(null, { stopped: { kind: "failed", onRetry: noop } }),
   "M08-confirmer-mes-prix": () => prices(labPrices.morning),
   // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
   "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),

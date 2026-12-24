@@ -81,7 +81,11 @@ export type OwnSuggestion = {
   brand?: string | undefined;
   createdAt: string;
   decidedAt?: string | undefined;
+  /** Suggested from Le Prix du Jour, not from Trouve-moi ça (T66). */
+  prices?: true | undefined;
 };
+
+export const fromPrices = (suggestion: SuggestionBody) => suggestion.feature === "daily_prices";
 
 /** The product as it reads now: the latest correction, else as sent. */
 export const describedOf = (suggestion: SuggestionBody) => suggestion.current ?? suggestion.suggested;
@@ -97,6 +101,7 @@ export const ownSuggestion = (suggestion: SuggestionBody): OwnSuggestion => {
     ...(described.brand ? { brand: described.brand } : {}),
     createdAt: suggestion.created_at,
     ...(suggestion.decided_at ? { decidedAt: suggestion.decided_at } : {}),
+    ...(fromPrices(suggestion) ? { prices: true } : {}),
   };
 };
 

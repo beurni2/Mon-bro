@@ -234,6 +234,8 @@ export const world: {
   prices: Map<string, FakePrice[]>;
   hiddenPrices: Map<string, string>;
   priceTime: string;
+  /** Slice 4a (B10, B11): the packs Le Prix du Jour knows of, with every price shops said for them. */
+  packs: FakePack[];
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
    * it (`countCatalogRegistrations`); an entry left out counts nothing. */
   families: Family[];
@@ -348,6 +350,7 @@ export const world: {
   prices: new Map(),
   hiddenPrices: new Map(),
   priceTime: SERVER_TIME,
+  packs: [],
   families: [],
   counts: {},
   schemas: {},
@@ -3389,6 +3392,81 @@ function pricesAnswer(method: string, path: string, query: URLSearchParams, body
   return json(201, { branch: access.branch, results, server_time: world.priceTime });
 }
 
+// Stage 3, slice 4a (B10, B11): the public reads, as the contract describes them (`listDailyProducts`,
+// `compareDailyPrices`) and services/api will serve them: each price judged at the server's time (T2), the
+// zones asked alone, cheapest first then the latest confirmed, and none for a pack not followed (CAT-07).
+export type FakeDayPrice = { shop: string; zone: Place; amount: number; confirmedAt: string };
+export type FakePack = { entry: Entry; followed: boolean; mergedInto?: string; prices: FakeDayPrice[] };
+
+/** A pack Le Prix du Jour follows, with the prices said for it. */
+export function follow(entry: Entry, prices: FakeDayPrice[] = [], more: Partial<FakePack> = {}): FakePack {
+  const pack: FakePack = { entry, followed: true, prices, ...more };
+  world.packs.push(pack);
+  return pack;
+}
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/gu, "_");
+
+function dayPricesOf(pack: FakePack, zones: readonly string[]) {
+  const now = Date.parse(world.priceTime);
+  return pack.followed
+    ? pack.prices
+        .filter((one) => zones.includes(one.zone.id))
+        .filter((one) => Date.parse(one.confirmedAt) <= now && now < Date.parse(dayAfter(one.confirmedAt)))
+        .sort((a, b) => a.amount - b.amount || b.confirmedAt.localeCompare(a.confirmedAt))
+        .map((one) => ({
+          id: `qte_${slug(one.shop)}_${slug(pack.entry.id)}`,
+          version: 1,
+          shop: { public_id: slug(one.shop), name: one.shop, zone: one.zone, ...planted },
+          amount_xof: one.amount,
+          confirmed_at: one.confirmedAt,
+          expires_at: dayAfter(one.confirmedAt),
+          reservable: true,
+          ...planted,
+        }))
+    : [];
+}
+
+function dayAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const route = /^\/v1\/daily-prices(?:\/([^/]+))?$/.exec(path);
+  if (method !== "GET" || !route) return null;
+  const zones = query.getAll("zone_id");
+  if (zones.length === 0) return refusal(422, "INVALID_REQUEST", { param: "zone_id" });
+  if (route[1] === undefined) {
+    const items = world.packs
+      .filter((pack) => pack.followed)
+      .map((pack) => ({ pack, prices: dayPricesOf(pack, zones) }))
+      .sort(
+        (a, b) =>
+          Number(b.prices.length > 0) - Number(a.prices.length > 0) ||
+          a.pack.entry.title.localeCompare(b.pack.entry.title, "fr"),
+      )
+      .map(({ pack, prices }) => ({
+        variant: cardOfEntry(pack.entry),
+        shops: prices.length,
+        ...(prices[0] ? { lowest: prices[0] } : {}),
+        ...planted,
+      }));
+    return json(200, { ...paged(items, query), server_time: world.priceTime });
+  }
+  const pack = world.packs.find((one) => one.entry.id === decodeURIComponent(route[1] ?? ""));
+  if (!pack) return refusal(404, "NOT_FOUND");
+  const prices = dayPricesOf(pack, zones);
+  const [first] = prices;
+  return json(200, {
+    variant: cardOfEntry(pack.entry),
+    variant_version: 1,
+    followed: pack.followed,
+    ...(pack.mergedInto === undefined ? {} : { merged_into: { id: pack.mergedInto } }),
+    shops: prices.length,
+    ...(first
+      ? { range: { lowest_xof: first.amount_xof, highest_xof: prices.at(-1)?.amount_xof ?? first.amount_xof } }
+      : {}),
+    prices: prices.slice(0, 100),
+    server_time: world.priceTime,
+    ...planted,
+  });
+}
+
 function leadsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const found = /^\/v1\/branches\/([^/]+)\/(leads|offers)(?:\/([^/]+))?$/.exec(path);
   if (!found || method !== "GET") return null;
@@ -3637,6 +3715,8 @@ const zonesOf = (localityId: string) => (localityId === bobo.id ? BOBO_ZONES : w
 export type FakeSuggestion = {
   id: string;
   suggested: { product_name: string; brand?: string; details?: string };
+  /** Where it was made from; absent, Trouve-moi ça. */
+  feature?: "daily_prices";
   current?: { product_name: string; brand?: string; details?: string };
   status: "submitted" | "needs_information" | "resolved" | "rejected";
   exchanges: { kind: "request" | "answer"; message: string; at: string }[];
@@ -3678,7 +3758,7 @@ function suggestionsAnswer(
   body: unknown,
 ): Response | null {
   if (method === "POST" && path === "/v1/catalog/suggestions") {
-    const sent = body as { product_name?: unknown; brand?: string; details?: string };
+    const sent = body as { product_name?: unknown; brand?: string; details?: string; feature?: "daily_prices" };
     if (typeof sent.product_name !== "string" || sent.product_name === "" || sent.product_name.length > 80)
       return refusal(422, "INVALID_REQUEST", { param: "product_name" });
     const address = addressIn(sent);
@@ -3690,6 +3770,7 @@ function suggestionsAnswer(
         ...(sent.brand ? { brand: sent.brand } : {}),
         ...(sent.details ? { details: sent.details } : {}),
       },
+      ...(sent.feature ? { feature: sent.feature } : {}),
       status: "submitted",
       exchanges: [],
       version: 1,
@@ -4326,6 +4407,7 @@ export function answer(
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
     pricesAnswer(method, path, query, body) ??
+    dayAnswer(method, path, query) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -4418,6 +4500,7 @@ export async function installFakeApi(): Promise<void> {
   world.products = new Map();
   world.prices = new Map();
   world.hiddenPrices = new Map();
+  world.packs = [];
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));
   world.counts = {};

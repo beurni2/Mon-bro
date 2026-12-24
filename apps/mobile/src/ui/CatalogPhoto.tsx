@@ -16,8 +16,9 @@ import { Txt } from "./Txt.tsx";
 const PHOTO_COLUMN = 126;
 const NONE_COLUMN = 92;
 
-/** `small` in a head's photo column, `wide` across a card. */
-export type PhotoSize = "small" | "wide";
+/** `small` in a head's photo column, `wide` across a card, `row` before a line's words (handoff 6's B10):
+ * one width with a photo or without, so the words of every line start together. */
+export type PhotoSize = "small" | "wide" | "row";
 
 /** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
  * the head's 12 points beside a title, never broken mid-word. */
@@ -54,12 +55,17 @@ export function CatalogPhoto({
 }) {
   const { fontScale } = useWindowDimensions();
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const small = size === "small";
+  const small = size !== "wide";
+  const row = size === "row";
   // The column is 126 points at the phone's own text size and grows with it, so the pill's word
   // keeps its line at 130 % (past that the head stacks, `useStacked`).
   const box = [
     styles.photo,
-    small ? [styles.photoSmall, { width: Math.round(PHOTO_COLUMN * Math.max(1, fontScale)) }] : styles.photoWide,
+    row
+      ? { width: Math.round(NONE_COLUMN * Math.max(1, fontScale)), padding: 0 }
+      : small
+        ? [styles.photoSmall, { width: Math.round(PHOTO_COLUMN * Math.max(1, fontScale)) }]
+        : styles.photoWide,
   ];
   if (photo && photo.uri !== failedUri)
     return (
@@ -67,7 +73,7 @@ export function CatalogPhoto({
         <Image
           source={{ uri: photo.uri }}
           resizeMode="contain"
-          style={small ? styles.imageSmall : styles.imageWide}
+          style={row ? styles.imageRow : small ? styles.imageSmall : styles.imageWide}
           onError={() => {
             setFailedUri(photo.uri);
           }}
@@ -152,5 +158,6 @@ const styles = StyleSheet.create({
   },
   kindSmall: { paddingVertical: 1, paddingHorizontal: 4 },
   imageSmall: { width: 92, height: 92, borderRadius: radius.control },
+  imageRow: { width: 80, height: 80, borderRadius: radius.control },
   imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },
 });

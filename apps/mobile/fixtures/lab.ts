@@ -2035,3 +2035,49 @@ export const labPrices = {
     ),
   ],
 };
+
+/** B10 and B11 · Le Prix du Jour (Stage 3, slice 4a), as handoff 6's F02 to F04 draw them: Gounghin and
+ * Pissy on 2 December at 09:10, every price confirmed at 08:40. */
+const dayEntry = (id: string, title: string) => ({ ...packOf(id, title), kind: "variant" as const, required: [] });
+const dayPrice = (id: string, name: string, zone: string, amount: number) => ({
+  id,
+  shop: { publicId: `sto_${id}`, name, zone },
+  amount,
+  confirmedAt: "2026-12-02T08:40:00.000Z",
+  expiresAt: "2026-12-03T08:40:00.000Z",
+});
+const dayRice = dayEntry(rice25.id, rice25.title);
+const wendPrice = dayPrice("wend", "Alimentation Wend", pissy.name, 14_000);
+const dayPrices = [
+  wendPrice,
+  dayPrice("awa", "Maison Awa", gounghin.name, 14_500),
+  dayPrice("a", "Boutique A", gounghin.name, 15_000),
+];
+const dayComparison = (prices: typeof dayPrices) => ({
+  entry: dayRice,
+  followed: true,
+  mergedInto: null,
+  shops: prices.length,
+  highest: prices.at(-1)?.amount ?? null,
+  prices,
+  serverTime: pricesAt,
+});
+export const labDay = {
+  zones: [gounghin.name, pissy.name],
+  now: pricesAt,
+  packs: [
+    { entry: dayRice, shops: 3, lowest: wendPrice },
+    { entry: dayEntry(oil5.id, oil5.title), shops: 2, lowest: { ...wendPrice, amount: 5_500 } },
+    { entry: dayEntry(broken25.id, broken25.title), shops: 1, lowest: { ...wendPrice, amount: 16_500 } },
+    { entry: dayEntry(broken50.id, broken50.title), shops: 1, lowest: { ...wendPrice, amount: 32_000 } },
+    { entry: dayEntry("var_riz_grain_dor", "Riz brisé · Grain d’Or · sac de 25\u00a0kg"), shops: 0, lowest: null },
+    {
+      entry: dayEntry("var_farine_50kg", "Farine de blé · Marque du Marché · sac de 50\u00a0kg"),
+      shops: 0,
+      lowest: null,
+    },
+  ],
+  several: dayComparison(dayPrices),
+  one: dayComparison(dayPrices.slice(1, 2)),
+  none: dayComparison([]),
+};

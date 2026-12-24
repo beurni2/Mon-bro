@@ -35,7 +35,7 @@ import {
   type PriceList,
   type PriceResult,
 } from "../api/prices.ts";
-import type { Fetched } from "../api/query.ts";
+import { changeKept } from "../api/query.ts";
 import { tp } from "../copy/index.ts";
 import { matches } from "../prefs/search.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
@@ -75,27 +75,18 @@ export function PricesFlow() {
 }
 
 /** The answer's lines in the copy kept: each as the server says it is now, one that left the list gone.
- * A line read since at a later version stays (a retry's answer can be older than the last read). The
- * copy keeps the time it was received at with the server's time it holds: together they say what time it
- * is there (T1), and moving one alone would turn the clock back. */
+ * A line read since at a later version stays (a retry's answer can be older than the last read). */
 function applyResults(client: QueryClient, branchId: string, results: readonly PriceResult[]) {
-  const key = keys.branch(branchId, "prices");
-  const receivedAt = client.getQueryState(key)?.dataUpdatedAt;
-  client.setQueryData<Fetched<PriceList>>(
-    key,
-    (kept) => {
-      if (!kept) return kept;
-      const said = new Map(results.map((one) => [one.variantId, one]));
-      const items = kept.data.items.flatMap((line) => {
-        const one = said.get(line.variant.id);
-        if (one === undefined) return [line];
-        if (one.price === undefined) return [];
-        return [one.price.version < line.version ? line : one.price];
-      });
-      return { ...kept, data: { ...kept.data, items } };
-    },
-    receivedAt === undefined ? {} : { updatedAt: receivedAt },
-  );
+  changeKept<PriceList>(client, keys.branch(branchId, "prices"), (kept) => {
+    const said = new Map(results.map((one) => [one.variantId, one]));
+    const items = kept.data.items.flatMap((line) => {
+      const one = said.get(line.variant.id);
+      if (one === undefined) return [line];
+      if (one.price === undefined) return [];
+      return [one.price.version < line.version ? line : one.price];
+    });
+    return { ...kept, data: { ...kept.data, items } };
+  });
 }
 
 /** Why nothing was done, in words. When nobody knows whether it was, `sent` is what went: the words

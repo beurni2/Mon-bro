@@ -22,7 +22,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { retryable, type Fetched } from "../api/query.ts";
+import { changeKept, retryable } from "../api/query.ts";
 import type { Failure } from "../api/failures.ts";
 import { createReview, purchaseQuery, reviewBody, type Aspect, type MyPurchase, type Ratings } from "../api/receipt.ts";
 import { tb } from "../copy/index.ts";
@@ -171,8 +171,8 @@ export function ReviewScreen() {
       // form back: it is cancelled first.
       await client.cancelQueries({ queryKey: keys.purchase(purchaseId), exact: true });
       setPublished(true);
-      client.setQueryData<Fetched<MyPurchase | null>>(keys.purchase(purchaseId), (was) =>
-        was?.data ? { ...was, data: { ...was.data, review: answer.data, reviewable: false } } : was,
+      changeKept<MyPurchase | null>(client, keys.purchase(purchaseId), (was) =>
+        was.data ? { ...was, data: { ...was.data, review: answer.data, reviewable: false } } : was,
       );
     } catch (error) {
       command.settle(error);

@@ -14,7 +14,7 @@
 // - nothing of a thread reaches the phone's storage (T14), and nothing planted is shown.
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { StyleSheet } from "react-native";
 
 import { purgeLostAccess } from "../src/api/cache.ts";
@@ -150,6 +150,27 @@ test("« Poser une question privée » opens the conversation; the first message
   // Nothing of the thread on the phone (T14).
   expect(persisted()).not.toContain(QUESTION);
   expect(persisted()).not.toContain(thr?.id ?? "?");
+});
+
+test("a question asked doesn't make the offer younger: past its validity, its page reads expired (T1)", async () => {
+  const { intent, offer } = asked({ valid_until: "2026-12-09T08:00:50.000Z" });
+  await open(`/recherches/${intent.id}/offre?offre=${offer.id}`);
+  await press("offer-ask");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(25_000);
+  });
+  await write(QUESTION);
+  await press("thread-send");
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(25_000);
+  });
+  // Read again, nothing answers: what shows is the answer the page opened with.
+  reply(`GET /v1/offers/${offer.id}`, () => new Promise<Response>(() => undefined));
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  expect(screen.getByText(tb("compare.expiredBody"))).toBeTruthy();
 });
 
 test("the branch's reply shows by its name, never a person's (FQ48), and F36's wait ends", async () => {

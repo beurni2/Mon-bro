@@ -18,7 +18,7 @@ import { useCommand } from "../api/commands.ts";
 import type { LeadDetail, OwnOffer } from "../api/leads.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import type { Fetched } from "../api/query.ts";
+import { changeKept } from "../api/query.ts";
 import { foldPages, openLeadThread, reportThreadMessage, sendThreadMessage } from "../api/threads.ts";
 import { tp } from "../copy/index.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
@@ -110,14 +110,14 @@ export function ProThreadFlow() {
         // The lead and the offer name their thread from now on: at once in what's kept (M05, and this
         // screen opened again, read it there before any new read), then read again when they next show.
         const leadKey = keys.branch(branchId, "lead", intentId);
-        client.setQueryData<Fetched<LeadDetail | null>>(leadKey, (kept) =>
-          kept?.data ? { ...kept, data: { ...kept.data, threadId: opened.id } } : kept,
+        changeKept<LeadDetail | null>(client, leadKey, (kept) =>
+          kept.data ? { ...kept, data: { ...kept.data, threadId: opened.id } } : kept,
         );
         void client.invalidateQueries({ queryKey: leadKey, exact: true, refetchType: "none" });
         if (found) {
           const offerKey = keys.branch(branchId, "offer", found.id);
-          client.setQueryData<Fetched<OwnOffer | null>>(offerKey, (kept) =>
-            kept?.data ? { ...kept, data: { ...kept.data, threadId: opened.id } } : kept,
+          changeKept<OwnOffer | null>(client, offerKey, (kept) =>
+            kept.data ? { ...kept, data: { ...kept.data, threadId: opened.id } } : kept,
           );
           void client.invalidateQueries({ queryKey: offerKey, exact: true, refetchType: "none" });
         }

@@ -45,29 +45,44 @@ const TICK_MS = 30_000;
 const offline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
 
-/** The server's time now (milliseconds): its answer's, moved on by the phone's clock since the answer
- * came (T1; `serverNowOf` in src/pro/offerWords.ts). The phone's clock is read when the screen opens,
- * so an answer kept in memory and shown again is as old as it is, and again at the next validity's end
- * among `ends` (at the latest every half minute), so an offer reads expired at that instant. */
+/** The server's time now (milliseconds): its answer's, moved on by the time passed on the phone since the
+ * answer came (T1; `serverNowOf` in src/pro/offerWords.ts). An answer kept in memory and shown again is as
+ * old as it is. The time is read again at the next validity's end among `ends`, at the latest every half
+ * minute, so an offer reads expired at that instant. The phone's clock may be set back meanwhile, by the
+ * network or by hand: the time passed is never less than what its steady clock counted since the answer
+ * showed (which stops while the phone sleeps, so the longer of the two is kept). */
 export function useServerNow(serverTime: string | undefined, receivedAt: number, ends: readonly string[]): number {
-  const [phoneAt, setPhoneAt] = useState(() => Date.now());
+  const answer = `${serverTime ?? ""}@${String(receivedAt)}`;
+  const [read, setRead] = useState(() => ({ answer: "", passed: 0, wall: Date.now() }));
   // An answer that came after the last reading of the phone's clock came just now.
-  const now = serverTime ? Date.parse(serverTime) + (Math.max(phoneAt, receivedAt) - receivedAt) : 0;
+  const passed = read.answer === answer ? read.passed : Math.max(0, read.wall - receivedAt);
+  const start = serverTime ? Date.parse(serverTime) : 0;
+  const now = serverTime ? start + passed : 0;
   const next = ends
     .map((end) => Date.parse(end))
     .reduce((soonest, end) => (end > now && end < soonest ? end : soonest), Infinity);
+  const shown = useRef<{ answer: string; steady: number; passed: number } | null>(null);
   useEffect(() => {
-    if (!serverTime) return;
+    if (start === 0) return;
+    if (shown.current?.answer !== answer)
+      shown.current = {
+        answer,
+        steady: performance.now(),
+        passed: Math.max(passed, Date.now() - receivedAt),
+      };
+    const from = shown.current;
+    const passedNow = () => Math.max(Date.now() - receivedAt, from.passed + performance.now() - from.steady);
     const timer = setTimeout(
       () => {
-        setPhoneAt(Date.now());
+        setRead({ answer, passed: passedNow(), wall: Date.now() });
       },
-      Math.min(TICK_MS, next - now),
+      Math.max(0, Math.min(TICK_MS, next - (start + passedNow()))),
     );
     return () => {
       clearTimeout(timer);
     };
-  }, [serverTime, now, next]);
+    // `read` too: each reading sets the next one, whatever it found.
+  }, [answer, start, receivedAt, passed, next, read]);
   return now;
 }
 
@@ -116,7 +131,7 @@ function staleOf(
 }
 
 /** "Réessayer": now, whatever the phone says of its connection; a failure keeps what's shown. */
-function readAgain(client: QueryClient, queryKey: readonly unknown[], queryFn: () => Promise<unknown>) {
+export function readAgain(client: QueryClient, queryKey: readonly unknown[], queryFn: () => Promise<unknown>) {
   void (async () => {
     await client.cancelQueries({ queryKey });
     await client.query({ queryKey, queryFn, networkMode: "always", retry: false, staleTime: 0 }).catch(() => undefined);

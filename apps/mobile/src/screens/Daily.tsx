@@ -1,0 +1,341 @@
+// Le Prix du Jour for a buyer or a guest (Stage 3, slice 4a; ux §08; spec §6; cat §9; T2, T4, T17, T19,
+// T66; docs/plans/stage-3-app-compare.md), as handoff 6 draws it, its differences in
+// docs/design/handoff-6/check.md:
+// - B10 / Produits: the zones, « Quel produit cherches-tu ? », then the packs followed, each its photo's
+//   place, its title and « 3 boutiques · dès 14 000 F », the whole line opening its prices, with the
+//   chevron every such line has (D8).
+// - B11 / Plusieurs prix, Un seul prix: the pack, the zones, how many shops and their prices' range, then
+//   each shop's price, when it was confirmed and « Voir la boutique », the same on every line, so the look
+//   recommends nobody. « Réserver » (slice 7), « Demander le prix » (slice 5), the alert (8) and the heart
+//   (9) come with their slices.
+// - B11 / Aucun prix: said once, with « Élargir mes zones », which adds zones to this comparison alone.
+// - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
+//   components. « Proposer ce produit » (FQ68) waits for a suggestion that says where it came from.
+// The flow (src/daily/DayFlow.tsx) holds every piece of state and src/daily/dayWords.ts the words.
+import { Pressable, StyleSheet, View } from "react-native";
+
+import type { BuyerEntry } from "../api/requests.ts";
+import { tb } from "../copy/index.ts";
+import { zonesText, type DayPackView, type DayPricesView, type DayPriceView } from "../daily/dayWords.ts";
+import type { Said } from "../requests/matchWords.ts";
+import { Button } from "../ui/Button.tsx";
+import { FailurePanel, useStacked } from "../ui/Card.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Link } from "../ui/Link.tsx";
+import { Screen } from "../ui/Screen.tsx";
+import { SearchField } from "../ui/TextField.tsx";
+import { color, hairline, touch } from "../ui/theme.ts";
+import { Txt } from "../ui/Txt.tsx";
+import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
+
+/** What stands in place of the page. */
+export type DayStopped =
+  | { kind: "loading" }
+  | { kind: "offline" | "failed"; onRetry: () => void }
+  /** No zone chosen: nowhere to compare. */
+  | { kind: "noZones"; onZones: () => void }
+  /** Le Prix du Jour doesn't follow the pack, or it isn't in the catalog (T7): said alike. */
+  | { kind: "notFollowed"; onOthers: () => void };
+
+/** The page as last read, offline or after a failed read again: when it was read (T49, T52). */
+export type DayStale = { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void };
+
+function Stopped({ stopped }: { stopped: DayStopped }) {
+  switch (stopped.kind) {
+    case "loading":
+      return (
+        <Txt variant="sub" accessibilityLiveRegion="polite" testID="day-loading">
+          {tb("daily.loading")}
+        </Txt>
+      );
+    case "noZones":
+      return (
+        <>
+          <Txt testID="day-no-zones">{tb("daily.noZones")}</Txt>
+          <Button label={tb("daily.chooseZones")} onPress={stopped.onZones} testID="day-choose-zones" />
+        </>
+      );
+    case "notFollowed":
+      return (
+        <>
+          <Txt variant="strong" testID="day-not-followed">
+            {tb("daily.notFollowed")}
+          </Txt>
+          <Link label={tb("daily.others")} onPress={stopped.onOthers} testID="day-others" />
+        </>
+      );
+    default:
+      return (
+        <FailurePanel
+          look="notice"
+          tone="stopped"
+          icon={stopped.kind === "offline" ? "offline" : "warning"}
+          title={tb("daily.failed")}
+          retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "day-retry" }}
+          testID={`day-${stopped.kind}`}
+        >
+          {tb("receipt.failedBody")}
+        </FailurePanel>
+      );
+  }
+}
+
+function Stale({ stale }: { stale: DayStale }) {
+  return (
+    <FailurePanel
+      look="notice"
+      tone="wait"
+      icon={stale.reason === "offline" ? "offline" : "warning"}
+      title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("daily.failed")}
+      when={stale.refreshedAt ?? undefined}
+      retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "day-stale-retry" }}
+      testID="day-stale"
+    >
+      {tb("daily.stale")}
+    </FailurePanel>
+  );
+}
+
+const Zones = ({ zones }: { zones: readonly string[] }) => (
+  <Txt variant="sub" testID="day-zones">
+    {zonesText(zones)}
+  </Txt>
+);
+
+const Widen = ({ onPress }: { onPress: () => void }) => (
+  <Link label={tb("daily.widen")} onPress={onPress} testID="day-widen" />
+);
+
+/** One pack (B10), the whole line its target. At large text its photo's place goes: B11 has it. */
+function PackLine({ pack, onOpen }: { pack: DayPackView; onOpen: (id: string) => void }) {
+  const stacked = useStacked();
+  return (
+    <Pressable
+      onPress={() => {
+        onOpen(pack.id);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={[pack.spoken, entryPhotoSpoken(pack.entry)].filter(Boolean).join(". ")}
+      testID={`day-pack-${pack.id}`}
+      style={({ pressed }) => [styles.pack, pressed && styles.pressed]}
+    >
+      {stacked ? null : <EntryPhoto entry={pack.entry} size="row" />}
+      <View style={styles.words}>
+        <Txt variant="strong">{pack.entry.title}</Txt>
+        {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
+        <Txt variant="sub" testID={`day-pack-${pack.id}-prices`}>
+          {pack.line}
+        </Txt>
+      </View>
+      <Icon name="forward" color={color.ink} />
+    </Pressable>
+  );
+}
+
+export type DayListProps = {
+  onBack: () => void;
+  zones: readonly string[];
+  /** What's typed: it shortens the list on the phone. */
+  words: string;
+  onWords: (words: string) => void;
+  /** The packs to show; null until they're read. */
+  packs: readonly DayPackView[] | null;
+  /** None in the format typed: these are the product's others. */
+  otherFormats: boolean;
+  /** « 50 produits affichés… », when more answer what's typed. */
+  capped: string | null;
+  /** Whether anything is followed at all. */
+  followed: boolean;
+  stopped: DayStopped | null;
+  stale: DayStale | null;
+  onOpen: (id: string) => void;
+  /** « Élargir mes zones », once zones were added, to change them. */
+  onWiden: (() => void) | null;
+  /** « Proposer ce produit » when what's typed isn't followed (FQ68); null for a guest, who reads that it
+   * needs an account, as in Trouve-moi ça's search. */
+  onPropose: (() => void) | null;
+};
+
+/** B10 · Produits, Aucun produit, Format non suivi. */
+export function DayList(props: DayListProps) {
+  const { packs, stopped } = props;
+  const none = packs !== null && packs.length === 0;
+  return (
+    <Screen
+      title={tb("daily.title")}
+      onBack={props.onBack}
+      backLabel={tb("daily.back")}
+      testID={packs ? "day-list" : "day-list-waiting"}
+    >
+      {props.stale ? <Stale stale={props.stale} /> : null}
+      {props.zones.length > 0 ? (
+        <View>
+          <Zones zones={props.zones} />
+          {props.onWiden ? <Widen onPress={props.onWiden} /> : null}
+        </View>
+      ) : null}
+      {stopped ? <Stopped stopped={stopped} /> : null}
+      {packs && !props.followed ? <Txt testID="day-empty">{tb("daily.empty")}</Txt> : null}
+      {packs && props.followed ? (
+        <SearchField
+          label={tb("daily.search")}
+          value={props.words}
+          onChange={props.onWords}
+          maxLength={120}
+          testID="day-search"
+        />
+      ) : null}
+      {packs && props.otherFormats ? <Txt testID="day-other-formats">{tb("daily.otherFormats")}</Txt> : null}
+      {packs && !none ? (
+        <View>
+          {packs.map((pack) => (
+            <PackLine key={pack.id} pack={pack} onOpen={props.onOpen} />
+          ))}
+        </View>
+      ) : null}
+      {props.capped ? (
+        <Txt variant="sub" testID="day-capped">
+          {props.capped}
+        </Txt>
+      ) : null}
+      {props.followed && none ? (
+        <View style={styles.lines}>
+          <Txt variant="strong" testID="day-no-match">
+            {tb("daily.noMatch")}
+          </Txt>
+          <Txt variant="sub">{tb("daily.noMatchBody")}</Txt>
+        </View>
+      ) : null}
+      {props.followed && (none || props.otherFormats) ? (
+        props.onPropose ? (
+          <Button kind="secondary" label={tb("find.suggest")} onPress={props.onPropose} testID="day-propose" />
+        ) : (
+          <Txt variant="sub" testID="day-propose-guest">
+            {tb("daily.proposeGuest")}
+          </Txt>
+        )
+      ) : null}
+    </Screen>
+  );
+}
+
+/** The pack over its prices: its photo's place, then its title; the photo under it at large text. */
+function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string }) {
+  const stacked = useStacked();
+  return (
+    <View style={stacked ? styles.stack : styles.head} testID="day-head">
+      {stacked ? null : <EntryPhoto entry={entry} size="row" />}
+      <View style={stacked ? undefined : styles.words}>
+        <Txt variant="section">{entry.title}</Txt>
+        {detail === "" ? null : <Txt variant="sub">{detail}</Txt>}
+      </View>
+      {stacked ? <EntryPhoto entry={entry} size="wide" /> : null}
+    </View>
+  );
+}
+
+/** One shop's price. */
+function PriceLine({ price, onShop }: { price: DayPriceView; onShop: (publicId: string) => void }) {
+  return (
+    <View style={styles.price} testID={`day-price-${price.id}`}>
+      <View accessible accessibilityLabel={price.spoken} testID={`day-price-${price.id}-words`}>
+        <Txt variant="strong">{price.shop}</Txt>
+        <Txt variant="amount">{price.amount}</Txt>
+        <Txt variant="sub">{price.says}</Txt>
+      </View>
+      <View style={styles.action}>
+        <Button
+          kind="secondary"
+          label={tb("shop.open")}
+          spoken={tb("daily.shopOf", { shop: price.shop })}
+          onPress={() => {
+            onShop(price.publicId);
+          }}
+          testID={`day-shop-${price.id}`}
+        />
+      </View>
+    </View>
+  );
+}
+
+export type DayPricesProps = {
+  onBack: () => void;
+  zones: readonly string[];
+  /** The pack and its prices; null until they're read, or when it isn't followed. */
+  view: DayPricesView | null;
+  stopped: DayStopped | null;
+  stale: DayStale | null;
+  onShop: (publicId: string) => void;
+  /** « Élargir mes zones »: without a price, or once zones were added, to change them, also when their
+   * prices couldn't be read. */
+  onWiden: (() => void) | null;
+};
+
+/** B11 · Plusieurs prix, Un seul prix, Aucun prix. */
+export function DayPrices(props: DayPricesProps) {
+  const { view, stopped } = props;
+  return (
+    <Screen
+      title={tb("daily.title")}
+      onBack={props.onBack}
+      backLabel={tb("daily.back")}
+      testID={view ? "day-prices" : "day-prices-waiting"}
+    >
+      {props.stale ? <Stale stale={props.stale} /> : null}
+      {view ? <PackHead entry={view.entry} detail={view.detail} /> : null}
+      {stopped?.kind !== "notFollowed" && props.zones.length > 0 ? <Zones zones={props.zones} /> : null}
+      {stopped ? <Stopped stopped={stopped} /> : null}
+      {view ? (
+        <View style={styles.lines}>
+          {view.summary ? (
+            <>
+              <Txt variant="strong" accessibilityLabel={view.summary.spoken} testID="day-summary">
+                {view.summary.text}
+              </Txt>
+              <Txt variant="sub">{tb("daily.retail")}</Txt>
+            </>
+          ) : (
+            <Txt variant="strong" testID="day-none">
+              {tb("daily.noneHere")}
+            </Txt>
+          )}
+        </View>
+      ) : null}
+      {view && view.prices.length > 0 ? (
+        <View style={styles.prices}>
+          {view.prices.map((price) => (
+            <PriceLine key={price.id} price={price} onShop={props.onShop} />
+          ))}
+        </View>
+      ) : null}
+      {view?.capped ? (
+        <Txt variant="sub" testID="day-prices-capped">
+          {view.capped}
+        </Txt>
+      ) : null}
+      {props.onWiden ? <Widen onPress={props.onWiden} /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: 12 },
+  lines: { gap: 2 },
+  words: { flex: 1, gap: 2 },
+  head: { flexDirection: "row", alignItems: "center", gap: 12 },
+  // Handoff 6's lines: no card, a rule after each.
+  pack: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: touch,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: hairline.row,
+  },
+  pressed: { opacity: 0.7 },
+  prices: { borderTopWidth: 1, borderTopColor: hairline.row },
+  price: { gap: 8, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: hairline.row },
+  // As wide as its words, 170 points at least, as the frame draws it: not across the page.
+  action: { alignSelf: "flex-start", minWidth: 170, maxWidth: "100%" },
+});
