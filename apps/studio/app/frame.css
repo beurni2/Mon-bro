@@ -882,11 +882,11 @@ a.primary {
     justify-self: start;
   }
 
-  .studio .work :is(.card, .cell-stack) > :is(.primary, .secondary-button) {
+  .studio .work .card > :is(.primary, .secondary-button) {
     align-self: flex-start;
   }
 
-  .studio .work :is(.centred, .centred-link, .centred-form):not(.panel) {
+  .studio .work .centred:not(.panel) {
     justify-content: flex-start;
   }
 }

@@ -19,6 +19,7 @@ export function Refused({
   roles,
   reference,
   titleId,
+  earlier = false,
   children,
 }: {
   /** What was refused; for a page that lists others, each thing they read: any one opens it. */
@@ -28,6 +29,9 @@ export function Refused({
   /** The refusal's request id; none when Studio refuses before asking the API, for a viewer whose
    * roles it knows (the merge's first step). */
   readonly reference?: string;
+  /** An earlier send had no answer, so it may have been recorded: said here, since the role is refused
+   * before anything the API holds of it (src/command.ts settlesDoubt). */
+  readonly earlier?: boolean;
   /** The way back; the overview when none is given. */
   readonly children?: ReactNode;
   /** The title's id, for a refusal that takes focus once an action ends (its title then takes it). */
@@ -74,6 +78,7 @@ export function Refused({
             {t(many ? "refused.activeMany" : "refused.activeOne", { roles: roleNames(roles) })}
           </p>
         )}
+        {earlier ? <p className="strong">{t("common.earlier")}</p> : null}
         {reference === undefined ? null : <p className="secondary">{t("common.reference", { reference })}</p>}
       </section>
       <section className="card" aria-labelledby="refused-how">

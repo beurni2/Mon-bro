@@ -58,8 +58,9 @@ export async function digestOf(body: unknown): Promise<string> {
  * The key of a command's attempt that got no answer, which may have been applied: after an attempt
  * sent with `key`, the attempt still in doubt. An answer to the same key settles it (the API returns
  * the first receipt for a key it applied, T54); an answer to another key (the body was edited since)
- * settles nothing about the first, and "*" stands for several keys in doubt. An attempt that wasn't
- * made (`answered` null: a throttle, `answerOf`) leaves the doubt as it was.
+ * settles nothing about the first, and "*" stands for several keys in doubt. An attempt refused before
+ * its key was looked up (`answered` null: a throttle or a role's refusal, `answerOf`) wasn't made, and
+ * leaves the doubt as it was.
  */
 export function unansweredAfter(
   previous: string | undefined,
@@ -72,33 +73,35 @@ export function unansweredAfter(
 }
 
 /**
- * Whether an error answer to the key in doubt settles that attempt as not made. Two don't:
+ * Whether an error answer to the key in doubt settles that attempt as not made. Three don't:
  * - a key conflict (409 IDEMPOTENCY_MISMATCH): the API keeps a key's receipt only for a command it
  *   made, so a conflict on the key in doubt says a command was made under it;
  * - a throttle (429 RATE_LIMITED): a limit is checked before the key is looked up, so it says nothing
  *   of the first attempt. The API throttles no Studio command yet; this assumes any future limit is
  *   checked there, the safe reading.
- * The refusals the API gives before the key without saying anything of it (UNAUTHENTICATED,
- * FORBIDDEN) end the step: the session, or the refused view. One FORBIDDEN doesn't: S04's naming the
- * operator's own account, which keeps the page and settles every send on that account, since nothing
- * opens there (ADR-058; app/(studio)/assistance/comptes/steps.ts).
+ * - a refusal of the role (403 FORBIDDEN), which the API gives a caller who lost the role even when it
+ *   holds that key's receipt (T6): the refused view says the earlier send may have been recorded. One
+ *   FORBIDDEN settles it: S04's naming the operator's own account, on which nothing opens (ADR-058;
+ *   app/(studio)/assistance/comptes/steps.ts).
+ * A session's end (UNAUTHENTICATED) says nothing of it either, and ends the step.
  */
 export function settlesDoubt(code: string): boolean {
-  return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH";
+  return code !== "RATE_LIMITED" && code !== "IDEMPOTENCY_MISMATCH" && code !== "FORBIDDEN";
 }
 
 /**
  * What an answer says of the attempt it answers, for `unansweredAfter`: true when it settles it (a
  * success, or an error answer that settlesDoubt names); false when it leaves it in doubt (no answer,
- * or a key conflict); null when it says the attempt wasn't made: a throttle, which the API gives
- * before it looks up the key, so a send throttled with no doubt before it leaves none, and one in
- * doubt before it stays so (the API lane's rule for any limiter on a command: its 429 comes before
- * the command's transaction, never after a commit).
+ * or a key conflict); null when it says the attempt wasn't made: a throttle or a role's refusal, which
+ * say nothing of the key, so a send refused with no doubt before it leaves none, and one in doubt
+ * before it stays so (the API lane's rule for any limiter on a command: its 429 comes before the
+ * command's transaction, never after a commit).
  */
 export function answerOf(result: ApiResult<unknown>): boolean | null {
   if (result.ok) return true;
   if (result.kind === "unreachable") return false;
-  return result.error.code === "RATE_LIMITED" ? null : settlesDoubt(result.error.code);
+  const { code } = result.error;
+  return code === "RATE_LIMITED" || code === "FORBIDDEN" ? null : settlesDoubt(code);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;

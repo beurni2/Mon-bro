@@ -1,6 +1,6 @@
 // S04's accounts (src/support.ts): what the search field takes, the masked number (T13), the fields
-// each page picks from the contract's answers and nothing more (T9), and the requests a case allows
-// (handoff 3's D1). The answers are the contract's own examples (packages/contracts
+// each page picks from the contract's answers and nothing more (T9), and the requests a case allows. The
+// answers are the contract's own examples (packages/contracts
 // src/fixtures/support.ts), so a change there shows here.
 import { describe, expect, it } from "vitest";
 

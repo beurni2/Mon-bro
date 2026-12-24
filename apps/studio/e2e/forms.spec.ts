@@ -182,11 +182,11 @@ const PAGES: readonly Shown[] = [
   { path: "/reglages/ia/usage", heading: "Usage IA", forms: 1 },
   { path: "/catalogue/recherches-sans-resultat", heading: "Recherches sans résultat", forms: 0 },
   { path: "/catalogue/demande", heading: "Catalogue et demande", forms: 1 },
-  { path: "/assistance/comptes", heading: "Assistance acheteurs", forms: 1 },
+  { path: "/assistance/comptes", heading: "Comptes", forms: 1 },
   {
     path: "/assistance/comptes/acs_ben_1/recuperation",
-    heading: "Récupération ou suppression",
-    forms: 1,
+    heading: "Récupération du compte",
+    forms: 2,
     choices: { getStudioAccount: "example=web-account-ben" },
   },
   {
@@ -218,7 +218,7 @@ const PAGES: readonly Shown[] = [
   {
     path: "/assistance/signalements/avis",
     heading: "Avis signalés",
-    forms: 0,
+    forms: 2,
     choices: { listStudioReviewReports: "example=web-reviews-queue" },
   },
   {
@@ -239,17 +239,17 @@ const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioMessageReport: "example=open" },
   },
-  // S05: the queue's zone filter is a search in the address (a zone's id, nothing private).
+  // S05: the queue's filters are a search in the address (a state, a zone's id, nothing private).
   {
     path: "/assistance/signalements/demandes",
     heading: "Demandes signalées",
-    forms: 1,
+    forms: 2,
     choices: { listStudioIntentReports: "example=web-intents-queue" },
   },
   {
     path: "/assistance/signalements/demandes/int_tv43_r",
-    heading: "Revoir la modération de la demande",
-    forms: 2,
+    heading: "Examiner une demande signalée",
+    forms: 1,
     choices: { getStudioIntent: "example=web-intent" },
   },
   {

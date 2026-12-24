@@ -139,13 +139,6 @@ export function messageFilterOf(params: Readonly<Record<string, string | string[
   return etat === "decided" ? "decided" : etat === "tous" ? "all" : "open";
 }
 
-/** The page an address carries (`?curseur=`, the contract's cursor, 1 to 512 characters); anything
- * else is the first. */
-export function cursorIn(params: Readonly<Record<string, string | string[] | undefined>>): string | null {
-  const value = params["curseur"];
-  return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
-}
-
 /** The filter as the address says it; "" for the default, which it leaves out. */
 export const messageFilterValue = (filter: MessageFilter): "" | "decided" | "tous" =>
   filter === "decided" ? "decided" : filter === "all" ? "tous" : "";

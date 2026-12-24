@@ -10,7 +10,8 @@ export function PageHead({
   titleRef,
   children,
 }: {
-  readonly title: string;
+  /** Words, or words with a reference kept on one line (./assistance/masked.tsx). */
+  readonly title: ReactNode;
   readonly titleRef?: Ref<HTMLHeadingElement>;
   readonly children?: ReactNode;
 }) {

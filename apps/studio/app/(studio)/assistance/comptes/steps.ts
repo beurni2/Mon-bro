@@ -129,6 +129,8 @@ export type SupportState =
       readonly operation: "searchStudioAccounts" | "createStudioSupportCase" | "openStudioAccount";
       readonly roles: readonly StudioRole[] | null;
       readonly reference: string;
+      /** An earlier send, of the case or of the opening, is still in doubt. */
+      readonly uncertain?: true;
     };
 
 /** A step's result: the next state, the access opened, or the session's end. */
@@ -225,8 +227,15 @@ function base(from: ReasonState, doubt: boolean, open: string | undefined): Reas
 async function refused(
   operation: "searchStudioAccounts" | "createStudioSupportCase" | "openStudioAccount",
   reference: string,
+  doubt = false,
 ): Promise<Outcome> {
-  return stay({ view: "refused", operation, roles: await viewerRoles(), reference });
+  return stay({
+    view: "refused",
+    operation,
+    roles: await viewerRoles(),
+    reference,
+    ...(doubt ? { uncertain: true as const } : {}),
+  });
 }
 
 /** Finds the accounts the field names, masked. What was typed never goes back to the page. */
@@ -376,7 +385,13 @@ async function openCase(
               problem: { kind: "ownAccount", at: "case", reference: result.error.request_id },
             }),
           }
-        : { outcome: await refused("createStudioSupportCase", result.error.request_id) };
+        : {
+            outcome: await refused(
+              "createStudioSupportCase",
+              result.error.request_id,
+              still !== undefined || from.openUnanswered !== undefined,
+            ),
+          };
     case "NOT_FOUND":
       return after({ kind: "gone" });
     case "IDEMPOTENCY_MISMATCH":
@@ -426,7 +441,11 @@ async function openAccount(
             openCommand,
             problem: { kind: "ownAccount", at: "access", reference: result.error.request_id },
           })
-        : refused("openStudioAccount", result.error.request_id);
+        : refused(
+            "openStudioAccount",
+            result.error.request_id,
+            doubt !== undefined || from.caseUnanswered !== undefined,
+          );
     case "STATE_CONFLICT": {
       // The key sent was one in doubt: its access may have opened and ended since. The case stays,
       // and the next send takes a new key, whose answer says which.

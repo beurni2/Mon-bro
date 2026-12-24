@@ -1,5 +1,5 @@
-// S04 / Récupération ou suppression for a lost or recycled number (handoff 3's F05, its D1: the case's
-// own; spec §32): revoke the account's sessions, record the recovery (../request-page.tsx).
+// S04 / Récupération ou suppression for a lost or recycled number (spec §32): revoke the account's
+// sessions, record the recovery (../request-page.tsx).
 import type { Metadata } from "next";
 
 import { t } from "../../../../../../src/strings.ts";

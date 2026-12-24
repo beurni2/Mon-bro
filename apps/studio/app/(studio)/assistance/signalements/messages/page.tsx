@@ -20,7 +20,6 @@ import { call, type MessageReportPageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
   authorWords,
-  cursorIn,
   DEFAULT_MESSAGE_FILTER,
   messageApiQuery,
   messageFilterOf,
@@ -31,7 +30,7 @@ import {
   pickMessageReportPage,
   reporterWords,
 } from "../../../../../src/message-reports.ts";
-import { excerpt, reasonWords } from "../../../../../src/review-reports.ts";
+import { cursorIn, excerpt, reasonWords } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { Empty } from "../../../empty.tsx";

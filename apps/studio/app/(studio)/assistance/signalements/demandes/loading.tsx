@@ -1,6 +1,5 @@
 // While the reported requests' queue loads: a skeleton of its head, its filters and its table that
-// nothing can be pressed in (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words
-// for assistive technology.
+// nothing can be pressed in (ux §22), and the state in words for assistive technology.
 import { t } from "../../../../../src/strings.ts";
 
 export default function Loading() {

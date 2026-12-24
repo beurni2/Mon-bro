@@ -131,15 +131,16 @@ describe("an attempt that got no answer", () => {
     expect(unansweredAfter("*", KEY, false)).toBe("*");
   });
 
-  it("is settled by any error answer but a throttle, given before the key is looked up, and a key conflict, which says a command was made under it", () => {
-    expect(settlesDoubt("RATE_LIMITED")).toBe(false);
-    expect(settlesDoubt("IDEMPOTENCY_MISMATCH")).toBe(false);
-    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND", "FORBIDDEN"]) {
+  it("is settled by any error answer but a throttle and a role's refusal, which say nothing of the key, and a key conflict, which says a command was made under it", () => {
+    for (const code of ["RATE_LIMITED", "FORBIDDEN", "IDEMPOTENCY_MISMATCH"]) {
+      expect(settlesDoubt(code)).toBe(false);
+    }
+    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND"]) {
       expect(settlesDoubt(code)).toBe(true);
     }
   });
 
-  it("is left as it was by a throttle, which the API gives before it looks up the key: that attempt wasn't made", () => {
+  it("is left as it was by a throttle or a role's refusal, which say nothing of the key: that attempt wasn't made", () => {
     expect(unansweredAfter(undefined, KEY, null)).toBeUndefined();
     expect(unansweredAfter(KEY, KEY, null)).toBe(KEY);
     expect(unansweredAfter(KEY, OTHER, null)).toBe(KEY);
@@ -153,7 +154,8 @@ describe("an attempt that got no answer", () => {
     expect(answerOf({ ok: false, kind: "unreachable" })).toBe(false);
     expect(answerOf(error("IDEMPOTENCY_MISMATCH"))).toBe(false);
     expect(answerOf(error("RATE_LIMITED"))).toBeNull();
-    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND", "FORBIDDEN"] as const) {
+    expect(answerOf(error("FORBIDDEN"))).toBeNull();
+    for (const code of ["STATE_CONFLICT", "VERSION_CONFLICT", "INVALID_REQUEST", "NOT_FOUND"] as const) {
       expect(answerOf(error(code))).toBe(true);
     }
   });

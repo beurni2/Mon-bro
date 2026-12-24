@@ -1,7 +1,7 @@
-// The page under each of S04's two requests (./recuperation, ./suppression; handoff 3's F05 and its
-// D1: the case's own): the account read through the operator's own access (./account-read.tsx), then
-// the request's form (./request-flow.tsx) with the fields it shows (T9). Its actions are the ones the
-// case calls for and the API allows (src/support.ts requestsFor), so a request typed into the address
+// The page under each of S04's two requests (./recuperation, ./suppression): the account read through
+// the operator's own access (./account-read.tsx), then the request's form (./request-flow.tsx) with the
+// fields it shows (T9). Its actions are the ones the case calls for and the API allows
+// (src/support.ts requestsFor), so a request typed into the address
 // for another kind of case offers none. Its keys are made at its first send, on Studio's server
 // (./steps.ts UNSENT, requestStateOf).
 import { requestsFor } from "../../../../../src/support.ts";

@@ -207,6 +207,25 @@ describe("an action on the account opened", () => {
     expect(called.mock.calls[0]?.[1].idempotencyKey).toMatch(UUID);
   });
 
+  it("gives back the action sent and its reason until it goes through, so its form stays open with its words", async () => {
+    const kept = async (answer: ApiResult<never> | null, typed: string) => {
+      if (answer !== null) called.mockResolvedValueOnce(answer);
+      return formIn(await act(form(), "record_recovery", "acs_ben_1", typed, "tok", undefined)).last;
+    };
+    // Nothing sent without a reason; a reason too long isn't one, and comes back only a little over its limit.
+    expect(await kept(null, "  ")).toEqual({ kind: "record_recovery", reason: "  " });
+    expect(called).not.toHaveBeenCalled();
+    expect((await kept(null, "a".repeat(5000)))?.reason).toHaveLength(600);
+    expect(await kept(unreachable, REASON)).toEqual({ kind: "record_recovery", reason: REASON });
+    expect(await kept(refusal(409, "STATE_CONFLICT"), REASON)).toEqual({ kind: "record_recovery", reason: REASON });
+    expect(await kept(refusal(422, "INVALID_REQUEST", "reason"), REASON)).toEqual({
+      kind: "record_recovery",
+      reason: REASON,
+    });
+    // The next send reads its own form, never what the browser says was typed before.
+    expect(requestStateOf({ ...form(), last: { kind: "record_recovery", reason: REASON } }).last).toBeUndefined();
+  });
+
   it("reads an answer it can't read as one that may have gone through", async () => {
     called.mockResolvedValueOnce(ok({ ...revoked, sessions_ended: -1 }));
     const state = formIn(await act(form(), "revoke_sessions", "acs_ben_1", REASON, "tok", undefined));

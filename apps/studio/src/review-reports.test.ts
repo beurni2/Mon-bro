@@ -8,19 +8,20 @@ import { REASON_MAX } from "./command.ts";
 import { contractExample as example } from "./contract-examples.ts";
 import {
   apiQuery,
+  cursorIn,
   decisionBody,
   excerpt,
   fileQuery,
   filterOf,
-  isFiltered,
   monthWords,
   outcomeWords,
   pickReport,
   pickReportPage,
-  ratingsLine,
   ratingWords,
   reasonWords,
   reportIdOf,
+  reviewQueueHref,
+  reviewReportHref,
   type ReviewReport,
 } from "./review-reports.ts";
 
@@ -143,9 +144,6 @@ describe("the queue", () => {
     });
     expect(filterOf({ etat: "closed", boutique: "br maison" })).toEqual({ state: "open", branch: null });
     expect(filterOf({ etat: ["decided", "tous"] })).toEqual({ state: "open", branch: null });
-    expect(isFiltered(filterOf({}))).toBe(false);
-    expect(isFiltered(filterOf({ etat: "tous" }))).toBe(true);
-    expect(isFiltered(filterOf({ boutique: "br_maison_awa_gounghin" }))).toBe(true);
   });
 
   it("writes the filters back to the address, and to the contract's query", () => {
@@ -155,6 +153,21 @@ describe("the queue", () => {
     expect(apiQuery({ state: "open", branch: null }, null).toString()).toBe("state=open");
     expect(apiQuery({ state: "all", branch: "br_a" }, "page-2").toString()).toBe("branch_id=br_a&cursor=page-2");
     expect(apiQuery({ state: "decided", branch: null }, null).toString()).toBe("state=decided");
+  });
+
+  it("goes with a report's address, the page too, and reads only a cursor the contract could give", () => {
+    expect(reviewQueueHref({ state: "open", branch: null })).toBe("/assistance/signalements/avis");
+    expect(reviewQueueHref({ state: "all", branch: "br_a" }, "page-2")).toBe(
+      "/assistance/signalements/avis?etat=tous&boutique=br_a&curseur=page-2",
+    );
+    expect(reviewReportHref("rpt_1", { state: "decided", branch: null }, "page-2")).toBe(
+      "/assistance/signalements/avis/rpt_1?etat=decided&curseur=page-2",
+    );
+    expect(reviewReportHref("rpt/1", { state: "open", branch: null }, null)).toBe(
+      "/assistance/signalements/avis/rpt%2F1",
+    );
+    expect(cursorIn({ curseur: "page-2" })).toBe("page-2");
+    for (const curseur of ["", "x".repeat(513), ["a", "b"], undefined]) expect(cursorIn({ curseur })).toBeNull();
   });
 
   it("takes a report's id as the contract writes them", () => {
@@ -167,13 +180,11 @@ describe("the queue", () => {
 describe("the words", () => {
   it("writes the month, never a day (FQ44)", () => {
     expect(monthWords("2026-11")).toBe("novembre 2026");
-    expect(monthWords("2026-11", true)).toBe("Novembre 2026");
-    expect(monthWords("2027-08", true)).toBe("Août 2027");
+    expect(monthWords("2027-08")).toBe("août 2027");
     expect(monthWords("2027-01")).toBe("janvier 2027");
   });
 
-  it("writes the ratings as F07 and F08 do", () => {
-    expect(ratingsLine(picked(open()).ratings)).toBe("Prix 5 · Produit 5 · Disponibilité 4 · Service 5 · Retrait 4");
+  it("names the ratings as the shop's public page does", () => {
     expect(ratingWords("price_compliance")).toBe("Respect du prix");
     expect(ratingWords("accuracy")).toBe("Conformité du produit");
     expect(ratingWords("collection")).toBe("Retrait");

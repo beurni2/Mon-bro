@@ -8,7 +8,7 @@
 // reported about it for a role that reads them. Never a price, a quantity, an offer or a name.
 import Link from "next/link";
 
-import { fileQuery } from "../../../../src/review-reports.ts";
+import { reviewQueueHref } from "../../../../src/review-reports.ts";
 import { allows, type StudioRole } from "../../../../src/roles.ts";
 import {
   accessLine,
@@ -91,7 +91,7 @@ export function ShopBranches({
             <Link
               key="reports"
               className="link-button"
-              href={`/assistance/signalements/avis?${fileQuery({ state: "all", branch: branch.id }).toString()}`}
+              href={reviewQueueHref({ state: "all", branch: branch.id })}
               prefetch={false}
             >
               <span>

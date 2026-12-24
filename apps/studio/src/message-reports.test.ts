@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import { contractExample as example } from "./contract-examples.ts";
 import {
   authorWords,
-  cursorIn,
   messageApiQuery,
   messageFilterOf,
   messageQueueHref,
@@ -103,13 +102,11 @@ describe("the queue's filter", () => {
     expect(messageQueueHref("all", "page-2")).toBe("/assistance/signalements/messages?etat=tous&curseur=page-2");
   });
 
-  it("goes with a report's address, the page too, and reads only a cursor the contract could give", () => {
+  it("goes with a report's address, the page too", () => {
     expect(messageReportHref("rpt_1", "all", "page-2")).toBe(
       "/assistance/signalements/messages/rpt_1?etat=tous&curseur=page-2",
     );
     expect(messageReportHref("rpt/1", "open", null)).toBe("/assistance/signalements/messages/rpt%2F1");
-    expect(cursorIn({ curseur: "page-2" })).toBe("page-2");
-    for (const curseur of ["", "x".repeat(513), ["a", "b"], undefined]) expect(cursorIn({ curseur })).toBeNull();
   });
 
   it("asks the API by state, with no state for every one, and the cursor as it came", () => {

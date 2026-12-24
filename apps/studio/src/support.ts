@@ -319,7 +319,7 @@ export function pickAction(value: unknown): DoneAction | null {
 }
 
 /**
- * The requests an account page offers (handoff 3's D1: the case's own): the recovery page for a
+ * The requests an account page offers (the case's own): the recovery page for a
  * case that isn't a deletion request, while a revocation or the recovery's record is allowed; the
  * deletion page for a case that isn't a recovery, while the deletion's record is allowed.
  */

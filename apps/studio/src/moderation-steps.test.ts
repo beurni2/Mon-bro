@@ -21,7 +21,6 @@ import {
   stateOf,
   type ModerationState,
   type Outcome,
-  type Previewed,
   type Recorded,
 } from "../app/(studio)/assistance/signalements/demandes/[id]/steps.ts";
 import { call, type ApiResult } from "./api.ts";
@@ -50,7 +49,6 @@ const START: ModerationState = { view: "start", intentId: INTENT };
 const REASON = "Signalement reçu. Suspendre pendant la vérification.";
 
 const PREVIEW = pickPreview(example("previewStudioIntentRemoval", "preview")) as PreviewBody;
-const PREVIEWED: Previewed = { body: PREVIEW, at: `2${NB}décembre à 10:10` };
 /** The contract's removal, with the operator's name, as call() keeps it (src/operators.ts). */
 const REMOVAL = {
   ...example("removeStudioIntent", "removed"),
@@ -83,7 +81,7 @@ const RECORDED_REMOVAL: Recorded = {
 };
 
 const previewing = (fields: Partial<Extract<ModerationState, { view: "preview" }>> = {}) =>
-  ({ view: "preview", preview: PREVIEWED, command: { key: KEY, sentFor: null }, reason: "", ...fields }) as const;
+  ({ view: "preview", preview: PREVIEW, command: { key: KEY, sentFor: null }, reason: "", ...fields }) as const;
 const dismissing = (fields: Partial<Extract<ModerationState, { view: "dismissal" }>> = {}) =>
   ({
     view: "dismissal",
@@ -125,7 +123,7 @@ describe("a removal's preview", () => {
       token: "tok",
       mock: undefined,
     });
-    expect(state).toMatchObject({ view: "preview", preview: PREVIEWED, command: { sentFor: null }, reason: "" });
+    expect(state).toMatchObject({ view: "preview", preview: PREVIEW, command: { sentFor: null }, reason: "" });
     if (state.view !== "preview") throw new Error("the preview");
     expect(state.command.key).toMatch(/^[0-9a-f-]{36}$/u);
   });
@@ -152,7 +150,7 @@ describe("a removal's preview", () => {
 
   it("from an out-of-date preview, keeps the reason typed for the new one, or for a request that changed", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 200, data: PREVIEW });
-    const stale = { view: "stale", intentId: INTENT, preview: PREVIEWED, reason: REASON } as const;
+    const stale = { view: "stale", intentId: INTENT, reason: REASON } as const;
     expect(stateIn(await previewRemoval(stale, INTENT, REASON, "tok", undefined))).toMatchObject({
       view: "preview",
       reason: REASON,
@@ -189,7 +187,7 @@ describe("a removal's preview", () => {
       problem: { kind: "unreachable" },
     });
     called.mockResolvedValueOnce(refusal(400, "INVALID_REQUEST"));
-    const stale = { view: "stale", intentId: INTENT, preview: null, reason: "" } as const;
+    const stale = { view: "stale", intentId: INTENT, reason: "" } as const;
     expect(stateIn(await previewRemoval(stale, INTENT, REASON, "tok", undefined))).toEqual({
       ...stale,
       reason: REASON,
@@ -258,7 +256,6 @@ describe("a removal", () => {
       expect(stateIn(await applyRemoval(previewing(), REASON, "tok", undefined))).toEqual({
         view: "stale",
         intentId: INTENT,
-        preview: PREVIEWED,
         reason: REASON,
       });
     }
@@ -313,6 +310,34 @@ describe("a removal that got no answer", () => {
     }
   });
 
+  it("stays in doubt through a refusal of the role after an edited body, and through a new preview that ends the step", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await applyRemoval(previewing(), REASON, "tok", undefined));
+    if (first.view !== "preview") throw new Error("still the preview");
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(stateIn(await applyRemoval(first, "Autre motif", "tok", undefined))).toMatchObject({
+      view: "refused",
+      uncertain: true,
+    });
+    const stale = { view: "stale", intentId: INTENT, reason: REASON, uncertain: true } as const;
+    for (const [status, code, view] of [
+      [403, "FORBIDDEN", "refused"],
+      [404, "NOT_FOUND", "gone"],
+    ] as const) {
+      called.mockResolvedValueOnce(refusal(status, code));
+      expect(stateIn(await previewRemoval(stale, INTENT, REASON, "tok", undefined))).toMatchObject({
+        view,
+        uncertain: true,
+      });
+    }
+    // A preview Studio can't read leaves the step, its reason and its doubt where they were.
+    called.mockResolvedValueOnce({ ok: true, status: 200, data: { ...PREVIEW, intent_id: "int_autre" } });
+    expect(stateIn(await previewRemoval(stale, INTENT, REASON, "tok", undefined))).toEqual({
+      ...stale,
+      problem: { kind: "unreachable" },
+    });
+  });
+
   it("is settled by the same key's answer: the decision recorded, or nothing removed", async () => {
     called.mockResolvedValueOnce(unreachable);
     const first = stateIn(await applyRemoval(previewing(), REASON, "tok", undefined));
@@ -323,7 +348,6 @@ describe("a removal that got no answer", () => {
     expect(stateIn(await applyRemoval(first, REASON, "tok", undefined))).toEqual({
       view: "stale",
       intentId: INTENT,
-      preview: PREVIEWED,
       reason: REASON,
     });
   });
@@ -419,12 +443,24 @@ describe("a dismissal", () => {
     ]);
   });
 
-  it("shows the refusal without signing out", async () => {
+  it("shows the refusal without signing out, and says an earlier send may have been recorded", async () => {
     called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(stateIn(await applyDismissal(dismissing(), "Non fondé.", "tok", undefined))).toMatchObject({
-      view: "refused",
-      operation: "dismissStudioIntentReports",
-    });
+    const refused = stateIn(await applyDismissal(dismissing(), "Non fondé.", "tok", undefined));
+    expect(refused).toMatchObject({ view: "refused", operation: "dismissStudioIntentReports" });
+    expect(refused).not.toHaveProperty("uncertain");
+    for (const [status, code, view] of [
+      [403, "FORBIDDEN", "refused"],
+      [404, "NOT_FOUND", "gone"],
+    ] as const) {
+      called.mockResolvedValueOnce(unreachable);
+      const first = stateIn(await applyDismissal(dismissing(), "Non fondé.", "tok", undefined));
+      if (first.view !== "dismissal") throw new Error("still the review");
+      called.mockResolvedValueOnce(refusal(status, code));
+      expect(stateIn(await applyDismissal(first, "Non fondé, relu.", "tok", undefined))).toMatchObject({
+        view,
+        uncertain: true,
+      });
+    }
   });
 });
 
@@ -434,7 +470,7 @@ describe("the state the browser sends back", () => {
       dismissing({ reason: "x", unanswered: KEY }),
     );
     expect(stateOf(previewing({ reason: "x" }), INTENT)).toEqual(previewing({ reason: "x" }));
-    const stale = { view: "stale", intentId: INTENT, preview: PREVIEWED, reason: "x", uncertain: true } as const;
+    const stale = { view: "stale", intentId: INTENT, reason: "x", uncertain: true } as const;
     expect(stateOf(stale, INTENT)).toEqual(stale);
     expect(stateOf({ ...stale, uncertain: "yes" }, INTENT)).toEqual({ ...stale, uncertain: undefined });
   });
@@ -450,16 +486,6 @@ describe("the state the browser sends back", () => {
     expect(stateOf(null, INTENT)).toEqual(START);
   });
 
-  it("drops a stale step's counts when they name another request", () => {
-    const other = { ...PREVIEWED, body: { ...PREVIEW, intent_id: "int_autre" } };
-    expect(stateOf({ view: "stale", intentId: INTENT, preview: other, reason: "" }, INTENT)).toEqual({
-      view: "stale",
-      intentId: INTENT,
-      preview: null,
-      reason: "",
-    });
-  });
-
   it("takes 1 to 50 report ids, each once", () => {
     expect(reportsOf(["rpt_a", "rpt_b"])).toEqual(["rpt_a", "rpt_b"]);
     expect(reportsOf(["rpt_a", "rpt_a"])).toBeNull();
@@ -472,7 +498,6 @@ describe("the state the browser sends back", () => {
     expect(staleFrom(previewing({ unanswered: KEY }), REASON)).toEqual({
       view: "stale",
       intentId: INTENT,
-      preview: PREVIEWED,
       reason: REASON,
       uncertain: true,
     });
@@ -511,7 +536,7 @@ describe("the server action", () => {
       "previewStudioIntentRemoval",
       expect.objectContaining({ token: "tok", mock: "code=201", body: { intent_id: INTENT } }),
     );
-    expect(state).toMatchObject({ view: "preview", preview: PREVIEWED });
+    expect(state).toMatchObject({ view: "preview", preview: PREVIEW });
   });
 
   it("removes only from a preview of the form's request, and dismisses only from its review", async () => {

@@ -258,7 +258,7 @@ test("S04 / Dossiers / vide and aucun résultat: no case to handle, none for the
 
   await page.goto("/assistance/dossiers?etat=resolved&objet=deletion_request");
   const none = page.getByRole("region", { name: "Aucun résultat pour ces filtres" });
-  await expect(none).toContainText("Aucun dossier ne correspond à ces filtres.");
+  await expect(none).toContainText("Modifiez ou effacez les filtres.");
   await expect(none.getByRole("link", { name: "Effacer les filtres" })).toHaveAttribute("href", "/assistance/dossiers");
   expect(queryOf((await sent("/v1/studio/support-cases")).at(-1)?.path ?? "")).toEqual({
     state: "resolved",
