@@ -77,6 +77,14 @@ export const ERRORS = {
     409,
     "The offer no longer answers the request as it stands: the request's revision moved, or the offer's version changed or lapsed (T26). Read both again; nothing was written.",
   ],
+  PRICE_STALE: [
+    409,
+    "The price or the private answer isn't one the buyer may still take: it changed, its 24 hours passed, it was withdrawn, or its shop no longer sells the pack at it, whatever the reason, which isn't said (T2, T27, T65). Read it again; nothing was written.",
+  ],
+  RESERVATION_LIMIT: [
+    409,
+    "The account already holds as many reservations as one may at a day's price or a private answer, across every shop (FQ117): nothing was reserved. One collected, cancelled or expired makes room.",
+  ],
   NOT_FOLLOWED: [
     409,
     "Le Prix du Jour doesn't follow this pack, or no longer does (cat §9.3): there's no price to ask for, to watch or to keep. Nothing was written.",

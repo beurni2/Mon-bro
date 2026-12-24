@@ -474,6 +474,29 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     expect((value["pickup"] as Json)["hours"]).toEqual(hours);
   });
 
+  it("serves an offer alone until Stage 3's slice 6: a day's price and a private answer INVALID_REQUEST naming the source, a guest UNAUTHENTICATED (ADR-072)", async () => {
+    const { at, awa, offer } = await world({ stock: 1 });
+    const { branch_id: branchId, ...terms } = reservation(offer);
+    expect(branchId).toBe(at.branchId);
+    for (const source of [
+      { type: "daily_price", price_id: "prc_1", price_version: 1 },
+      { type: "price_answer", answer_id: "pra_1", answer_version: 1 },
+    ]) {
+      const body = { ...terms, source };
+      for (const answer of [await preview(awa, body), await reserve(awa, body), await reserve(awa, body, null)]) {
+        expect([answer.statusCode, answer.json<Json>()]).toMatchObject([
+          422,
+          { code: "INVALID_REQUEST", param: "source.type" },
+        ]);
+      }
+      for (const path of ["/v1/reservation-previews", "/v1/reservations"]) {
+        const guest = await call(kit, "POST", path, undefined, { payload: body, headers: keyed(randomUUID()) });
+        expect(guest.json<Json>()).toMatchObject({ code: "UNAUTHENTICATED" });
+      }
+    }
+    expect(await counts(at, hisense)).toEqual({ on_hand: 1, free: 1, reserved: 0, pooled: 0 });
+  });
+
   it("answers in the contract's order: NOT_FOUND, then INVALID_REQUEST naming the term, OFFER_STALE, STATE_CONFLICT, STOCK_CONFLICT", async () => {
     const { zone, at, awa, intent, offer } = await world({ stock: 1 });
     const other = await shopper([]);
@@ -502,6 +525,7 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     };
     await naming({ source: { type: "offer", offer_id: idOf(offer), offer_version: 2 } }, "source.offer_version");
     await naming({ branch_id: dear.branchId }, "branch_id");
+    await naming({ branch_id: undefined }, "branch_id");
     await naming({ variant_id: idOf(vista) }, "variant_id");
     await naming({ quantity: 2 }, "quantity");
     await naming({ accepted_total_xof: TOTAL - 1 }, "accepted_total_xof");

@@ -56,10 +56,11 @@ import { lineOrder, lockLine, lockVariants, move, type Condition, type Line, typ
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
-/** The contract's ReservationCreate. */
+/** The contract's ReservationCreate, at an offer. */
 interface ReserveBody {
   readonly source: { readonly type: "offer"; readonly offer_id: string; readonly offer_version: number };
-  readonly branch_id: string;
+  /** Required here, though the contract can't say so: a price's branch is never named (T16). */
+  readonly branch_id?: string;
   readonly variant_id: string;
   readonly quantity: number;
   readonly accepted_total_xof: number;
@@ -419,6 +420,7 @@ async function reserveRefused(
   now: ServerNow,
 ): Promise<Refused | undefined> {
   const { offer } = standing;
+  if (body.branch_id === undefined) return invalid("branch_id");
   const named = body.source.offer_version;
   if (named > offer.version) return invalid("source.offer_version");
   if (named === offer.version) {
@@ -472,6 +474,18 @@ const lineOf = (offer: Pick<OfferRow, "branch_id" | "variant_id" | "condition">)
 const lineName = (key: LineKey) => `${key.branchId} ${key.variantId} ${key.condition}`;
 
 /**
+ * A reservation at a day's price or a private answer (ADR-072), which the contract carries and nothing here
+ * serves before Stage 3's slice 6 (docs/plans/stage-3-api.md section 9): INVALID_REQUEST naming its source, once
+ * the caller is known (T19), whatever it names. None for an offer.
+ */
+async function notServedYet(deps: Deps, request: FastifyRequest): Promise<Refused | undefined> {
+  const { source } = request.body as { readonly source: { readonly type: string } };
+  if (source.type === "offer") return undefined;
+  const who = await deps.sql.begin((tx) => allowed(deps, tx, request, { action: "app.call" }, false));
+  return "refusal" in who ? who : invalid("source.type");
+}
+
+/**
  * What reserving now would hold (previewReservation; B22's review): the policy, then the same checks as
  * createReservation's at this read, its lapsed holds counted free (T1), with no lock and nothing kept; the
  * deadline a reservation made now would have (FQ47), where and when to collect, and what the counter
@@ -482,6 +496,8 @@ export async function previewReservation(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
+  const unserved = await notServedYet(deps, request);
+  if (unserved) return problem(reply, unserved.refusal, unserved.facts);
   const body = request.body as ReserveBody;
   const answer = await deps.sql.begin(async (tx) => {
     const who = await mayReserve(deps, tx, request, body.source.offer_id);
@@ -582,6 +598,8 @@ export async function createReservation(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
+  const unserved = await notServedYet(deps, request);
+  if (unserved) return problem(reply, unserved.refusal, unserved.facts);
   const body = request.body as ReserveBody;
   const offerId = body.source.offer_id;
   const key = idempotencyKey(request.headers["idempotency-key"]);

@@ -116,7 +116,7 @@ Studio's administrators choose the packs Le Prix du Jour compares (cat §9.3), f
 
 - The source is an offer as today, a day's price or a private answer, each at the version reviewed. The recheck runs under the locks: the price still counts; or the answer still holds, is this buyer's, and the predicate still admits its branch for that pack (a branch suspended since, a product paused, a zone closed or a pack no longer followed makes nothing new: FQ46); the amount, the branch and free units; else `PRICE_STALE` or `STOCK_CONFLICT`, and the buyer reviews again (T27).
 - **What can be reserved:** a pack whose stock the branch counts, with free units (spec §14; FQ111's default). Otherwise the row says it can't, and the app shows « Voir la boutique ».
-- **How much:** 5 units at most, one reservation held per buyer, branch and pack at these prices (FQ115's default): the shop never agreed to a quantity, as it does in an offer.
+- **How much:** 5 units at most, one reservation held per buyer, branch and pack at these prices (FQ115's default), and five in all, across every shop (FQ117's default, `RESERVATION_LIMIT`): the shop never agreed to a quantity, as it does in an offer, and nobody answers first.
 - **Where:** a branch outside the buyer's zones needs that branch's zone accepted in the command (T18).
 - Then the same reservation: the ledger's movement, the deadline (FQ47), the purchase, the pickup code, the counter, the receipt, the review. A request is touched only when the source is an offer.
 - **What leans on a request and an offer today, each to handle:**

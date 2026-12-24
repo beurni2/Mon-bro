@@ -5,9 +5,12 @@
 // reservation and the purchase by reference only, never Ben's name, phone or budget (T8, T13; FQ48),
 // and his review without its time (FQ44). The pickup code is synthetic, all zeros, and appears in
 // `getPickupCode`'s example alone (T13, T60). The storefront's examples are with
-// `getStorefrontPreview`'s in examples.ts, from the same projection (T9).
+// `getStorefrontPreview`'s in examples.ts, from the same projection (T9). And Ben reserves two bags of rice at
+// Alimentation Wend's price of the day, 14 000 F CFA (Stage 3, slice 2c; ./prices.ts), at 9:15 on 2 December: no
+// request, no offer and no thread; collected the next morning, with a receipt that states no warranty.
 import { ecranorCard } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
+import { alimentationWend, rizCard } from "./prices.ts";
 import { branches, hours } from "./world.ts";
 
 const REVIEWING = "2026-12-02T10:29:00Z";
@@ -111,6 +114,53 @@ const collected = (now: string) => ({
 });
 const handedOver = { ...collected(HANDED_OVER), handed_over_by: "cashier" };
 
+const twoBags = {
+  branch: branches.alimentationWendPissy,
+  product: { variant: rizCard, catalog_version: 1, condition: "new", alternative: false },
+  quantity: 2,
+};
+const atPrice = { ...twoBags, total_xof: 28_000, amount_due_xof: 28_000, deadline: "2026-12-03T09:15:00Z" };
+const pissyPickup = { address: "Adresse fictive, Pissy", hours };
+const reservationAtPrice = (now: string) => ({
+  ...atPrice,
+  id: "res_riz25_wend",
+  source: "daily_price",
+  reference: "R5HC-2WNK",
+  state: "reserved",
+  on_hold: false,
+  stock_exception: false,
+  purchase_id: "pur_riz25_wend",
+  created_at: "2026-12-02T09:15:00Z",
+  version: 1,
+  unit_price_xof: 14_000,
+  fees: [],
+  pickup: pissyPickup,
+  branch_standing: "active",
+  storefront_id: alimentationWend.public_id,
+  server_time: now,
+});
+const collectedAtPrice = {
+  ...purchaseTerms("2026-12-03T08:32:00Z"),
+  ...twoBags,
+  deadline: atPrice.deadline,
+  id: "pur_riz25_wend",
+  reference: "R5HC-2WNK",
+  state: "collected",
+  amount_due_xof: 0,
+  reservation_id: "res_riz25_wend",
+  receipt: {
+    ...twoBags,
+    fees: [],
+    total_xof: 28_000,
+    paid_at_counter_xof: 28_000,
+    paid_online_xof: 0,
+    outstanding_xof: 0,
+    counter_receipt_reference: "F-0097",
+    handed_over_at: "2026-12-03T08:30:00Z",
+  },
+  reviewable: true,
+};
+
 const ratings = { price_compliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 };
 const publicReview = {
   id: "rev_tv43_a",
@@ -137,11 +187,24 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
         server_time: REVIEWING,
       },
     },
+    at_a_price: {
+      summary: "Before reserving two bags at a price of the day: 28 000 F CFA to pay at pickup",
+      value: {
+        ...atPrice,
+        deadline: "2026-12-03T09:14:00Z",
+        pickup: pissyPickup,
+        server_time: "2026-12-02T09:14:00Z",
+      },
+    },
   },
   createReservation: {
     reserved: {
       summary: "Ben reserves Boutique A's reconfirmed offer: 165 000 F CFA to pay at pickup",
       value: reservationAt(RESERVED),
+    },
+    at_a_price: {
+      summary: "Two bags at Alimentation Wend's price of the day: no request, no offer",
+      value: reservationAtPrice("2026-12-02T09:15:00Z"),
     },
   },
   getReservation: {
@@ -157,6 +220,10 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
     expired: {
       summary: "Another reservation, read after its deadline: expired at this read, its unit free again",
       value: { ...otherAt("2026-12-01T15:20:00Z"), state: "expired" },
+    },
+    at_a_price: {
+      summary: "Reserved at a price of the day, to pay at the counter",
+      value: reservationAtPrice("2026-12-02T09:20:00Z"),
     },
   },
   listMyReservations: {
@@ -253,6 +320,10 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
     reviewed: {
       summary: "Reviewed, with Boutique A's response",
       value: { ...collected("2026-12-03T14:05:00Z"), review: { ...myReview, response }, reviewable: false },
+    },
+    at_a_price: {
+      summary: "Collected at a price of the day: its shop stated no warranty, so its receipt says nothing of one",
+      value: collectedAtPrice,
     },
   },
   listMyPurchases: {

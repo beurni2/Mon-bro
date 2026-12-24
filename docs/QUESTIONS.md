@@ -682,3 +682,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** nowhere until then: the page shows the price, its hour and the shop's address. From Stage 5, to that pack's comparison in the app.
     - The other reading: a comparison page on the web, which the specs don't list among the public pages.
     - Needed by: Stage 3.
+- **FQ117. How many reservations a buyer may hold at once at a day's price or a private answer, across every shop.**
+    - FQ115 bounds what one buyer holds of one product at one shop. Nothing bounds how many products, at how many shops: an offer answers a request its shop read, while anyone signed in can reserve at a day's price. One account could hold 5 units at every shop, and cancel and start again, until the comparison shows none. Raised by the api lane while building the reservation at a price.
+    - **Default:** 5 reservations held at a time in all, at day's prices and private answers together. Offers aren't counted. One collected, cancelled or expired makes room.
+    - The other readings: no limit, as Stage 2 has for offers; or 10, for a buyer who shops for many people.
+    - Needed by: Stage 3.
