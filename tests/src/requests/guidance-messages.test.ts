@@ -446,6 +446,36 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     expect(await usage("policy_reject")).toBe(rejected + 3);
   });
 
+  it("asks nothing of a pack's size the model gives a key it made up, twice: the rest is held, and never kept", async () => {
+    const me = await shopper();
+    const open = await started(me);
+    const made = answerOf(
+      factOf(named, "CATEGORY", screens),
+      factOf("43 pouces", "ecran_pouces", 43),
+      factOf("12 kilos", "poids_kg", 12),
+    );
+    const calls = kit.language.received.length;
+    kit.language.script(made, made);
+    const after = await said(me, open, `${named} 43 pouces de 12 kilos`);
+    expect(kit.language.received.length).toBe(calls + 2);
+    expect(kit.language.received.at(-1)?.problems).toEqual(["made_up_key"]);
+    expect(step(after)).not.toMatchObject({ reason: "unknown_specification" });
+    expect(terms(after)).toMatchObject({
+      category: { category: { id: screens } },
+      requirements: [{ value: size(43) }],
+    });
+    const [kept] = await kit.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM app.ai_cache WHERE session_id = ${idOf(open)}`;
+    expect(kept?.n).toBe(0);
+
+    // A repair that lost the size, and so has a question, doesn't take the place of the answer that held it.
+    const again = await started(me);
+    kit.language.script(made, answerOf(factOf(named, "CATEGORY", screens), factOf("12 kilos", "PACK", null)));
+    const left = await said(me, again, `${named} 43 pouces de 12 kilos`);
+    expect(step(left)).not.toMatchObject({ reason: "unknown_specification" });
+    expect(terms(left)).toMatchObject({ category: { category: { id: screens } }, requirements: [{ value: size(43) }] });
+  });
+
   it("uses what stands of an answer it can't take whole, once repaired, asks what was meant, and never keeps it (ADR-069)", async () => {
     const me = await shopper();
     const open = await started(me);
@@ -454,14 +484,14 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     const partial = answerOf(
       factOf(named, "CATEGORY", screens),
       factOf("43 pouces", "ecran_pouces", 43),
-      factOf("43 pouces", "couleur_du_ciel", "bleu"),
+      factOf("43 pouces", "wifi", "43"),
       factOf("185 000 maximum", "BUDGET", 185_000),
     );
     const calls = kit.language.received.length;
     kit.language.script(partial, partial);
     const after = await said(me, open, text);
     expect(kit.language.received.length).toBe(calls + 2);
-    expect(kit.language.received.at(-1)?.problems).toEqual(["key"]);
+    expect(kit.language.received.at(-1)?.problems).toEqual(["value"]);
     expect(await usage("policy_reject")).toBe(rejected + 2);
     expect(step(after)).toEqual({
       component: "describe",
@@ -477,7 +507,7 @@ describe("sendIntentGuidanceMessage (B05; ai §4.2, §13.1)", () => {
     // A repair that leaves out something the words say asks the same, and the fuller of the two answers is used:
     // the first, or a repair that says more. One that says nothing leaves what stood.
     const less = answerOf(factOf(named, "CATEGORY", screens));
-    const wrong = answerOf(factOf(named, "CATEGORY", screens), factOf("43 pouces", "couleur_du_ciel", "bleu"));
+    const wrong = answerOf(factOf(named, "CATEGORY", screens), factOf("43 pouces", "wifi", "43"));
     for (const [first, repair] of [
       [partial, less],
       [wrong, partial],

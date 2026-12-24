@@ -17,6 +17,7 @@ import {
   carriedAt,
   contentOf,
   factsIn,
+  isDetail,
   LINKS,
   isObject,
   negationOf,
@@ -44,7 +45,7 @@ export interface Clarification {
   readonly field?: Field;
 }
 
-/** A validated answer (response version 3): what the words said, by ids, keys and values. */
+/** A validated answer (response version 4): what the words said, by ids, keys and values. */
 export interface Interpretation {
   readonly category?: { readonly id: string; readonly source: SaidSource };
   readonly product?: { readonly entry_id: string; readonly version: number; readonly source: SaidSource };
@@ -109,16 +110,21 @@ const termGives = (
  * What validation says of an answer: what it holds, with the problems of what was said but can't be held, or
  * the problems alone when nothing can. `invented` counts the facts nobody said, left out; `quoted`, beside
  * problems, is where the words hold each of the others, so a repair that leaves one out is seen; and whether it was
- * `misplaced`, under a key its category doesn't have, so that calling it an `OTHER` puts it right.
+ * `misplaced`, under another category's key or none though one takes its unit, so that calling it a detail
+ * (`isDetail`) puts it right.
  */
 export type Quoted = readonly { readonly at: readonly number[]; readonly misplaced: boolean }[];
 export type Checked<I> = (
   { readonly ok: I; readonly problems?: readonly string[] } | { readonly problems: readonly string[] }
 ) & { readonly invented?: number; readonly quoted?: Quoted };
 
-/** How many things a partial answer holds: of two, the fuller is used (../guidance-messages.ts `readWords`). */
+/** How many things a partial answer holds, its question aside: of two, the fuller is used (../guidance-messages.ts). */
 export const heldIn = (said: unknown): number =>
-  Object.values(said as object).reduce<number>((sum, each) => sum + (Array.isArray(each) ? each.length : 1), 0);
+  Object.entries(said as object).reduce(
+    (sum, [name, each]: [string, unknown]) =>
+      sum + (name === "clarification" ? 0 : Array.isArray(each) ? each.length : 1),
+    0,
+  );
 
 /** A value of a category's attribute as the words say it: a wish is preferred, anything else required. */
 type Valued = ValueInput & { readonly importance: Importance; readonly source: SaidSource };
@@ -182,7 +188,7 @@ function categoriesSaid(
     const end = core.at(-1) ?? 0;
     const described = [...named, ...keyed].some(
       ({ what, at: quoted }) =>
-        what !== "CATEGORY" && quoted.some((place) => clause.includes(place) && (what !== "OTHER" || place > end)),
+        what !== "CATEGORY" && quoted.some((place) => clause.includes(place) && (!isDetail(what) || place > end)),
     );
     if ((how === "not" || refuses(negation)) && !described) continue;
     if (negation !== undefined || orAnother(words, core)) doubted.add(value);
@@ -286,8 +292,15 @@ interface Attributes {
   readonly unknown: readonly string[];
   /** The first key the words give two values, refuse without another one, or say something unread of. */
   readonly asks?: Clarification;
-  /** The facts about a key the category doesn't have. */
-  readonly misplaced: readonly Fact[];
+  /** The facts under a key the category doesn't have. */
+  readonly strays: readonly Fact[];
+  /** Where the words hold a measure that one of its keys takes and none says. */
+  readonly unkeyed: readonly (readonly number[])[];
+  /**
+   * Whether every fact under a key the category doesn't have is only what a pack weighs or holds, which none of its
+   * keys is in: « 25 kg » of rice as « poids_kg », « 5 litres » of oil as a fridge's capacity.
+   */
+  readonly packs: boolean;
 }
 
 /** The places of `at` whose words hold a figure. */
@@ -306,22 +319,23 @@ const unitOf = (word = "") => {
 };
 
 /**
- * Whether every figure `value` the words hold is a measure's, by the unit after it: « 20l », « 5 litres ». One letter
- * is a unit only for litres and watts, never where it's the start of a word: « j'en veux 2, l'une pour ma mère ».
+ * The unit of the figure at `place`, after it in its clause: « 20l », « 5 litres ». One letter is a unit only for
+ * litres and watts, never where it's the start of a word: « j'en veux 2, l'une pour ma mère ».
  */
+function measuredIn(words: readonly Word[], text: string, place: number): ReturnType<typeof unitOf> {
+  const [figure, next] = [words[place], words[place + 1]];
+  if (!/^\d+$/u.test(figure?.text ?? "") || next === undefined || next.clause !== figure?.clause) return undefined;
+  const letter = new RegExp(`(?<![\\d.,])${figure.text} ?[lw](?![\\p{L}\\p{N}'’])`, "iu");
+  return next.text.length > 1 || letter.test(text) ? unitOf(next.text) : undefined;
+}
+
+/** What a pack weighs or holds is said in one of these. */
+const PACK_UNITS = ["g", "kg", "ml", "cl", "l"].map((name) => unitOf(name));
+
+/** Whether every figure `value` the words hold is a measure's, by its unit. */
 function onlyMeasured(words: readonly Word[], text: string, value: Fact["value"]): boolean {
-  const figures = String(value);
-  if (!/^\d+$/u.test(figures)) return false;
-  const letter = new RegExp(`(?<![\\d.,])${figures} ?[lw](?![\\p{L}\\p{N}'’])`, "iu");
-  const places = [...words.keys()].filter((place) => words[place]?.text === figures);
-  return (
-    places.length > 0 &&
-    places.every((place) => {
-      const [figure, next] = [words[place], words[place + 1]];
-      if (next === undefined || next.clause !== figure?.clause || unitOf(next.text) === undefined) return false;
-      return next.text.length > 1 || letter.test(text);
-    })
-  );
+  const places = [...words.keys()].filter((place) => words[place]?.text === String(value));
+  return places.length > 0 && places.every((place) => measuredIn(words, text, place) !== undefined);
 }
 
 /**
@@ -407,20 +421,37 @@ function attributesSaid(
   const unknown: string[] = [];
   const unread: string[] = [];
   const readAt = new Set(
-    [...named, ...keyed].filter(({ how, what }) => how !== "unknown" && what !== "OTHER").flatMap(({ at }) => at),
+    [...named, ...keyed].filter(({ how, what }) => how !== "unknown" && !isDetail(what)).flatMap(({ at }) => at),
   );
   const refused: { readonly key: string; readonly value: Fact["value"]; readonly corrects: boolean }[] = [];
   const twice: string[] = [];
-  const misplaced: Fact[] = [];
+  const strays: Fact[] = [];
+  // A measure one of its keys takes, which none of them says: « 200 litres » as a fridge's PACK, or under a key it
+  // hasn't. Its need would be lost in silence. « 200 litres, avec un congélateur de 50 litres » says its own.
+  const sizes = (schema ?? []).flatMap((each) =>
+    each.type === "number" ? [{ key: each.key, unit: unitOf(each.unit) }] : [],
+  );
+  const missing = sizes.filter(
+    ({ unit }) => !sizes.some((each) => each.unit === unit && keyed.some(({ what }) => what === each.key)),
+  );
+  const unkeyedAt = ({ at }: Fact) =>
+    at.filter((place) => {
+      const unit = measuredIn(words, text, place);
+      return unit !== undefined && missing.some((each) => each.unit === unit);
+    });
   for (const fact of keyed) {
-    if (schema === undefined) {
+    const another = schemas.some(({ attributes }) => attributes.some((each) => each.key === fact.what));
+    if (schema === undefined && another) {
       problems.push("no_category");
       break;
     }
-    const attribute = schema.find((each) => each.key === fact.what);
-    if (attribute === undefined) {
-      problems.push("key");
-      misplaced.push(fact);
+    const attribute = schema?.find((each) => each.key === fact.what);
+    if (schema === undefined || attribute === undefined) {
+      // Another category's, or made up: the shape the model was asked for doesn't keep it from that.
+      strays.push(fact);
+      if (unkeyedAt(fact).length > 0) continue;
+      if (another) problems.push("key");
+      else problems.push("made_up_key");
       continue;
     }
     const { key, type } = attribute;
@@ -472,6 +503,15 @@ function attributesSaid(
       values.push({ ...value, importance: fact.how === "wish" ? "preferred" : "required", source });
     } else if (before.value !== value.value) twice.push(key);
   }
+  const unkeyed = [...named.filter(({ what }) => what === "PACK"), ...strays]
+    .map(unkeyedAt)
+    .filter((places) => places.length > 0);
+  if (unkeyed.length > 0) problems.push("unkeyed");
+  const isPack = ({ at }: Fact) => {
+    const figures = figuresAt(words, at);
+    return figures.length > 0 && figures.every((place) => PACK_UNITS.includes(measuredIn(words, text, place)));
+  };
+  const packs = schema !== undefined && !sizes.some(({ unit }) => PACK_UNITS.includes(unit)) && strays.every(isPack);
   // A refusal beside another value of the key asks nothing, unless it may put that value right.
   const other = (key: string) => values.find((value) => value.key === key)?.value;
   const corrected = refused.find(
@@ -494,7 +534,9 @@ function attributesSaid(
     values: values.filter((each) => !twice.includes(each.key) && each.key !== corrected?.key),
     unknown: [...new Set(unknown)].filter((key) => other(key) === undefined),
     ...(asks === undefined ? {} : { asks }),
-    misplaced,
+    strays,
+    unkeyed,
+    packs,
   };
 }
 
@@ -511,8 +553,9 @@ interface Read {
  * The answer read, with its problems, or its one problem when it's no list of facts. `before` is where its first
  * try quoted each fact: a repair that says nothing more of one of those places left out something the words say
  * (`dropped`, a code no model is sent: there's no second repair). One about no key of the context's isn't kept
- * for that, nor an `OTHER`: leaving it out is the right repair. Calling it an `OTHER` says it only when its key was
- * another category's: said of a value the server refused, it would lose the need in silence.
+ * for that, nor a detail, unless it holds a measure a key takes: leaving it out is the right repair. Calling it a
+ * detail, or giving it a key made up, says it only when it was `misplaced`: said of a value the server refused, it
+ * would lose the need in silence.
  */
 function read(
   text: string,
@@ -523,13 +566,13 @@ function read(
   const answer = factsIn(text, words);
   if ("broken" in answer) return answer;
   const { facts, problems } = answer;
-  const dropped = before.some(
-    ({ at: places, misplaced }) =>
-      !facts.some(({ at, what }) => (misplaced || what !== "OTHER") && places.some((place) => at.includes(place))),
-  );
   const attributes = schemas.flatMap((schema) => schema.attributes);
   const known = facts.filter(
-    ({ what }) => what !== "OTHER" && (about.includes(what) || attributes.some(({ key }) => key === what)),
+    ({ what }) => !isDetail(what) && (about.includes(what) || attributes.some(({ key }) => key === what)),
+  );
+  const dropped = before.some(
+    ({ at: places, misplaced }) =>
+      !(misplaced ? facts : known).some(({ at }) => places.some((place) => at.includes(place))),
   );
   return {
     ...answer,
@@ -551,25 +594,30 @@ function read(
 }
 
 /** Where the words hold each fact a repair is to say again. */
-const quotesOf = (known: readonly Fact[], misplaced: readonly Fact[]): Quoted =>
-  known.map((fact) => ({ at: fact.at, misplaced: misplaced.includes(fact) }));
+const quotesOf = (known: readonly Fact[], { strays, unkeyed }: Attributes): Quoted => [
+  ...known.map((fact) => ({ at: fact.at, misplaced: strays.includes(fact) })),
+  ...unkeyed.map((at) => ({ at, misplaced: true })),
+];
 
 /**
  * `said` with its problems and what nobody said. When something was said that can't be held, and nothing else is
- * asked, the question is what the user meant (`unknown_specification`). With nothing held or asked either, the
- * problems alone.
+ * asked, the question is what the user meant (`unknown_specification`), unless it's a pack's size alone (`packs`), which
+ * says no more than a `PACK`. With nothing held or asked either, the problems alone.
  */
 function checked<I extends { readonly clarification?: Clarification }>(
   said: I,
   problems: readonly string[],
   invented: number,
   quoted: Quoted,
+  packs: boolean,
 ): Checked<I> {
   const left = invented === 0 ? {} : { invented };
   if (problems.length === 0) return { ok: said, ...left };
   const counts = { problems: sorted(problems), quoted, ...left };
   const empty = Object.values(said).every((value) => Array.isArray(value) && value.length === 0);
-  return empty ? counts : { ok: { clarification: { reason: "unknown_specification" }, ...said }, ...counts };
+  if (empty) return counts;
+  const silent = packs && problems.every((problem) => problem === "key" || problem === "made_up_key");
+  return { ok: { ...(silent ? {} : { clarification: { reason: "unknown_specification" } }), ...said }, ...counts };
 }
 
 /**
@@ -628,7 +676,12 @@ export function validated(text: string, context: string, before?: Quoted): Check
 
   // Between categories, whose attributes the words give isn't known yet.
   const categoryId = (fits ? entry.category_id : undefined) ?? category?.id ?? held;
-  const attributes = attributesSaid({ ...answer, keyed: between ? [] : keyed }, categoryId, given, problems);
+  const attributes = attributesSaid(
+    between ? { ...answer, named: [], keyed: [] } : answer,
+    categoryId,
+    given,
+    problems,
+  );
   const condition = conditionSaid(answer, ["new", "used", "either"], problems);
 
   // Never a measure's own number, whether a key holds it or not: « 43 pouces » isn't 43 televisions, nor 43 F CFA,
@@ -687,11 +740,12 @@ export function validated(text: string, context: string, before?: Quoted): Check
     },
     problems,
     invented,
-    quotesOf(answer.known, attributes.misplaced),
+    quotesOf(answer.known, attributes),
+    attributes.packs,
   );
 }
 
-// ---- Mes produits' search (merchant_product_selection, response version 3; docs/plans/stage-2a-merchant.md
+// ---- Mes produits' search (merchant_product_selection, response version 4; docs/plans/stage-2a-merchant.md
 // section 3): filters on the published catalog alone, so no product, quantity, budget or price passes.
 
 /** A validated answer in Mes produits' mode: the filters the words said, by ids, keys and values. */
@@ -715,7 +769,7 @@ export function validatedSelection(text: string, context: string, before?: Quote
   const given = JSON.parse(context) as SelectionGiven;
   const answer = read(text, given, ABOUT.merchant_product_selection, before);
   if ("broken" in answer) return { problems: [answer.broken] };
-  const { named, keyed, words, problems, invented } = answer;
+  const { named, words, problems, invented } = answer;
   const { ids: categories, doubtful, nowhere } = categoriesSaid(answer, given.categories, problems);
   const [first] = categories;
   const between = categories.length > 1;
@@ -735,7 +789,7 @@ export function validatedSelection(text: string, context: string, before?: Quote
   const [brand] = brands.size === 1 ? brands : [];
 
   const attributes = attributesSaid(
-    { ...answer, keyed: between ? [] : keyed },
+    between ? { ...answer, named: [], keyed: [] } : answer,
     first ?? given.filters.category_id,
     given,
     problems,
@@ -763,7 +817,8 @@ export function validatedSelection(text: string, context: string, before?: Quote
     },
     problems,
     invented,
-    quotesOf(answer.known, attributes.misplaced),
+    quotesOf(answer.known, attributes),
+    attributes.packs,
   );
 }
 

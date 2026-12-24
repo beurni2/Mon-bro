@@ -239,6 +239,7 @@ describe("the examples a model is given (ADR-069)", () => {
       { id: "cat_parapluies", name: "Parapluies" },
       { id: "cat_parasols", name: "Parasols" },
       { id: "cat_tentes", name: "Tentes" },
+      { id: "cat_cirages", name: "Cirages" },
     ],
     products: [],
     schemas: [{ categoryId: "cat_parapluies", attributes: umbrellas }],
@@ -297,13 +298,20 @@ describe("the examples a model is given (ADR-069)", () => {
   });
 
   it("are of products no case of the evaluation names, so none is given its answer", () => {
-    const invented = /parapluie|pliant|parasol|(?<!é)toile|(?<!at)tente|rouleo|accordéon/iu;
+    const invented = /parapluie|pliant|parasol|(?<!é)toile|(?<!at)tente|rouleo|accordéon|cirage/iu;
     for (const [words, facts] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
       expect(facts.length > 0, words).toBe(invented.test(words));
     }
     for (const { words } of CASES) expect(words).not.toMatch(invented);
     for (const [words] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
       expect(CASES.map((each) => each.words)).not.toContain(words);
+    }
+    // Nor do the rules quote a case's own words: what has a figure, or a word of its own.
+    for (const instructions of [INDIVIDUAL_SEARCH_INSTRUCTIONS, PRODUCT_SELECTION_INSTRUCTIONS]) {
+      const [rules = ""] = instructions.split("\nExamples, ");
+      const quoted = [...rules.matchAll(/« ([^»]*) »/gu)].map((match) => match[1] ?? "");
+      expect(quoted.length).toBeGreaterThan(3);
+      for (const { words } of CASES) for (const each of quoted) expect(words, each).not.toContain(each);
     }
   });
 });

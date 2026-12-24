@@ -1,4 +1,4 @@
-// A scripted answer of the language model in Trouve-moi ça and Mes produits (response version 2; ADR-069): facts,
+// A scripted answer of the language model in Trouve-moi ça and Mes produits (response version 4; ADR-069): facts,
 // each with the words that say it.
 
 import type { FACT_HOWS } from "@monbro/api/testing";
