@@ -39,7 +39,7 @@ Slices 3 and 4 may change places: 3 waits for the contract's part 1, 4 for its p
 
 ## 4. States
 
-At 1280, 390, 320 and 200 % text, with axe and the keyboard, and in `e2e/pages.ts`, `ways-out.spec.ts` and `resend.spec.ts`. Studio has no frame to wait for (ADR-066); each is a row of the inventory, marked `new` by this plan.
+At 1280, 390, 320 and 200 % text, with axe and the keyboard, and in `e2e/pages.ts`, `ways-out.spec.ts` and `resend.spec.ts`. Studio has no frame to wait for (ADR-066); each is a row of the inventory, marked `new` by this plan. W03's row comes with its frame, in the app lane's `app/st3-handoff-6`.
 
 - **S02 / Prix du Jour:** a pack not followed; followed; follow; the definition incomplete; stop; recorded; no answer; changed meanwhile. Archiving or merging a followed pack. Produits filtered on the followed packs; none followed yet.
 - **S05 / Prix du Jour:** the day's prices; nothing to check; one price; each of the three results chosen; recorded, held and withdrawn; the price changed or ended meanwhile; no answer; the checks done; support, who reads.
