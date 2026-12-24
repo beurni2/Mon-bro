@@ -97,7 +97,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #339, merged at 13:16 UTC on 2026-12-24 (`ce58c6484`, at the approved head, `5fbd5e932`): the products Le Prix du Jour compares, chosen in Studio (S02).
     - PR #345, merged at 15:12 UTC on 2026-12-24 (`91a732039`, at the approved head, `df7aaf937`): five small corrections after the prices.
     - PR #346, merged at 16:11 UTC on 2026-12-24 (`60abb6f03`): the words of Le Prix du Jour's guidance, before the API's part.
-- **In progress:** `web/st3-plain-words`: Studio in plain words (ADR-073), at the founder's word; built and reviewed, its PR to open.
+- **In progress:** `web/st3-plain-words`: Studio in plain words (ADR-073), at the founder's word; built and reviewed, PR #353, waiting for its approval.
 - **Next:** this branch's PR, then the founder's guide written again with its words; then `web/st3-price-checks`, once its routes answer on `dev`; then the guidance's switch, once the API serves it; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `listStudioCatalog`'s `state=draft` leaves out a draft marked for review before ADR-073, though Studio now shows it as a draft; it should answer both (`docs/plans/studio-plain-words.md`, section 3).
