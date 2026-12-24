@@ -296,15 +296,21 @@ test("a signed-in buyer with none: Aucune recherche with Créer une recherche", 
 test("Home's « Trouve-moi ça » opens B05; a composed draft kept opens Reprends ta recherche", async () => {
   signIn();
   await open("/accueil");
-  await fireEvent.press(await screen.findByTestId("home-find"));
+  await screen.findByTestId("home-find");
+  await settle();
+  // Home reads only the account, the buyer's own reservations, for a pickup due today (ux §05), and, since
+  // Stage 3's slice 4b, the first prices of the day in Mes zones (T53).
+  const said = (calls: typeof world.calls) => calls.map((call) => `${call.method} ${call.path}`);
+  expect(said(world.calls).sort()).toEqual(["GET /v1/daily-prices", "GET /v1/me", "GET /v1/me/reservations"]);
+  const before = world.calls.length;
+  await fireEvent.press(screen.getByTestId("home-find"));
   await settle();
   expect(await screen.findByTestId("find")).toBeTruthy();
-  // Home's search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. Home
-  // reads only the account and, since slice 7b, the buyer's own reservations, for a pickup due
-  // today (ux §05); B05, since Stage 2A slice 3, opens Trouve-moi ça's own guided session, which the
-  // fake refuses as AI_UNAVAILABLE unless a test turns it on (tests/guided.test.tsx).
-  const others = world.calls.filter((call) => call.path !== "/v1/me" && call.path !== "/v1/me/reservations");
-  expect(others.map((call) => `${call.method} ${call.path}`)).toEqual(["POST /v1/intent-guidance"]);
+  // Its search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. B05, since Stage 2A
+  // slice 3, opens Trouve-moi ça's own guided session, which the fake refuses as AI_UNAVAILABLE unless a
+  // test turns it on (tests/guided.test.tsx).
+  const others = world.calls.slice(before).filter((call) => call.path !== "/v1/me");
+  expect(said(others)).toEqual(["POST /v1/intent-guidance"]);
 
   queryClient.clear();
   await saveDraft(TAG, {

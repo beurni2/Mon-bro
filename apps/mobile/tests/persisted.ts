@@ -1,6 +1,6 @@
 import { dehydrate } from "@tanstack/react-query";
 
-import { persistOptions } from "../src/api/cache.ts";
+import { asAnswered, busterFor, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 
 // React Query's own clock readings, in milliseconds since 1970. They are left out of the text a
@@ -13,4 +13,15 @@ const CLOCK_READINGS = new Set(["dataUpdatedAt", "errorUpdatedAt", "dehydratedAt
 export const persisted = (): string =>
   JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions), (key, value: unknown) =>
     CLOCK_READINGS.has(key) ? undefined : value,
+  );
+
+/** The phone's whole copy, as src/api/cache.ts saves it for the session tagged `tag`: written at once, where
+ * the app's own save waits its turn. For a test that opens the app again on it. */
+export const phoneCopy = (tag: string): string =>
+  JSON.stringify(
+    asAnswered({
+      timestamp: Date.now(),
+      buster: busterFor(tag),
+      clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
+    }),
   );

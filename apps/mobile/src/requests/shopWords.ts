@@ -8,6 +8,7 @@ import type { Period } from "../api/pro.ts";
 import { ASPECTS } from "../api/receipt.ts";
 import type { PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
+import { frontPricesOf, type FrontPriceView } from "../daily/dayWords.ts";
 import { hoursLines } from "../pro/hours.ts";
 import { WEEK } from "../pro/words.ts";
 import type { Said } from "./matchWords.ts";
@@ -24,6 +25,8 @@ export type ShopView = {
   hours: readonly string[];
   /** F58: closed today, when it opens next, and which day today is. */
   closed: { next: Said; today: string } | null;
+  /** Its prices of the day that still count (T2), the latest confirmed first; empty: nothing said of them. */
+  prices: readonly FrontPriceView[];
   /** The merchant's other published branches; empty: no « Changer de succursale ». */
   others: readonly { publicId: string; name: string; zone: string; closed: boolean }[];
 };
@@ -85,6 +88,7 @@ export function shopViewOf(shop: Shop, now: number): ShopView {
     hours: hoursLines(front.hours),
     // A shop that welcomes no buyer for now says that alone (F59).
     closed: front.standing === "closed" ? null : closedTodayOf(front.hours, now),
+    prices: frontPricesOf(shop.prices, now),
     others: shop.others.map(({ publicId, name, zone, standing }) => ({
       publicId,
       name,

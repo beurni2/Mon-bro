@@ -1,8 +1,8 @@
-// Le Prix du Jour as a buyer or a guest reads it (Stage 3, slice 4a; spec §6; cat §9; T19;
-// docs/plans/stage-3-app-compare.md): the packs followed with their lowest price in the zones asked (B10), and
-// one exact pack's prices there (B11). Both are public: no name, budget or account goes with them, only
-// the zones: what's typed to find a pack shortens the list on the phone. A field the server adds later stays out
-// of the app (T9): what's kept is listed here.
+// Le Prix du Jour as a buyer or a guest reads it (Stage 3, slices 4a and 4b; spec §6; cat §9; T19;
+// docs/plans/stage-3-app-compare.md, stage-3-elsewhere.md): the packs followed with their lowest price in the
+// zones asked (B10; Accueil's first two, B04), and one exact pack's prices there (B11). All are public: no
+// name, budget or account goes with them, only the zones: what's typed to find a pack shortens the
+// list on the phone. A field the server adds later stays out of the app (T9): what's kept is listed here.
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -57,6 +57,12 @@ const dayPrice = (price: PriceBody): DayPrice => ({
   expiresAt: price.expires_at,
 });
 
+const dayPack = (one: DailyProductPageBody["items"][number]): DayPack => ({
+  entry: buyerVariant(one.variant),
+  shops: one.shops,
+  lowest: one.lowest ? dayPrice(one.lowest) : null,
+});
+
 /** The most zones one read asks for (the contract's). */
 export const MOST_ZONES = 100;
 
@@ -84,19 +90,24 @@ export const dayPacksQuery = (send: Send, zones: string) => async (): Promise<Fe
     );
     last = answer;
     // A pack whose price came or went between two pages may show twice: once here, as first read.
-    for (const one of answer.data.items)
-      if (!packs.has(one.variant.id))
-        packs.set(one.variant.id, {
-          entry: buyerVariant(one.variant),
-          shops: one.shops,
-          lowest: one.lowest ? dayPrice(one.lowest) : null,
-        });
+    for (const one of answer.data.items) if (!packs.has(one.variant.id)) packs.set(one.variant.id, dayPack(one));
     cursor = answer.data.next_cursor;
     if (!cursor) break;
   }
   if (last === null) throw new FailureError({ kind: "unavailable" });
   // The last page's time: the list came with it, so its age counts from there (T1).
   return { data: { items: [...packs.values()], serverTime: last.data.server_time }, at: last.at };
+};
+
+/** Accueil's packs (B04): the first two, as the server orders them, those with a price first. */
+const HOME_PACKS = 2;
+export const homePacksQuery = (send: Send, zones: string) => async (): Promise<Fetched<DayPacks>> => {
+  const { data, at } = await fetched(
+    send,
+    { method: "GET", path: "/v1/daily-prices", query: { zone_id: zones.split(","), limit: HOME_PACKS } },
+    isDailyProductPage,
+  );
+  return { data: { items: data.items.slice(0, HOME_PACKS).map(dayPack), serverTime: data.server_time }, at };
 };
 
 /** `GET /v1/daily-prices/{variant_id}`: one exact pack's prices in those zones; null for one that isn't

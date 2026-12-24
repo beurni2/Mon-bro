@@ -88,6 +88,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "dashboard"],
     ["branch", "*", "prices"],
     ["daily-packs", "*"],
+    ["daily-home", "*"],
     ["daily-prices", "*", "*"],
   ]);
   expect(isPersistedKey(keys.zones("loc-1"))).toBe(true);

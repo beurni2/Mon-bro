@@ -330,6 +330,14 @@ test("slice 9: the public storefront's and its reviews' examples pass their guar
   expect(isPublicStorefront({ ...page, other_branches: [{ ...other, zone: undefined }] })).toBe(false);
   expect(isPublicStorefront({ ...page, other_branches: [{ ...other, standing: "gone" }] })).toBe(false);
   expect(isPublicStorefront({ ...page, server_time: undefined })).toBe(false);
+  // Its prices of the day (Stage 3, slice 4b): each whole, or the page is no answer.
+  const priced = (examples("getPublicStorefront") as { prices?: Record<string, unknown>[] }[]).find(
+    (one) => one.prices,
+  );
+  const [price] = priced?.prices ?? [];
+  if (!priced || !price) throw new Error("no example with prices");
+  for (const wrong of [{ expires_at: undefined }, { confirmed_at: "hier" }, { amount_xof: 0 }, { variant: undefined }])
+    expect(isPublicStorefront({ ...priced, prices: [{ ...price, ...wrong }] })).toBe(false);
 
   expect(examples("listStorefrontReviews").length).toBeGreaterThan(1);
   for (const value of examples("listStorefrontReviews")) expect(isStorefrontReviews(value)).toBe(true);

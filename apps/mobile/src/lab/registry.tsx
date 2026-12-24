@@ -61,7 +61,7 @@ import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
 import type { DayComparison } from "../api/daily.ts";
-import { findPacks, packViewOf, pricesViewOf } from "../daily/dayWords.ts";
+import { findPacks, homePackViewOf, packViewOf, pricesViewOf } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
 import {
@@ -220,6 +220,7 @@ import {
   labCounter,
   labDashboard,
   labDay,
+  labShopPrices,
   labPrices,
   labThread,
   labCompose,
@@ -318,16 +319,24 @@ const number = (props: Partial<SignInNumberProps>) => (
   />
 );
 
-const home = (stale?: boolean, pickups: ComponentProps<typeof Home>["pickups"] = null) => (
+const labHomePacks = labDay.packs.slice(0, 2).map((one) => homePackViewOf(one, Date.parse(labDay.now)));
+/** Accueil's Prix du Jour as handoff 6's F01 has it: the rice and the oil (B04; Stage 3, slice 4b). */
+const homePrices = (
+  said: ComponentProps<typeof Home>["prices"]["said"] = {
+    kind: "packs",
+    packs: labHomePacks,
+    older: false,
+  },
+): ComponentProps<typeof Home>["prices"] => ({
+  said,
+  onRetry: null,
+  onCompare: noop,
+  onOpen: noop,
+  onZones: noop,
+});
+const home = (more: Partial<ComponentProps<typeof Home>> = {}) => (
   <WithTabs active="accueil">
-    <Home
-      name={fixtures.name}
-      zones={fixtures.zones}
-      onZones={noop}
-      stale={stale ? { refreshedAt: labServerTime, onRetry: noop } : null}
-      onFind={noop}
-      pickups={pickups}
-    />
+    <Home name={fixtures.name} zones={fixtures.zones} onZones={noop} onFind={noop} prices={homePrices()} {...more} />
   </WithTabs>
 );
 
@@ -1797,6 +1806,7 @@ const shopPage = (
     changed={false}
     categories={labShop.categories}
     reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
+    prices={{ all: false, onAll: noop, onCompare: noop }}
     branches={{ open: false, onToggle: noop, onChoose: noop }}
     {...more}
   />
@@ -1831,6 +1841,7 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     view={comparison ? pricesViewOf(comparison, Date.parse(labDay.now)) : null}
     stopped={null}
     stale={null}
+    unknown={false}
     onShop={noop}
     onWiden={comparison?.prices.length === 0 ? noop : null}
     {...more}
@@ -2185,13 +2196,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop }, offline: true }),
   "B03-service-indisponible": () =>
     zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
-  "B04-peu-d-offres": () => home(),
-  "B04-donnees-anciennes": () => home(true),
+  "B04-prix-du-jour": () => home({ name: "Debby", zones: labDay.zones }),
+  "B04-peu-d-offres": () => home({ prices: homePrices({ kind: "none" }) }),
+  "B04-donnees-anciennes": () =>
+    home({
+      stale: { refreshedAt: labServerTime, onRetry: noop },
+      prices: homePrices({ kind: "packs", packs: labHomePacks, older: true }),
+    }),
   "B04-retrait-du-jour": () => {
     const now = Date.parse(labMyReservations.now);
-    return home(false, {
-      cards: labMyReservations.due.filter((one) => dueToday(one, now)).map((one) => reservationCardOf(one, now)),
-      onOpen: noop,
+    return home({
+      pickups: {
+        cards: labMyReservations.due.filter((one) => dueToday(one, now)).map((one) => reservationCardOf(one, now)),
+        onOpen: noop,
+      },
     });
   },
   "B05-resultats": () => findResults({}),
@@ -2567,8 +2585,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { shown: true, reissue: { asking: true } })),
   "B23-nouveau-code-non-confirme": () =>
     atEnd(reservationPage(labPickup.reservation, labPickup.readyAt, { checked: true, reissue: { unconfirmed: true } })),
-  "B31-fiche": () => shopPage(labShop.shop),
-  "B31-fiche-bas": () => atEnd(shopPage(labShop.shop)),
+  "B31-fiche": () => shopPage(labShopPrices.one),
+  "B31-fiche-bas": () => atEnd(shopPage(labShopPrices.one)),
+  "B31-plusieurs-prix": () => atAnchor(shopPage(labShopPrices.several)),
   "B31-autre-succursale": () => shopPage(labShop.other, { changed: true }, []),
   "B31-autre-succursale-bas": () => atEnd(shopPage(labShop.other, { changed: true }, [])),
   "B31-fermee-aujourd-hui": () => shopPage(labShop.sunday),

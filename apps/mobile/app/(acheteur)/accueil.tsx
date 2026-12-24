@@ -2,9 +2,11 @@
 // signed in and offline, the time of the last refresh with the way to read again (F20). The zones
 // open where they're changed, over the tabs (app/mes-zones.tsx). The
 // buyer's pickups due today come first (B04 / Retrait du jour, src/requests/MyReservationsFlow.tsx
-// `useHomePickups`); « Trouve-moi ça » opens src/requests/open.ts.
+// `useHomePickups`); « Trouve-moi ça » opens src/requests/open.ts; Le Prix du Jour's two packs come from
+// src/daily/useHomePrices.ts.
 import { useRouter } from "expo-router";
 
+import { useHomePrices } from "../../src/daily/useHomePrices.ts";
 import { useBuyerScope } from "../../src/prefs/scope.ts";
 import { useHomePickups } from "../../src/requests/MyReservationsFlow.tsx";
 import { useOpenFind } from "../../src/requests/open.ts";
@@ -15,6 +17,7 @@ export default function Accueil() {
   const scope = useBuyerScope();
   const openFind = useOpenFind();
   const pickups = useHomePickups();
+  const prices = useHomePrices();
   return (
     <Home
       name={scope.name}
@@ -22,9 +25,20 @@ export default function Accueil() {
       onZones={() => {
         router.push("/mes-zones");
       }}
-      stale={scope.offline ? { refreshedAt: scope.refreshedAt, onRetry: scope.refresh } : null}
+      stale={
+        scope.offline
+          ? {
+              refreshedAt: scope.refreshedAt,
+              onRetry: () => {
+                scope.refresh();
+                prices.onRetry();
+              },
+            }
+          : null
+      }
       onFind={openFind}
       pickups={pickups}
+      prices={scope.offline ? { ...prices, onRetry: null } : prices}
     />
   );
 }

@@ -1374,7 +1374,7 @@ const awaGounghinShop = {
   zone: "Gounghin",
   standing: "verified" as const,
 };
-const awaShop = { front: awaFront, others: [awaPissyShop], serverTime: "2026-12-02T08:40:00.000Z" };
+const awaShop = { front: awaFront, prices: [], others: [awaPissyShop], serverTime: "2026-12-02T08:40:00.000Z" };
 export const labShop = {
   shop: awaShop,
   /** F57: the Pissy branch, reached from Gounghin's page. */
@@ -2080,4 +2080,27 @@ export const labDay = {
   several: dayComparison(dayPrices),
   one: dayComparison(dayPrices.slice(1, 2)),
   none: dayComparison([]),
+};
+
+/** B31 with the shop's prices of the day (Stage 3, slice 4b): Maison Awa's rice, as handoff 3's F56 has it,
+ * and the five prices it confirmed that morning. */
+const awaPrice = (entry: typeof dayRice, amount: number) => ({
+  id: `prq_awa_${entry.id}`,
+  entry,
+  amount,
+  confirmedAt: "2026-12-02T08:40:00.000Z",
+  expiresAt: "2026-12-03T08:40:00.000Z",
+});
+const awaRice = awaPrice(dayRice, 14_500);
+export const labShopPrices = {
+  one: { ...labShop.shop, prices: [awaRice] },
+  several: {
+    ...labShop.shop,
+    prices: [
+      awaRice,
+      awaPrice(dayEntry(oil5.id, oil5.title), 5_700),
+      awaPrice(dayEntry(broken25.id, broken25.title), 16_500),
+      awaPrice(dayEntry(broken50.id, broken50.title), 32_000),
+    ],
+  },
 };

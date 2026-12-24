@@ -10,7 +10,7 @@
 //   reviews failing alone.
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -19,7 +19,11 @@ import { tb } from "../src/copy/index.ts";
 import {
   app,
   ben,
+  cardOfEntry,
+  type Entry,
+  follow,
   installFakeApi,
+  ouaga2000,
   published,
   refusal,
   removeFakeApi,
@@ -27,6 +31,7 @@ import {
   reservation,
   sent,
   session,
+  TCL,
   theirOffer,
   WEND_PICKUP,
   world,
@@ -266,6 +271,65 @@ test("closed today by the server's clock, until midnight in branch time (F58; T1
   await settle(30_000);
   await settle(30_000);
   expect(screen.queryByTestId("shop-closed-today")).toBeNull();
+});
+
+/** One of the shop's prices of the day, as the contract's `StorefrontPrice` has it. */
+const RIZ: Entry = { ...TCL, id: "var_riz_25", title: "Riz parfumé · sac de 25\u00A0kg", attributes: [] };
+const frontPrice = (n: number, amount: number, confirmedAt = "2026-12-09T07:40:00Z") => ({
+  id: `prq_${String(n)}`,
+  variant: cardOfEntry({ ...RIZ, id: `var_riz_${String(n)}` }),
+  amount_xof: amount,
+  confirmed_at: confirmedAt,
+  expires_at: `2026-12-${confirmedAt.startsWith("2026-12-08") ? "09" : "10"}${confirmedAt.slice(10)}`,
+});
+const pricesShown = () =>
+  screen.queryAllByTestId(/^shop-price-prq_/u).map((one) => String(one.props.testID).slice("shop-price-".length));
+
+test("the shop's prices of the day: the three latest, then all; « Comparer » opens that exact pack (Stage 3, slice 4b; T4, T64)", async () => {
+  const prices = [14_500, 5_700, 16_500, 32_000].map((amount, index) => frontPrice(index + 1, amount));
+  shops({ page: { prices, price_count: prices.length } });
+  signIn();
+  await open(`/boutique/${PISSY}`);
+  const section = screen.getByTestId("shop-prices");
+  expect(section).toHaveTextContent(/14 500 F CFA/u);
+  expect(section).toHaveTextContent(/En stock · confirmé aujourd’hui à 07:40/u);
+  expect(section).toHaveTextContent(tb("daily.retail"), { exact: false });
+  expect(pricesShown()).toEqual(["prq_1", "prq_2", "prq_3"]);
+  await press("shop-prices-all");
+  expect(pricesShown()).toEqual(["prq_1", "prq_2", "prq_3", "prq_4"]);
+  expect(screen.queryByTestId("shop-prices-all")).toBeNull();
+  await press("shop-compare-prq_2");
+  expect(sent("GET", "/v1/daily-prices/var_riz_2")).toHaveLength(1);
+});
+
+test("« Comparer » goes back to that pack's comparison when the page was opened from it, with the zones added there (T17)", async () => {
+  signIn();
+  follow(RIZ, [{ shop: "Wend", zone: ouaga2000, amount: 14_000, confirmedAt: "2026-12-09T07:40:00.000Z" }]);
+  shops({ page: { prices: [{ ...frontPrice(1, 14_000), variant: cardOfEntry(RIZ) }], price_count: 1 } });
+  const found = world.shops.get(PISSY);
+  if (found) world.shops.set("wend", { ...found, storefront: { ...(found.storefront as Front), public_id: "wend" } });
+  await open(`/prix-du-jour/${RIZ.id}`);
+  await press("day-widen");
+  await press(`publish-zone-${ouaga2000.id}`);
+  await press("zones-done");
+  await press(`day-shop-qte_wend_var_riz_25`);
+  await press("shop-compare-prq_1");
+  expect(testRouter.canGoBack()).toBe(false);
+  expect(screen.getByTestId("day-zones")).toHaveTextContent(/Ouaga 2000/u);
+  expect(screen.getByTestId("day-summary")).toHaveTextContent(/14 000 F CFA/u);
+});
+
+test("a price past its last instant leaves the shop's page, which is read again; with none, nothing is said of them (T2)", async () => {
+  shops({ page: { prices: [frontPrice(1, 14_500), frontPrice(2, 5_700, "2026-12-08T08:00:20Z")], price_count: 2 } });
+  await open(`/boutique/${PISSY}`);
+  expect(pricesShown()).toEqual(["prq_1", "prq_2"]);
+  shops({ page: { prices: [], price_count: 0, server_time: "2026-12-09T08:00:21Z" } });
+  const before = pages(PISSY).length;
+  await settle(10_000);
+  await settle(10_000);
+  expect(pricesShown()).toEqual([]);
+  expect(screen.queryByTestId("shop-prices")).toBeNull();
+  expect(pages(PISSY)).toHaveLength(before + 1);
 });
 
 test("a branch that welcomes no buyer for now keeps its details and its reviews; a restricted one says so (F59; FQ42)", async () => {

@@ -3,7 +3,15 @@
 // what finds a pack.
 import type { DayComparison, DayPack, DayPrice } from "../src/api/daily.ts";
 import type { BuyerEntry } from "../src/api/requests.ts";
-import { counts, findPacks, packViewOf, pricesViewOf, zonesText } from "../src/daily/dayWords.ts";
+import {
+  counts,
+  findPacks,
+  frontPricesOf,
+  homePackViewOf,
+  packViewOf,
+  pricesViewOf,
+  zonesText,
+} from "../src/daily/dayWords.ts";
 
 const NOW = Date.parse("2026-12-09T09:00:00.000Z");
 const DAY = 86_400_000;
@@ -48,6 +56,35 @@ test("a pack's line: how many shops and from what price, one shop's own price, n
   expect(says(pack(3, price("Awa", 14_000, "2026-12-08T09:00:00.000Z")))).toBe("Prix à actualiser");
   expect(plain(packViewOf(pack(3, today), NOW).spoken)).toBe(
     "Riz parfumé · Marque du Marché · sac de 25 kg. 3 boutiques · dès 14000 francs CFA",
+  );
+});
+
+test("on Accueil a pack also says when its lowest price was confirmed, heard with the full date (T4), and never of one past its hour", () => {
+  const today = price("Awa", 14_000, "2026-12-09T08:40:00.000Z");
+  const several = homePackViewOf(pack(3, today), NOW);
+  expect(plain(several.line)).toBe("3 boutiques · dès 14 000 F");
+  expect(plain(several.confirmed ?? "")).toBe("Prix le plus bas confirmé aujourd’hui à 08:40");
+  expect(plain(several.spoken)).toMatch(/Prix le plus bas confirmé le mercredi 9 décembre 2026 à 08:40$/u);
+  // One shop's price is the lowest of nobody.
+  expect(plain(homePackViewOf(pack(1, today), NOW).confirmed ?? "")).toBe("Prix confirmé aujourd’hui à 08:40");
+  const past = homePackViewOf(pack(3, price("Awa", 14_000, "2026-12-08T09:00:00.000Z")), NOW);
+  expect([past.line, past.confirmed]).toEqual(["Prix à actualiser", null]);
+});
+
+test("a shop's own prices, in the server's order, each to its last instant (B31; T2, T4)", () => {
+  const own = (id: string, amount: number, confirmedAt: string) => {
+    const { expiresAt } = price("Awa", amount, confirmedAt);
+    return { id, entry: RIZ, amount, confirmedAt, expiresAt };
+  };
+  const views = frontPricesOf(
+    [own("a", 14_500, "2026-12-09T08:40:00.000Z"), own("b", 9_000, "2026-12-08T09:00:00.000Z")],
+    NOW,
+  );
+  expect(views.map((one) => [one.id, plain(one.amount), plain(one.says)])).toEqual([
+    ["a", "14 500 F CFA", "En stock · confirmé aujourd’hui à 08:40"],
+  ]);
+  expect(plain(views[0]?.spoken ?? "")).toBe(
+    "Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
   );
 });
 

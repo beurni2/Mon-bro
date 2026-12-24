@@ -6,10 +6,12 @@
 // published alike (T7, T16). Read, then offline or a failed read again: the page as last read, with
 // when (T49, T52). Closed today is the server's clock against the shop's hours (T1, T4), moved on
 // while the page is open.
+// Its prices of the day (Stage 3, slice 4b) come with the page: each leaves at its last instant by the
+// server's clock (T1, T2), and « Comparer » opens that pack in Le Prix du Jour, in the buyer's own zones.
 // « Changer de succursale » opens another branch over this one, naming the branch it came from (`de`),
 // so Android's Back leads there (F57's note), and choosing the branch under this one goes back to it.
-import { useQuery } from "@tanstack/react-query";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -17,6 +19,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
+import { useReadAtEnd } from "../daily/read.ts";
 import { ShopPage, type ShopReviewsProps } from "../screens/Shop.tsx";
 import { useServerNow } from "./CompareFlow.tsx";
 import { refreshedOf } from "./pickupWords.ts";
@@ -26,14 +29,18 @@ export function ShopPageScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const send = useApi();
+  const client = useQueryClient();
   const online = useOnline();
+  const focused = useIsFocused();
   const params = useLocalSearchParams<{ id?: string; de?: string }>();
   const publicId = typeof params.id === "string" ? params.id : "";
   const changed = typeof params.de === "string";
   const page = useQuery({
     queryKey: keys.shop(publicId),
     queryFn: shopQuery(send, publicId),
-    enabled: publicId !== "",
+    // Only while the page is in front, and again when it comes back older than half a minute: its prices
+    // may have changed (« Comparer » reads them too).
+    enabled: focused && publicId !== "",
     refetchOnMount: "always",
   });
   const reviews = useQuery({
@@ -43,13 +50,26 @@ export function ShopPageScreen() {
     refetchOnMount: "always",
   });
   const [listed, setListed] = useState(false);
+  const [allPrices, setAllPrices] = useState(false);
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
 
   const shop = page.data?.data ?? null;
-  const now = useServerNow(shop?.serverTime, page.dataUpdatedAt, []);
+  const gone = publicId === "" || page.data?.data === null;
+  const now = useServerNow(
+    shop?.serverTime,
+    page.dataUpdatedAt,
+    (shop?.prices ?? []).map((one) => one.expiresAt),
+  );
+  const view = shop && !gone ? shopViewOf(shop, now) : null;
+  // A price of the day past its last instant leaves the page, which then reads the server again (T2).
+  useReadAtEnd(client, keys.shop(publicId), view && shop ? shop.prices.length - view.prices.length : 0, focused);
   const offline = !online || page.fetchStatus === "paused";
   const unread = page.error !== null && page.fetchStatus !== "fetching";
-  const gone = publicId === "" || page.data?.data === null;
+  /** The page under this one. */
+  const under = () => {
+    const stack = navigation.getState();
+    return stack?.routes[stack.index - 1];
+  };
   const retry = () => {
     void page.refetch();
     void reviews.refetch();
@@ -74,7 +94,20 @@ export function ShopPageScreen() {
         if (router.canGoBack()) router.back();
         else router.replace("/accueil");
       }}
-      view={shop && !gone ? shopViewOf(shop, now) : null}
+      view={view}
+      prices={{
+        all: allPrices,
+        onAll: () => {
+          setAllPrices(true);
+        },
+        onCompare: (id) => {
+          // Back to that pack's comparison when this page was opened from it, with the zones added there.
+          const day = under();
+          const pack = day?.name === "prix-du-jour" ? day.state?.routes.at(-1) : undefined;
+          if (pack?.name === "[id]" && (pack.params as { id?: unknown } | undefined)?.id === id) router.back();
+          else router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
+        },
+      }}
       stopped={
         gone
           ? { kind: "gone" }
@@ -109,9 +142,8 @@ export function ShopPageScreen() {
         onChoose: (chosen) => {
           setListed(false);
           // By the screen that is really under this one: `de` came with the address.
-          const stack = navigation.getState();
-          const under = stack?.routes[stack.index - 1];
-          if (under?.name === "boutique/[id]" && (under.params as { id?: unknown } | undefined)?.id === chosen)
+          const from = under();
+          if (from?.name === "boutique/[id]" && (from.params as { id?: unknown } | undefined)?.id === chosen)
             router.back();
           else router.push({ pathname: "/boutique/[id]", params: { id: chosen, de: publicId } });
         },

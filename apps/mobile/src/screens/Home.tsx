@@ -12,10 +12,11 @@
 //   that matters.
 // - Trouve-moi ça, Home's one search (T66, FQ52): B05, or B06's kept draft (src/requests/open.ts).
 //   F19's search field opened the same page, and nothing could be typed in it.
-// - Le Prix du Jour and Les bons plans, until they're built (Stage 3, then 6 and 7), are words alone
-//   under « Bientôt »: nothing there answers a touch, since it would open an empty page. Each becomes
-//   a card with its stage; Les Plans d'offre, Les Plans d'achat and Le Prix du Jour then come back
-//   under the three ways, in that order (T53), with what they'll show.
+// - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): two packs with their prices in Mes zones, and
+//   « Comparer » (src/screens/HomePrices.tsx).
+// - Les bons plans, until they're built (Stages 6 and 7), are a name alone under « Bientôt », as F01 draws
+//   it: nothing there answers a touch, since it would open an empty page. Les Plans d'offre and Les Plans
+//   d'achat then come before Le Prix du Jour (T53), with what they'll show.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -27,6 +28,7 @@ import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { BrandMark } from "../ui/Wordmark.tsx";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
+import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
 import { ReservationCard } from "./MyReservations.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -40,9 +42,10 @@ export type HomeProps = {
   onFind: () => void;
   /** The buyer's pickups due today, each opening « Ma réservation ». */
   pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
+  prices: HomePricesProps;
 };
 
-export function Home({ name, zones, onZones, stale, onFind, pickups }: HomeProps) {
+export function Home({ name, zones, onZones, stale, onFind, pickups, prices }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -86,16 +89,12 @@ export function Home({ name, zones, onZones, stale, onFind, pickups }: HomeProps
           <Button kind="secondary" label={tb("home.find")} onPress={onFind} testID="home-find" />
         </View>
       </Card>
+      <HomePrices {...prices} />
       <View style={styles.soon} testID="home-soon">
         <Txt variant="section" accessibilityRole="header">
           {tb("home.soon")}
         </Txt>
-        {(["price", "plans"] as const).map((way) => (
-          <View key={way} style={styles.way} accessible testID={`home-soon-${way}`}>
-            <Txt variant="strong">{tb(`welcome.${way}Title`)}</Txt>
-            <Txt variant="sub">{tb(`welcome.${way}Lead`)}</Txt>
-          </View>
-        ))}
+        <Txt variant="strong">{tb("welcome.plansTitle")}</Txt>
       </View>
     </Screen>
   );
@@ -110,7 +109,6 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start", marginTop: 4 },
   pressed: { opacity: 0.7 },
   pickups: { gap: 12 },
-  // Not cards: nothing here answers a touch yet. The words stand where a card's would.
-  soon: { gap: 12, paddingHorizontal: 16 },
-  way: { gap: 2 },
+  // Not a card: nothing here answers a touch yet.
+  soon: { gap: 8 },
 });

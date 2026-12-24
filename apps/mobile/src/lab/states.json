@@ -103,6 +103,10 @@
     "reference": "design/reference/claude-design/handoff-4/part-5/png/variants/V04-B03-service-indisponible.png"
   },
   {
+    "id": "B04-prix-du-jour",
+    "reference": "design/reference/screens/B04-prix-du-jour.png"
+  },
+  {
     "id": "B04-peu-d-offres",
     "reference": "design/reference/screens/B04-peu-d-offres.png"
   },
@@ -1103,6 +1107,9 @@
   {
     "id": "B31-fiche-bas",
     "reference": "design/reference/screens/B31-fiche.png"
+  },
+  {
+    "id": "B31-plusieurs-prix"
   },
   {
     "id": "B31-autre-succursale",
