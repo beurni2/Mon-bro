@@ -611,3 +611,58 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** 30 days after the answer, by the server's clock, on the screen alone: nothing is deleted, and Studio keeps the whole history. One leaves sooner when the shop holds the product as it proposed it. A proposal still waiting has no end.
     - The other readings: until the shop puts it away itself, one more button on the page; or always, a list that only grows.
     - Needed by: `app/st2-simple-count`.
+- **FQ108. Whether Le Prix du Jour compares used goods.**
+    - A branch registers a product new, used or both (cat §5), and the specs speak of "the same variant" only (spec §6; cat §9.3). Two used items of one model aren't the same thing to buy. Raised by the app lane's Stage 3 plan (`docs/plans/stage-3-app.md`), as FQ109 to FQ116; reserved through the coordinator, 2026-12-24.
+    - **Default:** new goods only. A shop confirms a day's price for what it registered new; a used item stays Trouve-moi ça's, where each shop describes its own.
+    - The other reading: a comparison apart for used goods, with its own label.
+    - Needed by: Stage 3.
+- **FQ109. What proves a saving.**
+    - Spec §20 asks for a "reference amount, dated evidence, equivalent variant/condition", and doesn't say which price is the reference when several shops have one, nor whether a purchase made through Trouve-moi ça counts.
+    - **Default:** the lowest price another shop had confirmed for the same pack, new, in the buyer's zones, at the moment they reserved. When it isn't higher than what was paid, or there's none, the purchase shows what was paid and stays out of the total. Every collected purchase is measured the same way, whatever feature it came from, because Mes économies belongs to Moi and shows only what was bought.
+    - The other readings: the middle price, or the highest one, which would both show larger savings; or only the purchases made from Le Prix du Jour.
+    - Needed by: Stage 3.
+- **FQ110. How long a private price answer holds.**
+    - A buyer can reserve at a shop's private answer (ux §08); no source says for how long.
+    - **Default:** 24 hours from the answer, by the server's clock, like a day's price (T2). The shop types an amount and nothing else.
+    - The other reading: the shop chooses an end, 24 hours at most, which adds a choice to a page that needs one amount.
+    - Needed by: Stage 3.
+- **FQ111. Which shops can be reserved from a day's price or a private answer.**
+    - ux §08 shows « Réserver » "where reservable stock exists", and spec §14 « Voir la boutique » when none is allocated; neither says what allocates it.
+    - **Default:** free units of that exact pack, new, in the shop's counted stock (M11) are enough, with nothing more to switch on. A shop that never counted that pack shows its price, or its answer, with « Voir la boutique ». A counted pack with no free unit leaves the comparison (T2), and the shop's own price list says so on its line.
+    - The other reading: the shop turns reservation on for each product, one more setting to understand.
+    - Needed by: Stage 3.
+- **FQ112. What an alert watches.**
+    - Spec §20 allows an "exact variant or criteria", and a quantity.
+    - **Default:** one exact pack, at the price of one. Criteria would mix brands and sizes that Le Prix du Jour keeps apart (T64), and a quantity changes nothing to a shop's price.
+    - The other reading: a product of any brand under a price per kilo.
+    - Needed by: Stage 3.
+- **FQ113. How long an alert lives, and how many a buyer has.**
+    - Spec §20 asks for a "validity" and a renewal, with no number.
+    - **Default:** 30 days, renewed in one tap, and 10 alerts at most per account.
+    - The other reading: until the buyer deletes it, which leaves forgotten alerts watching.
+    - Needed by: Stage 3.
+- **FQ114. Where a shop finds the prices it's asked for.**
+    - The specs name M09, the answer, without saying where it's reached from.
+    - **Default:** in Demandes, in a section of its own above the buyers' requests, with its line on the shop's Accueil. The two stay apart: a request needs an offer, a price only an amount.
+    - The other reading: with the shop's prices in Boutique, away from the tab where buyers are answered.
+    - Needed by: Stage 3.
+- **FQ115. How many units a buyer may hold at a day's price or a private answer.**
+    - An offer carries the quantity its shop agreed to; a day's price doesn't, so one buyer could hold a shop's whole counted stock. Raised by the api lane while planning Stage 3.
+    - **Default:** 5 units at most in a reservation, chosen on the page that reviews it, and one reservation held at a time per product and shop.
+    - The other readings: no limit but the free units; or a limit the shop sets on each product.
+    - Needed by: Stage 3.
+- **FQ116. What a guest may do in Le Prix du Jour.**
+    - T19 and spec §2 name the actions that need an account: publishing, joining, saving an alert, reserving and paying. Asking for a price and keeping a favourite aren't among them.
+    - **Default:** a guest reads every price with the zones they chose. Asking for a price and keeping a favourite need an account too, asked for at the action, because a private answer must reach one person and a favourite must be found again.
+    - The other reading: a guest's favourites kept on the phone only, lost with it.
+    - Needed by: Stage 3.
+- **FQ120. What a price that isn't honoured costs the shop.**
+    - Studio checks a sample of the day's prices (S05; spec §35). No source says what follows when the shop asks another price at its counter. Raised by the web lane, whose Stage 3 plan holds FQ118, FQ119 and FQ121 on the checks themselves; asked here because the shop reads the answer in its price list (M08).
+    - **Default:** the price leaves buyers at once, and the shop reads why and may confirm a price again at once. Nothing else is automatic: a restriction stays a decision of Studio's shop file (S03). A reservation already made keeps its price (T72).
+    - The other readings: a wait before the shop may confirm that product again; or an automatic restriction after several prices not honoured.
+    - Needed by: Stage 3.
+- **FQ122. Where a price on a shop's public page leads.**
+    - W03 is read from a WhatsApp link, on a phone that may not have the app, and the store apps come in Stage 5. Raised by the web lane.
+    - **Default:** nowhere until then: the page shows the price, its hour and the shop's address. From Stage 5, to that pack's comparison in the app.
+    - The other reading: a comparison page on the web, which the specs don't list among the public pages.
+    - Needed by: Stage 3.
