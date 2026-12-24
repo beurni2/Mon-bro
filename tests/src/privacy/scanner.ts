@@ -421,6 +421,7 @@ const AUDIENCES: Readonly<
     ],
     Reservation: [
       "id",
+      "source",
       "reference",
       "state",
       "branch",
@@ -761,6 +762,7 @@ const AUDIENCES: Readonly<
     BranchReservationPage: ["items", "next_cursor", "server_time"],
     BranchReservation: [
       "id",
+      "source",
       "reference",
       "state",
       "branch",

@@ -38,6 +38,7 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
+import { freeUnitOf } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -137,6 +138,8 @@ interface AnswerJson {
   readonly public_id: string | null;
   readonly amount_xof: number;
   readonly answered_us: string;
+  /** The shop counts the pack and has one free (FQ111). */
+  readonly free_unit: boolean;
 }
 
 /** A price asked for, as the statement below gives it. */
@@ -264,7 +267,8 @@ async function read(
             (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                       'id', h.id, 'version', h.version, 'name', b.name, 'zone_id', z.id, 'zone_name', z.name,
                       'public_id', CASE WHEN app.branch_published(b.id) THEN b.public_id END,
-                      'amount_xof', h.amount_xof, 'answered_us', ${micros(tx`h.answered_at`)})
+                      'amount_xof', h.amount_xof, 'answered_us', ${micros(tx`h.answered_at`)},
+                      'free_unit', ${freeUnitOf(tx, { branch: tx`h.branch_id`, variant: tx`h.pack` }, time)})
                     ORDER BY h.amount_xof, h.answered_at DESC, h.id COLLATE "C")
              FROM holding h JOIN app.branch b ON b.id = h.branch_id JOIN app.zone z ON z.id = b.zone_id
              WHERE h.pack = i.pack), '[]'::jsonb)) AS inquiry
@@ -308,7 +312,10 @@ function fieldsOf(deps: Deps, row: InquiryRow, now: ServerNow): Record<string, u
   };
 }
 
-/** One question with its answers (the contract's PriceInquiry). None can be reserved at until slice 6 builds it. */
+/**
+ * One question with its answers (the contract's PriceInquiry). One that holds can be reserved at while the pack is
+ * followed and its shop counts a free unit (FQ111; ./price-reservations.ts checks it again).
+ */
 const inquiryOf = (deps: Deps, row: InquiryRow, now: ServerNow): Record<string, unknown> => ({
   ...fieldsOf(deps, row, now),
   answers: row.answers.map((one) => ({
@@ -322,7 +329,7 @@ const inquiryOf = (deps: Deps, row: InquiryRow, now: ServerNow): Record<string, 
     amount_xof: one.amount_xof,
     answered_at: contractInstant(usOf(one.answered_us)),
     expires_at: answerEnd(one.answered_us),
-    reservable: false,
+    reservable: row.compared && one.free_unit,
   })),
   ...(row.lowest === null ? {} : { lowest: dailyPrice(row.lowest) }),
   server_time: contractInstant(now.epochMicroseconds),

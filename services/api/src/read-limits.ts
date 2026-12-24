@@ -15,7 +15,7 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; createPriceInquiry takes price_inquiries': ./price-inquiries.ts,
-// askingTurn; sendThreadMessage takes thread_messages' and reportThreadMessage thread_reports': ./threads.ts,
+// askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn; sendThreadMessage takes thread_messages' and reportThreadMessage thread_reports': ./threads.ts,
 // accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
 // pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
 // account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
@@ -81,6 +81,11 @@ export const READ_LIMITS = {
    * which a refusal to ask says as well (T73); the contract says so.
    */
   price_inquiries: { reads: 60, window: 10 * MINUTE },
+  /**
+   * previewReservation and createReservation at a day's price or a private answer (B22; ADR-072): each says how many
+   * units a shop has left when too few are free; the contract says so.
+   */
+  price_reservations: { reads: 60, window: 10 * MINUTE },
   /**
    * The searches that found nothing counted for Studio (./ai/unmet.ts; FQ94), so one account can neither fill
    * the table nor weigh on its numbers. Nobody is refused anything: past it, a search is only not counted.

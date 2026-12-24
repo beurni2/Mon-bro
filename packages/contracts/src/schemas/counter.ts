@@ -88,7 +88,7 @@ export const PriceAnswerReservationSource = named(
 
 export const ReservationSource = tagged(
   "ReservationSource",
-  "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072). Until the API serves the last two (docs/plans/stage-3-api.md, slice 6), they answer INVALID_REQUEST naming `source.type`.",
+  "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072).",
   "type",
   [OfferReservationSource, DailyPriceReservationSource, PriceAnswerReservationSource],
 );

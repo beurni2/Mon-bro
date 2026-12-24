@@ -508,6 +508,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     Reservation: [
       "id",
+      "source",
       "reference",
       "state",
       "branch:BranchRef",
@@ -895,6 +896,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchReservationPage: ["items:BranchReservation[]", "next_cursor", "server_time"],
     BranchReservation: [
       "id",
+      "source",
       "reference",
       "state",
       "branch:BranchRef",

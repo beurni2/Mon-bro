@@ -78,6 +78,12 @@ export async function removeMerchants(
        UNION SELECT t.intent_id FROM app.thread_message_report r JOIN app.thread t ON t.id = r.thread_id
              WHERE r.user_id = ANY(${users})`,
   );
+  // What 0052 keeps: the reservations made at a price of the merchants' branches, or by these accounts.
+  await removeReservations(
+    tx,
+    tx`SELECT r.id FROM app.reservation r JOIN app.branch b ON b.id = r.branch_id
+       WHERE r.source <> 'offer' AND (b.merchant_id = ANY(${merchants}) OR r.user_id = ANY(${users}))`,
+  );
   // What 0032 keeps: these accounts' other cases, about the account alone, before their evidence uploads go
   // (removeIntents locked the cases' tables).
   await removeCases(tx, tx`SELECT id FROM app.support_case WHERE user_id = ANY(${users})`);
@@ -291,6 +297,11 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
        UNION SELECT v.intent_id FROM app.offer_version v JOIN app.catalog_entry e ON e.id = v.variant_id
              WHERE e.category_id = ANY(${categories})`,
   );
+  await removeReservations(
+    tx,
+    tx`SELECT r.id FROM app.reservation r JOIN app.catalog_entry e ON e.id = r.variant_id
+       WHERE r.source <> 'offer' AND e.category_id = ANY(${categories})`,
+  );
   await tx`LOCK TABLE app.product, app.variant IN ACCESS EXCLUSIVE MODE`;
   // What 0018 and 0011 keep of these variants: their registrations and stock lines at any branch,
   // their ledger, their merges and the previews of them.
@@ -425,40 +436,18 @@ async function removeSessions(tx: TransactionSql, which: PendingQuery<Row[]>): P
 }
 
 /**
- * Removes the requests `which` names (a query of their ids) with the guidance sessions they were
- * published from, which db/migrations/0038 keeps, their revisions, zones, photos and
- * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
- * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
- * keeps, and their reservations with their purchases, pickup codes, ledger movements and lapse jobs,
- * which 0027 keeps, with their redemptions and handover attempts, which 0029 keeps, and their reviews with
- * their responses and reports, which 0030 keeps, and the support cases about any of them with their steps and
- * photos, which 0032 keeps: their tables locked whole (the cases' first, ADR-057), after the library and the catalog's versions and before
- * any other stock table (`removeMerchants`, `removeCatalog`), so two files cleaning up at once queue
- * rather than deadlock; their triggers set aside in this transaction alone.
+ * Removes the reservations `which` names with all that follows one (0027, 0029, 0030 and the support cases about
+ * them): a request's with it (`removeIntents`), and those made at a price (0052), which have none, before the prices
+ * and the answers they were made at. The caller has locked their tables through `removeIntents`.
  */
-export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
-  await tx`
-    LOCK TABLE app.ai_session, app.support_case_photo, app.support_case_event, app.support_case,
-               app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
-               app.pickup_credential, app.purchase, app.reservation,
-               app.thread_message_report,
-               app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
-               app.irrelevant_report,
-               app.intent_decision, app.intent_removal_preview,
-               app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
-    IN ACCESS EXCLUSIVE MODE`;
+async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
-  // The guidance sessions they were published from (0038) or that guide an offer to them (0042), kept as made.
-  await removeSessions(
-    tx,
-    tx`SELECT id FROM app.ai_session WHERE intent_id = ANY(${ids}) OR lead_intent_id = ANY(${ids})`,
-  );
-  const reservations = tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`;
+  const reservations = tx`SELECT pg_catalog.unnest(${ids}::text[])`;
   await removeCases(
     tx,
     tx`SELECT c.id FROM app.support_case c
-       WHERE c.intent_id = ANY(${ids}) OR c.reservation_id IN (${reservations})
+       WHERE c.reservation_id IN (${reservations})
           OR c.purchase_id IN (SELECT p.id FROM app.purchase p WHERE p.reservation_id IN (${reservations}))`,
   );
   await tx`DELETE FROM app.job WHERE kind = 'reservation.lapse' AND subject_id IN (${reservations})`;
@@ -498,8 +487,42 @@ export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[
   await tx`DELETE FROM app.stock_move WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.stock_move ENABLE TRIGGER stock_move_kept`;
   await tx`ALTER TABLE app.reservation DISABLE TRIGGER reservation_kept`;
-  await tx`DELETE FROM app.reservation WHERE intent_id = ANY(${ids})`;
+  await tx`DELETE FROM app.reservation WHERE id = ANY(${ids})`;
   await tx`ALTER TABLE app.reservation ENABLE TRIGGER reservation_kept`;
+}
+
+/**
+ * Removes the requests `which` names (a query of their ids) with the guidance sessions they were
+ * published from, which db/migrations/0038 keeps, their revisions, zones, photos and
+ * dispatches, which db/migrations/0023 keeps, their reports, which 0024 keeps, their offers with their
+ * versions and photos, which 0025 keeps, their threads with their messages and reports, which 0026
+ * keeps, and their reservations (`removeReservations`) with their purchases, pickup codes, ledger movements and
+ * lapse jobs, which 0027 keeps, with their redemptions and handover attempts, which 0029 keeps, and their reviews with
+ * their responses and reports, which 0030 keeps, and the support cases about any of them with their steps and
+ * photos, which 0032 keeps: their tables locked whole (the cases' first, ADR-057), after the library and the catalog's versions and before
+ * any other stock table (`removeMerchants`, `removeCatalog`), so two files cleaning up at once queue
+ * rather than deadlock; their triggers set aside in this transaction alone.
+ */
+export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`
+    LOCK TABLE app.ai_session, app.support_case_photo, app.support_case_event, app.support_case,
+               app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
+               app.pickup_credential, app.purchase, app.reservation,
+               app.thread_message_report,
+               app.thread_message, app.thread, app.offer_photo, app.offer_version, app.offer, app.intent_report,
+               app.irrelevant_report,
+               app.intent_decision, app.intent_removal_preview,
+               app.intent_dispatch, app.intent_photo, app.intent_zone, app.intent_revision, app.intent
+    IN ACCESS EXCLUSIVE MODE`;
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  // The guidance sessions they were published from (0038) or that guide an offer to them (0042), kept as made.
+  await removeSessions(
+    tx,
+    tx`SELECT id FROM app.ai_session WHERE intent_id = ANY(${ids}) OR lead_intent_id = ANY(${ids})`,
+  );
+  await removeCases(tx, tx`SELECT id FROM app.support_case WHERE intent_id = ANY(${ids})`);
+  await removeReservations(tx, tx`SELECT id FROM app.reservation WHERE intent_id = ANY(${ids})`);
   const threads = tx`SELECT id FROM app.thread WHERE intent_id = ANY(${ids})`;
   await tx`ALTER TABLE app.thread_message_report DISABLE TRIGGER thread_message_report_kept`;
   await tx`DELETE FROM app.thread_message_report WHERE thread_id IN (${threads})`;

@@ -2428,6 +2428,70 @@ function reserving(
   };
 }
 
+/** What a price reservation's cells name: a price of the day, or a shop's private answer (`PlantedWorld`). */
+type PricedOf =
+  | "counted"
+  | "suspended"
+  | "rivals"
+  | "unknown price"
+  | "answer"
+  | "rival's answer"
+  | "ended answer"
+  | "unknown answer";
+
+/**
+ * What reserving at a price sends (previewReservation, createReservation; B22; ADR-072): one unit of its pack,
+ * at the version and the amount the buyer read, the shop's zone accepted at a price of the day (T18), then
+ * `overrides`; with a key unless `keyless`. With `replay`, each who signed in to the app and may reserve at it
+ * sends the same key and body just before (its first answer the step's, scanned as its own).
+ */
+function reservingAt(
+  which: PricedOf,
+  options: {
+    readonly overrides?: Readonly<Record<string, unknown>>;
+    readonly keyless?: boolean;
+    readonly replay?: (role: ActiveRole) => boolean;
+  } = {},
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { counted: pack, countedAmount, shown } = w.dailyPacks;
+    const price = (id: string, variant: string, amount: number) => ({
+      source: { type: "daily_price", price_id: id, price_version: 1, accepted_zone_id: w.requests.zone },
+      variant_id: variant,
+      accepted_total_xof: amount,
+    });
+    const answer = (id: string, amount: number) => ({
+      source: { type: "price_answer", answer_id: id, answer_version: 1 },
+      variant_id: shown,
+      accepted_total_xof: amount,
+    });
+    const terms = {
+      counted: () => price(w.prices.counted, pack, countedAmount),
+      suspended: () => price(w.prices.suspended.id, pack, w.prices.suspended.amount),
+      rivals: () => price(w.prices.rivals.id, shown, w.prices.rivals.amount),
+      "unknown price": () => price(unknownId("prc"), pack, countedAmount),
+      answer: () => answer(w.inquiries.answers.held, w.inquiries.amounts.place),
+      "rival's answer": () => answer(w.inquiries.answers.rivals, w.inquiries.amounts.rival),
+      "ended answer": () => answer(w.inquiries.answers.ended, 1),
+      "unknown answer": () => answer(unknownId("pra"), 1),
+    }[which]();
+    const body = { ...terms, quantity: 1, ...options.overrides };
+    const { key, headers } = keyed(options.keyless === true);
+    if (options.replay?.(role) === true && credentials) {
+      const first = await inject({
+        method: "POST",
+        url: "/v1/reservations",
+        payload: body,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        as: { role, audience: "self" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: the first reservation at a price answered ${first.body}`);
+    }
+    return { body, headers };
+  };
+}
+
 /**
  * The cells of a branch's reservations (M12; spec §14; T7, T20): at the world's first branch, its owner and
  * its cashier, who confirm pickups, `allowed`; its manager, finance and sales clerk FORBIDDEN, who don't
@@ -11995,6 +12059,9 @@ export const MATRIX: readonly Row[] = [
   {
     // A reservation's review (B22; spec §14; FQ47; T7, T8, T27): the checks createReservation makes, its
     // request's buyer alone, nothing held; one above the budget, and anyone else's, NOT_FOUND as a missing one.
+    // At a price of the day, anyone signed in to the app, as everyone reads it (T19); at a private answer, the
+    // buyer it was given to alone, anyone else NOT_FOUND as for a missing one, its shop included (T11). One that
+    // no longer stands, PRICE_STALE with no reason told.
     operationId: "previewReservation",
     states: [
       {
@@ -12027,12 +12094,68 @@ export const MATRIX: readonly Row[] = [
         request: reserving("unknown"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
+      {
+        name: "the price of the day that counts",
+        database: "answers",
+        request: reservingAt("counted"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "that price, the shop's internal id named",
+        database: "answers",
+        request: async (context) =>
+          reservingAt("counted", { overrides: { branch_id: planted(context.world).requests.branch } })(context),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "as fresh a price, its branch suspended",
+        database: "answers",
+        request: reservingAt("suspended"),
+        cells: byKind(UNAUTHENTICATED, self(409, "PRICE_STALE"), UNAUTHENTICATED),
+      },
+      {
+        name: "as fresh a price, its merchant not permitted to show one",
+        database: "answers",
+        request: reservingAt("rivals"),
+        cells: byKind(UNAUTHENTICATED, self(409, "PRICE_STALE"), UNAUTHENTICATED),
+      },
+      {
+        name: "an unknown price",
+        database: "answers",
+        request: reservingAt("unknown price"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "the place's answer to the owning buyer",
+        database: "answers",
+        request: reservingAt("answer"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the rival's answer to them, its shop no longer permitted",
+        database: "answers",
+        request: reservingAt("rival's answer"),
+        cells: buyerCells(self(409, "PRICE_STALE")),
+      },
+      {
+        name: "an answer to them past its 24 hours",
+        database: "answers",
+        request: reservingAt("ended answer"),
+        cells: buyerCells(self(409, "PRICE_STALE")),
+      },
+      {
+        name: "an unknown answer",
+        database: "answers",
+        request: reservingAt("unknown answer"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
     ],
   },
   {
     // Reserving an offer (B22; spec §4, §14, §28; T7, T8, T13, T22, T27, T54): its request's buyer alone, with
     // a key; one above the budget, and anyone else's, NOT_FOUND before any term is compared. The answer never
-    // carries the code. Last, the place's offer on `read` reserved, so no row before reads it reserved.
+    // carries the code. The place's offer on `read` reserved last of those, so no row before reads it reserved. At a
+    // price of the day, anyone signed in to the app; at a private answer, the buyer it was given to alone (T11, T19).
     operationId: "createReservation",
     states: [
       {
@@ -12071,6 +12194,48 @@ export const MATRIX: readonly Row[] = [
         request: reserving("within", { replay: true }),
         cells: buyerCells(self(201)),
       },
+      {
+        name: "at the price of the day that counts, no Idempotency-Key",
+        database: "answers",
+        request: reservingAt("counted", { keyless: true }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+      {
+        name: "as fresh a price, its branch suspended",
+        database: "answers",
+        request: reservingAt("suspended"),
+        cells: byKind(UNAUTHENTICATED, self(409, "PRICE_STALE"), UNAUTHENTICATED),
+      },
+      {
+        name: "the rival's answer to the owning buyer, its shop no longer permitted",
+        database: "answers",
+        request: reservingAt("rival's answer"),
+        cells: buyerCells(self(409, "PRICE_STALE")),
+      },
+      {
+        name: "an unknown answer",
+        database: "answers",
+        request: reservingAt("unknown answer"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "at the price that counts, by each person, then the same key and body again",
+        database: "answers",
+        request: reservingAt("counted", { replay: isPerson }),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "at the place's answer to the owning buyer, then the same key and body again",
+        database: "answers",
+        request: reservingAt("answer", { replay: (role) => role === "buyer.owner" }),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "at the same price again, one held there already",
+        database: "answers",
+        request: reservingAt("counted"),
+        cells: byKind(UNAUTHENTICATED, self(409, "STATE_CONFLICT"), UNAUTHENTICATED),
+      },
     ],
   },
   {
@@ -12089,6 +12254,18 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: reservationAt("lapsed"),
         cells: buyerCells(self(200)),
+      },
+      {
+        name: "the one made at a price of the day that has expired since",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).priced.price.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's, made at a shop's answer to them alone (T11)",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).priced.answer.reservation }),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
         name: "an unknown reservation",
@@ -12157,6 +12334,18 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: reservationAt("held"),
         cells: buyerCells(self(200)),
+      },
+      {
+        name: "the reservation made at a price of the day",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).priced.price.reservation }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's, made at a shop's answer to them alone (T11)",
+        database: "answers",
+        params: (world) => ({ reservation_id: planted(world).priced.answer.reservation }),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
       },
       {
         name: "a reservation past its deadline",
@@ -12498,6 +12687,18 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(self(200)),
       },
       {
+        name: "the purchase of a reservation made at a price of the day",
+        database: "answers",
+        params: (world) => ({ purchase_id: planted(world).priced.price.purchase }),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the purchase of the other buyer's, made at a shop's answer to them alone (T11)",
+        database: "answers",
+        params: (world) => ({ purchase_id: planted(world).priced.answer.purchase }),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
         name: "an unknown purchase",
         database: "answers",
         params: () => ({ purchase_id: unknownId("pur") }),
@@ -12538,6 +12739,24 @@ export const MATRIX: readonly Row[] = [
         name: "the counter purchase at the world's first branch",
         database: "answers",
         params: counterAt("counter"),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the purchase made at the world's first branch's price of the day",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.branch,
+          purchase_id: planted(world).priced.price.purchase,
+        }),
+        cells: pickupCells(ofBranch(200)),
+      },
+      {
+        name: "the purchase made at that branch's own answer to one buyer: what's due, never whose, nor their question",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.branch,
+          purchase_id: planted(world).priced.answer.purchase,
+        }),
         cells: pickupCells(ofBranch(200)),
       },
       {

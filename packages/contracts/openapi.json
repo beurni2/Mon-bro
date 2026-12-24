@@ -62809,7 +62809,7 @@
           },
           "reservable": {
             "type": "boolean",
-            "description": "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. False for every price until a reservation can be made at one (docs/plans/stage-3-api.md, slice 6). Reserving checks it again (T27)."
+            "description": "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27)."
           }
         }
       },
@@ -67308,7 +67308,7 @@
           },
           "reservable": {
             "type": "boolean",
-            "description": "Whether one can be reserved at this price now: the branch could still answer for this pack (T65; FQ46), it counts the pack's stock and has a free unit (FQ111). False once the pack is no longer followed. False for every answer until a reservation can be made at one, as `DailyPrice.reservable`."
+            "description": "Whether one can be reserved at this price now: the branch could still answer for this pack (T65; FQ46), it counts the pack's stock and has a free unit (FQ111). False once the pack is no longer followed."
           }
         }
       },
@@ -69187,7 +69187,7 @@
         }
       },
       "ReservationSource": {
-        "description": "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072). Until the API serves the last two (docs/plans/stage-3-api.md, slice 6), they answer INVALID_REQUEST naming `source.type`.",
+        "description": "What's reserved: a private offer, a day's price or a private price answer, one kind of reservation after that (ADR-072).",
         "oneOf": [
           {
             "$ref": "#/components/schemas/OfferReservationSource"
