@@ -318,6 +318,8 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
     await photos(at, at.branchId, [photo]);
+    // The next claim is the derive's: the shop's product queued a look at its prices too (`branch_prices.match`).
+    await onlyFor(photo);
     const atPut = gate();
     const putGoes = gate();
     const atRemove = gate();
