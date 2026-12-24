@@ -29,6 +29,7 @@ const EVERY_FIELD: SuggestionBody = {
   id: "csg_telesahel_43ts",
   suggested: described,
   current: { ...described, details: "Avec le Wi-Fi. La référence au dos est 43TS." },
+  feature: "daily_prices",
   status: "rejected",
   exchanges: [
     {

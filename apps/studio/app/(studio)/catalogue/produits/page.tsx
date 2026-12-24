@@ -1,7 +1,7 @@
 // S02 / Catalogue: "Produits" (studio §6.3, §14.3; cat §2, §3.1; T64): the catalog's families and
 // variants as Studio manages them, drafts and archived ones included, searched by words (titles,
-// brands, models, barcodes and aliases) and filtered by category and state, as the contract's
-// listStudioCatalog takes them. A product a line: its name with what tells it from the next one, its
+// brands, models, barcodes and aliases) and filtered by category, state and follow in Le Prix du Jour,
+// as the contract's listStudioCatalog takes them. A product a line: its name with what tells it from the next one, its
 // type, its category, its state (a published one's next version in draft included), when it last
 // changed, and one link, to its page (./[id]/). An empty catalog and filters nothing answers are two
 // different states (studio §14.2). The search, the filters and the API's cursor are in the address,
@@ -24,6 +24,7 @@ import {
   entryHref,
   entryPlaceOf,
   filtered,
+  FOLLOWED,
   kindWords,
   latest,
   listLine,
@@ -122,6 +123,8 @@ export default async function CatalogListPage({
   const known = categories.ok ? categories.data.items : [];
   const names = new Map(known.map((category) => [category.id, category.name]));
   const any = filtered(filters);
+  // No product followed at all, apart from none that the other choices leave.
+  const onlyFollowed = filters.followed === true && !filtered({ ...filters, followed: null });
   const list = catalogHref(NO_FILTERS);
   return (
     <>
@@ -164,6 +167,16 @@ export default async function CatalogListPage({
             choices: [
               { value: "", label: t("catalog.entries.stateAll") },
               ...STATES.map((state) => ({ value: state, label: t(`catalog.entries.stateWord.${state}`) })),
+            ],
+          },
+          {
+            name: "prix",
+            label: t("catalog.entries.daily.fact"),
+            value: filters.followed === null ? "" : FOLLOWED[filters.followed ? "yes" : "no"],
+            choices: [
+              { value: "", label: t("catalog.entries.daily.all") },
+              { value: FOLLOWED.yes, label: t("catalog.entries.daily.yes") },
+              { value: FOLLOWED.no, label: t("catalog.entries.daily.no") },
             ],
           },
         ]}
@@ -225,6 +238,8 @@ export default async function CatalogListPage({
             })}
           </tbody>
         </table>
+      ) : onlyFollowed ? (
+        <Empty title={t("catalog.entries.daily.noneTitle")} words={t("catalog.entries.daily.none")} clear={list} />
       ) : any ? (
         <Empty title={t("catalog.entries.filteredTitle")} words={t("catalog.entries.filtered")} clear={list} />
       ) : (

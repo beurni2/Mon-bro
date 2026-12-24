@@ -39,6 +39,7 @@ import {
   unansweredOf,
   uncertainIf,
 } from "../../../../src/command.ts";
+import { dailyUseOf } from "../../../../src/daily-pack.ts";
 import type { StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
@@ -144,6 +145,7 @@ function previewedOf(value: unknown): Previewed | null {
   const lines = count(affected["stock_lines"]);
   const units = count(affected["units"]);
   const registrations = count(affected["registrations"]);
+  const daily = dailyUseOf(affected["daily_pack"]);
   const expiresAt = body["expires_at"];
   const serverTime = body["server_time"];
   if (previewId === null || source === null || target === null || branches === null || lines === null) return null;
@@ -153,7 +155,13 @@ function previewedOf(value: unknown): Previewed | null {
       preview_id: previewId,
       source,
       target,
-      affected: { branches, stock_lines: lines, units, ...(registrations === null ? {} : { registrations }) },
+      affected: {
+        branches,
+        stock_lines: lines,
+        units,
+        ...(registrations === null ? {} : { registrations }),
+        ...(daily === null ? {} : { daily_pack: daily }),
+      },
       expires_at: expiresAt,
       server_time: serverTime,
     },

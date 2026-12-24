@@ -120,7 +120,11 @@ describe("the catalog list's filters", () => {
       q: "télé 43",
       state: "draft",
       category: "cat_televiseurs",
+      followed: null,
     });
+    expect(filtersOf({ prix: "suivis" }).followed).toBe(true);
+    expect(filtersOf({ prix: "non-suivis" }).followed).toBe(false);
+    expect(filtersOf({ prix: "true" })).toEqual(NO_FILTERS);
     expect(filtersOf({ q: "   ", type: "famille", statut: "merged", categorie: "../x" })).toEqual(NO_FILTERS);
     expect(filtersOf({ q: ["a", "b"] })).toEqual(NO_FILTERS);
   });
@@ -131,11 +135,15 @@ describe("the catalog list's filters", () => {
   });
 
   it("writes Studio's address and the API's query from the same filters", () => {
-    const filters = { q: "télé 43", state: "review", category: "cat_televiseurs" } as const;
+    const filters = { q: "télé 43", state: "review", category: "cat_televiseurs", followed: null } as const;
     expect(catalogHref(filters, "c2")).toBe(
       "/catalogue/produits?q=t%C3%A9l%C3%A9+43&statut=review&categorie=cat_televiseurs&curseur=c2",
     );
     expect(catalogQuery(filters, "c2")).toBe("?q=t%C3%A9l%C3%A9+43&state=review&category_id=cat_televiseurs&cursor=c2");
+    expect(catalogHref({ ...NO_FILTERS, followed: true })).toBe("/catalogue/produits?prix=suivis");
+    expect(catalogQuery({ ...NO_FILTERS, followed: true })).toBe("?followed=true");
+    expect(catalogHref({ ...NO_FILTERS, followed: false })).toBe("/catalogue/produits?prix=non-suivis");
+    expect(catalogQuery({ ...NO_FILTERS, followed: false })).toBe("?followed=false");
     expect(catalogHref(NO_FILTERS)).toBe("/catalogue/produits");
     expect(catalogQuery(NO_FILTERS)).toBe("");
   });

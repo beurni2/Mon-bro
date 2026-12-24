@@ -18,6 +18,7 @@ import type { VariantBody } from "../../../../src/api.ts";
 import { MERGE_CHECKS, mergeBody, variantLine, type MergeCheck, type MergeMissing } from "../../../../src/catalog.ts";
 import { secondsLeft } from "../../../../src/command.ts";
 import { entryHref } from "../../../../src/entries.ts";
+import { dailyEnds, dailyUseFacts } from "../../../../src/daily-pack.ts";
 import { duration } from "../../../../src/format.ts";
 import { t, type StringKey } from "../../../../src/strings.ts";
 import { useHydrated } from "../../../use-hydrated.ts";
@@ -41,11 +42,13 @@ export type Loaded =
   | { readonly kind: "missing" }
   | { readonly kind: "unavailable" };
 
-/** A search with the catalog's public search: the words, and the active variants it found (null
- * when it failed). */
+/** A search among the catalog's published variants: the words, and what it found (null when it
+ * failed), each with its name and the line that tells it from the next. */
 export interface Found {
   readonly q: string;
-  readonly results: readonly VariantBody[] | null;
+  readonly results: readonly { readonly id: string; readonly label: string; readonly line: string }[] | null;
+  /** More match than the page shows. */
+  readonly more: boolean;
 }
 
 type Act = (form: FormData) => void;
@@ -243,7 +246,7 @@ function chosen(label: string, variant: VariantBody, change: string): Fact {
   };
 }
 
-/** The search among the catalog's active variants, and what it found, each with the link that
+/** The search among the catalog's published variants, and what it found, each with the link that
  * chooses it. */
 function Search({
   hidden,
@@ -286,7 +289,7 @@ function Search({
               <li key={variant.id}>
                 <div>
                   <h3>{variant.label}</h3>
-                  <p>{variantLine(variant)}</p>
+                  <p>{variant.line}</p>
                 </div>
                 <Link className="link-button" href={chooseHref(variant.id)} prefetch={false}>
                   <span>
@@ -297,6 +300,7 @@ function Search({
               </li>
             ))}
           </ul>
+          {found.more ? <p className="secondary">{t("catalog.merge.more")}</p> : null}
         </section>
       )}
     </>
@@ -399,6 +403,8 @@ function StepView({
   readonly preview: Previewed | null;
   readonly children: ReactNode;
 }) {
+  const daily = preview?.body.affected.daily_pack;
+  const counted = daily === undefined ? [] : dailyUseFacts(daily);
   return (
     <>
       <PageHead title={title} titleRef={titleRef}>
@@ -431,6 +437,14 @@ function StepView({
                   ]}
                 />
               </section>
+              {daily === undefined ? null : (
+                <section className="stack" aria-labelledby="daily">
+                  <h2 id="daily">{t("catalog.entries.daily.fact")}</h2>
+                  {counted.length === 0 ? null : <Facts facts={counted} />}
+                  <p>{t("catalog.entries.daily.duplicateLeaves")}</p>
+                  {dailyEnds(daily).length > 0 ? <p>{t("catalog.entries.daily.duplicateAsked")}</p> : null}
+                </section>
+              )}
             </>
           )}
           <section className="stack" aria-labelledby="history">

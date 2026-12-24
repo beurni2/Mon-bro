@@ -81,6 +81,22 @@ export const PAGES: readonly Shown[] = [
     choices: { ...TELESAHEL, previewCatalogArchive: "example=web-archive-telesahel" },
   },
   {
+    path: "/catalogue/produits/var_telesahel_43ts/prix-du-jour",
+    heading: "Suivre dans Le Prix du Jour",
+    forms: 1,
+    choices: { getStudioCatalogEntry: "example=web-entry-telesahel-not-followed" },
+  },
+  // The same address once it's followed, opened from the list of the followed ones.
+  {
+    path: "/catalogue/produits/var_telesahel_43ts/prix-du-jour?prix=suivis",
+    heading: "Arrêter le suivi du Prix du Jour",
+    forms: 1,
+    choices: {
+      getStudioCatalogEntry: "example=web-entry-telesahel-followed",
+      previewDailyPackStop: "example=web-daily-stop",
+    },
+  },
+  {
     path: "/catalogue/schemas",
     heading: "Catégories et attributs",
     forms: 0,

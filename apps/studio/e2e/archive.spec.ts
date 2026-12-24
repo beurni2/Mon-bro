@@ -115,6 +115,29 @@ test("a family’s preview counts its published variants, which stay published o
   await shoot(page, "S02-archivage-famille");
 });
 
+test("archiving a product followed in Le Prix du Jour counts what ends there too (cat §9.3)", async ({
+  page,
+  context,
+}) => {
+  await openArchive(page, context, { previewCatalogArchive: "example=web-archive-telesahel-followed" });
+  const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
+  await expect(touches.locator("dt")).toHaveText([
+    "Enregistrements actifs des boutiques",
+    "Demandes ouvertes",
+    "Offres ouvertes",
+    "Prix confirmés en cours",
+    "Demandes de prix ouvertes",
+    "Alertes de prix actives",
+  ]);
+  await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "2", "1", "3"]);
+  const stops = page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem");
+  await expect(stops.nth(2)).toHaveText(/^Il quitte Le Prix du Jour\s: ses prix ne s’affichent plus\.$/u);
+  await expect(stops.nth(3)).toHaveText("Les demandes de prix ouvertes se terminent.");
+  await expect(stops.nth(4)).toHaveText("Les alertes de prix ne préviennent plus.");
+  await accessible(page);
+  await shoot(page, "S02-archiver-suivi");
+});
+
 test("the archive isn’t sent without a reason, and the field says so", async ({ page, context }) => {
   await openArchive(page, context);
   await confirm(page).click();

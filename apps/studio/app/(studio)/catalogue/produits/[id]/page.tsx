@@ -23,6 +23,7 @@ import {
 } from "../../../../../src/api.ts";
 import { storageOrigin } from "../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { comparable } from "../../../../../src/daily-pack.ts";
 import { catalogHref, entryHref, entryIdOf, entryPlaceOf, latest, titleOf } from "../../../../../src/entries.ts";
 import { currentImageOf, pickPhoto } from "../../../../../src/photos.ts";
 import { allows, type StudioOperation } from "../../../../../src/roles.ts";
@@ -161,6 +162,7 @@ export default async function EntryPage({
         draft: entry.draft?.number ?? null,
         published: entry.published?.number ?? null,
         needsImage: imageId === undefined && latest(entry)?.placeholder !== true,
+        followed: comparable(entry) ? entry.daily_pack?.followed === true : null,
       }}
       place={place}
       head={<EntryHead entry={entry} />}
@@ -183,6 +185,7 @@ export default async function EntryPage({
         archive: may("archiveCatalogEntry"),
         add: may("createCatalogVariant"),
         merge: may("mergeVariants"),
+        follow: may("followDailyPack"),
       }}
       said={said}
       now={result.answeredAt ?? entry.updated_at}

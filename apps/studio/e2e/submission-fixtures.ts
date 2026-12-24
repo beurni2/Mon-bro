@@ -423,6 +423,8 @@ export const SUBMISSION_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The buyer's suggestion waiting for an answer, then answered with a correction.
   "web-suggestion-asked": { ...suggestion, body: suggestionAsked },
   "web-suggestion-answered": { ...suggestion, body: suggestionAnswered },
+  // Suggested from Le Prix du Jour, where the buyer looked for its price (FQ68).
+  "web-suggestion-daily": { ...suggestion, body: { ...suggestionAnswered, feature: "daily_prices" } },
   // Resolved to the Télésahel 43TS: the buyer checks it and publishes the request from the app.
   "web-suggestion-resolved": {
     ...suggestion,

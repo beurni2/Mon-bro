@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import type { CatalogEntryBody } from "../../../../../src/api.ts";
 import { capitalised, packText } from "../../../../../src/catalog.ts";
+import { comparable } from "../../../../../src/daily-pack.ts";
 import {
   changesOf,
   conditionsText,
@@ -135,8 +136,24 @@ function familyFacts(version: EntryVersion): readonly (Fact | null)[] {
   ];
 }
 
+const said = (label: string, value: string | undefined): Fact | null => (value === undefined ? null : { label, value });
+
+/** What a variant is, as shops and buyers read it: Le Prix du Jour compares the shops' prices for
+ * exactly this (cat §9.1; ./prix-du-jour/page.tsx). */
+export function comparedFacts(version: EntryVersion): readonly (Fact | null)[] {
+  return [
+    said(t("catalog.entries.entry.fieldBrand"), version.brand),
+    said(t("catalog.entries.entry.fieldModel"), version.model),
+    said(t("catalog.entries.entry.fieldGrade"), version.grade),
+    ...attributeFacts(version),
+    said(
+      t("catalog.entries.entry.fieldPack"),
+      version.pack === undefined ? undefined : capitalised(packText(version.pack)),
+    ),
+  ];
+}
+
 function variantFacts(entry: CatalogEntryBody, version: EntryVersion, place: EntryPlace): readonly (Fact | null)[] {
-  const said = (label: string, value: string | undefined) => (value === undefined ? null : { label, value });
   return [
     entry.family === undefined
       ? null
@@ -148,14 +165,7 @@ function variantFacts(entry: CatalogEntryBody, version: EntryVersion, place: Ent
             </Link>
           ),
         },
-    said(t("catalog.entries.entry.fieldBrand"), version.brand),
-    said(t("catalog.entries.entry.fieldModel"), version.model),
-    said(t("catalog.entries.entry.fieldGrade"), version.grade),
-    ...attributeFacts(version),
-    said(
-      t("catalog.entries.entry.fieldPack"),
-      version.pack === undefined ? undefined : capitalised(packText(version.pack)),
-    ),
+    ...comparedFacts(version),
     said(t("catalog.entries.entry.fieldConditions"), conditionsText(version.conditions) ?? undefined),
     version.gtin === undefined
       ? null
@@ -222,9 +232,25 @@ function VariantList({ variants, place }: { readonly variants: Exclude<Variants,
   );
 }
 
-/** Its versions, who published the last one and when; the branches that sell it; whether search finds
- * it by its meaning (Stage 2A; ADR-048; cat §3.2), and what still works while it doesn't, with the way
- * to the jobs for whoever may read them; what it was merged into, and when it was archived. */
+/** Whether Le Prix du Jour follows it (cat §9.3): a published variant's alone, once the API says. */
+function dailyFact(entry: CatalogEntryBody, when: When): Fact | null {
+  const { daily_pack: pack } = entry;
+  if (pack === undefined || !comparable(entry)) return null;
+  const since = pack.followed_since;
+  return {
+    label: t("catalog.entries.daily.fact"),
+    value: !pack.followed
+      ? t("catalog.entries.daily.notFollowed")
+      : since === undefined
+        ? t("catalog.entries.daily.followedShort")
+        : t("catalog.entries.daily.followed", { time: when(since) }),
+  };
+}
+
+/** Its versions, who published the last one and when; the branches that sell it; whether Le Prix du
+ * Jour follows it; whether search finds it by its meaning (Stage 2A; ADR-048; cat §3.2), and what
+ * still works while it doesn't, with the way to the jobs for whoever may read them; what it was merged
+ * into, and when it was archived. */
 export function EntryHistory({
   entry,
   when,
@@ -269,6 +295,7 @@ export function EntryHistory({
                 value: String(entry.registrations),
                 figure: true,
               },
+          dailyFact(entry, when),
           status === null || published === undefined
             ? null
             : {

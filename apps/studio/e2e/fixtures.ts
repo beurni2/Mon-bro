@@ -548,6 +548,9 @@ const telesahel = {
   updated_at: "2026-12-01T10:30:00Z",
 };
 const telesahelDraft = { ...telesahel, draft: telesahelV2, version: 3, updated_at: "2026-12-02T08:35:00Z" };
+/** Télésahel 43TS in Le Prix du Jour (Stage 3; cat §9.3): followed since 1 December, or not yet. */
+const followedPack = { followed: true, followed_since: "2026-12-01T10:45:00Z", gaps: [] };
+const dailyUse = { registrations: 2, prices: 2, price_inquiries: 1, price_alerts: 3 };
 /** Télésahel 43TS's version 2 published by Ben, and its draft given up instead. */
 const telesahelPublished = {
   ...telesahel,
@@ -790,6 +793,33 @@ const catalogError = (code: string, message: string, request_id: string, extra: 
   request_id,
   ...extra,
 });
+
+// Le Prix du Jour's packs (Stage 3; cat §9.3).
+const dailyFollow = {
+  operation: "followDailyPack",
+  method: "POST",
+  path: `${ENTRIES}/{entry_id}/daily-follows`,
+  status: 201,
+} as const;
+const dailyStop = {
+  operation: "stopDailyPack",
+  method: "POST",
+  path: "/v1/studio/daily-pack-stops",
+  status: 201,
+} as const;
+const dailyStopPreview = {
+  operation: "previewDailyPackStop",
+  method: "POST",
+  path: "/v1/studio/daily-pack-stop-previews",
+  status: 200,
+} as const;
+const telesahelStopPreview = {
+  preview_id: "prv_daily_stop_telesahel_43ts",
+  entry: telesahelRef,
+  affected: dailyUse,
+  expires_at: "2026-12-02T08:50:00Z",
+  server_time: SERVER_TIME,
+};
 
 // S02 / Schémas de catégorie (F23): the tree F23 draws, and Téléviseurs' schema in two versions: the
 // first published, the second a draft that compares the screen "at least", adds Smart TV and HDR and
@@ -1369,7 +1399,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-prod": { ...overview, body: overviewBody(["admin"], "prod") },
   // F33: the television, with its note and two photos.
   "web-proposal-tv": { ...proposal, body: tvProposal },
-  // F32: the two televisions, read by id, and found by the search.
+  // F32: the two televisions, read by id, and found by the search among Studio's published variants.
   "web-tv-pair": {
     operation: "getVariant",
     method: "GET",
@@ -1379,11 +1409,25 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     bodies: { [tvDuplicate.id]: tvDuplicate, [tvKept.id]: tvKept },
   },
   "web-tv-search": {
-    operation: "searchVariants",
+    operation: "listStudioCatalog",
     method: "GET",
-    path: "/v1/catalog/variants",
+    path: ENTRIES,
     status: 200,
-    body: { items: [tvDuplicate, tvKept] },
+    body: {
+      items: [tvDuplicate, tvKept].map(({ id, label }) => ({
+        ...telesahel,
+        id,
+        published: { ...telesahelV1, title: label },
+        equivalence_key: `televiseurs|${id}`,
+      })),
+    },
+  },
+  "web-tv-search-more": {
+    operation: "listStudioCatalog",
+    method: "GET",
+    path: ENTRIES,
+    status: 200,
+    body: { items: [telesahel], next_cursor: "page-2" },
   },
   // F51: a preview that expires three seconds after the API's answer (T1).
   "web-merge-soon": {
@@ -1397,6 +1441,36 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       target: { id: tvKept.id, label: tvKept.label },
       affected: { branches: 1, stock_lines: 1, units: 2 },
       expires_at: "2026-12-02T08:40:03Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // The duplicate followed in Le Prix du Jour (Stage 3): its prices end with the merge, and buyers'
+  // requests and alerts read as the product kept. Then before the API counts any of them.
+  "web-merge-followed": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 200,
+    body: {
+      preview_id: "vmp_tv_duplicate_followed",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      affected: { branches: 1, stock_lines: 1, units: 2, registrations: 1, daily_pack: dailyUse },
+      expires_at: "2026-12-02T08:55:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-merge-followed-uncounted": {
+    operation: "previewVariantMerge",
+    method: "POST",
+    path: "/v1/studio/variant-merge-previews",
+    status: 200,
+    body: {
+      preview_id: "vmp_tv_duplicate_followed_uncounted",
+      source: { id: tvDuplicate.id, label: tvDuplicate.label },
+      target: { id: tvKept.id, label: tvKept.label },
+      affected: { branches: 1, stock_lines: 1, units: 2, registrations: 1, daily_pack: { registrations: 1 } },
+      expires_at: "2026-12-02T08:55:00Z",
       server_time: SERVER_TIME,
     },
   },
@@ -1722,6 +1796,53 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // As its page reads it again once its version 2 is published, or its draft given up.
   "web-entry-telesahel-published": { ...entry, body: telesahelPublished, bodies: families },
   "web-entry-telesahel-discarded": { ...entry, body: telesahelDiscarded, bodies: families },
+  // Le Prix du Jour (Stage 3): not followed yet, followed, and what its record lacks to be.
+  "web-entry-telesahel-not-followed": {
+    ...entry,
+    body: { ...telesahel, daily_pack: { followed: false, gaps: [] } },
+    bodies: families,
+  },
+  "web-entry-telesahel-followed": { ...entry, body: { ...telesahel, daily_pack: followedPack }, bodies: families },
+  // Followed, with a draft that renames it: Le Prix du Jour compares the published version.
+  "web-entry-telesahel-followed-renamed": {
+    ...entry,
+    body: { ...telesahelMoved, daily_pack: followedPack },
+    bodies: families,
+  },
+  // Archived, or never published: there is no version to compare.
+  "web-entry-telesahel-archived-unfollowed": {
+    ...entry,
+    body: {
+      ...telesahel,
+      state: "archived",
+      version: 3,
+      updated_at: SERVER_TIME,
+      archived_at: SERVER_TIME,
+      daily_pack: { followed: false, gaps: [{ kind: "unpublished" }] },
+    },
+    bodies: families,
+  },
+  "web-entry-telesahel-incomplete": {
+    ...entry,
+    body: {
+      ...telesahel,
+      daily_pack: {
+        followed: false,
+        gaps: [
+          { kind: "attribute", attribute_key: "ecran_pouces" },
+          { kind: "attribute", attribute_key: "garantie" },
+          { kind: "model_or_size" },
+          { kind: "new_condition" },
+        ],
+      },
+    },
+    bodies: families,
+  },
+  "web-entry-telesahel-to-complete": {
+    ...entry,
+    body: { ...telesahel, daily_pack: { followed: false, gaps: [{ kind: "new_condition" }] } },
+    bodies: families,
+  },
   // Stage 2A, its published version's index status (slice 5; handoff 4's F27): to index, failed, suspended.
   "web-entry-telesahel-index-pending": {
     ...entry,
@@ -1978,6 +2099,48 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // F22: archiving Télésahel 43TS would stop two registrations; one open request and one open offer
   // name it and keep their snapshot.
   "web-archive-telesahel": { ...archivePreview, body: telesahelArchivePreview },
+  // Followed in Le Prix du Jour (Stage 3): its prices, the price requests and the alerts end too.
+  "web-archive-telesahel-followed": {
+    ...archivePreview,
+    body: { ...telesahelArchivePreview, affected: { ...telesahelArchivePreview.affected, daily_pack: dailyUse } },
+  },
+  // Le Prix du Jour (Stage 3): Télésahel 43TS followed; stopping it previewed, with every count, with
+  // the registrations alone (before the shops' prices exist), and three seconds from running out; stopped.
+  "web-daily-followed": {
+    ...dailyFollow,
+    body: {
+      id: "dpc_telesahel_follow",
+      entry: telesahelRef,
+      followed: true,
+      reason: "Vendu dans plusieurs boutiques de Ouagadougou.",
+      by: ben,
+      changed_at: SERVER_TIME,
+    },
+  },
+  "web-daily-stop": { ...dailyStopPreview, body: telesahelStopPreview },
+  "web-daily-stop-registrations": {
+    ...dailyStopPreview,
+    body: { ...telesahelStopPreview, affected: { registrations: 2 } },
+  },
+  "web-daily-stop-soon": {
+    ...dailyStopPreview,
+    body: {
+      ...telesahelStopPreview,
+      preview_id: "prv_daily_stop_telesahel_soon",
+      expires_at: "2026-12-02T08:40:03Z",
+    },
+  },
+  "web-daily-stopped": {
+    ...dailyStop,
+    body: {
+      id: "dpc_telesahel_stop",
+      entry: telesahelRef,
+      followed: false,
+      reason: "Modèle remplacé par le fabricant.",
+      by: ben,
+      changed_at: SERVER_TIME,
+    },
+  },
   // The same preview, three seconds from running out on the API's clock (T1).
   "web-archive-telesahel-soon": {
     ...archivePreview,

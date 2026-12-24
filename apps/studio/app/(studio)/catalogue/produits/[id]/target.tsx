@@ -18,6 +18,8 @@ export interface ProductRecord {
   readonly published: number | null;
   /** Its latest version shows no image, which a publication asks for. */
   readonly needsImage: boolean;
+  /** Whether Le Prix du Jour follows it; null for a product that is never compared, or not yet. */
+  readonly followed: boolean | null;
 }
 
 /** The fields every form sends: the entry and the version the page read. */

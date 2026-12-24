@@ -349,6 +349,15 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...previewing(), preview: extra })).toEqual(previewing());
   });
 
+  it("keeps the counts of a duplicate Le Prix du Jour follows, and nothing about anyone (cat §9.3, T8)", () => {
+    const daily = { registrations: 1, prices: 1, price_inquiries: 0, price_alerts: 2 };
+    const body = (pack: object) => ({ ...PREVIEW, affected: { ...PREVIEW.affected, daily_pack: pack } });
+    expect(
+      stateOf({ ...previewing(), preview: { ...PREVIEWED, body: body({ ...daily, buyers: ["usr_deb"] }) } }),
+    ).toEqual(previewing({ preview: { ...PREVIEWED, body: body(daily) as never } }));
+    expect(stateOf({ ...previewing(), preview: { ...PREVIEWED, body: body({ prices: 2 }) } })).toEqual(previewing());
+  });
+
   it("is the choice for anything malformed", () => {
     for (const value of [
       null,

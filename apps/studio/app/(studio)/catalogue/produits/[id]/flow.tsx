@@ -3,8 +3,9 @@
 // §6.3, §14.1; cat §2.3, §3.2, §11; T54, T64; FQ53):
 // - its actions, one first: with a draft, "Vérifier avant publication"; without one, "Modifier". Then
 //   the others it takes now, a line each: its editor (./modifier/page.tsx), a new variant of a
-//   family, a merge, its draft given up, its archive. What a page of its own does is a link; giving
-//   the draft up is confirmed here, once what stays is said;
+//   family, its follow in Le Prix du Jour (./prix-du-jour/page.tsx), a merge, its draft given up, its
+//   archive. What a page of its own does is a link; giving the draft up is confirmed here, once what
+//   stays is said;
 // - the publication (./publication.tsx): what there is to correct, or the version as buyers and shops
 //   will read it, then "Publier la version N";
 // - how the last step ended, over the actions: a version published, a draft created, saved or given
@@ -39,6 +40,7 @@ export interface Can {
   readonly archive: boolean;
   readonly add: boolean;
   readonly merge: boolean;
+  readonly follow: boolean;
 }
 
 export type Said = "cree" | "enregistre" | null;
@@ -309,12 +311,20 @@ function Offered({
   const { id, kind, draft, published } = record;
   const check = draft !== null && can.publish;
   const edit = entryHref(id, place, "modifier");
-  const links: readonly ({ readonly words: "edit" | "addVariant" | "merge"; readonly href: string } | null)[] = [
-    can.edit && draft !== null ? { words: "edit", href: edit } : null,
+  const links: readonly ({ readonly words: string; readonly href: string } | null)[] = [
+    can.edit && draft !== null ? { words: t("catalog.entries.entry.edit"), href: edit } : null,
     // A family opened for a shop's proposal offers its variant first, above (ForProposal).
-    can.add && kind === "family" && place.proposal === null ? { words: "addVariant", href: newVariantHref(id) } : null,
+    can.add && kind === "family" && place.proposal === null
+      ? { words: t("catalog.entries.entry.addVariant"), href: newVariantHref(id) }
+      : null,
+    can.follow && record.followed !== null
+      ? {
+          words: t(record.followed ? "catalog.entries.daily.stop" : "catalog.entries.daily.follow"),
+          href: entryHref(id, place, "prix-du-jour"),
+        }
+      : null,
     can.merge && kind === "variant" && published !== null
-      ? { words: "merge", href: `/catalogue/fusion?doublon=${encodeURIComponent(id)}` }
+      ? { words: t("catalog.entries.entry.merge"), href: `/catalogue/fusion?doublon=${encodeURIComponent(id)}` }
       : null,
   ];
   return (
@@ -337,7 +347,7 @@ function Offered({
           link === null ? null : (
             <li key={link.words}>
               <Link className="action-link" href={link.href} prefetch={false}>
-                {t(`catalog.entries.entry.${link.words}`)}
+                {link.words}
                 <Icon name="chevron" />
               </Link>
             </li>

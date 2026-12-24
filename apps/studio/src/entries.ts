@@ -60,9 +60,14 @@ export interface Filters {
   readonly q: string | null;
   readonly state: EntryState | null;
   readonly category: string | null;
+  /** Followed in Le Prix du Jour, or not (cat §9.3). */
+  readonly followed: boolean | null;
 }
 
-export const NO_FILTERS: Filters = { q: null, state: null, category: null };
+export const NO_FILTERS: Filters = { q: null, state: null, category: null, followed: null };
+
+/** The follow's filter in the address, `?prix=suivis` or `?prix=non-suivis`. */
+export const FOLLOWED = { yes: "suivis", no: "non-suivis" } as const;
 
 /** The filters a link names, each checked; anything else is left out. */
 export function filtersOf(params: Readonly<Record<string, string | string[] | undefined>>): Filters {
@@ -70,11 +75,12 @@ export function filtersOf(params: Readonly<Record<string, string | string[] | un
     q: wordsOf(params["q"]),
     state: entryStateOf(params["statut"]),
     category: entryIdOf(params["categorie"]),
+    followed: params["prix"] === FOLLOWED.yes ? true : params["prix"] === FOLLOWED.no ? false : null,
   };
 }
 
 export function filtered(filters: Filters): boolean {
-  return filters.q !== null || filters.state !== null || filters.category !== null;
+  return Object.values(filters).some((value) => value !== null);
 }
 
 /** The list's address for filters and a page: Studio's words in the address, the contract's values. */
@@ -83,6 +89,7 @@ export function catalogHref(filters: Filters, cursor: string | null = null): str
   if (filters.q !== null) query.set("q", filters.q);
   if (filters.state !== null) query.set("statut", filters.state);
   if (filters.category !== null) query.set("categorie", filters.category);
+  if (filters.followed !== null) query.set("prix", filters.followed ? FOLLOWED.yes : FOLLOWED.no);
   if (cursor !== null) query.set("curseur", cursor);
   const text = query.toString();
   return text === "" ? "/catalogue/produits" : `/catalogue/produits?${text}`;
@@ -108,12 +115,12 @@ export function entryPlaceOf(params: Readonly<Record<string, string | string[] |
   };
 }
 
-/** A product's page, or a step on it ("modifier", "archiver"), from the same place; `said` is what
+/** A product's page, or a step on it ("modifier", "archiver", "prix-du-jour"), from the same place; `said` is what
  * the page says once as it opens: the draft created, or saved. */
 export function entryHref(
   id: string,
   place: EntryPlace = FROM_LIST,
-  step: "modifier" | "archiver" | null = null,
+  step: "modifier" | "archiver" | "prix-du-jour" | null = null,
   said: "cree" | "enregistre" | null = null,
 ): string {
   const list = catalogHref(place.filters, place.cursor);
@@ -131,6 +138,7 @@ export function catalogQuery(filters: Filters, cursor: string | null = null): st
   if (filters.q !== null) query.set("q", filters.q);
   if (filters.state !== null) query.set("state", filters.state);
   if (filters.category !== null) query.set("category_id", filters.category);
+  if (filters.followed !== null) query.set("followed", String(filters.followed));
   if (cursor !== null) query.set("cursor", cursor);
   const text = query.toString();
   return text === "" ? "" : `?${text}`;
@@ -144,6 +152,12 @@ export function latest(entry: CatalogEntryBody): EntryVersion | undefined {
 /** The entry's title: its latest version's. */
 export function titleOf(entry: CatalogEntryBody): string {
   return latest(entry)?.title ?? entry.id;
+}
+
+/** What tells one variant from the next in a choice, under its title: its pack, then its attributes. */
+export function detailLine(version: EntryVersion): string {
+  const pack = version.pack === undefined ? [] : [capitalised(packText(version.pack))];
+  return [...pack, ...version.attributes.map(attributeText)].join(" · ");
 }
 
 /** "Écran : 43 pouces": an attribute as a row reads it. */
