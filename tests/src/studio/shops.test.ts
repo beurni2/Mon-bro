@@ -66,6 +66,15 @@ async function opened(merchantId: string, token?: string): Promise<Json> {
 }
 const verificationOf = (at: Shop) => at.merchant["verification"] as Json;
 
+/** Studio's decision on a verification sent once, and the verification it answers. */
+async function decided(at: Shop, payload: Json): Promise<Json> {
+  const path = `/v1/studio/verifications/${String(verificationOf(at)["id"])}/decisions`;
+  const headers = { "if-match": '"2"', "idempotency-key": randomUUID() };
+  const answer = await call(kit, "POST", path, admin.access, { payload, headers });
+  expect(answer.statusCode, answer.body).toBe(201);
+  return answer.json<Json>();
+}
+
 /** A shop whose verification waits for Studio, sent now. */
 async function waiting(zoneId: string, name: string): Promise<Shop> {
   const at = await shop(kit, zoneId, [category], { business_name: name });
@@ -234,7 +243,7 @@ describe("the list (listStudioShops)", () => {
     expect(new Set([...ids(page), ...ids(rest)])).toEqual(new Set([at.merchantId, next.merchantId]));
   });
 
-  it("lists those waiting for Studio oldest submission first, as the verification queue does", async () => {
+  it("lists those waiting for Studio oldest submission first, each once, page by page", async () => {
     const { tag, zone } = await town();
     // Sent in the reverse of their names' order.
     const zeta = await waiting(zone.id, `Zêta ${tag}`);
@@ -244,24 +253,43 @@ describe("the list (listStudioShops)", () => {
     const query = { q: tag, status: "submitted" };
     const all = await found(query);
     expect(ids(all)).toEqual(inOrder);
-    const queue = (await get("/v1/studio/verifications?status=submitted&limit=100")).json<Page>().items;
-    const mine = queue.filter((item) => inOrder.includes((item["merchant"] as Json)["id"] as string));
-    expect(all.items.map((item) => item["verification"])).toEqual(
-      mine.map(({ id, status, submitted_at }) => ({ id, status, submitted_at })),
+    // Each as its own verification says it, sent when its history says.
+    const sent = await Promise.all(
+      [zeta, mu, alpha].map(async (at) => {
+        const id = String(verificationOf(at)["id"]);
+        const file = (await get(`/v1/studio/verifications/${id}`)).json<{ history: { at: string }[] }>();
+        return { id, status: "submitted", submitted_at: file.history.at(-1)?.at };
+      }),
     );
+    expect(all.items.map((item) => item["verification"])).toEqual(sent);
     expect(ids(await found({ q: tag }))).toEqual([...inOrder].reverse());
 
     // Decided between two pages, the first moves out of the list and never the place it held.
     const first = await found({ ...query, limit: 1 });
     expect(ids(first)).toEqual([zeta.merchantId]);
-    await verify(kit, zeta.merchantId, "approved", ["answer_requests"]);
+    await decided(zeta, { decision: "approve", permitted_activities: ["answer_requests"] });
     const second = await found({ ...query, limit: 1, cursor: String(first.next_cursor) });
     expect(ids(second)).toEqual([mu.merchantId]);
     expect(ids(await found({ ...query, limit: 1, cursor: String(second.next_cursor) }))).toEqual([alpha.merchantId]);
 
-    // A cursor of the other order names no place in this one.
+    // A cursor of the other order names no place in this one, and neither does Studio's own decision.
     const byName = await found({ q: tag, limit: 1 });
-    for (const cursor of [String(byName.next_cursor), `1.${String(first.next_cursor).slice(2)}`, uid("vev"), "x"])
+    const [decision] = await kit.sql<{ id: string }[]>`
+      SELECT id FROM app.verification_event
+      WHERE verification_id = ${String(verificationOf(zeta)["id"])} AND by_party = 'studio'`;
+    if (decision === undefined) throw new Error("shops: no decision");
+    for (const cursor of [
+      String(byName.next_cursor),
+      `1.${String(first.next_cursor).slice(2)}`,
+      `0.${decision.id}`,
+      `0.${String(verificationOf(zeta)["id"])}`,
+      `0.${uid("vev")}`,
+      uid("vev"),
+      "0.",
+      `0.${"a".repeat(500)}`,
+      `0.${decision.id}\u0000`,
+      "x",
+    ])
       expect(refused(await list({ ...query, cursor })), cursor).toEqual([422, "cursor"]);
     const named = (name: string, id: string) => `n.${Buffer.from(name).toString("base64url")}.${id}`;
     for (const cursor of [
@@ -273,6 +301,25 @@ describe("the list (listStudioShops)", () => {
       named("Al\u0000pha", alpha.merchantId),
     ])
       expect(refused(await list({ q: tag, cursor })), cursor).toEqual([422, "cursor"]);
+  });
+
+  it("shows a shop that sends its verification again between two pages once more, after those still waiting", async () => {
+    const { tag, zone } = await town();
+    const ended = await waiting(zone.id, `Alpha ${tag}`);
+    const next = await waiting(zone.id, `Bravo ${tag}`);
+    const query = { q: tag, status: "submitted" };
+    const first = await found({ ...query, limit: 1 });
+    expect(ids(first)).toEqual([ended.merchantId]);
+    await decided(ended, {
+      decision: "request_information",
+      requested_items: ["branch_hours"],
+      reason: "Ajoutez vos horaires.",
+    });
+    kit.clock.advance(60_000);
+    expect((await submit(kit, ended.owner.access, ended.merchantId)).statusCode).toBe(201);
+    const rest = await found({ ...query, cursor: String(first.next_cursor) });
+    expect(ids(rest)).toEqual([next.merchantId, ended.merchantId]);
+    expect(rest).not.toHaveProperty("next_cursor");
   });
 
   it("pages shops of the same name by id, each once", async () => {
@@ -350,17 +397,7 @@ describe("a shop's page (getStudioShop)", () => {
     });
 
     // Approved by Studio, then a second branch, added since: guests can't open that one yet (FQ88).
-    const approved = await call(
-      kit,
-      "POST",
-      `/v1/studio/verifications/${String(verificationOf(at)["id"])}/decisions`,
-      admin.access,
-      {
-        payload: { decision: "approve", permitted_activities: ["answer_requests"] },
-        headers: { "idempotency-key": randomUUID(), "if-match": '"2"' },
-      },
-    );
-    expect(approved.statusCode, approved.body).toBe(201);
+    await decided(at, { decision: "approve", permitted_activities: ["answer_requests"] });
     kit.clock.advance(60_000);
     const annexe = await addBranch(kit, at, other.id, "Annexe");
     const branchesOf = async () => (await opened(at.merchantId))["branches"] as Json[];
@@ -392,22 +429,11 @@ describe("a shop's page (getStudioShop)", () => {
   it("says what Studio still waits for from the shop", async () => {
     const { zone } = await town();
     const at = await waiting(zone.id, "Awa Commerce");
-    const asked = await call(
-      kit,
-      "POST",
-      `/v1/studio/verifications/${String(verificationOf(at)["id"])}/decisions`,
-      admin.access,
-      {
-        payload: {
-          decision: "request_information",
-          requested_items: ["branch_photo", "identity_document"],
-          reason: "Façade peu visible.",
-        },
-        headers: { "idempotency-key": randomUUID(), "if-match": '"2"' },
-      },
-    );
-    expect(asked.statusCode, asked.body).toBe(201);
-    const dossier = asked.json<Json>();
+    const dossier = await decided(at, {
+      decision: "request_information",
+      requested_items: ["branch_photo", "identity_document"],
+      reason: "Façade peu visible.",
+    });
     expect((await opened(at.merchantId))["verification"]).toMatchObject({
       status: "needs_information",
       requested_items: dossier["requested_items"],

@@ -194,9 +194,9 @@ export const SUSPENDED_BRANCH_STAFF: readonly Role[] = ["staff.owner", "staff.su
  */
 export const BRANCH_REF_READERS: readonly Role[] = ["studio.admin"];
 /**
- * Who reads any merchant's verification in Studio (S03; spec §19): admin and support, the queue with
- * each merchant's business name, and a dossier with its branches, photos, documents' facts and note.
- * Never finance.
+ * Who reads any merchant's verification in Studio (S03; spec §19): admin and support, the shops' list
+ * with each merchant's business name, and a dossier with its branches, photos, documents' facts and
+ * note. Never finance.
  */
 export const DOSSIER_READERS: readonly Role[] = ["studio.admin", "studio.support"];
 /**
@@ -338,7 +338,7 @@ export interface PlantedWorld extends World {
    */
   readonly shops: {
     readonly merchant: string;
-    /** Its business name, planted (S03's dossier readers and S14's picker, Studio's admin, see it). */
+    /** Its business name, planted (Studio's admin and support see it, in the shops' list and S03's dossier). */
     readonly merchantName: string;
     readonly branch: string;
     readonly otherBranch: string;
@@ -1557,7 +1557,7 @@ export async function plantWorld(
     forms,
     visibleTo,
   });
-  // Every merchant's name, id and verification's id are in Studio's queue too (S03).
+  // Every merchant's name, id and verification's id are in Studio's list of shops too (S03).
   const businessName = nameSentinel("the merchant's business name", [...MERCHANT_STAFF, ...DOSSIER_READERS]);
   const competitorName = nameSentinel("the competitor's business name", [...C_STAFF, ...DOSSIER_READERS]);
   const businessPhone = phoneSentinel("the merchant's business number");
@@ -2151,8 +2151,8 @@ export async function plantWorld(
    * with its first revision of that variant, new, its zones (the buyer's open Mes zones, and the place's
    * zone added), its dispatch to the place's branch and to the world's first branch and the
    * competitor's (planted as told whatever the predicate says of them now: a dispatch is a record, never
-   * a grant, ADR-045), and its state. The merchants and their branches are in Studio's queue (S03) and
-   * S14's lists, for those who read them there, and in Espace Pro for their sales clerks (getMyPro).
+   * a grant, ADR-045), and its state. The merchants and their branches are in Studio's list of
+   * shops, for its admin and support, and in Espace Pro for their sales clerks (getMyPro).
    */
   async function plantRequests(): Promise<Requests> {
     const place = { locality: random("loc"), zone: random("zon") };

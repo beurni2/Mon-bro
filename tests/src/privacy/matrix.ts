@@ -442,7 +442,7 @@ function keyed(keyless: boolean): { key: string; headers: Record<string, string>
 function registrationRequest(kind: "fresh" | "replay" | "mismatch" | "archived" | "number" | "keyless") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
-    // A merchant's name is in Studio's queue too (S03).
+    // A merchant's name is in Studio's list of shops too (S03).
     const name = nameSentinel(`the business name ${role} registers (${kind})`, [role, ...DOSSIER_READERS]);
     const branch = nameSentinel(`the branch ${role} registers (${kind})`, [role, ...BRANCH_REF_READERS]);
     const phone = phoneSentinel(`the business number ${role} registers (${kind})`);
@@ -4840,25 +4840,6 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // The verification queue (S03): every merchant's, with its name, to admin and support.
-    operationId: "listStudioVerifications",
-    states: [
-      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
-      {
-        name: "the verifications waiting for Studio",
-        database: "answers",
-        request: () => Promise.resolve({ query: { status: "submitted" } }),
-        cells: DOSSIER_CELLS(studio(200)),
-      },
-      {
-        name: "a cursor that isn't one of the queue's",
-        database: "answers",
-        request: () => Promise.resolve({ query: { cursor: random("ver") } }),
-        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
-      },
-    ],
-  },
-  {
     // Admin's decision (T54, T55): its receipt, the verification, the version, the state. Before the
     // dossier's reads, so they read the history it makes.
     operationId: "decideVerification",
@@ -6733,26 +6714,6 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // S14's scope picker: merchants by name with their branches, nothing of a verification, an owner
-    // or staff.
-    operationId: "listStudioMerchants",
-    states: [
-      { name: "the merchants", database: "answers", cells: ADMIN_ONLY(studio(200)) },
-      {
-        name: "the world's merchant by its name",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { q: planted(world).shops.merchantName } }),
-        cells: ADMIN_ONLY(studio(200)),
-      },
-      {
-        name: "a cursor that isn't one of the merchants'",
-        database: "answers",
-        request: () => Promise.resolve({ query: { cursor: random("mer") } }),
-        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
-      },
-    ],
-  },
-  {
     // The shops (studio §7.1), Boutiques: each with its branches, their
     // localities and where its verification stands, nothing of an owner or staff.
     operationId: "listStudioShops",
@@ -6774,6 +6735,12 @@ export const MATRIX: readonly Row[] = [
         name: "a cursor that isn't one of the merchants'",
         database: "answers",
         request: () => Promise.resolve({ query: { cursor: `n.QWxwaGE.${random("mer")}` } }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a cursor that names no submission waiting for Studio",
+        database: "answers",
+        request: () => Promise.resolve({ query: { status: "submitted", cursor: `0.${random("vev")}` } }),
         cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
       },
     ],

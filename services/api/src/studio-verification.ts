@@ -1,8 +1,8 @@
-// Studio's verification queue, S03 (the contract's listStudioVerifications, getStudioVerification,
-// createDocumentReadUrl and decideVerification; spec §18, §19, §32; ux §19, §27; ADR-010; FQ37; T6,
-// T9, T13, T14, T24, T54, T55; docs/plans/stage-1-verification.md section 1).
+// A shop's verification in Studio, S03 (the contract's getStudioVerification, createDocumentReadUrl and
+// decideVerification; spec §18, §19, §32; ux §19, §27; ADR-010; FQ37; T6, T9, T13, T14, T24, T54, T55;
+// docs/plans/stage-1-verification.md section 1). Those waiting are listed by ./studio-shops.ts.
 //
-// Admin and support read the queue and a dossier: the merchant (its number's last two digits, T13),
+// Admin and support read a dossier: the merchant (its number's last two digits, T13),
 // its branches with their photos, the documents' facts, the history. Only admin reads a document's
 // contents, through a signed read URL minutes long, served as an attachment, after the reason is
 // audited; only admin decides, and only a submitted verification, as one command (T54) whose write
@@ -63,124 +63,6 @@ const ACTIVITIES = ["answer_requests", "confirm_daily_prices", "offer_plans"] as
 function attachmentName(documentId: string, contentType: string): string {
   const extension = contentType === "application/pdf" ? "pdf" : contentType === "image/png" ? "png" : "jpg";
   return `${documentId}.${extension}`;
-}
-
-// ---- The queue.
-
-interface SummaryRow {
-  id: string;
-  merchant_id: string;
-  business_name: string;
-  status: string;
-  branch_count: number;
-  document_count: number;
-  submitted_us: string | null;
-  waiting: number;
-  submission_id: string | null;
-}
-
-/** A queue position: waiting or not, the last submission's instant (or none), and the id. */
-export interface Position {
-  readonly waiting: number;
-  readonly sortAt: string;
-  readonly id: string;
-}
-
-const CURSOR = /^([01n])\.([a-z][a-z0-9]{0,15}_[A-Za-z0-9_-]{22})$/;
-
-/** The cursor after `row`: where it stood, by its last submission's id, or its own id if never submitted. */
-function cursorAfter(row: SummaryRow): string {
-  return row.submission_id === null ? `n.${row.id}` : `${String(row.waiting)}.${row.submission_id}`;
-}
-
-/**
- * Where a cursor stands in the queue, or null when it names nothing. It names the last item's place
- * as the page saw it, through things that never change (a submission event, append-only, or the
- * verification's id), so a decision or a resubmission since moves the item, never the place: the
- * next page starts where the last one ended. It carries no time.
- */
-export async function positionOf(tx: postgres.TransactionSql, cursor: string): Promise<Position | null> {
-  const match = CURSOR.exec(cursor);
-  if (match === null) return null;
-  const [, mark = "", id = ""] = match;
-  if (mark === "n") {
-    const [found] = await tx<{ id: string }[]>`SELECT id FROM app.verification WHERE id = ${id}`;
-    return found === undefined ? null : { waiting: 1, sortAt: "infinity", id: found.id };
-  }
-  const [event] = await tx<{ verification_id: string; sort_at: string }[]>`
-    SELECT verification_id, occurred_at::text AS sort_at
-    FROM app.verification_event WHERE id = ${id} AND by_party = 'merchant'
-  `;
-  return event === undefined ? null : { waiting: Number(mark), sortAt: event.sort_at, id: event.verification_id };
-}
-
-/**
- * The queue (listStudioVerifications): waiting for Studio first, oldest submission first; then the
- * rest by their last submission; never submitted last; each tie by id. The cursor names the last
- * item's place (`positionOf`).
- */
-export async function listStudioVerifications(
-  deps: Deps,
-  request: FastifyRequest,
-  reply: FastifyReply,
-): Promise<FastifyReply> {
-  const query = request.query as { status?: string; cursor?: string; limit?: number };
-  const limit = query.limit ?? 20;
-  const status = query.status ?? null;
-  const answer = await deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    const actor = studioActor(request, "listStudioVerifications", now);
-    if ("refusal" in actor) return actor;
-    let after: Position | null = null;
-    if (query.cursor !== undefined) {
-      after = await positionOf(tx, query.cursor);
-      if (after === null) return { invalid: "cursor" };
-    }
-    const rows = await tx<SummaryRow[]>`
-      SELECT q.id, q.merchant_id, q.business_name, q.status, q.branch_count, q.document_count,
-             (EXTRACT(EPOCH FROM q.submitted_at) * 1000000)::int8::text AS submitted_us,
-             q.waiting, q.submission_id
-      FROM (
-        SELECT v.id, v.merchant_id, m.business_name, v.status,
-               (SELECT count(*)::int FROM app.branch b WHERE b.merchant_id = v.merchant_id) AS branch_count,
-               (SELECT count(*)::int FROM app.verification_document d WHERE d.verification_id = v.id) AS document_count,
-               s.occurred_at AS submitted_at, s.id AS submission_id,
-               (CASE WHEN v.status = 'submitted' THEN 0 ELSE 1 END) AS waiting,
-               COALESCE(s.occurred_at, 'infinity'::timestamptz) AS sort_at
-        FROM app.verification v
-        JOIN app.merchant m ON m.id = v.merchant_id
-        LEFT JOIN LATERAL (
-          SELECT e.id, e.occurred_at FROM app.verification_event e
-          WHERE e.verification_id = v.id AND e.by_party = 'merchant'
-          ORDER BY e.version DESC LIMIT 1
-        ) s ON true
-        WHERE ${status}::text IS NULL OR v.status = ${status}
-      ) q
-      WHERE ${after === null} OR (q.waiting, q.sort_at, q.id)
-              > (${after?.waiting ?? 0}::int, ${after?.sortAt ?? "infinity"}::timestamptz, ${after?.id ?? ""}::text)
-      ORDER BY q.waiting, q.sort_at, q.id
-      LIMIT ${limit + 1}
-    `;
-    return { rows };
-  });
-  if ("refusal" in answer) return problem(reply, answer.refusal);
-  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  const items = answer.rows.slice(0, limit).map((row) => {
-    const submitted = fromMicros(row.submitted_us);
-    return {
-      id: row.id,
-      merchant: { id: row.merchant_id, business_name: row.business_name },
-      status: row.status,
-      branch_count: row.branch_count,
-      document_count: row.document_count,
-      ...(submitted === null ? {} : { submitted_at: contractInstant(submitted) }),
-    };
-  });
-  const last = answer.rows.length > limit ? answer.rows[limit - 1] : undefined;
-  return send(reply, 200, "studio", "StudioVerificationPage", {
-    items,
-    ...(last === undefined ? {} : { next_cursor: cursorAfter(last) }),
-  });
 }
 
 // ---- A dossier.

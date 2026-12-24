@@ -10,7 +10,7 @@ The web lane's asks 1 and 4 for Founder Studio's redesign (`docs/plans/studio-re
 | Queue | Its list | Who gets the count |
 | --- | --- | --- |
 | `catalog_proposals` | `listStudioCatalogSubmissions` | admin |
-| `verifications` | `listStudioVerifications` | admin, support |
+| `verifications` | `listStudioShops` (until 23 December 2026, `listStudioVerifications`, retired: `docs/plans/stage-2-retire-studio-reads.md`) | admin, support |
 | `support_cases` | `listStudioSupportCases` | admin, support |
 | `intent_reports` | `listStudioIntentReports` | admin, support |
 | `review_reports` | `listStudioReviewReports` | admin, support |
