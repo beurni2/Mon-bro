@@ -239,6 +239,10 @@ const AUDIENCES: Readonly<
     FavouriteResult: ["favourite", "server_time"],
     FavouritePack: ["type", "id", "saved_at", "variant", "followed", "shops", "lowest", "counted_until"],
     FavouriteShop: ["type", "id", "saved_at", "shop", "standing"],
+    // What a buyer's purchases saved (B27; T45): never the budget they had, nor the reference shop's price by its own id.
+    Savings: ["total_xof", "items", "next_cursor", "server_time"],
+    Saving: ["purchase_id", "product", "quantity", "branch", "paid_xof", "collected_at", "reference", "saved_xof"],
+    SavingReference: ["shop", "amount_xof", "total_xof", "confirmed_at"],
     // The prices a buyer waits for (B25; T8, T46): their target and zones, and the lowest price that reaches it now.
     // Never how often it was reached, when it was made or renewed, or that anyone else waits for the pack.
     PriceAlertList: ["items", "limit", "server_time"],
@@ -1940,6 +1944,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   updatePriceAlert: [squares("self", "alert", "variant", "image")],
   listMyFavourites: [squares("self", "items", "[]", "variant", "image")],
   saveFavourite: [squares("self", "favourite", "variant", "image")],
+  getMySavings: [squares("self", "items", "[]", "product", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

@@ -37,7 +37,7 @@ export const micros = (tx: Tx, instant: postgres.PendingQuery<postgres.Row[]>) =
   tx`(EXTRACT(EPOCH FROM ${instant}) * 1000000)::int8::text`;
 
 /** The prices are listed by amount, then the latest confirmation, then id (spec §6): the columns of `price`. */
-const byAmount = (tx: Tx) => tx`price.amount_xof, price.confirmed_at DESC, price.id COLLATE "C"`;
+export const byAmount = (tx: Tx) => tx`price.amount_xof, price.confirmed_at DESC, price.id COLLATE "C"`;
 
 /** For each pack of `price`, a query's prices that count: its shops, the oldest confirmation, the price listed first. */
 export const countedPacks = (tx: Tx) => tx`

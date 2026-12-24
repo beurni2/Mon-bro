@@ -6918,6 +6918,28 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Mes économies (B27; T7, T45): each account's own purchases and total, never another's.
+    operationId: "getMySavings",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "those collected before the owning buyer's purchase",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).savings.purchase } }),
+        cells: {
+          ...byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+          "buyer.owner": self(200),
+        },
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // Keeping a pack or a shop (B26; T7, T16, T54): any account signed in to the app, for itself.
     operationId: "saveFavourite",
     states: [

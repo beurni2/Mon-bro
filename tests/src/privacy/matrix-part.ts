@@ -212,6 +212,16 @@ export function matrixPart(
         }
         await app.close();
       }
+      // What the owning buyer saved, and the shop it was measured against, are in their page: the scanner had them to read.
+      if (rows.some((row) => row.operationId === "getMySavings")) {
+        const { savings } = planted();
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: "/v1/me/savings", headers });
+        expect(body).toContain(savings.shopName);
+        for (const field of ["saved_xof", "total_xof"]) expect(body).toContain(`"${field}":${String(savings.saved)}`);
+        await app.close();
+      }
       // And the price that counts reaches the owning buyer's alert: the scanner had their target and that price to
       // read, in their list.
       if (rows.some((row) => row.operationId === "listMyPriceAlerts")) {

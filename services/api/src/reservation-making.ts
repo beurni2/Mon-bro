@@ -12,8 +12,9 @@ import { drawReference, REFERENCE_DRAWS } from "./intents.ts";
 import type { Fee } from "./offer-states.ts";
 import { newPickupCode, pickupDigest, sealPickupCode, type PickupKeys } from "./pickup-codes.ts";
 import { idsOf } from "./reservation-holds.ts";
+import { keepReference } from "./savings.ts";
 import { move, type Condition, type Line } from "./stock-ledger.ts";
-import type { ServerNow } from "./time/clock.ts";
+import type { Clock, ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
 /** The contract's ReservationSourceType. */
@@ -98,7 +99,7 @@ export async function issueCode(
 /**
  * Keeps the reservation of `terms` for `buyerId` at `now`, the caller having checked them under its locks, with
  * `line` the terms' line, locked and holding enough free units: the reservation, the reserve movement under the
- * command's key (T22), its purchase, its first code, the `reservation.lapse` job due at its deadline (FQ47) and
+ * command's key (T22), its purchase, its first code, what its saving will be measured against (T45), the `reservation.lapse` job due at its deadline (FQ47) and
  * its event. An offer's request is its caller's to move.
  */
 export async function keepReservation(
@@ -110,6 +111,7 @@ export async function keepReservation(
     readonly keys: PickupKeys;
     readonly key: string;
     readonly requestId: string;
+    readonly clock: Clock;
     readonly now: ServerNow;
   },
 ): Promise<{ readonly reservationId: string; readonly deadline: bigint }> {
@@ -161,6 +163,7 @@ export async function keepReservation(
   });
   await insertPurchase(tx, reservationId, terms.totalXof, at);
   await issueCode(tx, command.keys, reservationId, { by: buyerId, requestId, at });
+  await keepReference(tx, { reservationId, buyerId, terms }, command.clock, now);
   await tx`
     INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
     VALUES (${newId("job")}, 'reservation.lapse', ${reservationId}, 'queued', 0, 0, 0, ${until}, ${at}, ${at})
