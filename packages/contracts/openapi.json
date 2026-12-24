@@ -5002,7 +5002,7 @@
       "get": {
         "operationId": "listBranchPriceInquiries",
         "summary": "List the prices asked of a branch",
-        "description": "For staff there holding `confirm_prices` (M09): one row per pack, however many buyers ask (A07), of those the predicate admits for the branch now (T65): one paused, unregistered, no longer followed or asked in other zones isn't here. A colleague there without the capability gets FORBIDDEN, and another branch's list answers NOT_FOUND (T7, T20).",
+        "description": "For staff there holding `confirm_prices` (M09): one row per pack, however many buyers ask (A07), of those the predicate admits for the branch now (T65): one paused, unregistered, no longer followed or asked in other zones isn't here. A request whose 24 hours have passed stays while the branch's answer to it holds. A colleague there without the capability gets FORBIDDEN, and another branch's list answers NOT_FOUND (T7, T20).",
         "parameters": [
           {
             "name": "branch_id",
@@ -29050,7 +29050,7 @@
       "post": {
         "operationId": "createPriceInquiry",
         "summary": "Ask the shops for a price",
-        "description": "For a signed-in buyer (B12; spec §6; ai §8.2): asks the shops that registered this pack, new, in these zones, for 24 hours (FQ25; T65). They read when it was asked, never who or where (T8). Asked again while it's open, the same inquiry answers, with any zone added to it and its time unchanged (A07). A pack that isn't followed answers NOT_FOLLOWED; one with a current price in these zones, STATE_CONFLICT, and the comparison shows it; no shop to ask, NO_ELIGIBLE_BRANCH, with nothing sent. Each ask takes a turn at `countPriceInquiryShops`' limit, since its refusal says the same thing; a retry under a key already answered takes none.",
+        "description": "For a signed-in buyer (B12; spec §6; ai §8.2): asks the shops that registered this pack, new, in these zones, for 24 hours (FQ25; T65). They read when it was asked, never who or where (T8). Asked again while it's open, the same inquiry answers, with any zone added to it and its time unchanged (A07). A pack that isn't followed answers NOT_FOLLOWED; one with a current price in these zones, STATE_CONFLICT, and the comparison shows it; no shop to ask, NO_ELIGIBLE_BRANCH, with nothing sent. Each ask takes a turn at `countPriceInquiryShops`' limit, since its refusal says the same thing; a retry under a key already answered takes none, and reads the request as it is then.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -29739,7 +29739,7 @@
       "post": {
         "operationId": "countPriceInquiryShops",
         "summary": "Count the shops a price request would reach",
-        "description": "For a signed-in buyer, before asking (B11 / Aucun prix): how many shops would read the request in these zones, by the same predicate (T65). Apart from the public comparison, and limited, so nobody can poll which packs shops registered: 60 reads in 10 minutes, as `countCatalogRegistrations`, then RATE_LIMITED with `retry_after_seconds`. A pack Le Prix du Jour doesn't follow answers NOT_FOLLOWED. A read sent as a `POST`, so the zones stay out of URLs and logs.",
+        "description": "For a signed-in buyer, before asking (B11 / Aucun prix): how many shops would read the request in these zones, by the same predicate (T65). Apart from the public comparison, and limited, so nobody can freely poll which packs shops registered: 60 reads in 10 minutes, as `countCatalogRegistrations`, then RATE_LIMITED with `retry_after_seconds`. A pack Le Prix du Jour doesn't follow answers NOT_FOLLOWED. A read sent as a `POST`, so the zones stay out of URLs and logs.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -58341,7 +58341,7 @@
               "held",
               "withdrawn"
             ],
-            "description": "held: the buyer reads it, until `expires_at`; withdrawn: the shop took it back. A reservation made at it keeps its price (T72)."
+            "description": "held: it stands until `expires_at`, unless the shop stops offering the pack, or answered a later request of the same buyer's, which it isn't told; withdrawn: the shop took it back. A reservation made at it keeps its price (T72)."
           },
           "amount_xof": {
             "type": "integer",
@@ -58364,7 +58364,7 @@
         }
       },
       "BranchPriceAsker": {
-        "description": "One buyer asking for the pack's price: when they asked, and nothing else of them. Never a name, a phone, their zones, or how many shops they asked (T8, T10; FQ48).",
+        "description": "One buyer asking for the pack's price: when they asked, and nothing else of them. Never a name, a phone, their zones, or how many shops they asked (T8, T10; FQ48). A merchant with two branches the request reaches reads the same request at each.",
         "type": "object",
         "required": [
           "inquiry_id",
@@ -58387,7 +58387,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Until when the branch may answer."
+            "description": "Until when the branch may answer. Once passed, the request is here only while the branch's answer to it still holds, to be read or taken back."
           },
           "answer": {
             "$ref": "#/components/schemas/BranchPriceAnswer"
@@ -58504,7 +58504,7 @@
           "waiting": {
             "type": "integer",
             "minimum": 0,
-            "description": "Buyers who may still be answered and hold no answer from the branch: one it took back waits again."
+            "description": "Requests of the last 24 hours that hold no answer from the branch: a buyer whose answer it took back waits again."
           },
           "askers": {
             "type": "array",
@@ -67263,7 +67263,7 @@
         "minProperties": 1
       },
       "PriceAnswer": {
-        "description": "A shop's private answer (\"Réponse privée de Maison Awa\"), for the buyer who asked and nobody else (T11; A07). It holds 24 hours by the server's clock (FQ110), and is never one of the shops' public prices.",
+        "description": "A shop's private answer (\"Réponse privée de Maison Awa\"), for the buyer who asked and nobody else (T11; A07). It holds 24 hours by the server's clock (FQ110), while its shop stands behind it: once the shop pauses the product or marks it unavailable, or is suspended, it no longer holds and isn't here, as an offer (T65). It's never one of the shops' public prices.",
         "type": "object",
         "required": [
           "id",
@@ -67635,7 +67635,7 @@
         }
       },
       "PriceInquiryState": {
-        "description": "As of this read (T1), the first that applies. not_followed: Le Prix du Jour no longer follows the pack, so it can't be asked for again; expired: its 24 hours have passed; open: the shops may answer until `expires_at`. An answer already given holds for its own time, whatever the state.",
+        "description": "As of this read (T1), the first that applies. not_followed: Le Prix du Jour no longer follows the pack, so it can't be asked for again; expired: its 24 hours have passed; open: the shops may answer until `expires_at`. An answer already given doesn't wait for the state: it's shown while it holds (PriceAnswer).",
         "type": "string",
         "enum": [
           "not_followed",

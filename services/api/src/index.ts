@@ -19,6 +19,7 @@ export {
   eligibleBranches,
   isEligible,
   matchingRegistrations,
+  priceDemand,
   registrationCounts,
   type AcceptedCondition,
   type Demand,

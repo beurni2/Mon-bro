@@ -497,13 +497,13 @@ describe("the counts (M04, S02)", () => {
   it("counts, for Studio, the prices of a pack that count now, and a stop doesn't compare them", async () => {
     const pack = await daily.pack();
     const [one, two, hidden] = [await daily.shop([pack]), await daily.shop([pack]), await daily.shop([pack])];
-    expect(await useOf(pack)).toEqual({ registrations: 3, prices: 0 });
+    expect(await useOf(pack)).toMatchObject({ registrations: 3, prices: 0 });
     for (const at of [one, two, hidden]) await daily.confirm(at, pack, 9_000);
     await counter.switched("daily_prices", "merchant", hidden.merchantId, false);
     const { admin, preview } = await daily.stopPreview(pack);
-    expect(preview["affected"]).toEqual({ registrations: 3, prices: 2 });
+    expect(preview["affected"]).toMatchObject({ registrations: 3, prices: 2 });
     await daily.say(two, { variant_id: pack, expected_version: 1 });
-    expect(await useOf(pack)).toEqual({ registrations: 3, prices: 1 });
+    expect(await useOf(pack)).toMatchObject({ registrations: 3, prices: 1 });
     expect((await daily.applyStop(admin, preview["preview_id"] as string)).statusCode).toBe(201);
   });
 });

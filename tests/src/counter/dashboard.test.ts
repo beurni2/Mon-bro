@@ -16,7 +16,10 @@ const HOUR_MS = 3_600_000;
 const PICKUPS = ["pickups_due", "on_hold"];
 const STOCK = ["stock_exceptions"];
 const REQUESTS = ["unanswered_leads", "offers_to_reconfirm"];
+const PRICES = ["price_inquiries"];
 const ALWAYS = ["branch", "server_time"];
+/** Nobody asks a price here (../pro/branch-inquiries.test.ts counts those). */
+const NO_PRICES = { price_inquiries: 0 };
 
 const dashboard = (who: Who, branchId: string) => call(kit, "GET", `/v1/branches/${branchId}/dashboard`, who?.access);
 
@@ -38,13 +41,13 @@ afterAll(async () => {
 });
 
 describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
-  it("sends each count only for a capability held at the branch: the owner all five, a cashier the pickups, a sales clerk the requests, a manager the stock and the requests, finance none; anyone else NOT_FOUND as a missing branch, a guest UNAUTHENTICATED", async () => {
+  it("sends each count only for a capability held at the branch: the owner all, a cashier the pickups, a sales clerk the requests and the prices asked for, a manager those and the stock, finance none; anyone else NOT_FOUND as a missing branch, a guest UNAUTHENTICATED", async () => {
     const { at, awa } = await counter.world();
     const roles: [Who, string[]][] = [
-      [at.owner, [...ALWAYS, ...PICKUPS, ...STOCK, ...REQUESTS]],
+      [at.owner, [...ALWAYS, ...PICKUPS, ...STOCK, ...REQUESTS, ...PRICES]],
       [await counter.cashier(at), [...ALWAYS, ...PICKUPS]],
-      [await counter.clerk(at), [...ALWAYS, ...REQUESTS]],
-      [await counter.manager(at), [...ALWAYS, ...STOCK, ...REQUESTS]],
+      [await counter.clerk(at), [...ALWAYS, ...REQUESTS, ...PRICES]],
+      [await counter.manager(at), [...ALWAYS, ...STOCK, ...REQUESTS, ...PRICES]],
       [await counter.finance(at), ALWAYS],
     ];
     for (const [who, keys] of roles) {
@@ -112,28 +115,36 @@ describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
     await counter.paused(paused);
     const clerk = await counter.clerk(at);
     const pausedClerk = await counter.clerk(paused);
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0, ...NO_PRICES });
     const awa = await counter.shopper([zone.id]);
     const intent = await counter.published(awa);
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 0 });
-    expect(await counts(pausedClerk, paused.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 0, ...NO_PRICES });
+    expect(await counts(pausedClerk, paused.branchId)).toEqual({
+      unanswered_leads: 0,
+      offers_to_reconfirm: 0,
+      ...NO_PRICES,
+    });
     await counter.offered(intent, at);
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0, ...NO_PRICES });
     // A request from a zone the branch isn't in is never counted (T65).
     const far = await counter.area();
     await counter.seller(far.id, 0);
     await counter.published(await counter.shopper([far.id]));
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0, ...NO_PRICES });
     // A material edit: the offer reads to reconfirm.
     const edited = await call(kit, "PATCH", `/v1/intents/${idOf(intent)}`, awa.access, {
       payload: { warranty: "required" },
       headers: { "if-match": `"${String(intent["version"])}"` },
     });
     expect(edited.json<Json>(), edited.body).toMatchObject({ material: true });
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 1 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 1, ...NO_PRICES });
     // A new request in its zone: one more to answer.
     await counter.published(await counter.shopper([zone.id]));
-    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 1 });
-    expect(await counts(pausedClerk, paused.branchId)).toEqual({ unanswered_leads: 0, offers_to_reconfirm: 0 });
+    expect(await counts(clerk, at.branchId)).toEqual({ unanswered_leads: 1, offers_to_reconfirm: 1, ...NO_PRICES });
+    expect(await counts(pausedClerk, paused.branchId)).toEqual({
+      unanswered_leads: 0,
+      offers_to_reconfirm: 0,
+      ...NO_PRICES,
+    });
   });
 });

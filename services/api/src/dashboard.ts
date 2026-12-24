@@ -8,6 +8,7 @@ import { problem } from "./answers.ts";
 import type { Capability } from "./authz/capabilities.ts";
 import { decide } from "./authz/decide.ts";
 import { admittedIntents } from "./authz/eligibility.ts";
+import { packsAwaitingPrice } from "./branch-inquiries.ts";
 import { pricesToConfirm } from "./branch-prices.ts";
 import type { Deps } from "./deps.ts";
 import { branchState, offerRows, requestOpen, standings } from "./offer-states.ts";
@@ -30,7 +31,8 @@ const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
  * - `answer_requests`: the requests the eligibility predicate admits the branch to now (T65) on which it has
  *   sent no offer, and its offers that read `to_reconfirm` (T26);
  * - `confirm_prices`: the prices to confirm again (./branch-prices.ts `pricesToConfirm`), absent while none of
- *   the branch's prices can reach buyers.
+ *   the branch's prices can reach buyers; and the packs whose price a buyer waits for (./branch-inquiries.ts
+ *   `packsAwaitingPrice`).
  */
 export async function getBranchDashboard(
   deps: Deps,
@@ -94,6 +96,7 @@ export async function getBranchDashboard(
     if (holds("confirm_prices")) {
       const expired = await pricesToConfirm(tx, branchId, who.now);
       if (expired !== null) counts["prices_to_confirm"] = expired;
+      counts["price_inquiries"] = await packsAwaitingPrice(tx, branchId, who.now);
     }
     return {
       value: {

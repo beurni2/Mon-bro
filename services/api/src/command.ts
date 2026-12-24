@@ -545,7 +545,10 @@ export interface OutboxEvent {
     | "intent.removed"
     | "daily_pack.followed"
     | "daily_pack.ended"
-    | "price.confirmed";
+    | "price.confirmed"
+    | "price_inquiry.opened"
+    | "price_answer.given"
+    | "price_answer.withdrawn";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -566,7 +569,9 @@ export interface OutboxEvent {
     | "review"
     | "support_case"
     | "daily_pack"
-    | "retail_quote";
+    | "retail_quote"
+    | "price_inquiry"
+    | "price_answer";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

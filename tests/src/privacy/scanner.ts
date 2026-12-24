@@ -214,6 +214,41 @@ const AUDIENCES: Readonly<
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
   // only as its last two digits; no installation, no code, no hash.
   self: {
+    // The prices a buyer asked for (B08, B12; T8, T11): their question, its zones, the private answers to them,
+    // each shop by name, zone and public page, and the lowest public price since. Never a branch's own id.
+    PriceInquiryCount: ["shops", "server_time"],
+    PriceInquiry: [
+      "id",
+      "variant",
+      "state",
+      "asked_at",
+      "expires_at",
+      "answered",
+      "zones",
+      "shops",
+      "counted_until",
+      "answers",
+      "lowest",
+      "server_time",
+    ],
+    PriceAnswer: ["id", "version", "shop", "amount_xof", "answered_at", "expires_at", "reservable"],
+    PriceAnswerShop: ["name", "zone", "public_id"],
+    PriceInquiryPage: ["items", "answers", "answers_until", "next_cursor", "server_time"],
+    PriceInquirySummary: [
+      "id",
+      "variant",
+      "state",
+      "asked_at",
+      "expires_at",
+      "answered",
+      "zones",
+      "shops",
+      "counted_until",
+      "answers",
+      "answers_until",
+    ],
+    DailyPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
+    DailyPriceShop: ["public_id", "name", "zone"],
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
     SignedIn: ["step", "session"],
     Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
@@ -709,6 +744,13 @@ const AUDIENCES: Readonly<
     BranchPriceResults: ["branch", "results", "server_time"],
     BranchPriceConfirmed: ["outcome", "variant_id", "price"],
     BranchPriceRefused: ["outcome", "variant_id", "reason", "price"],
+    // The prices asked of the branch (M09; FQ48): each buyer by their question's id and when they asked, with
+    // the branch's own answer. Never who, where, or how many shops they asked.
+    BranchPriceInquiryPage: ["branch", "items", "next_cursor", "server_time"],
+    BranchPriceInquiry: ["variant", "waiting", "askers", "asker_count", "price"],
+    BranchPriceAsker: ["inquiry_id", "asked_at", "expires_at", "answer"],
+    BranchPriceAnswer: ["id", "version", "state", "amount_xof", "answered_at", "expires_at"],
+    PriceAnswerResult: ["answer", "server_time"],
     BranchProductRegistered: ["outcome", "variant_id", "condition", "registration"],
     BranchProductChanged: ["outcome", "registration_id", "registration"],
     BranchProductUnchanged: ["outcome", "variant_id", "condition", "registration_id", "registration"],
@@ -805,6 +847,7 @@ const AUDIENCES: Readonly<
       "unanswered_leads",
       "offers_to_reconfirm",
       "prices_to_confirm",
+      "price_inquiries",
       "server_time",
     ],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
@@ -1427,7 +1470,7 @@ const AUDIENCES: Readonly<
     // change with its reason and operator.
     StudioDailyPack: ["followed", "followed_since", "gaps"],
     DailyPackGap: ["kind", "attribute_key"],
-    DailyPackUse: ["registrations", "prices"],
+    DailyPackUse: ["registrations", "prices", "price_inquiries"],
     DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     DailyPackChange: ["id", "entry", "followed", "reason", "by", "changed_at"],
     StudioCatalogVersion: [
@@ -1872,6 +1915,13 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   // A shop's prices' cards (M08), on each line and beside each one refused that has a price.
   listBranchPrices: [squares("branch", "items", "[]", "variant", "image")],
   confirmBranchPrices: [squares("branch", "results", "[]", "price", "variant", "image")],
+  listBranchPriceInquiries: [
+    squares("branch", "items", "[]", "variant", "image"),
+    squares("branch", "items", "[]", "price", "variant", "image"),
+  ],
+  createPriceInquiry: [squares("self", "variant", "image")],
+  getPriceInquiry: [squares("self", "variant", "image")],
+  listMyPriceInquiries: [squares("self", "items", "[]", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

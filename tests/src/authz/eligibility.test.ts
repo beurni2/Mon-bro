@@ -8,7 +8,7 @@
 // is a consented proposal waiting for Studio, refused until Studio's decision registers it. Since slice 3
 // part 2 (docs/plans/stage-2-leads.md): every answer agrees with the registrations a lead names.
 import { randomUUID } from "node:crypto";
-import { eligibleBranches, isEligible, matchingRegistrations, type Demand } from "@monbro/api";
+import { eligibleBranches, isEligible, matchingRegistrations, priceDemand, type Demand } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
@@ -468,6 +468,40 @@ describe("the branch's side, each term turned off one at a time", () => {
     for (const key of FEATURES.filter((feature) => feature !== "daily_prices"))
       await switched(key, "branch", suspended.branchId, false);
     expect(await eligible(suspended.branchId)).toBe(false);
+  });
+
+  it("asks, for a price asked for, Le Prix du Jour's switch and activity, and nothing else that differs", async () => {
+    const { shop: at } = await seller(gounghin.id, [[hisense, "new"]]);
+    const price = (overrides: Partial<Demand> = {}): Demand => ({
+      ...priceDemand(idOf(hisense), [gounghin.id], true),
+      ...overrides,
+    });
+    // The city's requests are open, and its Prix du Jour isn't (T66).
+    expect(await eligible(at.branchId)).toBe(true);
+    expect(await eligible(at.branchId, price())).toBe(false);
+    await switched("daily_prices", "locality", city.id, true);
+    await switched("requests", "branch", at.branchId, false);
+    expect(await eligible(at.branchId, price())).toBe(true);
+    expect(await eligible(at.branchId)).toBe(false);
+    const cases: [string, string[], boolean][] = [
+      ["submitted", [], false],
+      ["restricted", ["answer_requests", "offer_plans"], false],
+      ["restricted", ["confirm_daily_prices"], true],
+    ];
+    for (const [status, activities, expected] of cases) {
+      await verify(kit, at.merchantId, status, activities);
+      expect(await eligible(at.branchId, price()), `${status} ${activities.join(",")}`).toBe(expected);
+    }
+    // Everything else is asked alike: the zone, the condition, the variant, and that the demand is open.
+    expect(await eligible(at.branchId, price({ zoneIds: [pissy.id] }))).toBe(false);
+    expect(await eligible(at.branchId, price({ condition: "used" }))).toBe(false);
+    expect(await eligible(at.branchId, price({ entryId: idOf(tcl) }))).toBe(false);
+    expect(await eligible(at.branchId, price({ open: false }))).toBe(false);
+    // A feature the predicate doesn't know admits nobody.
+    const [unknown] = await kit.sql<{ eligible: boolean | null }[]>`
+      SELECT app.eligible(${at.branchId}, ${idOf(hisense)}, '[]'::jsonb, 'new', ARRAY[${gounghin.id}]::text[], true,
+                          'buying_plans') AS eligible`;
+    expect(unknown?.eligible).not.toBe(true);
   });
 
   it("refuses a branch in a city whose requests were never opened", async () => {

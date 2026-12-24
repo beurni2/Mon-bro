@@ -46,7 +46,7 @@ export const PriceInquiryCount = named(
 
 export const PriceInquiryState = named(
   "PriceInquiryState",
-  "As of this read (T1), the first that applies. not_followed: Le Prix du Jour no longer follows the pack, so it can't be asked for again; expired: its 24 hours have passed; open: the shops may answer until `expires_at`. An answer already given holds for its own time, whatever the state.",
+  "As of this read (T1), the first that applies. not_followed: Le Prix du Jour no longer follows the pack, so it can't be asked for again; expired: its 24 hours have passed; open: the shops may answer until `expires_at`. An answer already given doesn't wait for the state: it's shown while it holds (PriceAnswer).",
   Type.Enum(["not_followed", "expired", "open"]),
 );
 
@@ -66,7 +66,7 @@ export const PriceAnswerShop = named(
 
 export const PriceAnswer = named(
   "PriceAnswer",
-  "A shop's private answer (\"Réponse privée de Maison Awa\"), for the buyer who asked and nobody else (T11; A07). It holds 24 hours by the server's clock (FQ110), and is never one of the shops' public prices.",
+  "A shop's private answer (\"Réponse privée de Maison Awa\"), for the buyer who asked and nobody else (T11; A07). It holds 24 hours by the server's clock (FQ110), while its shop stands behind it: once the shop pauses the product or marks it unavailable, or is suspended, it no longer holds and isn't here, as an offer (T65). It's never one of the shops' public prices.",
   Type.Object({
     id: id("The answer's id."),
     version: Type.Integer({
@@ -156,7 +156,7 @@ export const BranchPriceAnswer = named(
     }),
     state: Type.Enum(["held", "withdrawn"], {
       description:
-        "held: the buyer reads it, until `expires_at`; withdrawn: the shop took it back. A reservation made at it keeps its price (T72).",
+        "held: it stands until `expires_at`, unless the shop stops offering the pack, or answered a later request of the same buyer's, which it isn't told; withdrawn: the shop took it back. A reservation made at it keeps its price (T72).",
     }),
     amount_xof: amountXof("For one pack.", 1),
     answered_at: instant("When it was given."),
@@ -172,11 +172,13 @@ export const PriceAnswerResult = named(
 
 export const BranchPriceAsker = named(
   "BranchPriceAsker",
-  "One buyer asking for the pack's price: when they asked, and nothing else of them. Never a name, a phone, their zones, or how many shops they asked (T8, T10; FQ48).",
+  "One buyer asking for the pack's price: when they asked, and nothing else of them. Never a name, a phone, their zones, or how many shops they asked (T8, T10; FQ48). A merchant with two branches the request reaches reads the same request at each.",
   Type.Object({
     inquiry_id: id("What the answer names."),
     asked_at: instant("When they asked."),
-    expires_at: instant("Until when the branch may answer."),
+    expires_at: instant(
+      "Until when the branch may answer. Once passed, the request is here only while the branch's answer to it still holds, to be read or taken back.",
+    ),
     answer: opt(BranchPriceAnswer),
   }),
 );
@@ -187,7 +189,7 @@ export const BranchPriceInquiry = named(
   Type.Object({
     variant: CatalogVariantSummary,
     waiting: count(
-      "Buyers who may still be answered and hold no answer from the branch: one it took back waits again.",
+      "Requests of the last 24 hours that hold no answer from the branch: a buyer whose answer it took back waits again.",
     ),
     askers: Type.Array(BranchPriceAsker, {
       maxItems: 50,
