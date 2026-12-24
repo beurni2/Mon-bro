@@ -1,18 +1,17 @@
-// S02 / Indexation (handoff 4's F23 to F27; ai §17, §17.1; cat §3.2, §11.2, §13.2; ADR-048; T9, T13,
-// T54, T57, T69): the catalog's indexing jobs, one per published catalog version, that make a version
-// findable by meaning; exact and keyword search find an entry whatever its job says (cat §3.3). What
-// Studio reads (the contract's StudioIndexingJobPage and StudioIndexingJob) is picked field by field
-// before it reaches a page: an answer with a field Studio wouldn't show as the contract writes it is
-// refused whole, so the page shows its unavailable state rather than half a job. A failure is named
-// from the contract's closed list, in Studio's own words, never the provider's text (T13, T57).
-// Indexing is suspended while inference is stopped: by the month's budget (getStudioAiBudget, picked
-// by src/ai.ts pickSpending) or by `ai_embeddings`'s switch (listFeatureSwitches); the jobs are kept
-// until it resumes. The list's state filter and its cursor are the page's address. A reindex (when the
-// embedding model changes, every entry's published version indexed again for the new one) is read
-// apart (getStudioReindex, picked by pickReindex). A retry carries the operator's reason (F25's
-// "Motif"), kept in the job's history (retryBody). src/indexing.test.ts tests this.
-import { formatDateTime } from "@monbro/domain/format";
-
+// S02 / Indexation (ai §17, §17.1; cat §3.2, §11.2, §13.2; ADR-048; T9, T13, T54, T57, T69;
+// docs/plans/studio-redesign.md, slice 5b): the catalog's indexing jobs, one per published catalog
+// version, that make a version findable by meaning; exact and keyword search find a product whatever
+// its job says (cat §3.3). What Studio reads (the contract's StudioIndexingJobPage and
+// StudioIndexingJob) is picked field by field before it reaches a page: an answer with a field Studio
+// wouldn't show as the contract writes it is refused whole, so the page shows its unavailable state
+// rather than half a job. A failure is named from the contract's closed list, in Studio's own words,
+// never the provider's text (T13, T57). Indexing is suspended while inference is stopped: by the
+// month's budget (getStudioAiBudget, picked by src/ai.ts pickSpending) or by `ai_embeddings`'s switch
+// (listFeatureSwitches); the jobs are kept until it resumes. The list's state filter and its cursor are
+// the page's address, which a job's page keeps for its way back. A reindex (when the embedding model
+// changes, every product's published version indexed again for the new one) is read apart
+// (getStudioReindex, picked by pickReindex). A retry carries the operator's reason, kept in the job's
+// history (retryBody). src/indexing.test.ts tests this.
 import { MODEL_NAME, type SpendingView } from "./ai.ts";
 import type { CatalogEntryBody, IndexingJobBody, ReindexBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
@@ -86,9 +85,8 @@ export interface PickedJob {
   readonly entry: JobEntry;
   /** The catalog version it indexes. */
   readonly catalogVersion: number;
-  /** The embedding model the job is for, whose vector a done job made; null when the API doesn't
-   * give it. */
-  readonly model: string | null;
+  /** The embedding model the job is for, whose vector a done job made. */
+  readonly model: string;
   readonly state: JobState;
   /** Why it failed: only on a failed job, which always has one. */
   readonly failure: JobFailure | null;
@@ -104,12 +102,9 @@ export interface PickedJobPage {
   readonly next: string | null;
   /** Jobs waiting their turn, not yet running, as the API counts them. */
   readonly pending: number;
-  /** Jobs running; null when the API doesn't give the count, which is never read as 0. */
-  readonly running: number | null;
+  readonly running: number;
   readonly suspended: number;
   readonly failed: number;
-  /** Jobs gone stale; null when the API doesn't give the count, which is never read as 0. */
-  readonly stale: number | null;
   /** When the oldest pending job was queued, while one is pending. */
   readonly oldestPendingAt: string | null;
   /** Queued to done, 95th percentile over the last 7 days; null with nothing done. */
@@ -136,7 +131,7 @@ export function pickJob(value: unknown): PickedJob | null {
   const finishedAt = optionalInstant(value["finished_at"]);
   const model = value["model"];
   if (
-    (model !== undefined && !isModel(model)) ||
+    !isModel(model) ||
     state === null ||
     entry === null ||
     finishedAt === undefined ||
@@ -155,7 +150,7 @@ export function pickJob(value: unknown): PickedJob | null {
     version: value["version"],
     entry,
     catalogVersion: value["catalog_version"],
-    model: model === undefined ? null : model,
+    model,
     state,
     failure: state === "failed" ? failure : null,
     attempts: value["attempts"],
@@ -173,12 +168,11 @@ export function pickJobPage(value: unknown, asked: JobState | null): PickedJobPa
   if (!items.every((item) => item !== null)) return null;
   if (new Set(items.map((item) => item.id)).size !== items.length) return null;
   if (asked !== null && items.some((item) => item.state !== asked)) return null;
-  const { pending, running, suspended, failed, stale, next_cursor: next, server_time: serverTime } = value;
+  const { pending, running, suspended, failed, next_cursor: next, server_time: serverTime } = value;
   const oldest = optionalInstant(value["oldest_pending_at"]);
   const latency = value["latency_p95_ms"];
-  if (!isWhole(pending) || !isWhole(suspended) || !isWhole(failed) || oldest === undefined) return null;
-  // Two counts the API may leave out until it serves them: absent is "not given", never 0.
-  if ((running !== undefined && !isWhole(running)) || (stale !== undefined && !isWhole(stale))) return null;
+  if (!isWhole(pending) || !isWhole(running) || !isWhole(suspended) || !isWhole(failed)) return null;
+  if (oldest === undefined) return null;
   if (latency !== undefined && !isWhole(latency)) return null;
   if (next !== undefined && cursorOf(next) === null) return null;
   if (!isInstant(serverTime)) return null;
@@ -186,10 +180,9 @@ export function pickJobPage(value: unknown, asked: JobState | null): PickedJobPa
     items,
     next: next === undefined ? null : (next as string),
     pending,
-    running: running === undefined ? null : running,
+    running,
     suspended,
     failed,
-    stale: stale === undefined ? null : stale,
     // The oldest pending job's age, only while one is pending.
     oldestPendingAt: pending === 0 ? null : oldest,
     latencyP95Ms: latency === undefined ? null : latency,
@@ -197,12 +190,10 @@ export function pickJobPage(value: unknown, asked: JobState | null): PickedJobPa
   };
 }
 
-/** The catalog's reindex as a page shows it (T9): the model indexed for, `done` of `total` versions
- * indexed for it, and since when. */
+/** The catalog's reindex as a page shows it (T9): `done` of `total` versions indexed
+ * for the new model, and since when. */
 export interface PickedReindex {
   readonly state: ReindexState;
-  /** The model indexed for; null when the API doesn't give it. */
-  readonly model: string | null;
   readonly done: number;
   readonly total: number;
   /** When the model changed: only for a reindex, never for `none`. */
@@ -214,12 +205,11 @@ export interface PickedReindex {
 export function pickReindex(value: unknown): PickedReindex | null {
   if (!isRecord(value)) return null;
   const state = oneOf(REINDEX_STATES, value["state"]);
-  const { model, done, total } = value;
+  const { done, total } = value;
   const startedAt = optionalInstant(value["started_at"]);
   const finishedAt = optionalInstant(value["finished_at"]);
   if (
     state === null ||
-    (model !== undefined && !isModel(model)) ||
     !isWhole(done) ||
     !isWhole(total) ||
     done > total ||
@@ -231,14 +221,13 @@ export function pickReindex(value: unknown): PickedReindex | null {
   }
   return {
     state,
-    model: model === undefined ? null : model,
     done,
     total,
     startedAt: state === "none" ? null : startedAt,
   };
 }
 
-/** A reindex under way, as F23 and F26 show it: running, or suspended with its progress kept; null
+/** A reindex under way: running, or suspended with its progress kept; null
  * for none (`done` below `total` there may be the first indexing or any version published since,
  * which the contract doesn't tell apart), for one done (after which `done` and `total` follow new
  * publications), and for one with no version to index. */
@@ -249,16 +238,16 @@ export function progressOf(reindex: PickedReindex | null): ProgressKind | null {
   return reindex.state === "running" || reindex.state === "suspended" ? reindex.state : null;
 }
 
-/** "18 / 24": versions indexed for the model, of those to index (F23), never broken. */
-export const progressWords = (reindex: PickedReindex): string =>
-  t("indexing.reindex.count", { done: String(reindex.done), total: String(reindex.total) });
-
-/** The same, as the progress bar says it: "18 versions indexées sur 24", "1 version indexée sur 24". */
-export const progressLabel = (reindex: PickedReindex): string =>
-  t(reindex.done <= 1 ? "indexing.reindex.progressLabelOne" : "indexing.reindex.progressLabel", {
+/** How far a reindex has come: "18 versions prêtes sur 24, depuis le 2 décembre à 8 h", or paused at
+ * that while indexing is suspended. */
+export function progressWords(reindex: PickedReindex, when: (at: string) => string): string {
+  const ready = t(reindex.done <= 1 ? "indexing.now.ready.one" : "indexing.now.ready.other", {
     done: String(reindex.done),
     total: String(reindex.total),
   });
+  if (reindex.state === "suspended") return t("indexing.now.readyPaused", { ready });
+  return reindex.startedAt === null ? ready : t("indexing.now.readySince", { ready, when: when(reindex.startedAt) });
+}
 
 /** A model by its name, the test adapter's by its words (src/ai.ts: its model is "fake"). */
 export const modelWords = (model: string): string => (model === "fake" ? t("indexing.job.modelTest") : model);
@@ -309,14 +298,21 @@ export function cursorOf(value: unknown): string | null {
   return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
 }
 
-/** The list's address, with its state and a page's cursor. */
-export function indexingHref(state: JobState | null, cursor: string | null = null): string {
+/** A state as the address names it, for the filter's choices. */
+export const stateParam = (state: JobState): string => STATE_PARAMS[state];
+
+/** An address in a place of the list: its state and a page's cursor. */
+function placed(path: string, state: JobState | null, cursor: string | null): string {
   const params = new URLSearchParams();
   if (state !== null) params.set("etat", STATE_PARAMS[state]);
   if (cursor !== null) params.set("curseur", cursor);
   const query = params.toString();
-  return query === "" ? "/catalogue/indexation" : `/catalogue/indexation?${query}`;
+  return query === "" ? path : `${path}?${query}`;
 }
+
+/** The list's address, with its state and a page's cursor. */
+export const indexingHref = (state: JobState | null, cursor: string | null = null): string =>
+  placed("/catalogue/indexation", state, cursor);
 
 /** The API's path for the list, with the same state. */
 export function indexingPath(state: JobState | null, cursor: string | null = null): string {
@@ -329,7 +325,9 @@ export function indexingPath(state: JobState | null, cursor: string | null = nul
 
 /** A job's id as an address names it, or null. */
 export const jobIdOf = (value: unknown): string | null => (isId(value) ? value : null);
-export const jobHref = (id: string): string => `/catalogue/indexation/${encodeURIComponent(id)}`;
+/** A job's page, which keeps the place of the list it was opened from for its way back. */
+export const jobHref = (id: string, state: JobState | null = null, cursor: string | null = null): string =>
+  placed(`/catalogue/indexation/${encodeURIComponent(id)}`, state, cursor);
 export const jobPath = (id: string): string => `/v1/studio/indexing-jobs/${encodeURIComponent(id)}`;
 
 /** Where an entry's status line leads: the jobs in the state it names; every job when up to date, or
@@ -346,13 +344,11 @@ export function statusHref(status: IndexStatus): string {
 
 // ─── Words ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** A job's state on its badge: "À indexer", "En échec", "Périmé"… */
+/** A job's state on its badge: "En attente", "En échec", "Périmé"… */
 export const stateWords = (state: JobState): string => t(`indexing.state.${state}`);
-/** A state as the filter names the jobs in it: "Suspendus", "Périmés"…; "Tous les jobs" for none. */
-export const filterWords = (state: JobState | null): string => t(`indexing.filter.${state ?? "all"}`);
 /** A failure in Studio's words (T13, T57): "Le service de calcul n’a pas répondu à temps." */
 export const failureWords = (failure: JobFailure): string => t(`indexing.failure.${failure}`);
-/** An entry's status in its line: "à jour", "à indexer", "en échec", "suspendue". */
+/** A product's status: "À jour", "En attente", "En échec", "Suspendue". */
 export const indexStatusWords = (status: IndexStatus): string => t(`indexing.status.${status}`);
 
 /** How long a job has waited, from when it was queued to the server's now, in whole units, the larger
@@ -371,27 +367,7 @@ export function ageWords(from: string, now: string): string {
   return unit(seconds, "s");
 }
 
-/** A job's line in the list (F23's "Détail"): since when it waits, when it failed or was done, or
- * that its version was replaced. */
-export function detailWords(job: PickedJob, now: string): string {
-  const when = (at: string) => formatDateTime(at, { now });
-  switch (job.state) {
-    case "pending":
-    case "running":
-    case "suspended":
-      return t("indexing.detail.waiting", { when: when(job.queuedAt) });
-    case "failed":
-      return job.finishedAt === null
-        ? stateWords("failed")
-        : t("indexing.detail.failed", { when: when(job.finishedAt) });
-    case "stale":
-      return t("indexing.detail.stale");
-    case "done":
-      return job.finishedAt === null ? stateWords("done") : t("indexing.detail.done", { when: when(job.finishedAt) });
-  }
-}
-
-/** "version 2", as the entry's own page names its versions. */
+/** "Version 2", as the product's own page names its versions. */
 export const versionWords = (catalogVersion: number): string =>
   t("indexing.version", { number: String(catalogVersion) });
 
@@ -416,13 +392,13 @@ export function embeddingsSwitch(value: unknown): { readonly enabled: boolean; r
   return typeof enabled === "boolean" && isInstant(since) ? { enabled, since } : null;
 }
 
-/** What stops indexing, as Studio could read it: the month's budget, `ai_embeddings` off, or both;
- * neither when the jobs are suspended and Studio couldn't read why. */
+/** What stops indexing, as Studio could read it: the month's budget, `ai_embeddings` off, or both.
+ * With neither, `resuming` when both were read, so the jobs still suspended go back in the queue one
+ * batch after another (the API's upkeep); otherwise Studio couldn't read why. */
 export interface Suspension {
-  readonly budget: { readonly month: string; readonly stoppedAt: string | null; readonly resumesAt: string } | null;
+  readonly budget: { readonly month: string; readonly resumesAt: string } | null;
   readonly switchOff: { readonly since: string | null } | null;
-  /** The jobs kept, suspended. */
-  readonly kept: number;
+  readonly resuming: boolean;
 }
 
 /** Indexing's suspension, from the jobs' page, the month's spending and the switch (each null when
@@ -433,13 +409,11 @@ export function suspensionOf(
   spending: SpendingView | null,
   embeddings: ReturnType<typeof embeddingsSwitch>,
 ): Suspension | null {
-  const budget =
-    spending?.stopped === true
-      ? { month: spending.month, stoppedAt: spending.stoppedAt, resumesAt: spending.resumesAt }
-      : null;
+  const budget = spending?.stopped === true ? { month: spending.month, resumesAt: spending.resumesAt } : null;
   const switchOff = embeddings?.enabled === false ? { since: embeddings.since } : null;
-  if (page.suspended === 0 && budget === null && switchOff === null) return null;
-  return { budget, switchOff, kept: page.suspended };
+  const none = budget === null && switchOff === null;
+  if (page.suspended === 0 && none) return null;
+  return { budget, switchOff, resuming: none && spending !== null && embeddings !== null };
 }
 
 /** What a product's page says of its indexing while search can't find it by its meaning, by its status. */

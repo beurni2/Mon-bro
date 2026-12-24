@@ -170,7 +170,7 @@ describe("createTerm", () => {
     const state = formIn(await create());
     expect(state.invalid).toEqual({ phrase: "taken" });
     expect(state.problem).toEqual({ kind: "fields" });
-    expect(state.holder).toEqual({ id: "voc_ventilo", phrase: "Ventilo", kind: "category", catalog: "Ventilateurs" });
+    expect(state.holder).toEqual({ id: "voc_ventilo", phrase: "Ventilo", catalog: "Ventilateurs" });
     expect(state.unanswered).toBeUndefined();
     expect(options(1)?.path).toBe("/v1/studio/ai/vocabulary?status=active&q=ventilo");
     // The lookup failing, or finding none: the phrase is said taken, without a name.

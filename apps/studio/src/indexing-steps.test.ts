@@ -39,6 +39,7 @@ const retried = (id = JOB, state = "pending") => ({
   version: 2,
   entry: { id: "var_telesahel_43ts", kind: "variant", title: "Télésahel 43TS · 43 pouces" },
   catalog_version: 2,
+  model: "@cf/google/embeddinggemma-300m",
   state,
   attempts: 3,
   queued_at: "2026-12-02T08:00:00Z",

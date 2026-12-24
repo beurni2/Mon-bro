@@ -1,5 +1,5 @@
 "use server";
-// S02 / Indexation / Échec's server action (./steps.ts): the retry of the job the form names, at the
+// The indexing job's server action (./steps.ts): the retry of the job the form names, at the
 // version it names, with the reason. The page is read again after the retry, a job no longer failed or
 // a version conflict (`refresh`), so the job it shows is the API's now. A session the API no longer
 // takes is forgotten, and the sign-in says so.

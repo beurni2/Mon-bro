@@ -1,4 +1,4 @@
-// S02 / Vocabulaire (handoff 4's F18 to F22; ai §16.2, §17; ADR-041; T9, T54, T68): the approved local
+// S02 / Vocabulaire (ai §16.2, §17; ADR-041; T9, T54, T68): the approved local
 // terms the request interpreter reads: a word for a category ("frigo": Réfrigérateurs), a word for an
 // attribute's value in a category ("full hd": Résolution, Full HD), or a phrase to clarify between two
 // to five categories ("portable": Téléphones or Ordinateurs). A term makes no catalog version and
@@ -255,15 +255,30 @@ export function cursorOf(value: unknown): string | null {
   return typeof value === "string" && value.length >= 1 && value.length <= CURSOR_MAX ? value : null;
 }
 
-/** The list's address, with its filters and a page's cursor. */
-export function vocabularyHref(filters: VocabularyFilters, cursor: string | null = null): string {
-  const params = new URLSearchParams();
-  if (filters.kind !== null) params.set("type", KIND_WORDS[filters.kind]);
-  if (filters.q !== null) params.set("recherche", filters.q);
-  if (cursor !== null) params.set("curseur", cursor);
-  const query = params.toString();
-  return query === "" ? "/catalogue/vocabulaire" : `/catalogue/vocabulaire?${query}`;
+/** Where a term was opened from: the list's filters and page, which its own address carries for the
+ * way back (src/areas.ts `keeps`). */
+export interface VocabularyPlace {
+  readonly filters: VocabularyFilters;
+  readonly cursor: string | null;
 }
+
+export const vocabularyPlaceOf = (
+  params: Readonly<Record<string, string | string[] | undefined>>,
+): VocabularyPlace => ({ filters: filtersOf(params), cursor: cursorOf(params["curseur"]) });
+
+/** What an address says of the place. */
+export const vocabularyPlaceQuery = ({ filters, cursor }: VocabularyPlace): readonly (readonly [string, string])[] => [
+  ...(filters.q === null ? [] : [["recherche", filters.q] as const]),
+  ...(filters.kind === null ? [] : [["type", KIND_WORDS[filters.kind]] as const]),
+  ...(cursor === null ? [] : [["curseur", cursor] as const]),
+];
+
+const addressOf = (path: string, query: readonly (readonly [string, string])[]): string =>
+  query.length === 0 ? path : `${path}?${new URLSearchParams(query.map(([name, value]) => [name, value])).toString()}`;
+
+/** The list's address, with its filters and a page's cursor. */
+export const vocabularyHref = (filters: VocabularyFilters, cursor: string | null = null): string =>
+  addressOf("/catalogue/vocabulaire", vocabularyPlaceQuery({ filters, cursor }));
 
 /** The API's path for the list, with the same filters. */
 export function vocabularyPath(filters: VocabularyFilters, cursor: string | null = null): string {
@@ -280,7 +295,16 @@ export function termIdOf(value: unknown): string | null {
   return isId(value) ? value : null;
 }
 
-export const termHref = (id: string): string => `/catalogue/vocabulaire/${encodeURIComponent(id)}`;
+/** A term's page from where it was opened, saying what was just done to it; or its form. */
+export const termHref = (
+  id: string,
+  place: VocabularyPlace | null = null,
+  { below, done }: { readonly below?: "modifier"; readonly done?: "cree" | "enregistre" } = {},
+): string =>
+  addressOf(`/catalogue/vocabulaire/${encodeURIComponent(id)}${below === undefined ? "" : `/${below}`}`, [
+    ...(place === null ? [] : vocabularyPlaceQuery(place)),
+    ...(done === undefined ? [] : [[done, "1"] as const]),
+  ]);
 export const termPath = (id: string): string => `/v1/studio/ai/vocabulary/${encodeURIComponent(id)}`;
 
 /** The kind's address word, for the kind filter's choices. */
@@ -307,14 +331,16 @@ export const kindWords = (kind: VocabularyKind): string => t(KIND_KEYS[kind]);
 export const statusWords = (status: VocabularyStatus): string => t(STATUS_KEYS[status]);
 export const actionWords = (action: VocabularyAction): string => t(ACTION_KEYS[action]);
 
+const CHOICE = new Intl.ListFormat("fr", { type: "disjunction" });
+
 /** What a term stands for, in the catalog's words: "Réfrigérateurs"; "Téléviseurs · Résolution : Full
- * HD"; "Téléphones · Ordinateurs" for the choices a phrase is clarified between. */
+ * HD"; "Téléphones ou Ordinateurs" for the choices a phrase is clarified between. */
 export function catalogWords(term: PickedTerm): string {
   if (term.value !== null) {
     const category = term.categories[0]?.name ?? "";
     return t("vocabulary.valueWords", { category, label: term.value.label, display: term.value.display });
   }
-  return term.categories.map((category) => category.name).join(" · ");
+  return CHOICE.format(term.categories.map((category) => category.name));
 }
 
 // ─── Retiring a term ───────────────────────────────────────────────────────────────────────────────

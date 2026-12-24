@@ -1,4 +1,4 @@
-// S02 / Vocabulaire / Terme's retirement on Studio's server (handoff 4's F22; ai §16.2, §17; T6, T54):
+// S02 / Vocabulaire / Terme's retirement on Studio's server (ai §16.2, §17; T6, T54):
 // retire the term with the operator's reason. The server action (./actions.ts) runs it for the page's
 // form (./flow.tsx).
 // - One command, `retireStudioVocabularyTerm`, with `If-Match` the term's version as the page read it,
@@ -17,8 +17,6 @@
 // - The retirement made reads the page again, which then shows the term retired with its history.
 import { randomUUID } from "node:crypto";
 
-import { formatDateTime } from "@monbro/domain/format";
-
 import { call, type VocabularyTermBody } from "../../../../../src/api.ts";
 import {
   answerOf,
@@ -30,7 +28,6 @@ import {
   type CommandKey,
 } from "../../../../../src/command.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
-import { t } from "../../../../../src/strings.ts";
 import { pickTerm, retireBody, termPath, type RetireTyped } from "../../../../../src/vocabulary.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 
@@ -63,9 +60,8 @@ export type RetireState =
   /** STATE_CONFLICT: the term is retired already; `uncertain` when an attempt of this page's got no
    * answer, so the retirement found may be the operator's own. */
   | { readonly view: "decided"; readonly term: string; readonly uncertain?: true }
-  /** The retirement made: who and when, in words ("Ben · 2 décembre à 08:40"), or null when Studio
-   * couldn't read them from the answer. */
-  | { readonly view: "done"; readonly term: string; readonly recorded: string | null }
+  /** The retirement made: the page, read again, shows the term retired, with who, when and why. */
+  | { readonly view: "done"; readonly term: string }
   | {
       readonly view: "refused";
       readonly term: string;
@@ -151,16 +147,9 @@ export async function retire(
         last: { typed, result: { kind: "unknown" } },
       });
     }
-    // The API recorded it (a 201 is its receipt): an answer Studio can't read still says so, without
-    // who and when, and the page read again shows the term as it is now.
-    const recorded =
-      retired === null
-        ? null
-        : t("vocabulary.retire.recorded", {
-            who: retired.savedBy ?? t("vocabulary.unnamed"),
-            when: formatDateTime(retired.savedAt, { now: retired.savedAt }),
-          });
-    return next({ view: "done", term, recorded }, true);
+    // The API recorded it (a 201 is its receipt), whether or not Studio can read the answer: the page
+    // read again shows the term as it is now.
+    return next({ view: "done", term }, true);
   }
   // A throttle comes before the key is looked up (src/command.ts answerOf): this attempt wasn't
   // made, and it says nothing of one in doubt before it, which stays so.

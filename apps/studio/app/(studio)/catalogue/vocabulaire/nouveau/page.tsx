@@ -1,10 +1,8 @@
-// S02 / Vocabulaire / Nouveau terme (handoff 4's F20, and F21 when the API refuses a field; ai §17;
-// ADR-041; T6, T54, T68): a new local term, its kind, what it stands for or the categories a phrase is
-// clarified between, and the reason (../term-form.tsx). The categories come from listStudioCategories,
-// each with its published schema's attributes (src/term-form.ts formCategories; T9); the creation is
-// ../term-steps.ts, under one key made with the page (T54). The vocabulary is the administration's:
-// another role gets the refused state; a session the API no longer takes (401) is signed out at
-// /deconnexion.
+// S02 / Vocabulaire, a word added (studio §4.4; ai §17; ADR-041; T6, T54, T68): the word, what it stands
+// for, and the reason (../term-form.tsx). The categories come from listStudioCategories, each with its
+// published schema's attributes (src/term-form.ts formCategories; T9); the creation is ../term-steps.ts,
+// under one key made with the page (T54). The vocabulary is the administration's: another role gets the
+// refused state; a session the API no longer takes (401) is signed out at /deconnexion.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";

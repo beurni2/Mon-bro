@@ -85,7 +85,7 @@ export default async function UsagePage({
     return (
       <>
         <PageHead title={t("usage.ai.title")}>
-          <PeriodChoice action={HERE} period={period} />
+          <PeriodChoice action={HERE} period={period} className="filters head-action" />
         </PageHead>
         <StatusPanel tone="critical" title={t("usage.ai.unavailableTitle")} role="alert">
           {!result.ok && result.kind === "error" ? (
@@ -117,7 +117,7 @@ export default async function UsagePage({
             : periodDays(view.from, view.to)}
         </p>
         <p className="secondary">{refreshed}</p>
-        <PeriodChoice action={HERE} period={period} />
+        <PeriodChoice action={HERE} period={period} className="filters head-action" />
       </PageHead>
       {!usedAny(view) ? (
         <CircleCard id="empty" icon="list" tone="neutral" title={t("usage.ai.emptyTitle")}>

@@ -1,4 +1,4 @@
-// S02 / Vocabulaire / Nouveau terme and Modifier (handoff 4's F20 and F21; ai §17; ADR-041; T9, T54,
+// S02 / Vocabulaire / Nouveau terme and Modifier (ai §17; ADR-041; T9, T54,
 // T68): what the term's form holds, checked on Studio's server before anything is sent, and made into
 // the contract's StudioVocabularyTermInput. A term is a local word for a category ("frigo":
 // Réfrigérateurs), for one of a category's published values ("full hd": Résolution, Full HD), or a
@@ -12,7 +12,7 @@
 import type { StudioCategoryListBody } from "./api.ts";
 import { cleanReason } from "./command.ts";
 import { categoryChoices, pickedAttributes } from "./schemas.ts";
-import { t, type StringKey } from "./strings.ts";
+import { t } from "./strings.ts";
 import {
   ATTRIBUTE_KEY,
   catalogWords,
@@ -21,7 +21,6 @@ import {
   NOT_IN_A_LINE,
   type PickedTerm,
   type PickedVocabularyPage,
-  type VocabularyKind,
 } from "./vocabulary.ts";
 
 /** The contract's bounds: a phrase, a clarification's categories. */
@@ -109,7 +108,7 @@ export interface TermInvalid {
   readonly reason?: "missing";
 }
 
-/** The fields in the form's order, for the first to focus and the count F21 says. */
+/** The fields in the form's order, for the first to focus. */
 export const FIELDS = ["kind", "phrase", "category", "attribute", "value", "categories", "reason"] as const;
 export type TermField = (typeof FIELDS)[number];
 
@@ -343,12 +342,11 @@ export function foldPhrase(phrase: string): string {
     .trim();
 }
 
-/** The active term that holds a phrase, as a page shows it: its id, its phrase, its kind and what it
- * stands for. */
+/** The active term that holds a phrase, as a page shows it: its id, its phrase and what it stands
+ * for. */
 export interface Holder {
   readonly id: string;
   readonly phrase: string;
-  readonly kind: VocabularyKind;
   readonly catalog: string;
 }
 
@@ -360,38 +358,13 @@ export function holderIn(page: PickedVocabularyPage, phrase: string, self: strin
   const found = page.items.find(
     (term) => term.status === "active" && term.id !== self && foldPhrase(term.phrase) === folded,
   );
-  return found === undefined
-    ? null
-    : { id: found.id, phrase: found.phrase, kind: found.kind, catalog: catalogWords(found) };
+  return found === undefined ? null : { id: found.id, phrase: found.phrase, catalog: catalogWords(found) };
 }
 
 // ─── Words ─────────────────────────────────────────────────────────────────────────────────────────
 
-const COUNT_KEYS: Readonly<Record<number, StringKey>> = {
-  2: "vocabulary.form.count.two",
-  3: "vocabulary.form.count.three",
-  4: "vocabulary.form.count.four",
-  5: "vocabulary.form.count.five",
-  6: "vocabulary.form.count.six",
-  7: "vocabulary.form.count.seven",
-};
-
-/** F21's line under the title, for the fields refused: "La validation a refusé deux champs." */
-export function refusedWords(count: number): string {
-  if (count <= 1) return t("vocabulary.form.refusedOne");
-  const key = COUNT_KEYS[count];
-  return t("vocabulary.form.refusedMany", { count: key === undefined ? String(count) : t(key) });
-}
-
-/** F21's words at a phrase another term holds: by the holder's kind, with what it stands for. */
-export function takenWords(holder: Holder | null): string {
-  if (holder === null) return t("vocabulary.form.invalid.phraseTaken");
-  switch (holder.kind) {
-    case "category":
-      return t("vocabulary.form.invalid.takenCategory", { catalog: holder.catalog });
-    case "attribute_value":
-      return t("vocabulary.form.invalid.takenValue", { catalog: holder.catalog });
-    case "clarify":
-      return t("vocabulary.form.invalid.takenClarify", { catalog: holder.catalog });
-  }
-}
+/** The words at a phrase another term holds, with what it stands for. */
+export const takenWords = (holder: Holder | null): string =>
+  holder === null
+    ? t("vocabulary.form.invalid.phraseTaken")
+    : t("vocabulary.form.invalid.takenFor", { catalog: holder.catalog });

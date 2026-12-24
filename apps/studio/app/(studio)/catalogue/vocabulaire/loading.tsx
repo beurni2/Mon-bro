@@ -1,5 +1,5 @@
-// While the vocabulary loads: a skeleton of the page's head and the list that nothing can be pressed in
-// (ux §22; handoff 0's "12 / Retours d'état" sheet), and the state in words for assistive technology.
+// While the vocabulary loads: a skeleton of the page's head and its list that nothing can be pressed in
+// (ux §22; studio §14.2), and the state in words for assistive technology.
 import { t } from "../../../../src/strings.ts";
 
 export default function Loading() {

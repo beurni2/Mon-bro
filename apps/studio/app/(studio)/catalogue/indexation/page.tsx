@@ -1,22 +1,16 @@
-// S02 / Indexation (handoff 4's F23, F24 and F26; ai §17, §17.1; cat §3.1, §11.2, §13.2; ADR-048; T1,
-// T9, T69): the catalog's indexing jobs, rebuilt from its frames in slice 6.2c where the contract
-// allows (F23's figures and rows, F24's cards below 1024 points):
-// - the jobs by state, as chips that filter the list (`?etat=`, the page's address, so Back keeps it),
-//   the counts the API gives beside their states (running and stale only when it gives them);
-// - the queue's oldest job and its age, counted on the API's clock (T1), the latency of the jobs
-//   done (P95 over 7 days) beside ai §17.1's 60 s target, and F23's third card, the reindex's
-//   progress (getStudioReindex, read apart; left out when it can't be read, or when there's none to
-//   show);
-// - each job with its entry, its catalog version, its state and its line, "Ouvrir" to its page (./[id]);
-//   pages follow the API's cursor (`?curseur=`), and one the API refuses (INVALID_REQUEST naming
-//   `cursor`) reads the first page;
-// - while inference is stopped, F26's "Indexation suspendue": why (the month's budget, read with
-//   getStudioAiBudget, or `ai_embeddings` off, read with listFeatureSwitches; both when both), the jobs
-//   kept, those running and the reindex's progress kept, and what stays available (T69); the jobs'
-//   list under it.
-// Each field is picked (src/indexing.ts; T9). The jobs are the administration's (the contract's
-// roles): another role gets the refused state; a session the API no longer takes (401) is signed out
-// at /deconnexion.
+// S02 / Indexation (studio §6.4, §14.3; ai §17, §17.1; cat §3.1, §11.2, §13.2; ADR-048; T1, T9, T69;
+// docs/plans/studio-redesign.md, slice 5b): the jobs that make each published version findable by its
+// meaning. First why it's stopped, when it is (the month's budget, read with getStudioAiBudget, or
+// `ai_embeddings` off, read with listFeatureSwitches; both when both), and that the jobs are kept; then
+// where it stands, as the API counts it: what waits and for how long on the API's clock (T1), what runs,
+// what failed, how long a job takes beside ai §17.1's 60 s target, and a new model's progress while
+// there's one (getStudioReindex, read apart, left out when it can't be read); then the jobs, filtered by
+// state in the page's address, each with its product, its version, its state and when it was queued.
+// Pages follow the API's cursor (`?curseur=`): one it refuses (INVALID_REQUEST naming `cursor`), or one
+// with nothing left, reads the first page.
+// Each field is picked (src/indexing.ts; T9). The jobs are the administration's (the contract's roles):
+// another role gets the refused state; a session the API no longer takes (401) is signed out at
+// /deconnexion.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -34,19 +28,16 @@ import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import {
   ageWords,
   cursorOf,
-  detailWords,
   embeddingsSwitch,
-  filterWords,
   indexingHref,
   indexingPath,
   jobHref,
   pickJobPage,
-  modelWords,
   pickReindex,
-  progressLabel,
   progressOf,
   progressWords,
   stateFilterOf,
+  stateParam,
   STATES,
   stateWords,
   suspensionOf,
@@ -61,23 +52,17 @@ import { allows, type StudioRole } from "../../../../src/roles.ts";
 import { t } from "../../../../src/strings.ts";
 import { latencyWords } from "../../../../src/usage.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
-import { Icon } from "../../../icons.tsx";
-import { CircleCard } from "../../circle-card.tsx";
+import { Empty } from "../../empty.tsx";
+import { Facts, Lines } from "../../facts.tsx";
+import { Filters } from "../../filters.tsx";
 import { PageHead } from "../../head.tsx";
+import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 
 export const metadata: Metadata = { title: t("indexing.title") };
 
-/** The states whose jobs the API counts exactly, shown on their chips: running and stale only when
- * it gives their counts (null otherwise, never read as 0). */
-const COUNTED: Partial<Record<JobState, (page: PickedJobPage) => number | null>> = {
-  pending: (page) => page.pending,
-  running: (page) => page.running,
-  suspended: (page) => page.suspended,
-  failed: (page) => page.failed,
-  stale: (page) => page.stale,
-};
+const LIST = "/catalogue/indexation";
 
 export default async function IndexingPage({
   searchParams,
@@ -144,8 +129,8 @@ export default async function IndexingPage({
           </Link>
           {/* A state the API keeps refusing doesn't trap the page: every job is one link away. */}
           {state === null ? null : (
-            <Link className="link-button" href={indexingHref(null)} prefetch={false}>
-              {t("indexing.clear")}
+            <Link className="link-button" href={LIST} prefetch={false}>
+              {t("filters.clear")}
             </Link>
           )}
         </StatusPanel>
@@ -153,6 +138,8 @@ export default async function IndexingPage({
     );
   }
 
+  const { items, next } = page;
+  if (cursor !== null && items.length === 0) redirect(indexingHref(state));
   // Why indexing is stopped, from what Studio could read: a budget or a switch it couldn't read says
   // nothing, and the jobs' own count still shows them suspended.
   const suspension = suspensionOf(
@@ -164,325 +151,208 @@ export default async function IndexingPage({
   const reindex = reindexed.ok ? pickReindex(reindexed.data) : null;
   const now = page.serverTime;
   const when = (at: string) => formatDateTime(at, { now });
+  // No job at all yet: nothing to count or to filter.
+  const none = items.length === 0 && state === null;
   return (
     <>
-      <PageHead title={t(suspension === null ? "indexing.title" : "indexing.suspendedTitle")}>
+      <PageHead title={t("indexing.title")}>
         <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
       </PageHead>
-      {suspension === null ? null : (
-        <Suspended suspension={suspension} page={page} reindex={reindex} when={when} roles={roles} />
+      <p>{t("indexing.about")}</p>
+      {suspension === null ? null : <Stopped suspension={suspension} when={when} roles={roles} />}
+      {none ? null : <Now page={page} reindex={reindex} when={when} />}
+      {none ? null : (
+        <Filters
+          list={LIST}
+          none={items.length === 0}
+          filters={[
+            {
+              name: "etat",
+              label: t("indexing.filter"),
+              value: state === null ? "" : stateParam(state),
+              choices: [
+                { value: "", label: t("indexing.filterAll") },
+                ...STATES.map((choice) => ({ value: stateParam(choice), label: stateWords(choice) })),
+              ],
+            },
+          ]}
+        />
       )}
-      <StateFilters state={state} page={page} />
-      {suspension === null ? <Health page={page} reindex={reindex} when={when} /> : null}
-      {page.items.length === 0 ? (
-        <Empty state={state} later={cursor !== null} />
+      {items.length > 0 ? (
+        <Jobs page={page} state={state} cursor={cursor} when={when} />
+      ) : none ? (
+        <Empty title={t("indexing.emptyTitle")} words={t("indexing.empty")} />
       ) : (
-        // The roles keep the table's meaning for assistive technology when it stacks below 1024
-        // points (globals.css): F24's cards, each job's button the whole width; from 1024, F23's
-        // "Ouvrir" fills the detail's column.
-        <table className="datatable cards indexing" role="table">
-          <caption className="visually-hidden">{t("indexing.caption")}</caption>
-          <thead role="rowgroup">
-            <tr role="row">
-              <th scope="col" role="columnheader">
-                {t("indexing.colJob")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("indexing.colState")}
-              </th>
-              <th scope="col" role="columnheader">
-                {t("indexing.colDetail")}
-              </th>
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {page.items.map((job) => (
-              <tr key={job.id} role="row">
-                <th scope="row" role="rowheader">
-                  <span className="strong">{job.entry.title}</span>
-                  <span className="cell-line secondary">{versionWords(job.catalogVersion)}</span>
-                </th>
-                {/* No column word on a phone: the badge says the state (F24). */}
-                <td role="cell">
-                  <span className="badges">
-                    <span className="badge">{stateWords(job.state)}</span>
-                  </span>
-                </td>
-                <td role="cell" className="change">
-                  <span className="cell-stack">
-                    <span className="secondary">{detailWords(job, now)}</span>
-                    <Link className="secondary-button" href={jobHref(job.id)} prefetch={false}>
-                      {t("indexing.open")}
-                      <span className="visually-hidden">
-                        {t("indexing.openFor", { title: job.entry.title, version: versionWords(job.catalogVersion) })}
-                      </span>
-                    </Link>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Empty title={t("indexing.noneTitle")} words={t("indexing.none")} clear={LIST} />
       )}
-      {page.next === null && cursor === null ? null : (
-        <nav className="actions-row" aria-label={t("indexing.pages")}>
-          {page.next === null ? null : (
-            <Link className="link-button" href={indexingHref(state, page.next)} prefetch={false}>
-              {t("indexing.next")}
-              <Icon name="chevron" />
-            </Link>
-          )}
-          {cursor === null ? null : (
-            <Link className="link-button" href={indexingHref(state)} prefetch={false}>
-              {t("indexing.first")}
-            </Link>
-          )}
-        </nav>
-      )}
-      <p className="secondary">{t("indexing.staleNote")}</p>
-      <p className="secondary">{t("indexing.keywordNote")}</p>
+      <PagesOfList
+        next={next === null ? null : indexingHref(state, next)}
+        first={cursor === null ? null : indexingHref(state)}
+      />
     </>
   );
 }
 
-/** F23's chips: every job, or the jobs in one state; the counts the API gives exactly beside theirs. */
-function StateFilters({ state, page }: { readonly state: JobState | null; readonly page: PickedJobPage }) {
-  return (
-    <nav aria-label={t("indexing.filters")}>
-      <ul className="chips">
-        {[null, ...STATES].map((choice) => {
-          const on = choice === state;
-          const count = choice === null ? null : (COUNTED[choice]?.(page) ?? null);
-          const label = filterWords(choice);
-          return (
-            <li key={choice ?? "all"}>
-              <Link
-                className="chip"
-                href={indexingHref(choice)}
-                prefetch={false}
-                aria-current={on ? "page" : undefined}
-              >
-                {on ? <Icon name="check" /> : null}
-                {count === null ? label : t("indexing.filterCount", { label, count: String(count) })}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
-
-/** F23's cards: the queue's oldest job and its age, the latency of the jobs done, and the reindex's
- * progress when there's one to show. */
-function Health({
-  page,
-  reindex,
-  when,
-}: {
-  readonly page: PickedJobPage;
-  readonly reindex: PickedReindex | null;
-  readonly when: (at: string) => string;
-}) {
-  const latency = page.latencyP95Ms;
-  return (
-    // F23's figures: each card's lines from its top, closer than a card's sections.
-    <ul className="tiles health">
-      <li className="card stack">
-        <h2 id="queue" className="card-lead">
-          {t("indexing.queueTitle")}
-        </h2>
-        {page.pending === 0 ? (
-          <>
-            <p className="strong">{t("indexing.queueNone")}</p>
-            {/* Every version indexed or ended only when the API says none runs either. */}
-            {page.running === 0 ? <p className="secondary">{t("indexing.queueNoneLine")}</p> : null}
-            {page.running !== null && page.running > 0 ? (
-              <p className="secondary">{t("indexing.queueRunningCount", { count: String(page.running) })}</p>
-            ) : null}
-          </>
-        ) : page.oldestPendingAt === null ? (
-          <p className="strong">{t("indexing.queueCount", { count: String(page.pending) })}</p>
-        ) : (
-          <>
-            <p className="strong">{ageWords(page.oldestPendingAt, page.serverTime)}</p>
-            <p className="secondary">{t("indexing.queueSince", { when: when(page.oldestPendingAt) })}</p>
-            <p className="secondary">{t("indexing.queueCount", { count: String(page.pending) })}</p>
-          </>
-        )}
-      </li>
-      <li className="card stack">
-        <h2 id="latency" className="card-lead">
-          {t("indexing.latencyTitle")}
-        </h2>
-        {latency === null ? (
-          <p className="strong">{t("indexing.latencyNone")}</p>
-        ) : (
-          <>
-            <p className="strong">{t("indexing.latencyValue", { latency: latencyWords(latency) })}</p>
-            {latency > TARGET_P95_MS ? (
-              <p className="badges">
-                <span className="badge">{t("indexing.latencyOver")}</span>
-              </p>
-            ) : null}
-            <p className="secondary">{t("indexing.latencyWindow")}</p>
-          </>
-        )}
-        <p className="secondary">{t("indexing.latencyTarget", { latency: latencyWords(TARGET_P95_MS) })}</p>
-      </li>
-      {reindex === null ? null : <Progress reindex={reindex} when={when} />}
-    </ul>
-  );
-}
-
-/** F23's third card: a reindex under way (running, or suspended with its progress kept), versions
- * indexed for the new model of those to index, since when, and that search keeps the old model until
- * the end. Nothing for no reindex under way (progressOf). */
-function Progress({ reindex, when }: { readonly reindex: PickedReindex; readonly when: (at: string) => string }) {
-  const kind = progressOf(reindex);
-  if (kind === null) return null;
-  return (
-    <li className="card stack">
-      <h2 id="reindex" className="card-lead">
-        {t(`indexing.reindex.title.${kind}`)}
-      </h2>
-      <progress
-        className="progress"
-        max={reindex.total}
-        value={reindex.done}
-        aria-labelledby="reindex"
-        aria-valuetext={progressLabel(reindex)}
-      />
-      <p className="strong figure">{progressWords(reindex)}</p>
-      {reindex.model === null ? null : (
-        <p className="secondary">{t("indexing.reindex.model", { model: modelWords(reindex.model) })}</p>
-      )}
-      {reindex.startedAt === null ? null : (
-        <p className="secondary">{t("indexing.reindex.since", { when: when(reindex.startedAt) })}</p>
-      )}
-      <p className="secondary">{t("indexing.reindex.oldModel")}</p>
-    </li>
-  );
-}
-
-/** F26: why indexing is stopped, the jobs kept, and what stays available (T69). */
-function Suspended({
-  suspension,
-  page,
-  reindex,
+/** Why indexing is stopped, as far as Studio could read it, and that the jobs are kept (T69); or that it
+ * resumes, once nothing stops it and the jobs still suspended go back in the queue. */
+function Stopped({
+  suspension: { budget, switchOff, resuming },
   when,
   roles,
 }: {
   readonly suspension: Suspension;
-  readonly page: PickedJobPage;
-  readonly reindex: PickedReindex | null;
   readonly when: (at: string) => string;
   readonly roles: readonly StudioRole[] | null;
 }) {
-  const { budget, switchOff } = suspension;
-  // A reindex under way, or suspended with the jobs, keeps its progress (F26).
-  const progress = progressOf(reindex);
+  if (resuming) {
+    return (
+      <StatusPanel tone="neutral" title={t("indexing.stopped.resumingTitle")}>
+        <p>{t("indexing.stopped.resuming")}</p>
+      </StatusPanel>
+    );
+  }
+  const name = t("switches.feature.ai_embeddings");
   return (
-    <div className="recordgrid">
-      <div className="stack">
-        {budget === null ? null : (
-          <CircleCard id="stop-budget" icon="lock" tone="neutral" title={t("indexing.suspended.budgetTitle")}>
-            <p>{t("indexing.suspended.budget", { month: monthWords(budget.month) })}</p>
-            <p className="secondary">{t("indexing.suspended.budgetResumes", { when: when(budget.resumesAt) })}</p>
-          </CircleCard>
-        )}
-        {switchOff === null ? null : (
-          <CircleCard id="stop-switch" icon="lock" tone="neutral" title={t("indexing.suspended.switchTitle")}>
-            <p>{t("indexing.suspended.switch")}</p>
-            <p className="secondary">
-              {switchOff.since === null
-                ? t("indexing.suspended.switchNever")
-                : t("indexing.suspended.switchSince", { when: when(switchOff.since) })}
-            </p>
-            {roles === null || allows(roles, "listFeatureSwitches") ? (
-              <Link className="link-button" href="/reglages/fonctions" prefetch={false}>
-                {t("indexing.suspended.switchLink")}
-                <Icon name="chevron" />
-              </Link>
-            ) : null}
-          </CircleCard>
-        )}
-        {budget === null && switchOff === null ? (
-          <CircleCard id="stop-unknown" icon="lock" tone="neutral" title={t("indexing.suspended.unknownTitle")}>
-            <p>{t("indexing.suspended.unknown")}</p>
-          </CircleCard>
-        ) : null}
-        <section className="card" aria-labelledby="kept">
-          <h2 id="kept" className="visually-hidden">
-            {t("indexing.suspended.countsTitle")}
-          </h2>
-          <dl className="rows">
-            <div className="row">
-              <dt>{t("indexing.suspended.kept")}</dt>
-              <dd>{String(suspension.kept)}</dd>
-            </div>
-            {page.pending === 0 ? null : (
-              // Jobs queued before the stop and not yet suspended: F26 draws none; said, so the card
-              // and the chips agree.
-              <div className="row">
-                <dt>{t("indexing.suspended.waiting")}</dt>
-                <dd>{String(page.pending)}</dd>
-              </div>
-            )}
-            {page.running === null ? null : (
-              <div className="row">
-                <dt>{t("indexing.suspended.running")}</dt>
-                <dd>{String(page.running)}</dd>
-              </div>
-            )}
-            {reindex === null || progress === null ? null : (
-              <div className="row">
-                <dt>{t("indexing.suspended.reindex")}</dt>
-                <dd className="figure">
-                  {progress === "suspended"
-                    ? t("indexing.suspended.reindexKept", { count: progressWords(reindex) })
-                    : progressWords(reindex)}
-                </dd>
-              </div>
-            )}
-          </dl>
-        </section>
-      </div>
-      <div className="stack">
-        <section className="card" aria-labelledby="available">
-          <h2 id="available">{t("indexing.suspended.availableTitle")}</h2>
-          <p>{t("indexing.suspended.available")}</p>
-        </section>
-        {/* Once the month resumes, a switch still off keeps the jobs waiting: F26's note, said by the
-            switch's own card when it is off. */}
-        {switchOff === null ? (
-          <section className="panel status neutral with-icon centred">
-            <Icon name="info" />
-            <p>{t("indexing.suspended.switchNote")}</p>
-          </section>
-        ) : null}
-      </div>
-    </div>
+    <StatusPanel tone="neutral" title={t("indexing.stopped.title")}>
+      {budget === null ? null : (
+        <p>{t("indexing.stopped.budget", { month: monthWords(budget.month), when: when(budget.resumesAt) })}</p>
+      )}
+      {switchOff === null ? null : (
+        <p>
+          {switchOff.since === null
+            ? t("indexing.stopped.switchNever", { name })
+            : t("indexing.stopped.switch", { name, when: when(switchOff.since) })}
+        </p>
+      )}
+      {budget === null && switchOff === null ? <p>{t("indexing.stopped.unknown")}</p> : null}
+      <p>{t("indexing.stopped.kept")}</p>
+      {switchOff !== null && (roles === null || allows(roles, "listFeatureSwitches")) ? (
+        <Link className="link-button" href="/reglages/fonctions" prefetch={false}>
+          {t("indexing.stopped.switchLink")}
+        </Link>
+      ) : null}
+    </StatusPanel>
   );
 }
 
-function Empty({ state, later }: { readonly state: JobState | null; readonly later: boolean }) {
-  // A later page with nothing left: the jobs were all on the pages before.
-  if (later) return <CircleCard id="empty" icon="check" tone="neutral" title={t("indexing.emptyLaterTitle")} />;
-  if (state !== null) {
-    return (
-      <CircleCard id="empty" icon="filter" tone="neutral" title={t("indexing.filteredTitle")}>
-        <p>{t("indexing.filtered")}</p>
-        <Link className="link-button" href={indexingHref(null)} prefetch={false}>
-          {t("indexing.clear")}
-          <Icon name="chevron" />
-        </Link>
-      </CircleCard>
-    );
-  }
+/** Where indexing stands, as the API counts it. */
+function Now({
+  page,
+  reindex,
+  when,
+}: {
+  readonly page: PickedJobPage;
+  readonly reindex: PickedReindex | null;
+  readonly when: (at: string) => string;
+}) {
+  const { pending, running, suspended, failed, oldestPendingAt, latencyP95Ms: latency, serverTime } = page;
+  const target = latencyWords(TARGET_P95_MS);
   return (
-    <CircleCard id="empty" icon="catalog" tone="neutral" title={t("indexing.emptyTitle")}>
-      <p>{t("indexing.empty")}</p>
-    </CircleCard>
+    <section className="stack" aria-labelledby="now-title">
+      <h2 id="now-title">{t("indexing.now.title")}</h2>
+      <Facts
+        facts={[
+          {
+            label: t("indexing.now.pending"),
+            value:
+              pending === 0 || oldestPendingAt === null
+                ? String(pending)
+                : t("indexing.now.pendingOldest", {
+                    count: String(pending),
+                    age: ageWords(oldestPendingAt, serverTime),
+                  }),
+          },
+          { label: t("indexing.now.running"), value: String(running) },
+          suspended === 0 ? null : { label: t("indexing.now.suspended"), value: String(suspended) },
+          {
+            label: t("indexing.now.failed"),
+            value:
+              failed === 0 ? (
+                "0"
+              ) : (
+                <>
+                  <span className="block">{String(failed)}</span>
+                  <Link href={indexingHref("failed")} prefetch={false}>
+                    {t("indexing.now.failedLink")}
+                  </Link>
+                </>
+              ),
+          },
+          {
+            label: t("indexing.now.delay"),
+            value: (
+              <Lines
+                lines={[
+                  latency === null
+                    ? t("indexing.now.delayNone")
+                    : t("indexing.now.delayValue", { latency: latencyWords(latency) }),
+                  latency !== null && latency > TARGET_P95_MS
+                    ? t("indexing.now.delayOver", { latency: target })
+                    : t("indexing.now.delayTarget", { latency: target }),
+                ]}
+              />
+            ),
+          },
+          reindex === null || progressOf(reindex) === null
+            ? null
+            : {
+                label: t("indexing.now.model"),
+                value: <Lines lines={[progressWords(reindex, when), t("indexing.now.modelOld")]} />,
+              },
+        ]}
+      />
+    </section>
+  );
+}
+
+function Jobs({
+  page,
+  state,
+  cursor,
+  when,
+}: {
+  readonly page: PickedJobPage;
+  readonly state: JobState | null;
+  readonly cursor: string | null;
+  readonly when: (at: string) => string;
+}) {
+  return (
+    <table className="datatable worklist" aria-label={t("indexing.list")}>
+      <thead>
+        <tr>
+          <th scope="col">{t("indexing.colProduct")}</th>
+          <th scope="col">{t("indexing.colState")}</th>
+          <th scope="col">{t("indexing.colQueued")}</th>
+          <th scope="col">
+            <span className="visually-hidden">{t("indexing.colAction")}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {page.items.map((job) => (
+          <tr key={job.id}>
+            <th scope="row">
+              <span className="strong">{job.entry.title}</span>
+              <span className="cell-line secondary">{versionWords(job.catalogVersion)}</span>
+            </th>
+            <td data-label={t("indexing.colState")}>
+              <span className="badge">{stateWords(job.state)}</span>
+            </td>
+            <td data-label={t("indexing.colQueued")}>{when(job.queuedAt)}</td>
+            <td className="open">
+              <Link className="link-button" href={jobHref(job.id, state, cursor)} prefetch={false}>
+                <span>
+                  {t("indexing.open")}
+                  <span className="visually-hidden">
+                    {" "}
+                    {t("indexing.openFor", { title: job.entry.title, number: String(job.catalogVersion) })}
+                  </span>
+                </span>
+              </Link>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

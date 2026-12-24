@@ -328,8 +328,8 @@ describe("Recherches sans résultat (listStudioUnmetSearches)", () => {
 
   it("opens the editor on a new family in the search's category, or on the choice of one", () => {
     const first = present(picked(pickUnmetPage(unmet("month"))).items[0]);
-    expect(editorHref(first)).toBe(`/catalogue/produits/nouvelle-famille?categorie=${present(first.category).id}`);
-    expect(editorHref({ ...first, category: null })).toBe("/catalogue/produits/nouvelle-famille");
+    expect(editorHref(first)).toBe(`/catalogue/produits/nouveau?categorie=${present(first.category).id}`);
+    expect(editorHref({ ...first, category: null })).toBe("/catalogue/produits/nouveau");
   });
 
   it("follows the API's cursor, opaque to Studio", () => {

@@ -154,14 +154,14 @@ test("an operator whose account has no name yet is their roles alone", async ({ 
   await page.goto("/catalogue/vocabulaire/nouveau");
   const line = page.getByText("Administration · à la confirmation", { exact: true });
   await expect(line).toBeVisible();
-  expect((await box(line)).y).toBeLessThan((await box(page.getByRole("button", { name: "Créer le terme" }))).y);
+  expect((await box(line)).y).toBeLessThan((await box(page.getByRole("button", { name: "Ajouter ce mot" }))).y);
 });
 
 test("when the overview doesn't answer, a decision and the header name no one", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "code=502" });
   await page.goto("/catalogue/vocabulaire/nouveau");
-  await expect(page.getByRole("button", { name: "Créer le terme" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ajouter ce mot" })).toBeVisible();
   await expect(page.getByText(/à la confirmation/u)).toHaveCount(0);
   await expect(page.getByText(/Administration/u)).toHaveCount(0);
   await expect(page.getByText(/^Environnement /u)).toHaveCount(0);

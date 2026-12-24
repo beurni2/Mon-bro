@@ -77,7 +77,7 @@ export type TermProblem =
   /** The term couldn't be read before a change, and nothing is in doubt: nothing sent. */
   | { readonly kind: "unread" }
   | { readonly kind: "refused"; readonly reference: string | null }
-  /** The API refused a field: said at the field (F21's "Terme non enregistré"). */
+  /** A field refused, by Studio's check or the API: said at the field. */
   | { readonly kind: "fields" }
   /** A creation is in doubt and the form changed since: nothing sent. */
   | { readonly kind: "doubtChanged" }
@@ -228,7 +228,7 @@ export async function createTerm(
   const stay = (state: CreateState): CreateOutcome => ({ ended: false, state });
   const kept = { view: "form" as const, command: from.command, typed, ...unansweredOf(from.unanswered) };
   const verdict = checkedTerm(typed);
-  if ("invalid" in verdict) return stay({ ...kept, invalid: verdict.invalid });
+  if ("invalid" in verdict) return stay({ ...kept, invalid: verdict.invalid, problem: { kind: "fields" } });
   const { body } = verdict;
   const digest = await digestOf(body);
   // While an attempt is in doubt, only its own body goes again: another would need another key, and
@@ -353,7 +353,7 @@ export async function saveTerm(
   };
 
   const verdict = checkedTerm(typed);
-  if ("invalid" in verdict) return stay({ ...kept, invalid: verdict.invalid });
+  if ("invalid" in verdict) return stay({ ...kept, invalid: verdict.invalid, problem: { kind: "fields" } });
   const { body } = verdict;
   const read = await readTerm(target.termId, token, mock);
   if ("failed" in read) return failure(read.failed, doubt);

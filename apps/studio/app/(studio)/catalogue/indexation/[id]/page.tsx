@@ -1,65 +1,62 @@
-// S02 / Indexation / Job (handoff 4's F25; ai §17; cat §3.2, §11.2; ADR-048; T7, T9, T13, T57): one
-// indexing job, built from F25 (already as drawn in slice 6.2c): what its state means
-// for the entry (exact and keyword search find it whatever the job says), a failure named from the
-// contract's closed list in Studio's words (never the provider's text), the entry, the catalog version,
-// the calls made, when it was queued and when it ended, and its embedding model: the job's own, as the
-// API gives it (the model a done job's vector was made with), else, for a job still to index, the one
-// now configured (getStudioAiModels); the row left out when neither can be read. A failed job offers
-// "Relancer" with a reason to an administrator (./flow.tsx, ./steps.ts; T54). An id Studio wouldn't
-// send, or a job the API doesn't show, is missing either way (T7); another role gets the refused state;
-// a session the API no longer takes (401) is signed out at /deconnexion. Each field is picked
-// (src/indexing.ts pickJob; T9).
+// S02 / Indexation, one job (studio §6.4, §7.2; ai §17; cat §3.2, §11.2; ADR-048; T7, T9, T13, T57;
+// docs/plans/studio-redesign.md, slice 5b): the product it indexes and the version, what its state means
+// for that product (its name and words find it whatever the job says), a failure named from the
+// contract's closed list in Studio's words (never the provider's text), and what the operator needs to
+// follow it: when it was queued and ended, the calls made, its embedding model and its reference. A
+// failed job is retried with a reason (./flow.tsx, ./steps.ts; T54). The way back keeps the list's
+// place, as the address carries it. An id Studio wouldn't send, or a job the API doesn't show, is missing
+// either way (T7); another role gets the refused state; a session the API no longer takes (401) is signed
+// out at /deconnexion. Each field is
+// picked (src/indexing.ts pickJob; T9).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { pickModels } from "../../../../../src/ai.ts";
-import { call, type AiModelsBody, type IndexingJobBody } from "../../../../../src/api.ts";
+import { call, type IndexingJobBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
+  cursorOf,
   failureWords,
   jobHref,
   jobIdOf,
   jobPath,
   modelWords,
   pickJob,
+  stateFilterOf,
   stateWords,
-  versionWords,
   type PickedJob,
 } from "../../../../../src/indexing.ts";
 import { allows } from "../../../../../src/roles.ts";
-import { t, type StringKey } from "../../../../../src/strings.ts";
+import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
-import { CircleCard } from "../../../circle-card.tsx";
+import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
-import { RetryFlow } from "./flow.tsx";
+import { JobActions } from "./flow.tsx";
 import { unsent } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("indexing.job.pageTitle") };
 
-const LIST = "/catalogue/indexation";
-
-export default async function IndexingJobPage({ params }: { readonly params: Promise<{ readonly id: string }> }) {
+export default async function IndexingJobPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const id = jobIdOf((await params).id);
   // An address no job can have reads as a job the API doesn't find (T7).
   if (id === null) return <JobNotFound />;
+  const query = await searchParams;
   const mock = await mockCookie();
-  const [result, models, roles] = await Promise.all([
+  const [result, roles] = await Promise.all([
     call<IndexingJobBody>("getStudioIndexingJob", {
       method: "get",
       path: jobPath(id),
-      token: session.access_token,
-      mock,
-    }),
-    call<AiModelsBody>("getStudioAiModels", {
-      method: "get",
-      path: "/v1/studio/ai/models",
       token: session.access_token,
       mock,
     }),
@@ -94,7 +91,11 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
             <p>{t("common.unavailable")}</p>
           )}
           <p className="secondary">{t("common.help")}</p>
-          <Link className="link-button" href={jobHref(id)} prefetch={false}>
+          <Link
+            className="link-button"
+            href={jobHref(id, stateFilterOf(query["etat"]), cursorOf(query["curseur"]))}
+            prefetch={false}
+          >
             {t("common.retry")}
           </Link>
         </StatusPanel>
@@ -105,142 +106,66 @@ export default async function IndexingJobPage({ params }: { readonly params: Pro
   const answeredAt = result.ok ? result.answeredAt : undefined;
   const now = answeredAt ?? job.finishedAt ?? job.queuedAt;
   const when = (at: string) => formatDateTime(at, { now });
-  // The job's model as the API gives it; without it, the embedding model configured now, only for a
-  // job still to index (a done or stale job's row would read as the model that indexed it). The test
-  // adapter by its words, when the model named is the one it answers for.
-  const embedding = (models.ok ? pickModels(models.data) : null)?.models.find((row) => row.role === "embedding");
-  const named = job.model ?? (job.state === "done" || job.state === "stale" ? null : (embedding?.model ?? null));
-  const model =
-    named === null
-      ? null
-      : embedding !== undefined && embedding.provider === "fake" && embedding.model === named
-        ? t("indexing.job.modelTest")
-        : modelWords(named);
-  // "Modèle configuré" only for the one configured now; the job's own is its model, the one a done
-  // job's vector was made with.
-  const modelLabel =
-    job.model === null
-      ? "indexing.job.model"
-      : job.state === "done"
-        ? "indexing.job.modelDone"
-        : "indexing.job.modelOfJob";
   const failed = job.state === "failed";
-  // The retry's step stays on the page once the job is back in the queue, to say how it ended.
-  const retrier = roles === null || allows(roles, "retryStudioIndexingJob");
   return (
     <>
-      <PageHead title={t(failed ? "indexing.job.failedTitle" : "indexing.job.title")}>
-        <p className="secondary">
-          {t("indexing.job.line", { title: job.entry.title, version: versionWords(job.catalogVersion) })}
-        </p>
-        <p className="badges">
+      <PageHead title={job.entry.title}>
+        <p className="head-line">
           <span className="badge">{stateWords(job.state)}</span>
+          <span>{t("indexing.job.line", { number: String(job.catalogVersion) })}</span>
         </p>
         {answeredAt === undefined ? null : (
           <p className="secondary">{t("common.refreshed", { time: when(answeredAt) })}</p>
         )}
       </PageHead>
-      <div className="recordgrid">
-        <div className="stack">
-          <StateCard job={job} when={when} />
-          <section className="card" aria-labelledby="job-details">
-            <h2 id="job-details" className="visually-hidden">
-              {t("indexing.job.detailsTitle")}
-            </h2>
-            <dl className="rows">
-              <div className="row">
-                <dt>{t("indexing.job.entry")}</dt>
-                <dd>
-                  <Link href={`/catalogue/produits/${encodeURIComponent(job.entry.id)}`} prefetch={false}>
-                    {job.entry.title}
-                  </Link>
-                </dd>
-              </div>
-              <div className="row">
-                <dt>{t("indexing.job.catalogVersion")}</dt>
-                <dd>{String(job.catalogVersion)}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("indexing.job.state")}</dt>
-                <dd>{stateWords(job.state)}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("indexing.job.attempts")}</dt>
-                <dd>{String(job.attempts)}</dd>
-              </div>
-              <div className="row">
-                <dt>{t("indexing.job.queued")}</dt>
-                <dd>{when(job.queuedAt)}</dd>
-              </div>
-              {job.finishedAt === null ? null : (
-                <div className="row">
-                  <dt>{t("indexing.job.finished")}</dt>
-                  <dd>{when(job.finishedAt)}</dd>
-                </div>
-              )}
-              {model === null ? null : (
-                <div className="row">
-                  <dt>{t(modelLabel)}</dt>
-                  <dd className="code">{model}</dd>
-                </div>
-              )}
-              {failed ? (
-                <div className="row">
-                  <dt>{t("indexing.job.effect")}</dt>
-                  <dd>{t("indexing.job.effectValue")}</dd>
-                </div>
-              ) : null}
-              <div className="row">
-                <dt>{t("indexing.job.reference")}</dt>
-                <dd className="code">{job.id}</dd>
-              </div>
-            </dl>
-          </section>
-        </div>
-        {retrier ? (
-          <RetryFlow key={job.id} job={{ id: job.id, version: job.version, failed }} initial={unsent(job.id)} />
-        ) : null}
+      <div className="record">
+        <section className="record-main" aria-labelledby="what-title">
+          <h2 id="what-title">{t("indexing.job.what")}</h2>
+          {meaning(job).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          <Facts
+            facts={[
+              { label: t("indexing.job.queued"), value: when(job.queuedAt) },
+              job.finishedAt === null
+                ? null
+                : { label: t(failed ? "indexing.job.failed" : "indexing.job.finished"), value: when(job.finishedAt) },
+              { label: t("indexing.job.attempts"), value: String(job.attempts) },
+              {
+                label: t("indexing.job.model"),
+                value: <span className="reference">{modelWords(job.model)}</span>,
+              },
+              { label: t("indexing.job.reference"), value: <span className="reference">{job.id}</span> },
+            ]}
+          />
+        </section>
+        <JobActions
+          key={job.id}
+          job={{ id: job.id, version: job.version, failed }}
+          product={`/catalogue/produits/${encodeURIComponent(job.entry.id)}`}
+          canRetry={roles === null || allows(roles, "retryStudioIndexingJob")}
+          initial={unsent(job.id)}
+        />
       </div>
-      <p>
-        <Link className="link-button" href={LIST} prefetch={false}>
-          {t("indexing.job.back")}
-        </Link>
-      </p>
     </>
   );
 }
 
-const STATE_CARDS: Readonly<Record<Exclude<PickedJob["state"], "failed">, { title: StringKey; body: StringKey }>> = {
-  pending: { title: "indexing.job.pendingTitle", body: "indexing.job.pending" },
-  running: { title: "indexing.job.runningTitle", body: "indexing.job.running" },
-  suspended: { title: "indexing.job.suspendedTitle", body: "indexing.job.suspended" },
-  stale: { title: "indexing.job.staleTitle", body: "indexing.job.stale" },
-  done: { title: "indexing.job.doneTitle", body: "indexing.job.done" },
-};
-
-/** What the job's state means for the entry: F25's alert for a failure, its reason in Studio's words
- * (T13, T57), and when it was recorded; for every other state, built from components. */
-function StateCard({ job, when }: { readonly job: PickedJob; readonly when: (at: string) => string }) {
-  if (job.state === "failed") {
-    // pickJob refuses a failed job without its reason; were one to come, the state's own words.
-    const title = job.failure === null ? t("indexing.job.failedTitle") : failureWords(job.failure);
-    return (
-      <CircleCard id="job-state" icon="clock" tone="warn" title={title}>
-        <p>{t("indexing.job.failedKept")}</p>
-        {job.finishedAt === null ? null : (
-          <p className="secondary">{t("indexing.job.failedAt", { when: when(job.finishedAt) })}</p>
-        )}
-      </CircleCard>
-    );
+/** What the job's state means for the product: why it failed, in Studio's words (T13, T57), and, until
+ * its version can be found by its meaning, that its name and words find it already. */
+function meaning(job: PickedJob): readonly string[] {
+  switch (job.state) {
+    case "failed":
+      // pickJob refuses a failed job without its reason.
+      return [...(job.failure === null ? [] : [failureWords(job.failure)]), t("indexing.job.words")];
+    case "pending":
+    case "running":
+    case "suspended":
+      return [t(`indexing.job.${job.state}`), t("indexing.job.words")];
+    case "stale":
+    case "done":
+      return [t(`indexing.job.${job.state}`)];
   }
-  const card = STATE_CARDS[job.state];
-  const icon =
-    job.state === "done" ? "check" : job.state === "suspended" ? "lock" : job.state === "stale" ? "info" : "clock";
-  return (
-    <CircleCard id="job-state" icon={icon} tone={job.state === "done" ? "confirmed" : "neutral"} title={t(card.title)}>
-      <p>{t(card.body)}</p>
-    </CircleCard>
-  );
 }
 
 /** A job the API doesn't find, or an address no job can have: one page for both (T7). */
@@ -248,13 +173,10 @@ function JobNotFound() {
   return (
     <>
       <PageHead title={t("indexing.job.notFoundTitle")} />
-      <CircleCard id="not-found" icon="info" tone="neutral" title={t("indexing.job.notFoundTitle")}>
-        <p>{t("indexing.job.notFound")}</p>
-        <Link className="link-button" href={LIST} prefetch={false}>
-          {t("indexing.job.back")}
-          <Icon name="chevron" />
-        </Link>
-      </CircleCard>
+      <p>{t("indexing.job.notFound")}</p>
+      <Link className="secondary-button" href="/catalogue/indexation" prefetch={false}>
+        {t("indexing.job.back")}
+      </Link>
     </>
   );
 }

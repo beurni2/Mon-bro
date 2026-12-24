@@ -74,6 +74,7 @@ export const SEARCH_PAGES: Group = {
       label: "nav.indexing",
       about: "nav.about.indexing",
       operation: "listStudioIndexingJobs",
+      keeps: ["etat", "curseur"],
     },
     {
       key: "vocabulary",
@@ -81,6 +82,9 @@ export const SEARCH_PAGES: Group = {
       label: "nav.vocabulary",
       about: "nav.about.vocabulary",
       operation: "listStudioVocabulary",
+      keeps: ["recherche", "type", "curseur"],
+      apart: ["/catalogue/vocabulaire/nouveau"],
+      record: "nav.word",
     },
     {
       key: "unmet",

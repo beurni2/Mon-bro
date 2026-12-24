@@ -90,14 +90,7 @@ describe("the retirement", () => {
     expect(options?.body).toEqual({ reason: TYPED.reason });
     const state = stateIn(outcome);
     expect(state.view === "done" && state.term).toBe(TERM);
-    expect(state.view === "done" && state.recorded).toMatch(/^Ben · 2\sdécembre\sà\s08:40$/u);
     expect(!outcome.ended && outcome.reread).toBe(true);
-  });
-
-  it("names an operator with no name in the API's words", async () => {
-    called.mockResolvedValueOnce(ok({ ...retired(), saved_by: {} }));
-    const state = stateIn(await send());
-    expect(state.view === "done" && state.recorded).toMatch(/^Opérateur · 2\sdécembre\sà\s08:40$/u);
   });
 
   it("reads another term's answer, or one not retired, as no answer: nothing done, still in doubt", async () => {
@@ -109,11 +102,11 @@ describe("the retirement", () => {
     }
   });
 
-  it("takes a receipt Studio can't read as the retirement made, without who and when, and reads the page again", async () => {
+  it("takes a receipt Studio can't read as the retirement made, and reads the page again", async () => {
     for (const answer of [{ id: TERM }, null, "retired"]) {
       called.mockResolvedValueOnce(ok(answer));
       const outcome = await send();
-      expect(outcome).toEqual({ ended: false, state: { view: "done", term: TERM, recorded: null }, reread: true });
+      expect(outcome).toEqual({ ended: false, state: { view: "done", term: TERM }, reread: true });
     }
   });
 

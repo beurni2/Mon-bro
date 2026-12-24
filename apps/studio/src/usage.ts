@@ -449,10 +449,11 @@ export function unmetPath(cursor: string | null): string {
   return cursor === null ? base : `${base}?${new URLSearchParams({ cursor }).toString()}`;
 }
 
-/** The catalog's editor, opened on a new family in the search's category, where there is one; the
- * founder decides there, and nothing is created from the search (cat §3.1). */
+/** Where a product is added, opened on the search's category when it has one: a variant of a family
+ * already there, or a new family. The founder decides there, and nothing is created from the search
+ * (cat §3.1). */
 export function editorHref(item: UnmetItem): string {
-  const base = "/catalogue/produits/nouvelle-famille";
+  const base = "/catalogue/produits/nouveau";
   return item.category === null ? base : `${base}?${new URLSearchParams({ categorie: item.category.id }).toString()}`;
 }
 
