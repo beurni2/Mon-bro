@@ -533,7 +533,7 @@ describe("a pack merged or stopped since", () => {
     await inquiries.asked(ben, pack, at.zoneId);
     await inquiries.answered(at, mine["id"], 6_000);
     const { admin, preview } = await daily.stopPreview(pack);
-    expect(preview["affected"]).toEqual({ registrations: 1, prices: 0, price_inquiries: 2 });
+    expect(preview["affected"]).toEqual({ registrations: 1, prices: 0, price_inquiries: 2, price_alerts: 0 });
     expect((await daily.applyStop(admin, preview["preview_id"] as string)).statusCode).toBe(201);
     expect(await inquiries.read(debby, mine["id"])).toMatchObject({
       state: "not_followed",

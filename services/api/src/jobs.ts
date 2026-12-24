@@ -27,7 +27,10 @@ export type JobKind =
   | "catalog.embed"
   | "catalog.reindex"
   | "voice.sweep"
-  | "ai.evaluate";
+  | "ai.evaluate"
+  | "price_alert.match"
+  | "branch_prices.match"
+  | "stock_move.match";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
@@ -172,17 +175,14 @@ export async function jobAt(
   now: ServerNow,
 ): Promise<void> {
   const due = pgInstant(runAt);
-  const moved = await tx`
-    UPDATE app.job
-    SET claims = claims + CASE WHEN state = 'running' THEN 1 ELSE 0 END,
-        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = ${due}, updated_at = ${at(now)}
-    WHERE kind = ${kind} AND subject_id = ${subjectId} AND state IN ('queued', 'running')
-    RETURNING 1
-  `;
-  if (moved.length > 0) return;
+  // One statement, so when two commands queue the same job at once, the second waits for the first and neither fails.
   await tx`
-    INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+    INSERT INTO app.job AS j (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
     VALUES (${newJobId}, ${kind}, ${subjectId}, 'queued', 0, 0, 0, ${due}, ${at(now)}, ${at(now)})
+    ON CONFLICT (kind, subject_id) WHERE state IN ('queued', 'running') DO UPDATE
+    SET claims = j.claims + CASE WHEN j.state = 'running' THEN 1 ELSE 0 END,
+        state = 'queued', attempts = 0, crashes = 0, lease_until = NULL, run_at = EXCLUDED.run_at,
+        updated_at = GREATEST(j.updated_at, EXCLUDED.updated_at)
   `;
 }
 

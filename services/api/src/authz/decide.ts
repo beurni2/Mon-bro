@@ -116,6 +116,9 @@ export type Request =
   /** A price a buyer asked for (getPriceInquiry; B12), as the database has it: its buyer alone; a shop reads
    * one only through the eligibility predicate, without its buyer (T7, T8). */
   | { readonly action: "price_inquiry.own"; readonly buyerId: string }
+  /** An alert on a price (updatePriceAlert, deletePriceAlert; B25), as the database has it: its buyer alone, and
+   * never its target to anyone else (T7, T8). */
+  | { readonly action: "price_alert.own"; readonly buyerId: string }
   /**
    * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
    * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
@@ -399,6 +402,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "intent.own":
     case "price_inquiry.own":
+    case "price_alert.own":
     case "reservation.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "guidance.own":

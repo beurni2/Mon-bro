@@ -6,6 +6,7 @@ import type { StudioRole } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import {
+  removeAlerts,
   categoryTree,
   removeCategories,
   removeInquiries,
@@ -83,6 +84,12 @@ export class Places {
     // The merchants with a branch in these places, selling these categories or proposing a product
     // in one, go first; then the catalog's products and variants in these categories.
     await sql.begin(async (tx) => {
+      // The alerts watching these places go before the prices that reached them (0053).
+      await removeAlerts(
+        tx,
+        tx`SELECT z.alert_id AS id FROM app.price_alert_zone z JOIN app.zone p ON p.id = z.zone_id
+           WHERE p.locality_id = ANY(${this.#localities})`,
+      );
       const categories = await categoryTree(tx, this.#categories);
       const merchants = await tx<{ id: string }[]>`
         SELECT merchant_id AS id FROM app.branch WHERE locality_id = ANY(${this.#localities})
@@ -141,7 +148,7 @@ export async function operator(kit: Kit, role: StudioRole = "admin"): Promise<{ 
 /** A request with a bearer token and other headers. */
 export function call(
   kit: Kit,
-  method: "GET" | "POST" | "PUT" | "PATCH",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
   token: string | undefined,
   options: { payload?: Json; headers?: Record<string, string> } = {},

@@ -16,7 +16,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { countedPrices } from "./authz/prices.ts";
+import { countedPrices, packCompared } from "./authz/prices.ts";
 import {
   callerOf,
   entriesById,
@@ -57,12 +57,13 @@ export async function dailyPack(
 /**
  * What rests on a pack at `now` (the contract's DailyPackUse; T8: counts only): its active registrations
  * sold new, the shops whose price list holds it; their prices that count (./authz/prices.ts); and the open
- * questions buyers asked about it. Its alerts are counted by the slice that makes them.
+ * questions buyers asked about it, and the alerts watching it.
  */
 export interface DailyPackUse {
   readonly registrations: number;
   readonly prices: number;
   readonly price_inquiries: number;
+  readonly price_alerts: number;
 }
 
 /** The shops whose price list holds the pack: its active registrations sold new. */
@@ -74,15 +75,30 @@ async function packRegistrations(tx: Tx, variantId: string): Promise<number> {
   return row?.registrations ?? 0;
 }
 
+/** The pack and those merged into it, as the ids of a recursive query, `became` (T64). */
+const became = (tx: Tx, variantId: string) => tx`
+  became (id) AS (
+    SELECT ${variantId}::text
+    UNION
+    SELECT v.id::text FROM became b JOIN app.variant v ON v.merged_into = b.id
+  )
+`;
+
+/** The buyers' alerts watching the pack now, active as each buyer reads theirs (B25; T8: a count, naming none). */
+async function activeAlerts(tx: Tx, variantId: string, now: ServerNow): Promise<number> {
+  const [row] = await tx<{ n: number }[]>`
+    WITH RECURSIVE ${became(tx, variantId)}
+    SELECT count(*)::int4 AS n FROM app.price_alert a JOIN became b ON b.id = a.variant_id
+    WHERE NOT a.paused AND a.expires_at > ${pgInstant(now.epochMicroseconds)} AND ${packCompared(tx, tx`${variantId}`)}
+  `;
+  return row?.n ?? 0;
+}
+
 /** The questions still open about the pack's price, those asked about one merged into it included (B12). */
 async function openInquiries(tx: Tx, variantId: string, now: ServerNow): Promise<number> {
   const at = pgInstant(now.epochMicroseconds);
   const [row] = await tx<{ n: number }[]>`
-    WITH RECURSIVE became (id) AS (
-      SELECT ${variantId}::text
-      UNION
-      SELECT v.id::text FROM became b JOIN app.variant v ON v.merged_into = b.id
-    )
+    WITH RECURSIVE ${became(tx, variantId)}
     SELECT count(*)::int4 AS n FROM app.price_inquiry i JOIN became b ON b.id = i.variant_id
     WHERE i.asked_at <= ${at} AND i.expires_at > ${at}
   `;
@@ -94,6 +110,7 @@ export async function dailyPackUse(tx: Tx, variantId: string, now: ServerNow): P
     registrations: await packRegistrations(tx, variantId),
     prices: await countedPrices(tx, variantId, now),
     price_inquiries: await openInquiries(tx, variantId, now),
+    price_alerts: await activeAlerts(tx, variantId, now),
   };
 }
 

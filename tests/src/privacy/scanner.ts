@@ -233,6 +233,11 @@ const AUDIENCES: Readonly<
     ],
     PriceAnswer: ["id", "version", "shop", "amount_xof", "answered_at", "expires_at", "reservable"],
     PriceAnswerShop: ["name", "zone", "public_id"],
+    // The prices a buyer waits for (B25; T8, T46): their target and zones, and the lowest price that reaches it now.
+    // Never how often it was reached, when it was made or renewed, or that anyone else waits for the pack.
+    PriceAlertList: ["items", "limit", "server_time"],
+    PriceAlertResult: ["alert", "server_time"],
+    PriceAlert: ["id", "version", "variant", "target_xof", "zones", "state", "expires_at", "reached"],
     PriceInquiryPage: ["items", "answers", "answers_until", "next_cursor", "server_time"],
     PriceInquirySummary: [
       "id",
@@ -1472,7 +1477,7 @@ const AUDIENCES: Readonly<
     // change with its reason and operator.
     StudioDailyPack: ["followed", "followed_since", "gaps"],
     DailyPackGap: ["kind", "attribute_key"],
-    DailyPackUse: ["registrations", "prices", "price_inquiries"],
+    DailyPackUse: ["registrations", "prices", "price_inquiries", "price_alerts"],
     DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
     DailyPackChange: ["id", "entry", "followed", "reason", "by", "changed_at"],
     StudioCatalogVersion: [
@@ -1924,6 +1929,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createPriceInquiry: [squares("self", "variant", "image")],
   getPriceInquiry: [squares("self", "variant", "image")],
   listMyPriceInquiries: [squares("self", "items", "[]", "variant", "image")],
+  listMyPriceAlerts: [squares("self", "items", "[]", "variant", "image")],
+  createPriceAlert: [squares("self", "alert", "variant", "image")],
+  updatePriceAlert: [squares("self", "alert", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

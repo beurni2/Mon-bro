@@ -23,6 +23,7 @@ import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./c
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
 import { StorageFault } from "./storage/supabase.ts";
 import { checkUpload, UploadCheckFault } from "./upload-check.ts";
@@ -45,6 +46,9 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "catalog.reindex": (deps, job) => keepCatalogIndex(deps, job),
   "voice.sweep": (deps, job) => sweepRecordings(deps, job),
   "ai.evaluate": (deps, job) => evaluateCases(deps, job),
+  "price_alert.match": matchPriceAlert,
+  "branch_prices.match": matchBranchPrices,
+  "stock_move.match": matchStockMove,
 };
 
 /** The wait between looks when no job is due. */

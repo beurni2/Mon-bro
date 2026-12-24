@@ -25,6 +25,7 @@ import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { idempotencyKey, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { jobDue } from "./jobs.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -285,17 +286,18 @@ async function say(
     request_id: by.requestId,
   }));
   await tx`INSERT INTO app.retail_quote_version ${tx(versions)}`;
-  const [event, ...events] = rows
-    .filter((row) => row.availability === "in_stock")
-    .map((row) => ({
-      type: "price.confirmed" as const,
-      aggregateType: "retail_quote" as const,
-      aggregateId: row.id,
-      aggregateVersion: row.version,
-      requestId: by.requestId,
-      now: by.now,
-      payload: { quote_id: row.id, branch_id: branchId, variant_id: row.variant_id },
-    }));
+  const priced = rows.filter((row) => row.availability === "in_stock");
+  // The alerts they reach are looked for once this is kept, by the worker (./price-alert-jobs.ts).
+  if (priced.length > 0) await jobDue(tx, "branch_prices.match", branchId, newId("job"), by.now);
+  const [event, ...events] = priced.map((row) => ({
+    type: "price.confirmed" as const,
+    aggregateType: "retail_quote" as const,
+    aggregateId: row.id,
+    aggregateVersion: row.version,
+    requestId: by.requestId,
+    now: by.now,
+    payload: { quote_id: row.id, branch_id: branchId, variant_id: row.variant_id },
+  }));
   if (event !== undefined) await outbox(tx, event, ...events);
 }
 

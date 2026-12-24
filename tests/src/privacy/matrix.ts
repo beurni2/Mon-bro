@@ -9,6 +9,7 @@ import { letters } from "../random.ts";
 import type { ScannerAudience } from "./scanner.ts";
 import { askCode, hidden, planted, studioToken } from "./steps.ts";
 import {
+  ALERT_READS,
   amountSentinel,
   BRANCH_REF_READERS,
   CATALOG_SELLERS,
@@ -2901,6 +2902,80 @@ function priceBatch(
 const inquiryAt = (which: "owners" | "others" | "ended" | "taken" | "unheld") => (world: World) => ({
   inquiry_id: planted(world).inquiries[which],
 });
+
+/** An alert (updatePriceAlert, deletePriceAlert; B25), for the path. */
+const alertAt = (which: keyof PlantedWorld["alerts"]) => (world: World) => ({
+  alert_id: planted(world).alerts[which],
+});
+
+/** A target the cell's caller sends, theirs alone, in their alerts alone (T8), above every planted price. */
+const targetOf = (role: CellContext["role"], label: string) => ({
+  ...priceSentinel(label, isPerson(role) ? [role] : [], true),
+  onlyIn: ALERT_READS,
+});
+
+/**
+ * An alert made by the cell's caller (createPriceAlert; B25), as `kind` names it: on a pack followed since; the same
+ * key and body sent just before (`replay`), or the same key at another target (`mismatch`); on the pack whose price
+ * counts, which reaches it (`priced`); on a pack Studio doesn't follow; watching an archived zone; or without a key.
+ * Its target is the caller's alone.
+ */
+function newAlert(kind: "fresh" | "replay" | "mismatch" | "priced" | "unfollowed" | "archived" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const sentinels: Sentinel[] = [];
+    let pack = kind === "unfollowed" ? w.dailyPacks.lacking : w.dailyPacks.counted;
+    if (kind === "fresh" || kind === "replay" || kind === "mismatch") {
+      const { variant, sentinel } = await w.dailyPacks.followed();
+      sentinels.push(sentinel);
+      pack = variant;
+    }
+    const target = targetOf(role, "a target a cell sends");
+    const before = targetOf(role, "a target a cell sent before");
+    const body = {
+      variant_id: pack,
+      target_xof: target.amount,
+      zone_ids: kind === "archived" ? [w.requests.zone, w.shops.archived] : [w.requests.zone],
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
+      const sent = await inject({
+        method: "POST",
+        url: "/v1/me/price-alerts",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, target_xof: before.amount },
+        as: { role, audience: "self" },
+      });
+      // Without it the cell's own request would be the key's first, and prove nothing of a second.
+      if (sent.statusCode !== 201)
+        throw new Error(`privacy: the alert made before a cell got ${String(sent.statusCode)}`);
+    }
+    return { body, headers, sentinels: [...sentinels, target, before] };
+  };
+}
+
+/**
+ * A change to an alert (updatePriceAlert; B25), at the version it has now: `kind`'s, or another target at a version
+ * it hasn't reached (`stale`), or without one (`unmatched`). The new target is the caller's alone.
+ */
+function alertChange(
+  which: keyof PlantedWorld["alerts"],
+  kind: "target" | "renew" | "archived" | "stale" | "unmatched",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.alertVersion(w.alerts[which]);
+    const target = targetOf(role, "a new target a cell sends");
+    const body =
+      kind === "renew"
+        ? { renew: true }
+        : kind === "archived"
+          ? { zone_ids: [w.shops.archived] }
+          : { target_xof: target.amount };
+    const headers = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return { body, headers, sentinels: [target] };
+  };
+}
 
 /** A price asked of a shop (answerPriceInquiry; M09), for the path: at `at`'s branch. */
 const askedAt =
@@ -6763,6 +6838,159 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The prices the caller waits for (B25; T7, T8; A12): each account's own, never another's. The one that counts
+    // reaches the owning buyer's; the hidden and expired ones under the other buyer's target don't show.
+    operationId: "listMyPriceAlerts",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+    ],
+  },
+  {
+    // Waiting for a price (B25; spec §20; T8, T54): any account signed in to the app, for itself.
+    operationId: "createPriceAlert",
+    states: [
+      {
+        name: "on a pack followed since",
+        database: "answers",
+        request: newAlert("fresh"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: newAlert("replay"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key at another target",
+        database: "answers",
+        request: newAlert("mismatch"),
+        cells: byKind(UNAUTHENTICATED, self(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        // The owning buyer waits for it already; for anyone else, the price there reaches it at once.
+        name: "on the pack whose price counts",
+        database: "answers",
+        request: newAlert("priced"),
+        cells: {
+          ...byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+          "buyer.owner": self(409, "STATE_CONFLICT"),
+        },
+      },
+      {
+        name: "on a pack Studio doesn't follow",
+        database: "answers",
+        request: newAlert("unfollowed"),
+        cells: byKind(UNAUTHENTICATED, self(409, "NOT_FOLLOWED"), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone",
+        database: "answers",
+        request: newAlert("archived"),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: newAlert("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Changing an alert (B25; T7, T8, T54): its buyer alone; anyone else NOT_FOUND, as for a missing one, whatever
+    // the version they name.
+    operationId: "updatePriceAlert",
+    states: [
+      {
+        name: "the owning buyer's, another target its pack's price is under",
+        database: "answers",
+        params: alertAt("reached"),
+        request: alertChange("reached", "target"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's whose 30 days are over, renewed",
+        database: "answers",
+        params: alertAt("expired"),
+        request: alertChange("expired", "renew"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's on a pack no longer followed, renewed",
+        database: "answers",
+        params: alertAt("unfollowed"),
+        request: alertChange("unfollowed", "renew"),
+        cells: buyerCells(self(409, "NOT_FOLLOWED")),
+      },
+      {
+        name: "the owning buyer's, an archived zone",
+        database: "answers",
+        params: alertAt("paused"),
+        request: alertChange("paused", "archived"),
+        cells: buyerCells(self(422, "ZONE_NOT_ACTIVE")),
+      },
+      {
+        name: "the owning buyer's, at a version it hasn't reached",
+        database: "answers",
+        params: alertAt("paused"),
+        request: alertChange("paused", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "the owning buyer's, no If-Match",
+        database: "answers",
+        params: alertAt("paused"),
+        request: alertChange("paused", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the other buyer's",
+        database: "answers",
+        params: alertAt("others"),
+        request: alertChange("others", "target"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "an unknown one",
+        database: "answers",
+        params: () => ({ alert_id: unknownId("pal") }),
+        request: alertChange("others", "target"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // Deleting an alert (B25; T7): its buyer alone; deleted already, NOT_FOUND to them too.
+    operationId: "deletePriceAlert",
+    states: [
+      {
+        name: "the owning buyer's",
+        database: "answers",
+        params: alertAt("deleting"),
+        cells: buyerCells(self(204)),
+      },
+      {
+        name: "the same, deleted already",
+        database: "answers",
+        params: alertAt("deleting"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the other buyer's",
+        database: "answers",
+        params: alertAt("others"),
+        cells: buyerCells(NOT_FOUND_SELF, self(204)),
+      },
+      {
+        name: "another account's, still there for every role",
+        database: "answers",
+        params: alertAt("nobodys"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
     // A shop's prices in Le Prix du Jour (M08; spec §6; cat §9.2; T2, T7, T20): whoever holds
     // `confirm_prices` at the branch (the owner, a manager, a sales clerk: FQ35); its cashier and finance
     // FORBIDDEN; anyone else NOT_FOUND. One planted price counts, which everyone reads in the public
@@ -8677,6 +8905,13 @@ export const MATRIX: readonly Row[] = [
           const { variant, sentinel } = await planted(world).dailyPacks.followed();
           return { body: { variant_id: variant }, sentinels: [sentinel] };
         },
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        // Its prices, the questions about it and the alerts on it are counted, and nothing else said of them (T8).
+        name: "the pack a price counts on, which buyers wait for",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: { variant_id: planted(world).dailyPacks.counted } }),
         cells: ADMIN_ONLY(studio(200)),
       },
       {
