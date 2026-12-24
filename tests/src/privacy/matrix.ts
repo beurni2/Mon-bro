@@ -27,6 +27,7 @@ import {
   random,
   referenceSentinel,
   SECOND_BRANCH_STAFF,
+  PRICE_CHECK,
   STUDIO_MODERATION,
   inS05,
   SUSPENDED_BRANCH_STAFF,
@@ -4248,6 +4249,26 @@ function moderating(outcome: "kept" | "hidden", keyless = false) {
       body: { outcome, reason: reason.name },
       headers: keyed(keyless).headers,
       sentinels: [reason],
+    });
+  };
+}
+
+/** A price drawn to be checked, of the world's (`PlantedWorld["checks"]`), or an unknown one, for the path. */
+const checkAt = (which: "open" | "closed" | "done" | "unknown") => (world: World) => ({
+  check_id: which === "unknown" ? unknownId("pck") : planted(world).checks[which],
+});
+/**
+ * What a check found, recorded by the cell's caller (recordStudioPriceCheck; S05; FQ120), with a note for Studio alone
+ * (T9), under a key unless `keyless`.
+ */
+function finding(outcome: "honoured" | "different_amount", keyless = false) {
+  return ({ role }: CellContext): Promise<Prepared> => {
+    const label = `the note ${role} gives recording a check (${outcome}${keyless ? ", keyless" : ""})`;
+    const note = { ...nameSentinel(label, []), alsoTo: PRICE_CHECK };
+    return Promise.resolve({
+      body: { outcome, note: note.name },
+      headers: keyed(keyless).headers,
+      sentinels: [note],
     });
   };
 }
@@ -14685,6 +14706,86 @@ export const MATRIX: readonly Row[] = [
         name: "the open reported request, as previewed",
         database: "answers",
         request: removing("own"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // S05 / Prix du Jour (spec §19, §35; FQ118, FQ121; T7, T9): support's and admin's, the day's prices drawn or those
+    // checked, with the 30 days' figure; finance FORBIDDEN. The world's two and one, and the other parts' worlds'.
+    operationId: "listStudioPriceChecks",
+    states: [
+      { name: "the prices to check", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the prices checked",
+        database: "answers",
+        request: queried({ state: "checked" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A price drawn (S05; FQ119; T7, T9): with where to go, then what was found, the note and who recorded it, for
+    // support and admin; a guessed one NOT_FOUND.
+    operationId: "getStudioPriceCheck",
+    states: [
+      {
+        name: "one to check, buyers reading it",
+        database: "answers",
+        params: checkAt("open"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "one that took its price down",
+        database: "answers",
+        params: checkAt("done"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown check",
+        database: "answers",
+        params: checkAt("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Recording what a check found (S05; FQ120, FQ121; T54): the admin's, once; support and finance FORBIDDEN before
+    // anything is looked up. Last: the suspended branch's price, which no buyer reads, taken down, so the others stay.
+    operationId: "recordStudioPriceCheck",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: checkAt("closed"),
+        request: finding("honoured", true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown check",
+        database: "answers",
+        params: checkAt("unknown"),
+        request: finding("honoured"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "one checked already",
+        database: "answers",
+        params: checkAt("done"),
+        request: finding("honoured"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the suspended branch's price, not honoured",
+        database: "answers",
+        params: checkAt("closed"),
+        request: finding("different_amount"),
         cells: ADMIN_ONLY(studio(201)),
       },
     ],

@@ -666,6 +666,13 @@ export interface PlantedWorld extends World {
    * `plantSaved`): that purchase, how much, and the name kept of the shop it's measured against.
    */
   readonly savings: { readonly purchase: string; readonly saved: number; readonly shopName: string };
+  /**
+   * Prices of the day drawn to be checked (S05; FQ118 to FQ121; `plantChecks`), each by its check's id: `open`, on the
+   * price that counts; `closed`, on the suspended branch's fresh one, whose result the matrix records; and `done`, on the
+   * first branch's, which took it down, with when it did. A fourth took down a price of the counted pack that buyers
+   * would read beside the current one.
+   */
+  readonly checks: Readonly<Record<"open" | "closed" | "done", string>> & { readonly withdrawnAt: string };
   /** An alert's version now. */
   alertVersion(alertId: string): Promise<number>;
   /**
@@ -1208,6 +1215,13 @@ const SHOP_LIST = inShops("listStudioShops");
 const SHOP_BRANCHES = inShops("listStudioShops", "getStudioShop");
 const SHOP_PAGE = inShops("getStudioShop");
 const SHOP_PRODUCTS = inShops("listStudioBranchProducts");
+/**
+ * Where Studio's support and admin read a price drawn to be checked (S05; spec §35; FQ118 to FQ121): the amount, its
+ * time and its end, the shop, and once recorded the result's time, in all three; where to go, the note and who recorded
+ * it in the check's own read and the answer that made it.
+ */
+export const PRICE_CHECKS = inS05("listStudioPriceChecks", "getStudioPriceCheck", "recordStudioPriceCheck");
+export const PRICE_CHECK = inS05("getStudioPriceCheck", "recordStudioPriceCheck");
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
 /** The queue alone (listStudioIntentReports). */
@@ -1736,7 +1750,8 @@ export async function plantWorld(
   // answer to them (`plantPriced`): the branch is suspended for every other read of a buyer's.
   const ownerReads = { roles: ["buyer.owner"] as const, onlyIn: OWNER_RESERVATION_READS };
   // The owning buyer and Studio's support and admin read the first branch's name and ids as the branch of a
-  // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark.
+  // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark. Studio's
+  // read all three where a price of its is checked (`plantChecks`).
   const branchName = {
     ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
     alsoTo: [
@@ -1747,11 +1762,12 @@ export async function plantWorld(
       STUDIO_MODERATION,
       SHOP_BRANCHES,
       SHOP_PRODUCTS,
+      PRICE_CHECKS,
     ],
   };
   const landmark = {
     ...nameSentinel("the first branch's landmark", FIRST_BRANCH_STAFF),
-    alsoTo: [ownerReads, OTHERS_RESERVED, SHOP_PAGE],
+    alsoTo: [ownerReads, OTHERS_RESERVED, SHOP_PAGE, PRICE_CHECK],
   };
   const inAShop = (sentinel: Sentinel): Sentinel => ({ ...sentinel, alsoTo: SHOP_BRANCHES });
   const otherBranchName = {
@@ -1814,6 +1830,7 @@ export async function plantWorld(
         STUDIO_MODERATION,
         SHOP_BRANCHES,
         SHOP_PRODUCTS,
+        PRICE_CHECKS,
       ],
     },
     inAShop(shopSentinel("the second branch's id", [otherBranch], refs(SECOND_BRANCH_STAFF))),
@@ -2298,6 +2315,7 @@ export async function plantWorld(
       at: { type: "price_answer", ...answered },
     }),
   };
+  const checks = await plantChecks(prices);
   const cases = await plantCases();
   const accounts = await plantAccesses();
   const following = {
@@ -4986,12 +5004,13 @@ export async function plantWorld(
    * with its id, in the public reads of prices, and the owning buyer's in the question they asked about that
    * pack (`plantInquiries`), and in the alerts it reaches (`plantAlerts`); and nowhere else but in what's reserved at it: any person's own reservations at the
    * one that counts, whose place holds units of that pack for them, and the owning buyer's at the first branch's
-   * (`plantPriced`), which its counter collects and Studio reads in their case about it. Who confirmed one is for no one.
+   * (`plantPriced`), which its counter collects and Studio reads in their case about it; and Studio's in the checks of
+   * those drawn (`plantChecks`). Who confirmed one is for no one.
    */
   async function plantPrices(): Promise<{
     readonly counted: string;
     readonly countedAmount: number;
-    readonly prices: PlantedWorld["prices"] & { readonly first: PlantedPrice };
+    readonly prices: PlantedWorld["prices"] & { readonly first: PlantedPrice; readonly down: PlantedPrice };
   }> {
     const place = requests.branch;
     const old = () => new Date(Date.parse(AT) + randomInt(1, 86_400_000)).toISOString();
@@ -5020,7 +5039,7 @@ export async function plantWorld(
     const keeper = { user, grant: granted.id, branch: place };
     await sql.begin((tx) => record(tx, keeper, other.variant_id, "received", 60, null, AT));
     const planted: PlantedPrice[] = [];
-    for (const [label, at, variant, when, readers, shown] of [
+    for (const [label, at, variant, when, readers, shown, drawn] of [
       [
         "the first branch's expired price",
         branch,
@@ -5028,33 +5047,53 @@ export async function plantWorld(
         early().toISOString(),
         ["staff.owner", "staff.manager", ...clerk],
         "reserved",
+        true,
       ],
       ["the competitor's expired price", competitorBranch, catalog.variant, old(), C_STAFF],
       ["the requests place's expired price", place, catalog.variant, old(), clerk],
-      ["the requests place's current price", place, other.variant_id, lately(), clerk, PRICES_IN_PUBLIC],
-      ["the requests place's suspended branch's fresh price", closed.id, other.variant_id, lately(), []],
+      ["the requests place's current price", place, other.variant_id, lately(), clerk, PRICES_IN_PUBLIC, true],
+      [
+        "the requests place's suspended branch's fresh price",
+        closed.id,
+        other.variant_id,
+        lately(),
+        [],
+        undefined,
+        true,
+      ],
       ["the rival's fresh price, not permitted", requests.rival, catalog.variant, lately(), C_STAFF],
+      // The current price's pack, in its zone, at a shop allowed its prices alone: every other term of the rule holds for
+      // it, and it's the check that keeps buyers from reading it (`plantChecks`).
+      [
+        "the fresh price a check took down",
+        requests.sellers["seller.eligibility_lost"],
+        other.variant_id,
+        lately(),
+        ["seller.eligibility_lost"],
+        undefined,
+        true,
+      ],
     ] as const) {
       const counts = shown !== undefined && shown !== "reserved";
-      const alsoTo = counts ? { alsoTo: [shown, PRICE_ASKED_FOR, REACHED_THEM, REACHED_AT_ONCE] } : {};
-      const endAlsoTo = counts
-        ? { alsoTo: [shown, PRICE_ASKED_FOR, PRICE_ASKED_FOR_UNTIL, REACHED_THEM, REACHED_AT_ONCE] }
-        : {};
+      // One drawn to be checked is Studio's to read too, by its amount and its times, never its id (`plantChecks`).
+      const checked = drawn === true ? [PRICE_CHECKS] : [];
+      const alsoTo = counts ? [shown, PRICE_ASKED_FOR, REACHED_THEM, REACHED_AT_ONCE] : [];
+      const endAlsoTo = counts ? [...alsoTo, PRICE_ASKED_FOR_UNTIL] : [];
       const amount = priceSentinel(`${label}'s amount`, readers);
       // What's reserved at a price keeps its amount, never its time or its id.
       const amountAlsoTo = counts
-        ? { alsoTo: [shown, PRICE_ASKED_FOR, RESERVED_AT_PRICE, REACHED_THEM, REACHED_AT_ONCE] }
+        ? [...alsoTo, RESERVED_AT_PRICE]
         : shown === "reserved"
-          ? { alsoTo: [OWNERS_RESERVED, DUE_AT_THE_COUNTER, STUDIO_CASE_SUBJECTS] }
-          : {};
+          ? [OWNERS_RESERVED, DUE_AT_THE_COUNTER, STUDIO_CASE_SUBJECTS]
+          : [];
       const until = new Date(Date.parse(when) + 86_400_000).toISOString();
       const [id, person] = [random("prc"), random("usr")];
       planted.push({ id, amount: amount.amount });
       sentinels.push(
-        { ...amount, ...amountAlsoTo },
-        { ...shopSentinel(`${label}'s time`, [when], readers), ...alsoTo },
-        { ...shopSentinel(`${label}'s end`, [until], readers), ...endAlsoTo },
-        { ...shopSentinel(`${label}'s id`, [id], []), ...alsoTo },
+        { ...amount, alsoTo: [...amountAlsoTo, ...checked] },
+        { ...shopSentinel(`${label}'s time`, [when], readers), alsoTo: [...alsoTo, ...checked] },
+        { ...shopSentinel(`${label}'s end`, [until], readers), alsoTo: [...endAlsoTo, ...checked] },
+        { ...shopSentinel(`${label}'s id`, [id], []), alsoTo },
         shopSentinel(`${label}'s confirmer's id`, [person], []),
       );
       const said = {
@@ -5079,9 +5118,9 @@ export async function plantWorld(
     if (words.join() !== "branch_suspended,not_permitted,shown") {
       throw new Error(`privacy: the planted prices are ${words.join()}`);
     }
-    const [first, , , current, suspended, rivals] = planted;
-    if (!first || !current || !suspended || !rivals) throw new Error("privacy: a price wasn't planted");
-    const prices = { first, counted: current.id, suspended, rivals };
+    const [first, , , current, suspended, rivals, down] = planted;
+    if (!first || !current || !suspended || !rivals || !down) throw new Error("privacy: a price wasn't planted");
+    const prices = { first, counted: current.id, suspended, rivals, down };
     return { counted: other.variant_id, countedAmount: current.amount, prices };
   }
 
@@ -5441,6 +5480,94 @@ export async function plantWorld(
       others: await watch("the other buyer's alert", "buyer.other", catalog.variant),
       nobodys: await watch("the alert of an account that plays no role", "nobody", catalog.variant),
     };
+  }
+
+  /**
+   * Four prices of the day drawn to be checked (`PlantedWorld["checks"]`; S05; 0056), as the worker draws them, once
+   * what's reserved at the first is made. Two were checked since: another amount was asked, so each was taken down, which
+   * its shop's staff read with when, and Studio with the note and who recorded it. The first branch's was drawn on its
+   * day, and its end keeps it from buyers too; for the last, nothing but the check does. A price's own amount and times
+   * are Studio's to read as `plantPrices` says.
+   */
+  async function plantChecks(prices: {
+    readonly first: PlantedPrice;
+    readonly counted: string;
+    readonly suspended: PlantedPrice;
+    readonly down: PlantedPrice;
+  }): Promise<PlantedWorld["checks"]> {
+    const drawn = async (label: string, price: string, at: string | null = null): Promise<string> => {
+      const id = random("pck");
+      sentinels.push({ ...shopSentinel(`the check of ${label}'s id`, [id], []), alsoTo: PRICE_CHECKS });
+      await sql`
+        INSERT INTO app.price_check (id, locality_id, day, place, branch_id, price_id, price_version, drawn_at)
+        SELECT ${id}, b.locality_id, (t.at AT TIME ZONE 'UTC')::date,
+               1 + (SELECT pg_catalog.count(*) FROM app.price_check c
+                    WHERE c.locality_id = b.locality_id AND c.day = (t.at AT TIME ZONE 'UTC')::date),
+               b.id, q.id, 1, t.at
+        FROM app.retail_quote q JOIN app.branch b ON b.id = q.branch_id
+        CROSS JOIN (SELECT COALESCE(${at}::timestamptz, pg_catalog.clock_timestamp()) AS at) t
+        WHERE q.id = ${price}`;
+      return id;
+    };
+    /** Drawn at `at`, then taken down at `when`, which `staff` read. */
+    const takenDown = async (
+      label: string,
+      price: string,
+      staff: readonly Role[],
+      { at, when }: { readonly at: string; readonly when: string },
+    ): Promise<string> => {
+      const check = await drawn(label, price, at);
+      const note = nameSentinel(`the note of the check of ${label}`, []);
+      const [person, request] = [random("usr"), `req_${letters(11)}`];
+      sentinels.push(
+        { ...note, alsoTo: PRICE_CHECK },
+        { ...shopSentinel(`who took down ${label}`, [person], []), alsoTo: PRICE_CHECK },
+        { ...shopSentinel(`when ${label} was taken down`, [when], staff), alsoTo: PRICE_CHECKS },
+      );
+      await sql.begin(async (tx) => {
+        await tx`UPDATE app.retail_quote SET version = 2 WHERE id = ${price}`;
+        await tx`
+          INSERT INTO app.retail_quote_version (quote_id, version, availability, amount_xof, amount_version,
+                                                catalog_version, confirmed_at, person_id, request_id)
+          SELECT id, version, availability, amount_xof, amount_version, catalog_version, confirmed_at, ${person}, ${request}
+          FROM app.retail_quote WHERE id = ${price}`;
+        await tx`
+          UPDATE app.price_check SET outcome = 'different_amount', note = ${note.name}, withdrawn_version = 2,
+                                     recorded_by = ${person}, request_id = ${request}, recorded_at = ${when}
+          WHERE id = ${check}`;
+      });
+      return check;
+    };
+    const open = await drawn("the price that counts", prices.counted);
+    const closed = await drawn("the suspended branch's price", prices.suspended.id);
+    const withdrawnAt = new Date(Date.parse(PRICED_AT) + randomInt(3_600_000, 7_200_000)).toISOString();
+    const done = await takenDown(
+      "the first branch's price",
+      prices.first.id,
+      ["staff.owner", "staff.manager", "seller.eligible_branch"],
+      { at: PRICED_AT, when: withdrawnAt },
+    );
+    const standing = async () => {
+      const [line] = await sql<{ word: string }[]>`
+        SELECT s.shown || ', ' || l.standing AS word FROM app.retail_quote q,
+               LATERAL app.prices_shown(ARRAY[q.branch_id]::app.id[]) s,
+               LATERAL app.price_lines(ARRAY[q.branch_id]::app.id[], ARRAY[q.variant_id]::app.id[],
+                                       pg_catalog.clock_timestamp()) l
+        WHERE q.id = ${prices.down.id}`;
+      return line?.word;
+    };
+    const [said] = await sql<
+      { at: Date }[]
+    >`SELECT confirmed_at AS at FROM app.retail_quote WHERE id = ${prices.down.id}`;
+    const before = await standing();
+    const minutes = (count: number) => new Date(Number(said?.at) + count * 60_000 + randomInt(1, 60_000)).toISOString();
+    await takenDown("the fresh price", prices.down.id, ["seller.eligibility_lost"], {
+      at: minutes(1),
+      when: minutes(3),
+    });
+    const words = `${before ?? ""}; ${(await standing()) ?? ""}`;
+    if (words !== "shown, current; shown, withdrawn") throw new Error(`privacy: the fresh price read as ${words}`);
+    return { open, closed, done, withdrawnAt };
   }
 
   /**
@@ -5963,6 +6090,7 @@ export async function plantWorld(
     alerts,
     favourites,
     savings,
+    checks,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,

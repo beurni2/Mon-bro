@@ -1,7 +1,8 @@
 // Whether a shop's daily price counts, and why one doesn't (spec §6; T1, T2, T6, T11; ADR-045;
 // docs/plans/stage-3-confirm-prices.md section 1). The rule is the database's (`app.prices_shown`,
-// `app.price_lines` and `app.prices_counted`, db/migrations/0050), written once; this module is the only
-// code that asks it, and no read, job, alert, reservation or count re-implements a term.
+// `app.price_lines` and `app.prices_counted`, db/migrations/0050 and 0056), written once; this module is the only
+// code that asks it, and no read, job, alert, reservation or count re-implements a term. Studio's check asks another
+// question, whether the shop still says the amount drawn (../price-checks.ts), whatever keeps buyers from reading it.
 //
 // Two halves: whether a branch's prices reach buyers at all, and whether one line's price is current. The
 // shop's list shows each half's word (M08), and a price counts for a buyer only when both hold. Each is asked
@@ -23,7 +24,7 @@ export type PricesHidden = "branch_suspended" | "not_permitted" | "zone_closed" 
 
 /** A line's price: `current`, or why it isn't (the contract's PriceNotCurrentReason). */
 export type PriceStanding =
-  "current" | "product_unavailable" | "never_priced" | "expired" | "unavailable" | "no_free_unit";
+  "current" | "product_unavailable" | "never_priced" | "expired" | "unavailable" | "withdrawn" | "no_free_unit";
 
 /** The lines a read is about: branches, and packs (every one when null), as SQL arrays of ids. */
 export interface Lines {

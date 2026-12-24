@@ -50111,7 +50111,7 @@
       "get": {
         "operationId": "listStudioPriceChecks",
         "summary": "List the prices to check, or checked",
-        "description": "The prices the server drew to be checked today, the same for whoever reads them, or those checked, with the last 30 days' figure (S05; spec §35; FQ118). One whose 24 hours ended without a result is in neither list, and isn't counted. Studio roles: admin, support.",
+        "description": "The prices the server drew to be checked today, the same for whoever reads them, or those checked, with the last 30 days' figure (S05; spec §35; FQ118). One that left the day's list without a result (`expires_at`) is in neither, and isn't counted. Studio roles: admin, support.",
         "x-studio-roles": [
           "admin",
           "support"
@@ -73906,14 +73906,14 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Its 24 hours' end: it leaves the day's list then, unchecked and uncounted (FQ118)."
+            "description": "Its 24 hours' end. It leaves the day's list then, unchecked and uncounted (FQ118), or a day after the draw while the shop has confirmed the same amount again since."
           },
           "place": {
             "$ref": "#/components/schemas/PickupPlace"
           },
           "current": {
             "type": "boolean",
-            "description": "Whether buyers still read the amount drawn: true when the shop confirmed it again unchanged since. False once the shop changed it or said it's unavailable, its 24 hours ended, or it was withdrawn. A visit made before can still be recorded."
+            "description": "Whether the amount drawn is still the shop's last word on this price, within its 24 hours: what a result that isn't honoured takes down. True too when it confirmed the same amount again since, and while buyers don't read it for another reason (no free unit, the product marked out of stock in Mes produits, its pack no longer compared, the shop's prices not shown). False once its price says another amount or that the product is unavailable, once its 24 hours ended, or once a check took it down. A visit made before can still be recorded."
           },
           "result": {
             "$ref": "#/components/schemas/StudioPriceCheckResult"
@@ -73991,7 +73991,7 @@
           },
           "price_withdrawn": {
             "type": "boolean",
-            "description": "Whether recording it took the price down: true for a price not honoured whose amount buyers still read (`StudioPriceCheck.current`). False when it was honoured, or when the shop had changed it since or its 24 hours had ended: nothing was left to take down."
+            "description": "Whether recording it took the price down: true for a price not honoured that was still the shop's (`StudioPriceCheck.current` until then). False when it was honoured, or when the shop had changed it since, its 24 hours had ended or another check had taken it down: nothing was left to take down."
           },
           "by": {
             "$ref": "#/components/schemas/Operator"
@@ -74043,7 +74043,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "Its 24 hours' end: it leaves the day's list then, unchecked and uncounted (FQ118)."
+            "description": "Its 24 hours' end. It leaves the day's list then, unchecked and uncounted (FQ118), or a day after the draw while the shop has confirmed the same amount again since."
           },
           "outcome": {
             "$ref": "#/components/schemas/PriceCheckOutcome"
