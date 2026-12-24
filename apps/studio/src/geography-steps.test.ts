@@ -35,7 +35,7 @@ const PREVIEW: GeographyPreviewBody = {
 
 const previewing: Extract<GeographyState, { view: "preview" }> = {
   view: "preview",
-  preview: { body: PREVIEW, at: "2 décembre à 08:40" },
+  preview: PREVIEW,
   command: { key: "key-first", sentFor: null },
   reason: "",
 };
@@ -105,7 +105,7 @@ describe("a preview", () => {
     // The API refuses to open what's open or close what's closed as INVALID_REQUEST naming `action`
     // (services/api/src/studio-geography.ts previewGeographyChange): another operator's change, or
     // the history's way back after a later change. "Changement déjà en place" is on the API's
-    // word, whatever the list read again says (./flow.tsx StaleView).
+    // word, whatever the list read again says (./flow.tsx OutOfDate).
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "action"));
     const outcome = await previewChange(
       LIST,
@@ -119,7 +119,6 @@ describe("a preview", () => {
       state: {
         view: "stale",
         picked: { action: "archive_zone", targetId: "zone_pissy" },
-        preview: null,
         reason: "Fermeture",
         inPlace: true,
       },
@@ -127,12 +126,11 @@ describe("a preview", () => {
     });
   });
 
-  it("of a change already in place, asked again from the stale view, keeps the last preview", async () => {
+  it("of a change already in place, asked again from the stale view, says so there", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "action"));
     const stale: GeographyState = {
       view: "stale",
       picked: { action: "archive_zone", targetId: "zone_pissy" },
-      preview: previewing.preview,
       reason: "Fermeture",
     };
     const outcome = await previewChange(
@@ -155,12 +153,11 @@ describe("a preview", () => {
     });
   });
 
-  it("that fails from the stale view stays there, with the last preview and the reason", async () => {
+  it("that fails from the stale view stays there, with the reason", async () => {
     called.mockResolvedValueOnce(unreachable);
     const stale: GeographyState = {
       view: "stale",
       picked: { action: "archive_zone", targetId: "zone_pissy" },
-      preview: previewing.preview,
       reason: "Fermeture",
     };
     const state = stateIn(
@@ -186,14 +183,23 @@ describe("a change", () => {
         action: "archive_zone",
         target_id: "zone_pissy",
         reason: "Fermeture",
-        by: {},
+        by: { user_id: "usr_ben" },
         geography_version: 2,
         effective_at: "2026-12-02T08:41:00Z",
       },
       answeredAt: "2026-12-02T08:41:00Z",
     });
     const outcome = await applyChange(previewing, "  Fermeture  ", "tok", undefined);
-    expect(outcome).toMatchObject({ ended: false, reread: true, state: { view: "applied" } });
+    // Only what the page shows: no operator's id, no version, no change's id (T9).
+    expect(outcome).toEqual({
+      ended: false,
+      reread: true,
+      state: {
+        view: "applied",
+        change: { action: "archive_zone", target_id: "zone_pissy", reason: "Fermeture", by: undefined },
+        effectiveAt: expect.stringMatching(/^2\sdécembre\sà\s08:41$/u) as string,
+      },
+    });
     expect(called.mock.calls[0]?.[1]).toMatchObject({
       body: { preview_id: "gpv_archive_pissy", reason: "Fermeture" },
       idempotencyKey: "key-first",
@@ -239,6 +245,29 @@ describe("a change", () => {
       expect(stateIn(await applyChange(lost, "Fermeture", "tok", undefined))).not.toHaveProperty("unanswered");
     });
 
+    it("is carried to the steps an answer to another key leads to: out of date, or refused", async () => {
+      const lost = { ...keyed, unanswered: KEY, command: { key: KEY, sentFor: "another body" } };
+      called.mockResolvedValueOnce(refusal(409, "PREVIEW_STALE"));
+      const stale = stateIn(await applyChange(lost, "Fermeture de la zone", "tok", undefined));
+      expect(stale).toMatchObject({ view: "stale", uncertain: true });
+      called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+      expect(stateIn(await applyChange(lost, "Fermeture de la zone", "tok", undefined))).toMatchObject({
+        view: "refused",
+        uncertain: true,
+      });
+      // A new preview that fails says nothing of it; one that answers shows the place as it is now.
+      const picked = { action: "archive_zone", targetId: "zone_pissy" } as const;
+      called.mockResolvedValueOnce(unreachable);
+      expect(stateIn(await previewChange(stale, picked, "x", "tok", undefined))).toMatchObject({
+        view: "stale",
+        uncertain: true,
+      });
+      called.mockResolvedValueOnce({ ok: true, status: 201, data: PREVIEW });
+      const again = stateIn(await previewChange(stale, picked, "x", "tok", undefined));
+      expect(again.view).toBe("preview");
+      expect(again).not.toHaveProperty("unanswered");
+    });
+
     it("keeps the key of a conflict on it in doubt, and puts a first change throttled in none", async () => {
       called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
       expect(stateIn(await applyChange(keyed, "Fermeture", "tok", undefined))).toMatchObject({ unanswered: KEY });
@@ -260,7 +289,6 @@ describe("a change", () => {
         state: {
           view: "stale",
           picked: { action: "archive_zone", targetId: "zone_pissy" },
-          preview: previewing.preview,
           reason: "Fermeture",
         },
       });
@@ -297,7 +325,6 @@ describe("the state the browser sends back", () => {
     const stale = {
       view: "stale",
       picked: { action: "archive_zone", targetId: "zone_pissy" },
-      preview: null,
       reason: "x",
     };
     expect(stateOf(stale)).toEqual(stale);
@@ -310,29 +337,27 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...previewing, unanswered: "key-first" })).toEqual(previewing);
   });
 
-  it("keeps a stale preview's mark of a change in place, and only as true", () => {
+  it("keeps a stale preview's marks, a change in place or in doubt, and only as true", () => {
     const stale = {
       view: "stale",
       picked: { action: "archive_zone", targetId: "zone_pissy" },
-      preview: null,
       reason: "",
     };
     expect(stateOf({ ...stale, inPlace: true })).toEqual({ ...stale, inPlace: true });
-    expect(stateOf({ ...stale, inPlace: "yes" })).toEqual(stale);
+    expect(stateOf({ ...stale, uncertain: true })).toEqual({ ...stale, uncertain: true });
+    expect(stateOf({ ...stale, inPlace: "yes", uncertain: "yes" })).toEqual(stale);
   });
 
   it("is the list when it's anything else, or malformed", () => {
     expect(stateOf(null)).toEqual(LIST);
     expect(stateOf("preview")).toEqual(LIST);
     expect(stateOf({ view: "applied", reason: "" })).toEqual(LIST);
-    expect(stateOf({ ...previewing, preview: { at: "x" } })).toEqual(LIST);
+    expect(stateOf({ ...previewing, preview: { action: "archive_zone" } })).toEqual(LIST);
     expect(stateOf({ ...previewing, command: { key: 42, sentFor: null } })).toEqual(LIST);
     expect(stateOf({ ...previewing, reason: "x".repeat(601) })).toEqual(LIST);
     const noZone = { ...PREVIEW, affected_branches: [{ id: "br", name: "Wend" }] };
-    expect(stateOf({ ...previewing, preview: { body: noZone, at: "x" } })).toEqual(LIST);
-    expect(
-      stateOf({ view: "stale", picked: { action: "drop_table", targetId: "x" }, preview: null, reason: "" }),
-    ).toEqual(LIST);
+    expect(stateOf({ ...previewing, preview: noZone })).toEqual(LIST);
+    expect(stateOf({ view: "stale", picked: { action: "drop_table", targetId: "x" }, reason: "" })).toEqual(LIST);
   });
 });
 

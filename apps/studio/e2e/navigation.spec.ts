@@ -378,20 +378,24 @@ test("the frame from the keyboard: the skip link, the areas, the way out, the pa
 
 test("every address Studio had leads to its new one, with its id and its filters", async ({ page, context }) => {
   await signedIn(context, FAILED_JOB);
-  const asked = OLD_ADDRESSES.map(({ source, destination }) => ({
+  const asked = OLD_ADDRESSES.map(({ source, destination, has }) => ({
     source: source.replace("/:path*", "/un-id"),
     destination: destination.replace("/:path*", "/un-id"),
+    // A rule for one query alone is asked with it.
+    query: (has ?? []).map(({ key }) => `&${key}=awa`).join(""),
   }));
-  for (const { source, destination } of [
+  for (const { source, destination, query = "" } of [
     ...asked,
     // A list's own address, where the pattern also covers what is below it.
     { source: "/litiges/dossiers", destination: "/assistance/dossiers" },
     { source: "/geographie", destination: "/reglages/localites" },
+    { source: "/parametres/interrupteurs", destination: "/reglages/fonctions" },
   ]) {
-    const answer = await page.request.get(`${source}?etat=en-echec&curseur=page-2%2Fafter`, { maxRedirects: 0 });
+    const kept = `?etat=en-echec&curseur=page-2%2Fafter${query}`;
+    const answer = await page.request.get(`${source}${kept}`, { maxRedirects: 0 });
     // Never remembered by the browser, and never a host other than Studio's own.
     expect(answer.status(), source).toBe(307);
-    expect(answer.headers()["location"], source).toBe(`${destination}?etat=en-echec&curseur=page-2%2Fafter`);
+    expect(answer.headers()["location"], source).toBe(`${destination}${kept}`);
   }
   // Signed out, the old address asks for the sign-in like any page.
   await context.clearCookies();

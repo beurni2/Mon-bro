@@ -1,8 +1,8 @@
 "use server";
 // S01's geography forms, one server action for the page's steps (./steps.ts): preview a change,
-// apply it with the operator's reason, or go back to the list. A step that changed what the list
-// shows reads it again (`refresh`); a session the API no longer takes is forgotten, and the sign-in
-// says so.
+// apply it with the operator's reason, or go back to the list. Going back, or a step that changed
+// what the list shows, reads it again (`refresh`); a session the API no longer takes is forgotten, and
+// the sign-in says so.
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -22,7 +22,10 @@ async function settle(outcome: Outcome): Promise<GeographyState> {
 
 export async function geographyStep(previous: GeographyState, form: FormData): Promise<GeographyState> {
   const intent = field(form, "intent");
-  if (intent === "cancel") return LIST;
+  if (intent === "cancel") {
+    refresh();
+    return LIST;
+  }
   // The step the form came from, as the browser sent it back: checked, never trusted (./steps.ts).
   const from = stateOf(previous);
   const session = await sessionState();

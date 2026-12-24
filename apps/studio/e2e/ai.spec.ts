@@ -1,14 +1,24 @@
-// Stage 2A, S14's AI pages and S01's line against the contract's mock (ai §12.1, §15.3, §17; FQ59,
-// FQ63, FQ95, FQ98; the web lane's Stage 2A plan, slice 2): Modèles et consignes with Workers AI's
-// models and with the test adapter; Budget IA under its thresholds, past 80 % and stopped at 100 %,
-// in US dollars, never in F CFA; S01's line once a threshold is crossed; who may read each page
-// (admin; finance the budget), the refusal, the loading, the API not answering, and a provider's
-// account id, token, endpoint and prompt text planted in the answers never reaching a page (T9, T57).
-// As handoff 4's part 2 draws them (F01, F05 to F10; slice 6.2a of docs/plans/stage-2a-web-frames.md).
-import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+// S14's AI pages and À traiter's line against the contract's mock (ai §12.1, §15.3, §17; studio §10.4; FQ59,
+// FQ63, FQ95, FQ98): Modèles et consignes with Workers AI's models and with the test adapter; Budget IA
+// under its thresholds, past 80 % and stopped at 100 %, in US dollars, never in F CFA; À traiter's line once
+// a threshold is crossed; who may read each page (admin; finance the budget), the refusal, the loading, the
+// API not answering, and a provider's account id, token, endpoint and prompt text planted in the answers
+// never reaching a page (T9, T57).
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { PLANTED_AI } from "./ai-fixtures.ts";
-import { accessible, menu, mock, plant, resetSeen, seenByApi, shoot, standsIn, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  fact,
+  menu,
+  mock,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  standsIn,
+  studioSession,
+} from "./helpers.ts";
 
 const NBSP = "\u00A0";
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -36,12 +46,8 @@ async function nothingPlanted(page: Page): Promise<void> {
 const rows = (page: Page, table: string) =>
   page.getByRole("table", { name: table }).getByRole("rowgroup").nth(1).getByRole("row");
 
-/** A shown element's box; the test fails where it has none. */
-async function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-  const found = await locator.boundingBox();
-  if (found === null) throw new Error("The element has no box: it isn't shown.");
-  return found;
-}
+const thresholds = (page: Page) => page.getByRole("region", { name: "Seuils d’alerte" });
+const STOPPED = "Budget atteint\u00a0: l’IA est arrêtée";
 
 test("Modèles et consignes: one model per role and each mode's versions, read only (FQ59)", async ({
   page,
@@ -50,11 +56,11 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
   await open(page, context, "/reglages/ia/modeles");
   await expect(title(page)).toHaveText("Modèles et consignes");
   await expect(page.getByText("Dernière actualisation · 2 décembre à 08:40")).toBeVisible();
-  // F05: each role, its model, its provider and since when.
+  // Each role, its model, its provider and since when.
   await expect(rows(page, "Modèles actifs")).toHaveText([
-    /^Compréhension\s*@cf\/ibm-granite\/granite-4\.0-h-micro\s*Cloudflare\sWorkers\sAI\s*Depuis\sle\s1er\sdécembre\sà\s10\sh$/u,
-    /^Recherche\ssémantique\s*@cf\/google\/embeddinggemma-2\s*Cloudflare\sWorkers\sAI\s*Depuis\sle\s1er\sdécembre\sà\s10\sh$/u,
-    /^Transcription\svocale\s*@cf\/openai\/whisper-large-v3-turbo\s*Cloudflare\sWorkers\sAI\s*Depuis\sle\s1er\sdécembre\sà\s10\sh$/u,
+    /^Compréhension\s*@cf\/ibm-granite\/granite-4\.0-h-micro\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
+    /^Recherche\ssémantique\s*@cf\/google\/embeddinggemma-2\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
+    /^Transcription\svocale\s*@cf\/openai\/whisper-large-v3-turbo\s*Cloudflare\sWorkers\sAI\s*1er\sdécembre\sà\s10\sh$/u,
   ]);
   await expect(rows(page, "Consignes par mode")).toHaveText([
     /^Trouve-moi ça\s*Version \d+\s*Version \d+$/u,
@@ -63,7 +69,7 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
   ]);
   await expect(page.getByText(/^Lecture\sseule\s:\sun\schangement/u)).toContainText("évaluée puis approuvée");
   // The test adapter isn't answering here, the budget stopped nothing, and the page holds no control.
-  await expect(page.getByRole("region", { name: "Adaptateur de test" })).toHaveCount(0);
+  await expect(page.getByText(/adaptateur de test/iu)).toHaveCount(0);
   await expect(page.getByText(/arrêtés par le budget/u)).toHaveCount(0);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   await expect(page.locator("main form")).toHaveCount(0);
@@ -75,18 +81,21 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
 
 test("Modèles et consignes while the test adapter answers: no provider, no cost", async ({ page, context }) => {
   await open(page, context, "/reglages/ia/modeles", { getStudioAiModels: "example=fake" });
-  // F07's strip, above the models.
-  await expect(page.getByRole("region", { name: "Adaptateur de test" })).toContainText("n’appellent aucun fournisseur");
+  await expect(
+    page.getByText(
+      /^Les rôles servis par l’adaptateur de test n’appellent aucun fournisseur\s: leurs réponses sont fixes et ne coûtent rien\.$/u,
+    ),
+  ).toBeVisible();
   await expect(rows(page, "Modèles actifs")).toHaveText([
-    /^Compréhension\s*fake\s*Adaptateur\sde\stest\s*Depuis\sle\s30\snovembre\sà\s10\sh$/u,
-    /^Recherche\ssémantique\s*fake\s*Adaptateur\sde\stest\s*Depuis\sle\s30\snovembre\sà\s10\sh$/u,
-    /^Transcription\svocale\s*fake\s*Adaptateur\sde\stest\s*Depuis\sle\s30\snovembre\sà\s10\sh$/u,
+    /^Compréhension\s*fake\s*Adaptateur\sde\stest\s*30\snovembre\sà\s10\sh$/u,
+    /^Recherche\ssémantique\s*fake\s*Adaptateur\sde\stest\s*30\snovembre\sà\s10\sh$/u,
+    /^Transcription\svocale\s*fake\s*Adaptateur\sde\stest\s*30\snovembre\sà\s10\sh$/u,
   ]);
   await accessible(page);
   await shoot(page, "S14-ia-modeles-et-consignes-adaptateur-de-test");
 });
 
-test("Modèles et consignes while the month's budget stopped every call: one line says so (F05)", async ({
+test("Modèles et consignes while the month's budget stopped every call: one line says so", async ({
   page,
   context,
 }) => {
@@ -103,30 +112,23 @@ test("Budget IA past 80 %: the month's figures in US dollars and each threshold'
 }) => {
   await open(page, context, "/reglages/ia/budget", { getStudioAiBudget: "example=past_80" });
   await expect(title(page)).toHaveText("Budget IA");
-  // F08: the limit and what is spent, the share used and its bar, the setting, the next month.
   const month = page.getByRole("region", { name: "Mois de décembre 2026" });
-  await expect(month).toContainText(
-    new RegExp(
-      `Budget du mois\\s*25,00${NBSP}\\$${NBSP}US\\s*Dépensé\\s*21,00${NBSP}\\$${NBSP}US\\s*Part utilisée · 84\\s%`,
-      "u",
-    ),
-  );
-  await expect(month.getByRole("progressbar", { name: /^Part utilisée · 84\s%$/u })).toHaveAttribute("value", "8400");
+  await expect(fact(month, "Dépensé")).toHaveText(`21,00${NBSP}$${NBSP}US`);
+  await expect(fact(month, "Budget du mois")).toHaveText(`25,00${NBSP}$${NBSP}US`);
+  await expect(fact(month, "Part utilisée")).toHaveText(/^84\s%$/u);
+  await expect(fact(month, "Remise à zéro")).toHaveText(/^1er\sjanvier\s2027 à 0\sh$/u);
   await expect(month).toContainText("réglage du serveur");
-  await expect(month).toContainText("Nouveau mois le 1er janvier 2027 à 0 h");
-  // Each threshold crossed or not, and when (FQ98).
-  await expect(rows(page, "Seuils d’alerte")).toHaveText([
-    /^50\s%\s*Franchi\s*1er\sdécembre\sà\s14\sh$/u,
-    /^80\s%\s*Franchi\s*2\sdécembre\sà\s07:30$/u,
-    /^100\s%\s*Pas\sencore\sfranchi$/u,
+  // Each threshold crossed or not, and when (FQ98), then what the last one does.
+  await expect(thresholds(page).getByRole("term")).toHaveText([/^50\s%$/u, /^80\s%$/u, /^100\s%$/u]);
+  await expect(thresholds(page).getByRole("definition")).toHaveText([
+    /^Franchi le 1er\sdécembre à 14\sh$/u,
+    /^Franchi le 2\sdécembre à 07:30$/u,
+    "Pas encore franchi",
   ]);
-  await expect(page.getByText(/n’arrivent que dans Founder Studio/u)).toBeVisible();
-  // Then the highest threshold crossed, with its time.
-  await expect(page.getByRole("region", { name: "Seuil de 80 % franchi le 2 décembre à 07:30" })).toContainText(
-    "À 100 %, l’IA s’arrête jusqu’à la fin du mois.",
-  );
-  await expect(page.getByRole("region", { name: "Budget atteint : l’IA est arrêtée" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Voir les traitements arrêtés" })).toHaveCount(0);
+  await expect(thresholds(page)).toContainText(/À 100\s%, l’IA s’arrête jusqu’à la fin du mois\./u);
+  await expect(thresholds(page)).toContainText("Les alertes s’affichent seulement dans Founder Studio");
+  await expect(page.getByRole("region", { name: STOPPED })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voir les traitements d’IA" })).toHaveCount(0);
   // US dollars only: no franc anywhere on the page (FQ95).
   await expect(page.locator("main")).not.toContainText(/F\sCFA|\bfrancs?\b/iu);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
@@ -137,83 +139,52 @@ test("Budget IA past 80 %: the month's figures in US dollars and each threshold'
 
 test("Budget IA under every threshold: a cent rounded, the share to the hundredth", async ({ page, context }) => {
   await open(page, context, "/reglages/ia/budget", { getStudioAiBudget: "example=under" });
-  await expect(page.getByRole("region", { name: "Mois de décembre 2026" })).toContainText(
-    new RegExp(`Dépensé\\s*0,03${NBSP}\\$${NBSP}US\\s*Part utilisée · 0,12\\s%`, "u"),
-  );
-  await expect(rows(page, "Seuils d’alerte")).toHaveText([
-    /^50\s%\s*Pas\sencore\sfranchi$/u,
-    /^80\s%\s*Pas\sencore\sfranchi$/u,
-    /^100\s%\s*Pas\sencore\sfranchi$/u,
+  const month = page.getByRole("region", { name: "Mois de décembre 2026" });
+  await expect(fact(month, "Dépensé")).toHaveText(`0,03${NBSP}$${NBSP}US`);
+  await expect(fact(month, "Part utilisée")).toHaveText(/^0,12\s%$/u);
+  await expect(thresholds(page).getByRole("definition")).toHaveText([
+    "Pas encore franchi",
+    "Pas encore franchi",
+    "Pas encore franchi",
   ]);
-  await expect(page.getByRole("region", { name: /^Seuil de/u })).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S14-ia-budget-sous-les-seuils");
 });
 
-test("Budget atteint: inference stopped since when, the workflows it stops, what stays, and when it resumes (F10; FQ63, FQ98; T69)", async ({
+test("Budget atteint: inference stopped since when, what stays, and when it resumes (FQ63, FQ98; T69)", async ({
   page,
   context,
 }) => {
   await open(page, context, "/reglages/ia/budget", { getStudioAiBudget: "example=stopped" });
   await expect(title(page)).toHaveText("Budget IA");
-  await expect(
-    page.getByText(
-      new RegExp(`^Mois de décembre 2026 · 25,00${NBSP}\\$${NBSP}US dépensés sur 25,00${NBSP}\\$${NBSP}US$`, "u"),
-    ),
-  ).toBeVisible();
-  const stopped = page.getByRole("region", { name: "Budget atteint : l’IA est arrêtée" });
-  await expect(stopped).toContainText("Depuis le 2 décembre à 08:30, aucun modèle n’est appelé.");
-  await expect(stopped).toContainText("Seuil de 100 % franchi le 2 décembre à 08:30");
-  await expect(page.getByRole("region", { name: "Traitements concernés" }).getByRole("listitem")).toHaveText([
-    "Guidage de Trouve-moi ça",
-    "Guidage des boutiques",
-    "Transcription vocale",
-    "Indexation sémantique du catalogue",
-  ]);
-  await expect(page.getByRole("region", { name: "Ce qui reste disponible" })).toContainText(
-    "Le formulaire, la recherche par mots-clés du catalogue et toutes les transactions continuent.",
+  const stopped = page.getByRole("region", { name: STOPPED });
+  await expect(stopped).toHaveText(
+    /^Budget atteint\s: l’IA est arrêtée\s*Depuis le 2\sdécembre à 08:30, aucun modèle n’est appelé\.\s*Le formulaire, la recherche par mots-clés du catalogue et toutes les transactions continuent\. Les indexations attendent la reprise\.\s*L’IA reprend d’elle-même le 1er\sjanvier\s2027 à 0\sh, pour chaque traitement encore activé\.\s*Voir les traitements d’IA$/u,
   );
-  const resumes = page.getByRole("region", { name: "Reprise des appels" });
-  await expect(resumes).toContainText(
-    "L’IA reprend d’elle-même le 1er janvier 2027 à 0 h, pour chaque fonction dont l’interrupteur est encore activé.",
-  );
-  await expect(resumes).toContainText("La remise à zéro du mois est déterminée par le serveur.");
-  // The administrator goes to the workflows' switches, from beside the title from 1024 points (F08's
-  // button), under its lines below.
-  const link = page.getByRole("link", { name: "Voir les traitements arrêtés" });
-  await expect(link).toHaveAttribute("href", "/reglages/fonctions#feature-ai");
-  const heading = await box(title(page));
-  const beside = await box(link);
-  expect(beside.x).toBeGreaterThan(heading.x + heading.width);
-  expect(beside.y).toBeLessThan(heading.y + heading.height);
-  expect(beside.y + beside.height).toBeGreaterThan(heading.y);
-  // Centred on the title and the line under it, which keeps to the title's column, left of the link.
-  const month = await box(page.getByText(/^Mois de décembre 2026 · /u));
-  expect(month.x + month.width).toBeLessThan(beside.x);
-  const middle = beside.y + beside.height / 2;
-  expect(Math.abs(middle - (heading.y + month.y + month.height) / 2)).toBeLessThan(4);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const line = await box(page.getByText(/^Mois de décembre 2026 · /u));
-  expect((await box(link)).y).toBeGreaterThan(line.y + line.height);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  // Each threshold with its time at the stop too (FQ98), after what the stop does; no month's card,
-  // whose figures the subtitle says, and no card for the highest threshold, the stop's own.
-  await expect(rows(page, "Seuils d’alerte")).toHaveText([
-    /^50\s%\s*Franchi\s*1er\sdécembre\sà\s14\sh$/u,
-    /^80\s%\s*Franchi\s*2\sdécembre\sà\s07:30$/u,
-    /^100\s%\s*Franchi\s*2\sdécembre\sà\s08:30$/u,
+  const link = stopped.getByRole("link", { name: "Voir les traitements d’IA" });
+  await expect(link).toHaveAttribute("href", "/reglages/fonctions#ai");
+  const month = page.getByRole("region", { name: "Mois de décembre 2026" });
+  await expect(fact(month, "Dépensé")).toHaveText(`25,00${NBSP}$${NBSP}US`);
+  // When it starts again is said once, with the stop.
+  await expect(month.getByText("Remise à zéro")).toHaveCount(0);
+  // Each threshold with its time at the stop too (FQ98).
+  await expect(thresholds(page).getByRole("definition")).toHaveText([
+    /^Franchi le 1er\sdécembre à 14\sh$/u,
+    /^Franchi le 2\sdécembre à 07:30$/u,
+    /^Franchi le 2\sdécembre à 08:30$/u,
   ]);
-  await expect(page.getByText(/n’arrivent que dans Founder Studio/u)).toBeVisible();
-  await expect(page.getByRole("region", { name: "Mois de décembre 2026" })).toHaveCount(0);
-  await expect(page.getByText(/Nouveau mois le/u)).toHaveCount(0);
-  await expect(page.getByRole("region", { name: /^Seuil de/u })).toHaveCount(0);
+  await expect(thresholds(page)).not.toContainText("l’IA s’arrête jusqu’à la fin du mois");
   await accessible(page);
   await shoot(page, "S14-ia-budget-atteint");
+  // The link goes to the workflows' own part of Fonctions.
+  await link.click();
+  await page.waitForURL((url) => url.pathname === "/reglages/fonctions" && url.hash === "#ai");
+  await expect(page.locator("#ai")).toHaveText("Traitements d’IA");
   // Finance reads the stop, without the switches it may not read.
   await mock(context, { getStudioOverview: "example=web-finance", getStudioAiBudget: "example=stopped" });
   await page.goto("/reglages/ia/budget");
-  await expect(page.getByRole("region", { name: "Budget atteint : l’IA est arrêtée" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Voir les traitements arrêtés" })).toHaveCount(0);
+  await expect(stopped).toBeVisible();
+  await expect(link).toHaveCount(0);
 });
 
 test("finance reads the budget and the use alone under Réglages; the models are refused, the session kept", async ({
@@ -259,8 +230,7 @@ test("nothing the answers add beyond what the pages show reaches them: no accoun
   await nothingPlanted(page);
   await mock(context, { getStudioAiBudget: "example=web-ai-budget-planted" });
   await page.goto("/reglages/ia/budget");
-  await expect(rows(page, "Seuils d’alerte")).toHaveCount(3);
-  await expect(page.getByRole("region", { name: "Seuil de 80 % franchi le 2 décembre à 07:30" })).toBeVisible();
+  await expect(thresholds(page).getByRole("definition")).toHaveCount(3);
   await nothingPlanted(page);
   await mock(context, { getStudioOverview: "example=web-overview-ai-planted" });
   await page.goto("/a-traiter");

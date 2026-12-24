@@ -657,46 +657,6 @@ h3 {
   font-weight: 600;
 }
 
-/* Figures side by side, as many as fit. */
-.tiles {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-  gap: var(--mon_bro-space-4);
-}
-
-/* A bar's progress: forest on cream inside a hairline, the figure beside it in words. */
-.progress {
-  appearance: none;
-  inline-size: 100%;
-  block-size: 8px;
-  border: 1px solid var(--hairline);
-  border-radius: 99px;
-  background: var(--mon_bro-cream);
-  overflow: hidden;
-}
-
-.progress::-webkit-progress-bar {
-  background: var(--mon_bro-cream);
-}
-
-.progress::-webkit-progress-value {
-  background: var(--mon_bro-forest);
-}
-
-.progress::-moz-progress-bar {
-  background: var(--mon_bro-forest);
-}
-
-.amount {
-  font-size: var(--type-amount-size);
-  line-height: var(--type-amount-line-height);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  font-variant-numeric: tabular-nums;
-}
-
 /* The skeleton while the overview loads: shapes only, nothing to press (ux §22). */
 .loading {
   display: grid;
@@ -742,42 +702,10 @@ h3 {
   font-weight: 700;
 }
 
-.spread {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-2) 10px;
-}
-
 .places {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mon_bro-space-6);
-}
-
-/* A locality: its card, its zones' table, then its change (F26). */
-.locality {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-3);
-}
-
-/* Active or Inactive, in words, as F26's badge; Inactive with a dashed edge, as handoff 1's inactive
-   controls, so the state never rests on colour alone. */
-.place-state {
-  padding: 3px 10px;
-  border: 1px solid var(--badge-edge);
-  border-radius: 99px;
-  background: var(--mon_bro-cream);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-  font-weight: 600;
-}
-
-.place-state[data-active="false"] {
-  border: 1px dashed var(--mon_bro-control);
-  color: var(--mon_bro-secondary);
 }
 
 /* A list's table (studio §4.1): its columns named in secondary text, a rule over each row, no box. */
@@ -892,11 +820,6 @@ h3 {
 
 .decision .secondary-button {
   width: 100%;
-}
-
-/* F27's and F30's "Annuler" and "Revenir aux localités": a text button under the main one. */
-.text-button.centred {
-  justify-content: center;
 }
 
 /* F27's reason; empty, it carries F49's critical edge, with the button disabled. */
@@ -1024,47 +947,6 @@ h3 {
   min-width: 0;
 }
 
-/* S14's switches, as handoff 1's F56 and handoff 2's F45 and F46 draw them. */
-
-/* Each feature under its name, its switches' table below. */
-.features {
-  display: grid;
-  gap: var(--mon_bro-space-5);
-}
-
-.feature {
-  display: grid;
-  gap: var(--mon_bro-space-2);
-}
-
-/* The features' tables keep the same columns, one under the other, wherever the words fit; where
-   they don't, a column widens rather than break a word ("Désactivé", "Changement"). */
-.feature .datatable thead th:nth-child(1) {
-  width: 32%;
-}
-
-.feature .datatable thead th:nth-child(2) {
-  width: 20%;
-}
-
-.feature .datatable thead th:nth-child(3) {
-  width: 26%;
-}
-
-/* Below 1200 points, the side column goes under the switches, so their four columns keep room for
-   their words before the tables stack (below 1024). */
-@media (max-width: 1199px) {
-  .recordgrid.switches {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* A new switch: its feature, its scope and its effect, one field a line, the button under them. */
-.new-switch {
-  display: grid;
-  gap: var(--mon_bro-space-3);
-}
-
 .field {
   display: grid;
   gap: var(--mon_bro-space-1);
@@ -1079,16 +961,6 @@ h3 {
   background: var(--mon_bro-surface);
   color: var(--mon_bro-ink);
   font: inherit;
-}
-
-.new-switch > button {
-  justify-self: start;
-}
-
-/* The merchant search above, then the switch's own fields. */
-.new-switch + .new-switch {
-  padding-top: var(--mon_bro-space-4);
-  border-top: 1px solid var(--hairline);
 }
 
 .thumb {
@@ -1500,13 +1372,6 @@ h3 {
   margin-inline-start: var(--mon_bro-space-2);
 }
 
-/* F01's and F04's line of information: its pictogram, then its words. */
-.notice.inline-icon {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--mon_bro-space-2);
-}
-
 /* S04's support cases (the plan's slice 6b, built from components): a line under a cell's first,
    a hidden review's tag. */
 .cell-line {
@@ -1693,108 +1558,11 @@ h3 {
   font-weight: 400;
 }
 
-/* F41: with no switch anywhere, each feature's name leads its row, bold as F41 draws it. */
-.datatable.features-none tbody th {
-  font-weight: 700;
-}
-
 /* S13's usage: a provider's model name breaks anywhere rather than push a card sideways; in F11's
    tables after its slashes and hyphens (reglages/ia/usage/page.tsx `PathWords`), never inside a word, since a
    table gives a column at least its longest part. */
 .model-name {
   overflow-wrap: anywhere;
-}
-
-.usage-tables .model-name {
-  overflow-wrap: break-word;
-}
-
-/* F11 (S13 / Usage IA, handoff 4's part 2): the summary on a forest edge, with no card around it; the
-   tables by mode and by model in F11's dense rows (figures at the secondary size, each measure's name
-   in bold on one line), one under the other at every width: a table can't shrink below its figures,
-   and the contract bounds neither the models (one per model used in the period) nor the modes, so two
-   side by side, as F11 draws them, would overflow Studio's 72rem or wrap figures over two lines; the
-   test adapter's strip after them, its measures in columns under its line. Below 1024 points, F12: a
-   card a mode or a model, the test adapter's measures in a list. */
-.usage-summary {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--mon_bro-forest);
-  background: var(--mon_bro-surface);
-}
-
-.usage-test,
-.usage-test-line {
-  display: grid;
-  gap: var(--mon_bro-space-1);
-}
-
-.usage-tables {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-5);
-}
-
-.usage-tables .datatable th,
-.usage-tables .datatable td {
-  height: auto;
-  padding: 3px 8px;
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-}
-
-/* F11's head row: its "metric-matrix .grow.ghead", 58 points at least. */
-.usage-tables .datatable thead th {
-  height: 3.625rem;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
-.usage-tables .datatable tbody th {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.usage-narrow {
-  display: none;
-}
-
-@media (min-width: 1024px) {
-  .usage-test {
-    padding: 8px 12px;
-  }
-
-  .usage-test-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--mon_bro-space-4);
-  }
-
-  .usage-test-line > h2 {
-    font-size: var(--type-body-size);
-    line-height: var(--type-body-line-height);
-  }
-
-  .usage-test .rows {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-    column-gap: var(--mon_bro-space-5);
-  }
-
-  .usage-test .row:last-child {
-    border-bottom: 1px solid var(--row-rule);
-  }
-}
-
-@media (max-width: 1023px) {
-  .usage-wide {
-    display: none;
-  }
-
-  .usage-narrow {
-    display: grid;
-  }
 }
 
 .panel.compact {
@@ -1805,76 +1573,8 @@ h3 {
   border-left-color: var(--mon_bro-forest);
 }
 
-/* Handoff 4's part 2 (S14's AI pages). F02's stop above the AI workflows: the lock, its words, and the way to the budget, a critical left
-   edge on a surface; the button the whole width below 1024 points (F03). */
-.budget-stop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: var(--mon_bro-space-2) var(--mon_bro-space-3);
-  border: 1px solid var(--mon_bro-control);
-  border-left: 3px solid var(--mon_bro-critical);
-  border-radius: var(--mon_bro-radius-card);
-  background: var(--mon_bro-surface);
-}
-
-.budget-stop-words {
-  display: grid;
-  flex: 1 1 16rem;
-  gap: 2px;
-  min-width: 0;
-}
-
-.budget-stop h3 {
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
-}
-
-/* F07's strip: the test adapter named, what it means beside it, a forest left edge. */
-.adapter-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  column-gap: var(--mon_bro-space-3);
-  min-height: var(--mon_bro-touch-target);
-  padding: 10px var(--mon_bro-space-3);
-  border-left: 3px solid var(--mon_bro-forest);
-  background: var(--mon_bro-surface);
-}
-
-.adapter-notice h2 {
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line-height);
-}
-
-/* F08's month: the limit at the left and what is spent at the right, each its label above it. */
-.budget-figures {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--mon_bro-space-3);
-}
-
-.budget-figures div {
-  display: grid;
-  gap: var(--mon_bro-space-1);
-}
-
-.budget-figures div:last-child {
-  margin-left: auto;
-  text-align: right;
-}
-
-.budget-figures dt {
-  color: var(--mon_bro-secondary);
-  font-size: var(--type-secondary-size);
-  line-height: var(--type-secondary-line-height);
-}
-
-/* F10's "Voir les traitements arrêtés" and S13's period (F11): under the title at its own width; from
-   1024 points at the title's right, as drawn, where the head holds 42rem (its rem follows the text's
+/* A page's own way to add one ("Nouvel interrupteur"): under the title at its own width; from
+   1024 points at the title's right, where the head holds 42rem (its rem follows the text's
    size, so at 200 % the action stays under the title on a laptop's window rather than squeeze it).
    Dense placement puts it in the title's rows, which the rows above leave free in the second column;
    it stays after the title's lines for the keyboard and screen readers. */
@@ -1887,27 +1587,7 @@ h3 {
   margin-top: var(--mon_bro-space-2);
 }
 
-/* S13's period (./(studio)/period.tsx): under the title's lines, the whole width, below 1024 points, as
-   F12 draws its list; at the title's right from 1024. */
-.page-head > form.head-action {
-  justify-self: stretch;
-}
-
 @media (min-width: 1024px) {
-  /* F04: what the change does at the right, beside the change and its reason; first in the page's
-     order, so it's read before the confirmation. */
-  .recordgrid.ai-preview {
-    grid-template-areas: "decision effects";
-  }
-
-  .ai-preview > .effects {
-    grid-area: effects;
-  }
-
-  .ai-preview > .decision {
-    grid-area: decision;
-  }
-
   @container (min-width: 42rem) {
     .page-head:has(> .head-action) {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -1924,8 +1604,7 @@ h3 {
       grid-column: 1;
     }
 
-    /* Beside the title and the line under it, centred on both, as the frames' "spread" draws it
-       (F10, F11), so the action's height doesn't push the line down; with no line (a page that
+    /* Beside the title and the line under it, centred on both, so the action's height doesn't push the line down; with no line (a page that
        couldn't be read), beside the title, its second row empty. */
     .page-head:has(> .head-action) > .head-action {
       grid-column: 2;
@@ -1933,83 +1612,5 @@ h3 {
       align-self: center;
       margin-top: 0;
     }
-  }
-}
-
-@media (max-width: 1023px) {
-  .budget-stop > .secondary-button {
-    width: 100%;
-  }
-
-  /* F03's, F06's and F09's cards: each row of a table its own card, its name a heading's size. */
-  .datatable.cards {
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-
-  .datatable.cards tbody {
-    display: grid;
-    gap: var(--mon_bro-space-3);
-  }
-
-  .datatable.cards tbody tr,
-  .datatable.cards tbody tr:first-child {
-    padding: var(--mon_bro-space-4);
-    border: 1px solid var(--hairline);
-    border-radius: var(--mon_bro-radius-card);
-    background: var(--mon_bro-surface);
-  }
-
-  .datatable.cards tbody th,
-  .datatable.cards tbody th > .strong {
-    font-size: var(--type-section-size);
-    line-height: var(--type-section-line-height);
-  }
-
-  .datatable.cards td:empty {
-    display: none;
-  }
-
-  .datatable.cards .strong-cell {
-    font-weight: 700;
-  }
-
-  .datatable.cards td.change .secondary-button {
-    width: 100%;
-  }
-
-  /* F03's and F06's rows: the column's word at the left in secondary text, the value bold at the
-     right, a rule between. */
-  .datatable.pairs td[data-label] {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    column-gap: var(--mon_bro-space-3);
-    padding: 5px 0;
-    border-bottom: 1px solid var(--row-rule);
-    font-weight: 700;
-    text-align: right;
-  }
-
-  /* F03 writes a switch's own state plainly in its pair, bold like the others. */
-  .datatable.pairs td[data-label] .badge {
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: inherit;
-    line-height: inherit;
-    font-weight: inherit;
-  }
-
-  .datatable.pairs td[data-label]::before {
-    content: attr(data-label);
-    content: attr(data-label) / "";
-    color: var(--mon_bro-secondary);
-    font-size: var(--type-secondary-size);
-    line-height: var(--type-secondary-line-height);
-    font-weight: 400;
-    text-align: left;
   }
 }

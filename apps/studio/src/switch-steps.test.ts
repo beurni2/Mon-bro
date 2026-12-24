@@ -70,7 +70,7 @@ const CHANGE: FeatureSwitchChangeBody = {
 
 const previewing: Extract<SwitchState, { view: "preview" }> = {
   view: "preview",
-  preview: { body: PREVIEW, at: "2 décembre à 09:05" },
+  preview: PREVIEW,
   before: true,
   command: { key: KEY, sentFor: null },
   reason: "",
@@ -127,7 +127,7 @@ describe("a preview", () => {
   it("sends the switch asked for, and comes with a new key, not sent yet, and the reason kept", async () => {
     answer({ ok: true, status: 200, data: PREVIEW });
     const state = stateIn(await previewSwitch(LIST, PICK, "Pause", "tok", undefined));
-    expect(state).toMatchObject({ view: "preview", reason: "Pause", preview: { body: PREVIEW }, before: true });
+    expect(state).toMatchObject({ view: "preview", reason: "Pause", preview: PREVIEW, before: true });
     if (state.view !== "preview") return;
     expect(state.command.sentFor).toBeNull();
     expect(state.command.key).toMatch(/^[0-9a-f-]{36}$/u);
@@ -245,10 +245,24 @@ describe("a change", () => {
   it("sends the preview's id and the trimmed reason with the key, and is made, the list read again", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 201, data: CHANGE, answeredAt: "2026-12-02T09:06:00Z" });
     const outcome = await applySwitch(previewing, "  Pause  ", "tok", undefined);
-    expect(outcome).toMatchObject({
+    expect(outcome).toEqual({
       ended: false,
       reread: true,
-      state: { view: "applied", change: CHANGE, preview: previewing.preview, before: true },
+      state: {
+        view: "applied",
+        // Only what the page shows: no operator's id, no version, no change's id (T9).
+        change: {
+          key: "buying_plans",
+          enabled: false,
+          scope: "locality",
+          scope_id: "loc_ouagadougou",
+          scope_name: "Ouagadougou",
+          reason: "Pause",
+          by: "Ben",
+        },
+        inverse: { key: "buying_plans", scope: "locality", scopeId: "loc_ouagadougou", enabled: true },
+        effectiveAt: expect.stringMatching(/^2\sdécembre\sà\s09:06$/u) as string,
+      },
     });
     expect(called.mock.calls[0]?.[0]).toBe("applyFeatureSwitch");
     expect(called.mock.calls[0]?.[1]).toMatchObject({
@@ -296,6 +310,32 @@ describe("a change", () => {
     });
   });
 
+  it("in doubt, then refused as out of date, still says it may have been made (T54)", async () => {
+    called.mockResolvedValueOnce(refusal(409, "PREVIEW_STALE"));
+    const state = stateIn(await applySwitch({ ...previewing, unanswered: "*" }, "Vérification", "tok", undefined));
+    expect(state).toMatchObject({ view: "stale", reason: "Vérification", uncertain: true });
+    // A new preview that fails says nothing about that attempt; one that answers shows the switch as it is.
+    answer(unreachable);
+    const failed = stateIn(await previewSwitch(state, PICK, "Vérification", "tok", undefined));
+    expect(failed).toMatchObject({ view: "stale", problem: { kind: "unreachable" }, uncertain: true });
+    answer(refusal(403, "FORBIDDEN"));
+    expect(stateIn(await previewSwitch(state, PICK, "Vérification", "tok", undefined))).toMatchObject({
+      view: "refused",
+      uncertain: true,
+    });
+    answer({ ok: true, status: 200, data: PREVIEW });
+    const again = stateIn(await previewSwitch(state, PICK, "Vérification", "tok", undefined));
+    expect(again).toMatchObject({ view: "preview", reason: "Vérification" });
+    expect(again).not.toHaveProperty("uncertain");
+    // Now in place: by that attempt, or by another operator.
+    answer({ ok: true, status: 200, data: PREVIEW }, listed(false));
+    expect(stateIn(await previewSwitch(state, PICK, "Vérification", "tok", undefined))).toEqual({
+      view: "unchanged",
+      pick: PICK,
+      uncertain: true,
+    });
+  });
+
   it.each([
     ["PREVIEW_STALE", 409],
     ["NOT_FOUND", 404],
@@ -310,10 +350,7 @@ describe("a change", () => {
 
   it("of paid joins outside dev is locked again at the change (T44)", async () => {
     called.mockResolvedValueOnce(refusal(409, "PAID_JOINS_LOCKED"));
-    const paid = {
-      ...previewing,
-      preview: { ...previewing.preview, body: { ...PREVIEW, key: "paid_joins" as const } },
-    };
+    const paid = { ...previewing, preview: { ...PREVIEW, key: "paid_joins" as const } };
     expect(stateIn(await applySwitch(paid, "Ouverture", "tok", undefined))).toEqual({
       view: "locked",
       pick: { ...PICK, key: "paid_joins" },
@@ -322,7 +359,7 @@ describe("a change", () => {
 
   it("of an AI workflow outside dev is locked again at the change (AI_LOCKED; FQ59)", async () => {
     called.mockResolvedValueOnce(refusal(409, "AI_LOCKED"));
-    const voice = { ...previewing, preview: { ...previewing.preview, body: AI_PREVIEW } };
+    const voice = { ...previewing, preview: AI_PREVIEW };
     expect(stateIn(await applySwitch(voice, "Essai", "tok", undefined))).toEqual({
       view: "locked",
       pick: { key: "ai_voice", scope: "platform", scopeId: "platform", enabled: true },
@@ -370,15 +407,19 @@ describe("the state the browser sends back", () => {
     const zoned = {
       ...previewing,
       preview: {
-        ...previewing.preview,
-        body: { ...PREVIEW, scope: "branch", scope_id: "br_wend", scope_zone: { id: "zone_pissy", name: "Pissy" } },
+        ...PREVIEW,
+        scope: "branch",
+        scope_id: "br_wend",
+        scope_zone: { id: "zone_pissy", name: "Pissy" },
       },
     };
     expect(stateOf(zoned)).toEqual(zoned);
     const stale = { view: "stale", pick: PICK, preview: null, reason: "x" };
     expect(stateOf(stale)).toEqual(stale);
+    expect(stateOf({ ...stale, uncertain: true })).toEqual({ ...stale, uncertain: true });
+    expect(stateOf({ ...stale, uncertain: "yes" })).toEqual(stale);
     // An AI workflow's preview, for Mon Bro as a whole (ai §17).
-    const voice = { ...previewing, preview: { ...previewing.preview, body: AI_PREVIEW } };
+    const voice = { ...previewing, preview: AI_PREVIEW };
     expect(stateOf(voice)).toEqual(voice);
     const aiPick = { key: "ai_voice", scope: "platform", scopeId: "platform", enabled: true };
     expect(stateOf({ view: "stale", pick: aiPick, preview: voice.preview, reason: "x" })).toEqual({
@@ -390,7 +431,11 @@ describe("the state the browser sends back", () => {
   });
 
   it("keeps only the fields it checked", () => {
-    const extra = { ...previewing, problem: { kind: "refused", reference: "x" }, preview: { ...previewing.preview } };
+    const extra = {
+      ...previewing,
+      problem: { kind: "refused", reference: "x" },
+      preview: { ...PREVIEW, owner: "sentinel" },
+    };
     expect(stateOf(extra)).toEqual(previewing);
     expect(stateOf({ ...previewing, before: "on" })).toEqual({ ...previewing, before: null });
     expect(stateOf({ ...previewing, before: "none" })).toEqual({ ...previewing, before: "none" });
@@ -401,12 +446,12 @@ describe("the state the browser sends back", () => {
     expect(stateOf("preview")).toEqual(LIST);
     expect(stateOf({ view: "applied", reason: "" })).toEqual(LIST);
     expect(stateOf({ view: "locked", pick: PICK, reason: "" })).toEqual(LIST);
-    expect(stateOf({ ...previewing, preview: { at: "x" } })).toEqual(LIST);
+    expect(stateOf({ ...previewing, preview: { preview_id: "x" } })).toEqual(LIST);
     expect(stateOf({ ...previewing, command: { key: 42, sentFor: null } })).toEqual(LIST);
     expect(stateOf({ ...previewing, reason: "x".repeat(601) })).toEqual(LIST);
     const body = (over: Record<string, unknown>) => ({
       ...previewing,
-      preview: { body: { ...PREVIEW, ...over }, at: "x" },
+      preview: { ...PREVIEW, ...over },
     });
     expect(stateOf(body({ key: "refunds" }))).toEqual(LIST);
     expect(stateOf(body({ scope: "market" }))).toEqual(LIST);

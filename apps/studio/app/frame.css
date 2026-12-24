@@ -506,8 +506,12 @@ html:has(.drawer[open]) {
   white-space: nowrap;
 }
 
+.worklist .figure {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (min-width: 1024px) {
-  .worklist .when {
+  .worklist :is(.when, .figure) {
     white-space: nowrap;
   }
 }
@@ -884,10 +888,6 @@ a.primary {
 
   .studio .work .card > :is(.primary, .secondary-button) {
     align-self: flex-start;
-  }
-
-  .studio .work .centred:not(.panel) {
-    justify-content: flex-start;
   }
 }
 

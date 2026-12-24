@@ -23,7 +23,6 @@ import {
   usageModeWords,
   periodDays,
   shareWords,
-  summaryWords,
   usedAny,
   whole,
 } from "./usage.ts";
@@ -138,34 +137,42 @@ describe("Usage IA (getStudioAiUsage)", () => {
     expect(usedAny(view)).toBe(true);
   });
 
-  it("says F11's summary in the API's figures, and each measure in its unit", () => {
+  it("says each measure in its unit, what was used and its cost first", () => {
     const view = picked(pickUsage(usage(), "this_month"));
-    expect(summaryWords(view.total)).toEqual({
-      head: `1${NNBSP}355${NBSP}requêtes · 0,03${NBSP}$${NBSP}US`,
-      line: `Hors adaptateur de test · cache 23,64${NNBSP}% · médiane 900${NBSP}ms · P95 2,5${NBSP}s`,
-      counts: `252${NNBSP}100${NBSP}jetons entrants · 49${NNBSP}600${NBSP}jetons sortants · 41${NBSP}min de transcription · 6${NBSP}erreurs · 2${NBSP}rejets`,
-    });
-    const speech = present(view.byModel[2]);
-    expect(MEASURES.map((measure) => measureWords(measure, speech))).toEqual([
+    const words = (figures: Parameters<typeof measureWords>[1]) =>
+      MEASURES.map((measure) => measureWords(measure, figures));
+    expect(words(view.total)).toEqual([
+      `1${NNBSP}355`,
+      `0,03${NBSP}$${NBSP}US`,
+      "6",
+      "2",
+      `900${NBSP}ms`,
+      `2,5${NBSP}s`,
+      `23,64${NNBSP}%`,
+      `252${NNBSP}100`,
+      `49${NNBSP}600`,
+      `41${NBSP}min`,
+    ]);
+    expect(words(present(view.byModel[2]))).toEqual([
       "82",
+      `0,02${NBSP}$${NBSP}US`,
+      "0",
+      "0",
+      `1,8${NBSP}s`,
+      `4,1${NBSP}s`,
+      "Sans objet",
       "0",
       "0",
       `41${NBSP}min`,
-      "Sans objet",
-      `1,8${NBSP}s`,
-      `4,1${NBSP}s`,
-      "0",
-      "0",
-      `0,02${NBSP}$${NBSP}US`,
     ]);
     // The test adapter's figures carry no share: its answers from the cache are counted instead.
     const test = present(view.testAdapter);
-    expect(measureWords("cache", test)).toBe(`0${NBSP}réponse du cache`);
+    expect(measureWords("cache", { ...test, cacheHits: 1240 })).toBe(`1${NNBSP}240`);
     expect(measureWords("cost", test)).toBe(`0,00${NBSP}$${NBSP}US`);
-    expect(measureWords("latencyMedian", { ...test, latencyMedianMs: null })).toBe("Non mesurée");
+    expect(measureWords("latencyMedian", { ...test, latencyMedianMs: null })).toBe("Non mesuré");
   });
 
-  it("writes a share exactly, in hundredths of a percent, and counts in French", () => {
+  it("writes a share exactly, in hundredths of a percent", () => {
     expect(shareWords(2364)).toBe(`23,64${NNBSP}%`);
     expect(shareWords(4800)).toBe(`48${NNBSP}%`);
     expect(shareWords(2350)).toBe(`23,5${NNBSP}%`);
@@ -173,14 +180,6 @@ describe("Usage IA (getStudioAiUsage)", () => {
     expect(shareWords(10_000)).toBe(`100${NNBSP}%`);
     expect(shareWords(null)).toBe("Sans objet");
     expect(() => shareWords(10_001)).toThrow(RangeError);
-    const one = { ...picked(pickUsage(usage(), "this_month")).total, requests: 1, errors: 0, policyRejects: 1 };
-    expect(summaryWords(one).head.startsWith(`1${NBSP}requête · `)).toBe(true);
-    expect(summaryWords(one).counts.endsWith(` · 0${NBSP}erreur · 1${NBSP}rejet`)).toBe(true);
-    // Within the summary's sentence, in lower case: only cache answers, no call to measure.
-    const cached = { ...one, requests: 0, cacheShare: null, latencyMedianMs: null, latencyP95Ms: null };
-    expect(summaryWords(cached).line).toBe(
-      "Hors adaptateur de test · cache sans objet · médiane non mesurée · P95 non mesurée",
-    );
   });
 
   it("names the period's days, its end excluded", () => {
@@ -228,7 +227,7 @@ describe("Usage IA (getStudioAiUsage)", () => {
   it("keeps a model with no call to measure, its latencies absent", () => {
     const view = picked(pickUsage(withItem("by_model", {}, ["latency_median_ms", "latency_p95_ms"]), "this_month"));
     expect(present(view.byModel[0]).latencyMedianMs).toBeNull();
-    expect(measureWords("latencyP95", present(view.byModel[0]))).toBe("Non mesurée");
+    expect(measureWords("latencyP95", present(view.byModel[0]))).toBe("Non mesuré");
     // The contract's longest model name, and one longer.
     expect(pickUsage(withItem("by_model", { model: "m".repeat(120) }), "this_month")).not.toBeNull();
     expect(pickUsage(withItem("by_model", { model: "m".repeat(121) }), "this_month")).toBeNull();

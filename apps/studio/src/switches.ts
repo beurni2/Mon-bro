@@ -144,6 +144,13 @@ export function inverseOf(change: FeatureSwitchChangeBody): Pick | null {
   return { key: change.key, scope: change.scope, scopeId: change.scope_id, enabled: !change.enabled };
 }
 
+/** Whether the environment lets a change be made at all: outside `dev`, the API refuses paid joins (T44) and
+ * the AI (FQ59) turned on. One not known (the overview didn't answer) is left to the API. */
+export function mayTurn(pick: Pick, environment: string | null): boolean {
+  if (!pick.enabled || environment === null || environment === "dev") return true;
+  return !isAi(pick.key) && pick.key !== "paid_joins";
+}
+
 /** The localities where paid joins are switched on. They're open at a branch only there, and
  * outside `dev` the API refuses to turn them on until the partner's evidence is in (T44). */
 export function paidJoinsOpen(list: FeatureSwitchListBody): string[] {
