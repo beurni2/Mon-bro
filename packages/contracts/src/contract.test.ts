@@ -800,6 +800,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "shops",
           "range",
           "prices",
+          "counted_until",
           "server_time",
         ]),
         ...of("DailyPriceRange", ["lowest_xof", "highest_xof"]),
@@ -885,13 +886,17 @@ describe("the projection rules (T9, T13, T14)", () => {
           followed: boolean;
           range?: { lowest_xof: number; highest_xof: number };
           prices: ShopPrice[];
+          counted_until?: string;
           server_time: string;
         },
     );
+    /** The soonest end of `prices`, none past a hundred here: until when their count is known (T2). */
+    const firstEnd = (prices: readonly { expires_at: string }[]) => prices.map((price) => price.expires_at).sort()[0];
     expect(comparisons.some((c) => c.prices.length === 3)).toBe(true);
     for (const comparison of comparisons) {
       const { prices } = comparison;
       expect(comparison.shops).toBe(prices.length);
+      expect(comparison.counted_until).toBe(firstEnd(prices));
       if (!comparison.followed) expect(prices).toEqual([]);
       expect(prices.every((price) => counts(price, comparison.server_time))).toBe(true);
       const amounts = prices.map((price) => price.amount_xof);
@@ -919,19 +924,24 @@ describe("the projection rules (T9, T13, T14)", () => {
       (example) => example.value as { items: Product[]; server_time: string },
     );
     expect(products.some((list) => list.items.some((product) => product.shops > 1))).toBe(true);
+    // The first price to end isn't always the lowest: one example shows it.
+    expect(
+      products.some(({ items }) => items.some((item) => (item.counted_until ?? "~") < (item.lowest?.expires_at ?? ""))),
+    ).toBe(true);
     let matched = 0;
     for (const { items, server_time } of products) {
       for (const { variant, shops, lowest, counted_until } of items) {
         expect(lowest === undefined).toBe(shops === 0);
         if (lowest) expect(counts(lowest, server_time)).toBe(true);
-        // The count holds until the first of its prices ends (T2): never after the lowest's own end, and
-        // the soonest end of the same prices in the comparison.
+        // The count is known until the first of its prices ends (T2): ahead, never after the lowest's own
+        // end, and the soonest end of the same prices in the comparison.
         expect(counted_until === undefined).toBe(shops === 0);
+        if (shops > 0) expect(Date.parse(counted_until ?? "")).toBeGreaterThan(Date.parse(server_time));
         if (lowest) expect(Date.parse(counted_until ?? "")).toBeLessThanOrEqual(Date.parse(lowest.expires_at));
         const compared = comparisons.find((one) => one.variant.id === variant.id && one.prices.length === shops);
         if (shops > 0 && compared) {
           matched += 1;
-          expect(counted_until).toBe(compared.prices.map((price) => price.expires_at).sort()[0]);
+          expect(counted_until).toBe(firstEnd(compared.prices));
         }
       }
       expect(items).toEqual(
@@ -947,14 +957,16 @@ describe("the projection rules (T9, T13, T14)", () => {
       storefront: { public_id: string };
       prices?: (Price & { variant: { title: string } })[];
       price_count?: number;
+      counted_until?: string;
       server_time: string;
     };
     const pages = Object.values(SUCCESS_EXAMPLES["getPublicStorefront"] ?? {})
       .map((example) => example.value as Page)
       .filter((page) => page.prices !== undefined || page.price_count !== undefined);
     expect(pages.length).toBeGreaterThan(0);
-    for (const { prices = [], price_count, server_time } of pages) {
+    for (const { prices = [], price_count, counted_until, server_time } of pages) {
       expect(price_count).toBe(prices.length);
+      expect(counted_until).toBe(firstEnd(prices));
       expect(prices.every((price) => counts(price, server_time))).toBe(true);
       expect(prices).toEqual(
         [...prices].sort(
@@ -1218,12 +1230,15 @@ describe("the projection rules (T9, T13, T14)", () => {
       items: (Omit<Inquiry, "answers"> & { answers: number; answers_until?: string; variant: { id: string } })[];
       answers: number;
       answers_until?: string;
+      next_cursor?: string;
       server_time: string;
     };
     let matched = 0;
-    for (const { items, answers, answers_until, server_time } of values<Listed>("listMyPriceInquiries")) {
-      // A count of answers holds until the first of them ends (T2), a pack's and the page's (each example is one
-      // page): that end is ahead, and the soonest of the same answers in the inquiry.
+    const lists = values<Listed>("listMyPriceInquiries");
+    expect(lists.some(({ next_cursor }) => next_cursor !== undefined)).toBe(true);
+    for (const { items, answers, answers_until, next_cursor, server_time } of lists) {
+      // A count of answers is known until the first of them ends (T2): that end is ahead, and the soonest of
+      // the same answers in the inquiry.
       for (const one of items) {
         countHolds(one, server_time);
         expect(one.answers_until === undefined).toBe(one.answers === 0);
@@ -1234,8 +1249,15 @@ describe("the projection rules (T9, T13, T14)", () => {
         matched += 1;
         expect(one.answers_until).toBe(read.answers.map((held) => held.expires_at).sort()[0]);
       }
-      expect(answers_until).toBe(items.flatMap((one) => one.answers_until ?? []).sort()[0]);
-      expect(answers).toBe(items.reduce((sum, one) => sum + one.answers, 0));
+      // The list's own count is every page's: this page's alone when there's no other.
+      const here = items.reduce((sum, one) => sum + one.answers, 0);
+      const soonest = items.flatMap((one) => one.answers_until ?? []).sort()[0];
+      if (next_cursor === undefined) expect([answers, answers_until]).toEqual([here, soonest]);
+      else {
+        expect(answers).toBeGreaterThan(here);
+        expect(time(answers_until ?? "")).toBeGreaterThan(time(server_time));
+        expect(time(answers_until ?? "")).toBeLessThan(time(soonest ?? ""));
+      }
       expect(new Set(items.map(({ variant }) => variant.id)).size).toBe(items.length);
       for (const one of items) if (one.answers > 0) expect(one.answered).toBe(true);
     }
@@ -1643,7 +1665,14 @@ describe("the projection rules (T9, T13, T14)", () => {
       BranchReview: review,
       BranchReviewPage: [...of("BranchReviewPage", ["items", "next_cursor", "server_time"]), ...review],
       PublicStorefrontView: [
-        ...of("PublicStorefrontView", ["storefront", "other_branches", "prices", "price_count", "server_time"]),
+        ...of("PublicStorefrontView", [
+          "storefront",
+          "other_branches",
+          "prices",
+          "price_count",
+          "counted_until",
+          "server_time",
+        ]),
         // Stage 3: its own current prices, each its pack's public card (T9; spec §18).
         ...of("StorefrontPrice", ["id", "variant", "amount_xof", "confirmed_at", "expires_at"]),
         ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),

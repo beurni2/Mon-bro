@@ -110,6 +110,7 @@ const onItsPage = ({ id, amount_xof, confirmed_at, expires_at }: typeof rizAwa, 
 });
 /** Confirmed together, so by title. */
 export const storefrontPrices = [onItsPage(huileAwa, huileCard), onItsPage(rizAwa, rizCard)];
+export const storefrontPricesUntil = rizAwa.expires_at;
 export const PRICES_READ = READ;
 
 // Alimentation Wend's list on the morning of 2 December, before and after it confirms its two prices.
@@ -141,6 +142,19 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
         server_time: READ,
       },
     },
+    last_instant: {
+      summary: "At 08:40:00 the next day: the rice's first price to end isn't its lowest",
+      value: {
+        items: [
+          { variant: huileCard, shops: 1, lowest: huileAwa, counted_until: huileAwa.expires_at },
+          { variant: briseCard, shops: 1, lowest: briseComptoir, counted_until: briseComptoir.expires_at },
+          { variant: rizCard, shops: 2, lowest: rizAwa, counted_until: rizComptoir.expires_at },
+          { variant: farineCard, shops: 0 },
+          { variant: riz10Card, shops: 0 },
+        ],
+        server_time: UNTIL,
+      },
+    },
     without_price: {
       summary: "No shop of these zones confirmed a price in the last 24 hours",
       value: {
@@ -163,6 +177,7 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
         shops: 3,
         range: range(14_000, 15_000),
         prices: [rizWend, rizAwa, rizComptoir],
+        counted_until: rizWend.expires_at,
         server_time: READ,
       },
     },
@@ -175,6 +190,7 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
         shops: 1,
         range: range(16_500, 16_500),
         prices: [briseComptoir],
+        counted_until: briseComptoir.expires_at,
         server_time: READ,
       },
     },
@@ -191,6 +207,7 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
         shops: 2,
         range: range(14_500, 15_000),
         prices: [rizAwa, rizComptoir],
+        counted_until: rizComptoir.expires_at,
         server_time: UNTIL,
       },
     },

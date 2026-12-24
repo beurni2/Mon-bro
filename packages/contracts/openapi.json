@@ -15901,6 +15901,155 @@
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
+                  "last_instant": {
+                    "summary": "At 08:40:00 the next day: the rice's first price to end isn't its lowest",
+                    "value": {
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_maison_awa_huile_5l",
+                            "version": 6,
+                            "shop": {
+                              "public_id": "bq_7Rk2Lm9Xa4",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "amount_xof": 5750,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z",
+                            "reservable": false
+                          },
+                          "counted_until": "2026-12-03T09:05:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_brise_25kg",
+                            "title": "Riz brisé · sac de 25 kg",
+                            "grade": "brisé",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_comptoir_du_riz_brise_25kg",
+                            "version": 1,
+                            "shop": {
+                              "public_id": "bq_6Cr2Zn5Lf8",
+                              "name": "Comptoir du riz",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 16500,
+                            "confirmed_at": "2026-12-02T08:55:00Z",
+                            "expires_at": "2026-12-03T08:55:00Z",
+                            "reservable": false
+                          },
+                          "counted_until": "2026-12-03T08:55:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 2,
+                          "lowest": {
+                            "id": "prq_maison_awa_riz_25kg",
+                            "version": 2,
+                            "shop": {
+                              "public_id": "bq_7Rk2Lm9Xa4",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "amount_xof": 14500,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z",
+                            "reservable": false
+                          },
+                          "counted_until": "2026-12-03T08:55:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_farine_ble_50kg",
+                            "title": "Farine de blé · sac de 50 kg",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 50,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "server_time": "2026-12-03T08:40:00Z"
+                    }
+                  },
                   "without_price": {
                     "summary": "No shop of these zones confirmed a price in the last 24 hours",
                     "value": {
@@ -16126,6 +16275,7 @@
                           "reservable": false
                         }
                       ],
+                      "counted_until": "2026-12-03T08:40:00Z",
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
@@ -16172,6 +16322,7 @@
                           "reservable": false
                         }
                       ],
+                      "counted_until": "2026-12-03T08:55:00Z",
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
@@ -16261,6 +16412,7 @@
                           "reservable": false
                         }
                       ],
+                      "counted_until": "2026-12-03T08:55:00Z",
                       "server_time": "2026-12-03T08:40:00Z"
                     }
                   },
@@ -24159,6 +24311,53 @@
                       ],
                       "answers": 0,
                       "server_time": "2026-12-03T11:05:00Z"
+                    }
+                  },
+                  "first_page": {
+                    "summary": "One pack a page: the total counts the next page's answer too, the first to end",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "inq_debby_riz_25kg",
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "state": "open",
+                          "asked_at": "2026-12-03T10:00:00Z",
+                          "expires_at": "2026-12-04T10:00:00Z",
+                          "zones": [
+                            {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            },
+                            {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          ],
+                          "shops": 0,
+                          "answered": true,
+                          "answers": 2,
+                          "answers_until": "2026-12-04T10:30:00Z"
+                        }
+                      ],
+                      "answers": 3,
+                      "answers_until": "2026-12-04T10:05:00Z",
+                      "next_cursor": "inq_debby_riz_25kg",
+                      "server_time": "2026-12-03T10:55:00Z"
                     }
                   },
                   "none": {
@@ -33390,6 +33589,7 @@
                         }
                       ],
                       "price_count": 2,
+                      "counted_until": "2026-12-03T09:05:00Z",
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   }
@@ -62226,6 +62426,12 @@
             "maxItems": 100,
             "description": "By amount, then the latest confirmation, then id (spec §6): the first hundred, though `shops` and `range` count them all. Empty with no current price."
           },
+          "counted_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The soonest `expires_at` among the prices `shops` and `range` count, those past the hundredth included: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
+          },
           "server_time": {
             "type": "string",
             "format": "date-time",
@@ -62302,7 +62508,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the prices `shops` counts, which may not be the lowest one's: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
           }
         }
       },
@@ -62573,7 +62779,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the prices `shops` counts, which may not be the lowest one's: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
           }
         }
       },
@@ -66802,7 +67008,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the prices `shops` counts, which may not be the lowest one's: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
           },
           "answers": {
             "type": "array",
@@ -66917,13 +67123,13 @@
           "answers": {
             "type": "integer",
             "minimum": 0,
-            "description": "The private answers that hold now, on every page (« 1 réponse »)."
+            "description": "The private answers that hold now for every pack the query lists, not this page's alone (« 1 réponse »)."
           },
           "answers_until": {
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With an answer: the soonest `expires_at` among those this `answers` counts, on every page. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the answers this `answers` counts, those of the packs on other pages included: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may answer, or take its answer back, at any moment. Absent when it counts none."
           },
           "next_cursor": {
             "type": "string",
@@ -67006,7 +67212,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the prices `shops` counts, which may not be the lowest one's: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
           },
           "answers": {
             "type": "integer",
@@ -67017,7 +67223,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "With an answer: the soonest `expires_at` among those `answers` counts. From then on, the count is no longer known without a new read (T2)."
+            "description": "The soonest `expires_at` among the answers `answers` counts: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may answer, or take its answer back, at any moment. Absent when it counts none."
           }
         }
       },
@@ -67739,6 +67945,12 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many of its prices count now, those past the hundredth included. Absent with `prices`."
+          },
+          "counted_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The soonest `expires_at` among the prices `price_count` counts, those past the hundredth included: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: the shop may confirm a price, or take one down, at any moment. Absent when it counts none."
           },
           "server_time": {
             "type": "string",

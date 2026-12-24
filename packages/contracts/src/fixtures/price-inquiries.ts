@@ -160,6 +160,16 @@ export const PRICE_INQUIRY_EXAMPLES: Record<string, Examples> = {
         server_time: day("11:05"),
       },
     },
+    first_page: {
+      summary: "One pack a page: the total counts the next page's answer too, the first to end",
+      value: {
+        items: [{ ...summary(answered), answered: true, answers: 2, answers_until: answerOfAwa.expires_at }],
+        answers: 3,
+        answers_until: next("10:05"),
+        next_cursor: answered.id,
+        server_time: day("10:55"),
+      },
+    },
     none: { summary: "No price asked for", value: { items: [], answers: 0, server_time: day("10:00") } },
   },
   getPriceInquiry: {

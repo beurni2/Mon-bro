@@ -8,7 +8,7 @@ import Type from "typebox";
 import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { CatalogVariantSummary } from "./catalog.ts";
-import { BranchPrice, countedUntil, DailyPrice } from "./prices.ts";
+import { BranchPrice, countedUntil, countUntil, DailyPrice } from "./prices.ts";
 
 /** The zones of an inquiry or an alert, named as the comparison's are. */
 export const chosenZones = (description: string) =>
@@ -122,11 +122,7 @@ export const PriceInquirySummary = named(
   Type.Object({
     ...inquiryFields,
     answers: count("The private answers that hold now, as `PriceInquiry.answers` counts them."),
-    answers_until: opt(
-      instant(
-        "With an answer: the soonest `expires_at` among those `answers` counts. From then on, the count is no longer known without a new read (T2).",
-      ),
-    ),
+    answers_until: countUntil("the answers `answers` counts", "a shop may answer, or take its answer back,"),
   }),
 );
 
@@ -135,11 +131,12 @@ export const PriceInquiryPage = named(
   "The prices the buyer asked for, the last time each pack was asked: the last asked first, then id.",
   Type.Object({
     items: Type.Array(PriceInquirySummary),
-    answers: count("The private answers that hold now, on every page (« 1 réponse »)."),
-    answers_until: opt(
-      instant(
-        "With an answer: the soonest `expires_at` among those this `answers` counts, on every page. From then on, the count is no longer known without a new read (T2).",
-      ),
+    answers: count(
+      "The private answers that hold now for every pack the query lists, not this page's alone (« 1 réponse »).",
+    ),
+    answers_until: countUntil(
+      "the answers this `answers` counts, those of the packs on other pages included",
+      "a shop may answer, or take its answer back,",
     ),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),

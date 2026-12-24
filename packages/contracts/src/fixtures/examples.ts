@@ -9,7 +9,7 @@ import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
 import { PRICE_INQUIRY_EXAMPLES, SAVED_EXAMPLES, STUDIO_PRICE_EXAMPLES } from "./price-inquiries.ts";
-import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices } from "./prices.ts";
+import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices, storefrontPricesUntil } from "./prices.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
@@ -597,6 +597,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         other_branches: [linkTo(boutiqueAwaStorefront)],
         prices: storefrontPrices,
         price_count: 2,
+        counted_until: storefrontPricesUntil,
         server_time: "2026-12-02T09:10:00Z",
       },
     },

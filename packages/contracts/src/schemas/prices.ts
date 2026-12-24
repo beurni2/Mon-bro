@@ -48,11 +48,20 @@ export const DailyPrice = named(
   }),
 );
 
-/** Beside a count of the shops with a current price: until when it holds (T2). */
-export const countedUntil = opt(
-  instant(
-    "With a price: the soonest `expires_at` among the prices `shops` counts, the lowest included. From then on, the count is no longer known without a new read (T2).",
-  ),
+/**
+ * Beside a count of what lasts 24 hours: when the first of what it counts ends (T2). `counted` says what that
+ * is, naming the count, and `change` what may move it sooner.
+ */
+export const countUntil = (counted: string, change: string) =>
+  opt(
+    instant(
+      `The soonest \`expires_at\` among ${counted}: from then on, the count isn't known without a new read (T2). Until then, it's what it was at \`server_time\`: ${change} at any moment. Absent when it counts none.`,
+    ),
+  );
+/** Beside a count of shops with a current price for a pack. */
+export const countedUntil = countUntil(
+  "the prices `shops` counts, which may not be the lowest one's",
+  "a shop may confirm a price, or take one down,",
 );
 
 export const DailyProduct = named(
@@ -99,6 +108,10 @@ export const DailyPriceComparison = named(
       description:
         "By amount, then the latest confirmation, then id (spec §6): the first hundred, though `shops` and `range` count them all. Empty with no current price.",
     }),
+    counted_until: countUntil(
+      "the prices `shops` and `range` count, those past the hundredth included",
+      "a shop may confirm a price, or take one down,",
+    ),
     server_time: serverTime(),
   }),
 );

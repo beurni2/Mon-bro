@@ -23,7 +23,7 @@ import {
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
-import { StorefrontPrice } from "./prices.ts";
+import { countUntil, StorefrontPrice } from "./prices.ts";
 import { OpeningHours, PublicStorefront } from "./pro.ts";
 
 const PICKUP_DIGITS = "^[0-9]{6}$";
@@ -503,6 +503,10 @@ export const PublicStorefrontView = named(
     ),
     price_count: opt(
       count("How many of its prices count now, those past the hundredth included. Absent with `prices`."),
+    ),
+    counted_until: countUntil(
+      "the prices `price_count` counts, those past the hundredth included",
+      "the shop may confirm a price, or take one down,",
     ),
     server_time: serverTime(),
   }),
