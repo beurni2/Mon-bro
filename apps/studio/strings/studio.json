@@ -1736,6 +1736,7 @@
       "offer_plans": "Plans d’offre",
       "paid_joins": "Participations payantes",
       "ai_request_guidance": "Guidage de Trouve-moi ça",
+      "ai_price_guidance": "Guidage du Prix du Jour",
       "ai_merchant_guidance": "Guidage des boutiques",
       "ai_voice": "Transcription vocale",
       "ai_embeddings": "Indexation sémantique du catalogue"
@@ -1830,6 +1831,7 @@
       "stopsTitle": "Ce qui s’arrête",
       "stops": {
         "ai_request_guidance": "Le guidage de Trouve-moi ça sera suspendu.",
+        "ai_price_guidance": "Le guidage du Prix du Jour sera suspendu.",
         "ai_merchant_guidance": "Le guidage des boutiques sera suspendu.",
         "ai_voice": "La transcription vocale sera suspendue. Les enregistrements vocaux en attente seront supprimés sans être transcrits.",
         "ai_embeddings": "La recherche sémantique et l’indexation du catalogue seront suspendues."
@@ -1837,6 +1839,7 @@
       "staysTitle": "Ce qui reste disponible",
       "stays": {
         "ai_request_guidance": "Les acheteurs termineront leur demande avec le formulaire, y compris une demande commencée avec le guidage.",
+        "ai_price_guidance": "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
         "ai_merchant_guidance": "Mes produits et les offres privées restent disponibles sans lui.",
         "ai_voice": "La saisie au clavier reste disponible.",
         "ai_embeddings": "La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
@@ -2981,6 +2984,7 @@
     },
     "mode": {
       "individual_search": "Trouve-moi ça",
+      "daily_price_search": "Le Prix du Jour",
       "merchant_product_selection": "Recherche dans Mes produits",
       "merchant_private_offer": "Offre privée"
     },

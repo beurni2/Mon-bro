@@ -242,13 +242,28 @@ describe("Usage IA (getStudioAiUsage)", () => {
     const models = answer["by_model"] as unknown[];
     expect(pickUsage({ ...answer, by_mode: [...modes, modes[0]] }, "this_month")).toBeNull();
     expect(pickUsage({ ...answer, by_model: [...models, models[0]] }, "this_month")).toBeNull();
-    // More modes than AiMode's three and the catalog's indexing.
-    expect(pickUsage({ ...answer, by_mode: [...modes, ...modes, modes[0]] }, "this_month")).toBeNull();
+    // More modes than AI_MODES' four and the catalog's indexing.
+    expect(pickUsage({ ...answer, by_mode: [...modes, ...modes, ...modes] }, "this_month")).toBeNull();
     // The test adapter is absent when unused, never null.
     expect(pickUsage({ ...answer, test_adapter: null }, "this_month")).toBeNull();
     // Calls counted with no mode or model to show them by.
     expect(pickUsage({ ...answer, by_mode: [] }, "this_month")).toBeNull();
     expect(pickUsage({ ...answer, by_model: [] }, "this_month")).toBeNull();
+  });
+
+  it("names Le Prix du Jour's guidance, after Trouve-moi ça's, once the API counts it (ai §3, §8.1)", () => {
+    const answer = usage();
+    // Whether the contract's example counts it yet or not.
+    const modes = (answer["by_mode"] as readonly Record<string, unknown>[]).filter(
+      (row) => row["mode"] !== "daily_price_search",
+    );
+    const daily = { ...modes[0], mode: "daily_price_search" };
+    const view = picked(pickUsage({ ...answer, by_mode: [daily, ...modes] }, "this_month"));
+    expect(view.byMode.map((item) => usageModeWords(item.mode))).toEqual([
+      "Trouve-moi ça",
+      "Le Prix du Jour",
+      "Indexation du catalogue",
+    ]);
   });
 
   it("refuses a field the contract doesn't allow", () => {

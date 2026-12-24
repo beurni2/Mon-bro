@@ -3,12 +3,14 @@
 // rather than guessed, and S01's line only once a threshold is crossed (FQ98).
 import { describe, expect, it } from "vitest";
 
-import { monthWords, pickModels, pickSpending, share, spendingLine, thresholdWords, usd } from "./ai.ts";
+import { modeWords, monthWords, pickModels, pickSpending, share, spendingLine, thresholdWords, usd } from "./ai.ts";
 import type { AiModelsBody, AiSpendingBody } from "./api.ts";
 import { contractExample } from "./contract-examples.ts";
 
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
+/** Le Prix du Jour's mode, whether the contract's examples have it yet or not. */
+const DAILY = "daily_price_search";
 
 const models = (name: string) => contractExample("getStudioAiModels", name) as unknown as AiModelsBody;
 const spending = (name: string) => contractExample("getStudioAiBudget", name) as unknown as AiSpendingBody;
@@ -103,14 +105,28 @@ describe("the models and prompt versions", () => {
       prompts: [...body.prompts].reverse().map((row) => ({ ...row, text: "PLANTED-PROMPT" })),
     };
     const view = picked(pickModels(planted));
-    expect(view.prompts.map((row) => row.mode)).toEqual([
+    const modes = view.prompts.map((row) => row.mode);
+    expect(modes.filter((mode) => mode !== DAILY)).toEqual([
       "individual_search",
       "merchant_product_selection",
       "merchant_private_offer",
     ]);
+    expect(modes).toHaveLength(body.prompts.length);
     expect(Object.keys(view.prompts[0] ?? {}).sort()).toEqual(["mode", "promptVersion", "responseVersion", "since"]);
     expect(Object.keys(view.models[0] ?? {}).sort()).toEqual(["model", "provider", "role", "since"]);
     expect(JSON.stringify(view)).not.toMatch(/PLANTED|planted/u);
+  });
+
+  it("names Le Prix du Jour's consignes, after Trouve-moi ça's, once the API lists them (ai §3, §8.1)", () => {
+    const body = models("live");
+    const others = body.prompts.filter((row) => (row.mode as string) !== DAILY);
+    const view = picked(pickModels({ ...body, prompts: [...others, { ...others[0], mode: DAILY }] }));
+    expect(view.prompts.map((row) => modeWords(row.mode))).toEqual([
+      "Trouve-moi ça",
+      "Le Prix du Jour",
+      "Recherche dans Mes produits",
+      "Offre privée",
+    ]);
   });
 
   it("says when the test adapter answers", () => {

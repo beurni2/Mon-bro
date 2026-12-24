@@ -17,17 +17,29 @@ export type FeatureSwitch = FeatureSwitchListBody["items"][number];
  * in. Each is switched at a locality, a zone, a merchant or a branch. */
 export const FEATURES = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
 
+export type MarketFeature = (typeof FEATURES)[number];
+/** An AI workflow's key: each the contract names starts with "ai_". */
+export type AiFeature = Extract<FeatureKey, `ai_${string}`>;
+
 /** The AI workflows (ai §3, §11, §14), each switched for Mon Bro as a whole, at the `platform`
  * scope alone: Trouve-moi ça's guidance, the shops' guidance, voice transcription and the
  * catalog's semantic indexing. Turning one on outside `dev` is refused (AI_LOCKED, FQ59). */
-export const AI_FEATURES = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
-
-export type MarketFeature = (typeof FEATURES)[number];
-export type AiFeature = (typeof AI_FEATURES)[number];
+export const AI_FEATURES = [
+  "ai_request_guidance",
+  "ai_merchant_guidance",
+  "ai_voice",
+  "ai_embeddings",
+] as const satisfies readonly AiFeature[];
 
 type Assert<T extends true> = T;
-/** Every key the contract names is a market feature or an AI workflow: one it adds fails typecheck. */
-export type EveryFeatureListed = Assert<[FeatureKey] extends [MarketFeature | AiFeature] ? true : false>;
+/** Named in Studio before the contract does: Le Prix du Jour's guidance (ai §8.1; the api lane's Stage 3,
+ * slice 11). Its words are ready and nothing offers it, until the API serves it and it joins AI_FEATURES. */
+type Coming = "ai_price_guidance";
+/** Every key the contract names is a market feature or an AI workflow Studio lists, or the one coming: any
+ * other it adds fails typecheck. */
+export type EveryFeatureListed = Assert<
+  [FeatureKey] extends [MarketFeature | (typeof AI_FEATURES)[number] | Coming] ? true : false
+>;
 
 /** The market features' scopes, widest first. */
 export const SCOPES = ["locality", "zone", "merchant", "branch"] as const;
@@ -36,7 +48,7 @@ export const SCOPES = ["locality", "zone", "merchant", "branch"] as const;
 export const PLATFORM = "platform";
 
 /** True for an AI workflow's key. */
-export const isAi = (key: FeatureKey): key is AiFeature => (AI_FEATURES as readonly string[]).includes(key);
+export const isAi = (key: FeatureKey): key is AiFeature => key.startsWith("ai_");
 
 /** True for the widest scope a feature has, where having no switch means closed: a locality for a
  * market feature, the platform for an AI workflow. A narrower scope with none closes nothing. */
