@@ -8,6 +8,7 @@ import { AI_EXAMPLES } from "./ai.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
+import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices } from "./prices.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
@@ -588,6 +589,16 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    with_prices: {
+      summary: "Maison Awa · Gounghin with the two prices it confirmed this morning (Stage 3)",
+      value: {
+        storefront: maisonAwaStorefront,
+        other_branches: [linkTo(boutiqueAwaStorefront)],
+        prices: storefrontPrices,
+        price_count: 2,
+        server_time: "2026-12-02T09:10:00Z",
+      },
+    },
   },
   listStaffGrants: {
     maison_awa: { summary: "Maison Awa's staff", value: { items: [ownerGrant, cashierGrant, invitedGrant] } },
@@ -616,7 +627,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           { name: "Cache-Control", value: "no-store" },
         ],
         expires_at: "2026-12-02T08:55:00Z",
-        server_time: SERVER_TIME,
+        server_time: PRICES_READ,
       },
     },
   },
@@ -1150,6 +1161,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...COUNTER_EXAMPLES,
   ...SUPPORT_EXAMPLES,
   ...AI_EXAMPLES,
+  ...PRICE_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {

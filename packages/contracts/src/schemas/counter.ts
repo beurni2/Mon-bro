@@ -23,6 +23,7 @@ import {
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
+import { StorefrontPrice } from "./prices.ts";
 import { OpeningHours, PublicStorefront } from "./pro.ts";
 
 const PICKUP_DIGITS = "^[0-9]{6}$";
@@ -460,6 +461,11 @@ export const BranchDashboard = named(
     offers_to_reconfirm: opt(
       count("With `answer_requests`: offers waiting for reconfirmation after a revision (T26)."),
     ),
+    prices_to_confirm: opt(
+      count(
+        "With `confirm_prices`, and while its prices can reach buyers (no `hidden_reason` on its price list): the lines last confirmed in stock whose 24 hours have passed (expired) or that Mon Bro withdrew (withdrawn). A pack never priced isn't counted.",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );
@@ -479,10 +485,20 @@ export const StorefrontLink = named(
 
 export const PublicStorefrontView = named(
   "PublicStorefrontView",
-  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". It lists no registered product, stock or price (ai §1.2): fresh prices and Plans d'offre come with Stages 3 and 6. Its reviews are `listStorefrontReviews`'.",
+  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11); Plans d'offre come with Stage 6. Its reviews are `listStorefrontReviews`'.",
   Type.Object({
     storefront: PublicStorefront,
     other_branches: Type.Array(StorefrontLink, { description: "Empty when the merchant has one published branch." }),
+    prices: opt(
+      Type.Array(StorefrontPrice, {
+        maxItems: 100,
+        description:
+          "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none. Absent until the API serves them (Stage 3).",
+      }),
+    ),
+    price_count: opt(
+      count("How many of its prices count now, those past the hundredth included. Absent with `prices`."),
+    ),
     server_time: serverTime(),
   }),
 );

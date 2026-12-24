@@ -1188,6 +1188,27 @@
                       "server_time": "2026-12-03T09:10:00Z"
                     }
                   },
+                  "prices": {
+                    "summary": "Boutique A's owner, with two prices whose 24 hours have passed (Stage 3)",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "pickups_due": 1,
+                      "on_hold": 0,
+                      "stock_exceptions": 0,
+                      "unanswered_leads": 2,
+                      "offers_to_reconfirm": 0,
+                      "prices_to_confirm": 2,
+                      "server_time": "2026-12-03T09:10:00Z"
+                    }
+                  },
                   "cashier": {
                     "summary": "A cashier: the counter's counts only",
                     "value": {
@@ -4727,6 +4748,814 @@
                   },
                   "VERSION_CONFLICT": {
                     "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/prices": {
+      "get": {
+        "operationId": "listBranchPrices",
+        "summary": "Read a branch's price list",
+        "description": "The followed packs the branch registered new, active, each with the last price it confirmed and whether buyers see it now (M08; cat §9.2; ADR-045). For its staff holding `confirm_prices`; a colleague there without it gets FORBIDDEN, and another branch's list answers NOT_FOUND (T7, T20).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a branch's price list",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchPriceList"
+                },
+                "examples": {
+                  "to_confirm": {
+                    "summary": "Alimentation Wend · Pissy, two prices to confirm this morning and a pack never priced (M08)",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "version": 2,
+                          "amount_xof": 5500,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-01T08:30:00Z",
+                          "expires_at": "2026-12-02T08:30:00Z",
+                          "current": false,
+                          "not_current_reason": "expired"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 0,
+                          "current": false,
+                          "not_current_reason": "never_priced"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 3,
+                          "amount_xof": 14000,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-01T08:30:00Z",
+                          "expires_at": "2026-12-02T08:30:00Z",
+                          "current": false,
+                          "not_current_reason": "expired"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:39:00Z"
+                    }
+                  },
+                  "reasons": {
+                    "summary": "Each reason a price isn't seen",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "version": 3,
+                          "amount_xof": 5500,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": false,
+                          "not_current_reason": "product_unavailable"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 2,
+                          "current": false,
+                          "not_current_reason": "unavailable",
+                          "amount_xof": 6000,
+                          "availability": "unavailable",
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 5,
+                          "amount_xof": 14000,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": false,
+                          "not_current_reason": "withdrawn",
+                          "withdrawal": {
+                            "reason": "different_amount",
+                            "withdrawn_at": "2026-12-02T09:00:00Z"
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_50kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 50 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 4,
+                          "amount_xof": 27000,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": false,
+                          "not_current_reason": "no_free_unit"
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "withdrawn_yesterday": {
+                    "summary": "Withdrawn yesterday afternoon and expired since: the line still says why",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 5,
+                          "amount_xof": 14000,
+                          "availability": "in_stock",
+                          "confirmed_at": "2026-12-01T08:30:00Z",
+                          "expires_at": "2026-12-02T08:30:00Z",
+                          "current": false,
+                          "not_current_reason": "expired",
+                          "withdrawal": {
+                            "reason": "unavailable",
+                            "withdrawn_at": "2026-12-01T16:10:00Z"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:39:00Z"
+                    }
+                  },
+                  "not_open": {
+                    "summary": "Le Prix du Jour is off there: no price reaches buyers",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "hidden_reason": "prices_off",
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "version": 0,
+                          "current": false,
+                          "not_current_reason": "never_priced"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:39:00Z"
+                    }
+                  },
+                  "nothing": {
+                    "summary": "No product of the branch is followed yet",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "items": [],
+                      "server_time": "2026-12-02T08:39:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "confirmBranchPrices",
+        "summary": "Confirm a branch's prices",
+        "description": "For staff there holding `confirm_prices`: says of each line chosen that it's in stock at an amount, or that it isn't in stock now, from the server's time (M08; spec §6; T1, T2). A price confirmed counts for 24 hours, whatever the amount was before, unless Mes produits says the product is out of stock or the branch has no free unit of it: `price.current` says so. Each row is confirmed or refused on its own (cat §12.1), and a line not sent doesn't change. When none of the branch's prices can reach buyers (`hidden_reason`), nothing is written: STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchPriceConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Confirm a branch's prices",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchPriceResults"
+                },
+                "examples": {
+                  "confirmed": {
+                    "summary": "The two prices confirmed at 08:40, the rice's at the same amount as yesterday",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "results": [
+                        {
+                          "outcome": "confirmed",
+                          "variant_id": "var_huile_vegetale_5l",
+                          "price": {
+                            "variant": {
+                              "id": "var_huile_vegetale_5l",
+                              "title": "Huile végétale · 5 L",
+                              "generic": true,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 5,
+                                  "unit": "l"
+                                },
+                                "container": "bidon"
+                              },
+                              "attributes": []
+                            },
+                            "version": 3,
+                            "amount_xof": 5500,
+                            "availability": "in_stock",
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "current": true
+                          }
+                        },
+                        {
+                          "outcome": "confirmed",
+                          "variant_id": "var_riz_parfume_marque_du_marche_25kg",
+                          "price": {
+                            "variant": {
+                              "id": "var_riz_parfume_marque_du_marche_25kg",
+                              "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                              "brand": "Marque du Marché",
+                              "grade": "parfumé",
+                              "generic": false,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 25,
+                                  "unit": "kg"
+                                },
+                                "container": "sac"
+                              },
+                              "attributes": []
+                            },
+                            "version": 4,
+                            "amount_xof": 14000,
+                            "availability": "in_stock",
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "current": true
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "partly": {
+                    "summary": "One confirmed; someone had just confirmed the other at another amount",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "results": [
+                        {
+                          "outcome": "confirmed",
+                          "variant_id": "var_huile_vegetale_5l",
+                          "price": {
+                            "variant": {
+                              "id": "var_huile_vegetale_5l",
+                              "title": "Huile végétale · 5 L",
+                              "generic": true,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 5,
+                                  "unit": "l"
+                                },
+                                "container": "bidon"
+                              },
+                              "attributes": []
+                            },
+                            "version": 3,
+                            "amount_xof": 5500,
+                            "availability": "in_stock",
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "current": true
+                          }
+                        },
+                        {
+                          "outcome": "refused",
+                          "variant_id": "var_riz_parfume_marque_du_marche_25kg",
+                          "reason": "version_conflict",
+                          "price": {
+                            "variant": {
+                              "id": "var_riz_parfume_marque_du_marche_25kg",
+                              "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                              "brand": "Marque du Marché",
+                              "grade": "parfumé",
+                              "generic": false,
+                              "pack": {
+                                "count": 1,
+                                "size": {
+                                  "value": 25,
+                                  "unit": "kg"
+                                },
+                                "container": "sac"
+                              },
+                              "attributes": []
+                            },
+                            "version": 4,
+                            "amount_xof": 14250,
+                            "availability": "in_stock",
+                            "confirmed_at": "2026-12-02T08:39:00Z",
+                            "expires_at": "2026-12-03T08:39:00Z",
+                            "current": true
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "not_followed": {
+                    "summary": "A pack Studio stopped following since the list was read",
+                    "value": {
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "results": [
+                        {
+                          "outcome": "refused",
+                          "variant_id": "var_riz_parfume_marque_du_marche_10kg",
+                          "reason": "not_followed"
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
@@ -13934,6 +14763,707 @@
                           ]
                         }
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-prices": {
+      "get": {
+        "operationId": "listDailyProducts",
+        "summary": "List the packs Le Prix du Jour follows",
+        "description": "The followed packs with their lowest current price in the zones asked (B10; Accueil's first ones, B04; spec §6; cat §9.1): those with a price first, then by title. A pack with none is listed without a price. Prices are the shops' own, confirmed less than 24 hours ago by the server's clock (T1, T2); never a private answer, an offer or a campaign (T11, T66; FQ51). Public (T19).",
+        "security": [],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": true,
+            "description": "The zones to compare in, once each: `zone_id=…&zone_id=…`. The buyer's Mes zones, with any added for this search; nothing is saved (T17). One that isn't open, or doesn't exist, has no price.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Words of its title, brand or model, as `searchCatalog` reads them.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "description": "Only this category and its subcategories.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the packs Le Prix du Jour follows",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyProductPage"
+                },
+                "examples": {
+                  "all": {
+                    "summary": "Gounghin and Pissy: three packs with a price, one without",
+                    "value": {
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 2,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_huile_5l",
+                            "version": 3,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 5500,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": false
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_brise_25kg",
+                            "title": "Riz brisé · sac de 25 kg",
+                            "grade": "brisé",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_comptoir_du_riz_brise_25kg",
+                            "version": 1,
+                            "shop": {
+                              "public_id": "bq_6Cr2Zn5Lf8",
+                              "name": "Comptoir du riz",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 16500,
+                            "confirmed_at": "2026-12-02T08:55:00Z",
+                            "expires_at": "2026-12-03T08:55:00Z",
+                            "reservable": false
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 3,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "without_price": {
+                    "summary": "No shop of these zones confirmed a price in the last 24 hours",
+                    "value": {
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "nothing": {
+                    "summary": "No followed pack matches",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-prices/{variant_id}": {
+      "get": {
+        "operationId": "compareDailyPrices",
+        "summary": "Compare a pack's prices",
+        "description": "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
+        "security": [],
+        "parameters": [
+          {
+            "name": "variant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": true,
+            "description": "The zones to compare in, once each: `zone_id=…&zone_id=…`. The buyer's Mes zones, with any added for this search; nothing is saved (T17). One that isn't open, or doesn't exist, has no price.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compare a pack's prices",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceComparison"
+                },
+                "examples": {
+                  "several": {
+                    "summary": "The 25 kg rice in Gounghin and Pissy: three shops, 14 000 to 15 000 F CFA (B11)",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 3,
+                      "range": {
+                        "lowest_xof": 14000,
+                        "highest_xof": 15000
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_alimentation_wend_riz_25kg",
+                          "version": 4,
+                          "shop": {
+                            "public_id": "bq_3Wd8Pq1Hs6",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 14000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "reservable": true
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "version": 2,
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z",
+                          "reservable": false
+                        },
+                        {
+                          "id": "prq_comptoir_du_riz_riz_25kg",
+                          "version": 7,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 15000,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "one": {
+                    "summary": "The broken rice: one shop",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_brise_25kg",
+                        "title": "Riz brisé · sac de 25 kg",
+                        "grade": "brisé",
+                        "generic": true,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 1,
+                      "range": {
+                        "lowest_xof": 16500,
+                        "highest_xof": 16500
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_comptoir_du_riz_brise_25kg",
+                          "version": 1,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 16500,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "The 10 kg rice: no current price in these zones",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_10kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 10,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 0,
+                      "prices": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "last_instant": {
+                    "summary": "At 08:40:00 the next day Alimentation Wend's price no longer counts: two shops are left (A06)",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 2,
+                      "range": {
+                        "lowest_xof": 14500,
+                        "highest_xof": 15000
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "version": 2,
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z",
+                          "reservable": false
+                        },
+                        {
+                          "id": "prq_comptoir_du_riz_riz_25kg",
+                          "version": 7,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 15000,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false
+                        }
+                      ],
+                      "server_time": "2026-12-03T08:40:00Z"
+                    }
+                  },
+                  "not_followed": {
+                    "summary": "Le Prix du Jour no longer follows this pack",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": false,
+                      "shops": 0,
+                      "prices": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "merged": {
+                    "summary": "A duplicate Studio merged into the 25 kg rice",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_25kg_doublon",
+                        "title": "Riz parfumé Marque du Marché · 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": false,
+                      "merged_into": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg"
+                      },
+                      "shops": 0,
+                      "prices": [],
+                      "server_time": "2026-12-02T09:10:00Z"
                     }
                   }
                 }
@@ -27889,7 +29419,7 @@
       "get": {
         "operationId": "getPublicStorefront",
         "summary": "Read a public storefront",
-        "description": "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
+        "description": "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), the shop's prices that count now (Stage 3; spec §6), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
         "security": [],
         "parameters": [
           {
@@ -28063,6 +29593,126 @@
                         }
                       ],
                       "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "with_prices": {
+                    "summary": "Maison Awa · Gounghin with the two prices it confirmed this morning (Stage 3)",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_7Rk2Lm9Xa4",
+                        "business_name": "Maison Awa",
+                        "name": "Maison Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        "address": "Adresse fictive, Gounghin",
+                        "landmark": "Repère fictif",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified"
+                      },
+                      "other_branches": [
+                        {
+                          "public_id": "bq_5Tn4Vd2Ye8",
+                          "name": "Boutique Awa",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          },
+                          "standing": "closed"
+                        }
+                      ],
+                      "prices": [
+                        {
+                          "id": "prq_maison_awa_huile_5l",
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 5750,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        }
+                      ],
+                      "price_count": 2,
+                      "server_time": "2026-12-02T09:10:00Z"
                     }
                   }
                 }
@@ -31839,6 +33489,31 @@
                       "expires_at": "2026-12-02T08:55:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
+                  },
+                  "followed": {
+                    "summary": "Archiving Écranor 43EX1, followed in Le Prix du Jour, would end its prices too (Stage 3)",
+                    "value": {
+                      "preview_id": "prv_archive_ecranor_43ex1",
+                      "entry": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
+                      "affected": {
+                        "variants": 0,
+                        "registrations": 2,
+                        "open_requests": 1,
+                        "open_offers": 1,
+                        "daily_pack": {
+                          "registrations": 2,
+                          "prices": 2,
+                          "price_inquiries": 1,
+                          "price_alerts": 3
+                        }
+                      },
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
                   }
                 }
               }
@@ -32210,6 +33885,15 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "followed",
+            "in": "query",
+            "required": false,
+            "description": "True: only the packs Le Prix du Jour follows. False: only the variants it doesn't.",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -32955,6 +34639,220 @@
                       },
                       "index_status": "current"
                     }
+                  },
+                  "followed": {
+                    "summary": "Écranor 43EX1, followed in Le Prix du Jour (Stage 3)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        }
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 4,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-01T10:10:00Z",
+                      "daily_pack": {
+                        "followed": true,
+                        "followed_since": "2026-12-02T08:40:00Z",
+                        "gaps": []
+                      }
+                    }
+                  },
+                  "can_be_followed": {
+                    "summary": "Écranor 43EX1, which can be followed (Stage 3)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        }
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 4,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-01T10:10:00Z",
+                      "daily_pack": {
+                        "followed": false,
+                        "gaps": []
+                      }
+                    }
+                  },
+                  "cannot_be_followed": {
+                    "summary": "Télésahel 32TS, a draft: not published yet (Stage 3)",
+                    "value": {
+                      "id": "var_telesahel_32ts",
+                      "kind": "variant",
+                      "state": "draft",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_32",
+                        "title": "Smart TV 32 pouces"
+                      },
+                      "draft": {
+                        "number": 1,
+                        "title": "Télésahel 32TS · 32 pouces",
+                        "brand": "Télésahel",
+                        "model": "32TS",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 32,
+                            "display": "32 pouces",
+                            "on_card": true
+                          }
+                        ],
+                        "conditions": [
+                          "new"
+                        ],
+                        "aliases": [],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-02T08:40:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        }
+                      },
+                      "registrations": 0,
+                      "version": 1,
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z",
+                      "daily_pack": {
+                        "followed": false,
+                        "gaps": [
+                          {
+                            "kind": "unpublished"
+                          }
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -33015,6 +34913,208 @@
                 "examples": {
                   "NOT_FOUND": {
                     "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/catalog-entries/{entry_id}/daily-follows": {
+      "post": {
+        "operationId": "followDailyPack",
+        "summary": "Follow a pack in Le Prix du Jour",
+        "description": "Compares this exact pack between shops from now (S02; cat §9.3): the shops that registered it new find it in their price list, and buyers in Le Prix du Jour. With `If-Match` on the entry as read, so what it states is what was judged. One that lacks something (`daily_pack.gaps`), or already followed, answers STATE_CONFLICT. Following, and stopping, move the entry's `version` as any change to its record does, so a page read before a colleague's change can't undo it; what the entry states, and its published version, don't change. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyPackFollow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Follow a pack in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPackChange"
+                },
+                "examples": {
+                  "followed": {
+                    "summary": "Écranor 43EX1 followed in Le Prix du Jour",
+                    "value": {
+                      "id": "dpc_ecranor_43ex1_follow",
+                      "entry": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
+                      "followed": true,
+                      "reason": "Vendu dans plusieurs boutiques de Ouagadougou.",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
+                      "changed_at": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
                   }
                 }
               }
@@ -38987,6 +41087,391 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/daily-pack-stop-previews": {
+      "post": {
+        "operationId": "previewDailyPackStop",
+        "summary": "Preview following a pack no longer",
+        "description": "What stops with it, in counts only (S02; ux §27; T8). A pack that isn't followed answers STATE_CONFLICT. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyPackStopPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preview following a pack no longer",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPackStopPreview"
+                },
+                "examples": {
+                  "preview": {
+                    "summary": "Two shops list it, two prices count, one buyer asked and three watch it",
+                    "value": {
+                      "preview_id": "prv_daily_stop_ecranor_43ex1",
+                      "entry": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
+                      "affected": {
+                        "registrations": 2,
+                        "prices": 2,
+                        "price_inquiries": 1,
+                        "price_alerts": 3
+                      },
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "registrations_only": {
+                    "summary": "Before the shops' prices exist: the registrations alone",
+                    "value": {
+                      "preview_id": "prv_daily_stop_ecranor_43ex1_registrations",
+                      "entry": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
+                      "affected": {
+                        "registrations": 2
+                      },
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/daily-pack-stops": {
+      "post": {
+        "operationId": "stopDailyPack",
+        "summary": "Follow a pack no longer",
+        "description": "Applies the preview with the operator's reason: its prices leave buyers' pages at once, no price can be asked for or watched, and the shops no longer have it in their price list. Nothing is deleted, and reservations made at a price keep it (T72). A preview that's expired, whose registrations changed since, or whose pack someone already stopped, answers PREVIEW_STALE. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewApplication"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Follow a pack no longer",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPackChange"
+                },
+                "examples": {
+                  "stopped": {
+                    "summary": "Écranor 43EX1 followed no longer",
+                    "value": {
+                      "id": "dpc_ecranor_43ex1_stop",
+                      "entry": {
+                        "id": "var_ecranor_43ex1",
+                        "kind": "variant",
+                        "title": "Écranor 43EX1 · 43 pouces"
+                      },
+                      "followed": false,
+                      "reason": "Modèle remplacé par le fabricant.",
+                      "by": {
+                        "user_id": "usr_founder"
+                      },
+                      "changed_at": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, PREVIEW_STALE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -49233,7 +51718,7 @@
                         }
                       ],
                       "expires_at": "2026-12-02T08:55:00Z",
-                      "server_time": "2026-12-02T08:40:00Z"
+                      "server_time": "2026-12-02T09:10:00Z"
                     }
                   }
                 }
@@ -50237,6 +52722,11 @@
             "minimum": 0,
             "description": "With `answer_requests`: offers waiting for reconfirmation after a revision (T26)."
           },
+          "prices_to_confirm": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With `confirm_prices`, and while its prices can reach buyers (no `hidden_reason` on its price list): the lines last confirmed in stock whose 24 hours have passed (expired) or that Mon Bro withdrew (withdrawn). A pack never priced isn't counted."
+          },
           "server_time": {
             "type": "string",
             "format": "date-time",
@@ -50477,6 +52967,289 @@
             "description": "When this version was sent."
           }
         }
+      },
+      "BranchPrice": {
+        "description": "One line of the shop's list: a pack it registered new that Le Prix du Jour follows, with the last the shop said of it: `availability`, `amount_xof`, `confirmed_at` and `expires_at` come together, from its first price on.",
+        "type": "object",
+        "required": [
+          "variant",
+          "version",
+          "current"
+        ],
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version, sent back to confirm it (`expected_version`): 0 until its first price, then as `DailyPrice.version`."
+          },
+          "availability": {
+            "$ref": "#/components/schemas/PriceAvailability"
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The last amount confirmed, kept once it no longer counts, to confirm again. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop last confirmed the price or said it was unavailable, kept once it expired, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the price counts now, for this line."
+          },
+          "not_current_reason": {
+            "$ref": "#/components/schemas/PriceNotCurrentReason"
+          },
+          "withdrawal": {
+            "$ref": "#/components/schemas/PriceWithdrawal"
+          }
+        }
+      },
+      "BranchPriceChange": {
+        "description": "What the shop says of one line now.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BranchPriceInStock"
+          },
+          {
+            "$ref": "#/components/schemas/BranchPriceUnavailable"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "availability",
+          "mapping": {
+            "in_stock": "#/components/schemas/BranchPriceInStock",
+            "unavailable": "#/components/schemas/BranchPriceUnavailable"
+          }
+        }
+      },
+      "BranchPriceConfirmation": {
+        "description": "Confirm the lines the staff member chose, and no other (spec §6: per-row confirmation). One `Idempotency-Key` for all of them; one pack twice answers INVALID_REQUEST naming `prices`.",
+        "type": "object",
+        "required": [
+          "prices"
+        ],
+        "properties": {
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchPriceChange"
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchPriceConfirmed": {
+        "description": "The line says what was sent, at a new version, from the server's time. `price.current` says whether buyers see it: not while Mes produits says the product is out of stock, nor with no free unit.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "variant_id",
+          "price"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "confirmed"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "price": {
+            "$ref": "#/components/schemas/BranchPrice"
+          }
+        }
+      },
+      "BranchPriceInStock": {
+        "description": "In stock at this amount now, for 24 hours. The amount is sent even if it hasn't changed (T2).",
+        "type": "object",
+        "required": [
+          "availability",
+          "variant_id",
+          "expected_version",
+          "amount_xof"
+        ],
+        "properties": {
+          "availability": {
+            "type": "string",
+            "const": "in_stock"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The line's pack."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version, as read: 0 for a first price. Another one refuses this row alone (T54)."
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary price for one pack. In whole F CFA."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchPriceList": {
+        "description": "A page of the branch's price list, by the pack's title, then id.",
+        "type": "object",
+        "required": [
+          "branch",
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "hidden_reason": {
+            "$ref": "#/components/schemas/PricesHiddenReason"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchPrice"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "BranchPriceRefusal": {
+        "description": "Why a row changed nothing: version_conflict (someone else changed the line since it was read); not_followed (Le Prix du Jour doesn't follow the pack); not_registered (the branch has no active, new registration of it in Mes produits).",
+        "type": "string",
+        "enum": [
+          "version_conflict",
+          "not_followed",
+          "not_registered"
+        ]
+      },
+      "BranchPriceRefused": {
+        "description": "The row changed nothing. `price` is the line as it is now, absent once the pack has left the list.",
+        "type": "object",
+        "required": [
+          "outcome",
+          "variant_id",
+          "reason"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "refused"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BranchPriceRefusal"
+          },
+          "price": {
+            "$ref": "#/components/schemas/BranchPrice"
+          }
+        }
+      },
+      "BranchPriceResult": {
+        "description": "One row's result, in the order sent.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BranchPriceConfirmed"
+          },
+          {
+            "$ref": "#/components/schemas/BranchPriceRefused"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "outcome",
+          "mapping": {
+            "confirmed": "#/components/schemas/BranchPriceConfirmed",
+            "refused": "#/components/schemas/BranchPriceRefused"
+          }
+        }
+      },
+      "BranchPriceResults": {
+        "description": "The rows' results, in the order sent: a refused row stops no other. Every row confirmed has the same `confirmed_at`.",
+        "type": "object",
+        "required": [
+          "branch",
+          "results",
+          "server_time"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchPriceResult"
+            }
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "BranchPriceUnavailable": {
+        "description": "Not in stock now: its price leaves buyers' pages at once, and its last amount stays in this list. Mes produits doesn't change, so requests still come.",
+        "type": "object",
+        "required": [
+          "availability",
+          "variant_id",
+          "expected_version"
+        ],
+        "properties": {
+          "availability": {
+            "type": "string",
+            "const": "unavailable"
+          },
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The line's pack."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The line's version, as read. A line never priced has nothing to take down."
+          }
+        },
+        "additionalProperties": false
       },
       "BranchProduct": {
         "description": "A branch's registration of a variant in one condition (cat §5.1): one per branch, variant and condition. Once Studio archives the variant (`variant_status`), it grants nothing and can only be removed; a merge moves it to the variant merged into (slice 2c).",
@@ -51766,6 +54539,9 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "Open offers that name it."
+              },
+              "daily_pack": {
+                "$ref": "#/components/schemas/DailyPackUse"
               }
             }
           },
@@ -54331,6 +57107,358 @@
           }
         },
         "additionalProperties": false
+      },
+      "DailyPackChange": {
+        "description": "A pack followed, or no longer: audited, with its reason (T57).",
+        "type": "object",
+        "required": [
+          "id",
+          "entry",
+          "followed",
+          "reason",
+          "by",
+          "changed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/StudioCatalogEntryRef"
+          },
+          "followed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it took effect."
+          }
+        }
+      },
+      "DailyPackFollow": {
+        "description": "Follow a pack, with the reason.",
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "The operator's reason, kept in the audit trail (spec §19)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPackGap": {
+        "description": "Something an entry lacks to be compared shop to shop (cat §9.1): attribute (one its category requires, in `attribute_key`); model_or_size (branded, with neither a model nor a net content); size (generic, without a net content); new_condition (it isn't sold new: FQ108); unpublished (never published, or archived).",
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "attribute",
+              "model_or_size",
+              "size",
+              "new_condition",
+              "unpublished"
+            ]
+          },
+          "attribute_key": {
+            "type": "string",
+            "description": "With attribute: the schema's key."
+          }
+        }
+      },
+      "DailyPackStopPreview": {
+        "description": "What stops with it, counted now. Prices, price requests and alerts come and go all day: they're shown, and applying the preview compares the registrations alone. Its prices leave buyers' pages, its open price requests end and its alerts stop watching. Its registrations, and the reservations already made at a price, stay (T72).",
+        "type": "object",
+        "required": [
+          "preview_id",
+          "entry",
+          "affected",
+          "expires_at",
+          "server_time"
+        ],
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND."
+          },
+          "entry": {
+            "$ref": "#/components/schemas/StudioCatalogEntryRef"
+          },
+          "affected": {
+            "$ref": "#/components/schemas/DailyPackUse"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the preview can no longer be applied."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "DailyPackStopPreviewRequest": {
+        "description": "Preview following a pack no longer.",
+        "type": "object",
+        "required": [
+          "variant_id"
+        ],
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPackUse": {
+        "description": "What rests on a followed pack now, in counts only: never a shop, a buyer or a target (T8, T9). A count is absent until the part of Le Prix du Jour that it counts exists. A preview shows them, and applying it compares none but the registrations: the others change all day.",
+        "type": "object",
+        "required": [
+          "registrations"
+        ],
+        "properties": {
+          "registrations": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Active, new registrations of it: the shops whose list holds it."
+          },
+          "prices": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Prices that count now."
+          },
+          "price_inquiries": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Buyers' open price requests."
+          },
+          "price_alerts": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Buyers' active alerts."
+          }
+        }
+      },
+      "DailyPrice": {
+        "description": "A price a branch confirmed for this exact pack, new and in stock, and that counts now (spec §6; T2, T4). The same price has the same id wherever it shows (FQ51).",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "shop",
+          "amount_xof",
+          "confirmed_at",
+          "expires_at",
+          "reservable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The price's id: one per branch and pack."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The price's version: whatever is said of it makes a new one (a confirmation, an unchanged amount included; the shop saying it's unavailable; Studio withdrawing it). Reserving names the one the buyer read (T27)."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary retail price for one pack. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop confirmed it, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          },
+          "reservable": {
+            "type": "boolean",
+            "description": "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. False for every price until a reservation can be made at one (docs/plans/stage-3-api.md, slice 6). Reserving checks it again (T27)."
+          }
+        }
+      },
+      "DailyPriceComparison": {
+        "description": "One exact pack's current prices in the zones asked (B11; spec §6). Another brand, grade or pack is another comparison (T64; CAT-07). `shops`, `range` and `prices` are read together, so they agree.",
+        "type": "object",
+        "required": [
+          "variant",
+          "variant_version",
+          "followed",
+          "shops",
+          "prices",
+          "server_time"
+        ],
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "variant_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The entry's published version (T64)."
+          },
+          "followed": {
+            "type": "boolean",
+            "description": "Whether Le Prix du Jour follows this pack now. False, there's no price, and none can be asked for or watched."
+          },
+          "merged_into": {
+            "$ref": "#/components/schemas/CatalogVariantRef"
+          },
+          "shops": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Branches of those zones with a current price for it."
+          },
+          "range": {
+            "$ref": "#/components/schemas/DailyPriceRange"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyPrice"
+            },
+            "maxItems": 100,
+            "description": "By amount, then the latest confirmation, then id (spec §6): the first hundred, though `shops` and `range` count them all. Empty with no current price."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "DailyPriceRange": {
+        "description": "The lowest and the highest current prices of the shops counted: of these zones' shops, never of the city (cat §9.1).",
+        "type": "object",
+        "required": [
+          "lowest_xof",
+          "highest_xof"
+        ],
+        "properties": {
+          "lowest_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The lowest. In whole F CFA."
+          },
+          "highest_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The highest: equal to the lowest when there's one price. In whole F CFA."
+          }
+        }
+      },
+      "DailyPriceShop": {
+        "description": "The branch behind a price, as its public storefront names it: shown \"<name> · <zone>\" (\"Alimentation Wend · Pissy\"), with the id of its page (B31, W03) and nothing else (T4, T9).",
+        "type": "object",
+        "required": [
+          "public_id",
+          "name",
+          "zone"
+        ],
+        "properties": {
+          "public_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Its storefront's public id (`getPublicStorefront`; T16)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The branch's name."
+          },
+          "zone": {
+            "$ref": "#/components/schemas/ZoneRef"
+          }
+        }
+      },
+      "DailyProduct": {
+        "description": "A pack Le Prix du Jour follows, with what the shops of the zones asked confirmed for it. With none current, it's listed without a price, never with an old one (cat §9.1; ai §8.1).",
+        "type": "object",
+        "required": [
+          "variant",
+          "shops"
+        ],
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "shops": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Branches of those zones with a current price for it."
+          },
+          "lowest": {
+            "$ref": "#/components/schemas/DailyPrice"
+          }
+        }
+      },
+      "DailyProductPage": {
+        "description": "A page of followed packs: those with a current price in the zones asked first, then by title, then id. A pack whose price comes or goes between two pages may show twice or be missed.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyProduct"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
       },
       "DocumentKind": {
         "description": "What a verification document proves (spec §18): the owner's identity, or a branch's existence at its address.",
@@ -58198,6 +61326,64 @@
         },
         "additionalProperties": false
       },
+      "PriceAvailability": {
+        "description": "What the shop said of a line in its price list: in_stock, at an amount, or unavailable. Mes produits' own availability is another thing: it answers requests (cat §5.1).",
+        "type": "string",
+        "enum": [
+          "in_stock",
+          "unavailable"
+        ]
+      },
+      "PriceNotCurrentReason": {
+        "description": "Why buyers don't see this price now, the first that applies: product_unavailable (Mes produits says it's out of stock: changed there); never_priced; expired (24 hours passed since the shop last said something of it here); unavailable (it said so here, less than 24 hours ago); withdrawn (by Studio's check, less than 24 hours after its confirmation); no_free_unit (the branch counts this pack's stock and has none free).",
+        "type": "string",
+        "enum": [
+          "product_unavailable",
+          "never_priced",
+          "expired",
+          "unavailable",
+          "withdrawn",
+          "no_free_unit"
+        ]
+      },
+      "PriceWithdrawal": {
+        "description": "Mon Bro withdrew the last price confirmed: it left buyers' pages at once, and the shop may confirm one again now (FQ120). It stays on the line until the shop next says something of it, so the shop learns why even once the 24 hours have passed. Reservations made keep theirs (T72). The operator's note is never here.",
+        "type": "object",
+        "required": [
+          "reason",
+          "withdrawn_at"
+        ],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/PriceWithdrawalReason"
+          },
+          "withdrawn_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was withdrawn."
+          }
+        }
+      },
+      "PriceWithdrawalReason": {
+        "description": "What Studio's check at the counter found (S05): a different amount was asked, or the product wasn't there.",
+        "type": "string",
+        "enum": [
+          "different_amount",
+          "unavailable"
+        ]
+      },
+      "PricesHiddenReason": {
+        "description": "Why none of the branch's prices reaches buyers now, whatever its lines say, the first that applies: branch_suspended (the branch or its merchant); not_permitted (its verification doesn't allow retail prices); zone_closed (its zone or its locality); prices_off (Le Prix du Jour is off there); branch_not_published (it was added since Studio's decision, so it has no public page yet: FQ88).",
+        "type": "string",
+        "enum": [
+          "prices_off",
+          "not_permitted",
+          "branch_suspended",
+          "zone_closed",
+          "branch_not_published"
+        ]
+      },
       "PrivatePhoto": {
         "description": "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
         "type": "object",
@@ -58836,7 +62022,7 @@
         }
       },
       "PublicStorefrontView": {
-        "description": "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". It lists no registered product, stock or price (ai §1.2): fresh prices and Plans d'offre come with Stages 3 and 6. Its reviews are `listStorefrontReviews`'.",
+        "description": "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11); Plans d'offre come with Stage 6. Its reviews are `listStorefrontReviews`'.",
         "type": "object",
         "required": [
           "storefront",
@@ -58853,6 +62039,19 @@
               "$ref": "#/components/schemas/StorefrontLink"
             },
             "description": "Empty when the merchant has one published branch."
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontPrice"
+            },
+            "maxItems": 100,
+            "description": "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none. Absent until the API serves them (Stage 3)."
+          },
+          "price_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of its prices count now, those past the hundredth included. Absent with `prices`."
           },
           "server_time": {
             "type": "string",
@@ -61111,6 +64310,45 @@
           }
         }
       },
+      "StorefrontPrice": {
+        "description": "A current price of this shop's on its own page (B31, W03): the same price, with the same id, as in the comparison (FQ51).",
+        "type": "object",
+        "required": [
+          "id",
+          "variant",
+          "amount_xof",
+          "confirmed_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The price's id."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary retail price for one pack. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop confirmed it, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          }
+        }
+      },
       "StudioAccount": {
         "description": "An opened account, still masked (S04 / Compte): its reference, the number's last two digits, its state, its zones, its active sessions and its cases. Never a budget, a private note, a pickup code or the whole number (T8, T13).",
         "type": "object",
@@ -62406,6 +65644,9 @@
           },
           "index_status": {
             "$ref": "#/components/schemas/StudioIndexStatus"
+          },
+          "daily_pack": {
+            "$ref": "#/components/schemas/StudioDailyPack"
           }
         }
       },
@@ -63153,6 +66394,32 @@
             "items": {
               "$ref": "#/components/schemas/StudioCategory"
             }
+          }
+        }
+      },
+      "StudioDailyPack": {
+        "description": "A variant in Le Prix du Jour: whether it's followed, and what it lacks to be.",
+        "type": "object",
+        "required": [
+          "followed",
+          "gaps"
+        ],
+        "properties": {
+          "followed": {
+            "type": "boolean"
+          },
+          "followed_since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "With `followed`: since when."
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyPackGap"
+            },
+            "description": "Empty when it can be followed, or is."
           }
         }
       },
@@ -66642,6 +69909,9 @@
                 "type": "integer",
                 "minimum": 0,
                 "description": "The duplicate's registrations not removed (Mes produits, ADR-053): each moves to the target, or is removed where its branch already registered the target in that condition. Always sent since slice 2c."
+              },
+              "daily_pack": {
+                "$ref": "#/components/schemas/DailyPackUse"
               }
             }
           },

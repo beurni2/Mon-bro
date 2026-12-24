@@ -909,7 +909,7 @@ Alternatives:
 Consequences: for 10 000 buyers who send 30 messages each a month, some US$215 a month at Cloudflare's price of 23 December 2026 and the corrected instructions' length, against US$62 for Gemma and US$12 for Granite (S13 counts it). The month's cap of US$25 across `dev` and the pilot (FQ63), where the AI switches off and the manual path stays, holds some 35 000 sentences, or 1 170 such buyers; raising it is the founder's. No target is relaxed: on that second sample it missed five of ai §18.1's, and ai §17.1's three seconds. To undo: put another candidate in `EVALUATED_MODELS`.
 Links: ai §2.2, §17, §18.1; `docs/INVARIANTS.md` T63, T67, T68; ADR-017, ADR-047, ADR-069; FQ22, FQ59, FQ63, FQ93; `docs/plans/stage-2a-models.md`.
 
-## ADR-071 · Stage 3's packs, prices, inquiries, alerts, checks and savings in T24's lock order · 2026-12-24 · proposed
+## ADR-071 · Stage 3's packs, prices, inquiries, alerts, checks and savings in T24's lock order · 2026-12-24 · approved
 Context: T24 says competing writes take their locks in one order, and ADR-057 asks each slice that locks a new kind of row to ask first. Stage 3 (`docs/plans/stage-3-api.md`) brings seven: the packs Le Prix du Jour follows, a branch's daily price, a buyer's price inquiry and a shop's private answer to it, a price alert, Studio's check of a price, and a purchase's saving. A confirmation can race a withdrawal, a merge of the pack or a reservation at the price it replaces; a reservation at a private answer can race the shop's new answer.
 Decision:
 - **What a buyer or Studio holds comes before the catalog:** … a buyer's marks, price inquiry, price answer, price alert, price check, catalog proposal, … A buyer's inquiries and alerts take the account first, which counts them.
@@ -923,7 +923,7 @@ Alternatives:
 Consequences: each slice lists its locks in this order in its own plan, with each race tested on real connections. To undo: nothing is built on it before the founder's answer.
 Links: spec §6, §31; `docs/INVARIANTS.md` T1, T2, T11, T24, T45; ADR-042, ADR-053, ADR-057, ADR-068.
 
-## ADR-072 · One kind of reservation, made from an offer, a daily price or a private price answer · 2026-12-24 · proposed
+## ADR-072 · One kind of reservation, made from an offer, a daily price or a private price answer · 2026-12-24 · approved
 Context: Spec §14 gives private offers and reservable daily prices "one reservation flow", and ux §08 the same pickup to a private answer. Since Stage 2, `app.reservation` requires a request and an offer (migration 0027), which a price doesn't have.
 Decision:
 - **`app.reservation` gains its source:** an offer, a daily price or a price answer, with that source's id and version. The request and the offer are kept for an offer alone, and a check holds each source to its own fields. Every reservation made so far is an offer's, and no row is rewritten (T59).

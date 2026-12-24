@@ -225,7 +225,7 @@ export const COUNTER_OPERATIONS: Operation[] = [
     path: "/v1/storefronts/{public_id}",
     summary: "Read a public storefront",
     description:
-      "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
+      "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), the shop's prices that count now (Stage 3; spec §6), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
     public: true,
     ok: { status: 200, json: c.PublicStorefrontView },
   },

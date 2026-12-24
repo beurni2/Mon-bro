@@ -13,6 +13,7 @@ export * from "./schemas/counter.ts";
 export * from "./schemas/geography.ts";
 export * from "./schemas/identity.ts";
 export * from "./schemas/intents.ts";
+export * from "./schemas/prices.ts";
 export * from "./schemas/pro.ts";
 export * from "./schemas/stock.ts";
 export * from "./schemas/studio-catalog.ts";

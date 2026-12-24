@@ -124,6 +124,11 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
       state: opt(sc.CatalogState),
       category_id: opt(id("Only this category and its subcategories.")),
       family_id: opt(id("Only this family's variants, drafts included (S02 / Famille).")),
+      followed: opt(
+        Type.Boolean({
+          description: "True: only the packs Le Prix du Jour follows. False: only the variants it doesn't.",
+        }),
+      ),
       ...pageQuery,
     }),
     ok: { status: 200, json: sc.StudioCatalogPage },
@@ -235,6 +240,45 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     idempotent: true,
     body: PreviewApplication,
     ok: { status: 201, json: sc.CatalogArchive },
+    errors: ["PREVIEW_STALE"],
+  },
+  {
+    id: "followDailyPack",
+    method: "post",
+    path: "/v1/studio/catalog-entries/{entry_id}/daily-follows",
+    summary: "Follow a pack in Le Prix du Jour",
+    description:
+      "Compares this exact pack between shops from now (S02; cat §9.3): the shops that registered it new find it in their price list, and buyers in Le Prix du Jour. With `If-Match` on the entry as read, so what it states is what was judged. One that lacks something (`daily_pack.gaps`), or already followed, answers STATE_CONFLICT. Following, and stopping, move the entry's `version` as any change to its record does, so a page read before a colleague's change can't undo it; what the entry states, and its published version, don't change.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: sc.DailyPackFollow,
+    ok: { status: 201, json: sc.DailyPackChange },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "previewDailyPackStop",
+    method: "post",
+    path: "/v1/studio/daily-pack-stop-previews",
+    summary: "Preview following a pack no longer",
+    description:
+      "What stops with it, in counts only (S02; ux §27; T8). A pack that isn't followed answers STATE_CONFLICT.",
+    studioRoles: ["admin"],
+    body: sc.DailyPackStopPreviewRequest,
+    ok: { status: 200, json: sc.DailyPackStopPreview },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "stopDailyPack",
+    method: "post",
+    path: "/v1/studio/daily-pack-stops",
+    summary: "Follow a pack no longer",
+    description:
+      "Applies the preview with the operator's reason: its prices leave buyers' pages at once, no price can be asked for or watched, and the shops no longer have it in their price list. Nothing is deleted, and reservations made at a price keep it (T72). A preview that's expired, whose registrations changed since, or whose pack someone already stopped, answers PREVIEW_STALE.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    body: PreviewApplication,
+    ok: { status: 201, json: sc.DailyPackChange },
     errors: ["PREVIEW_STALE"],
   },
   {

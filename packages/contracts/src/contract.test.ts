@@ -37,6 +37,7 @@ import {
   OfferRevise,
   ThreadMessageCreate,
 } from "./schemas/intents.ts";
+import { BranchPriceConfirmation } from "./schemas/prices.ts";
 import { StockMovementCreate } from "./schemas/stock.ts";
 import {
   CatalogImageDecision,
@@ -120,7 +121,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(210);
+    expect(OPERATIONS.length).toBe(217);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -417,6 +418,7 @@ describe("the errors", () => {
       applyFeatureSwitch: ["PREVIEW_STALE", "PAID_JOINS_LOCKED", "AI_LOCKED"],
       archiveCatalogEntry: ["PREVIEW_STALE"],
       removeStudioIntent: ["PREVIEW_STALE"],
+      stopDailyPack: ["PREVIEW_STALE"],
     };
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
@@ -431,7 +433,7 @@ describe("the errors", () => {
       "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the seven above use the four codes.
+    // Only the eight above use the four codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) =>
         ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED", "AI_LOCKED"].includes(code),
@@ -746,6 +748,250 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(status).toEqual(["published", "archived"]);
     const kind = ((schemas.CatalogImage as JsonObject).properties as JsonObject).kind as JsonObject;
     expect(kind.enum).toEqual(["exact", "representative"]);
+  });
+
+  it("shows a price to buyers and guests, the shop's list to its staff and the packs followed to Studio, only through their own fields, at every depth (spec §6; cat §9; T2, T9, T11, T66)", () => {
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const card = properties({ $ref: "#/components/schemas/CatalogVariantSummary" });
+    const zone = of("ZoneRef", ["id", "name"]);
+    // A public price: the shop by its page's id, its name and its zone, never the branch's or the
+    // merchant's own id, a unit count, a registration, or who confirmed it.
+    const price = [
+      ...of("DailyPrice", ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"]),
+      ...of("DailyPriceShop", ["public_id", "name", "zone"]),
+      ...zone,
+    ];
+    const line = [
+      ...of("BranchPrice", [
+        "variant",
+        "version",
+        "availability",
+        "amount_xof",
+        "confirmed_at",
+        "expires_at",
+        "current",
+        "not_current_reason",
+        "withdrawal",
+      ]),
+      ...of("PriceWithdrawal", ["reason", "withdrawn_at"]),
+      ...card,
+    ];
+    const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...zone];
+    const entry = properties({ $ref: "#/components/schemas/StudioCatalogEntryRef" });
+    const use = of("DailyPackUse", ["registrations", "prices", "price_inquiries", "price_alerts"]);
+    const pinned: Record<string, string[]> = {
+      DailyProductPage: [
+        ...of("DailyProductPage", ["items", "next_cursor", "server_time"]),
+        ...of("DailyProduct", ["variant", "shops", "lowest"]),
+        ...card,
+        ...price,
+      ],
+      DailyPriceComparison: [
+        ...of("DailyPriceComparison", [
+          "variant",
+          "variant_version",
+          "followed",
+          "merged_into",
+          "shops",
+          "range",
+          "prices",
+          "server_time",
+        ]),
+        ...of("DailyPriceRange", ["lowest_xof", "highest_xof"]),
+        ...of("CatalogVariantRef", ["id", "title"]),
+        ...card,
+        ...price,
+      ],
+      BranchPriceList: [
+        ...of("BranchPriceList", ["branch", "hidden_reason", "items", "next_cursor", "server_time"]),
+        ...branch,
+        ...line,
+      ],
+      BranchPriceResults: [
+        ...of("BranchPriceResults", ["branch", "results", "server_time"]),
+        ...of("BranchPriceConfirmed", ["outcome", "variant_id", "price"]),
+        ...of("BranchPriceRefused", ["outcome", "variant_id", "reason", "price"]),
+        ...branch,
+        ...line,
+      ],
+      DailyPackStopPreview: [
+        ...of("DailyPackStopPreview", ["preview_id", "entry", "affected", "expires_at", "server_time"]),
+        ...entry,
+        ...use,
+      ],
+      StudioDailyPack: [
+        ...of("StudioDailyPack", ["followed", "followed_since", "gaps"]),
+        ...of("DailyPackGap", ["kind", "attribute_key"]),
+      ],
+      DailyPackChange: [
+        ...of("DailyPackChange", ["id", "entry", "followed", "reason", "by", "changed_at"]),
+        ...entry,
+        ...properties({ $ref: "#/components/schemas/Operator" }),
+      ],
+    };
+    for (const [schema, fields] of Object.entries(pinned))
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
+        [...new Set(fields)].sort(),
+      );
+    // Studio's entry says it, and the previews of a stop, an archive and a merge carry the same
+    // counts and nothing else (T8).
+    const field = (schema: string, name: string) =>
+      ((schemas[schema] as JsonObject).properties as JsonObject)[name] as JsonObject;
+    expect(refName(field("StudioCatalogEntry", "daily_pack"))).toBe("StudioDailyPack");
+    expect(refName(field("DailyPackStopPreview", "affected"))).toBe("DailyPackUse");
+    for (const schema of ["CatalogArchivePreview", "VariantMergePreview"])
+      expect(refName((field(schema, "affected").properties as JsonObject).daily_pack), schema).toBe("DailyPackUse");
+    // Every operation of Le Prix du Jour's paths answers one of them, and only its two reads are a
+    // guest's (T19).
+    const answers: Record<string, string> = {
+      listDailyProducts: "DailyProductPage",
+      compareDailyPrices: "DailyPriceComparison",
+      listBranchPrices: "BranchPriceList",
+      confirmBranchPrices: "BranchPriceResults",
+      followDailyPack: "DailyPackChange",
+      previewDailyPackStop: "DailyPackStopPreview",
+      stopDailyPack: "DailyPackChange",
+    };
+    const daily = OPERATIONS.filter((op) =>
+      /^\/v1\/(?:daily-prices|branches\/\{branch_id\}\/prices|studio\/(?:daily-pack|catalog-entries\/\{entry_id\}\/daily))/u.test(
+        op.path,
+      ),
+    );
+    expect(Object.fromEntries(daily.map((op) => [op.id, "json" in op.ok ? metaOf(op.ok.json)?.id : ""]))).toEqual(
+      answers,
+    );
+    expect(daily.filter((op) => op.public).map((op) => op.id)).toEqual(["listDailyProducts", "compareDailyPrices"]);
+    for (const op of daily.filter((candidate) => candidate.path.startsWith("/v1/studio/")))
+      expect(op.studioRoles, op.id).toEqual(["admin"]);
+  });
+
+  it("give prices whose range and count are their rows', in spec §6's order, none past its 24 hours (T1, T2; A06)", () => {
+    type Price = { id: string; amount_xof: number; confirmed_at: string; expires_at: string };
+    type ShopPrice = Price & { shop: { public_id: string } };
+    const counts = (price: Omit<Price, "id">, now: string) =>
+      Date.parse(price.expires_at) - Date.parse(price.confirmed_at) === 24 * 3_600_000 &&
+      Date.parse(price.confirmed_at) <= Date.parse(now) &&
+      Date.parse(now) < Date.parse(price.expires_at);
+    const comparisons = Object.values(SUCCESS_EXAMPLES["compareDailyPrices"] ?? {}).map(
+      (example) =>
+        example.value as {
+          shops: number;
+          followed: boolean;
+          range?: { lowest_xof: number; highest_xof: number };
+          prices: ShopPrice[];
+          server_time: string;
+        },
+    );
+    expect(comparisons.some((c) => c.prices.length === 3)).toBe(true);
+    for (const comparison of comparisons) {
+      const { prices } = comparison;
+      expect(comparison.shops).toBe(prices.length);
+      if (!comparison.followed) expect(prices).toEqual([]);
+      expect(prices.every((price) => counts(price, comparison.server_time))).toBe(true);
+      const amounts = prices.map((price) => price.amount_xof);
+      expect(comparison.range).toEqual(
+        prices.length === 0 ? undefined : { lowest_xof: Math.min(...amounts), highest_xof: Math.max(...amounts) },
+      );
+      expect(prices).toEqual(
+        [...prices].sort(
+          (a, b) =>
+            a.amount_xof - b.amount_xof ||
+            Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at) ||
+            (a.id < b.id ? -1 : 1),
+        ),
+      );
+    }
+    // B10's list: a lowest price exactly when a shop has one, each counting now, the packs with a
+    // price first, then by title.
+    type Product = { variant: { title: string }; shops: number; lowest?: ShopPrice };
+    const products = Object.values(SUCCESS_EXAMPLES["listDailyProducts"] ?? {}).map(
+      (example) => example.value as { items: Product[]; server_time: string },
+    );
+    expect(products.some((list) => list.items.some((product) => product.shops > 1))).toBe(true);
+    for (const { items, server_time } of products) {
+      for (const { shops, lowest } of items) {
+        expect(lowest === undefined).toBe(shops === 0);
+        if (lowest) expect(counts(lowest, server_time)).toBe(true);
+      }
+      expect(items).toEqual(
+        [...items].sort(
+          (a, b) =>
+            Number(a.shops === 0) - Number(b.shops === 0) || a.variant.title.localeCompare(b.variant.title, "fr"),
+        ),
+      );
+    }
+    // A shop's page: its own prices, all counting now, the latest confirmed first, then by title.
+    type Page = {
+      storefront: { public_id: string };
+      prices?: (Price & { variant: { title: string } })[];
+      price_count?: number;
+      server_time: string;
+    };
+    const pages = Object.values(SUCCESS_EXAMPLES["getPublicStorefront"] ?? {})
+      .map((example) => example.value as Page)
+      .filter((page) => page.prices !== undefined || page.price_count !== undefined);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const { prices = [], price_count, server_time } of pages) {
+      expect(price_count).toBe(prices.length);
+      expect(prices.every((price) => counts(price, server_time))).toBe(true);
+      expect(prices).toEqual(
+        [...prices].sort(
+          (a, b) =>
+            Date.parse(b.confirmed_at) - Date.parse(a.confirmed_at) ||
+            a.variant.title.localeCompare(b.variant.title, "fr"),
+        ),
+      );
+    }
+    // A price's id is one shop's: no two shops share one (FQ51).
+    const shopOf = new Map<string, string>();
+    const shown = [
+      ...comparisons.flatMap((comparison) => comparison.prices),
+      ...products.flatMap((list) => list.items.flatMap((product) => product.lowest ?? [])),
+    ];
+    for (const price of shown) {
+      expect(shopOf.get(price.id) ?? price.shop.public_id, price.id).toBe(price.shop.public_id);
+      shopOf.set(price.id, price.shop.public_id);
+    }
+    // On its shop's page, a price is the one the comparison shows: same id, amount and time.
+    const both = pages.flatMap(({ prices = [], storefront }) =>
+      prices.flatMap((own) => shown.filter(({ id }) => id === own.id).map((price) => ({ own, price, storefront }))),
+    );
+    expect(both.length).toBeGreaterThan(0);
+    for (const { own, price, storefront } of both) {
+      const { id, amount_xof, confirmed_at, expires_at, shop } = price;
+      expect(own).toMatchObject({ id, amount_xof, confirmed_at, expires_at });
+      expect(shop.public_id).toBe(storefront.public_id);
+    }
+    // The shop's list says "current" exactly when the price counts, and why when it doesn't.
+    type Line = Partial<Price> & {
+      version: number;
+      availability?: string;
+      current: boolean;
+      not_current_reason?: string;
+      withdrawal?: object;
+    };
+    const lists = Object.values(SUCCESS_EXAMPLES["listBranchPrices"] ?? {}).map(
+      (example) => example.value as { items: Line[]; server_time: string },
+    );
+    const lines = lists.flatMap((list) => list.items.map((item) => ({ item, now: list.server_time })));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const { item, now } of lines) {
+      const { amount_xof, confirmed_at, expires_at } = item;
+      const priced = amount_xof !== undefined && confirmed_at !== undefined && expires_at !== undefined;
+      expect(item.version === 0, item.not_current_reason).toBe(!priced);
+      expect(item.not_current_reason === undefined).toBe(item.current);
+      if (item.not_current_reason === "never_priced") expect(priced).toBe(false);
+      if (item.current || item.not_current_reason === "no_free_unit")
+        expect(priced && counts({ amount_xof, confirmed_at, expires_at }, now)).toBe(true);
+      if (item.not_current_reason === "expired")
+        expect(priced && counts({ amount_xof, confirmed_at, expires_at }, now)).toBe(false);
+      expect(item.availability === undefined).toBe(!priced);
+      if (item.current || item.not_current_reason === "withdrawn") expect(item.availability).toBe("in_stock");
+      if (item.not_current_reason === "unavailable") expect(item.availability).toBe("unavailable");
+      // Why Mon Bro withdrew it stays on the line past its 24 hours, until the shop's next word.
+      if (item.not_current_reason === "withdrawn") expect(item.withdrawal).toBeDefined();
+      if (item.current) expect(item.withdrawal).toBeUndefined();
+    }
   });
 
   it("counts registrations without naming a shop, a branch, a price, stock or a quote (ai §7.3; T73)", () => {
@@ -1074,6 +1320,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "stock_exceptions",
           "unanswered_leads",
           "offers_to_reconfirm",
+          "prices_to_confirm",
           "server_time",
         ]),
         ...branch,
@@ -1081,7 +1328,10 @@ describe("the projection rules (T9, T13, T14)", () => {
       BranchReview: review,
       BranchReviewPage: [...of("BranchReviewPage", ["items", "next_cursor", "server_time"]), ...review],
       PublicStorefrontView: [
-        ...of("PublicStorefrontView", ["storefront", "other_branches", "server_time"]),
+        ...of("PublicStorefrontView", ["storefront", "other_branches", "prices", "price_count", "server_time"]),
+        // Stage 3: its own current prices, each its pack's public card (T9; spec §18).
+        ...of("StorefrontPrice", ["id", "variant", "amount_xof", "confirmed_at", "expires_at"]),
+        ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),
         ...properties({ $ref: "#/components/schemas/PublicStorefront" }),
         ...of("StorefrontLink", ["public_id", "name", "zone", "standing"]),
       ],
@@ -1676,6 +1926,28 @@ describe("the request schemas", () => {
         confirmed: true,
       }),
     ).toBe(true);
+  });
+
+  it("confirm a price only on the lines chosen, one to 50, each in stock at a whole amount or unavailable, at the version read (spec §6; T2, T32, T54)", () => {
+    const confirm = Schema.Compile(BranchPriceConfirmation);
+    const row = { availability: "in_stock", variant_id: "var_riz", expected_version: 0, amount_xof: 14_000 };
+    const gone = { availability: "unavailable", variant_id: "var_huile", expected_version: 3 };
+    expect(confirm.Check({ prices: [row, gone] })).toBe(true);
+    expect(confirm.Check({ prices: [] })).toBe(false);
+    const rows = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...row, variant_id: `var_${String(i)}` }));
+    expect(confirm.Check({ prices: rows(50) })).toBe(true);
+    expect(confirm.Check({ prices: rows(51) })).toBe(false);
+    for (const amount_xof of [0, -500, 14_000.5, "14000", undefined])
+      expect(confirm.Check({ prices: [{ ...row, amount_xof }] }), String(amount_xof)).toBe(false);
+    // No time from the shop's phone, and no price on what isn't there (T1).
+    expect(confirm.Check({ prices: [{ ...row, confirmed_at: "2026-12-02T08:40:00Z" }] })).toBe(false);
+    expect(confirm.Check({ prices: [{ ...gone, amount_xof: 5_500 }] })).toBe(false);
+    expect(confirm.Check({ prices: [{ ...row, expected_version: undefined }] })).toBe(false);
+    expect(confirm.Check({ prices: [{ ...row, expected_version: -1 }] })).toBe(false);
+    expect(confirm.Check({ prices: [{ ...row, availability: "unknown" }] })).toBe(false);
+    // A line never priced has nothing to take down.
+    expect(confirm.Check({ prices: [{ ...gone, expected_version: 0 }] })).toBe(false);
   });
 
   it("take a variant with one or both conditions, attributes typed and keyed as the schema keys them, and one image choice (T64; FQ56)", () => {
