@@ -126,20 +126,27 @@ describe("keeping a pack (B26)", () => {
     expect(await idsOf(ben)).toEqual([idOf(one ?? {})]);
   });
 
-  it("is removed and kept again one after the other, and a key answers what it answered first (T54)", async () => {
+  it("is removed and kept again, one after the other at once too, and a key answers what it answered first (T54)", async () => {
     const pack = await daily.pack();
     const key = randomUUID();
     const first = kept(await save(debby, packOf(pack), key));
+    expect((await remove(debby, idOf(first))).statusCode).toBe(204);
+    const second = kept(await save(debby, packOf(pack)));
+    expect(idOf(second)).not.toBe(idOf(first));
+    // Both at once: each waits for the account, the removal included. Either goes first (the save already shares the
+    // account's row, which its receipt names, so Postgres wakes them in no order): removed, then kept anew; or found
+    // still kept, then removed.
     const account = (tx: TransactionSql) => tx`SELECT 1 FROM app.app_user WHERE id = ${debby.id} FOR NO KEY UPDATE`;
-    // Each waits for the account, the removal included.
     const [gone, again] = await daily.behind(account, [
-      () => remove(debby, idOf(first)),
+      () => remove(debby, idOf(second)),
       () => save(debby, packOf(pack)),
     ]);
     expect(gone?.statusCode).toBe(204);
     if (again === undefined) throw new Error("favourites: a save went unanswered");
-    const second = kept(again);
-    expect((await remove(debby, idOf(second))).statusCode).toBe(204);
+    const last = idOf(kept(again));
+    const left = await idsOf(debby);
+    expect(left).toEqual(last === idOf(second) ? [] : [last]);
+    for (const id of left) expect((await remove(debby, id)).statusCode).toBe(204);
     expect(kept(await save(debby, packOf(pack), key))).toEqual(first);
     expect(await itemsOf(debby)).toEqual([]);
   });
