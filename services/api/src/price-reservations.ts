@@ -329,7 +329,7 @@ export async function reserveAtPrice(
     tx,
     termsOf(source, quoted, registration.id, body.quantity),
     released,
-    { ...command, buyerId, requestId: request.id, now },
+    { ...command, buyerId, requestId: request.id, clock: deps.clock, now },
   );
   return { reservationId, now };
 }

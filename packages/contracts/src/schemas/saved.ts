@@ -183,7 +183,11 @@ export const Savings = named(
   "Savings",
   "Mes économies, for the buyer alone: the total proved, then each purchase collected, the last first, then id.",
   Type.Object({
-    total_xof: amountXof("The sum of `saved_xof` over every purchase, not this page's alone."),
+    total_xof: Type.Integer({
+      minimum: 0,
+      description:
+        "The sum of `saved_xof` over every purchase, not this page's alone, so it may pass one amount's bound. In whole F CFA.",
+    }),
     items: Type.Array(Saving),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
     server_time: serverTime(),

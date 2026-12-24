@@ -244,6 +244,18 @@ export async function removeAlerts(tx: TransactionSql, alerts: PendingQuery<Row[
   await tx`DELETE FROM app.job WHERE kind = 'price_alert.match' AND subject_id = ANY(${ids})`;
 }
 
+/** Removes the savings and the prices they're measured against `which` says (on `f`), which 0055 keeps. */
+async function removeSavings(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  await tx`LOCK TABLE app.price_reference, app.saving IN ACCESS EXCLUSIVE MODE`;
+  await tx`ALTER TABLE app.saving DISABLE TRIGGER saving_kept`;
+  await tx`DELETE FROM app.saving s USING app.purchase p, app.price_reference f
+           WHERE p.id = s.purchase_id AND f.reservation_id = p.reservation_id AND ${which}`;
+  await tx`ALTER TABLE app.saving ENABLE TRIGGER saving_kept`;
+  await tx`ALTER TABLE app.price_reference DISABLE TRIGGER price_reference_kept`;
+  await tx`DELETE FROM app.price_reference f WHERE ${which}`;
+  await tx`ALTER TABLE app.price_reference ENABLE TRIGGER price_reference_kept`;
+}
+
 /**
  * Removes the shops' prices `quotes` selects, which 0050 keeps with everything said of them: the two tables
  * name each other, so one statement, its deferred checks run before the triggers come back.
@@ -251,6 +263,7 @@ export async function removeAlerts(tx: TransactionSql, alerts: PendingQuery<Row[
 async function removeQuotes(tx: TransactionSql, quotes: PendingQuery<Row[]>): Promise<void> {
   const ids = (await tx<{ id: string }[]>`${quotes}`).map((row) => row.id);
   if (ids.length === 0) return;
+  await removeSavings(tx, tx`f.price_id = ANY(${ids})`);
   await tx`LOCK TABLE app.retail_quote, app.retail_quote_version IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.retail_quote DISABLE TRIGGER retail_quote_never_deleted`;
   await tx`ALTER TABLE app.retail_quote_version DISABLE TRIGGER retail_quote_version_kept`;
@@ -474,6 +487,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
   await tx`DELETE FROM app.pickup_credential WHERE reservation_id IN (${reservations})`;
   await tx`ALTER TABLE app.pickup_credential ENABLE TRIGGER pickup_credential_kept`;
   const purchases = tx`SELECT id FROM app.purchase WHERE reservation_id IN (${reservations})`;
+  await removeSavings(tx, tx`f.reservation_id IN (${reservations})`);
   const reviews = tx`SELECT id FROM app.review WHERE purchase_id IN (${purchases})`;
   await tx`ALTER TABLE app.review_report DISABLE TRIGGER review_report_kept`;
   await tx`DELETE FROM app.review_report WHERE review_id IN (${reviews})`;

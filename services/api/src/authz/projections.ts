@@ -298,6 +298,19 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "counted_until",
     ],
     FavouriteShop: ["type", "id", "saved_at", "shop:DailyPriceShop", "standing"],
+    // Mes économies, for their buyer alone (B27; T45): what was paid, and another shop's price then, by its public page.
+    Savings: ["total_xof", "items:Saving[]", "next_cursor", "server_time"],
+    Saving: [
+      "purchase_id",
+      "product:OfferProduct",
+      "quantity",
+      "branch:BranchRef",
+      "paid_xof",
+      "collected_at",
+      "reference:SavingReference",
+      "saved_xof",
+    ],
+    SavingReference: ["shop:DailyPriceShop", "amount_xof", "total_xof", "confirmed_at"],
     // Mes alertes, for their buyer alone (B25; T8): the target, and the lowest price that reached it, which is anyone's.
     PriceAlertList: ["items:PriceAlert[]", "limit", "server_time"],
     PriceAlertResult: ["alert:PriceAlert", "server_time"],

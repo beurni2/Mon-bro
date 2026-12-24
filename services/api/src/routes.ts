@@ -65,6 +65,7 @@ import {
 import { listMyFavourites, removeFavourite, saveFavourite } from "./favourites.ts";
 import { createPriceAlert, deletePriceAlert, listMyPriceAlerts, updatePriceAlert } from "./price-alerts.ts";
 import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
+import { getMySavings } from "./savings.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
   applyGeographyChange,
@@ -359,6 +360,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listMyFavourites,
   saveFavourite,
   removeFavourite,
+  getMySavings,
   listMyPriceInquiries,
   getPriceInquiry,
   listCatalogBrands,
@@ -471,7 +473,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * section 3's). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  getMySavings: "api/st3-savings",
   listStudioPriceChecks: "api/st3-price-checks",
   getStudioPriceCheck: "api/st3-price-checks",
   recordStudioPriceCheck: "api/st3-price-checks",
