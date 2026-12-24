@@ -110,7 +110,13 @@ export default async function ArchivePage({
           <p>{titleOf(entry)}</p>
         </PageHead>
         <p>
-          {t(entry.state === "archived" ? "catalog.entries.archive.already" : "catalog.entries.archive.unpublished")}
+          {t(
+            entry.state !== "archived"
+              ? "catalog.entries.archive.unpublished"
+              : entry.kind === "family"
+                ? "catalog.entries.archive.alreadyFamily"
+                : "catalog.entries.archive.already",
+          )}
         </p>
         <Link className="secondary-button" href={entryHref(entry.id, place)} prefetch={false}>
           {t("catalog.entries.archive.toEntry")}

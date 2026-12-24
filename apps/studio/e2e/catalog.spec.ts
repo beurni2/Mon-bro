@@ -58,14 +58,15 @@ test("a proposal without its version shows the product, the missing photo and th
 }) => {
   await openProposal(page, context);
   await expect(page.locator(".page-head")).toHaveText(
-    /^Proposition de produit\s*cpr_riz_5kg\s*À examiner\s*Alimentation Wend · Pissy/u,
+    /^Proposition de produit\s*À examiner\s*Alimentation Wend · Pissy/u,
   );
   await expect(page.getByRole("region", { name: "Riz parfumé" }).locator(".facts > div")).toHaveText([
     /^Catégorie\s*Alimentation$/u,
     /^Marque\s*Marque du Marché$/u,
     /^Conditionnement\s*Sac de 5\s+kg$/u,
     /^Reçue\s*1er\s+décembre à 16:05$/u,
-    /^Inscription demandée\s*Non\s: la boutique choisira dans Mes produits\.$/u,
+    /^Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Mes produits\.$/u,
+    /^Identifiant\s*cpr_riz_5kg$/u,
   ]);
   await expect(page.getByRole("region", { name: "Photo fournie par la boutique · référence seulement" })).toContainText(
     "La boutique n’a pas joint de photo.",
@@ -148,7 +149,7 @@ test("a merge starts by choosing the duplicate, then the product kept, with the 
   await signIn(context, { getVariant: "example=web-tv-pair", listStudioCatalog: "example=web-tv-search" });
   await page.goto("/catalogue/fusion");
   await expect(title(page)).toHaveText("Choisir le doublon");
-  await expect(page.getByText("Le doublon devient un alias du produit gardé.")).toBeVisible();
+  await expect(page.getByText("Le doublon est archivé et renvoie vers le produit gardé.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prévisualiser la fusion" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Annuler" })).toHaveAttribute("href", "/catalogue/produits");
   await accessible(page);
@@ -262,7 +263,7 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   const moved = page.getByRole("region", { name: "Ce que la fusion déplace" });
   await expect(moved).toContainText(/Boutiques qui stockent le doublon\s*1/u);
   await expect(moved).toContainText(/Unités en stock\s*2/u);
-  await expect(moved).toContainText(/Enregistrements des boutiques\s*1/u);
+  await expect(moved).toContainText(/Mises en vente par les boutiques, y compris celles en pause\s*1/u);
   await expect(page.getByText(/^Aperçu valable encore \d+\s+min/u)).toBeVisible();
   const merge = page.getByRole("button", { name: "Fusionner les produits" });
   await expect(merge).toBeDisabled();
@@ -274,7 +275,7 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await confirmedBy(page, merge, "Ben · Administration · prise d’effet à la confirmation");
   await accessible(page);
   await shoot(page, "S02-fusion-apercu");
-  await page.getByRole("checkbox", { name: "Même variante" }).check();
+  await page.getByRole("checkbox", { name: "Même produit exact" }).check();
   await page.getByRole("checkbox", { name: "Même conditionnement" }).check();
   await merge.click();
   await expect(title(page)).toHaveText("Fusion faite");
@@ -328,7 +329,7 @@ test("a preview the API no longer takes is out of date, nothing merged, and a ne
 }) => {
   await openMerge(page, context, { mergeVariants: "code=409, example=PREVIEW_STALE" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
-  for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
+  for (const check of ["Même marque", "Même produit exact", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
   await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
@@ -391,7 +392,7 @@ test("a preview's time runs on the API's clock, and the page shows it out of dat
 test("a merge that got no answer may have been made: its retry sends the same key (T54)", async ({ page, context }) => {
   await openMerge(page, context, { mergeVariants: "code=502" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
-  for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
+  for (const check of ["Même marque", "Même produit exact", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
   await page.getByRole("textbox", { name: "Motif" }).fill("Même téléviseur.");
@@ -439,7 +440,7 @@ test("a merge refused after one that got no answer says the first may have been 
 }) => {
   await openMerge(page, context, { mergeVariants: "code=502" });
   await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
-  for (const check of ["Même marque", "Même variante", "Même conditionnement"]) {
+  for (const check of ["Même marque", "Même produit exact", "Même conditionnement"]) {
     await page.getByRole("checkbox", { name: check }).check();
   }
   const reason = page.getByRole("textbox", { name: "Motif" });

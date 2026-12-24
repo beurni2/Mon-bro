@@ -27,6 +27,8 @@ From today's pages, side by side with the specification:
 
 ## 3. The new Studio
 
+**Since 24 December 2026 (ADR-073, `docs/plans/studio-plain-words.md`):** « Catégories et attributs » is « Catégories », « Recherche et indexation » is « Recherches » without Indexation, and « IA et opérations » is « Technique », which holds Indexation too. The table below keeps the names the redesign was built with.
+
 **Six areas** (studio §3.1), each shown only to the roles that can read something in it:
 
 | Area | Its pages | What isn't there yet |

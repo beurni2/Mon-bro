@@ -223,7 +223,6 @@ export function CreationFlow({
             locks={UNLOCKED}
             locked={locked}
             another={null}
-            ready={false}
           />
           <div className="stack">
             <p>{t("catalog.entries.create.submitHelp")}</p>

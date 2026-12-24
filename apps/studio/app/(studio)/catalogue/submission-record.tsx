@@ -44,13 +44,11 @@ export function dates(now: string | null, record: { readonly decided_at?: string
 
 export function SubmissionHead({
   source,
-  id,
   status,
   shop,
   refreshed,
 }: {
   readonly source: Source;
-  readonly id: string;
   /** None once the submission is gone: nothing else of it stays on the page (T7). */
   readonly status?: SubmissionStatus;
   readonly shop?: string;
@@ -59,10 +57,11 @@ export function SubmissionHead({
   const from = source === "buyer" ? t("catalog.suggestion.from") : shop;
   return (
     <PageHead title={t(`catalog.${WORDS[source]}.title`)}>
-      <div className="head-line">
-        <p className="reference">{id}</p>
-        {status === undefined ? null : <p className="badge">{statusWord(status)}</p>}
-      </div>
+      {status === undefined ? null : (
+        <div className="head-line">
+          <p className="badge">{statusWord(status)}</p>
+        </div>
+      )}
       {status === undefined || from === undefined ? null : <p>{from}</p>}
       {refreshed == null ? null : <p className="secondary">{t("common.refreshed", { time: refreshed })}</p>}
     </PageHead>
@@ -122,6 +121,7 @@ export function ProposalRecord({
             proposal.current === undefined
               ? null
               : { label: t("catalog.proposal.asSentTitle"), value: productLine(proposal.proposed), long: true },
+            { label: t("catalog.proposal.id"), value: <span className="reference">{proposal.id}</span> },
           ]}
         />
       </section>
@@ -175,6 +175,7 @@ export function SuggestionRecord({
                   value: suggestedLine(suggestion.suggested),
                   long: true,
                 },
+            { label: t("catalog.suggestion.id"), value: <span className="reference">{suggestion.id}</span> },
           ]}
         />
       </section>

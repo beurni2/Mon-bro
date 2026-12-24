@@ -95,7 +95,15 @@ export default async function ShopTypePage({
               },
               {
                 label: t("catalog.shopTypes.families"),
-                value: <Lines lines={type.families.length === 0 ? none : type.families.map(({ title }) => title)} />,
+                value: (
+                  <Lines
+                    lines={
+                      type.families.length === 0
+                        ? [t("catalog.shopTypes.noneFamily")]
+                        : type.families.map(({ title }) => title)
+                    }
+                  />
+                ),
               },
               { label: t("catalog.shopTypes.seen"), value: <Lines lines={seen(preview)} /> },
               { label: t("catalog.shopTypes.id"), value: <span className="reference">{type.id}</span> },

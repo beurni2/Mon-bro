@@ -126,6 +126,8 @@ describe("the catalog list's filters", () => {
     expect(filtersOf({ prix: "non-suivis" }).followed).toBe(false);
     expect(filtersOf({ prix: "true" })).toEqual(NO_FILTERS);
     expect(filtersOf({ q: "   ", type: "famille", statut: "merged", categorie: "../x" })).toEqual(NO_FILTERS);
+    // An address kept from before ADR-073 names a state Studio no longer filters by.
+    expect(filtersOf({ statut: "review" })).toEqual(NO_FILTERS);
     expect(filtersOf({ q: ["a", "b"] })).toEqual(NO_FILTERS);
   });
 
@@ -135,11 +137,11 @@ describe("the catalog list's filters", () => {
   });
 
   it("writes Studio's address and the API's query from the same filters", () => {
-    const filters = { q: "télé 43", state: "review", category: "cat_televiseurs", followed: null } as const;
+    const filters = { q: "télé 43", state: "draft", category: "cat_televiseurs", followed: null } as const;
     expect(catalogHref(filters, "c2")).toBe(
-      "/catalogue/produits?q=t%C3%A9l%C3%A9+43&statut=review&categorie=cat_televiseurs&curseur=c2",
+      "/catalogue/produits?q=t%C3%A9l%C3%A9+43&statut=draft&categorie=cat_televiseurs&curseur=c2",
     );
-    expect(catalogQuery(filters, "c2")).toBe("?q=t%C3%A9l%C3%A9+43&state=review&category_id=cat_televiseurs&cursor=c2");
+    expect(catalogQuery(filters, "c2")).toBe("?q=t%C3%A9l%C3%A9+43&state=draft&category_id=cat_televiseurs&cursor=c2");
     expect(catalogHref({ ...NO_FILTERS, followed: true })).toBe("/catalogue/produits?prix=suivis");
     expect(catalogQuery({ ...NO_FILTERS, followed: true })).toBe("?followed=true");
     expect(catalogHref({ ...NO_FILTERS, followed: false })).toBe("/catalogue/produits?prix=non-suivis");
@@ -187,7 +189,7 @@ describe("a version in words", () => {
   it("sets a variant apart by brand, model and pack, a generic one as such, a family by its values", () => {
     expect(versionLine("variant", version())).toBe("Télésahel · 43TS · À l’unité");
     expect(versionLine("variant", { ...without(version(), "brand", "model"), generic: true })).toBe(
-      "Générique · À l’unité",
+      "Sans marque · À l’unité",
     );
     expect(versionLine("family", version({ attributes: [screen] }))).toBe("Écran : 43 pouces");
     expect(versionLine("variant", undefined)).toBe("");
@@ -206,19 +208,22 @@ describe("a version in words", () => {
   });
 
   it("names a variant exact or generic, and a family as such (FQ53)", () => {
-    expect(kindWords("variant", version())).toBe("Variante exacte");
-    expect(kindWords("variant", version({ generic: true }))).toBe("Variante générique");
-    expect(kindWords("family", version())).toBe("Famille");
+    expect(kindWords("variant", version())).toBe("Produit exact");
+    expect(kindWords("variant", version({ generic: true }))).toBe("Produit exact, sans marque");
+    expect(kindWords("family", version())).toBe("Produit général");
   });
 
   it("never hides a published entry's pending draft behind its state", () => {
-    expect(stateWords(entry())).toEqual(["Publié", "Nouvelle version en revue"]);
+    // Its draft was marked ready for review, before Studio dropped the mark (ADR-073).
+    expect(entry().draft?.ready_for_review).toBe(true);
+    expect(stateWords(entry())).toEqual(["Publié", "Nouvelle version pas encore visible"]);
+    expect(stateWords(without(entry({ state: "review" }), "published"))).toEqual(["Brouillon · pas encore visible"]);
     expect(stateWords(entry({ draft: version({ ready_for_review: false }) }))).toEqual([
       "Publié",
-      "Nouvelle version en brouillon",
+      "Nouvelle version pas encore visible",
     ]);
     expect(stateWords(without(entry(), "draft"))).toEqual(["Publié"]);
-    expect(stateWords(without(entry({ state: "draft" }), "published"))).toEqual(["Brouillon"]);
+    expect(stateWords(without(entry({ state: "draft" }), "published"))).toEqual(["Brouillon · pas encore visible"]);
     expect(stateWords(entry({ state: "archived" }))).toEqual(["Archivé"]);
     expect(stateWords(without(entry({ state: "archived" }), "published"))).toEqual(["Archivé"]);
   });
@@ -246,15 +251,15 @@ describe("a version in words", () => {
     });
     expect(changesOf(before, after)).toEqual([
       "Titre corrigé · Télésahel 43TS · 43 pouces (corrigé)",
-      "Alias ajoutés · télévision 43",
+      "Autres noms ajoutés · télévision 43",
       "Photo changée · Approuvée · img_a",
       "Code-barres vérifié · 61234567",
-      "Attributs ajoutés · Wi-Fi\u00A0: Oui",
+      "Caractéristiques ajoutées · Wi-Fi\u00A0: Oui",
       "États ajoutés · Occasion",
     ]);
     // An image withdrawn since the draft named it isn't said approved (cat §4.3).
     expect(changesOf(before, after, true)).toContain("Photo changée · img_a");
-    expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Alias retirés · télévision 43"]);
+    expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Autres noms retirés · télévision 43"]);
     expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
   });
 
@@ -277,17 +282,17 @@ describe("a version in words", () => {
       "Champ retiré · Qualité",
       "Champ modifié · Conditionnement\u00A0: 2 unités",
       "Champ retiré · Code-barres vérifié",
-      "Attributs modifiés · Écran\u00A0: 43 pouces (109 cm)",
-      "Attributs retirés · Wi-Fi",
+      "Caractéristiques modifiées · Écran\u00A0: 43 pouces (109 cm)",
+      "Caractéristiques retirées · Wi-Fi",
       "États retirés · Occasion",
     ]);
     expect(changesOf(version({ number: 1 }), version({ generic: true }))).toEqual([
-      "Champ modifié · Type\u00A0: Variante générique",
+      "Champ modifié · Type\u00A0: Produit exact, sans marque",
     ]);
     const family = version({ number: 1, attributes: [screen], required_attribute_keys: ["ecran_pouces"] });
     expect(
       changesOf(family, { ...family, required_attribute_keys: ["ecran_pouces", "wifi"], attributes: [screen, wifi] }),
-    ).toEqual(["Attributs ajoutés · Wi-Fi\u00A0: Oui", "Attributs exigés ajoutés · Wi-Fi"]);
+    ).toEqual(["Caractéristiques ajoutées · Wi-Fi\u00A0: Oui", "Caractéristiques exigées ajoutées · Wi-Fi"]);
   });
 
   it("says a version keeps the entry's identity only when it does", () => {

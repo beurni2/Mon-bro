@@ -105,9 +105,11 @@ test("a published entry found in Studio's catalog is checked, then given to the 
   // Studio's catalog answers a draft too (the contract's example): only the published entries are
   // offered, families and variants, each saying which it is.
   await expect(results.locator("label")).toHaveCount(3);
-  await expect(results.locator("label").nth(1)).toHaveText(/^Smart TV 43 pouces\s*Famille\s+· Écran\s+: 43 pouces$/u);
+  await expect(results.locator("label").nth(1)).toHaveText(
+    /^Smart TV 43 pouces\s*Produit général\s+· Écran\s+: 43 pouces$/u,
+  );
   await expect(results.locator("label").nth(2)).toHaveText(
-    /^Télésahel 43TS · 43 pouces\s*Variante exacte\s+· Télésahel\s+· 43TS\s+· À l’unité\s+· Écran\s+: 43 pouces$/u,
+    /^Télésahel 43TS · 43 pouces\s*Produit exact\s+· Télésahel\s+· 43TS\s+· À l’unité\s+· Écran\s+: 43 pouces$/u,
   );
   expect((await sent("/v1/studio/catalog-entries")).at(-1)?.path).toBe(
     "/v1/studio/catalog-entries?q=tele+43&state=published",

@@ -559,7 +559,11 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...sent, draft: match })).toEqual(sent);
     expect(stateOf(asking)).toEqual(asking);
     expect(stateOf({ ...asking, search: sent.search })).toEqual(asking);
-    const buyer = form(draft("resolve"), { search: { q: "tv", results: [{ ...CHOICE, kind: "Famille" }] } }, "buyer");
+    const buyer = form(
+      draft("resolve"),
+      { search: { q: "tv", results: [{ ...CHOICE, kind: "Produit général" }] } },
+      "buyer",
+    );
     expect(stateOf(buyer)).toEqual(buyer);
     const { command, ...unsent } = sent;
     expect(command).toBeDefined();

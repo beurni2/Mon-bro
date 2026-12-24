@@ -188,11 +188,11 @@ describe("categoryRows", () => {
       category("cat_oled", "OLED", 3, "cat_televiseurs"),
     ]);
     expect(rows.map((row) => [row.name, row.depth, row.parent, row.products, stateWords(row)])).toEqual([
-      ["Électronique", 1, null, 1, ["Sans attributs"]],
-      ["Téléviseurs", 2, "Électronique", 5, ["Publiée", "Brouillon à publier"]],
-      ["OLED", 3, "Téléviseurs", 0, ["Sans attributs"]],
-      ["Vêtements", 1, null, 0, ["Sans attributs"]],
-      ["Polos", 2, "Vêtements", 0, ["Sans attributs"]],
+      ["Électronique", 1, null, 1, ["Sans caractéristiques"]],
+      ["Téléviseurs", 2, "Électronique", 5, ["Publiée", "Nouvelle version pas encore publiée"]],
+      ["OLED", 3, "Téléviseurs", 0, ["Sans caractéristiques"]],
+      ["Vêtements", 1, null, 0, ["Sans caractéristiques"]],
+      ["Polos", 2, "Vêtements", 0, ["Sans caractéristiques"]],
     ]);
   });
 
@@ -274,12 +274,12 @@ describe("schemaChanges", () => {
         "Wi-Fi intégré",
         "Nom\u00a0: Wi-Fi → Wi-Fi intégré",
         "Obligatoire\u00a0: Non → Oui",
-        "Affiché sur les cartes\u00a0: Oui → Non",
+        "Affichée sur les cartes\u00a0: Oui → Non",
       ],
       ["Poids", "Ce qui convient à l’acheteur\u00a0: Exactement la valeur demandée → La valeur demandée ou moins"],
-      ["HDR", "Ajouté\u00a0: Oui ou non"],
-      ["Résolution", "Retiré"],
-      ["Ordre des attributs", "Modifié"],
+      ["HDR", "Ajoutée\u00a0: Oui ou non"],
+      ["Résolution", "Retirée"],
+      ["Ordre des caractéristiques", "Modifié"],
     ]);
   });
 
@@ -312,18 +312,18 @@ describe("schemaChanges", () => {
     expect(changes([poidsList], [poids])).toEqual([
       ["Poids", "Type de réponse\u00a0: Liste de choix (Léger, Lourd) → Nombre"],
     ]);
-    expect(changes([], [poidsList])).toEqual([["Poids", "Ajouté\u00a0: Liste de choix (Léger, Lourd)"]]);
+    expect(changes([], [poidsList])).toEqual([["Poids", "Ajoutée\u00a0: Liste de choix (Léger, Lourd)"]]);
   });
 
   it("says the identifiers of two attributes under one name, one added and one left out", () => {
     expect(changes([wifi], [{ ...wifi, key: "wifi_2" }])).toEqual([
-      ["Wi-Fi (wifi_2)", "Ajouté\u00a0: Oui ou non"],
-      ["Wi-Fi (wifi)", "Retiré"],
+      ["Wi-Fi (wifi_2)", "Ajoutée\u00a0: Oui ou non"],
+      ["Wi-Fi (wifi)", "Retirée"],
     ]);
   });
 
   it("says when only the order changed, and nothing when nothing did", () => {
-    expect(changes([ecran, wifi], [wifi, ecran])).toEqual([["Ordre des attributs", "Modifié"]]);
+    expect(changes([ecran, wifi], [wifi, ecran])).toEqual([["Ordre des caractéristiques", "Modifié"]]);
     expect(changes([ecran, wifi], [{ ...ecran }, { ...wifi }])).toEqual([]);
   });
 });

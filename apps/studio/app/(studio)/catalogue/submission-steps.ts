@@ -277,7 +277,7 @@ type Published = NonNullable<CatalogPageBody["items"][number]["published"]>;
 type Kind = CatalogPageBody["items"][number]["kind"];
 
 /** A published entry as a choice: its title, then a family's stated values, or a variant's brand and
- * model (or "Générique"), its pack and the attributes it states. */
+ * model (or "Sans marque"), its pack and the attributes it states. */
 function choiceFrom(id: string, kind: Kind, published: Published): Choice {
   const line = [versionLine(kind, published), kind === "family" ? "" : attributesLine(published.attributes)];
   return {

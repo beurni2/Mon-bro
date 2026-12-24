@@ -146,7 +146,13 @@ export function EntryFlow({
           {state.view === "discard" ? (
             <Discard record={record} act={act} pending={pending} />
           ) : record.archived ? (
-            <p>{t("catalog.entries.entry.archivedBody")}</p>
+            <p>
+              {t(
+                record.kind === "family"
+                  ? "catalog.entries.entry.archivedBodyFamily"
+                  : "catalog.entries.entry.archivedBody",
+              )}
+            </p>
           ) : (
             <Offered record={record} place={place} can={can} act={act} pending={pending} />
           )}

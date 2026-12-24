@@ -268,10 +268,10 @@ describe("an entry's index status", () => {
   });
 
   it("leads to the jobs in the state it names", () => {
-    expect(statusHref("current")).toBe("/catalogue/indexation");
-    expect(statusHref("pending")).toBe("/catalogue/indexation");
-    expect(statusHref("failed")).toBe("/catalogue/indexation?etat=en-echec");
-    expect(statusHref("suspended")).toBe("/catalogue/indexation?etat=suspendus");
+    expect(statusHref("current")).toBe("/reglages/ia/indexation");
+    expect(statusHref("pending")).toBe("/reglages/ia/indexation");
+    expect(statusHref("failed")).toBe("/reglages/ia/indexation?etat=en-echec");
+    expect(statusHref("suspended")).toBe("/reglages/ia/indexation?etat=suspendus");
   });
 });
 
@@ -284,8 +284,8 @@ describe("the page's address", () => {
   });
 
   it("carries the state and the cursor, to the API in its own words", () => {
-    expect(indexingHref(null)).toBe("/catalogue/indexation");
-    expect(indexingHref("stale", "c 2")).toBe("/catalogue/indexation?etat=perimes&curseur=c+2");
+    expect(indexingHref(null)).toBe("/reglages/ia/indexation");
+    expect(indexingHref("stale", "c 2")).toBe("/reglages/ia/indexation?etat=perimes&curseur=c+2");
     expect(indexingPath(null)).toBe("/v1/studio/indexing-jobs");
     expect(indexingPath("failed", "c_2")).toBe("/v1/studio/indexing-jobs?state=failed&cursor=c_2");
     expect(cursorOf("c_2")).toBe("c_2");
@@ -296,9 +296,9 @@ describe("the page's address", () => {
   it("names a job by an id the contract allows", () => {
     expect(jobIdOf("idx_telesahel_43ts_2")).toBe("idx_telesahel_43ts_2");
     expect(jobIdOf("../x")).toBeNull();
-    expect(jobHref("idx_1")).toBe("/catalogue/indexation/idx_1");
+    expect(jobHref("idx_1")).toBe("/reglages/ia/indexation/idx_1");
     // The list's place, for the way back.
-    expect(jobHref("idx_1", "failed", "c_2")).toBe("/catalogue/indexation/idx_1?etat=en-echec&curseur=c_2");
+    expect(jobHref("idx_1", "failed", "c_2")).toBe("/reglages/ia/indexation/idx_1?etat=en-echec&curseur=c_2");
     expect(jobPath("idx_1")).toBe("/v1/studio/indexing-jobs/idx_1");
   });
 });

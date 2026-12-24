@@ -16,15 +16,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { monthWords, pickSpending } from "../../../../src/ai.ts";
+import { monthWords, pickSpending } from "../../../../../src/ai.ts";
 import {
   call,
   type AiSpendingBody,
   type FeatureSwitchListBody,
   type IndexingJobPageBody,
   type ReindexBody,
-} from "../../../../src/api.ts";
-import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+} from "../../../../../src/api.ts";
+import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
   ageWords,
   cursorOf,
@@ -47,22 +47,22 @@ import {
   type PickedJobPage,
   type PickedReindex,
   type Suspension,
-} from "../../../../src/indexing.ts";
-import { allows, type StudioRole } from "../../../../src/roles.ts";
-import { t } from "../../../../src/strings.ts";
-import { latencyWords } from "../../../../src/usage.ts";
-import { viewerRoles } from "../../../../src/viewer.ts";
-import { Empty } from "../../empty.tsx";
-import { Facts, Lines } from "../../facts.tsx";
-import { Filters } from "../../filters.tsx";
-import { PageHead } from "../../head.tsx";
-import { PagesOfList } from "../../pages-of-list.tsx";
-import { Refused } from "../../refused.tsx";
-import { StatusPanel } from "../../status.tsx";
+} from "../../../../../src/indexing.ts";
+import { allows, type StudioRole } from "../../../../../src/roles.ts";
+import { t } from "../../../../../src/strings.ts";
+import { latencyWords } from "../../../../../src/usage.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
+import { Empty } from "../../../empty.tsx";
+import { Facts, Lines } from "../../../facts.tsx";
+import { Filters } from "../../../filters.tsx";
+import { PageHead } from "../../../head.tsx";
+import { PagesOfList } from "../../../pages-of-list.tsx";
+import { Refused } from "../../../refused.tsx";
+import { StatusPanel } from "../../../status.tsx";
 
 export const metadata: Metadata = { title: t("indexing.title") };
 
-const LIST = "/catalogue/indexation";
+const LIST = "/reglages/ia/indexation";
 
 export default async function IndexingPage({
   searchParams,

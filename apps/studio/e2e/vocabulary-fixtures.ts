@@ -1,4 +1,4 @@
-// The mock's answers S02 / Vocabulaire's smoke tests need beyond the contract's examples
+// The mock's answers S02 / Mots des acheteurs's smoke tests need beyond the contract's examples
 // (e2e/vocabulary.spec.ts; ai §16.2, §17; T9, T68): a page of terms with the next one's cursor, an
 // operator's id and fields Studio doesn't read planted in it; a term retired; a term with its
 // history (F22's "ventilo", twice saved); a term retired, as its page reads it; a term whose phrase

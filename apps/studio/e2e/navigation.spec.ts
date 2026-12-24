@@ -31,17 +31,10 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Menu" });
 const openMenu = (page: Page) => page.getByRole("button", { name: "Menu", exact: true });
 
-const JOB = "/catalogue/indexation/idx_telesahel_43ts_2";
+const JOB = "/reglages/ia/indexation/idx_telesahel_43ts_2";
 const FAILED_JOB = { getStudioIndexingJob: "example=web-indexing-job-failed" } as const;
 const ADMIN_AREAS = ["À traiter", "Catalogue", "Boutiques", "Assistance", "Réglages"];
-const CATALOG_PAGES = [
-  "Propositions",
-  "Produits",
-  "Catégories et attributs",
-  "Types de boutique",
-  "Photothèque",
-  "Recherche et indexation",
-];
+const CATALOG_PAGES = ["Propositions", "Produits", "Catégories", "Types de boutique", "Photothèque", "Recherches"];
 
 test("the menu holds the areas, and an area's pages stand above its lists' titles", async ({ page, context }) => {
   await signedIn(context);
@@ -123,31 +116,36 @@ test("a page below a list leads back to it, and a short list's pages lead back t
   await signedIn(context, { ...FAILED_JOB, listStudioIndexingJobs: "example=web-indexing-first-page" });
   await page.goto(JOB);
   await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
-  await standsIn(page, "Catalogue", { back: "Indexation" });
+  await standsIn(page, "Réglages", { back: "Indexation" });
   const [back, heading] = [await box(wayBack(page)), await box(title(page))];
   expect(back.y + back.height).toBeLessThanOrEqual(heading.y);
   expect(back.height).toBeGreaterThanOrEqual(48);
   await wayBack(page).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
-  await standsIn(page, "Catalogue", { back: "Recherche et indexation" });
+  await expect(page).toHaveURL(`${BASE}/reglages/ia/indexation`);
+  await standsIn(page, "Réglages", { back: "Technique" });
   await wayBack(page).click();
-  await expect(page).toHaveURL(`${BASE}/catalogue/recherche`);
-  await expect(title(page)).toHaveText("Recherche et indexation");
-  await standsIn(page, "Catalogue", { tab: "Recherche et indexation" });
+  await expect(page).toHaveURL(`${BASE}/reglages/ia`);
+  await expect(title(page)).toHaveText("Technique");
+  await standsIn(page, "Réglages", { tab: "Technique" });
+  await expect(page.locator("main").getByRole("link")).toHaveText([
+    "Budget IA",
+    "Usage IA",
+    "Indexation",
+    "Modèles et consignes",
+  ]);
+  await accessible(page);
+  await shoot(page, "S14-ia-et-operations");
+
+  await page.goto("/catalogue/recherche");
+  await expect(title(page)).toHaveText("Recherches");
+  await standsIn(page, "Catalogue", { tab: "Recherches" });
   await expect(page.locator("main").getByRole("listitem")).toHaveText([
-    /^Indexation\s*Où en est/u,
-    /^Vocabulaire\s*Les mots/u,
+    /^Mots des acheteurs\s*Les mots/u,
     /^Recherches sans résultat\s*Ce qui a/u,
     /^Catalogue et demande\s*Ce que/u,
   ]);
   await accessible(page);
   await shoot(page, "S02-recherche-et-indexation");
-
-  await page.goto("/reglages/ia");
-  await standsIn(page, "Réglages", { tab: "IA et opérations" });
-  await expect(page.locator("main").getByRole("link")).toHaveText(["Modèles et consignes", "Budget IA", "Usage IA"]);
-  await accessible(page);
-  await shoot(page, "S14-ia-et-operations");
 });
 
 test("a role that reads none of a short list's pages is told every role that opens one", async ({ page, context }) => {
@@ -375,10 +373,10 @@ test("the frame from the keyboard: the skip link, the areas, the way out, the pa
   page,
   context,
 }) => {
-  await signedIn(context, { listStudioIndexingJobs: "example=web-indexing-first-page" });
+  await signedIn(context, {});
   await page.goto("/catalogue/recherche");
-  await expect(title(page)).toHaveText("Recherche et indexation");
-  await standsIn(page, "Catalogue", { tab: "Recherche et indexation" });
+  await expect(title(page)).toHaveText("Recherches");
+  await standsIn(page, "Catalogue", { tab: "Recherches" });
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Aller au contenu" })).toBeFocused();
   await tabThroughFrame(page);
@@ -387,17 +385,17 @@ test("the frame from the keyboard: the skip link, the areas, the way out, the pa
     await expect(pagesOf(page, "Catalogue").getByRole("link", { name, exact: true })).toBeFocused();
   }
   await page.keyboard.press("Tab");
-  await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeFocused();
+  await expect(page.locator("main").getByRole("link", { name: "Mots des acheteurs", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(`${BASE}/catalogue/indexation`);
+  await expect(page).toHaveURL(`${BASE}/catalogue/vocabulaire`);
   // The skip link passes the menu, the header and the way back.
   await page.goto("/catalogue/recherche");
   // Its content is there: while the page is still its skeleton, there's nothing in it to reach.
-  await expect(title(page)).toHaveText("Recherche et indexation");
+  await expect(title(page)).toHaveText("Recherches");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  await expect(page.locator("main").getByRole("link", { name: "Indexation", exact: true })).toBeFocused();
+  await expect(page.locator("main").getByRole("link", { name: "Mots des acheteurs", exact: true })).toBeFocused();
 });
 
 test("every address Studio had leads to its new one, with its id and its filters", async ({ page, context }) => {

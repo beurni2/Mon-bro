@@ -1,4 +1,4 @@
-// S02 / Vocabulaire / Nouveau terme and Modifier's form on Studio's server (src/term-form.ts; ai §17;
+// S02 / Mots des acheteurs / Nouveau terme and Modifier's form on Studio's server (src/term-form.ts; ai §17;
 // ADR-041; T9, T54, T68): the categories the form offers, picked with their published schema's
 // attributes; what was typed checked and made into the contract's StudioVocabularyTermInput, one body
 // for one form; a term compared with a body; a change made meanwhile laid under the fields the
@@ -291,10 +291,10 @@ describe("a phrase another term holds", () => {
 
   it("names what the holder stands for, when it's found", () => {
     const holder = { id: "voc_ventilo", phrase: "ventilo", catalog: "Ventilateurs" };
-    expect(takenWords(holder)).toBe("Ce mot est déjà dans le vocabulaire, pour Ventilateurs.");
+    expect(takenWords(holder)).toBe("Ce mot est déjà dans la liste, pour Ventilateurs.");
     expect(takenWords({ ...holder, catalog: "Téléphones ou Ordinateurs" })).toBe(
-      "Ce mot est déjà dans le vocabulaire, pour Téléphones ou Ordinateurs.",
+      "Ce mot est déjà dans la liste, pour Téléphones ou Ordinateurs.",
     );
-    expect(takenWords(null)).toBe("Ce mot est déjà dans le vocabulaire.");
+    expect(takenWords(null)).toBe("Ce mot est déjà dans la liste.");
   });
 });

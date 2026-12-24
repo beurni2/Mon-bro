@@ -312,7 +312,7 @@ function placed(path: string, state: JobState | null, cursor: string | null): st
 
 /** The list's address, with its state and a page's cursor. */
 export const indexingHref = (state: JobState | null, cursor: string | null = null): string =>
-  placed("/catalogue/indexation", state, cursor);
+  placed("/reglages/ia/indexation", state, cursor);
 
 /** The API's path for the list, with the same state. */
 export function indexingPath(state: JobState | null, cursor: string | null = null): string {
@@ -327,7 +327,7 @@ export function indexingPath(state: JobState | null, cursor: string | null = nul
 export const jobIdOf = (value: unknown): string | null => (isId(value) ? value : null);
 /** A job's page, which keeps the place of the list it was opened from for its way back. */
 export const jobHref = (id: string, state: JobState | null = null, cursor: string | null = null): string =>
-  placed(`/catalogue/indexation/${encodeURIComponent(id)}`, state, cursor);
+  placed(`/reglages/ia/indexation/${encodeURIComponent(id)}`, state, cursor);
 export const jobPath = (id: string): string => `/v1/studio/indexing-jobs/${encodeURIComponent(id)}`;
 
 /** Where an entry's status line leads: the jobs in the state it names; every job when up to date, or

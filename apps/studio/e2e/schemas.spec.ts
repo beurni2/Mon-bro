@@ -1,4 +1,4 @@
-// S02 / Catégories et attributs against the contract's mock (studio §6.4; cat §3.1; T1, T54, T64): the
+// S02 / Catégories against the contract's mock (studio §6.4; cat §3.1; T1, T54, T64): the
 // list, each category under its parent; one category's attributes, what its draft changes and its
 // versions; its publication with the draft's number, the reason, a key and If-Match, and its answers
 // (a reason missing, no answer then the same key, a draft changed or published meanwhile); the
@@ -45,14 +45,15 @@ const choosePublish = (page: Page) =>
 const publish = (page: Page) => page.getByRole("button", { name: "Publier la version 2" });
 const save = (page: Page) => page.getByRole("button", { name: "Enregistrer le brouillon" });
 /** The attributes' lines, in order; each opens on its fields. */
-const lines = (page: Page) => page.getByRole("region", { name: "Attributs" }).locator("details:not(details details)");
+const lines = (page: Page) =>
+  page.getByRole("region", { name: "Caractéristiques" }).locator("details:not(details details)");
 const line = (page: Page, n: number) =>
   lines(page)
     .nth(n - 1)
     .locator("summary")
     .first();
 const attribute = (page: Page, n: number) =>
-  page.getByRole("group", { name: new RegExp(`^Attribut ${String(n)}\\b`, "u") });
+  page.getByRole("group", { name: new RegExp(`^Caractéristique ${String(n)}\\b`, "u") });
 const open = async (page: Page, n: number) => {
   await line(page, n).click();
   await expect(attribute(page, n)).toBeVisible();
@@ -106,10 +107,10 @@ const dolby = {
 
 /** Adds "Dolby Vision", a yes-or-no attribute, its identifier following its name. */
 async function addDolby(page: Page) {
-  await page.getByRole("button", { name: "Ajouter un attribut" }).click();
+  await page.getByRole("button", { name: "Ajouter une caractéristique" }).click();
   const added = attribute(page, 6);
-  await expect(added.getByRole("textbox", { name: "Nom" })).toBeFocused();
-  await added.getByRole("textbox", { name: "Nom" }).fill("Dolby Vision");
+  await expect(added.getByRole("textbox", { name: "Nom", exact: true })).toBeFocused();
+  await added.getByRole("textbox", { name: "Nom", exact: true }).fill("Dolby Vision");
   await added.getByRole("combobox", { name: "Type de réponse" }).selectOption({ label: "Oui ou non" });
 }
 
@@ -122,18 +123,18 @@ test("the list, a category’s attributes, what its draft changes, and its publi
     publishCategorySchema: "example=web-schema-published",
   });
   await page.goto(SCHEMAS);
-  await expect(title(page)).toHaveText("Catégories et attributs");
+  await expect(title(page)).toHaveText("Catégories");
   await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
-  await standsIn(page, "Catalogue", { tab: "Catégories et attributs" });
+  await standsIn(page, "Catalogue", { tab: "Catégories" });
   // Each under its parent, though the API gives the subcategories after every category.
   const list = page.getByRole("table", { name: "Catégories du catalogue" });
   await expect(list.locator("tbody tr")).toHaveText([
-    /^Alimentation\s*2\s*Sans attributs\s*Ouvrir Alimentation$/u,
+    /^Alimentation\s*2\s*Sans caractéristiques\s*Ouvrir Alimentation$/u,
     /^Riz\s*Dans Alimentation\s*3\s*Publiée\s*Ouvrir Riz$/u,
-    /^Électronique\s*1\s*Sans attributs\s*Ouvrir Électronique$/u,
-    /^Téléviseurs\s*Dans Électronique\s*5\s*Publiée\s*Brouillon à publier\s*Ouvrir Téléviseurs$/u,
-    /^Vêtements\s*0\s*Sans attributs\s*Ouvrir Vêtements$/u,
-    /^Polos\s*Dans Vêtements\s*0\s*Sans attributs\s*Ouvrir Polos$/u,
+    /^Électronique\s*1\s*Sans caractéristiques\s*Ouvrir Électronique$/u,
+    /^Téléviseurs\s*Dans Électronique\s*5\s*Publiée\s*Nouvelle version pas encore publiée\s*Ouvrir Téléviseurs$/u,
+    /^Vêtements\s*0\s*Sans caractéristiques\s*Ouvrir Vêtements$/u,
+    /^Polos\s*Dans Vêtements\s*0\s*Sans caractéristiques\s*Ouvrir Polos$/u,
   ]);
   await accessible(page);
   await shoot(page, "S02-schemas");
@@ -146,21 +147,21 @@ test("the list, a category’s attributes, what its draft changes, and its publi
     "Dans Électronique",
     "5 produits",
     "Publiée",
-    "Brouillon à publier",
+    "Nouvelle version pas encore publiée",
   ]);
   const changes = page.getByRole("region", { name: "Ce que la version 2 change" });
   await expect(changes.locator(".facts > div")).toHaveText([
     /^Taille d’écran\s*Ce qui convient à l’acheteur\s: Exactement la valeur demandée → La valeur demandée ou plus$/u,
-    /^Smart TV\s*Ajouté\s: Oui ou non$/u,
+    /^Smart TV\s*Ajoutée\s: Oui ou non$/u,
     /^Résolution\s*Choix de la liste\s: HD, Full HD, 4K → HD, Full HD, 4K, 8K$/u,
-    /^HDR\s*Ajouté\s: Oui ou non$/u,
+    /^HDR\s*Ajoutée\s: Oui ou non$/u,
   ]);
-  const table = page.getByRole("table", { name: "Attributs de la version 2, en brouillon" });
+  const table = page.getByRole("table", { name: "Caractéristiques de la version 2, en brouillon" });
   await expect(table.getByRole("row")).toHaveText([
-    /^AttributRéponseObligatoire$/u,
-    /^Taille d’écranAffiché sur les cartesNombre, en poucesConvient\s: la valeur demandée ou plusOui$/u,
-    /^Smart TVAffiché sur les cartesOui ou nonNon$/u,
-    /^Wi-FiAffiché sur les cartesOui ou nonNon$/u,
+    /^CaractéristiqueRéponseObligatoire$/u,
+    /^Taille d’écranAffichée sur les cartesNombre, en poucesConvient\s: la valeur demandée ou plusOui$/u,
+    /^Smart TVAffichée sur les cartesOui ou nonNon$/u,
+    /^Wi-FiAffichée sur les cartesOui ou nonNon$/u,
     /^RésolutionListe de choixHD, Full HD, 4K, 8KNon$/u,
     /^HDROui ou nonNon$/u,
   ]);
@@ -197,8 +198,11 @@ test("the list, a category’s attributes, what its draft changes, and its publi
     /^Version 2\s· 2\s+décembre à 08:40$/u,
   );
   await expect(fact(page.getByRole("region", { name: "Versions" }), "Brouillon")).toHaveCount(0);
-  await expect(page.getByRole("table", { name: "Attributs" })).toBeVisible();
-  await expect(actions(page).getByRole("link", { name: "Modifier les attributs" })).toHaveAttribute("href", DRAFT);
+  await expect(page.getByRole("table", { name: "Caractéristiques" })).toBeVisible();
+  await expect(actions(page).getByRole("link", { name: "Modifier les caractéristiques" })).toHaveAttribute(
+    "href",
+    DRAFT,
+  );
   await expect(publish(page)).toHaveCount(0);
   const posts = await sent(PUBLICATIONS, "POST");
   expect(posts.map((r) => [r.body, r.ifMatch])).toEqual([[{ draft_number: 2, reason: REASON }, '"4"']]);
@@ -284,7 +288,7 @@ test("a publication that got no answer goes again with the same key; a draft cha
     await publish(page).click();
     const none = page.getByRole("status").filter({ hasText: "Plus de brouillon à publier" });
     await expect(none).toContainText("Le brouillon a été publié entre-temps.");
-    await expect(page.getByRole("table", { name: "Attributs" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Caractéristiques" })).toBeVisible();
     await expect(page.getByText("Brouillon modifié entre-temps")).toHaveCount(0);
     await expect(reason(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Plus de brouillon à publier" })).toBeFocused();
@@ -301,7 +305,7 @@ test("the attributes’ editor: a line each, what the published version fixes re
   await signIn(context, { getStudioCategory: "example=web-category-televiseurs-draft" });
   await page.goto(TV);
   await page.getByRole("link", { name: "Modifier le brouillon" }).click();
-  await expect(title(page)).toHaveText("Attributs de Téléviseurs");
+  await expect(title(page)).toHaveText("Caractéristiques de Téléviseurs");
   await expect(wayBack(page)).toHaveAttribute("href", TV);
   await expect(page.getByText(/^Brouillon de la version 2, enregistré le 2\s+décembre à 08:30$/u)).toBeVisible();
   await expect(lines(page).locator("> summary")).toHaveText([
@@ -318,17 +322,20 @@ test("the attributes’ editor: a line each, what the published version fixes re
   // Published: its type and its unit read as text, and why; the rest is typed.
   await open(page, 1);
   const first = attribute(page, 1);
-  await expect(first).toHaveAccessibleName("Attribut 1 · Taille d’écran");
+  await expect(first).toHaveAccessibleName("Caractéristique 1 · Taille d’écran");
   await expect(fact(first, "Type de réponse")).toHaveText("Nombre, en pouces");
-  await expect(first.getByText(/^Déjà publié\s: le type de réponse et l’unité ne changent plus\./u)).toBeVisible();
+  await expect(first.getByText(/^Déjà publiée\s: le type de réponse et l’unité ne changent plus\./u)).toBeVisible();
   await expect(first.getByRole("textbox")).toHaveCount(1);
-  await expect(first.getByRole("textbox", { name: "Nom" })).toHaveValue("Taille d’écran");
+  await expect(first.getByRole("textbox", { name: "Nom", exact: true })).toHaveValue("Taille d’écran");
   await expect(first.getByRole("combobox")).toHaveCount(1);
   await expect(first.getByRole("combobox", { name: "Ce qui convient à l’acheteur" })).toHaveValue("at_least");
-  await expect(first.getByRole("checkbox", { name: "Obligatoire pour publier une variante" })).toBeChecked();
+  await expect(first.getByRole("checkbox", { name: "Obligatoire pour publier un produit exact" })).toBeChecked();
   await identifiers(first).click();
-  await expect(fact(first, "Identifiant de l’attribut")).toHaveText("ecran_pouces");
-  await expect(first.getByRole("button", { name: "Monter l’attribut 1" })).toHaveAttribute("aria-disabled", "true");
+  await expect(fact(first, "Identifiant de la caractéristique")).toHaveText("ecran_pouces");
+  await expect(first.getByRole("button", { name: "Monter la caractéristique 1" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
 
   // Smart TV isn't published yet: nothing fixed.
   await open(page, 2);
@@ -349,7 +356,7 @@ test("the attributes’ editor: a line each, what the published version fixes re
   await expect(resolution.getByRole("textbox", { name: "Identifiant du choix 4" })).toHaveValue("uhd_8k");
 
   // An identifier not yet published stays editable, even through a published one on the way ("wifi").
-  const smartKey = smart.getByRole("textbox", { name: "Identifiant de l’attribut" });
+  const smartKey = smart.getByRole("textbox", { name: "Identifiant de la caractéristique" });
   await smartKey.fill("");
   await smartKey.pressSequentially("wifi_direct");
   await expect(smartKey).toHaveValue("wifi_direct");
@@ -358,11 +365,11 @@ test("the attributes’ editor: a line each, what the published version fixes re
   await smartKey.fill("smart_tv");
 
   // Moving an attribute keeps it open, and the focus on its button.
-  await page.getByRole("button", { name: "Descendre l’attribut 2" }).click();
-  await expect(attribute(page, 3)).toHaveAccessibleName("Attribut 3 · Smart TV");
-  await expect(page.getByRole("button", { name: "Descendre l’attribut 3" })).toBeFocused();
-  await page.getByRole("button", { name: "Monter l’attribut 3" }).click();
-  await expect(attribute(page, 2)).toHaveAccessibleName("Attribut 2 · Smart TV");
+  await page.getByRole("button", { name: "Descendre la caractéristique 2" }).click();
+  await expect(attribute(page, 3)).toHaveAccessibleName("Caractéristique 3 · Smart TV");
+  await expect(page.getByRole("button", { name: "Descendre la caractéristique 3" })).toBeFocused();
+  await page.getByRole("button", { name: "Monter la caractéristique 3" }).click();
+  await expect(attribute(page, 2)).toHaveAccessibleName("Caractéristique 2 · Smart TV");
 
   // A new choice's identifier follows its name until typed, even through a published one on the way
   // ("HD" gives "hd"): only what was read fixed stays fixed.
@@ -375,11 +382,11 @@ test("the attributes’ editor: a line each, what the published version fixes re
   await expect(resolution.getByRole("button", { name: "Ajouter un choix" })).toBeFocused();
   await addDolby(page);
   await identifiers(attribute(page, 6)).click();
-  await expect(attribute(page, 6).getByRole("textbox", { name: "Identifiant de l’attribut" })).toHaveValue(
+  await expect(attribute(page, 6).getByRole("textbox", { name: "Identifiant de la caractéristique" })).toHaveValue(
     "dolby_vision",
   );
-  await page.getByRole("button", { name: "Retirer l’attribut 6" }).click();
-  await expect(page.getByRole("button", { name: "Ajouter un attribut" })).toBeFocused();
+  await page.getByRole("button", { name: "Retirer la caractéristique 6" }).click();
+  await expect(page.getByRole("button", { name: "Ajouter une caractéristique" })).toBeFocused();
   await expect(lines(page)).toHaveCount(5);
   expect(await sent(SAVES, "PUT")).toEqual([]);
 });
@@ -394,32 +401,35 @@ test("refusals show beside their fields, the form kept and nothing sent; the API
   });
   await page.goto(DRAFT);
   await open(page, 2);
-  await attribute(page, 2).getByRole("textbox", { name: "Nom" }).fill("");
+  await attribute(page, 2).getByRole("textbox", { name: "Nom", exact: true }).fill("");
   await line(page, 2).click();
-  await page.getByRole("button", { name: "Ajouter un attribut" }).click();
-  await attribute(page, 6).getByRole("textbox", { name: "Nom" }).fill("Wifi");
+  await page.getByRole("button", { name: "Ajouter une caractéristique" }).click();
+  await attribute(page, 6).getByRole("textbox", { name: "Nom", exact: true }).fill("Wifi");
   await save(page).click();
   const unsaved = page.getByRole("alert").filter({ hasText: "Brouillon non enregistré" });
   await expect(unsaved).toContainText("Corrigez les champs signalés");
   await expect(page.getByRole("heading", { name: "Brouillon non enregistré" })).toBeFocused();
   // Closed before the save, it opens on what was refused; so does the identifier two names gave.
   await expect(line(page, 2)).toContainText("À corriger");
-  await expect(attribute(page, 2).getByRole("textbox", { name: "Nom" })).toHaveAttribute("aria-invalid", "true");
-  await expect(attribute(page, 2).getByRole("textbox", { name: "Nom" })).toHaveAccessibleDescription(
+  await expect(attribute(page, 2).getByRole("textbox", { name: "Nom", exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(attribute(page, 2).getByRole("textbox", { name: "Nom", exact: true })).toHaveAccessibleDescription(
     "À renseigner. Le nom lu dans les formulaires et sur les cartes.",
   );
-  await expect(attribute(page, 6).getByText("Un autre attribut porte déjà cet identifiant.")).toBeVisible();
+  await expect(attribute(page, 6).getByText("Une autre caractéristique porte déjà cet identifiant.")).toBeVisible();
   await expect(line(page, 1)).not.toContainText("À corriger");
   expect(await sent(SAVES, "PUT")).toEqual([]);
   await accessible(page);
   await shoot(page, "S02-schema-champ-refuse");
   // A field typed again no longer says it.
-  await attribute(page, 2).getByRole("textbox", { name: "Nom" }).fill("Smart TV");
+  await attribute(page, 2).getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV");
   await expect(attribute(page, 2).getByText("À renseigner.")).toHaveCount(0);
   await expect(line(page, 2)).not.toContainText("À corriger");
 
   // An identifier the API says an older version gave another meaning.
-  await attribute(page, 6).getByRole("textbox", { name: "Identifiant de l’attribut" }).fill("wifi_6");
+  await attribute(page, 6).getByRole("textbox", { name: "Identifiant de la caractéristique" }).fill("wifi_6");
   await save(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "Brouillon non enregistré" })).toContainText(
     "Un identifiant publié garde son type de réponse, son unité et ses choix",
@@ -435,17 +445,17 @@ test("a published attribute’s identifier, which the form can’t change, says 
 }) => {
   await signIn(context, { getStudioCategory: "example=web-category-televiseurs-draft" });
   await page.goto(DRAFT);
-  await page.getByRole("button", { name: "Ajouter un attribut" }).click();
-  await attribute(page, 6).getByRole("textbox", { name: "Nom" }).fill("Diagonale");
+  await page.getByRole("button", { name: "Ajouter une caractéristique" }).click();
+  await attribute(page, 6).getByRole("textbox", { name: "Nom", exact: true }).fill("Diagonale");
   await attribute(page, 6).locator("summary").filter({ hasText: "Identifiants" }).click();
-  await attribute(page, 6).getByRole("textbox", { name: "Identifiant de l’attribut" }).fill("ecran_pouces");
+  await attribute(page, 6).getByRole("textbox", { name: "Identifiant de la caractéristique" }).fill("ecran_pouces");
   for (let place = 6; place > 1; place -= 1) {
     await attribute(page, place).getByRole("button", { name: "Monter" }).click();
   }
   await expect(line(page, 1)).toContainText("Diagonale");
   await save(page).click();
   await expect(line(page, 2)).toContainText(/^Taille d’écran.*À corriger$/u);
-  await expect(attribute(page, 2).getByText("Un autre attribut porte déjà cet identifiant.")).toBeVisible();
+  await expect(attribute(page, 2).getByText("Une autre caractéristique porte déjà cet identifiant.")).toBeVisible();
   expect(await sent(SAVES, "PUT")).toEqual([]);
 });
 
@@ -463,11 +473,11 @@ test("a draft saved goes as a PUT with If-Match and no key, and the category’s
   const done = page.getByRole("status").filter({ hasText: "Brouillon enregistré" });
   await expect(done).toContainText("Il reste à le publier.");
   await expect(page).toHaveURL(TV);
-  await expect(page.getByRole("table", { name: "Attributs de la version 2, en brouillon" })).toContainText(
+  await expect(page.getByRole("table", { name: "Caractéristiques de la version 2, en brouillon" })).toContainText(
     "Dolby Vision",
   );
   await expect(page.getByRole("region", { name: "Ce que la version 2 change" })).toContainText(
-    "Dolby VisionAjouté\u00a0: Oui ou non",
+    "Dolby VisionAjoutée\u00a0: Oui ou non",
   );
   const puts = await sent(SAVES, "PUT");
   expect(puts.map((r) => [r.body, r.ifMatch, r.idempotencyKey])).toEqual([
@@ -493,8 +503,8 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   // What keeping one's own would replace is said, attribute by attribute: the saved draft has no HDR.
   const mine = page.getByRole("region", { name: "Ce que vos modifications changent au brouillon enregistré" });
   await expect(mine.locator(".facts > div")).toHaveText([
-    /^HDR\s*Ajouté\s: Oui ou non$/u,
-    /^Dolby Vision\s*Ajouté\s: Oui ou non$/u,
+    /^HDR\s*Ajoutée\s: Oui ou non$/u,
+    /^Dolby Vision\s*Ajoutée\s: Oui ou non$/u,
   ]);
   await expect(page.getByRole("heading", { name: "Catégorie modifiée entre-temps" })).toBeFocused();
   await expect(save(page)).toBeDisabled();
@@ -522,7 +532,7 @@ test("a category saved by someone else meanwhile is never overwritten unasked: t
   await page.getByRole("button", { name: "Garder mes modifications" }).click();
   await expect(changed).toHaveCount(0);
   await expect(line(page, 6)).toContainText("Dolby Vision");
-  await expect(page.getByRole("heading", { name: "Attributs", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Caractéristiques", exact: true })).toBeFocused();
   await mock(context, {
     listStudioCategories: "example=web-categories",
     getStudioCategory: "example=web-category-televiseurs-moved",
@@ -595,15 +605,15 @@ test("a new category under a parent at most two deep, a name already taken there
   ]);
   await page.getByRole("button", { name: "Créer la catégorie" }).click();
   await expect(page.getByText("À renseigner.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Nom", exact: true })).toBeFocused();
   expect(await sent(CREATIONS, "POST")).toEqual([]);
   await accessible(page);
 
-  await page.getByRole("textbox", { name: "Nom" }).fill("Polos");
+  await page.getByRole("textbox", { name: "Nom", exact: true }).fill("Polos");
   await parent.selectOption({ label: "Vêtements" });
   await page.getByRole("button", { name: "Créer la catégorie" }).click();
   await expect(page.getByText("Une catégorie porte déjà ce nom à cet endroit.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Nom" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Nom", exact: true })).toBeFocused();
   await accessible(page);
   await shoot(page, "S02-nouvelle-categorie");
 
@@ -612,7 +622,7 @@ test("a new category under a parent at most two deep, a name already taken there
     createStudioCategory: "example=web-category-created",
     getStudioCategory: "example=web-category-refrigerateurs",
   });
-  await page.getByRole("textbox", { name: "Nom" }).fill(" Réfrigérateurs ");
+  await page.getByRole("textbox", { name: "Nom", exact: true }).fill(" Réfrigérateurs ");
   await parent.selectOption({ label: "Électronique" });
   await page.getByRole("button", { name: "Créer la catégorie" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Catégorie créée" })).toBeVisible();
@@ -621,9 +631,9 @@ test("a new category under a parent at most two deep, a name already taken there
   await expect(page.locator(".head-line > p")).toHaveText([
     "Dans Électronique",
     "Aucun produit",
-    "Brouillon à publier",
+    "Caractéristiques pas encore publiées",
   ]);
-  await expect(page.getByText("Aucun attribut pour l’instant.")).toBeVisible();
+  await expect(page.getByText("Aucune caractéristique pour l’instant.")).toBeVisible();
   await expect(actions(page)).toContainText("Rien n’est encore publié pour cette catégorie.");
   await expect(page.getByRole("region", { name: "Ce que la version 1 change" })).toHaveCount(0);
   await expect(fact(page.getByRole("region", { name: "Versions" }), "Brouillon")).toHaveText(
@@ -655,7 +665,7 @@ test("an empty list, the service not answering, a refusal and a missing category
   await signIn(context, { listStudioCategories: "example=web-categories-empty" });
   await page.goto(SCHEMAS);
   const empty = page.getByRole("region", { name: "Aucune catégorie" });
-  await expect(empty).toContainText("Créez une première catégorie, puis ses attributs.");
+  await expect(empty).toContainText("Créez une première catégorie, puis ses caractéristiques.");
   await expect(page.locator(".page-head").getByText(REFRESHED)).toBeVisible();
   await expect(page.getByRole("link", { name: "Créer une catégorie" })).toHaveAttribute(
     "href",

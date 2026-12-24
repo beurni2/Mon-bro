@@ -19,8 +19,10 @@ export type Card = PublishPreviewBody["card"];
 export type Attribute = EntryVersion["attributes"][number];
 export type Condition = NonNullable<EntryVersion["conditions"]>[number];
 
-/** The lifecycle's order (cat §2.3): drafts first, the archive last. */
-export const STATES: readonly EntryState[] = ["draft", "review", "published", "archived"];
+/** The lifecycle's order (cat §2.3): drafts first, the archive last. Studio no longer says a draft is
+ * "in review" (ADR-073): the mark held nothing back, and one operator writes and publishes. */
+export const STATES = ["draft", "published", "archived"] as const satisfies readonly EntryState[];
+type ShownState = (typeof STATES)[number];
 /** The checks in the order the preview lists them, so a missing one shows as such. */
 export const CHECKS: readonly CheckName[] = [
   "schema",
@@ -34,7 +36,7 @@ export const CHECKS: readonly CheckName[] = [
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
 /** A state a link names (`?statut=draft`), or null. */
-export function entryStateOf(value: unknown): EntryState | null {
+export function entryStateOf(value: unknown): ShownState | null {
   return STATES.find((s) => s === value) ?? null;
 }
 
@@ -58,7 +60,7 @@ export function cursorOf(value: unknown): string | null {
 /** The list's filters, as a link carries them. */
 export interface Filters {
   readonly q: string | null;
-  readonly state: EntryState | null;
+  readonly state: ShownState | null;
   readonly category: string | null;
   /** Followed in Le Prix du Jour, or not (cat §9.3). */
   readonly followed: boolean | null;
@@ -188,19 +190,21 @@ export function versionLine(
   return [...maker, ...pack].join(" · ");
 }
 
-/** The kind an entry shows: "Famille", "Variante exacte" or "Variante générique" (FQ53). */
+/** The kind an entry shows: "Produit général", "Produit exact" or "Produit exact, sans marque" (FQ53,
+ * ADR-073). */
 export function kindWords(kind: EntryKind, version: EntryVersion | undefined): string {
   if (kind === "family") return t("catalog.entries.kindWord.family");
   return t(version?.generic === true ? "catalog.entries.kindWord.generic" : "catalog.entries.kindWord.exact");
 }
 
 /** The states an entry shows: its lifecycle's, and a published entry's draft of its next version
- * ("Publié", "Nouvelle version en brouillon"), so a pending draft is never hidden behind "Publié"
- * (cat §2.3). An archived one has none to come. */
+ * ("Publié", "Nouvelle version pas encore visible"), so a pending draft is never hidden behind
+ * "Publié" (cat §2.3). A draft someone marked ready before ADR-073 is a draft like any other. An
+ * archived one has none to come. */
 export function stateWords(entry: CatalogEntryBody): readonly string[] {
-  const words = [t(`catalog.entries.stateWord.${entry.state}`)];
+  const words = [t(`catalog.entries.stateWord.${entry.state === "review" ? "draft" : entry.state}`)];
   if (entry.draft !== undefined && entry.state === "published") {
-    words.push(t(`catalog.entries.nextWord.${entry.draft.ready_for_review ? "review" : "draft"}`));
+    words.push(t("catalog.entries.nextDraft"));
   }
   return words;
 }

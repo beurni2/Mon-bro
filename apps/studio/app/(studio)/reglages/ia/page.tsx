@@ -1,4 +1,4 @@
-// Réglages → IA et opérations (studio §10.4): the pages behind the tab (../../short-list.tsx).
+// Réglages → Technique (studio §10.4; ADR-073): the pages behind the tab (../../short-list.tsx).
 import type { Metadata } from "next";
 
 import { AI_PAGES } from "../../../../src/areas.ts";

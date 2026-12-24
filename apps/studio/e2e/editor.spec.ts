@@ -66,16 +66,16 @@ test("the editor shows what may still change as fields, and reads what the publi
 }) => {
   await openEditor(page, context);
   await standsIn(page, "Catalogue", { back: "Produits" });
-  await expect(page.getByText("Télésahel 43TS · 43 pouces · Variante exacte", { exact: true })).toBeVisible();
+  await expect(page.getByText("Télésahel 43TS · 43 pouces · Produit exact", { exact: true })).toBeVisible();
   const form = fields(page);
   await expect(form.getByRole("textbox", { name: "Titre" })).toHaveValue("Télésahel 43TS · 43 pouces");
   // An attribute the published version doesn't state can be stated (cat §8.2).
   await expect(form.getByRole("combobox", { name: "Wi-Fi" })).toHaveValue("true");
   await expect(form.getByRole("combobox", { name: "Résolution" })).toHaveValue("");
   await expect(form.getByRole("textbox", { name: "Code-barres vérifié" })).toHaveValue("");
-  await expect(form.getByRole("textbox", { name: "Alias" })).toHaveValue("télé télésahel 43");
-  await expect(form.getByRole("checkbox")).toHaveCount(1);
-  await expect(form.getByRole("checkbox", { name: "Brouillon prêt pour la revue" })).toBeChecked();
+  await expect(form.getByRole("textbox", { name: "Autres noms" })).toHaveValue("télé télésahel 43");
+  // No mark to say it's ready for review: it held nothing back (ADR-073).
+  await expect(form.getByRole("checkbox")).toHaveCount(0);
   // Fixed, it's read once and never a field that can't be typed in.
   const fixed = read(page, "Fixé par la version publiée");
   await expect(fixed.locator("dt")).toHaveText([
@@ -110,15 +110,15 @@ test("a published family's editor: its values not yet stated, its variants' rule
   await signIn(context, { getStudioCatalogEntry: "example=family" });
   await openForm(page, "/catalogue/produits/prd_smart_tv_43/modifier", "Modifier le produit");
   const form = fields(page);
-  await expect(form.getByRole("textbox", { name: "Nom générique" })).toHaveValue("Smart TV 43 pouces");
+  await expect(form.getByRole("textbox", { name: "Nom", exact: true })).toHaveValue("Smart TV 43 pouces");
   await expect(
-    form.getByRole("group", { name: "Attributs de la famille" }).getByRole("combobox", { name: "Wi-Fi" }),
+    form.getByRole("group", { name: "Caractéristiques communes" }).getByRole("combobox", { name: "Wi-Fi" }),
   ).toHaveValue("");
-  await expect(form.getByRole("textbox", { name: "Alias" })).toHaveValue("télé 43 · tv 43");
+  await expect(form.getByRole("textbox", { name: "Autres noms" })).toHaveValue("télé 43 · tv 43");
   const fixed = read(page, "Fixé par la version publiée");
   await expect(fact(fixed, "Écran")).toHaveText(/^43\spouces$/u);
-  await expect(fact(fixed, "Exigés dans une demande")).toHaveText("Écran");
-  await expect(fixed.getByRole("link", { name: "Créer une autre famille" })).toHaveAttribute(
+  await expect(fact(fixed, "Exigées dans une demande")).toHaveText("Écran");
+  await expect(fixed.getByRole("link", { name: "Créer un autre produit général" })).toHaveAttribute(
     "href",
     "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
   );
@@ -141,7 +141,7 @@ test("a change is saved as the draft: only the fields changed, with If-Match and
   await expect(unchanged.getByRole("heading")).toBeFocused();
   expect(await sent(DRAFT)).toHaveLength(0);
 
-  await fields(page).getByRole("textbox", { name: "Alias" }).fill("télé télésahel 43, tv télésahel 43");
+  await fields(page).getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43, tv télésahel 43");
   await accessible(page);
   await shoot(page, "S02-variante-modifiee", ["1280", "390"]);
   // Read before the save as the page read it, and after it as saved.
@@ -159,9 +159,10 @@ test("a change is saved as the draft: only the fields changed, with If-Match and
   expect(puts).toHaveLength(1);
   expect(puts[0]?.ifMatch).toBe('"3"');
   expect(puts[0]?.idempotencyKey).toBeNull();
-  expect(puts[0]?.body).toEqual({ aliases: ["télé télésahel 43", "tv télésahel 43"] });
+  // The draft someone had marked for review loses the mark with its next save (ADR-073).
+  expect(puts[0]?.body).toEqual({ aliases: ["télé télésahel 43", "tv télésahel 43"], ready_for_review: false });
   // The product read again, its draft as saved; said once, and the list it came from kept.
-  await expect(fact(page, "Alias")).toHaveText("télé télésahel 43, tv télésahel 43");
+  await expect(fact(page, "Autres noms")).toHaveText("télé télésahel 43, tv télésahel 43");
   await expect(page).toHaveURL(/\/var_telesahel_43ts\?q=tv&statut=published$/u);
   await expect(wayBack(page)).toHaveAttribute("href", "/catalogue/produits?q=tv&statut=published");
   await expect(page.getByRole("button", { name: "Vérifier avant publication" })).toBeVisible();
@@ -181,7 +182,7 @@ test("the browser's Back after a save shows the product as saved, never as it wa
   await expect(title(page)).toHaveText("Télésahel 43TS · 43 pouces");
   await page.getByRole("link", { name: "Modifier le brouillon" }).click();
   await expect(title(page)).toHaveText("Modifier le brouillon");
-  await fields(page).getByRole("textbox", { name: "Alias" }).fill("télé télésahel 43, tv télésahel 43");
+  await fields(page).getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43, tv télésahel 43");
   await mock(context, {
     getStudioCatalogEntry: "example=web-entry-telesahel-then-saved",
     saveCatalogVersion: "example=web-telesahel-saved",
@@ -191,7 +192,7 @@ test("the browser's Back after a save shows the product as saved, never as it wa
   await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toHaveCount(0);
-  await expect(fact(page, "Alias")).toHaveText("télé télésahel 43, tv télésahel 43");
+  await expect(fact(page, "Autres noms")).toHaveText("télé télésahel 43, tv télésahel 43");
 });
 
 test("a field Studio refuses says why beside it, and nothing is sent", async ({ page, context }) => {
@@ -236,6 +237,7 @@ test("the API's refusal of a material change says to create another entry; nothi
         { type: "boolean", key: "wifi", value: true },
         { type: "choice", key: "resolution", value: "full_hd" },
       ],
+      ready_for_review: false,
     },
   ]);
   await expect(fields(page).getByRole("combobox", { name: "Résolution" })).toHaveValue("full_hd");
@@ -280,9 +282,11 @@ test("the image: another approved image allowed on the entry, saved as the draft
   await save(page);
   await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
   const puts = await sent(DRAFT, "PUT");
-  expect(puts.map((r) => r.body)).toEqual([{ image: { source: "library", image_id: "img_telesahel_43ts" } }]);
+  expect(puts.map((r) => r.body)).toEqual([
+    { image: { source: "library", image_id: "img_telesahel_43ts" }, ready_for_review: false },
+  ]);
   await expect(image).toHaveAccessibleDescription(
-    /Cette image n’est plus approuvée, ou c’est l’image exacte d’une autre variante/u,
+    /Cette image n’est plus approuvée, ou c’est l’image exacte d’un autre produit/u,
   );
   await expect(image.getByRole("radio", { name: /img_telesahel_43ts/u })).toBeChecked();
   await accessible(page);
@@ -329,13 +333,13 @@ test("an image withdrawn since the version named it is said as such, and another
 
   // Another field saved alone names no image, so the API refuses the draft that would keep it: said at
   // the field, and still none chosen.
-  await fields(page).getByRole("textbox", { name: "Alias" }).fill("télé télésahel 43 · tv télésahel 43");
+  await fields(page).getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43 · tv télésahel 43");
   await mock(context, { ...answers, saveCatalogVersion: "example=web-save-image" });
   await resetSeen();
   await save(page);
   await expect(page.getByRole("alert", { name: "Brouillon non enregistré" })).toBeVisible();
   const [refused] = await sent(DRAFT, "PUT");
-  expect(Object.keys(refused?.body ?? {})).toEqual(["aliases"]);
+  expect(Object.keys(refused?.body ?? {})).toEqual(["aliases", "ready_for_review"]);
   await expect(image).toHaveAccessibleDescription(/Cette image n’est plus approuvée/u);
   await expect(image.locator("input:checked")).toHaveCount(0);
 
@@ -350,6 +354,7 @@ test("an image withdrawn since the version named it is said as such, and another
     {
       aliases: ["télé télésahel 43", "tv télésahel 43"],
       image: { source: "library", image_id: "img_smart_tv_43" },
+      ready_for_review: false,
     },
   ]);
 });
@@ -412,7 +417,7 @@ test("an entry saved meanwhile by someone else: nothing is sent, and the operato
 }) => {
   await openEditor(page, context);
   const form = fields(page);
-  await form.getByRole("textbox", { name: "Alias" }).fill("télé télésahel 43 · tv télésahel 43");
+  await form.getByRole("textbox", { name: "Autres noms" }).fill("télé télésahel 43 · tv télésahel 43");
   await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-moved" });
   await save(page);
   const changed = page.getByRole("status", { name: "Produit modifié entre-temps" });
@@ -421,7 +426,7 @@ test("an entry saved meanwhile by someone else: nothing is sent, and the operato
   await expect(changed.getByRole("heading")).toBeFocused();
   // The title someone else respelled, the aliases the operator typed.
   await expect(form.getByRole("textbox", { name: "Titre" })).toHaveValue("Télésahel 43TS · écran 43 pouces");
-  await expect(form.getByRole("textbox", { name: "Alias" })).toHaveValue("télé télésahel 43 · tv télésahel 43");
+  await expect(form.getByRole("textbox", { name: "Autres noms" })).toHaveValue("télé télésahel 43 · tv télésahel 43");
   expect(await sent(DRAFT)).toHaveLength(0);
   await accessible(page);
   await shoot(page, "S02-modifiee-entre-temps", ["1280", "390"]);
@@ -435,7 +440,7 @@ test("an entry saved meanwhile by someone else: nothing is sent, and the operato
   await expect(page.getByRole("status", { name: "Brouillon enregistré" })).toBeVisible();
   const puts = await sent(DRAFT, "PUT");
   expect(puts.map((r) => [r.ifMatch, r.body])).toEqual([
-    ['"4"', { aliases: ["télé télésahel 43", "tv télésahel 43"] }],
+    ['"4"', { aliases: ["télé télésahel 43", "tv télésahel 43"], ready_for_review: false }],
   ]);
   await expect(title(page)).toHaveText("Télésahel 43TS · écran 43 pouces");
 });
@@ -466,7 +471,9 @@ test("a product whose category can't be read isn't edited without its fields, an
   await signIn(context, { ...TELESAHEL, listStudioCategories: "code=502" });
   await page.goto(EDITOR);
   const unread = page.getByRole("alert", { name: "Modification indisponible" });
-  await expect(unread).toContainText("Les attributs de la catégorie ou la famille n’ont pas pu être lus");
+  await expect(unread).toContainText(
+    "Les caractéristiques de la catégorie ou le produit général n’ont pas pu être lus",
+  );
   await expect(unread.getByRole("link", { name: "Réessayer" })).toHaveAttribute("href", EDITOR);
   await expect(page.getByRole("button", { name: "Enregistrer le brouillon" })).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -494,7 +501,7 @@ test("a save that got no answer may have gone through: its retry reads the entry
   context,
 }) => {
   await openEditor(page, context, { saveCatalogVersion: "code=502" });
-  const aliases = fields(page).getByRole("textbox", { name: "Alias" });
+  const aliases = fields(page).getByRole("textbox", { name: "Autres noms" });
   await aliases.fill("télé télésahel 43 · tv télésahel 43");
   await save(page);
   const unknown = page.getByRole("alert", { name: "Réponse non reçue" });
@@ -536,18 +543,18 @@ test("Ajouter un produit asks for a category, then for the family a variant goes
   await page.getByRole("button", { name: "Continuer" }).click();
   await expect(page).toHaveURL(/\/catalogue\/produits\/nouveau\?categorie=cat_televiseurs$/u);
   await expect(page.getByText("Catégorie · Téléviseurs", { exact: true })).toBeVisible();
-  const families = page.getByRole("region", { name: "Dans quelle famille ?" });
+  const families = page.getByRole("region", { name: "Sous quel produit général ?" });
   await expect(families.getByRole("listitem").getByRole("heading")).toHaveText([
     "Smart TV 43 pouces",
     "Smart TV 32 pouces",
   ]);
   await expect(families.getByRole("listitem").first()).toContainText(/Écran\s: 43\spouces/u);
-  await expect(families.getByRole("listitem").nth(1)).toContainText("Brouillon");
-  await expect(families.getByRole("link", { name: "Ajouter une variante Smart TV 43 pouces" })).toHaveAttribute(
+  await expect(families.getByRole("listitem").nth(1)).toContainText("Brouillon · pas encore visible");
+  await expect(families.getByRole("link", { name: "Ajouter un produit exact Smart TV 43 pouces" })).toHaveAttribute(
     "href",
     "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
   );
-  await expect(families.getByRole("link", { name: "Créer une famille dans cette catégorie" })).toHaveAttribute(
+  await expect(families.getByRole("link", { name: "Créer un produit général dans cette catégorie" })).toHaveAttribute(
     "href",
     "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
   );
@@ -558,11 +565,11 @@ test("Ajouter un produit asks for a category, then for the family a variant goes
 
   // Among many families, one is found by its name.
   await mock(context, { listStudioCatalog: "example=web-no-families" });
-  await families.getByRole("searchbox", { name: "Chercher une famille de cette catégorie" }).fill(" smart tv ");
+  await families.getByRole("searchbox", { name: "Chercher un produit général de cette catégorie" }).fill(" smart tv ");
   await families.getByRole("button", { name: "Rechercher" }).click();
-  await expect(families).toContainText("Aucune famille de cette catégorie ne correspond à « smart tv ».");
+  await expect(families).toContainText("Aucun produit général de cette catégorie ne correspond à « smart tv ».");
   expect((await lists()).at(-1)).toBe("/v1/studio/catalog-entries?kind=family&category_id=cat_televiseurs&q=smart+tv");
-  await expect(families.getByRole("link", { name: "Voir les familles de la catégorie" })).toHaveAttribute(
+  await expect(families.getByRole("link", { name: "Voir les produits généraux de la catégorie" })).toHaveAttribute(
     "href",
     "/catalogue/produits/nouveau?categorie=cat_televiseurs",
   );
@@ -575,7 +582,7 @@ test("a family is created in a category, from its published schema, under one ke
   context,
 }) => {
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-  await openForm(page, "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", "Créer une famille");
+  await openForm(page, "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", "Créer un produit général");
   await expect(page.getByText("Catégorie Téléviseurs", { exact: true })).toBeVisible();
 
   // Nothing typed: refused beside the field, nothing sent.
@@ -584,14 +591,14 @@ test("a family is created in a category, from its published schema, under one ke
     "Corrigez les champs signalés. Rien n’a été créé.",
   );
   const form = fields(page);
-  await expect(form.getByRole("textbox", { name: "Nom générique" })).toHaveAccessibleDescription(/À renseigner\./u);
+  await expect(form.getByRole("textbox", { name: "Nom", exact: true })).toHaveAccessibleDescription(/À renseigner\./u);
   expect(await sent("/v1/studio/catalog-families")).toHaveLength(0);
 
-  await form.getByRole("textbox", { name: "Nom générique" }).fill("Smart TV 32 pouces");
-  const values = form.getByRole("group", { name: "Attributs de la famille" });
+  await form.getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV 32 pouces");
+  const values = form.getByRole("group", { name: "Caractéristiques communes" });
   await values.getByRole("textbox", { name: "Écran" }).fill("32");
-  await form.getByRole("group", { name: "Exigés dans une demande" }).getByRole("checkbox", { name: "Écran" }).check();
-  await form.getByRole("textbox", { name: "Alias" }).fill("télé 32");
+  await form.getByRole("group", { name: "Exigées dans une demande" }).getByRole("checkbox", { name: "Écran" }).check();
+  await form.getByRole("textbox", { name: "Autres noms" }).fill("télé 32");
   await accessible(page);
   await shoot(page, "S02-nouvelle-famille");
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
@@ -622,17 +629,17 @@ test("a variant is created in its family, stating the family's values; one with 
   context,
 }) => {
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id", createCatalogVariant: "code=502" });
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter une variante");
-  await expect(page.getByText("Famille Smart TV 43 pouces", { exact: true })).toBeVisible();
+  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
+  await expect(page.getByText("Produit général · Smart TV 43 pouces", { exact: true })).toBeVisible();
   const form = fields(page);
-  const kind = page.getByRole("group", { name: "Type de variante" });
+  const kind = page.getByRole("group", { name: "Marque et référence" });
   // The family's values are stated by each of its variants: read, never typed here.
   await expect(form.getByRole("textbox", { name: "Écran" })).toHaveCount(0);
-  await expect(fact(read(page, "Repris de la famille"), "Écran")).toHaveText(/^43\spouces$/u);
+  await expect(fact(read(page, "Repris du produit général"), "Écran")).toHaveText(/^43\spouces$/u);
   // A generic variant names no brand and no reference.
-  await kind.getByRole("radio", { name: /^Générique/u }).check();
+  await kind.getByRole("radio", { name: /^Sans marque/u }).check();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveCount(0);
-  await kind.getByRole("radio", { name: /^Exacte/u }).check();
+  await kind.getByRole("radio", { name: /^Avec une marque/u }).check();
 
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
   await expect(form.getByRole("textbox", { name: "Marque" })).toHaveAccessibleDescription(/À renseigner\./u);
@@ -714,10 +721,10 @@ test("creating is an administrator's, and a family that isn't there takes no var
   }
   // The contract's default entry is a variant: no variant is created in it.
   await page.goto("/catalogue/produits/nouvelle-variante?famille=var_ecranor_43ex1");
-  await expect(title(page)).toHaveText("Famille introuvable");
+  await expect(title(page)).toHaveText("Produit général introuvable");
   await resetSeen();
   await page.goto("/catalogue/produits/nouvelle-variante?famille=var%20inconnue");
-  await expect(title(page)).toHaveText("Famille introuvable");
+  await expect(title(page)).toHaveText("Produit général introuvable");
   expect((await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries/"))).toHaveLength(0);
   await page.goto("/catalogue/produits/nouveau?categorie=cat_inconnue");
   await expect(page.getByRole("status", { name: "Catégorie introuvable" })).toBeVisible();
@@ -729,7 +736,7 @@ test("a creation refused after one that got no answer says the first may have be
   context,
 }) => {
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id", createCatalogVariant: "code=502" });
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter une variante");
+  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
   const form = fields(page);
   await form.getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
   await form.getByRole("textbox", { name: "Marque" }).fill("Télésahel");
@@ -764,7 +771,7 @@ test("a form gone back to after its creation says it made a product already, the
 }) => {
   const answers = { getStudioCatalogEntry: "example=web-entries-by-id" };
   await signIn(context, answers);
-  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter une variante");
+  await openForm(page, "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43", "Ajouter un produit exact");
   const reference = fields(page).getByRole("textbox", { name: "Référence fabricant" });
   await fields(page).getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TW · 43 pouces");
   await fields(page).getByRole("textbox", { name: "Marque" }).fill("Télésahel");
@@ -773,7 +780,7 @@ test("a form gone back to after its creation says it made a product already, the
   await expect(page.getByRole("status", { name: "Brouillon créé" })).toBeVisible();
 
   await page.goBack();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter une variante");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter un produit exact");
   await scripted(page, "main form");
   await fields(page).getByRole("textbox", { name: "Titre" }).fill("Télésahel 43TX · 43 pouces");
   await fields(page).getByRole("textbox", { name: "Marque" }).fill("Télésahel");

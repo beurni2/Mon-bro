@@ -10,22 +10,22 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { cleanReason } from "../../../../../src/command.ts";
-import { t } from "../../../../../src/strings.ts";
-import { Icon } from "../../../../icons.tsx";
-import { useStep } from "../../../../use-step.ts";
-import { ActionRow } from "../../../action-row.tsx";
-import { PressKey } from "../../../press-key.tsx";
-import { ReasonField } from "../../../reason-field.tsx";
-import { Refused } from "../../../refused.tsx";
-import { sendWith } from "../../../send-with.ts";
-import { StatusPanel } from "../../../status.tsx";
-import { OperatorLine } from "../../../viewer-access.tsx";
+import { cleanReason } from "../../../../../../src/command.ts";
+import { t } from "../../../../../../src/strings.ts";
+import { Icon } from "../../../../../icons.tsx";
+import { useStep } from "../../../../../use-step.ts";
+import { ActionRow } from "../../../../action-row.tsx";
+import { PressKey } from "../../../../press-key.tsx";
+import { ReasonField } from "../../../../reason-field.tsx";
+import { Refused } from "../../../../refused.tsx";
+import { sendWith } from "../../../../send-with.ts";
+import { StatusPanel } from "../../../../status.tsx";
+import { OperatorLine } from "../../../../viewer-access.tsx";
 import { retryStep } from "./actions.ts";
 import type { RetryState } from "./steps.ts";
-import { Doing } from "../../../../interrupted.tsx";
+import { Doing } from "../../../../../interrupted.tsx";
 
-const LIST = "/catalogue/indexation";
+const LIST = "/reglages/ia/indexation";
 
 export function JobActions({
   job,

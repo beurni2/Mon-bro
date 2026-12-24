@@ -141,9 +141,7 @@ describe("a shop's proposal", () => {
   });
 
   it("says the registration as the API answered it, each reason its own words", () => {
-    expect(registrationWords({ outcome: "registered", branch_product_id: "bpr_1" })).toBe(
-      "Inscription créée à la boutique",
-    );
+    expect(registrationWords({ outcome: "registered", branch_product_id: "bpr_1" })).toBe("Fait");
     const reasons = ["no_consent", "not_as_described", "condition_not_allowed", "not_authorized"] as const;
     const words = reasons.map((reason) => registrationWords({ outcome: "not_registered", reason }));
     expect(new Set(words).size).toBe(reasons.length);

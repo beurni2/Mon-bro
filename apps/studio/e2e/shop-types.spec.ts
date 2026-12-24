@@ -15,7 +15,7 @@ const EDIT = `${TV}/modifier`;
 const TV_API = "/v1/studio/shop-types/sht_electronique_tv";
 const REASON = "Présenter les téléviseurs 32 pouces aux boutiques Électronique.";
 const ABOUT =
-  "Un type choisit ce qu’une boutique voit d’abord dans Mes produits. Il n’inscrit aucun produit et n’ouvre aucune demande.";
+  "Un type choisit ce qu’une boutique voit d’abord dans Mes produits. Il n’ajoute aucun produit et n’ouvre aucune demande.";
 /** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
 const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 
@@ -28,8 +28,9 @@ const nameField = (page: Page) => page.getByRole("textbox", { name: "Nom du type
 const reason = (page: Page) => page.getByRole("textbox", { name: "Motif" });
 const save = (page: Page) => page.getByRole("button", { name: "Enregistrer", exact: true });
 const box = (page: Page, name: string) => page.getByRole("checkbox", { name, exact: true });
-const added = (page: Page) => page.getByRole("group", { name: "Familles ajoutées" });
-const found = (page: Page, q: string) => page.getByRole("group", { name: `Familles trouvées pour «\u00a0${q}\u00a0»` });
+const added = (page: Page) => page.getByRole("group", { name: "Produits généraux ajoutés" });
+const found = (page: Page, q: string) =>
+  page.getByRole("group", { name: `Produits généraux trouvés pour «\u00a0${q}\u00a0»` });
 
 async function signIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
@@ -60,7 +61,7 @@ test("the types, each with what it presents, and one type's page with what its s
   ]);
   await expect(row(page, "Alimentation générale").getByRole("cell")).toHaveText([
     "Alimentation",
-    "Aucune",
+    "Aucun",
     "Ouvrir Alimentation générale",
   ]);
   await expect(row(page, "Électronique et télévision").getByRole("cell")).toHaveText([
@@ -79,8 +80,10 @@ test("the types, each with what it presents, and one type's page with what its s
   await expect(title(page)).toHaveText("Électronique et télévision");
   await standsIn(page, "Catalogue", { back: "Types de boutique" });
   await expect(fact(page, "Catégories")).toHaveText(/^Électronique\s*Électronique · Téléviseurs$/u);
-  await expect(fact(page, "Familles ajoutées")).toHaveText("Smart TV 43 pouces");
-  await expect(fact(page, "Produits à parcourir")).toHaveText(/^1 famille publiée\s*2 variantes publiées$/u);
+  await expect(fact(page, "Produits généraux ajoutés")).toHaveText("Smart TV 43 pouces");
+  await expect(fact(page, "Produits à parcourir")).toHaveText(
+    /^1 produit général publié\s*2 produits exacts publiés$/u,
+  );
   expect((await sent(`${TV_API}/preview`, "GET")).length).toBe(1);
   await accessible(page);
   await shoot(page, "S02-type");
@@ -122,7 +125,9 @@ test("a type's address as it was opens its page; a category no longer open to sh
   await expect(fact(page, "Catégories")).toHaveText(
     /^Électronique\s*Électronique · Téléviseurs \(pas présentée pour l’instant\)$/u,
   );
-  await expect(fact(page, "Produits à parcourir")).toHaveText(/^Aucune famille publiée\s*1 variante publiée$/u);
+  await expect(fact(page, "Produits à parcourir")).toHaveText(
+    /^Aucun produit général publié\s*1 produit exact publié$/u,
+  );
 });
 
 test("a family found by its words, ticked and saved: a PATCH under If-Match with no key, the families and the reason (T54)", async ({
@@ -133,7 +138,7 @@ test("a family found by its words, ticked and saved: a PATCH under If-Match with
   await page.goto(EDIT);
   // Typed before the search, kept through it: the search changes the address, not the form.
   await reason(page).fill(REASON);
-  await page.getByRole("searchbox", { name: "Chercher une famille à ajouter" }).fill("smart tv");
+  await page.getByRole("searchbox", { name: "Chercher un produit général à ajouter" }).fill("smart tv");
   await page.getByRole("button", { name: "Chercher" }).click();
   await expect(page).toHaveURL(`${EDIT}?famille=smart+tv`);
   const results = found(page, "smart tv");
@@ -142,7 +147,7 @@ test("a family found by its words, ticked and saved: a PATCH under If-Match with
   await expect(results.getByRole("checkbox", { name: "Smart TV 32 pouces" })).not.toBeChecked();
   // A draft family may be added; shops see it once it's published.
   await expect(
-    results.getByRole("checkbox", { name: /^Smart TV 50 pouces \(brouillon\s: présentée une fois publiée\)$/u }),
+    results.getByRole("checkbox", { name: /^Smart TV 50 pouces \(brouillon\s: présenté une fois publié\)$/u }),
   ).not.toBeChecked();
   await expect(reason(page)).toHaveValue(REASON);
   const searched = (await seenByApi()).filter((r) => r.path.startsWith("/v1/studio/catalog-entries"));
@@ -167,7 +172,7 @@ test("a family found by its words, ticked and saved: a PATCH under If-Match with
   // The type's page, which says so over its actions, once: the address loses `enregistre`.
   await expect(page.getByRole("heading", { name: "Type enregistré" })).toBeFocused();
   await expect(page).toHaveURL(TV);
-  await expect(fact(page, "Familles ajoutées")).toHaveText(/^Smart TV 43 pouces\s*Smart TV 32 pouces$/u);
+  await expect(fact(page, "Produits généraux ajoutés")).toHaveText(/^Smart TV 43 pouces\s*Smart TV 32 pouces$/u);
   const patches = await sent(TV_API, "PATCH");
   expect(patches.map((r) => [r.ifMatch, r.idempotencyKey, r.body])).toEqual([
     ['"2"', null, { family_ids: ["prd_smart_tv_43", "prd_smart_tv_32"], reason: REASON }],
@@ -199,7 +204,7 @@ test("a type changed by someone else meanwhile is shown, never overwritten unask
   await expect(changed).toBeVisible();
   await expect(fact(changed, "Nom du type")).toHaveText("Télévision");
   await expect(fact(changed, "Catégories")).toHaveText("Électronique · Téléviseurs");
-  await expect(fact(changed, "Familles ajoutées")).toHaveText("Smart TV 43 pouces");
+  await expect(fact(changed, "Produits généraux ajoutés")).toHaveText("Smart TV 43 pouces");
   await expect(page.getByRole("heading", { name: "Type modifié entre-temps" })).toBeFocused();
   expect(await sent(TV_API, "PATCH")).toEqual([]);
   // The other operator's name and categories, which this one didn't touch, are laid under the form;
@@ -264,7 +269,7 @@ test("refusals show beside their fields and take the focus; a form Studio refuse
   await nameField(page).fill("Électronique et télévision");
   await box(page, "Smart TV 43 pouces").uncheck();
   await save(page).click();
-  await expect(page.getByText("Une famille cochée est archivée ou n’existe plus : décochez-la.")).toBeVisible();
+  await expect(page.getByText("Un produit général coché est archivé ou n’existe plus : décochez-le.")).toBeVisible();
   await expect(page.locator("#families-legend")).toBeFocused();
 
   // Nothing to save: said, nothing sent.
@@ -341,12 +346,14 @@ test("a new type with its name, its categories and the reason, under one key, op
   await page.getByRole("button", { name: "Créer le type" }).click();
   await expect(page.getByRole("heading", { name: "Type créé" })).toBeFocused();
   await expect(page.getByRole("status").filter({ hasText: "Type créé" })).toContainText(
-    /Ajoutez-lui des familles si besoin, avec «\sModifier\s»\./u,
+    /Ajoutez-lui des produits généraux si besoin, avec «\sModifier\s»\./u,
   );
   await expect(page).toHaveURL(`${TYPES}/sht_electromenager`);
   await expect(title(page)).toHaveText("Électroménager");
-  await expect(fact(page, "Familles ajoutées")).toHaveText("Aucune");
-  await expect(fact(page, "Produits à parcourir")).toHaveText(/^Aucune famille publiée\s*Aucune variante publiée$/u);
+  await expect(fact(page, "Produits généraux ajoutés")).toHaveText("Aucun");
+  await expect(fact(page, "Produits à parcourir")).toHaveText(
+    /^Aucun produit général publié\s*Aucun produit exact publié$/u,
+  );
   const posts = await sent("/v1/studio/shop-types", "POST");
   expect(posts.map((r) => r.body)).toEqual([
     {

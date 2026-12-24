@@ -22,7 +22,7 @@
 //   neither when Studio couldn't read that answer.
 import { randomUUID } from "node:crypto";
 
-import { call, type IndexingJobBody } from "../../../../../src/api.ts";
+import { call, type IndexingJobBody } from "../../../../../../src/api.ts";
 import {
   answerOf,
   type CommandKey,
@@ -34,10 +34,10 @@ import {
   unansweredAfter,
   unansweredOf,
   uncertainIf,
-} from "../../../../../src/command.ts";
-import { jobPath, pickJob, retryBody, type RetryTyped } from "../../../../../src/indexing.ts";
-import type { StudioRole } from "../../../../../src/roles.ts";
-import { viewerRoles } from "../../../../../src/viewer.ts";
+} from "../../../../../../src/command.ts";
+import { jobPath, pickJob, retryBody, type RetryTyped } from "../../../../../../src/indexing.ts";
+import type { StudioRole } from "../../../../../../src/roles.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 
 /** How the last send from the form ended, when the form stays. */
 export type Result =

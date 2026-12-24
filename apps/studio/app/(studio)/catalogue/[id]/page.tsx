@@ -166,13 +166,12 @@ export default async function ProposalPage({
         head={
           <SubmissionHead
             source="shop"
-            id={proposal.id}
             status={proposal.status}
             shop={shop}
             refreshed={result.answeredAt === undefined ? null : when(result.answeredAt)}
           />
         }
-        goneHead={<SubmissionHead source="shop" id={proposal.id} />}
+        goneHead={<SubmissionHead source="shop" />}
         main={<ProposalRecord proposal={proposal} category={category} at={at} when={when} />}
         notice={
           // Back from the editor with a variant, to a proposal that doesn't wait for Studio now, and

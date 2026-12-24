@@ -69,8 +69,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue": "catalog/proposals",
   "/catalogue/demande": "catalog/search/measures",
   "/catalogue/fusion": "catalog/products",
-  "/catalogue/indexation": "catalog/search/indexing",
-  "/catalogue/indexation/x": "catalog/search/indexing",
+  "/reglages/ia/indexation": "settings/ai/indexing",
+  "/reglages/ia/indexation/x": "settings/ai/indexing",
   "/catalogue/photos": "catalog/photos",
   "/catalogue/photos/nouvelle": "catalog/photos",
   "/catalogue/photos/x": "catalog/photos",
@@ -129,29 +129,24 @@ describe("Studio's areas", () => {
     expect(labels("catalog", ["admin"])).toEqual([
       "Propositions",
       "Produits",
-      "Catégories et attributs",
+      "Catégories",
       "Types de boutique",
       "Photothèque",
-      "Recherche et indexation",
+      "Recherches",
     ]);
     expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes"]);
-    expect(labels("settings", ["admin"])).toEqual([
-      "Localités et zones",
-      "Équipe et accès",
-      "Fonctions",
-      "IA et opérations",
-    ]);
+    expect(labels("settings", ["admin"])).toEqual(["Localités et zones", "Équipe et accès", "Fonctions", "Technique"]);
     expect(groupPages(SEARCH_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
-      "Indexation",
-      "Vocabulaire",
+      "Mots des acheteurs",
       "Recherches sans résultat",
       "Catalogue et demande",
     ]);
     expect(groupPages(REPORT_PAGES, ["admin"]).map((page) => t(page.label))).toEqual(["Demandes", "Avis", "Messages"]);
     expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
-      "Modèles et consignes",
       "Budget IA",
       "Usage IA",
+      "Indexation",
+      "Modèles et consignes",
     ]);
   });
 
@@ -292,9 +287,9 @@ describe("where a page stands", () => {
   });
 
   it("leads back from a short list's page to the list, unless it's the only one the roles read", () => {
-    expect(way("/catalogue/indexation")).toBe("← Recherche et indexation /catalogue/recherche");
-    expect(way("/reglages/ia/budget", ["finance"])).toBe("← IA et opérations /reglages/ia");
-    expect(way("/catalogue/recherches-sans-resultat")).toBe("← Recherche et indexation /catalogue/recherche");
+    expect(way("/reglages/ia/indexation")).toBe("← Technique /reglages/ia");
+    expect(way("/reglages/ia/budget", ["finance"])).toBe("← Technique /reglages/ia");
+    expect(way("/catalogue/recherches-sans-resultat")).toBe("← Recherches /catalogue/recherche");
     // Support's only page of Catalogue stands alone in its area.
     expect(way("/catalogue/recherches-sans-resultat", ["support"])).toBeNull();
   });

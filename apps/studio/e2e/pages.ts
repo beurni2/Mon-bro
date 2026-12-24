@@ -37,7 +37,7 @@ export const PAGES: readonly Shown[] = [
     forms: 4,
     choices: { getStudioCatalogProposal: "example=web-proposal-v2", listCategories: "example=web-categories-tv" },
   },
-  { path: "/catalogue/recherche", heading: "Recherche et indexation", forms: 0 },
+  { path: "/catalogue/recherche", heading: "Recherches", forms: 0 },
   { path: "/catalogue/suggestions/csg_telesahel_43ts", heading: "Suggestion de produit", forms: 3 },
   { path: "/catalogue/fusion", heading: "Choisir le doublon", forms: 1 },
   {
@@ -67,10 +67,14 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { listStudioCatalog: "example=web-tv-families" },
   },
-  { path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", heading: "Créer une famille", forms: 1 },
+  {
+    path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
+    heading: "Créer un produit général",
+    forms: 1,
+  },
   {
     path: "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
-    heading: "Ajouter une variante",
+    heading: "Ajouter un produit exact",
     forms: 1,
     choices: { getStudioCatalogEntry: "example=web-entries-by-id" },
   },
@@ -98,7 +102,7 @@ export const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas",
-    heading: "Catégories et attributs",
+    heading: "Catégories",
     forms: 0,
     choices: { listStudioCategories: "example=web-categories" },
   },
@@ -119,7 +123,7 @@ export const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/schemas/cat_televiseurs/brouillon",
-    heading: "Attributs de Téléviseurs",
+    heading: "Caractéristiques de Téléviseurs",
     forms: 1,
     choices: { getStudioCategory: "example=web-category-televiseurs-draft" },
   },
@@ -153,7 +157,7 @@ export const PAGES: readonly Shown[] = [
   },
   {
     path: "/catalogue/vocabulaire",
-    heading: "Vocabulaire",
+    heading: "Mots des acheteurs",
     forms: 2,
     choices: { listStudioVocabulary: "example=web-vocabulary-first-page" },
   },
@@ -218,7 +222,7 @@ export const PAGES: readonly Shown[] = [
     },
   },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
-  { path: "/reglages/ia", heading: "IA et opérations", forms: 0 },
+  { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },
   { path: "/reglages/ia/budget", heading: "Budget IA", forms: 0 },
   { path: "/reglages/ia/usage", heading: "Usage IA", forms: 1 },
@@ -329,7 +333,7 @@ export const PAGES: readonly Shown[] = [
   },
   // S02 / Indexation: the states are links; a failed job's retry posts to Studio's server.
   {
-    path: "/catalogue/indexation",
+    path: "/reglages/ia/indexation",
     heading: "Indexation",
     forms: 2,
     choices: {
@@ -338,7 +342,7 @@ export const PAGES: readonly Shown[] = [
     },
   },
   {
-    path: "/catalogue/indexation/idx_telesahel_43ts_2",
+    path: "/reglages/ia/indexation/idx_telesahel_43ts_2",
     heading: "Télésahel 43TS · 43 pouces",
     forms: 1,
     choices: { getStudioIndexingJob: "example=web-indexing-job-failed" },

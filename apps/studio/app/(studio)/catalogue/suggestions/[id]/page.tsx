@@ -128,12 +128,11 @@ export default async function SuggestionPage({
       head={
         <SubmissionHead
           source="buyer"
-          id={suggestion.id}
           status={suggestion.status}
           refreshed={result.answeredAt === undefined ? null : when(result.answeredAt)}
         />
       }
-      goneHead={<SubmissionHead source="buyer" id={suggestion.id} />}
+      goneHead={<SubmissionHead source="buyer" />}
       main={<SuggestionRecord suggestion={suggestion} category={category} at={at} when={when} />}
       notice={null}
       outcome={

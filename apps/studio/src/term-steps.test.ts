@@ -1,4 +1,4 @@
-// S02 / Vocabulaire / Nouveau terme and Modifier on Studio's server, with the API client and the
+// S02 / Mots des acheteurs / Nouveau terme and Modifier on Studio's server, with the API client and the
 // viewer's roles replaced (app/(studio)/catalogue/vocabulaire/term-steps.ts; ai §16.2, §17; T7, T54):
 // a creation under one key kept while its body is the same and in doubt until its own key answers; a
 // change read first, sent under If-Match with no key, never over a term changed meanwhile; each field
