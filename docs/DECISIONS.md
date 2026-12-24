@@ -908,3 +908,31 @@ Alternatives:
 - **Both of the first two again before choosing:** offered on the card, and not chosen.
 Consequences: for 10 000 buyers who send 30 messages each a month, some US$215 a month at Cloudflare's price of 23 December 2026 and the corrected instructions' length, against US$62 for Gemma and US$12 for Granite (S13 counts it). The month's cap of US$25 across `dev` and the pilot (FQ63), where the AI switches off and the manual path stays, holds some 35 000 sentences, or 1 170 such buyers; raising it is the founder's. No target is relaxed: on that second sample it missed five of ai §18.1's, and ai §17.1's three seconds. To undo: put another candidate in `EVALUATED_MODELS`.
 Links: ai §2.2, §17, §18.1; `docs/INVARIANTS.md` T63, T67, T68; ADR-017, ADR-047, ADR-069; FQ22, FQ59, FQ63, FQ93; `docs/plans/stage-2a-models.md`.
+
+## ADR-071 · Stage 3's packs, prices, inquiries, alerts, checks and savings in T24's lock order · 2026-12-24 · proposed
+Context: T24 says competing writes take their locks in one order, and ADR-057 asks each slice that locks a new kind of row to ask first. Stage 3 (`docs/plans/stage-3-api.md`) brings seven: the packs Le Prix du Jour follows, a branch's daily price, a buyer's price inquiry and a shop's private answer to it, a price alert, Studio's check of a price, and a purchase's saving. A confirmation can race a withdrawal, a merge of the pack or a reservation at the price it replaces; a reservation at a private answer can race the shop's new answer.
+Decision:
+- **What a buyer or Studio holds comes before the catalog:** … a buyer's marks, price inquiry, price answer, price alert, price check, catalog proposal, … A buyer's inquiries and alerts take the account first, which counts them.
+- **The followed pack comes after its catalog variant, and the daily price after the branch's stock line:** … catalog variant, followed pack, branch registration, branch stock and pool, daily price, catalog entry, … So a merge (the variants, then what follows them), a confirmation (variant, pack, registration, price) and a reservation (answer, variant, registration, line, price) all go one way.
+- **The saving comes after the pickup credential,** before finance rows: the handover makes it, and a case corrects it.
+- Several of one kind in code-point order of their ids. The clock is read after the last lock (T1). A favourite is one row its own insert takes: no other command waits for it.
+- `docs/INVARIANTS.md` T24's first bullet names each row, pointing here, in the first slice that takes it.
+Alternatives:
+- **The daily price before the stock line:** nearer its registration, but a reservation locks its line before it knows what the units cost, and every movement already starts from the line.
+- **No lock on a price at a reservation, its version checked alone:** the shop could change the amount between the check and the commit, and the buyer would hold a price that no longer existed.
+Consequences: each slice lists its locks in this order in its own plan, with each race tested on real connections. To undo: nothing is built on it before the founder's answer.
+Links: spec §6, §31; `docs/INVARIANTS.md` T1, T2, T11, T24, T45; ADR-042, ADR-053, ADR-057, ADR-068.
+
+## ADR-072 · One kind of reservation, made from an offer, a daily price or a private price answer · 2026-12-24 · proposed
+Context: Spec §14 gives private offers and reservable daily prices "one reservation flow", and ux §08 the same pickup to a private answer. Since Stage 2, `app.reservation` requires a request and an offer (migration 0027), which a price doesn't have.
+Decision:
+- **`app.reservation` gains its source:** an offer, a daily price or a price answer, with that source's id and version. The request and the offer are kept for an offer alone, and a check holds each source to its own fields. Every reservation made so far is an offer's, and no row is rewritten (T59).
+- **The database keeps the terms equal to their source's** at the insert, for the three kinds, as it does for an offer (T27, T72).
+- **After that, nothing differs** but the warranty, which only an offer states: the stock movement, the deadline, the purchase, the pickup code, the counter, the receipt, the review and a support case. Only an offer's reservation touches a request.
+- **Limits of its own,** since the shop agreed to no quantity: 5 units at most, and one reservation held for each buyer, branch and pack (FQ115's default), kept by the database.
+- **The recheck is the source's own:** a price must still count, and an answer's branch must still be one the eligibility predicate admits, both under the locks.
+Alternatives:
+- **A second table for reservations at a price:** two counters, two receipts and two ways to count a unit, where T22 wants one.
+- **A hidden request and offer made for each:** the shop would find a request nobody wrote in its list and its counts, and T66 keeps the two features apart.
+Consequences: the contract's reservation names its source, and its request and offer become absent for the two new ones; the app reads the source. Slice 6 runs every existing path of a reservation for each source; the request and the offer are read today by the commit's check, the receipt, the cancellation, the handover and a case (`docs/plans/stage-3-api.md` section 9). Once a reservation exists at a price, the API can't go back to a version before that slice. To undo: turn off `daily_prices`, which leaves the reservations made; the columns stay.
+Links: spec §9, §14, §28; ux §08; `docs/INVARIANTS.md` T2, T11, T22 to T25, T27, T59, T66, T72; ADR-042, ADR-071; A01.
