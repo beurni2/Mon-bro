@@ -2903,6 +2903,48 @@ const inquiryAt = (which: "owners" | "others" | "ended" | "taken" | "unheld") =>
   inquiry_id: planted(world).inquiries[which],
 });
 
+/** Something a buyer keeps (removeFavourite; B26), for the path. */
+const favouriteAt = (which: keyof PlantedWorld["favourites"]) => (world: World) => ({
+  favourite_id: planted(world).favourites[which],
+});
+
+/**
+ * Something the cell's caller keeps (saveFavourite; B26), as `kind` names it: a pack followed since; the same key and
+ * body sent just before (`replay`), or the same key for another pack (`mismatch`); the pack whose price counts, outside
+ * every caller's zones (`priced`); the requests place's shop, by its public id; the first branch, whose page isn't
+ * published (`hidden`); a pack Studio doesn't follow; or without a key.
+ */
+function newFavourite(kind: "fresh" | "replay" | "mismatch" | "priced" | "shop" | "hidden" | "unfollowed" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const sentinels: Sentinel[] = [];
+    let pack = kind === "unfollowed" ? w.dailyPacks.lacking : w.dailyPacks.counted;
+    if (kind === "fresh" || kind === "replay" || kind === "mismatch") {
+      const { variant, sentinel } = await w.dailyPacks.followed();
+      sentinels.push(sentinel);
+      pack = variant;
+    }
+    const body =
+      kind === "shop" || kind === "hidden"
+        ? { type: "shop", public_id: kind === "shop" ? w.requests.storefront.publicId : w.shops.publicIds.branch }
+        : { type: "pack", variant_id: pack };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
+      const sent = await inject({
+        method: "POST",
+        url: "/v1/me/favourites",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { type: "pack", variant_id: w.dailyPacks.counted },
+        as: { role, audience: "self" },
+      });
+      // Without it the cell's own request would be the key's first, and prove nothing of a second.
+      if (sent.statusCode !== 201)
+        throw new Error(`privacy: what was kept before a cell got ${String(sent.statusCode)}`);
+    }
+    return { body, headers, sentinels };
+  };
+}
+
 /** An alert (updatePriceAlert, deletePriceAlert; B25), for the path. */
 const alertAt = (which: keyof PlantedWorld["alerts"]) => (world: World) => ({
   alert_id: planted(world).alerts[which],
@@ -6833,6 +6875,128 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown one",
         database: "answers",
         params: () => ({ inquiry_id: unknownId("piq") }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // What the caller keeps (B26; T7, T16): each account's own, never another's; a price outside their zones not shown,
+    // and a shop whose page isn't published left out.
+    operationId: "listMyFavourites",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "whether they keep one pack",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { variant_id: planted(world).dailyPacks.counted } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "whether they keep one shop",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { public_id: planted(world).requests.storefront.publicId } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "whether they keep one whose page isn't published",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { public_id: planted(world).shops.publicIds.branch } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "those kept before the owning buyer's pack",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).favourites.cursor } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that is a favourite's id",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).favourites.shop } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Keeping a pack or a shop (B26; T7, T16, T54): any account signed in to the app, for itself.
+    operationId: "saveFavourite",
+    states: [
+      {
+        name: "a pack followed since",
+        database: "answers",
+        request: newFavourite("fresh"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: newFavourite("replay"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the same key for another pack",
+        database: "answers",
+        request: newFavourite("mismatch"),
+        cells: byKind(UNAUTHENTICATED, self(409, "IDEMPOTENCY_MISMATCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "the pack whose price counts, which the owning buyer keeps already",
+        database: "answers",
+        request: newFavourite("priced"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "the requests place's shop",
+        database: "answers",
+        request: newFavourite("shop"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "a shop whose page isn't published",
+        database: "answers",
+        request: newFavourite("hidden"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "a pack Studio doesn't follow",
+        database: "answers",
+        request: newFavourite("unfollowed"),
+        cells: byKind(UNAUTHENTICATED, self(409, "NOT_FOLLOWED"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: newFavourite("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Removing a favourite (B26; T7): its buyer alone; removed already, NOT_FOUND to them too.
+    operationId: "removeFavourite",
+    states: [
+      {
+        name: "the owning buyer's",
+        database: "answers",
+        params: favouriteAt("removing"),
+        cells: buyerCells(self(204)),
+      },
+      {
+        name: "the same, removed already",
+        database: "answers",
+        params: favouriteAt("removing"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the other buyer's",
+        database: "answers",
+        params: favouriteAt("others"),
+        cells: buyerCells(NOT_FOUND_SELF, self(204)),
+      },
+      {
+        name: "another account's of the requests place's shop, still there for every role",
+        database: "answers",
+        params: favouriteAt("nobodys"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],

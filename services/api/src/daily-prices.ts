@@ -33,11 +33,17 @@ const NUMBER = /^[1-9][0-9]{0,8}$/u;
 const LISTED = 100;
 
 /** An instant's column, or an expression, as whole microseconds in text (./time/instants.ts). */
-const micros = (tx: Tx, instant: postgres.PendingQuery<postgres.Row[]>) =>
+export const micros = (tx: Tx, instant: postgres.PendingQuery<postgres.Row[]>) =>
   tx`(EXTRACT(EPOCH FROM ${instant}) * 1000000)::int8::text`;
 
 /** The prices are listed by amount, then the latest confirmation, then id (spec §6): the columns of `price`. */
 const byAmount = (tx: Tx) => tx`price.amount_xof, price.confirmed_at DESC, price.id COLLATE "C"`;
+
+/** For each pack of `price`, a query's prices that count: its shops, the oldest confirmation, the price listed first. */
+export const countedPacks = (tx: Tx) => tx`
+  SELECT variant_id, pg_catalog.count(*)::int4 AS shops, pg_catalog.min(confirmed_at) AS oldest,
+         (pg_catalog.array_agg(id ORDER BY ${byAmount(tx)}))[1] AS lowest_id
+  FROM price GROUP BY variant_id`;
 
 /** The branches of these zones, as the rule takes them. A zone that isn't there has none. */
 const branchesIn = (tx: Tx, zoneIds: readonly string[]) =>
@@ -165,11 +171,7 @@ export async function listDailyProducts(
           WHERE ${where} AND ${packCompared(tx, tx`s.entry_id`)}
         ),
         price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)}),
-        counted AS (
-          SELECT variant_id, pg_catalog.count(*)::int4 AS shops, pg_catalog.min(confirmed_at) AS oldest,
-                 (pg_catalog.array_agg(id ORDER BY ${byAmount(tx)}))[1] AS lowest_id
-          FROM price GROUP BY variant_id
-        ),
+        counted AS (${countedPacks(tx)}),
         page AS (
           SELECT p.*, c.shops, c.oldest, c.lowest_id, c.variant_id IS NULL AS unpriced
           FROM pack p LEFT JOIN counted c ON c.variant_id = p.id

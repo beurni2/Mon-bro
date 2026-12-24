@@ -652,6 +652,15 @@ export interface PlantedWorld extends World {
   readonly alerts: Readonly<
     Record<"reached" | "paused" | "expired" | "unfollowed" | "deleting" | "others" | "nobodys", string>
   >;
+  /**
+   * What buyers keep (B26; T7, T16; `plantFavourites`), each by its id. The owning buyer's: the pack whose price counts,
+   * outside their zones; the requests place's shop; the first branch, whose page isn't published (`hidden`); and a pack
+   * to remove (`removing`). The other buyer's, the pack followed from the start; and an account's that plays no role,
+   * the same shop (`nobodys`). With the cursor of a page that ended on the owning buyer's pack.
+   */
+  readonly favourites: Readonly<
+    Record<"pack" | "shop" | "hidden" | "removing" | "others" | "nobodys" | "cursor", string>
+  >;
   /** An alert's version now. */
   alertVersion(alertId: string): Promise<number>;
   /**
@@ -1443,6 +1452,9 @@ const DUE_AT_THE_COUNTER = {
   roles: ["staff.owner", "cashier.branch"],
   onlyIn: ["listBranchReservations", "getBranchPurchase", "listBranchPurchases"],
 } as const satisfies Sentinel["alsoTo"];
+
+/** Anyone signed in to the app, in the answer to keeping the requests place's shop: its name, as its page says it (T16). */
+const KEEPING_SHOP = { roles: PERSON_ROLES, onlyIn: ["saveFavourite"] } as const satisfies Sentinel["alsoTo"];
 
 /** The operations a buyer's alerts are read in, by that buyer alone (B25; T7, T8). */
 export const ALERT_READS: readonly string[] = ["listMyPriceAlerts", "createPriceAlert", "updatePriceAlert"];
@@ -2269,6 +2281,7 @@ export async function plantWorld(
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
   const alerts = await plantAlerts(counted, prices.counted);
+  const favourites = await plantFavourites(counted);
   const priced = {
     price: await plantPriced("the owning buyer's reservation at a price", {
       buyer: "buyer.owner",
@@ -2383,7 +2396,7 @@ export async function plantWorld(
           ...nameSentinel(`${label}'s branch's name`, [...DOSSIER_READERS, clerk, ...buyers]),
           // Its branch's price counts too (`plantPrices`), so the reads that compare prices name it.
           // And it answered a price each buyer asked for (`plantInquiries`).
-          // And it's where a reservation at that price is collected, and whose price reaches an alert.
+          // And it's where a reservation at that price is collected, whose price reaches an alert, and which a buyer keeps.
           ...(storefront
             ? {
                 alsoTo: [
@@ -2393,6 +2406,7 @@ export async function plantWorld(
                   RESERVED_AT_PRICE,
                   REACHED_THEM,
                   REACHED_AT_ONCE,
+                  KEEPING_SHOP,
                 ],
               }
             : {}),
@@ -5424,6 +5438,51 @@ export async function plantWorld(
   }
 
   /**
+   * What buyers keep (`PlantedWorld["favourites"]`; B26; 0054), as saveFavourite writes it. A favourite's id and time are
+   * its buyer's alone, in their list, and in the answer to keeping it again: no shop learns who keeps it. The one of a
+   * shop whose page isn't published is for no one, not even its buyer, until it is (T7).
+   */
+  async function plantFavourites(counted: string): Promise<PlantedWorld["favourites"]> {
+    const keep = async (
+      label: string,
+      user_id: string,
+      what: { readonly variant_id: string } | { readonly branch_id: string },
+      readers: readonly Role[],
+      onlyIn: readonly string[] = ["listMyFavourites"],
+    ): Promise<{ readonly id: string; readonly savedMs: number }> => {
+      const id = random("fav");
+      const savedMs = Date.parse(AT) + randomInt(1, 86_400_000);
+      const saved_at = new Date(savedMs).toISOString();
+      sentinels.push(
+        { ...shopSentinel(`${label}'s id`, [id], readers), onlyIn },
+        { ...shopSentinel(`${label}'s time`, [saved_at], readers), onlyIn },
+      );
+      await sql`INSERT INTO app.favourite ${sql({ id, user_id, saved_at, ...what })}`;
+      return { id, savedMs };
+    };
+    const { variant, sentinel } = await plantFollowed();
+    sentinels.push(sentinel);
+    const [mine, theirs, page] = [["buyer.owner"], ["buyer.other"], { branch_id: requests.branch }] as const;
+    // The matrix keeps these two again (saveFavourite), which answers them as they were kept.
+    const again = ["listMyFavourites", "saveFavourite"];
+    const pack = await keep("the owning buyer's favourite pack", owner, { variant_id: counted }, mine, again);
+    const shop = await keep("the owning buyer's favourite shop", owner, page, mine, again);
+    const hidden = await keep("the favourite of a shop whose page isn't published", owner, { branch_id: branch }, []);
+    const removing = await keep("the owning buyer's favourite to remove", owner, { variant_id: variant }, mine);
+    const others = await keep("the other buyer's favourite", other, { variant_id: catalog.variant }, theirs);
+    const nobodys = await keep("the favourite of an account that plays no role", nobody, page, []);
+    return {
+      pack: pack.id,
+      shop: shop.id,
+      hidden: hidden.id,
+      removing: removing.id,
+      others: others.id,
+      nobodys: nobodys.id,
+      cursor: `${String(pack.savedMs)}000:${pack.id}`,
+    };
+  }
+
+  /**
    * The owning buyer's support cases (`Cases`; slice 8), as createSupportCase and Studio's steps write them
    * (db/migrations/0032), each step by the world's admin, and the buyer's evidence uploads beside them.
    */
@@ -5836,6 +5895,7 @@ export async function plantWorld(
     },
     inquiries,
     alerts,
+    favourites,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,

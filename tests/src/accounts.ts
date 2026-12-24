@@ -152,6 +152,8 @@ export async function removeMerchants(
        UNION SELECT inquiry_id FROM app.price_answer WHERE branch_id IN (${branches})`,
   );
   await tx`DELETE FROM app.price_inquiry_notice WHERE branch_id IN (${branches})`;
+  // What they keep, and who keeps their shops (0054).
+  await tx`DELETE FROM app.favourite WHERE user_id = ANY(${users}) OR branch_id IN (${branches})`;
   // Their alerts, with what reached them (0053), and the looks the worker still has to take at these branches' prices.
   await removeAlerts(tx, tx`SELECT id FROM app.price_alert WHERE user_id = ANY(${users})`);
   await tx`DELETE FROM app.job WHERE kind = 'branch_prices.match' AND subject_id IN (${branches})`;
@@ -327,6 +329,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
     SELECT v.id FROM app.variant v JOIN app.product p ON p.id = v.product_id WHERE p.category_id = ANY(${categories})`;
   await removeStockExceptions(tx, tx`SELECT id FROM app.stock_exception WHERE variant_id IN (${variants})`);
   await removeInquiries(tx, tx`SELECT id FROM app.price_inquiry WHERE variant_id IN (${variants})`);
+  await tx`DELETE FROM app.favourite WHERE variant_id IN (${variants})`;
   await tx`DELETE FROM app.price_inquiry_notice WHERE variant_id IN (${variants})`;
   await removeQuotes(tx, tx`SELECT id FROM app.retail_quote WHERE variant_id IN (${variants})`);
   await tx`ALTER TABLE app.branch_product DISABLE TRIGGER branch_product_not_deleted`;
