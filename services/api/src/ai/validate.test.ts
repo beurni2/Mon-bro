@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import { contextOf, type ContextInput } from "./prompts.ts";
 import { firstTerms } from "./sessions.ts";
-import { validated } from "./validate.ts";
+import { heldIn, validated } from "./validate.ts";
 
 const size: Attribute = {
   type: "number",
@@ -263,6 +263,122 @@ describe("what an answer holds", () => {
     expect(
       held([TV, fact("grande", "ecran_pouces", null, "unknown"), other("grande")], "une grande télé"),
     ).toMatchObject({ clarification: { reason: "unknown_specification", key: "ecran_pouces" } });
+  });
+
+  const fridge: Partial<ContextInput> = {
+    categories: [
+      { id: "cat_frigo", name: "Réfrigérateurs" },
+      { id: "cat_riz", name: "Riz" },
+    ],
+    schemas: [
+      { categoryId: "cat_frigo", attributes: [{ ...size, key: "capacite_litres", label: "Capacité", unit: "litres" }] },
+      { categoryId: "cat_riz", attributes: [] },
+    ],
+  };
+  const FRIDGE = fact("frigo", "CATEGORY", "cat_frigo");
+  const RICE = fact("riz", "CATEGORY", "cat_riz");
+  const pack = (said: string) => fact(said, "PACK", null);
+
+  it("holds nothing of what a pack holds either, unless one of its category's keys takes it: that need isn't lost", () => {
+    expect(check([RICE, pack("25 kg")], "riz 25 kg", fridge)).toEqual({
+      ok: { category: { id: "cat_riz", source: "explicit" }, requirements: [], unknown_keys: [] },
+    });
+    // « 200 litres » is what a fridge holds, which its schema has a key for, however wide the quote.
+    for (const said of ["200 litres", "frigo de 200 litres"]) {
+      expect(check([FRIDGE, pack(said)], "un frigo de 200 litres", fridge)).toEqual({
+        ok: {
+          category: { id: "cat_frigo", source: "explicit" },
+          requirements: [],
+          unknown_keys: [],
+          clarification: { reason: "unknown_specification" },
+        },
+        problems: ["unkeyed"],
+        quoted: [
+          { at: [1], misplaced: false },
+          { at: [3], misplaced: true },
+        ],
+      });
+    }
+    // The category's own quote over the same words doesn't say it.
+    const both = [fact("200 litres", "CATEGORY", "cat_frigo"), pack("200 litres")];
+    expect(problems(both, "200 litres", fridge)).toEqual(["unkeyed"]);
+    // Beside the capacity itself, a second measure in its unit is a detail.
+    const litres = fact("200 litres", "capacite_litres", 200);
+    const freezer = "frigo de 200 litres, avec un congélateur de 50 litres";
+    expect(problems([FRIDGE, litres, pack("50 litres")], freezer, fridge)).toEqual([]);
+    // « l' » is no litre, nor is an `OTHER` a measure: its model said it's something else.
+    for (const words of ["2 frigos à 150 000 l'un", "un frigo pour 5, l'été"]) {
+      expect(problems([FRIDGE, pack(words)], words, fridge)).toEqual([]);
+    }
+    expect(problems([FRIDGE, fact("200 litres", "OTHER", null)], "frigo 200 litres", fridge)).toEqual([]);
+    // Between two categories, the question is which.
+    expect(problems([FRIDGE, RICE, pack("200 litres")], "frigo ou riz, 200 litres", fridge)).toEqual([]);
+  });
+
+  it("asks nothing of a pack's size under a key its category doesn't have, though the answer is refused", () => {
+    const ok = { category: { id: "cat_riz", source: "explicit" }, requirements: [], unknown_keys: [] };
+    for (const [key, value] of [
+      ["poids_kg", 25],
+      ["poids", "25 kg"],
+    ] as const) {
+      expect(check([RICE, fact("25 kg", key, value)], "riz 25 kg", fridge)).toEqual({
+        ok,
+        problems: ["made_up_key"],
+        quoted: [{ at: [0], misplaced: false }],
+      });
+    }
+    // Another category's key says no more.
+    expect(check([RICE, fact("5 litres", "capacite_litres", 5)], "riz 5 litres", fridge)).toEqual({
+      ok,
+      problems: ["key"],
+      quoted: [
+        { at: [0], misplaced: false },
+        { at: [1, 2], misplaced: true },
+      ],
+    });
+    // Before any category is known, there's nothing to go on with.
+    expect(check([fact("25 kg", "poids_kg", 25)], "25 kg", fridge)).toEqual({
+      problems: ["made_up_key"],
+      quoted: [],
+    });
+  });
+
+  it("still asks when a key could have taken the pack's size, or when its category's keys aren't known", () => {
+    const litres = { ...size, key: "contenance_litres", label: "Contenance", unit: "litres" } as const;
+    const milk = { categories: [{ id: "cat_lait", name: "Lait" }] };
+    const wrong = [fact("lait", "CATEGORY", "cat_lait"), fact("33 cl", "contenance_cl", 33)];
+    for (const schemas of [[{ categoryId: "cat_lait", attributes: [litres] }], []]) {
+      expect(check(wrong, "lait 33 cl", { ...milk, schemas })).toMatchObject({
+        ok: { clarification: { reason: "unknown_specification" } },
+        problems: ["made_up_key"],
+      });
+    }
+  });
+
+  it("asks what was meant by anything else under a key its category doesn't have", () => {
+    for (const [words, wrong, code] of [
+      ["télé 150 000 F maximum", fact("150 000 F maximum", "prix_max", 150_000), "made_up_key"],
+      ["télé neuve", fact("neuve", "etat", "new"), "made_up_key"],
+      ["télé avec wifi", fact("wifi", "connexion", "wifi"), "made_up_key"],
+      ["télé 43", fact("43", "taille", 43), "made_up_key"],
+      ["télé de 108 cm", fact("108 cm", "largeur_cm", 108), "made_up_key"],
+      // Beside a pack's size in the same quote, a count and a budget.
+      ["télé 2 cartons de 12 kilos", fact("2 cartons de 12 kilos", "nombre", 2), "made_up_key"],
+      ["télé 12 kilos à 15 000 F", fact("12 kilos à 15 000 F", "prix_max", 15_000), "made_up_key"],
+      // A measure its screen's key takes.
+      ["télé 43 pouces", fact("43 pouces", "taille", 43), "unkeyed"],
+    ] as const) {
+      expect(check([TV, wrong], words), words).toMatchObject({
+        ok: { clarification: { reason: "unknown_specification" } },
+        problems: [code],
+      });
+    }
+    // Beside a pack's size too, the question stands.
+    const kilos = fact("12 kilos", "poids_kg", 12);
+    expect(check([TV, kilos, fact("wifi", "wifi", "oui")], "télé wifi de 12 kilos")).toMatchObject({
+      ok: { clarification: { reason: "unknown_specification" } },
+      problems: ["made_up_key", "value"],
+    });
   });
 
   it("marks the keys the buyer doesn't know, unless they gave a value too", () => {
@@ -727,6 +843,8 @@ describe("what the server asks (ai §5.2)", () => {
       reason: "negation",
       key: "wifi",
     });
+    // The question isn't one of the things an answer holds, when the fuller of two is chosen.
+    expect(heldIn(held([TV, wrong]))).toBe(heldIn(held([TV])));
     // With nothing held, the problems alone.
     expect(check([fact("télé", "CATEGORY", "cat_nowhere")])).toEqual({
       problems: ["category"],
@@ -746,7 +864,7 @@ describe("what the server asks (ai §5.2)", () => {
     expect(again(TV, size43, fact("wifi", "wifi", true))).not.toHaveProperty("problems");
     // Leaving out what's about no key of the catalog's is the right repair: « livrée à Pissy ».
     const first = check([TV, fact("livrée à Pissy", "livraison", "pissy")], "télé livrée à Pissy");
-    expect(first).toMatchObject({ problems: ["key"], quoted: [{ at: [0] }] });
+    expect(first).toMatchObject({ problems: ["made_up_key"], quoted: [{ at: [0] }] });
     expect(first.quoted).toHaveLength(1);
   });
 
@@ -771,11 +889,20 @@ describe("what the server asks (ai §5.2)", () => {
     const said = "téléphone 6 pouces";
     expect(repaired(said, [phone, size], phone, fact("6 pouces", "OTHER", null))).not.toHaveProperty("problems");
     expect(repaired(said, [phone, size], phone)).toMatchObject({ problems: ["dropped"] });
-    // A value the server refused isn't a detail: calling it one would lose the need in silence.
-    expect(repaired("télé wifi", [TV, oui], TV, fact("wifi", "OTHER", null))).toMatchObject({
+    // Nor is it said again under a key made up.
+    expect(repaired("télé wifi", [TV, oui], TV, fact("wifi", "connexion", "wifi"))).toMatchObject({
       ok: { clarification: { reason: "unknown_specification" } },
-      problems: ["dropped"],
+      problems: ["dropped", "made_up_key"],
     });
+    // A television's size is one of its keys: a repair must give it so, not leave it out.
+    const pack = fact("télé 43 pouces", "PACK", null);
+    expect(repaired("télé 43 pouces", [TV, pack], TV, fact("43 pouces", "ecran_pouces", 43))).not.toHaveProperty(
+      "problems",
+    );
+    expect(repaired("télé 43 pouces", [TV, pack], TV)).toMatchObject({ problems: ["dropped"] });
+    expect(repaired("télé 43 pouces", [TV, pack], TV, pack)).toMatchObject({ problems: ["unkeyed"] });
+    // Or say that it's something else: « 8 Go de RAM » where the key is the storage.
+    expect(repaired("télé 43 pouces", [TV, pack], TV, fact("43 pouces", "OTHER", null))).not.toHaveProperty("problems");
   });
 });
 
@@ -803,7 +930,7 @@ describe("what fails validation (ai §12.2, §18.2)", () => {
 
   it("refuses a value outside the schema, of another type or a choice not offered, and one with no category", () => {
     const value = (key: string, each: unknown) => problems([TV, fact("télé", key, each)]);
-    expect(value("prix", 1000)).toEqual(["key"]);
+    expect(value("prix", 1000)).toEqual(["made_up_key"]);
     expect(value("wifi", "oui")).toEqual(["value"]);
     expect(value("wifi", null)).toEqual(["value"]);
     expect(value("couleur", "https://example.com")).toEqual(["value"]);
