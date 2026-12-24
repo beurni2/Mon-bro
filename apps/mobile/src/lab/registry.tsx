@@ -59,8 +59,11 @@ import type { CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
+import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
 import type { DayComparison } from "../api/daily.ts";
+import type { AskedDetail } from "../api/inquiries.ts";
+import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
 import { findPacks, homePackViewOf, packViewOf, pricesViewOf } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
@@ -219,6 +222,7 @@ import {
   labShopReservations,
   labCounter,
   labDashboard,
+  labAsk,
   labDay,
   labShopPrices,
   labPrices,
@@ -1843,8 +1847,40 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     stale={null}
     unknown={false}
     onShop={noop}
+    answers={null}
+    ask={null}
     onWiden={comparison?.prices.length === 0 ? noop : null}
     {...more}
+  />
+);
+
+/** B11 / Aucun prix and B12 · Demander le prix (slice 5), as its flows draw them (src/daily/useAsk.ts,
+ * src/daily/AskFlow.tsx). */
+const askAction = { busy: false, offline: false, held: false, notice: null, onAsk: noop };
+const asks = (
+  {
+    asked = null,
+    shops = 4,
+    added = false,
+  }: Partial<{ asked: typeof labAsk.asked | null; shops: number; added: boolean }> = {},
+  more: Partial<DayPricesProps> = {},
+) => {
+  const zones = added ? [...labAsk.zones, labAsk.added] : labAsk.zones;
+  return dayPrices(labDay.none, {
+    zones: zones.map((zone) => zone.name),
+    ask: { words: askWordsOf(zones, asked, shops, Date.parse(labAsk.now)), action: askAction },
+    ...more,
+  });
+};
+const askedPage = (asked: AskedDetail) => (
+  <AskedPage
+    onBack={noop}
+    view={askedViewOf(asked, Date.parse(asked.serverTime))}
+    stopped={null}
+    stale={null}
+    again={askAction}
+    onShop={noop}
+    onPrices={noop}
   />
 );
 
@@ -2197,6 +2233,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B03-service-indisponible": () =>
     zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
   "B04-prix-du-jour": () => home({ name: "Debby", zones: labDay.zones }),
+  "B04-reponse-privee": () =>
+    home({
+      name: "Debby",
+      zones: labDay.zones,
+      prices: { ...homePrices(), asked: { line: tb("ask.answersOne"), onOpen: noop } },
+    }),
   "B04-peu-d-offres": () => home({ prices: homePrices({ kind: "none" }) }),
   "B04-donnees-anciennes": () =>
     home({
@@ -2412,6 +2454,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "B08-historique": () => searches({ tab: "history" }),
   "B08-chargement": () => searches({ mine: null, loading: true }),
+  "B08-recherches-et-prix": () => searches({ asked: { line: tb("ask.answersOne"), onOpen: noop } }),
+  "B08-prix-demandes": () => (
+    <AskedListPage
+      onBack={noop}
+      rows={labAsk.list.items.map((one) => askedRowOf(one, Date.parse(labAsk.list.serverTime)))}
+      stopped={null}
+      stale={null}
+      onOpen={noop}
+      againOf={() => askAction}
+    />
+  ),
   "B08-hors-connexion": () =>
     searches({ stopped: { kind: "offline", stale: { refreshedAt: labMine.listTime, onRetry: noop } } }),
   "B08-aucune-reponse": () => request({}),
@@ -3032,7 +3085,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
   "B11-plusieurs-prix": () => dayPrices(labDay.several),
   "B11-un-seul-prix": () => dayPrices(labDay.one),
-  "B11-aucun-prix": () => dayPrices(labDay.none),
+  "B11-aucun-prix": () => asks(),
+  // Built from components: no shop to ask, said before anything is sent.
+  "B11-aucune-boutique": () => asks({ shops: 0 }),
+  "B12-envoyee": () => asks({ asked: labAsk.asked }),
+  // A zone added since, which the same request can take in (D7).
+  "B12-deja-demandee": () => asks({ asked: labAsk.asked, shops: 2, added: true }),
+  "B12-reponse-privee": () => askedPage(labAsk.answered),
+  "B12-prix-publie": () => askedPage(labAsk.published),
+  "B12-en-attente": () => askedPage(labAsk.waiting),
+  "B12-sans-reponse": () => askedPage(labAsk.none),
   // Built from components: the zones added to this comparison (T17), the last read offline (T52), a pack
   // no longer followed (CAT-07), and a first read that failed.
   "B11-elargir-mes-zones": () =>

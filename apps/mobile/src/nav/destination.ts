@@ -4,7 +4,8 @@
 // else lands on Accueil, never somewhere a link chose. A destination is a place; the object and its
 // quantity join with the actions that need them. Stage 2's first gated action is publishing a
 // request (spec §4, "Guest to account"): a guest signs in from B06 and lands on B07's check page, the
-// draft carried into the account (src/requests/draft.ts).
+// draft carried into the account (src/requests/draft.ts). Stage 3's is asking for a price: back on the
+// same pack of Le Prix du Jour, whose page anyone can open.
 export const DESTINATIONS = [
   "/accueil",
   "/recherches",
@@ -13,12 +14,17 @@ export const DESTINATIONS = [
   "/pro/accueil",
   "/trouve-moi-ca/apercu",
 ] as const;
-export type Destination = (typeof DESTINATIONS)[number];
+export type Destination = (typeof DESTINATIONS)[number] | `/prix-du-jour/${string}`;
+
+/** A pack's page in Le Prix du Jour, by an id like the catalog's: letters, digits, « _ » and « - » alone. */
+const PACK = /^\/prix-du-jour\/(?!zones$|demandes$)[A-Za-z0-9_-]{1,80}$/u;
+const isPack = (value: unknown): value is `/prix-du-jour/${string}` => typeof value === "string" && PACK.test(value);
 
 export const HOME: Destination = "/accueil";
 
 /** The place a `next` parameter names, if it's one of the app's; Accueil otherwise. */
 export function destinationOf(next: unknown): Destination {
   const value = Array.isArray(next) ? (next as unknown[])[0] : next;
+  if (isPack(value)) return value;
   return (DESTINATIONS as readonly unknown[]).includes(value) ? (value as Destination) : HOME;
 }

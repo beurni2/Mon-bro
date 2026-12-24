@@ -70,7 +70,15 @@ describe("the guest's choices on the phone", () => {
 });
 
 describe("the destination", () => {
-  test.each(["/accueil", "/recherches", "/bons-plans", "/moi", "/pro/accueil"])("%s is one of the app's", (path) => {
+  test.each([
+    "/accueil",
+    "/recherches",
+    "/bons-plans",
+    "/moi",
+    "/pro/accueil",
+    // A pack of Le Prix du Jour, back from signing in to ask for its price (B11).
+    "/prix-du-jour/var_01J-riz_25",
+  ])("%s is one of the app's", (path) => {
     expect(destinationOf(path)).toBe(path);
     expect(destinationOf([path])).toBe(path);
   });
@@ -84,6 +92,16 @@ describe("the destination", () => {
     "https://example.com/moi",
     "//example.com",
     "/moi?x=1",
+    "/prix-du-jour",
+    "/prix-du-jour/",
+    "/prix-du-jour/zones",
+    "/prix-du-jour/demandes",
+    "/prix-du-jour/demandes/inq_1",
+    "/prix-du-jour/../moi",
+    "/prix-du-jour/var_1?zone=x",
+    "/prix-du-jour/var_1#x",
+    "/prix-du-jour/var%2F1",
+    `/prix-du-jour/${"a".repeat(81)}`,
     42,
   ])("%p lands on Accueil", (next) => {
     expect(destinationOf(next)).toBe("/accueil");

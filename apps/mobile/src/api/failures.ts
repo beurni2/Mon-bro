@@ -38,6 +38,8 @@ export const RULE_CODES = [
   "VOICE_CONSENT_REQUIRED",
   "AUDIO_TOO_LONG",
   "AUDIO_UNCLEAR",
+  // Stage 3, slice 5 (B12): a price asked for a pack Le Prix du Jour doesn't follow, or no longer does.
+  "NOT_FOLLOWED",
 ] as const satisfies readonly ErrorCodeName[];
 export type RuleCode = (typeof RULE_CODES)[number];
 

@@ -362,7 +362,9 @@ test("« Élargir mes zones » adds zones to this visit's comparison and leaves 
   expect(screen.getByTestId("day-zones")).toHaveTextContent("Gounghin, Pissy et Ouaga 2000");
   // The way to take it off stays.
   expect(screen.getByTestId("day-widen")).toBeTruthy();
-  expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
+  // Nothing is written: how many shops could be asked is a read, sent as a POST (tests/ask.test.tsx).
+  const written = world.calls.filter((call) => call.method !== "GET" && call.path !== "/v1/price-inquiry-counts");
+  expect(written).toEqual([]);
   // Leaving Le Prix du Jour forgets it.
   await act(() => {
     void testRouter.replace("/accueil");

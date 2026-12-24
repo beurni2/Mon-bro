@@ -4,6 +4,7 @@
 // - Two packs and no more are read, only while Accueil is in front, and again when a price it shows ends
 //   (T1, T2). They're kept on the phone for reading offline (T52).
 // - Accueil never waits for them, and a read that fails says so in their place alone, with « Réessayer ».
+// - A shop's private answer to this buyer is said by its count alone, with the way to it (slice 5; T11).
 // - « Aucun prix récent » is said from an answer, never from an old copy (src/daily/read.ts).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useRouter } from "expo-router";
@@ -14,7 +15,8 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import type { HomePricesProps } from "../screens/HomePrices.tsx";
-import { counts, homePackViewOf } from "./dayWords.ts";
+import { useAskedLine } from "./AskFlow.tsx";
+import { endsOfPacks, homePackViewOf, pastOf } from "./dayWords.ts";
 import { cut, noneIsKnown, unread, useReadAtEnd } from "./read.ts";
 import { useMyZones } from "./zones.tsx";
 
@@ -25,18 +27,15 @@ export function useHomePrices(): HomePricesProps & { onRetry: () => void } {
   const online = useOnline();
   const focused = useIsFocused();
   const zones = useMyZones();
+  const asked = useAskedLine();
   const zoneIds = zones.kind === "ready" ? zonesKey(zones.defaults.slice(0, MOST_ZONES).map((zone) => zone.id)) : "";
   const queryKey = keys.dailyHome(zoneIds);
   const queryFn = homePacksQuery(send, zoneIds);
   const packs = useQuery({ queryKey, queryFn, enabled: focused && zoneIds !== "" });
   const read = zoneIds === "" ? undefined : packs.data?.data;
   const priced = (read?.items ?? []).filter((one) => one.lowest !== null);
-  const now = useServerNow(
-    read?.serverTime,
-    packs.dataUpdatedAt,
-    priced.flatMap((one) => (one.lowest ? [one.lowest.expiresAt] : [])),
-  );
-  useReadAtEnd(client, queryKey, priced.filter((one) => one.lowest && !counts(one.lowest, now)).length, focused);
+  const now = useServerNow(read?.serverTime, packs.dataUpdatedAt, endsOfPacks(priced));
+  useReadAtEnd(client, queryKey, pastOf(priced, now), focused);
   const older = cut(packs, online) || unread(packs);
   const said = (): HomePricesProps["said"] => {
     if (zones.kind === "none") return { kind: "noZones" };
@@ -49,6 +48,7 @@ export function useHomePrices(): HomePricesProps & { onRetry: () => void } {
   };
   return {
     said: said(),
+    asked: asked?.line ? { line: asked.line, onOpen: asked.onOpen } : null,
     onRetry: () => {
       if (zones.kind === "offline" || zones.kind === "failed") zones.retry();
       else if (zones.kind === "ready") readAgain(client, queryKey, queryFn);

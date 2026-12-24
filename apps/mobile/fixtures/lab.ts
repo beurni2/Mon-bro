@@ -2104,3 +2104,71 @@ export const labShopPrices = {
     ],
   },
 };
+
+/** Le Prix du Jour's price requests (Stage 3, slice 5), as handoff 6's F04 to F08 draw them: Debby asks for
+ * the rice on 3 December at 10 h, and Maison Awa answers her alone at 10:30. */
+const askedZones = [gounghin, pissy].map(({ id, name }) => ({ id, name }));
+const askedRice = {
+  id: "inq_riz",
+  entry: dayRice,
+  state: "open" as const,
+  expiresAt: "2026-12-04T10:00:00.000Z",
+  answered: false,
+  zones: askedZones,
+  shops: 0,
+  shopsUntil: null,
+};
+const awaAnswer = {
+  id: "ans_awa",
+  shop: { publicId: "sto_awa", name: "Maison Awa", zone: gounghin.name },
+  amount: 13_800,
+  answeredAt: "2026-12-03T10:30:00.000Z",
+  expiresAt: "2026-12-04T10:30:00.000Z",
+};
+const askedNow = "2026-12-03T10:35:00.000Z";
+const askedDetail = { ...askedRice, answers: [], lowest: null, serverTime: askedNow };
+export const labAsk = {
+  now: "2026-12-03T10:00:00.000Z",
+  zones: askedZones,
+  /** Added to the comparison after the request was sent (D7). */
+  added: { id: patteDoie.id, name: patteDoie.name },
+  asked: askedRice,
+  answered: { ...askedDetail, answered: true, answers: [awaAnswer] },
+  /** The same answer, and what Boutique A published since for everyone. */
+  published: {
+    ...askedDetail,
+    answered: true,
+    answers: [awaAnswer],
+    shops: 1,
+    shopsUntil: "2026-12-04T10:32:00.000Z",
+    lowest: {
+      ...dayPrice("a", "Boutique A", pissy.name, 14_200),
+      confirmedAt: "2026-12-03T10:32:00.000Z",
+      expiresAt: "2026-12-04T10:32:00.000Z",
+    },
+  },
+  waiting: askedDetail,
+  none: { ...askedDetail, state: "expired" as const, expiresAt: "2026-12-03T10:00:00.000Z" },
+  list: {
+    items: [
+      { ...askedRice, answered: true, answers: 1, answersUntil: awaAnswer.expiresAt },
+      {
+        ...askedRice,
+        id: "inq_brise",
+        entry: dayEntry("var_riz_grain_dor", "Riz brisé · Grain d’Or · sac de 25\u00a0kg"),
+        answers: 0,
+        answersUntil: null,
+      },
+      {
+        ...askedRice,
+        id: "inq_farine",
+        entry: dayEntry("var_farine_50kg", "Farine de blé · Marque du Marché · sac de 50\u00a0kg"),
+        state: "expired" as const,
+        expiresAt: "2026-12-03T09:00:00.000Z",
+        answers: 0,
+        answersUntil: null,
+      },
+    ],
+    serverTime: askedNow,
+  },
+};

@@ -1,10 +1,12 @@
-// How a page of Le Prix du Jour reads the server (src/daily/DayFlow.tsx, src/daily/useHomePrices.ts):
+// How a page of Le Prix du Jour reads the server (src/daily/DayFlow.tsx, src/daily/AskFlow.tsx, src/daily/useHomePrices.ts):
 // whether what's shown is an older read, and the read again when a price it shows ends (T1, T2).
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { Fetched } from "../api/query.ts";
 import { failureOf } from "../prefs/save.ts";
+import { refreshedOf } from "../requests/pickupWords.ts";
+import type { DayStale } from "../screens/Daily.tsx";
 
 export type Read<T> = {
   data: Fetched<T> | undefined;
@@ -39,4 +41,24 @@ export function useReadAtEnd(client: QueryClient, queryKey: readonly unknown[], 
   useEffect(() => {
     if (focused && over > 0) void readNow(client, key);
   }, [client, focused, key, over]);
+}
+
+/** Reads the page again when it comes back into view, and when a price it shows ends. */
+export function useReadAgain(client: QueryClient, queryKey: readonly unknown[], over: number, focused: boolean) {
+  const key = JSON.stringify(queryKey);
+  useEffect(() => {
+    if (focused) void readNow(client, key);
+  }, [client, focused, key]);
+  useReadAtEnd(client, queryKey, over, focused);
+}
+
+/** The page shown is an older read: the phone is offline, or the read again failed. */
+export function staleOf(query: Read<unknown>, serverTime: string, online: boolean, retry: () => void): DayStale | null {
+  const offline = cut(query, online);
+  if (!offline && !unread(query)) return null;
+  return {
+    reason: offline ? "offline" : "failed",
+    refreshedAt: refreshedOf(query.data?.at ?? serverTime),
+    onRetry: retry,
+  };
 }

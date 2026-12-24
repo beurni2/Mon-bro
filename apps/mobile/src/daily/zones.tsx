@@ -3,7 +3,7 @@
 // in the pages' own stack (app/prix-du-jour/_layout.tsx): leaving Le Prix du Jour forgets them, and Mes
 // zones never change here.
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
@@ -14,11 +14,29 @@ import { failureOf } from "../prefs/save.ts";
 import { guestQuery } from "../prefs/scope.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 
-type Added = { extra: readonly Place[]; toggle: (zone: Place) => void };
+type Added = { extra: readonly Place[]; toggle: (zone: Place) => void; add: (zones: readonly Place[]) => void };
+
 const AddedCtx = createContext<Added | null>(null);
 
+/** The zones a guest was comparing when « Demander le prix » asked them to sign in (T19): in memory, for the
+ * pack's page they come back to, whatever Mes zones their account has. */
+let carried: readonly Place[] = [];
+export function carryZones(zones: readonly Place[]) {
+  carried = zones;
+}
+/** Back in front: signed in, the page takes them, whether it opened again or was still there; either way
+ * they're forgotten. */
+export function useCarriedZones(focused: boolean, signedIn: boolean) {
+  const add = useContext(AddedCtx)?.add;
+  useEffect(() => {
+    if (!focused) return;
+    if (signedIn && carried.length > 0) add?.(carried);
+    carried = [];
+  }, [focused, signedIn, add]);
+}
+
 export function DayZonesProvider({ children }: { children: ReactNode }) {
-  const [extra, setExtra] = useState<readonly Place[]>([]);
+  const [extra, setExtra] = useState<readonly Place[]>(() => carried);
   const toggle = (zone: Place) => {
     setExtra((was) =>
       was.some((one) => one.id === zone.id)
@@ -26,7 +44,11 @@ export function DayZonesProvider({ children }: { children: ReactNode }) {
         : [...was, { id: zone.id, name: zone.name }],
     );
   };
-  return <AddedCtx.Provider value={{ extra, toggle }}>{children}</AddedCtx.Provider>;
+  /** Those not there yet: Mes zones among them stay out (`useDayZones`). */
+  const add = (zones: readonly Place[]) => {
+    setExtra((was) => [...was, ...zones.filter((zone) => !was.some((one) => one.id === zone.id))]);
+  };
+  return <AddedCtx.Provider value={{ extra, toggle, add }}>{children}</AddedCtx.Provider>;
 }
 
 type NoZones =
@@ -48,6 +70,7 @@ export type DayZones =
       /** The zones as the reads' keys name them. */
       key: string;
       toggle: (zone: Place) => void;
+      add: (zones: readonly Place[]) => void;
     };
 
 /** Mes zones, or a guest's kept on this phone, with nothing added: Accueil's prices (B04). */
@@ -95,5 +118,6 @@ export function useDayZones(): DayZones {
     all,
     key: zonesKey(all.map((zone) => zone.id)),
     toggle: added.toggle,
+    add: added.add,
   };
 }

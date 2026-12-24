@@ -31,6 +31,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -61,6 +62,8 @@ export type SearchesProps = {
   /** Part 4d: the private drafts, for a signed-in buyer: the draft that waits on a suggestion, the
    * buyer's suggestions as last read (`failed` when none could be), and opening one. */
   drafts?: Drafts | null | undefined;
+  /** « Mes prix demandés » (Stage 3, slice 5), once the buyer asked for one: how many answers hold. */
+  asked?: { line: string | null; onOpen: () => void } | null | undefined;
 };
 
 export type Drafts = {
@@ -221,7 +224,12 @@ export function Searches({
   onOpen,
   onCreate,
   drafts,
+  asked,
 }: SearchesProps) {
+  const prices =
+    asked && tab === "current" ? (
+      <RowLink title={tb("ask.mine")} line={asked.line} onPress={asked.onOpen} testID="searches-asked" />
+    ) : null;
   const create = onCreate ? (
     <Button kind="secondary" label={tb("searches.create")} onPress={onCreate} testID="searches-create" />
   ) : null;
@@ -268,6 +276,7 @@ export function Searches({
           </>
         )}
         {drafts ? <DraftsSection drafts={drafts} /> : null}
+        {prices}
       </Screen>
     );
   }
@@ -340,6 +349,7 @@ export function Searches({
         </>
       )}
       {drafts ? <DraftsSection drafts={drafts} /> : null}
+      {prices}
     </Screen>
   );
 }

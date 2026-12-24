@@ -5,10 +5,12 @@ import type { DayComparison, DayPack, DayPrice } from "../src/api/daily.ts";
 import type { BuyerEntry } from "../src/api/requests.ts";
 import {
   counts,
+  endsOfPacks,
   findPacks,
   frontPricesOf,
   homePackViewOf,
   packViewOf,
+  pastOf,
   pricesViewOf,
   zonesText,
 } from "../src/daily/dayWords.ts";
@@ -57,6 +59,18 @@ test("a pack's line: how many shops and from what price, one shop's own price, n
   expect(plain(packViewOf(pack(3, today), NOW).spoken)).toBe(
     "Riz parfumé · Marque du Marché · sac de 25 kg. 3 boutiques · dès 14000 francs CFA",
   );
+});
+
+test("once the first of the prices counted has ended, how many is no longer known: the lowest one stands alone (T2)", () => {
+  const today = price("Awa", 14_000, "2026-12-09T08:40:00.000Z");
+  const one = (shopsUntil: string) => ({ ...pack(3, today), shopsUntil });
+  expect(plain(packViewOf(one("2026-12-09T09:00:00.001Z"), NOW).line)).toBe("3 boutiques · dès 14 000 F");
+  const ended = one("2026-12-09T09:00:00.000Z");
+  expect(plain(packViewOf(ended, NOW).line)).toBe("Dès 14 000 F");
+  expect(plain(packViewOf(ended, NOW).spoken)).toMatch(/\. Dès 14000 francs CFA$/u);
+  // The page reads again for it, at that instant.
+  expect(endsOfPacks([ended])).toContain("2026-12-09T09:00:00.000Z");
+  expect([pastOf([ended], NOW - 1), pastOf([ended], NOW)]).toEqual([0, 1]);
 });
 
 test("on Accueil a pack also says when its lowest price was confirmed, heard with the full date (T4), and never of one past its hour", () => {
@@ -133,6 +147,11 @@ test("past the first hundred, the count and the highest are the server's, and it
   const view = pricesViewOf(comparison(hundred, { shops: 130, highest: 16_000 }), NOW);
   expect(plain(view.summary?.text)).toBe("130 boutiques · 14 000 à 16 000 F CFA");
   expect(plain(view.capped ?? "")).toBe("Les 100 prix les plus bas sont affichés.");
+  // One of those not shown may have ended: neither how many nor the highest is known (T2).
+  const until = { shops: 130, highest: 16_000, shopsUntil: new Date(NOW).toISOString() };
+  const past = pricesViewOf(comparison(hundred, until), NOW);
+  expect(past.summary).toBeNull();
+  expect([past.prices.length, plain(past.capped ?? "")]).toEqual([100, "Les 100 prix les plus bas sont affichés."]);
 });
 
 test("typing finds a pack by every word, in any order, accents, case and « 25kg » included, a number being that number", () => {

@@ -78,6 +78,9 @@ import {
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
+  isPriceInquiry,
+  isPriceInquiryCount,
+  isPriceInquiryPage,
 } from "../src/api/shapes.ts";
 import { ownCase } from "../src/api/support.ts";
 
@@ -332,7 +335,7 @@ test("slice 9: the public storefront's and its reviews' examples pass their guar
   expect(isPublicStorefront({ ...page, server_time: undefined })).toBe(false);
   // Its prices of the day (Stage 3, slice 4b): each whole, or the page is no answer.
   const priced = (examples("getPublicStorefront") as { prices?: Record<string, unknown>[] }[]).find(
-    (one) => one.prices,
+    (one) => one.prices?.length,
   );
   const [price] = priced?.prices ?? [];
   if (!priced || !price) throw new Error("no example with prices");
@@ -1390,6 +1393,7 @@ test("the packs followed and one pack's prices are read as the contract gives th
   const withItem = (item: Record<string, unknown>) => isDailyProductPage({ ...pages[0], items: [item] });
   expect(withItem(priced as Record<string, unknown>)).toBe(true);
   expect(withItem({ ...priced, shops: 0 })).toBe(false);
+  expect(withItem({ ...priced, counted_until: "demain" })).toBe(false);
   expect(withItem({ ...priced, lowest: undefined })).toBe(false);
   expect(withItem({ ...priced, lowest: { ...priced.lowest, expires_at: undefined } })).toBe(false);
   expect(isDailyProductPage({ ...pages[0], server_time: undefined })).toBe(false);
@@ -1418,7 +1422,49 @@ test("the packs followed and one pack's prices are read as the contract gives th
     { prices: [...several.prices].reverse() },
     { prices: several.prices.map((one) => ({ ...one, confirmed_at: undefined })) },
     { variant_version: 0 },
+    { counted_until: "demain" },
     { server_time: undefined },
   ];
   for (const change of refused) expect(isDailyPriceComparison({ ...several, ...change })).toBe(false);
+});
+
+test("a price asked for is read as the contract gives it; a public price is never read as a private answer, nor the reverse (B12, T11, app/st3-ask-price)", () => {
+  const ones = [...examples("getPriceInquiry"), ...examples("createPriceInquiry")] as Record<string, unknown>[];
+  expect(ones.length).toBeGreaterThan(0);
+  for (const value of ones) expect(isPriceInquiry(value)).toBe(true);
+  const answered = ones.find((one) => (one.answers as unknown[]).length > 0) as Record<string, unknown>;
+  const [answer] = answered.answers as Record<string, unknown>[];
+  const daily = (examples("compareDailyPrices") as { prices: Record<string, unknown>[] }[]).flatMap(
+    (one) => one.prices,
+  );
+  const refused: Record<string, unknown>[] = [
+    { answers: [daily[0]] },
+    { lowest: answer },
+    { answers: [{ ...answer, expires_at: undefined }] },
+    { answers: [{ ...answer, amount_xof: 13_800.5 }] },
+    { answers: undefined },
+    { state: "accepted" },
+    { zones: [{ id: "zon_1" }] },
+    { expires_at: "demain" },
+    { variant: undefined },
+    { server_time: undefined },
+  ];
+  for (const change of refused) expect(isPriceInquiry({ ...answered, ...change })).toBe(false);
+
+  const pages = examples("listMyPriceInquiries") as { items: Record<string, unknown>[] }[];
+  expect(pages.length).toBeGreaterThan(0);
+  for (const value of pages) expect(isPriceInquiryPage(value)).toBe(true);
+  const [item] = pages.flatMap((one) => one.items);
+  // The list says how many hold, never whose or how much.
+  expect(isPriceInquiryPage({ ...pages[0], items: [{ ...item, answers: [answer] }] })).toBe(false);
+  expect(isPriceInquiryPage({ ...pages[0], answers: undefined })).toBe(false);
+  // Until when each count holds (T2): an instant, or nothing.
+  expect(isPriceInquiryPage({ ...pages[0], answers_until: "demain" })).toBe(false);
+  for (const until of [{ answers_until: "demain" }, { counted_until: 1 }])
+    expect(isPriceInquiryPage({ ...pages[0], items: [{ ...item, ...until }] })).toBe(false);
+
+  const counted = examples("countPriceInquiryShops") as Record<string, unknown>[];
+  expect(counted.length).toBeGreaterThan(0);
+  for (const value of counted) expect(isPriceInquiryCount(value)).toBe(true);
+  expect(isPriceInquiryCount({ ...counted[0], shops: -1 })).toBe(false);
 });
