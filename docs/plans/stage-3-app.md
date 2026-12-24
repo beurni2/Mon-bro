@@ -21,7 +21,7 @@ The scope is `docs/MILESTONES.md`, Stage 3, "app": finding a pack (B10), compari
 3. A pack opens its shops: name and zone, price, when it was confirmed, and one button on each, « Réserver » when the shop has counted stock, else « Voir la boutique ». One plain line above says « 3 boutiques · 14 000 à 15 000 F CFA ».
 4. With no price, one button on the same page: « Demander le prix ». One sentence says how many shops will be asked, in which zones, and that they see neither name nor number (a guest reads it without the number, then signs in). No page in between.
 5. A shop's private answer reads « Réponse privée de Maison Awa », with its hour, until when it holds, and « Réserver » on the same terms. A second shop's answer comes below it. It never sits among the shops' prices; a quiet link leads back to them.
-6. « Mes prix demandés » and « Mes alertes » are two lines under Recherches' list, « Favoris » and « Mes économies » two lines in Moi. A line appears once it holds something, except « Mes alertes » and « Favoris », which also open from the pack's page.
+6. « Mes prix demandés » and « Mes alertes » are two lines under Recherches' list, « Favoris » and « Mes économies » two lines in Moi. Each line appears once it holds something, and a pack's page says where to find what was just kept or asked.
 
 **A shop**
 1. Accueil's « À faire maintenant » gains « 2 prix à confirmer » and « 1 prix demandé ».
@@ -93,7 +93,7 @@ In `docs/QUESTIONS.md`, each with a default the work follows until the founder a
 | FQ120 | What does a price that isn't honoured cost the shop? (the web lane's) | It leaves buyers at once; the shop reads why and may confirm again at once; no automatic sanction; reservations already made keep their price |
 | FQ122 | Where does a price on a shop's public page lead? (the web lane's) | Nowhere until the store apps exist (Stage 5), then to the app |
 
-The web lane's plan holds its three others on Studio's checks of prices (FQ118, FQ119, FQ121).
+The web lane's three others, on Studio's checks of prices (FQ118, FQ119, FQ121), are its plan's; their text is in `docs/QUESTIONS.md` with these, so that the two plans can merge in either order.
 
 ## 7. Risks
 

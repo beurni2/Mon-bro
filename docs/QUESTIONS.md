@@ -656,11 +656,26 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** a guest reads every price with the zones they chose. Asking for a price and keeping a favourite need an account too, asked for at the action, because a private answer must reach one person and a favourite must be found again.
     - The other reading: a guest's favourites kept on the phone only, lost with it.
     - Needed by: Stage 3.
+- **FQ118. Which prices of Le Prix du Jour are checked at the shop, and how many.**
+    - Spec §35 asks for the share of "independently sampled quotes honored; checked at stated branch", spec §19 and `docs/MILESTONES.md` for Studio's moderation of sampled prices (S05), and nothing gives a number or says who picks them. Raised by the web lane's Stage 3 plan (`docs/plans/stage-3-web.md`); reserved through the coordinator, 2026-12-24.
+    - **Default:** each day the server draws up to five current prices per open locality, at random, one per shop at most, the same list for whoever opens it, so nobody picks the shops. A check is never late: a price nobody went to see by its 24 hours leaves the list and isn't counted. About five checks a week give the pilot's figure over 30 days.
+    - The other readings: a fixed number each week that must be done, counted in À traiter; an administrator picks the prices.
+    - Needed by: the api lane's slice 10 (`api/st3-price-checks`) and the web lane's slice 4 (`web/st3-price-checks`).
+- **FQ119. Who checks a price, and how.**
+    - The same sources say "at stated branch", and nothing says by whom, or whether a call to the shop counts. Reserved with FQ118.
+    - **Default:** the founder, or an administrator they name, at the shop's counter, as a customer would. Studio records what they found (the price honoured, another price asked, the product unavailable); it calls nobody and shows no phone number.
+    - The other readings: a call to the shop, which would need its number in Studio; a buyer's report, which Le Prix du Jour doesn't have.
+    - Needed by: the web lane's slice 4 (`web/st3-price-checks`).
 - **FQ120. What a price that isn't honoured costs the shop.**
     - Studio checks a sample of the day's prices (S05; spec §35). No source says what follows when the shop asks another price at its counter. Raised by the web lane, whose Stage 3 plan holds FQ118, FQ119 and FQ121 on the checks themselves; asked here because the shop reads the answer in its price list (M08).
     - **Default:** the price leaves buyers at once, and the shop reads why and may confirm a price again at once. Nothing else is automatic: a restriction stays a decision of Studio's shop file (S03). A reservation already made keeps its price (T72).
     - The other readings: a wait before the shop may confirm that product again; or an automatic restriction after several prices not honoured.
     - Needed by: Stage 3.
+- **FQ121. Who records a price check in Studio.**
+    - A check that finds another price, or no product, takes the price down (FQ120, in the app lane's plan). Studio keeps such decisions for administrators elsewhere (S05's requests, reviews and messages: support reads, an administrator decides). Reserved with FQ118.
+    - **Default:** administrators record a check; support reads the day's list and the checks done.
+    - The other reading: support records checks too, since it's nearer the shops.
+    - Needed by: the api lane's slice 10 (`api/st3-price-checks`) and the web lane's slice 4 (`web/st3-price-checks`).
 - **FQ122. Where a price on a shop's public page leads.**
     - W03 is read from a WhatsApp link, on a phone that may not have the app, and the store apps come in Stage 5. Raised by the web lane.
     - **Default:** nowhere until then: the page shows the price, its hour and the shop's address. From Stage 5, to that pack's comparison in the app.
