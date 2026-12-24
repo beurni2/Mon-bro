@@ -1184,9 +1184,7 @@ const benReservation = {
   deadline: "2026-12-03T14:00:00.000Z",
   onHold: false,
   version: 1,
-  intentId: "int_tv43_a",
-  offerId: hisenseOffer.id,
-  offerVersion: 1,
+  offer: { id: hisenseOffer.id, intentId: "int_tv43_a" },
   unitPrice: 125_000,
   fees: [] as { label: string; amount: number }[],
   pickup: wendPickup,
@@ -1860,10 +1858,10 @@ export const labCounter = {
  * what it promised, three requests without an answer, an offer to reconfirm); nothing at all, read at
  * 08:40 as handoff 2's F12 draws it. The cashier's purchase to hand over is `labCounter`'s. */
 export const labDashboard = {
-  owner: ["answer_requests", "adjust_stock", "confirm_pickups"],
-  drawn: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, serverTime: "2026-12-02T15:00:00.000Z" },
-  some: { pickups: 2, held: 1, stock: 1, leads: 3, offers: 1, serverTime: "2026-12-02T15:00:00.000Z" },
-  nothing: { pickups: 0, held: 0, stock: 0, leads: 0, offers: 0, serverTime: "2026-12-02T08:40:00.000Z" },
+  owner: ["answer_requests", "adjust_stock", "confirm_pickups", "confirm_prices"],
+  drawn: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, prices: 0, serverTime: "2026-12-02T15:00:00.000Z" },
+  some: { pickups: 2, held: 1, stock: 1, leads: 3, offers: 1, prices: 2, serverTime: "2026-12-02T15:00:00.000Z" },
+  nothing: { pickups: 0, held: 0, stock: 0, leads: 0, offers: 0, prices: 0, serverTime: "2026-12-02T08:40:00.000Z" },
   keptAt: "2026-12-02T14:30:00.000Z",
 };
 
@@ -1972,5 +1970,68 @@ export const labThread = {
       "2026-12-02T11:05:00.000Z",
     ),
     threadLine("msg_tv43_5", "buyer", "Oui, avec une garantie si possible.", "2026-12-02T11:20:00.000Z"),
+  ],
+};
+
+/** M08 · Confirmer mes prix (Stage 3, slice 3), as handoff 6's F14 and F15 draw it: Alimentation Wend ·
+ * Pissy on 2 December at 09:10, its rice and its oil past their 24 hours at 08:40, the 50 kg broken rice
+ * seen until the next day at 08:10, the 25 kg one never priced. */
+const packOf = (id: string, title: string) => ({ id, title, attributes: [] });
+const pricesAt = "2026-12-02T09:10:00.000Z";
+const inStock = (amount: number, expiresAt: string) => ({ availability: "in_stock" as const, amount, expiresAt });
+const morning = "2026-12-02T08:40:00.000Z";
+const tomorrow = "2026-12-03T08:10:00.000Z";
+const rice25 = packOf("var_riz_parfume_25kg", "Riz parfumé · Marque du Marché · sac de 25\u00a0kg");
+const oil5 = packOf("var_huile_5l", "Huile végétale · Marque du Marché · bidon de 5\u00a0L");
+const broken50 = packOf("var_riz_brise_50kg", "Riz brisé · sac de 50\u00a0kg");
+const broken25 = packOf("var_riz_brise_25kg", "Riz brisé · sac de 25\u00a0kg");
+const riceLine = { variant: rice25, version: 3, last: inStock(14_000, morning), reason: "expired" as const };
+const oilLine = { variant: oil5, version: 2, last: inStock(5_500, morning), reason: "expired" as const };
+const brokenLine = { variant: broken50, version: 4, last: inStock(32_000, tomorrow) };
+const neverLine = { variant: broken25, version: 0, reason: "never_priced" as const };
+export const labPrices = {
+  business: "Alimentation Wend",
+  zone: "Pissy",
+  now: pricesAt,
+  /** F14. */
+  morning: [riceLine, oilLine, brokenLine, neverLine],
+  /** The rice as confirmed at 09:10 by a colleague, at another amount, while the oil was confirmed here. */
+  partly: [
+    { variant: rice25, version: 4, last: inStock(14_250, "2026-12-03T09:09:00.000Z") },
+    { variant: oil5, version: 3, last: inStock(5_500, "2026-12-03T09:10:00.000Z") },
+    brokenLine,
+    neverLine,
+  ],
+  /** Each reason a price isn't seen. */
+  notSeen: [
+    {
+      variant: rice25,
+      version: 5,
+      last: inStock(14_000, tomorrow),
+      reason: "withdrawn" as const,
+      withdrawn: "different_amount" as const,
+    },
+    { variant: broken50, version: 4, last: inStock(32_000, tomorrow), reason: "no_free_unit" as const },
+    {
+      variant: broken25,
+      version: 2,
+      last: { availability: "unavailable" as const, amount: 16_500, expiresAt: tomorrow },
+      reason: "unavailable" as const,
+    },
+    { variant: oil5, version: 2, last: inStock(5_500, tomorrow), reason: "product_unavailable" as const },
+  ],
+  /** A shop with a long list: twelve products, named in this app's own test words. */
+  long: [
+    riceLine,
+    oilLine,
+    brokenLine,
+    neverLine,
+    ...["sucre", "lait en poudre", "farine de blé", "savon", "thé vert", "café soluble", "sel", "pâtes"].map(
+      (name, index) => ({
+        variant: packOf(`var_exemple_${String(index)}`, `Exemple · ${name}`),
+        version: 1,
+        last: inStock(1_000 + index * 250, tomorrow),
+      }),
+    ),
   ],
 };

@@ -74,6 +74,7 @@ export function StatusCard({
           style={styles.headText}
         >
           {title}
+          <Room />
         </Txt>
       </View>
       {children}
@@ -173,6 +174,7 @@ export function FailurePanel({
         </View>
         <Txt variant="strong" style={styles.headText}>
           {title}
+          <Room />
         </Txt>
       </View>
       {children ? <Txt>{children}</Txt> : null}

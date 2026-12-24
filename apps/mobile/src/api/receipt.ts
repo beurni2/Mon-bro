@@ -2,7 +2,7 @@
 // `getPurchase` is read for its buyer alone (anyone else NOT_FOUND, T7) and whitelisted to what a
 // collected reservation and B24 show (`ownPurchase`): the reference, the state, whether a case holds it, the receipt once handed
 // over (spec §14, immutable: the product as reserved, the quantity, the branch as it was at the
-// handover, the warranty and each fee's label and amount of the offer's version reserved, paid at the
+// handover, the warranty when one was stated and each fee's label and amount as reserved, paid at the
 // counter apart from paid through the partner, what remains, the shop's receipt number, the
 // handover's time), the buyer's own review (the five ratings, the text, when, whether Studio hid it,
 // the branch's response) and whether it may still be reviewed. Memory only (src/api/keys.ts `purchase`, T14): a
@@ -41,8 +41,9 @@ export type OwnReceipt = {
   quantity: number;
   /** The branch's name and zone as they were at the handover. */
   branch: { name: string; zone: string };
-  /** The warranty of the offer's version reserved, in months: 0 for none (T72). */
-  warrantyMonths: number;
+  /** The warranty of the offer's version reserved, in months: 0 for none (T72). Null when the shop said
+   * nothing of one, as at a day's price or a private answer (Stage 3). */
+  warrantyMonths: number | null;
   /** The fees of the offer's version reserved, already in the total (spec §5): none when empty. */
   fees: readonly { label: string; amount: number }[];
   total: number;
@@ -83,6 +84,9 @@ export const ownReview = (body: MyReviewBody): OwnReview => ({
   response: body.response ? { text: body.response.text, respondedAt: body.response.responded_at } : null,
 });
 
+const warrantyOf = (receipt: Partial<Pick<NonNullable<PurchaseBody["receipt"]>, "warranty_months">>) =>
+  receipt.warranty_months ?? null;
+
 /** The purchase as a collected reservation and B24 show it, and nothing else of the answer: B24 names the product, the
  * quantity and the branch from the receipt alone. */
 export const ownPurchase = (body: PurchaseBody): MyPurchase => ({
@@ -99,7 +103,7 @@ export const ownPurchase = (body: PurchaseBody): MyPurchase => ({
         },
         quantity: body.receipt.quantity,
         branch: { name: body.receipt.branch.name, zone: body.receipt.branch.zone.name },
-        warrantyMonths: body.receipt.warranty_months,
+        warrantyMonths: warrantyOf(body.receipt),
         fees: body.receipt.fees.map((fee) => ({ label: fee.label, amount: fee.amount_xof })),
         total: body.receipt.total_xof,
         paidAtCounter: body.receipt.paid_at_counter_xof,

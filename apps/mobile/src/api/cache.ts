@@ -137,9 +137,11 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["purchase-reference", "confirm_pickups"],
   // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
   ["fiche-typed", "manage_branches"],
-  // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of three rights:
+  // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of these rights:
   // they go once none is held, and Accueil shows none without its own (src/pro/homeWords.ts).
-  ["dashboard", ["confirm_pickups", "adjust_stock", "answer_requests"]],
+  ["dashboard", ["confirm_pickups", "adjust_stock", "answer_requests", "confirm_prices"]],
+  // Stage 3, slice 3: the branch's price list (M08; the contract's listBranchPrices).
+  ["prices", "confirm_prices"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

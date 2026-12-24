@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 
 const repo = join(__dirname, "../../..");
-/** The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`): 360 since PR #176, from every green
- * `app` run of 2026-12-16 (docs/LIMITATIONS.md); read from there, so the two can't drift apart. */
+/** The workflow's own cap (tools/ci/app_steps.py `MAX_STATES`; docs/LIMITATIONS.md says where it
+ * comes from): read from there, so the two can't drift apart. */
 const MAX_STATES = Number(
   /^MAX_STATES = (\d+)$/mu.exec(readFileSync(join(repo, "tools/ci/app_steps.py"), "utf8"))?.[1] ?? Number.NaN,
 );

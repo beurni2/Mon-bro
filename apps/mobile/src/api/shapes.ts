@@ -7,6 +7,9 @@ import type {
   Branch,
   BranchOffer,
   BranchOfferPage,
+  BranchPriceConfirmation,
+  BranchPriceList,
+  BranchPriceResults,
   BranchProduct,
   BranchProductBatch,
   BranchProductPage,
@@ -208,6 +211,10 @@ export type ReviewCreateBody = Static<typeof ReviewCreate>;
  * checked at compile time, not by a guard). */
 export type BranchPurchasePageBody = Static<typeof BranchPurchasePage>;
 export type BranchDashboardBody = Static<typeof BranchDashboard>;
+/** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
+export type BranchPriceListBody = Static<typeof BranchPriceList>;
+export type BranchPriceConfirmationBody = Static<typeof BranchPriceConfirmation>;
+export type BranchPriceResultsBody = Static<typeof BranchPriceResults>;
 export type BranchPurchaseBody = Static<typeof BranchPurchase>;
 export type RedemptionBody = Static<typeof Redemption>;
 /** Stage 2A, slice 3 (B05): a buyer's Trouve-moi ça session, and what its calls send (requests:
@@ -1428,6 +1435,12 @@ export const isReservationPreview = (value: unknown): value is ReservationPrevie
   isPickupPlace(value.pickup) &&
   isInstant(value.server_time);
 
+/** The offer a reservation was made on, its three fields together (T27); or none of them, for one made at a
+ * day's price or at a shop's private answer (Stage 3, slice 7). */
+const isOfferReserved = (value: Record<string, unknown>) =>
+  (isText(value.intent_id) && isText(value.offer_id) && isWhole(value.offer_version, 1)) ||
+  (value.intent_id === undefined && value.offer_id === undefined && value.offer_version === undefined);
+
 /** `POST /v1/reservations`, `GET /v1/reservations/{id}` and its cancellation (B22): a reservation for
  * its buyer, never its code (T13). */
 export const isReservation = (value: unknown): value is ReservationBody =>
@@ -1447,9 +1460,7 @@ export const isReservation = (value: unknown): value is ReservationBody =>
   isText(value.purchase_id) &&
   isInstant(value.created_at) &&
   isWhole(value.version, 1) &&
-  isText(value.intent_id) &&
-  isText(value.offer_id) &&
-  isWhole(value.offer_version, 1) &&
+  isOfferReserved(value) &&
   isWhole(value.unit_price_xof, 0) &&
   isListOf(value.fees, isOfferFee) &&
   isPickupPlace(value.pickup) &&
@@ -1528,7 +1539,8 @@ const isReceipt = (value: unknown) =>
   isReservedProduct(value.product) &&
   isWhole(value.quantity, 1) &&
   isBranchRef(value.branch) &&
-  isWhole(value.warranty_months, 0) &&
+  // None said: a day's price or a private answer states no warranty (Stage 3, slice 7).
+  isOptional(value.warranty_months, (months) => isWhole(months, 0)) &&
   isListOf(value.fees, isOfferFee) &&
   isWhole(value.total_xof, 0) &&
   isWhole(value.paid_at_counter_xof, 0) &&
@@ -1698,9 +1710,68 @@ export const isBranchPurchasePage = (value: unknown): value is BranchPurchasePag
 export const isBranchDashboard = (value: unknown): value is BranchDashboardBody =>
   isObject(value) &&
   isBranchRef(value.branch) &&
-  [value.pickups_due, value.on_hold, value.stock_exceptions, value.unanswered_leads, value.offers_to_reconfirm].every(
-    (count) => isOptional(count, (one) => isWhole(one, 0)),
-  ) &&
+  [
+    value.pickups_due,
+    value.on_hold,
+    value.stock_exceptions,
+    value.unanswered_leads,
+    value.offers_to_reconfirm,
+    value.prices_to_confirm,
+  ].every((count) => isOptional(count, (one) => isWhole(one, 0))) &&
+  isInstant(value.server_time);
+
+/** Why buyers don't see a line's price, and why they see none of the branch's (M08; T2). */
+const NOT_CURRENT = ["product_unavailable", "never_priced", "expired", "unavailable", "withdrawn", "no_free_unit"];
+const HIDDEN = ["prices_off", "not_permitted", "branch_suspended", "zone_closed", "branch_not_published"];
+
+/** A line of the shop's price list. What the shop last said comes whole or not at all: availability,
+ * amount, times (T2, T4); a price that counts was said in stock and has no reason against it. */
+const isBranchPrice = (value: unknown) => {
+  if (
+    !isObject(value) ||
+    !isVariantSummary(value.variant) ||
+    !isWhole(value.version, 0) ||
+    typeof value.current !== "boolean"
+  )
+    return false;
+  const said = [value.availability, value.amount_xof, value.confirmed_at, value.expires_at];
+  const never = said.every((one) => one === undefined);
+  return (
+    (never ||
+      (oneOf("in_stock", "unavailable")(value.availability) &&
+        isWhole(value.amount_xof, 1) &&
+        isInstant(value.confirmed_at) &&
+        isInstant(value.expires_at))) &&
+    (value.current
+      ? value.availability === "in_stock" && value.not_current_reason === undefined
+      : oneOf(...NOT_CURRENT)(value.not_current_reason)) &&
+    isOptional(
+      value.withdrawal,
+      (one) =>
+        !never && isObject(one) && oneOf("different_amount", "unavailable")(one.reason) && isInstant(one.withdrawn_at),
+    )
+  );
+};
+export const isBranchPriceList = (value: unknown): value is BranchPriceListBody =>
+  isPageOf(value, isBranchPrice) &&
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  isOptional(value.hidden_reason, oneOf(...HIDDEN)) &&
+  isInstant(value.server_time);
+
+/** One row of a confirmation: done, with the line as it is now, or refused with why. */
+const isBranchPriceResult = (value: unknown) =>
+  isObject(value) &&
+  isText(value.variant_id) &&
+  (value.outcome === "confirmed"
+    ? isBranchPrice(value.price)
+    : value.outcome === "refused" &&
+      oneOf("version_conflict", "not_followed", "not_registered")(value.reason) &&
+      isOptional(value.price, isBranchPrice));
+export const isBranchPriceResults = (value: unknown): value is BranchPriceResultsBody =>
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  isListOf(value.results, isBranchPriceResult) &&
   isInstant(value.server_time);
 
 /** `GET /v1/branches/{branch_id}/purchases/{id}` and `POST /v1/purchases/{id}/redeem` (M17): a purchase

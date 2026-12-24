@@ -1,0 +1,205 @@
+// M08 · Confirmer mes prix in words (spec §6; cat §9.2; handoff 6's M08; docs/plans/stage-3-shop-prices.md):
+// where each line stands at the server's time, what it says, and which lines may be ticked. The
+// screen only draws what these give.
+// - A price counts from its confirmation to its last instant, 24 hours later, whatever the copy on the
+//   phone says (T2): the server's answer, or the clock, whichever ends it first.
+// - A line is ticked only when confirming it again is all there is to do: the last price said in stock,
+//   passed or not. One said unavailable, one never priced, one Mon Bro withdrew and one out of stock in
+//   Mes produits are each settled on their own line (ux §16, "Treat unavailable variants separately"),
+//   so « Tout sélectionner » never puts them back on sale.
+import {
+  formatAmount,
+  formatConfirmedAt,
+  formatDateTime,
+  formatFullDateTime,
+  spokenAmount,
+} from "@monbro/domain/format";
+
+import type { HiddenReason, OwnPrice, PriceChange } from "../api/prices.ts";
+import { tp } from "../copy/index.ts";
+import { grouped } from "./catalogWords.ts";
+import { cardLine } from "./productWords.ts";
+
+/** Where a line stands, the first that applies. */
+export type PriceState =
+  /** Mes produits says it's out of stock: changed there. */
+  | "inProducts"
+  | "never"
+  /** Said here, for this list alone. */
+  | "unavailable"
+  | "withdrawn"
+  | "expired"
+  /** Confirmed, and the counted stock has no free unit. */
+  | "noUnit"
+  /** Buyers see it. */
+  | "shown";
+
+/** `now`: the server's time, in milliseconds (`useServerNow`). */
+export function priceStateOf(price: OwnPrice, now: number): PriceState {
+  if (price.reason === "product_unavailable") return "inProducts";
+  if (price.last === undefined) return "never";
+  if (price.last.availability === "unavailable") return "unavailable";
+  if (price.withdrawn !== undefined) return "withdrawn";
+  if (price.reason === "expired" || now >= Date.parse(price.last.expiresAt)) return "expired";
+  if (price.reason === "no_free_unit") return "noUnit";
+  return "shown";
+}
+
+const TICKED: readonly PriceState[] = ["expired", "noUnit", "shown"];
+export const mayTick = (state: PriceState) => TICKED.includes(state);
+
+/** What's done on the line itself: its price given or changed here, its availability in Mes produits there. */
+export const wayOf = (state: PriceState) => (state === "inProducts" ? "products" : state === "never" ? "add" : "edit");
+
+/** What a shop does first comes first: the prices to confirm again or to correct, those buyers see, the
+ * soonest over first, those out of stock, then those never given; each by the server's order. */
+const RANK: Record<PriceState, number> = {
+  withdrawn: 0,
+  expired: 0,
+  noUnit: 1,
+  shown: 1,
+  unavailable: 2,
+  inProducts: 2,
+  never: 3,
+};
+export const byNeed = (prices: readonly OwnPrice[], now: number): string[] =>
+  prices
+    .map((price, index) => {
+      const rank = RANK[priceStateOf(price, now)];
+      return { id: price.variant.id, rank, end: rank === 1 ? Date.parse(price.last?.expiresAt ?? "") : 0, index };
+    })
+    .sort((a, b) => a.rank - b.rank || a.end - b.end || a.index - b.index)
+    .map((one) => one.id);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const at = (now: number) => new Date(now).toISOString();
+const inSentence = (one: string, now: number) => formatConfirmedAt(one, { now: at(now), start: false });
+
+/** « jusqu’à aujourd’hui à 18 h », « jusqu’à demain à 08:10 »: a price ends within 24 hours, so a later
+ * day is said by its date. */
+function untilWords(end: string, now: number): string {
+  if (sameDay(end, now)) return tp("prices.until", { when: inSentence(end, now) });
+  const date = formatDateTime(end, { now: at(now) });
+  if (!sameDay(end, now + DAY_MS)) return tp("prices.untilDate", { when: date });
+  return tp("prices.untilTomorrow", { time: date.slice(date.lastIndexOf("à ") + 2) });
+}
+/** The branch's day (`formatConfirmedAt`'s own reading of it). */
+const sameDay = (one: string, now: number) =>
+  formatConfirmedAt(one, { now: at(now), start: true }) !== formatDateTime(one, { now: at(now) });
+export const sameBranchDay = (one: number, now: number) => sameDay(at(one), now);
+
+export type PriceLine = {
+  id: string;
+  title: string;
+  /** What tells it from another line of the same title (T4): its card's line, only then. */
+  detail?: string | undefined;
+  /** « 14 000 F CFA », « Aucun prix ». */
+  price: string;
+  /** « En stock · visible jusqu’à demain à 08:10 »; none for a price never given. */
+  says?: string | undefined;
+  /** What Mon Bro withdrew stands out. */
+  critical?: boolean | undefined;
+  /** The whole line, for a screen reader. */
+  spoken: string;
+  state: PriceState;
+};
+
+/** `hidden`: none of the branch's prices reaches buyers, so no line says until when they see it. */
+export function priceLineOf(price: OwnPrice, now: number, shared: boolean, hidden = false): PriceLine {
+  const state = priceStateOf(price, now);
+  const title = price.variant.title;
+  const detail = shared ? cardLine({ ...price.variant }) : "";
+  const amount = price.last === undefined ? tp("prices.none") : formatAmount(price.last.amount);
+  const says = saysOf(price, state, now, hidden);
+  return {
+    id: price.variant.id,
+    title,
+    ...(detail === "" ? {} : { detail }),
+    price: amount,
+    ...(says === null ? {} : { says: says.text }),
+    ...(state === "withdrawn" ? { critical: true } : {}),
+    spoken: [title, detail, price.last === undefined ? amount : spokenAmount(price.last.amount), says?.spoken]
+      .filter(Boolean)
+      .join(", "),
+    state,
+  };
+}
+
+function saysOf(price: OwnPrice, state: PriceState, now: number, hidden: boolean) {
+  const same = (text: string) => ({ text, spoken: text });
+  const end = price.last?.expiresAt ?? "";
+  switch (state) {
+    case "never":
+      return null;
+    case "inProducts":
+      return same(tp(price.last === undefined ? "prices.notInProducts" : "prices.inProducts"));
+    case "unavailable":
+      return same(tp("prices.unavailable"));
+    case "withdrawn":
+      return same(tp(`prices.withdrawn.${price.withdrawn ?? "different_amount"}`));
+    case "noUnit":
+      return same(tp("prices.noUnit"));
+    case "expired":
+      return hidden
+        ? same(tp("prices.inStock"))
+        : {
+            text: tp("prices.inStockBut", { rest: tp("prices.expired", { when: inSentence(end, now) }) }),
+            spoken: tp("prices.expiredSpoken", { when: formatFullDateTime(end) }),
+          };
+    case "shown":
+      return hidden
+        ? same(tp("prices.inStock"))
+        : {
+            text: tp("prices.inStockBut", { rest: untilWords(end, now) }),
+            spoken: tp("prices.untilSpoken", { when: formatFullDateTime(end) }),
+          };
+  }
+}
+
+/** The titles two lines or more share. */
+export function sharedTitles(prices: readonly OwnPrice[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const { variant } of prices) (seen.has(variant.title) ? shared : seen).add(variant.title);
+  return shared;
+}
+
+/** Why buyers see none of the branch's prices, in a title. */
+export const hiddenTitle = (reason: HiddenReason) => tp(`prices.hidden.${reason}`);
+
+/** « Confirmer les 2 prix », « Confirmer ce prix ». */
+export const confirmWord = (count: number) =>
+  count === 0
+    ? tp("prices.confirm")
+    : count === 1
+      ? tp("prices.confirmOne")
+      : tp("prices.confirmMany", { count: grouped(count) });
+
+const counted = (
+  one: "prices.doneOne" | "prices.leftOne",
+  many: "prices.doneMany" | "prices.leftMany",
+  count: number,
+) => tp(count === 1 ? one : many, { count: grouped(count) });
+
+/** What a confirmation did: « 2 prix confirmés. 1 prix reste à vérifier. » (ux §16), then what left the
+ * list. */
+export function resultWords(done: number, toCheck: number, gone: readonly string[]): string {
+  return [
+    done > 0 ? counted("prices.doneOne", "prices.doneMany", done) : null,
+    toCheck > 0 ? counted("prices.leftOne", "prices.leftMany", toCheck) : null,
+    ...gone.map((title) => tp("prices.gone", { title })),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The most an amount can be (the contract's). */
+export const MOST_AMOUNT = 1_000_000_000;
+
+/** The line as it's sent: in stock at its last amount, unchanged (T2). */
+export const sameAgain = (price: OwnPrice): PriceChange => ({
+  availability: "in_stock",
+  variant_id: price.variant.id,
+  expected_version: price.version,
+  amount_xof: price.last?.amount ?? 0,
+});

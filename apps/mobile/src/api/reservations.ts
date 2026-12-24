@@ -94,9 +94,9 @@ export type TheirReservation = {
   /** A support case holds it (spec §14, §17). */
   onHold: boolean;
   version: number;
-  intentId: string;
-  offerId: string;
-  offerVersion: number;
+  /** The offer it was made on and the request it answers; null for one made at a day's price or at a shop's
+   * private answer, which comes from no request (Stage 3). */
+  offer: { id: string; intentId: string } | null;
   unitPrice: number;
   fees: { label: string; amount: number }[];
   pickup: PickupPlace;
@@ -140,6 +140,13 @@ const previewed = (body: ReservationPreviewBody): ReservationPreviewed => ({
   serverTime: body.server_time,
 });
 
+/** The offer reserved, when it was made on one: its ids go together (src/api/shapes.ts `isReservation`). */
+function offerOf(body: Partial<Pick<ReservationBody, "offer_id" | "intent_id">>): TheirReservation["offer"] {
+  return body.offer_id === undefined || body.intent_id === undefined
+    ? null
+    : { id: body.offer_id, intentId: body.intent_id };
+}
+
 /** A reservation's fields B22 shows, and no other. */
 export const theirReservation = (body: ReservationBody): TheirReservation => ({
   id: body.id,
@@ -153,9 +160,7 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   deadline: body.deadline,
   onHold: body.on_hold,
   version: body.version,
-  intentId: body.intent_id,
-  offerId: body.offer_id,
-  offerVersion: body.offer_version,
+  offer: offerOf(body),
   unitPrice: body.unit_price_xof,
   fees: body.fees.map((fee) => ({ label: fee.label, amount: fee.amount_xof })),
   pickup: pickupOf(body.pickup),

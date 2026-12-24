@@ -25,6 +25,7 @@ import { tooManyTitle } from "../src/screens/failures.ts";
 import { HANG } from "../src/ui/Txt.tsx";
 import {
   app,
+  atDayPrice,
   ben,
   held,
   installFakeApi,
@@ -186,6 +187,19 @@ test("an offer with no warranty: the receipt reads « Sans garantie » (the api 
   expect(screen.getByTestId("receipt-warranty").props.accessibilityLabel).toBe(
     `${tb("receipt.warranty")}, ${tb("compare.noWarranty")}`,
   );
+});
+
+test("a shop that said nothing of a warranty: the receipt has no such row, never « Sans garantie »", async () => {
+  signIn();
+  const done = handedOver();
+  const kept = world.reservations.find((one) => one.purchase_id === done.id);
+  if (!kept) throw new Error("no reservation");
+  atDayPrice(kept);
+  await open(`/recu/${done.id}`);
+  expect(await screen.findByTestId("receipt")).toBeTruthy();
+  expect(screen.getByTestId("receipt-branch")).toBeTruthy();
+  expect(screen.queryByTestId("receipt-warranty")).toBeNull();
+  expect(screen.queryByText(tb("compare.noWarranty"))).toBeNull();
 });
 
 test("without the shop's receipt number, the row gives the purchase's reference", async () => {
