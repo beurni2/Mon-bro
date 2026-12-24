@@ -290,7 +290,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
       },
     },
     prices: {
-      summary: "Boutique A's owner, with two prices whose 24 hours have passed (Stage 3)",
+      summary: "Boutique A's owner, with two prices whose 24 hours have passed and one asked for (Stage 3)",
       value: {
         branch: branches.boutiqueAGounghin,
         pickups_due: 1,
@@ -299,6 +299,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
         unanswered_leads: 2,
         offers_to_reconfirm: 0,
         prices_to_confirm: 2,
+        price_inquiries: 1,
         server_time: COUNTER,
       },
     },

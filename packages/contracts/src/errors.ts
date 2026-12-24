@@ -77,6 +77,10 @@ export const ERRORS = {
     409,
     "The offer no longer answers the request as it stands: the request's revision moved, or the offer's version changed or lapsed (T26). Read both again; nothing was written.",
   ],
+  NOT_FOLLOWED: [
+    409,
+    "Le Prix du Jour doesn't follow this pack, or no longer does (cat §9.3): there's no price to ask for, to watch or to keep. Nothing was written.",
+  ],
   PICKUP_CODE_REFUSED: [
     422,
     "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was handed over, and only the attempt was kept, for the limits (RATE_LIMITED).",

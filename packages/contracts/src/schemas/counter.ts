@@ -23,7 +23,7 @@ import {
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
-import { StorefrontPrice } from "./prices.ts";
+import { countUntil, StorefrontPrice } from "./prices.ts";
 import { OpeningHours, PublicStorefront } from "./pro.ts";
 
 const PICKUP_DIGITS = "^[0-9]{6}$";
@@ -466,6 +466,11 @@ export const BranchDashboard = named(
         "With `confirm_prices`, and while its prices can reach buyers (no `hidden_reason` on its price list): the lines last confirmed in stock whose 24 hours have passed (expired) or that Mon Bro withdrew (withdrawn). A pack never priced isn't counted.",
       ),
     ),
+    price_inquiries: opt(
+      count(
+        "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each. Absent until the API serves them (Stage 3).",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );
@@ -498,6 +503,10 @@ export const PublicStorefrontView = named(
     ),
     price_count: opt(
       count("How many of its prices count now, those past the hundredth included. Absent with `prices`."),
+    ),
+    counted_until: countUntil(
+      "the prices `price_count` counts, those past the hundredth included",
+      "the shop may confirm a price, or take one down,",
     ),
     server_time: serverTime(),
   }),
