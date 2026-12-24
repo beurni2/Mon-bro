@@ -127,8 +127,8 @@ class Workflows(unittest.TestCase):
         boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
         self.assertLessEqual(worst + boot, minutes * 60)
         self.assertGreater(worst + boot, (minutes - 10) * 60)  # and not much more than it needs
-        # The first flow and MORE_FLOWS after it, 75 states apart at worst, cover the largest Lab.
-        self.assertGreaterEqual((app_steps.MORE_FLOWS + 1) * 75, n)
+        # The first flow and MORE_FLOWS after it, 70 states apart at worst, cover the largest Lab.
+        self.assertGreaterEqual((app_steps.MORE_FLOWS + 1) * 70, n)
         self.assertEqual(len(app_steps.ORDINALS), app_steps.MORE_FLOWS)
 
     def test_app_preview_runs_only_by_hand(self):
@@ -798,18 +798,18 @@ class Shoot(Scratch):
             self.assertTrue(os.path.isfile(os.path.join(out, "maestro", f"diagnosis-{tag}.txt")), tag)
 
     def test_further_flows_stop_at_their_limit(self):
-        # Every flow drops out after one state: six flows after the first, then the display fails
+        # Every flow drops out after one state: eight flows after the first, then the display fails
         # with the last state unshot.
         out = os.path.join(self.root, "out")
-        states = [{"id": f"B01-state{i}"} for i in range(8)]
-        tags = ("390-200", *(f"390-200-again{n}" if n > 1 else "390-200-again" for n in range(1, 7)))
+        states = [{"id": f"B01-state{i}"} for i in range(10)]
+        tags = ("390-200", *(f"390-200-again{n}" if n > 1 else "390-200-again" for n in range(1, 9)))
         device = FakeDevice(states, drop_at=tags, drop_index=1)
         with contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 390-200 \(and its 6 more flows\); "
-                                                              r"screenshots missing \(1\): B01-state7-390-200\.png$"):
+            with self.assertRaisesRegex(app_steps.StepError, r"^Maestro failed at 390-200 \(and its 8 more flows\); "
+                                                              r"screenshots missing \(1\): B01-state9-390-200\.png$"):
                 app_steps.shoot("/tmp/app.apk", out, run=device)
-        self.assertEqual(app_steps.MORE_FLOWS, 6)
-        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + 6)
+        self.assertEqual(app_steps.MORE_FLOWS, 8)
+        self.assertEqual(len([c for c in device.commands if c[0] == "maestro"]), 3 + 8)
 
     def test_a_later_flow_that_hangs_ends_the_flows(self):
         # The third flow shoots a state, then runs out of time: that isn't a dropout, so no fourth.
