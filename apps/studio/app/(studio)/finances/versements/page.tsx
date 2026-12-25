@@ -28,6 +28,7 @@ import {
   type PayoutList,
   type PayoutRow,
 } from "../../../../src/payouts.ts";
+import { waitsSimulated } from "../../../../src/money-health.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
@@ -38,6 +39,7 @@ import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
+import { moneyHealth, Waiting } from "../waiting.tsx";
 
 export const metadata: Metadata = { title: t("payouts.title") };
 
@@ -83,7 +85,9 @@ export default async function PayoutsPage({
   const params = await searchParams;
   const list = listOf(params);
   const cursor = cursorIn(params);
-  const [result, roles] = await Promise.all([
+  // On the page Finances opens it on: what waits is said once.
+  const opening = list === "to_send" && cursor === null;
+  const [result, roles, health] = await Promise.all([
     call<PayoutPageBody>("listStudioPayouts", {
       method: "get",
       path: `/v1/studio/payouts?${payoutsQuery(list, cursor)}`,
@@ -91,6 +95,7 @@ export default async function PayoutsPage({
       mock: await mockCookie(),
     }),
     viewerRoles(),
+    opening ? moneyHealth(session.access_token) : null,
   ]);
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -138,7 +143,8 @@ export default async function PayoutsPage({
     <>
       <PageHead title={t("payouts.title")}>
         <p>{t("payouts.about")}</p>
-        <Simulation on={page.items.some((item) => item.simulated)} />
+        {opening ? <Waiting health={health} page="payouts" /> : null}
+        <Simulation on={page.items.some((item) => item.simulated) || waitsSimulated(health, "payouts")} />
         <p className="secondary">{t("common.refreshed", { time: when(page.serverTime) })}</p>
       </PageHead>
       <div className="list-tools">

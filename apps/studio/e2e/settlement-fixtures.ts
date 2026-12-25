@@ -106,7 +106,45 @@ const takenBack = (() => {
 })();
 const withProof = contractExample("addStudioDifferenceProofs", "attached");
 
+const health = {
+  operation: "getStudioMoneyHealth",
+  method: "GET",
+  path: "/v1/studio/money-health",
+  status: 200,
+} as const;
+
 export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
+  // Everything that can wait at the partner, more than one of each.
+  "web-money-waits": {
+    ...health,
+    body: {
+      ...contractExample("getStudioMoneyHealth", "some"),
+      waiting_messages: 4,
+      oldest_waiting_message_at: "2026-12-08T09:40:00Z",
+      unanswered_payouts: 2,
+      payouts_to_check: 1,
+      oldest_unsettled_payout: { id: "pyo_a_1208", reference: "P4QT-8MNA", since: "2026-12-07T09:00:00Z" },
+    },
+  },
+  // Payments wait, and the answer doesn't say which is the oldest: Studio can't read it.
+  "web-money-waits-unread": {
+    ...health,
+    body: without(contractExample("getStudioMoneyHealth", "some"), "oldest_unresolved_payment"),
+  },
+  // One of each.
+  "web-money-waits-one": {
+    ...health,
+    body: {
+      ...contractExample("getStudioMoneyHealth", "some"),
+      unresolved_payments: 1,
+      waiting_messages: 1,
+      oldest_waiting_message_at: "2026-12-08T09:40:00Z",
+      open_refunds: 1,
+      payouts_to_check: 1,
+      oldest_unsettled_payout: { id: "pyo_a_1208", reference: "P4QT-8MNA", since: "2026-12-07T09:00:00Z" },
+      held_sales: 1,
+    },
+  },
   "web-statements-many-missing": {
     ...statements,
     body: {

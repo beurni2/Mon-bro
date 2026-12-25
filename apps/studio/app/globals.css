@@ -237,6 +237,21 @@ a.secondary-button {
   text-decoration: none;
 }
 
+/* What waits at the partner, at the head of a money page: a line each, its way beside it, or under it when it wraps. */
+.waits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waits > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--mon_bro-space-4);
+  min-height: var(--mon_bro-touch-target);
+}
+
 .icon {
   width: 1.375rem;
   height: 1.375rem;

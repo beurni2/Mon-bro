@@ -26,6 +26,7 @@ import {
   type RefundList,
   type RefundRow,
 } from "../../../../src/refunds.ts";
+import { waitsSimulated } from "../../../../src/money-health.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
 import { t } from "../../../../src/strings.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
@@ -36,6 +37,7 @@ import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
+import { moneyHealth, Waiting } from "../waiting.tsx";
 
 export const metadata: Metadata = { title: t("refunds.title") };
 
@@ -67,7 +69,9 @@ export default async function RefundsPage({
   const params = await searchParams;
   const list = listOf(params);
   const cursor = cursorIn(params);
-  const [result, roles] = await Promise.all([
+  // On the page Finances opens it on: what waits is said once.
+  const opening = list === "to_check" && cursor === null;
+  const [result, roles, health] = await Promise.all([
     call<RefundPageBody>("listStudioRefunds", {
       method: "get",
       path: `/v1/studio/refunds?${refundsQuery(list, cursor)}`,
@@ -75,6 +79,7 @@ export default async function RefundsPage({
       mock: await mockCookie(),
     }),
     viewerRoles(),
+    opening ? moneyHealth(session.access_token) : null,
   ]);
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -121,7 +126,8 @@ export default async function RefundsPage({
     <>
       <PageHead title={t("refunds.title")}>
         <p>{t("refunds.about")}</p>
-        <Simulation on={page.items.some((item) => item.simulated)} />
+        {opening ? <Waiting health={health} page="refunds" /> : null}
+        <Simulation on={page.items.some((item) => item.simulated) || waitsSimulated(health, "refunds")} />
         <p className="secondary">{t("common.refreshed", { time: when(page.serverTime) })}</p>
       </PageHead>
       <div className="list-tools">

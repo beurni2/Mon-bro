@@ -73,6 +73,7 @@ import type {
   StudioDifferenceCheck,
   StudioDifferencePage,
   StudioStatement,
+  StudioMoneyHealth,
   StudioStatementPage,
   StudioPayout,
   StudioPayoutCheck,
@@ -172,6 +173,7 @@ export type PayoutBody = Answer<typeof StudioPayout>;
 export type PayoutCheckBody = Answer<typeof StudioPayoutCheck>;
 export type PayoutPreviewBody = Answer<typeof StudioPayoutSendingPreview>;
 export type PayoutSendingBody = Answer<typeof StudioPayoutSending>;
+export type MoneyHealthBody = Answer<typeof StudioMoneyHealth>;
 export type StatementPageBody = Answer<typeof StudioStatementPage>;
 export type StatementBody = Answer<typeof StudioStatement>;
 export type DifferencePageBody = Answer<typeof StudioDifferencePage>;
@@ -302,6 +304,7 @@ export type OperationId =
   | "previewStudioPayouts"
   | "sendStudioPayouts"
   | "listStudioHeldSales"
+  | "getStudioMoneyHealth"
   | "listStudioStatements"
   | "getStudioStatement"
   | "listStudioDifferences"
@@ -352,6 +355,8 @@ export interface CallOptions {
   readonly ifMatch?: number;
   /** The `mb_mock` cookie's value: honoured only in mock mode (src/config.ts). */
   readonly mock?: string | undefined;
+  /** How long to wait for the answer, when a page can do without it: 10 seconds otherwise. */
+  readonly timeoutMs?: number;
   readonly fetch?: typeof fetch;
   readonly env?: NodeJS.ProcessEnv;
 }
@@ -379,7 +384,7 @@ export async function call<T>(operation: OperationId, options: CallOptions): Pro
       body: options.body === undefined ? null : JSON.stringify(options.body),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
     });
   } catch {
     return { ok: false, kind: "unreachable" };
