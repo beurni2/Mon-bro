@@ -196,9 +196,10 @@ export async function openPreview(
     mock,
   });
   const doubt = unansweredOf(unanswered);
+  const uncertain = uncertainIf(doubt.unanswered !== undefined);
   if (result.ok) {
     if (result.data.entry_id !== target.id) {
-      return stay({ view: "entry", problem: { kind: "refused", reference: null } });
+      return stay({ view: "entry", problem: { kind: "refused", reference: null }, ...uncertain });
     }
     return stay({
       view: "preview",
@@ -210,19 +211,22 @@ export async function openPreview(
       ...doubt,
     });
   }
-  if (result.kind === "unreachable") return stay({ view: "entry", problem: { kind: "unreachable" } });
-  const uncertain = doubt.unanswered === undefined ? {} : { uncertain: true as const };
+  if (result.kind === "unreachable") return stay({ view: "entry", problem: { kind: "unreachable" }, ...uncertain });
   switch (result.error.code) {
     case "UNAUTHENTICATED":
       return { ended: true };
     case "FORBIDDEN":
       return refused("previewCatalogPublish", result.error.request_id, uncertain);
     case "NOT_FOUND":
-      return reread({ view: "entry", problem: { kind: "gone" } });
+      return reread({ view: "entry", problem: { kind: "gone" }, ...uncertain });
     case "STATE_CONFLICT":
       return reread({ view: "entry", notice: "noDraft", ...uncertain });
     default:
-      return stay({ view: "entry", problem: { kind: "refused", reference: result.error.request_id } });
+      return stay({
+        view: "entry",
+        problem: { kind: "refused", reference: result.error.request_id },
+        ...uncertain,
+      });
   }
 }
 
@@ -259,7 +263,7 @@ export async function checkAgain(
       case "FORBIDDEN":
         return refused("previewCatalogPublish", read.error.request_id, uncertainIf(from.unanswered !== undefined));
       case "NOT_FOUND":
-        return reread({ view: "entry", problem: { kind: "gone" } });
+        return reread({ view: "entry", problem: { kind: "gone" }, ...uncertainIf(from.unanswered !== undefined) });
       default:
         return stay({ ...kept(from), note: typed, problem: { kind: "refused", reference: read.error.request_id } });
     }

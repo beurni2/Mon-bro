@@ -266,9 +266,16 @@ function SaveOutcome({ state, form }: { readonly state: EntryState; readonly for
   }
   if (state.invalid !== undefined) {
     const elsewhere = Object.entries(state.invalid).filter(([name]) => !placed(name));
+    const doubt = state.saveDoubt === true;
     return (
-      <StatusPanel tone="critical" role="alert" titleId="problem-title" title={t("catalog.entries.edit.invalidTitle")}>
-        <p>{t("catalog.entries.edit.invalidBody")}</p>
+      <StatusPanel
+        tone="critical"
+        role="alert"
+        titleId="problem-title"
+        title={t(doubt ? "review.notTakenTitle" : "catalog.entries.edit.invalidTitle")}
+      >
+        <p>{t(doubt ? "common.fixFields" : "catalog.entries.edit.invalidBody")}</p>
+        {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
         {elsewhere.map(([name, why]) => (
           <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
         ))}
@@ -276,6 +283,11 @@ function SaveOutcome({ state, form }: { readonly state: EntryState; readonly for
     );
   }
   return state.problem === undefined ? null : (
-    <ProblemPanel problem={state.problem} step="save" doubt={state.saveDoubt === true} level={2} />
+    <ProblemPanel
+      problem={state.problem}
+      step="save"
+      doubt={state.saveDoubt === true || state.uncertain === true}
+      level={2}
+    />
   );
 }

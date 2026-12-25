@@ -236,7 +236,7 @@ function FormEnding({
           level={3}
           role="alert"
           titleId="result-title"
-          title={t(doubt ? "vocabulary.retire.notTakenTitle" : "vocabulary.retire.failedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "vocabulary.retire.failedTitle")}
         >
           {/* With an attempt still in doubt, nothing says the word wasn't retired. */}
           {earlier ?? <p>{t("common.unchangedRefused")}</p>}

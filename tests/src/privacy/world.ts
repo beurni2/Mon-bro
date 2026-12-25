@@ -1332,13 +1332,14 @@ export function random(prefix: string): string {
 const TAKEN_NUMBERS = new Set<string>();
 
 /**
- * Which part of the synthetic range this process draws its numbers from: all of it, unless the privacy
- * matrix runs in parts side by side (./matrix-part.ts), each in its own process with its own world, which
- * can't see what the others drew. Each part draws from its own share, so two worlds never take one number.
+ * Which part of the synthetic range this process draws its numbers from, and of the budgets' and prices'
+ * digits (`ofThisShare`): all of it, unless the privacy matrix runs in parts side by side (./matrix-part.ts),
+ * each in its own process with its own world, which can't see what the others drew. Each part draws from
+ * its own share, so two worlds never take one number, nor one amount.
  */
 let share = { part: 0, of: 1 };
 
-/** Draws this process's numbers from part `part` (from 0) of `of` equal shares of the synthetic range. */
+/** Draws this process's numbers and amounts from part `part` (from 0) of `of` equal shares of them. */
 export function drawNumbersFrom(part: number, of: number): void {
   if (!Number.isInteger(of) || of < 1 || of > 100 || !Number.isInteger(part) || part < 0 || part >= of) {
     throw new Error(`privacy: no share ${String(part)} of ${String(of)} of the numbers`);
@@ -1382,19 +1383,42 @@ export function nameSentinel(label: string, visibleTo: readonly Role[]): Sentine
 
 /**
  * Every budget's and price's digits drawn in this process. A matrix part draws over a thousand (part 3,
- * 1 327), most of them prices of eight digits of 1 to 5 (390 625 values), so two could match by chance,
- * or a price sit inside a nine-digit budget or price; a cell's refused price then read as leaking in the
+ * 1 327), most of them prices of eight digits of 1 to 5 (a third of the 390 625), so two could match by
+ * chance, or a price sit inside a nine-digit budget or price; a cell's refused price then read as leaking in the
  * answer that rightly shows the other (`ci` run 49738218280). Each is drawn again until no other holds it
- * or sits in it.
+ * or sits in it. The parts share one database, and Studio's list of prices to check (`listStudioPriceChecks`)
+ * rightly shows every world's drawn prices, so no other part's may match either (`ci` run 51711397878):
+ * each part draws from its own share (`ofThisShare`).
  */
 const TAKEN_AMOUNTS: string[] = [];
 
+/**
+ * Whether every run of eight digits of 1 to 5 in `digits` is of this process's share of them
+ * (`drawNumbersFrom`): a price is one such run, a price above every budget ends in one, and a budget holds
+ * two. So no part's amount equals another part's, holds it or sits in it. What an equal split leaves over
+ * is never drawn.
+ */
+function ofThisShare(digits: string): boolean {
+  const size = Math.floor(5 ** 8 / share.of);
+  for (let at = 0; at + 8 <= digits.length; at += 1) {
+    const run = digits.slice(at, at + 8);
+    if (!/^[1-5]{8}$/u.test(run)) continue;
+    const place = Array.from(run).reduce((sum, digit) => sum * 5 + Number(digit) - 1, 0);
+    if (Math.floor(place / size) !== share.part) return false;
+  }
+  return true;
+}
+
 function untakenDigits(draw: () => string): string {
-  let digits: string;
-  do digits = draw();
-  while (TAKEN_AMOUNTS.some((taken) => taken.includes(digits) || digits.includes(taken)));
-  TAKEN_AMOUNTS.push(digits);
-  return digits;
+  // Few budgets have both runs in one share once there are seven parts or more: said, never a hang.
+  for (let tries = 0; tries < 100_000; tries += 1) {
+    const digits = draw();
+    if (!ofThisShare(digits)) continue;
+    if (TAKEN_AMOUNTS.some((taken) => taken.includes(digits) || digits.includes(taken))) continue;
+    TAKEN_AMOUNTS.push(digits);
+    return digits;
+  }
+  throw new Error(`privacy: no amount left to draw in share ${String(share.part)} of ${String(share.of)}`);
 }
 
 /**
@@ -4639,7 +4663,7 @@ export async function plantWorld(
 
   /**
    * The catalog in the world's category: a product with an active variant and one merged into it,
-   * whose names are public (searchVariants, getVariant), and the proposals (`Proposals`).
+   * whose names are public (getVariant), and the proposals (`Proposals`).
    */
   async function plantCatalog(): Promise<PlantedWorld["catalog"]> {
     const word = letters(8);

@@ -14,7 +14,7 @@ import {
   fact,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   scripted,
   seenByApi,
@@ -510,6 +510,14 @@ test("a save that got no answer may have gone through: its retry reads the entry
   expect(await sent(DRAFT, "PUT")).toHaveLength(1);
   await accessible(page);
   await shoot(page, "S02-enregistrement-sans-reponse", ["1280", "390"]);
+  // A field refused before anything is sent says nothing of the first save.
+  const name = fields(page).getByRole("textbox", { name: "Titre" });
+  const typed = await name.inputValue();
+  await name.fill("");
+  await save(page);
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await expect(page.getByText("Corrigez les champs signalés.", { exact: true })).toBeVisible();
+  await name.fill(typed);
   // It went through: the entry read again says so, and nothing is sent a second time.
   await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-saved" });
   await save(page);
@@ -749,8 +757,7 @@ test("a creation refused after one that got no answer says the first may have be
     createCatalogVariant: "code=429, example=RATE_LIMITED",
   });
   await page.getByRole("button", { name: "Créer le brouillon" }).click();
-  await expect(page.getByRole("alert", { name: "Brouillon non créé" })).toBeVisible();
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   // The key was taken by other words: one was made, so the page sends to the catalogue, never on.
   await mock(context, {
     getStudioCatalogEntry: "example=web-entries-by-id",

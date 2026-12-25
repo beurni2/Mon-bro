@@ -191,10 +191,9 @@ function ResultPanel({
     case "refused":
       return panel(
         "critical",
-        t("photos.revoke.failedTitle"),
+        t(doubt ? "review.notTakenTitle" : "photos.revoke.failedTitle"),
         <>
-          {/* With an attempt still in doubt, nothing says it wasn't made: the line by the button says it may have been. */}
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? <p className="strong">{t("photos.revoke.maybeDone")}</p> : <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </>,
@@ -452,7 +451,8 @@ function FormView({
             {missing("confirm") ? t("photos.revoke.missingConfirm") : null}
           </p>
         </div>
-        {state.unanswered !== undefined && result?.kind !== "unknown" ? (
+        {/* Said once: the result's panel says it for these. */}
+        {state.unanswered !== undefined && result?.kind !== "unknown" && result?.kind !== "refused" ? (
           <p className="strong" role="status">
             {t("photos.revoke.maybeDone")}
           </p>

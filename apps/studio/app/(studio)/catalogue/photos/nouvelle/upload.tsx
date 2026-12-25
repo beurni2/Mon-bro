@@ -307,9 +307,17 @@ function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly i
       );
     case "refused":
       return (
-        <StatusPanel tone="critical" title={t("photos.upload.failedTitle")} role="alert" titleId="result-title">
-          <p>{t(phase.state.unanswered === undefined ? "common.unchangedRefused" : "common.notTaken")}</p>
-          {phase.state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
+        <StatusPanel
+          tone="critical"
+          title={t(phase.state.unanswered === undefined ? "photos.upload.failedTitle" : "review.notTakenTitle")}
+          role="alert"
+          titleId="result-title"
+        >
+          {phase.state.unanswered === undefined ? (
+            <p>{t("common.unchangedRefused")}</p>
+          ) : (
+            <p className="strong">{t("common.earlier")}</p>
+          )}
           <p className="secondary">{t("common.reference", { reference: phase.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </StatusPanel>

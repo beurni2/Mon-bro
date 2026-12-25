@@ -43,7 +43,7 @@ import {
 } from "./catalog-publish.ts";
 import { followDailyPack, previewDailyPackStop, stopDailyPack } from "./daily-packs.ts";
 import { compareDailyPrices, listDailyProducts } from "./daily-prices.ts";
-import { getVariant, listCatalogProposals, proposeVariant, searchVariants } from "./catalog.ts";
+import { getVariant, listCatalogProposals, proposeVariant } from "./catalog.ts";
 import {
   createCatalogImageReadUrl,
   createStudioCatalogUpload,
@@ -289,7 +289,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioVerification,
   createDocumentReadUrl,
   decideVerification,
-  searchVariants,
   getVariant,
   proposeVariant,
   listCatalogProposals,

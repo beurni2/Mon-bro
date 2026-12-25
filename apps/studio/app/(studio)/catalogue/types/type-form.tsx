@@ -230,12 +230,16 @@ function ProblemPanel({
       );
     case "refused":
       return (
-        <StatusPanel tone="critical" title={t("catalog.shopTypes.failedTitle")} role="alert" titleId="problem-title">
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+        <StatusPanel
+          tone="critical"
+          title={t(doubt ? "review.notTakenTitle" : "catalog.shopTypes.failedTitle")}
+          role="alert"
+          titleId="problem-title"
+        >
+          {maybe ?? <p>{t("common.unchangedRefused")}</p>}
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
-          {maybe}
         </StatusPanel>
       );
     case "unchanged":
@@ -468,12 +472,12 @@ export function EditTypeForm({
         )}
         {state.problem === undefined && doubt ? (
           <p className="strong" role="status">
-            {t("catalog.shopTypes.saveUnknown")}
+            {t(invalid === undefined ? "catalog.shopTypes.saveUnknown" : "common.earlier")}
           </p>
         ) : null}
         {invalid === undefined ? null : (
           <p className="strong" role="status">
-            {t("catalog.shopTypes.fixFields")}
+            {t(doubt ? "common.fixFields" : "catalog.shopTypes.fixFields")}
           </p>
         )}
         <NameField
@@ -674,12 +678,12 @@ export function NewTypeForm({
       state.problem?.kind !== "doubtChanged" &&
       state.problem?.kind !== "refused" ? (
         <p className="strong" role="status">
-          {t("catalog.shopTypes.createUnknown")}
+          {t(invalid === undefined ? "catalog.shopTypes.createUnknown" : "catalog.shopTypes.doubtChanged")}
         </p>
       ) : null}
       {invalid === undefined ? null : (
         <p className="strong" role="status">
-          {t("catalog.shopTypes.fixFields")}
+          {t(doubt ? "common.fixFields" : "catalog.shopTypes.fixFields")}
         </p>
       )}
       <NameField

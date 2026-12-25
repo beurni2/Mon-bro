@@ -280,10 +280,13 @@ export function ReadyView({ record, changes, state, act, pending }: Step) {
               tone="critical"
               role="alert"
               titleId="problem-title"
-              title={t("catalog.entries.problem.publishTitle")}
+              title={t(
+                state.unanswered === undefined ? "catalog.entries.problem.publishTitle" : "review.notTakenTitle",
+              )}
               level={3}
             >
               <p>{missingText(state.missing)}</p>
+              {state.unanswered === undefined ? null : <p className="strong">{t("common.earlier")}</p>}
             </StatusPanel>
           ) : state.problem !== undefined ? (
             <ProblemPanel problem={state.problem} step="publish" doubt={state.unanswered !== undefined} />

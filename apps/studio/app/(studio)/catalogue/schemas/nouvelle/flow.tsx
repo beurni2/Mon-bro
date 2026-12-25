@@ -173,12 +173,11 @@ function ProblemPanel({ problem, doubt }: { readonly problem: CreateProblem; rea
       return (
         <StatusPanel
           tone="critical"
-          title={t("catalog.schemas.createFailedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "catalog.schemas.createFailedTitle")}
           role="alert"
           titleId="problem-title"
         >
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {doubt ? <p className="strong">{t("catalog.schemas.createMaybe")}</p> : null}
+          {doubt ? <p className="strong">{t("catalog.schemas.createMaybe")}</p> : <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </StatusPanel>
       );

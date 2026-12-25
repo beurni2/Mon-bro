@@ -12,7 +12,7 @@ import {
   fact,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -493,7 +493,7 @@ test("S04 / Avis signalé: a refusal after a decision that got no answer says th
   await pressAndWait(page, "Confirmer et masquer l’avis");
   await expect(result(page)).toBeFocused();
   const earlier = "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.";
-  await refusedInDoubt(page, earlier);
+  await notTaken(page, earlier);
   const tries = await sent(`${AWA}/decision`, "POST");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);

@@ -148,7 +148,9 @@ function ProblemPanel({
     ? t("catalog.entries.archive.unknownTitle")
     : step === "preview"
       ? t("catalog.entries.archive.previewFailedTitle")
-      : t(step === "follow" ? "catalog.entries.daily.followFailed" : "catalog.entries.daily.stopFailed");
+      : inDoubt
+        ? t("review.notTakenTitle")
+        : t(step === "follow" ? "catalog.entries.daily.followFailed" : "catalog.entries.daily.stopFailed");
   return (
     <StatusPanel
       tone={problem.kind === "unreachable" ? "neutral" : "critical"}
@@ -167,12 +169,15 @@ function ProblemPanel({
       {problem.kind === "gone" ? (
         <>
           <p>{t("catalog.entries.entry.notFound")}</p>
-          {inDoubt ? <p>{t("common.earlier")}</p> : null}
+          {inDoubt ? <p className="strong">{t("common.earlier")}</p> : null}
         </>
       ) : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t(inDoubt ? "common.earlier" : "common.unchangedRefused")}</p>
+          {/* Before a preview, the page says it of the earlier send. */}
+          <p className={inDoubt && step !== "preview" ? "strong" : undefined}>
+            {t(!inDoubt ? "common.unchangedRefused" : step === "preview" ? "common.notTaken" : "common.earlier")}
+          </p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}

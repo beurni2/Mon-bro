@@ -409,10 +409,58 @@ const currentTitle = (sql: Sql) => sql`
    ORDER BY v.state = 'draft' DESC, v.state = 'published' DESC, v.number DESC LIMIT 1)`;
 
 /**
+ * `text` folded, each size in it one word, however it's written: « 0,5 L », « 0.5l » are "0d5l", « 1 000 g » is
+ * "1000g". So a number is never read apart from its unit: « 25 g » isn't in "25kg 25000g". The query and the
+ * catalog go through it alike.
+ */
+const foldedSizes = (sql: Sql, text: postgres.PendingQuery<postgres.Row[]>) => {
+  const space = "[ \\u00a0\\u202f]";
+  const unit = `${space}?(kg|g|ml|l)(?![a-z0-9])`;
+  return sql`app.fold(
+    pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(${text},
+      ${`(?<![a-z0-9.,])([0-9]{1,3})${space}(?=[0-9]{3}${unit})`}, '\\1', 'gi'),
+      ${`([0-9])[.,](?=[0-9]+${unit})`}, '\\1d', 'gi'),
+      ${`([0-9])${space}(?=${unit})`}, '\\1', 'gi'))`;
+};
+
+/**
+ * What Studio's search reads of a version `v`: its title, brand, model, grade, barcode and aliases; its pack
+ * as Studio writes it (« sac de 25 kg », « lot de 6 »), its size in its other unit too; and each
+ * characteristic by its name and its value in the version's own schema, a number as the card groups it and
+ * as typed ("Batterie 10000 mAh 10000mAh 10 000"), a yes or no by its name alone, and only when it's yes.
+ */
+const searchedText = (sql: Sql) => sql`
+  pg_catalog.concat_ws(' ',
+    v.title, v.brand, v.model, v.grade, v.gtin, pg_catalog.array_to_string(v.aliases, ' '), v.pack_container,
+    CASE WHEN v.pack_count > 1 THEN 'lot de ' || v.pack_count || ' x' WHEN v.pack_container IS NOT NULL THEN 'de' END,
+    pg_catalog.trim_scale(v.size_value) || v.size_unit,
+    CASE v.size_unit WHEN 'kg' THEN pg_catalog.trim_scale(v.size_value * 1000) || 'g'
+                     WHEN 'g' THEN pg_catalog.trim_scale(v.size_value / 1000) || 'kg'
+                     WHEN 'l' THEN pg_catalog.trim_scale(v.size_value * 1000) || 'ml'
+                     WHEN 'ml' THEN pg_catalog.trim_scale(v.size_value / 1000) || 'l' END,
+    (SELECT pg_catalog.string_agg(pg_catalog.concat_ws(' ', asked.item ->> 'label',
+              (SELECT choice.item ->> 'label'
+               FROM pg_catalog.jsonb_array_elements(asked.item -> 'choices') AS choice (item)
+               WHERE choice.item -> 'value' = stated.item -> 'value'),
+              number.amount, asked.item ->> 'unit', number.amount || (asked.item ->> 'unit'),
+              CASE WHEN number.amount >= 1000
+                   THEN pg_catalog.regexp_replace(pg_catalog.trunc(number.amount)::text,
+                                                  '([0-9])(?=([0-9]{3})+$)', '\\1 ', 'g') END), ' ')
+     FROM app.category_schema s
+     CROSS JOIN pg_catalog.jsonb_array_elements(s.attributes) AS asked (item)
+     JOIN pg_catalog.jsonb_array_elements(v.attributes) AS stated (item)
+       ON stated.item -> 'key' = asked.item -> 'key'
+     CROSS JOIN LATERAL (
+       SELECT CASE WHEN asked.item ->> 'type' = 'number'
+                   THEN pg_catalog.trim_scale((stated.item ->> 'value')::numeric) END AS amount) AS number
+     WHERE s.category_id = v.category_id AND s.number = v.schema_version
+       AND NOT (asked.item ->> 'type' = 'boolean' AND stated.item ->> 'value' = 'false')))`;
+
+/**
  * Studio's catalog (listStudioCatalog; S02 / Catalogue): every entry, drafts and archived ones
- * included, by current title in French order, then id. `q`'s words each start a word of the folded
- * title, brand, model, grade, barcode or aliases of the entry's draft or latest published version
- * (`app.starts_a_word`: "4" doesn't find "43"); a `q` of nothing but punctuation finds nothing.
+ * included, by current title in French order, then id. `q`'s words each start a word of what the entry's
+ * draft or its latest published version says (`searchedText`), a number only as a whole one ("4" doesn't
+ * find "43") and a size only as that size (`foldedSizes`); a `q` of nothing but punctuation finds nothing.
  * `category_id` takes the categories under it, three deep at most; `followed` keeps the variants Le Prix du
  * Jour follows, or those it doesn't. The cursor is the last entry's id:
  * its place is computed again, whatever happened to it since.
@@ -424,10 +472,13 @@ export async function listStudioCatalog(
 ): Promise<FastifyReply> {
   const query = request.query as ListQuery;
   const limit = query.limit ?? 20;
-  const words = [...new Set(fold(query.q ?? "").split(" "))].filter((word) => word !== "");
   const answer = await deps.sql.begin(async (tx) => {
     const actor = studioActor(request, "listStudioCatalog", await deps.clock.sample(tx));
     if ("refusal" in actor) return actor;
+    const [asked] = await tx<{ words: string[] }[]>`
+      SELECT pg_catalog.string_to_array(${foldedSizes(tx, tx`${query.q ?? ""}::text`)}, ' ') AS words
+    `;
+    const words = asked?.words ?? [];
     if (query.q !== undefined && words.length === 0)
       return { shown: [], entries: new Map<string, EntryRow>(), more: false };
     let after: { title: string; id: string } | null = null;
@@ -458,18 +509,15 @@ export async function listStudioCatalog(
           AND (${category}::text IS NULL OR e.category_id IN (
                  SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
                  WHERE ${category} IN (c.id, c.parent_id, up.parent_id)))
-          AND NOT EXISTS (
-                SELECT 1 FROM pg_catalog.unnest(${words}::text[]) AS w (word)
-                WHERE NOT EXISTS (
-                  SELECT 1 FROM app.catalog_version v
+          AND (${words.length === 0} OR NOT EXISTS (
+                WITH said AS MATERIALIZED (
+                  SELECT ${foldedSizes(tx, searchedText(tx))} AS text FROM app.catalog_version v
                   WHERE v.entry_id = e.id
                     AND (v.state = 'draft'
                          OR v.number = (SELECT max(p.number) FROM app.catalog_version p
-                                        WHERE p.entry_id = e.id AND p.state = 'published'))
-                    AND app.starts_a_word(
-                          app.fold(pg_catalog.concat_ws(' ', v.title, v.brand, v.model, v.grade, v.gtin,
-                                                        pg_catalog.array_to_string(v.aliases, ' '))),
-                          w.word)))
+                                        WHERE p.entry_id = e.id AND p.state = 'published')))
+                SELECT 1 FROM pg_catalog.unnest(${words}::text[]) AS w (word)
+                WHERE NOT EXISTS (SELECT 1 FROM said WHERE app.starts_a_word(said.text, w.word))))
       ) q
       WHERE (${query.state ?? null}::text IS NULL OR q.state = ${query.state ?? null})
         AND (${after === null} OR (q.title COLLATE app.fr, q.id)

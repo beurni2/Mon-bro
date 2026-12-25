@@ -199,7 +199,15 @@ function Ending({
       if (state.notice !== undefined) {
         return <NoticePanel notice={state.notice} uncertain={state.uncertain === true} />;
       }
-      if (state.problem !== undefined) return <ProblemPanel problem={state.problem} step="preview" />;
+      if (state.problem !== undefined) {
+        return (
+          <ProblemPanel
+            problem={state.problem}
+            step={state.problem.kind === "checks" ? "publish" : "preview"}
+            doubt={state.uncertain === true}
+          />
+        );
+      }
       return said === null ? null : <SaidOnce record={record} place={place} said={said} />;
   }
 }

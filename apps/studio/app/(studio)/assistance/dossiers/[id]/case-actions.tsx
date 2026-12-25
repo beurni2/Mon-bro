@@ -93,13 +93,12 @@ function ResultPanel({
       return (
         <StatusPanel
           tone="critical"
-          title={t("cases.actions.failedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "cases.actions.failedTitle")}
           role="alert"
           titleId="result-title"
           level={3}
         >
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: result.reference })}</p>
           <p className="secondary">{t("common.help")}</p>
         </StatusPanel>

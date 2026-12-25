@@ -207,7 +207,6 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CategoryList: ["items:Category[]"],
     Category: ["id", "name", "parent_id"],
     // The shared catalog (spec §6, §26; T19): what a variant is, about no one.
-    VariantPage: ["items:Variant[]", "next_cursor"],
     Variant: [
       "id",
       "label",

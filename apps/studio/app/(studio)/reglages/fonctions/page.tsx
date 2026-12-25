@@ -1,5 +1,5 @@
 // S14 / Fonctions (spec §19, §40; ai §17; studio §10.3; T44, T69): every feature's switches, from the
-// widest scope to the narrowest, then the four AI workflows' for Mon Bro as a whole, each with the change it
+// widest scope to the narrowest, then the five AI workflows' for Mon Bro as a whole, each with the change it
 // offers (./flow.tsx); a new switch has its own page (./nouveau/page.tsx). The time shown is the API's
 // answer's (its Date header: the list carries no server_time; T52).
 // `?apercu=<key>:<scope>:<id>:<on|off>` opens that switch's preview: the history's way back links here. A

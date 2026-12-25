@@ -523,7 +523,7 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
-          title={t(doubt ? "vocabulary.form.notTakenTitle" : "vocabulary.form.notSavedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "vocabulary.form.notSavedTitle")}
           role="alert"
           titleId="problem-title"
         >
@@ -682,7 +682,7 @@ function TermFields({
         )}
         {anyRefused ? (
           <p className="strong" role="status">
-            {t(doubt ? "vocabulary.form.fixFieldsDoubt" : "vocabulary.form.fixFields")}
+            {t(doubt ? "common.fixFields" : "vocabulary.form.fixFields")}
           </p>
         ) : null}
         {/* Said once: the problem's panel says it for these. */}

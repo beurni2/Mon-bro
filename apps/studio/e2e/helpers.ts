@@ -148,22 +148,19 @@ export const studioSession = (accessLeftSeconds = 900) => ({
 
 /** A refusal while an earlier send is still in doubt (it got no answer, and then either the operator
  * changed what they sent, so it went under another key, or the API refused the same key without
- * settling it, src/command.ts settlesDoubt): the page says the request didn't go through and that the
- * earlier send may have been recorded (`earlier`, the flow's words), never "Rien n’a été modifié". */
-export async function refusedInDoubt(page: Page, earlier: string): Promise<void> {
-  await expect(page.getByText("La demande n’a pas abouti.", { exact: true })).toBeVisible();
-  await expect(page.getByText(earlier, { exact: true })).toBeVisible();
-  await expect(page.getByText(/Rien n’a été modifié/u)).toHaveCount(0);
-}
-
-/** The same on a page that names what became of each send: only this one is said not to have gone,
- * whichever action the earlier one was. */
+ * settling it, src/command.ts settlesDoubt): only this send is said not to have gone, whichever action
+ * the earlier one was, and the earlier one may have been recorded (`earlier`, the flow's words). No
+ * title says "non enregistré" over it, and nothing says "Rien n’a été …". */
 export async function notTaken(page: Page, earlier: string): Promise<void> {
-  const title = page.locator("#result-title");
+  const title = page.locator("#result-title, #problem-title");
   await expect(title).toHaveText("Cet envoi n’a pas abouti");
   await expect(title).toBeFocused();
+  await expect(page.getByRole("alert").filter({ has: title })).toBeVisible();
   await expect(page.getByText(earlier, { exact: true })).toBeVisible();
-  await expect(page.getByText(/Rien n’a été modifié|peut-être (?:envoyée|enregistrée)$/u)).toHaveCount(0);
+  await expect(page.getByText(/[Rr]ien n’a été|peut-être (?:envoyée|enregistrée)$/u)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /non (?:enregistré|fait|créé|archivé|arrêté|ouvert)/u })).toHaveCount(
+    0,
+  );
 }
 
 /** No WCAG 2.2 A or AA violation axe can find (docs/TECH-DESIGN.md section 9). */

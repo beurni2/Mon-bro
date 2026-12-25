@@ -183,9 +183,11 @@ function ProblemPanel({
   const unknown = problem.kind === "unreachable" && step === "merge";
   const titleKey: StringKey = unknown
     ? "catalog.merge.unknownTitle"
-    : step === "merge"
-      ? "catalog.merge.mergeFailedTitle"
-      : "catalog.merge.previewFailedTitle";
+    : step !== "merge"
+      ? "catalog.merge.previewFailedTitle"
+      : doubt
+        ? "review.notTakenTitle"
+        : "catalog.merge.mergeFailedTitle";
   return (
     <StatusPanel
       tone={problem.kind === "unreachable" ? "neutral" : "critical"}
@@ -200,8 +202,11 @@ function ProblemPanel({
       {problem.kind === "gone" ? <p>{t("catalog.merge.variantGone")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {doubt && step === "merge" ? <p className="strong">{t("catalog.merge.maybeMerged")}</p> : null}
+          {doubt && step === "merge" ? (
+            <p className="strong">{t("catalog.merge.maybeMerged")}</p>
+          ) : (
+            <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          )}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}

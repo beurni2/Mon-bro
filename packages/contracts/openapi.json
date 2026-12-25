@@ -15057,262 +15057,6 @@
         }
       }
     },
-    "/v1/catalog/variants": {
-      "get": {
-        "operationId": "searchVariants",
-        "summary": "Search the catalog",
-        "description": "Active variants by text and category (ux §08; M07: search the exact pack). Accents don't matter. Public.",
-        "security": [],
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "description": "Words of the label: \"riz 25 kg\".",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100
-            }
-          },
-          {
-            "name": "category_id",
-            "in": "query",
-            "required": false,
-            "description": "Only this category and its subcategories.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Items per page: 20 unless asked.",
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Search the catalog",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VariantPage"
-                },
-                "examples": {
-                  "all": {
-                    "summary": "The specs' products",
-                    "value": {
-                      "items": [
-                        {
-                          "id": "var_riz_parfume_marque_du_marche_25kg",
-                          "label": "Riz parfumé · Marque du Marché · sac de 25 kg",
-                          "product_id": "prd_riz_parfume_marque_du_marche_25kg",
-                          "product_name": "Riz parfumé",
-                          "category_id": "cat_alimentation",
-                          "brand": "Marque du Marché",
-                          "pack": {
-                            "count": 1,
-                            "size": {
-                              "value": 25,
-                              "unit": "kg"
-                            },
-                            "container": "sac"
-                          },
-                          "specs": [],
-                          "status": "active",
-                          "version": 1
-                        },
-                        {
-                          "id": "var_huile_vegetale_5l",
-                          "label": "Huile végétale · 5 L",
-                          "product_id": "prd_huile_vegetale_5l",
-                          "product_name": "Huile végétale",
-                          "category_id": "cat_alimentation",
-                          "pack": {
-                            "count": 1,
-                            "size": {
-                              "value": 5,
-                              "unit": "l"
-                            },
-                            "container": "bidon"
-                          },
-                          "specs": [],
-                          "status": "active",
-                          "version": 1
-                        },
-                        {
-                          "id": "var_ventilateur_sur_pied",
-                          "label": "Ventilateur sur pied",
-                          "product_id": "prd_ventilateur_sur_pied",
-                          "product_name": "Ventilateur sur pied",
-                          "category_id": "cat_electromenager",
-                          "pack": {
-                            "count": 1
-                          },
-                          "specs": [],
-                          "status": "active",
-                          "version": 1
-                        },
-                        {
-                          "id": "var_smart_tv_43",
-                          "label": "Smart TV 43 pouces",
-                          "product_id": "prd_smart_tv_43",
-                          "product_name": "Smart TV",
-                          "category_id": "cat_electronique",
-                          "pack": {
-                            "count": 1
-                          },
-                          "specs": [
-                            {
-                              "key": "ecran_pouces",
-                              "label": "Écran",
-                              "value": "43 pouces"
-                            }
-                          ],
-                          "status": "active",
-                          "version": 1
-                        },
-                        {
-                          "id": "var_kit_solaire",
-                          "label": "Kit solaire",
-                          "product_id": "prd_kit_solaire",
-                          "product_name": "Kit solaire",
-                          "category_id": "cat_energie",
-                          "pack": {
-                            "count": 1
-                          },
-                          "specs": [],
-                          "status": "active",
-                          "version": 1
-                        },
-                        {
-                          "id": "var_polo_coton_m",
-                          "label": "Polo en coton · taille M",
-                          "product_id": "prd_polo_coton_m",
-                          "product_name": "Polo en coton",
-                          "category_id": "cat_vetements",
-                          "pack": {
-                            "count": 1
-                          },
-                          "specs": [
-                            {
-                              "key": "taille",
-                              "label": "Taille",
-                              "value": "M"
-                            }
-                          ],
-                          "status": "active",
-                          "version": 1
-                        }
-                      ]
-                    }
-                  },
-                  "rice": {
-                    "summary": "\"riz 25 kg\"",
-                    "value": {
-                      "items": [
-                        {
-                          "id": "var_riz_parfume_marque_du_marche_25kg",
-                          "label": "Riz parfumé · Marque du Marché · sac de 25 kg",
-                          "product_id": "prd_riz_parfume_marque_du_marche_25kg",
-                          "product_name": "Riz parfumé",
-                          "category_id": "cat_alimentation",
-                          "brand": "Marque du Marché",
-                          "pack": {
-                            "count": 1,
-                            "size": {
-                              "value": 25,
-                              "unit": "kg"
-                            },
-                            "container": "sac"
-                          },
-                          "specs": [],
-                          "status": "active",
-                          "version": 1
-                        }
-                      ]
-                    }
-                  },
-                  "nothing": {
-                    "summary": "No match",
-                    "value": {
-                      "items": []
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_REQUEST",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "INVALID_REQUEST": {
-                    "$ref": "#/components/examples/INVALID_REQUEST"
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "RATE_LIMITED",
-            "headers": {
-              "Cache-Control": {
-                "$ref": "#/components/headers/CacheControl"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "examples": {
-                  "RATE_LIMITED": {
-                    "$ref": "#/components/examples/RATE_LIMITED"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/catalog/variants/{variant_id}": {
       "get": {
         "operationId": "getVariant",
@@ -15362,6 +15106,103 @@
                         "container": "sac"
                       },
                       "specs": [],
+                      "status": "active",
+                      "version": 1
+                    }
+                  },
+                  "oil": {
+                    "summary": "Huile végétale · 5 L",
+                    "value": {
+                      "id": "var_huile_vegetale_5l",
+                      "label": "Huile végétale · 5 L",
+                      "product_id": "prd_huile_vegetale_5l",
+                      "product_name": "Huile végétale",
+                      "category_id": "cat_alimentation",
+                      "pack": {
+                        "count": 1,
+                        "size": {
+                          "value": 5,
+                          "unit": "l"
+                        },
+                        "container": "bidon"
+                      },
+                      "specs": [],
+                      "status": "active",
+                      "version": 1
+                    }
+                  },
+                  "fan": {
+                    "summary": "Ventilateur sur pied",
+                    "value": {
+                      "id": "var_ventilateur_sur_pied",
+                      "label": "Ventilateur sur pied",
+                      "product_id": "prd_ventilateur_sur_pied",
+                      "product_name": "Ventilateur sur pied",
+                      "category_id": "cat_electromenager",
+                      "pack": {
+                        "count": 1
+                      },
+                      "specs": [],
+                      "status": "active",
+                      "version": 1
+                    }
+                  },
+                  "television": {
+                    "summary": "Smart TV 43 pouces",
+                    "value": {
+                      "id": "var_smart_tv_43",
+                      "label": "Smart TV 43 pouces",
+                      "product_id": "prd_smart_tv_43",
+                      "product_name": "Smart TV",
+                      "category_id": "cat_electronique",
+                      "pack": {
+                        "count": 1
+                      },
+                      "specs": [
+                        {
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "value": "43 pouces"
+                        }
+                      ],
+                      "status": "active",
+                      "version": 1
+                    }
+                  },
+                  "solar_kit": {
+                    "summary": "Kit solaire",
+                    "value": {
+                      "id": "var_kit_solaire",
+                      "label": "Kit solaire",
+                      "product_id": "prd_kit_solaire",
+                      "product_name": "Kit solaire",
+                      "category_id": "cat_energie",
+                      "pack": {
+                        "count": 1
+                      },
+                      "specs": [],
+                      "status": "active",
+                      "version": 1
+                    }
+                  },
+                  "polo": {
+                    "summary": "Polo en coton · taille M",
+                    "value": {
+                      "id": "var_polo_coton_m",
+                      "label": "Polo en coton · taille M",
+                      "product_id": "prd_polo_coton_m",
+                      "product_name": "Polo en coton",
+                      "category_id": "cat_vetements",
+                      "pack": {
+                        "count": 1
+                      },
+                      "specs": [
+                        {
+                          "key": "taille",
+                          "label": "Taille",
+                          "value": "M"
+                        }
+                      ],
                       "status": "active",
                       "version": 1
                     }
@@ -40337,7 +40178,7 @@
       "get": {
         "operationId": "listStudioCatalog",
         "summary": "Search Studio's catalog",
-        "description": "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state, category and family (S02 / Catalogue). Studio roles: admin.",
+        "description": "Every entry, drafts and archived ones included, by text (titles, brands, models, grades, barcodes and aliases; a pack's container and size, in either of its units; the characteristics' names and values), kind, state, category and family (S02 / Catalogue). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -40346,7 +40187,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Words, a model or a barcode.",
+            "description": "Words, a model, a barcode or a size: \"riz 25 kg\".",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -79468,27 +79309,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "VariantPage": {
-        "description": "A page of variants, best match first, then by label.",
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Variant"
-            }
-          },
-          "next_cursor": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512,
-            "description": "The next page's cursor; absent on the last page."
-          }
-        }
       },
       "VariantRef": {
         "description": "A saleable variant of the shared catalog, by id and its full label: the exact product and pack (\"Riz parfumé · Marque du Marché · sac de 25 kg\").",

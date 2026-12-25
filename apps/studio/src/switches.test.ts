@@ -106,8 +106,7 @@ describe("a pick", () => {
     expect(pickOf("ai_voice:platform:loc_ouagadougou:off")).toBeNull();
     expect(pickOf("requests:platform:platform:on")).toBeNull();
     expect(pickOf("ai_chat:platform:platform:on")).toBeNull();
-    // Its words are ready; it's offered once the API serves it.
-    expect(pickOf("ai_price_guidance:platform:platform:on")).toBeNull();
+    expect(pickOf(pickValue(aiPick("ai_price_guidance", true)))).toEqual(aiPick("ai_price_guidance", true));
   });
 
   it("comes from a preview as from a pick", () => {
@@ -153,12 +152,13 @@ describe("the AI workflows", () => {
     const rows = aiSwitches(list);
     expect(rows.map((row) => row.key)).toEqual([
       "ai_request_guidance",
+      "ai_price_guidance",
       "ai_merchant_guidance",
       "ai_voice",
       "ai_embeddings",
     ]);
-    expect(rows.map((row) => row.item?.enabled ?? "none")).toEqual([true, "none", false, "none"]);
-    expect(rows[2]?.item).toBe(voice);
+    expect(rows.map((row) => row.item?.enabled ?? "none")).toEqual([true, "none", "none", false, "none"]);
+    expect(rows[3]?.item).toBe(voice);
     expect(aiSwitches({ items: [] }).every((row) => row.item === null)).toBe(true);
   });
 
@@ -169,9 +169,11 @@ describe("the AI workflows", () => {
     expect(byFeature(list).flatMap((feature) => feature.switches)).toEqual([]);
   });
 
-  it("say of Le Prix du Jour's guidance what stops and what stays, before the API names it (ai §8.1; T66, T69)", () => {
+  it("say of Le Prix du Jour's guidance what stops and what stays (ai §8.1; T66, T69)", () => {
     expect(t("switches.feature.ai_price_guidance")).toBe("Guidage du Prix du Jour");
-    expect(t("switches.preview.stops.ai_price_guidance")).toBe("Le guidage du Prix du Jour sera suspendu.");
+    expect(t("switches.preview.stops.ai_price_guidance")).toBe(
+      "Les acheteurs ne pourront plus chercher un prix en décrivant le produit avec leurs mots ou au micro.",
+    );
     expect(t("switches.preview.stays.ai_price_guidance")).toBe(
       "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
     );

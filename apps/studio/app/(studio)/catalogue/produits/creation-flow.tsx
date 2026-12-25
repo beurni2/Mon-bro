@@ -44,7 +44,13 @@ function ProblemPanel({
       tone={unknown ? "neutral" : "critical"}
       role="alert"
       titleId="problem-title"
-      title={t(unknown ? "catalog.entries.problem.unknownTitle" : "catalog.entries.create.problemTitle")}
+      title={t(
+        unknown
+          ? "catalog.entries.problem.unknownTitle"
+          : unanswered
+            ? "review.notTakenTitle"
+            : "catalog.entries.create.problemTitle",
+      )}
     >
       {problem.kind === "unreachable" ? (
         <p>{t(unanswered ? "catalog.entries.create.unknown" : "catalog.entries.create.unreachable")}</p>
@@ -83,8 +89,7 @@ function ProblemPanel({
       ) : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t(unanswered ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {unanswered ? <p className="strong">{t("common.earlier")}</p> : null}
+          {unanswered ? <p className="strong">{t("common.earlier")}</p> : <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
@@ -190,10 +195,10 @@ export function CreationFlow({
           tone="critical"
           role="alert"
           titleId="problem-title"
-          title={t("catalog.entries.create.problemTitle")}
+          title={t(unanswered ? "review.notTakenTitle" : "catalog.entries.create.problemTitle")}
         >
           <p>
-            {t("catalog.entries.create.invalid")} {t(unanswered ? "common.earlier" : "catalog.entries.create.nothing")}
+            {t("common.fixFields")} {t(unanswered ? "common.earlier" : "catalog.entries.create.nothing")}
           </p>
           {elsewhere.map(([name, why]) => (
             <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>

@@ -138,9 +138,11 @@ function ProblemPanel({
   const unknown = problem.kind === "unreachable" && step === "archive";
   const titleKey: StringKey = unknown
     ? "catalog.entries.archive.unknownTitle"
-    : step === "archive"
-      ? "catalog.entries.archive.failedTitle"
-      : "catalog.entries.archive.previewFailedTitle";
+    : step !== "archive"
+      ? "catalog.entries.archive.previewFailedTitle"
+      : inDoubt
+        ? "review.notTakenTitle"
+        : "catalog.entries.archive.failedTitle";
   return (
     <StatusPanel
       tone={problem.kind === "unreachable" ? "neutral" : "critical"}
@@ -155,7 +157,16 @@ function ProblemPanel({
       {problem.kind === "gone" ? <p>{t("catalog.entries.entry.notFound")}</p> : null}
       {problem.kind === "refused" ? (
         <>
-          <p>{t(inDoubt ? "catalog.entries.archive.maybeArchived" : "common.unchangedRefused")}</p>
+          {/* Before a preview, the page says it of the earlier archive. */}
+          <p className={inDoubt && step === "archive" ? "strong" : undefined}>
+            {t(
+              !inDoubt
+                ? "common.unchangedRefused"
+                : step === "archive"
+                  ? "catalog.entries.archive.maybeArchived"
+                  : "common.notTaken",
+            )}
+          </p>
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </>
       ) : null}
