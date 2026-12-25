@@ -13,6 +13,7 @@
 // Accounts read by a random reference and the number's last two digits (T13); no budget anywhere (T8).
 import { ecranorCard, familyTv43, imageTv43, value43, wifiYes } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
+import { PAYMENT_CASES } from "./payments.ts";
 import { branches, people, zones } from "./world.ts";
 
 const signed = (path: string) => `https://storage.example.invalid/object/sign/private/${path}?token=mock`;
@@ -338,11 +339,19 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       summary: "Debby reports, at the counter, that the television shown isn't the one offered: the purchase is held",
       value: caseAt(OPENED),
     },
+    payment_problem: {
+      summary: "Debby reports, from a payment, a refund that hasn't come: nothing of the shop's is held",
+      value: PAYMENT_CASES.opened,
+    },
   },
   listMySupportCases: {
     one: {
       summary: "Debby's case, in review, holding her reservation",
       value: { items: [summaryOf(inReview(TAKEN))], server_time: TAKEN },
+    },
+    payment: {
+      summary: "Debby's case about a payment",
+      value: { items: [PAYMENT_CASES.summary], server_time: PAYMENT_CASES.open.server_time },
     },
     none: { summary: "No case", value: emptyPage(TAKEN) },
   },
@@ -361,6 +370,11 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
         appeal: { statement: appealStatement, sent_at: APPEALED, answer: appealAnswer, answered_at: ANSWERED },
         updated_at: ANSWERED,
       },
+    },
+    payment: { summary: "About a payment: a refund that hasn't come, just reported", value: PAYMENT_CASES.open },
+    refund_waiting: {
+      summary: "About a payment, decided for Debby: the refund waits for the shop's money to come back",
+      value: PAYMENT_CASES.waiting,
     },
   },
   addSupportCaseMessage: {

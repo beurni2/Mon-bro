@@ -15,6 +15,7 @@ import { SHOP_MONEY_OPERATIONS } from "./shop-money.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
 import { STUDIO_PAYMENT_OPERATIONS } from "./studio-payments.ts";
 import { STUDIO_PRICE_OPERATIONS } from "./studio-prices.ts";
+import { STUDIO_SETTLEMENT_OPERATIONS } from "./studio-settlements.ts";
 import { STUDIO_OPERATIONS } from "./studio.ts";
 import { SUPPORT_OPERATIONS } from "./support.ts";
 
@@ -38,4 +39,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...PROVIDER_OPERATIONS,
   ...STUDIO_PAYMENT_OPERATIONS,
   ...SHOP_MONEY_OPERATIONS,
+  ...STUDIO_SETTLEMENT_OPERATIONS,
 ];

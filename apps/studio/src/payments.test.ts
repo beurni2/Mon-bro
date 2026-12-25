@@ -223,7 +223,7 @@ describe("one payment", () => {
       partner: { ...(value["partner"] as object), ...planted },
       order: { ...(value["order"] as object), ...planted },
     });
-    expect(payment).toMatchObject({ partnerReference: "SIM-PAY-000385", accountReference: "M7RD-5XKJ" });
+    expect(payment).toMatchObject({ partnerReference: "SIM-PAY-000385", accountReference: "B3KD-5RWU" });
     const text = JSON.stringify(payment);
     for (const secret of ["70000027", "Debby", "usr_", "ord_", "br_", "zone_", "var_"]) {
       expect(text, secret).not.toContain(secret);

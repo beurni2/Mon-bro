@@ -23,7 +23,7 @@ const READ = day5("10:00");
 const founder = { user_id: people.founder.id };
 /** Debby's account, as support's examples know it (./support.ts). */
 const DEBBY = "A8HV-2NZE";
-const BEN = "M7RD-5XKJ";
+const BEN = "B3KD-5RWU";
 
 /** What the buyer's own example says of a payment. */
 type Paid = Pick<typeof riz, "id" | "reference" | "kind" | "state" | "for" | "amount_xof" | "started_at">;
@@ -271,7 +271,7 @@ const ventilateurPage = paid(ventilateur, "SIM-PAY-000371", {
     "successful",
     15_000,
     { amount_xof: 10_000, state: "held", reasons: ["refund_open"] },
-    { final_price_xof: 10_000 },
+    { final_price_xof: 10_000, collected_at: "2026-12-04T18:30:00Z" },
   ),
   refunds: [differenceRow],
   refund_owed_xof: 5_000,
@@ -311,6 +311,7 @@ const wrongSum = {
   has_place: false,
   order: order("ord_ben_riz", "F6MJ-9DKB", riz, "open", 15_000, noShare("undecided")),
   check: { trouble: "wrong_amount", since: day5("09:31"), waits_for: "operator" },
+  difference: { id: "dif_riz", reference: "R3VN-7JLX", resolved: false },
   history: [
     step("created", day5("09:30")),
     step("sent", day5("09:30"), { amount_xof: 3_000 }),
@@ -337,6 +338,7 @@ const notAsked = {
   confirmed_back_xof: 0,
   refund_owed_xof: 0,
   check: { trouble: "not_asked", since: day5("06:00"), waits_for: "operator" },
+  difference: { id: "dif_sans_demande", reference: "B9QW-5TGC", resolved: false },
   history: [step("heard", day5("06:00"), { said: "confirmed", amount_xof: 4_000 })],
   can_check: true,
   updated_at: day5("06:00"),
@@ -359,6 +361,7 @@ const takenBack = {
     { final_price_xof: 2_500, collected_at: "2026-12-04T17:30:00Z" },
   ),
   check: { trouble: "taken_back", since: day5("08:00"), waits_for: "operator" },
+  recovery_case: { id: "cas_recovery_polo", reference: "E9TB-4LXN", resolved: false },
   history: [
     step("created", polo.started_at),
     step("sent", polo.started_at, { amount_xof: 1_000 }),
