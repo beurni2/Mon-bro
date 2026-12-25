@@ -70,6 +70,7 @@ import {
 } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
+import { MONEY, MoneyScreen, readsMoney } from "./MoneyFlow.tsx";
 import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
 import { hasCapability } from "./words.ts";
@@ -140,13 +141,20 @@ export function SalesHome() {
   const gate = useGate(context, "counter-waiting");
   const active = context.active;
   if (gate || !active) return gate;
-  if (!allowed) return <Denied context={context} what="sales" />;
+  // For whoever only follows the money, Ventes is that page.
+  if (!allowed) return readsMoney(context) ? <MoneyScreen /> : <Denied context={context} what="sales" />;
+  const onMoney = readsMoney(context)
+    ? () => {
+        router.push(MONEY);
+      }
+    : null;
   const stopped = !online || offline(list);
   if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
     return (
       <ProEmpty
         tab="sales"
         header={header}
+        onMoney={onMoney}
         onBack={() => {
           router.dismissTo("/moi");
         }}
@@ -179,6 +187,7 @@ export function SalesHome() {
       onReservations={() => {
         router.push(RESERVATIONS);
       }}
+      onMoney={onMoney}
       onCounter={() => {
         router.push(COUNTER);
       }}

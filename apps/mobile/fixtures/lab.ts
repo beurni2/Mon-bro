@@ -2642,3 +2642,86 @@ export const labAsked = {
     price: { variant: oil5, version: 0, reason: "never_priced" as const },
   },
 };
+
+/** Stage 4, slice 4 (M18): the money of Boutique A · Gounghin on Tuesday 8 December 2026 at 10:00, as handoff 7's F08
+ * and F09 draw it: the simulated partner's (T44). */
+const shopSums = {
+  simulated: true,
+  atPartner: 180_000,
+  ready: 40_000,
+  onItsWay: 0,
+  waiting: 120_000,
+  blocked: 20_000,
+  wide: [],
+  paidOut: 165_000,
+  undecided: 9_000,
+  toGiveBack: 6_000,
+  toReturn: 0,
+  debts: [],
+};
+const shopPayouts = [
+  { id: "pyo_1207", amount: 120_000, paidAt: "2026-12-07T08:00:00.000Z" },
+  { id: "pyo_1124", amount: 45_000, paidAt: "2026-11-24T09:04:00.000Z" },
+];
+const moneyReadAt = "2026-12-08T10:00:00.000Z";
+const firstFan = {
+  id: "ord_ventilateur_1",
+  reference: "V5KD-8HWN",
+  title: "Ventilateur sur pied 16\u00A0pouces",
+  amount: 10_000,
+  collectedAt: "2026-12-05T11:00:00.000Z",
+};
+const secondFan = {
+  ...firstFan,
+  id: "ord_ventilateur_2",
+  reference: "H6WN-2PQD",
+  collectedAt: "2026-12-05T15:20:00.000Z",
+};
+const heldSums = { ...shopSums, ready: 0, onItsWay: 25_000, blocked: 35_000 };
+const noSums = { ...shopSums, atPartner: 0, ready: 0, waiting: 0, blocked: 0, paidOut: 0, undecided: 0, toGiveBack: 0 };
+export const labMoney = {
+  shop: { business: "Boutique A", branch: "Gounghin" },
+  now: moneyReadAt,
+  drawn: { sums: shopSums, payouts: shopPayouts, serverTime: moneyReadAt },
+  /** The payout account changed: no sale is paid out until the partner has checked it. */
+  held: {
+    sums: { ...heldSums, wide: ["account_not_verified" as const] },
+    payouts: shopPayouts,
+    serverTime: moneyReadAt,
+  },
+  /** A dispute decided for the buyer once the shop had been paid (FQ128). */
+  owes: {
+    sums: { ...shopSums, toReturn: 10_000, debts: [{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 }] },
+    payouts: shopPayouts,
+    serverTime: moneyReadAt,
+  },
+  none: { sums: noSums, payouts: [], serverTime: moneyReadAt },
+  /** A payout a day, and a total of seven figures. */
+  many: {
+    sums: { ...shopSums, atPartner: 1_250_000, ready: 1_110_000, paidOut: 12_480_000 },
+    payouts: Array.from({ length: 24 }, (_, day) => ({
+      id: `pyo_many_${String(day)}`,
+      amount: 520_000,
+      paidAt: new Date(Date.parse(moneyReadAt) - day * 86_400_000).toISOString(),
+    })),
+    serverTime: moneyReadAt,
+  },
+  blocked: {
+    sums: shopSums,
+    sales: [
+      { ...firstFan, reasons: ["dispute" as const] },
+      { ...secondFan, reasons: ["partner_difference" as const] },
+    ],
+    serverTime: moneyReadAt,
+  },
+  /** The shop restricted: said once, and a sale's own reason beside it. */
+  blockedAll: {
+    sums: { ...heldSums, wide: ["shop_restricted" as const] },
+    sales: [
+      { ...firstFan, reasons: ["shop_restricted" as const, "refund_open" as const] },
+      { ...secondFan, amount: 25_000, collectedAt: null, reasons: ["shop_restricted" as const] },
+    ],
+    serverTime: moneyReadAt,
+  },
+  blockedNone: { sums: { ...shopSums, blocked: 0 }, sales: [], serverTime: moneyReadAt },
+};

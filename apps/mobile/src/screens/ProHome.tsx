@@ -24,7 +24,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { BoardCard } from "./Counter.tsx";
-import { Dock, lastRefresh, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
 export type HomeFailure = { kind: "offline" | "unavailable"; retry: () => void };
@@ -55,17 +55,6 @@ const Back = ({ onBack }: { onBack: () => void }) => (
   <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
 );
 
-/** Under a copy kept while it's read again: when it was read. */
-function Refreshing({ since }: { since: string | null | undefined }) {
-  if (!since) return null;
-  const when = lastRefresh(since);
-  return (
-    <Txt variant="sub" accessibilityLabel={when.spoken} testID="pro-home-refreshing">
-      {when.text}
-    </Txt>
-  );
-}
-
 export type DashboardProps = {
   header: ReactNode;
   /** What waits, in order; empty for nothing; null until the first answer. */
@@ -77,10 +66,12 @@ export type DashboardProps = {
   refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
   onOpen: (kind: TodoKind) => void;
+  /** For someone who only follows the branch's money, the way to it, in place of what waits (M04 / Finance). */
+  onMoney?: (() => void) | null;
   onBack: () => void;
 };
 
-/** M04 / Tableau de bord (F19) and M04 / Rien à traiter (F12). */
+/** M04 / Tableau de bord (F19), M04 / Rien à traiter (F12) and M04 / Finance. */
 export function Dashboard(props: DashboardProps) {
   const { header, todos, all, stale, failed, onOpen, onBack } = props;
   return (
@@ -109,12 +100,16 @@ export function Dashboard(props: DashboardProps) {
             ))}
           </View>
         </Card>
+      ) : props.onMoney ? (
+        <Card testID="pro-home-money">
+          <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" />
+        </Card>
       ) : (
         <StatusCard icon="check" title={tp("empty.homeTitle")} testID="pro-home-none">
           {all ? <Txt>{tp("empty.homeBody")}</Txt> : null}
         </StatusCard>
       )}
-      <Refreshing since={props.refreshing} />
+      <Refreshing since={props.refreshing} id="pro-home" />
       <Back onBack={onBack} />
     </Screen>
   );
@@ -166,7 +161,7 @@ export function CounterDashboard(props: CounterDashboardProps) {
       {props.onMore ? (
         <Link label={tp("home.counter.more")} chevron onPress={props.onMore} testID="pro-home-more" />
       ) : null}
-      <Refreshing since={props.refreshing} />
+      <Refreshing since={props.refreshing} id="pro-home" />
       <Back onBack={props.onBack} />
     </Screen>
   );

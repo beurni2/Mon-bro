@@ -8,7 +8,8 @@
 //   Ventes at its filter, the stock, Demandes, Offres, the price list;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
-// - a role with neither (Finance) reads that nothing waits, and asks the server nothing.
+// - a role with neither finds the branch's money there when it may read it (Finance), or reads that nothing waits;
+//   nothing is asked of the server.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -25,6 +26,7 @@ import { boardOf } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
+import { readsMoney } from "./MoneyFlow.tsx";
 import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
 
@@ -135,6 +137,13 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       onOpen={(kind) => {
         open[kind]();
       }}
+      onMoney={
+        !reads && readsMoney(context)
+          ? () => {
+              router.navigate(SALES);
+            }
+          : null
+      }
       onBack={onBack}
     />
   );

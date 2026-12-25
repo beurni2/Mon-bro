@@ -194,7 +194,12 @@ export function ProNoShop({
 
 /** Offline, with what was read before (handoff 1's F20 in Espace Pro's words): the server's time of
  * the last answer in branch time (T1, T52; a screen reader hears the full date, T4) and "Réessayer". */
-export type ProStale = { refreshedAt: string | null; onRetry: () => void };
+export type ProStale = {
+  refreshedAt: string | null;
+  onRetry: () => void;
+  /** The connection is there and the server didn't answer. */
+  failed?: boolean;
+};
 
 /** « Dernière actualisation · 2 décembre à 08:40 », by the server's time (T1, T4). */
 export function lastRefresh(at: string): { text: string; spoken: string } {
@@ -205,18 +210,29 @@ export function lastRefresh(at: string): { text: string; spoken: string } {
   };
 }
 
+/** While what's on screen is read again: when it was last read (T52). */
+export function Refreshing({ since, id }: { since: string | null | undefined; id: string }) {
+  if (!since) return null;
+  const when = lastRefresh(since);
+  return (
+    <Txt variant="sub" accessibilityLabel={when.spoken} testID={`${id}-refreshing`}>
+      {when.text}
+    </Txt>
+  );
+}
+
 export function ProStalePanel({ stale, id }: { stale: ProStale; id: string }) {
   return (
     <FailurePanel
       tone="wait"
       look="outlined"
-      icon="offline"
-      title={tp("stopped.staleTitle")}
+      icon={stale.failed ? "warning" : "offline"}
+      title={tp(stale.failed ? "stopped.unavailableTitle" : "stopped.staleTitle")}
       when={stale.refreshedAt ? lastRefresh(stale.refreshedAt) : undefined}
       retry={{ label: tp("stopped.retry"), onPress: stale.onRetry, testID: `${id}-retry` }}
       testID={`${id}-stale`}
     >
-      {tp("stopped.staleBody")}
+      {stale.failed ? undefined : tp("stopped.staleBody")}
     </FailurePanel>
   );
 }
@@ -262,6 +278,7 @@ export function ProEmpty({
   onBack,
   onRequests,
   onProducts,
+  onMoney,
   header,
   head,
 }: {
@@ -272,6 +289,8 @@ export function ProEmpty({
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
+  /** « Argent de la boutique » (M18) from M16 / Aucune vente, for whoever may read it. */
+  onMoney?: (() => void) | null;
   header: ReactNode;
   /** What stands over the panel in place of the tab's title (M05's, src/screens/Leads.tsx
    * `LeadsHead`). */
@@ -289,6 +308,9 @@ export function ProEmpty({
       ) : null}
       {tab === "requests" && onProducts ? (
         <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
+      ) : null}
+      {tab === "sales" && onMoney ? (
+        <Link label={tp("money.title")} onPress={onMoney} chevron testID="sales-money" />
       ) : null}
       {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
     </Screen>

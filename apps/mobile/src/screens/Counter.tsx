@@ -129,6 +129,8 @@ export type SalesBoardProps = {
   failed?: { offline: boolean; onRetry: () => void } | null | undefined;
   onOpen: (card: BoardCardView) => void;
   onReservations: () => void;
+  /** « Argent de la boutique » (M18), for whoever may read it. */
+  onMoney: (() => void) | null;
   onCounter: () => void;
 };
 
@@ -197,6 +199,7 @@ export function SalesBoard(props: SalesBoardProps) {
         onPress={props.onReservations}
         testID="counter-board-reservations"
       />
+      {props.onMoney ? <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" /> : null}
     </Screen>
   );
 }

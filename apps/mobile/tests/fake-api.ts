@@ -253,6 +253,8 @@ export const world: {
   /** Stage 4, slice 2 (B28): what buyers paid, another's among them; and what the partner says when it's asked of
    * one: how it replied, and what that changed. */
   payments: FakePayment[];
+  /** Stage 4, slice 4 (M18): a branch's money at the partner, by branch. */
+  money: Map<string, FakeMoney>;
   partner: { reply: "answered" | "unreachable" | "asked_recently" | "nothing_to_ask"; says?: Partial<FakePayment> };
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
@@ -381,6 +383,7 @@ export const world: {
   favourites: [],
   savings: [],
   payments: [],
+  money: new Map(),
   partner: { reply: "answered" },
   askers: new Map(),
   families: [],
@@ -4139,6 +4142,117 @@ function paymentsAnswer(method: string, path: string, query: URLSearchParams): R
   return json(200, { reply: world.partner.reply, payment: paymentPage(one) });
 }
 
+// Stage 4, slice 4 (M18): a branch's money, as the contract describes it (`getBranchFinances`, `listBranchPayouts`,
+// `listBranchBlockedSales`), for whoever holds `view_settlements` there; nothing paid online yet unless a test says so.
+export type FakeMoney = {
+  simulated?: boolean;
+  sums?: Partial<
+    Record<
+      | "at_partner_xof"
+      | "ready_xof"
+      | "on_its_way_xof"
+      | "waiting_xof"
+      | "blocked_xof"
+      | "paid_out_xof"
+      | "undecided_xof"
+      | "to_give_back_xof"
+      | "to_return_xof",
+      number
+    >
+  >;
+  wide?: string[];
+  /** What the shop owes, each with its reference (FQ128). */
+  debts?: { reference: string; sale_reference: string; owed_xof: number }[];
+  payouts?: { id: string; reference: string; amount: number; at: string; state?: string }[];
+  sales?: {
+    id: string;
+    reference: string;
+    title: string;
+    amount: number;
+    collectedAt?: string;
+    reasons: string[];
+    caseId?: string;
+  }[];
+};
+/** What the app never keeps of a shop's money, planted in each answer: a buyer's phone and words, the partner's own
+ * reference, the payout number whole. */
+export const MONEY_SENTINELS = {
+  buyer_phone: "+22670000018",
+  statement: "sentinel-m18-words",
+  provider_reference: "sim-sentinel-m18",
+  number: "+22670001842",
+};
+function moneyAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const route = /^\/v1\/branches\/([^/]+)\/(finances|payouts|blocked-sales)$/.exec(path);
+  if (!route || method !== "GET") return null;
+  const access = world.pro.branches.find((one) => one.branch.id === route[1]);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("view_settlements")) return refusal(403, "FORBIDDEN");
+  const {
+    simulated = true,
+    sums = {},
+    wide = [],
+    debts = [],
+    payouts = [],
+    sales = [],
+  } = world.money.get(access.branch.id) ?? {};
+  const server_time = world.intentTime;
+  if (route[2] === "finances")
+    return json(200, {
+      branch: access.branch,
+      simulated,
+      currency: "XOF",
+      at_partner_xof: 0,
+      ready_xof: 0,
+      on_its_way_xof: 0,
+      waiting_xof: 0,
+      blocked_xof: 0,
+      paid_out_xof: 0,
+      undecided_xof: 0,
+      to_give_back_xof: 0,
+      to_return_xof: 0,
+      ...sums,
+      debts,
+      blocked_for_all: wide,
+      ...MONEY_SENTINELS,
+      server_time,
+    });
+  if (route[2] === "payouts") {
+    const states = query.getAll("state");
+    const items = payouts
+      .filter(({ state = "paid" }) => states.length === 0 || states.includes(state))
+      .map(({ id, reference, amount, at, state = "paid" }) => ({
+        id,
+        reference,
+        simulated,
+        state,
+        amount_xof: amount,
+        fees_xof: 0,
+        sales: 1,
+        network: "Réseau A",
+        number_suffix: "42",
+        prepared_at: at,
+        ...(state === "preparing" ? {} : { sent_at: at }),
+        ...(state === "paid" ? { paid_at: at } : {}),
+        ...MONEY_SENTINELS,
+      }));
+    return json(200, { ...paged(items, query), server_time });
+  }
+  const items = sales.map(({ id, reference, title, amount, collectedAt, reasons, caseId }) => ({
+    sale_id: id,
+    reference,
+    simulated,
+    product_title: title,
+    amount_xof: amount,
+    ...(collectedAt ? { collected_at: collectedAt } : {}),
+    reasons,
+    blocked_since: server_time,
+    ...(caseId ? { case_id: caseId } : {}),
+    ...MONEY_SENTINELS,
+  }));
+  return json(200, { ...paged(items, query), server_time });
+}
+
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
 // (`listBranchPriceInquiries`, `answerPriceInquiry`, `withdrawPriceAnswer`): a row a pack, those who wait
 // first, the first asked first; an answer for one buyer alone, at the version read, that publishes nothing.
@@ -5287,6 +5401,7 @@ export function answer(
     casesAnswer(method, path, query, body) ??
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
+    moneyAnswer(method, path, query) ??
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
@@ -5394,6 +5509,7 @@ export async function installFakeApi(): Promise<void> {
   world.favourites = [];
   world.savings = [];
   world.payments = [];
+  world.money = new Map();
   world.partner = { reply: "answered" };
   world.askers = new Map();
   world.priceTime = SERVER_TIME;
