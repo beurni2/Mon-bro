@@ -87,6 +87,8 @@ class ScriptsTest(unittest.TestCase):
             "ai-keys": ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_AI_TOKEN", "FLY_API_TOKEN_API"),
             # The number is the n-th of DEV_TEST_CODES, never an input (a public page).
             "staff": database + ("DEV_TEST_CODES",),
+            # The simulated partner's key stays on Fly: its messages leave from dev's worker (T44).
+            "money": database + ("DEV_TEST_CODES",),
             # Each deploy holds its own app's deploy token and no other (docs/plans/stage-0-deploy.md).
             "deploy-api": ("FLY_API_TOKEN_API",),
             "deploy-studio": ("FLY_API_TOKEN_STUDIO",),
@@ -100,7 +102,7 @@ class ScriptsTest(unittest.TestCase):
         # deploys as deploy-dev runs them, docs/plans/stage-0-deploy.md, section 4).
         self.assertEqual(list(ops_steps.SCRIPTS), ["fly-apps", "bootstrap", "migrate", "dev-clock", "seed",
                                                    "keys", "test-codes", "storage", "ai-keys", "staff",
-                                                   "deploy-api", "deploy-studio", "deploy-site",
+                                                   "money", "deploy-api", "deploy-studio", "deploy-site",
                                                    "supabase-probe", "ai-eval"])
 
     def test_only_ai_eval_has_a_workflow_of_its_own_and_a_folder_to_write_in(self):
@@ -120,6 +122,7 @@ class ScriptsTest(unittest.TestCase):
             # --role is for grant and revoke only, which the script itself checks.
             "staff": {"OPS_COMMAND": ("--command", True), "OPS_NUMBER": ("--number", True),
                       "OPS_ROLE": ("--role", False)},
+            "money": {"OPS_PLAY": ("--play", False)},
             "ai-eval": {"OPS_RUN": ("--run", False)},
         })
         for script in ops_steps.SCRIPTS.values():
@@ -201,6 +204,17 @@ class CheckTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(f"ops: staff needs {flag}: give it in the run's inputs", out)
 
+    def test_a_value_is_one_line_of_text(self):
+        # GitHub reads a line of the log that starts with « :: » as a command of its own.
+        for value in ("show\n::error::no", "show\r::error::no", "show\x1b[2J", "a\tb", "show\u2028x"):
+            for command in ("check", "run"):
+                with self.subTest(value=value, command=command):
+                    code, out, shell = call(command, {**MAIN, "OPS_SCRIPT": "money", "OPS_PLAY": value,
+                                                      **dict.fromkeys(ops_steps.SCRIPTS["money"].variables, "x")})
+                    self.assertEqual(code, 1)
+                    self.assertEqual(out, "ops: --play isn't one line of text\n")
+                    self.assertEqual(shell.commands, [])
+
     def test_every_problem_is_said(self):
         code, out, _ = call("check", {**MAIN, "OPS_SCRIPT": "staff", "OPS_ORG": "x", "OPS_TO": "y"})
         self.assertEqual(code, 1)
@@ -234,6 +248,10 @@ class RunTest(unittest.TestCase):
             ("staff", {"OPS_COMMAND": "grant", "OPS_NUMBER": "1", "OPS_ROLE": "admin"},
              ["staff", "--command=grant", "--number=1", "--role=admin"]),
             ("staff", {"OPS_COMMAND": "unlock", "OPS_NUMBER": "2"}, ["staff", "--command=unlock", "--number=2"]),
+            ("money", {}, ["money"]),
+            # One argument, whatever it holds.
+            ("money", {"OPS_PLAY": "open; buyer=1; maximum=15000 | pay"},
+             ["money", "--play=open; buyer=1; maximum=15000 | pay"]),
             ("deploy-api", {}, ["deploy", "--app=api"]),
             ("deploy-studio", {}, ["deploy", "--app=studio"]),
             ("deploy-site", {}, ["deploy", "--app=site"]),
@@ -297,8 +315,8 @@ class RunTest(unittest.TestCase):
         # Every script that reads the project, against any reference but monbro-dev's (PR #20's
         # review, finding 1): another project's, one letter off, padded, empty of letters.
         readers = [n for n, s in ops_steps.SCRIPTS.items() if ops_steps.PROJECT_REF in s.variables]
-        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "storage", "staff", "supabase-probe",
-                                   "ai-eval"])
+        self.assertEqual(readers, ["bootstrap", "migrate", "dev-clock", "seed", "storage", "staff", "money",
+                                   "supabase-probe", "ai-eval"])
         for name in readers:
             for other in ("abcdefghijklmnopqrst", DEV[:-1] + "a", DEV.upper(), DEV[:19], DEV + "a"):
                 with self.subTest(script=name, other=other):
@@ -444,7 +462,7 @@ class SetupFlyctlTest(unittest.TestCase):
         self.assertIn("couldn't download flyctl 0.5.28: the network is down", out)
 
     def test_nothing_is_installed_for_a_script_that_doesn_t_call_it(self):
-        for name in ("migrate", "dev-clock", "seed", "staff", "supabase-probe", "ai-eval"):
+        for name in ("migrate", "dev-clock", "seed", "staff", "money", "supabase-probe", "ai-eval"):
             with self.subTest(script=name):
                 code, out, _ = call("setup_flyctl", self.environ(name))  # its fetch fails the test
                 self.assertEqual(code, 0)
@@ -792,19 +810,21 @@ class WorkflowFileTest(unittest.TestCase):
         self.assertEqual(inputs, {
             "script": {"type": "choice", "required": "true", "options": list(scripts_of("ops"))},
             "org": optional, "to": optional, "command": optional, "number": optional, "role": optional,
+            "play": optional,
         })
         for name, description in descriptions.items():
             with self.subTest(input=name):
                 self.assertTrue(description)
                 self.assertNotIn("${{", description)
         # The page that starts a run is public: --number is a position, never a phone number.
-        self.assertIn("never the number itself", descriptions["number"])
+        for name in ("number", "play"):
+            self.assertIn("never the number itself", descriptions[name])
 
     def test_the_inputs_reach_the_steps_as_variables_only(self):
         self.assertEqual(self.document["env"], {
             "OPS_SCRIPT": "${{ inputs.script }}", "OPS_ORG": "${{ inputs.org }}", "OPS_TO": "${{ inputs.to }}",
             "OPS_COMMAND": "${{ inputs.command }}", "OPS_NUMBER": "${{ inputs.number }}",
-            "OPS_ROLE": "${{ inputs.role }}"})
+            "OPS_ROLE": "${{ inputs.role }}", "OPS_PLAY": "${{ inputs.play }}"})
         self.assertEqual(["OPS_" + key.upper() for key in self.document["on"]["workflow_dispatch"]["inputs"]],
                          ["OPS_SCRIPT", *OPS_INPUTS])
         # An option of one of its scripts always has its input.
@@ -831,7 +851,7 @@ class WorkflowFileTest(unittest.TestCase):
         # inputs' variables need it.
         found = sorted(re.findall(r"\$\{\{.*?\}\}", self.text))
         self.assertEqual(self.text.count("${{"), len(found))
-        wanted = ["${{ inputs.%s }}" % name for name in ("script", "org", "to", "command", "number", "role")]
+        wanted = ["${{ inputs.%s }}" % name for name in ("script", "org", "to", "command", "number", "role", "play")]
         for script in scripts_of("ops").values():
             wanted += [secret_of(v) for v in script.variables]
             wanted.append("${{ github.token }}")

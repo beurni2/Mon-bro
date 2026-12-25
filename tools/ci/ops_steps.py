@@ -14,9 +14,10 @@ Adapted from Tadayo's tools/ci/ops_steps.py (beurni2/tadayo at 9e4fda0, ADR-018)
                 the script reads it, is monbro-dev's
 
 The workflow passes its inputs as environment variables (OPS_SCRIPT, OPS_ORG, OPS_TO,
-OPS_COMMAND, OPS_NUMBER, OPS_ROLE; OPS_RUN in ai-eval.yml) and never writes them into a command
-line, so an input is only ever an argument, and always as `--option=value`, so that a value starting
-with a dash is never read as an option.
+OPS_COMMAND, OPS_NUMBER, OPS_ROLE, OPS_PLAY; OPS_RUN in ai-eval.yml) and never writes them into a
+command line, so an input is only ever an argument, and always as `--option=value`, so that a value
+starting with a dash is never read as an option. It's one line of text: GitHub would read a second
+one, in the log, as a command of its own.
 
 SCRIPTS is docs/plans/stage-0-ops.md, section 2's table: what each script reads on the runner, the
 options it takes, and whether it calls flyctl. Its three deploys, one per app, are tools/ops's one
@@ -134,6 +135,9 @@ SCRIPTS = {
     "staff": Script(DATABASE + ("DEV_TEST_CODES",),
                     {"OPS_COMMAND": Option("--command", True), "OPS_NUMBER": Option("--number", True),
                      "OPS_ROLE": Option("--role", False)}),
+    # Made-up money on dev's simulated payment partner: its books, then the acts of --play
+    # (docs/plans/stage-4-money-script.md). An act names a buyer by their number's place.
+    "money": Script(DATABASE + ("DEV_TEST_CODES",), {"OPS_PLAY": Option("--play", False)}),
     # tools/ops/src/deploy.ts also reads GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, which
     # GitHub sets in every job, and checks them itself. Its limits add up to about 83 minutes and
     # the steps before it have 38 of their own: ops_steps_test's DeployLimitsTest reads both, from
@@ -166,9 +170,9 @@ SECRETS = {
     "FLY_API_TOKEN_STUDIO": "FLY_API_TOKEN_STUDIO",
     "FLY_API_TOKEN_SITE": "FLY_API_TOKEN_SITE",
 }
-INPUTS = ("OPS_ORG", "OPS_TO", "OPS_COMMAND", "OPS_NUMBER", "OPS_ROLE", "OPS_RUN")
+INPUTS = ("OPS_ORG", "OPS_TO", "OPS_COMMAND", "OPS_NUMBER", "OPS_ROLE", "OPS_PLAY", "OPS_RUN")
 FLAGS = {"OPS_ORG": "--org", "OPS_TO": "--to", "OPS_COMMAND": "--command", "OPS_NUMBER": "--number",
-         "OPS_ROLE": "--role", "OPS_RUN": "--run"}
+         "OPS_ROLE": "--role", "OPS_PLAY": "--play", "OPS_RUN": "--run"}
 
 
 class Shell:
@@ -217,6 +221,8 @@ class Steps:
         for variable, option in script.options.items():
             if option.required and not self.value(variable):
                 found.append(f"ops: {name} needs {option.flag}: give it in the run's inputs")
+            elif not self.value(variable).isprintable():
+                found.append(f"ops: {option.flag} isn't one line of text")
         return found
 
     def validated(self):
