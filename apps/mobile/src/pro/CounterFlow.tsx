@@ -71,7 +71,7 @@ import {
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { MONEY, MoneyScreen, readsMoney } from "./MoneyFlow.tsx";
-import { placeOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
+import { placeOf, staleOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
 import { hasCapability } from "./words.ts";
 
@@ -171,7 +171,7 @@ export function SalesHome() {
       }}
       cards={kept ? board.cards : null}
       none={board.none}
-      stale={kept && (stopped || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}
+      stale={kept ? staleOf(kept.at, !stopped, [list], retry) : null}
       failed={
         kept
           ? null

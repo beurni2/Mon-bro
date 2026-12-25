@@ -47,7 +47,7 @@ import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { failureOf, HOME as PRODUCTS, stopOf, tooManyPro, useGate, useLost } from "./ProductsFlow.tsx";
+import { failureOf, HOME as PRODUCTS, staleOf, stopOf, tooManyPro, useGate, useLost } from "./ProductsFlow.tsx";
 import {
   byNeed,
   confirmWord,
@@ -341,7 +341,7 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   }
 
   const priced = form ? prices.find((line) => line.variant.id === form.id)?.last !== undefined : false;
-  const stale = !online || read.isError;
+  const stale = staleOf(read.data?.at ?? null, online, [read], () => void read.refetch());
   const every = full || tickable.every((one) => one.view.ticked === true);
   return (
     <Prices
@@ -424,7 +424,7 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       }}
       result={result}
       refusal={wordsOf(refusal)}
-      stale={stale ? { refreshedAt: read.data?.at ?? null, onRetry: () => void read.refetch() } : null}
+      stale={stale}
       offline={!online}
     />
   );

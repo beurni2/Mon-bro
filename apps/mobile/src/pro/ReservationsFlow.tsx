@@ -30,7 +30,7 @@ import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { stopOf, useGate, useLost } from "./ProductsFlow.tsx";
+import { staleOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { releasedOf, shopListOf, type ShopFilter } from "./reservationWords.ts";
 import { hasCapability } from "./words.ts";
 
@@ -118,7 +118,7 @@ export function ReservationsHome() {
       onFilter={setFilter}
       sections={kept ? shown.sections : null}
       none={shown.none}
-      stale={kept && (stopped || list.isError) ? { refreshedAt: kept.at, onRetry: retry } : null}
+      stale={kept ? staleOf(kept.at, !stopped, [list], retry) : null}
       failed={
         kept
           ? null

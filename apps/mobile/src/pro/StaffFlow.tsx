@@ -44,6 +44,7 @@ import { toE164 } from "../ui/fields.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
+import { staleOf } from "./ProductsFlow.tsx";
 import { failureOf, stopKind, stopOf, useLost } from "./StorefrontFlow.tsx";
 import { capabilityWords, mayManageStaff, memberName, notGrantedWords, roleWord, type Invitable } from "./words.ts";
 
@@ -109,7 +110,7 @@ function Team({ context, active }: { context: ProContextState; active: BranchAcc
   return (
     <StaffTeam
       header={header}
-      stale={online ? null : { refreshedAt: team.data.at, onRetry: retry }}
+      stale={staleOf(team.data.at, online, [team], retry)}
       owner={grants.some((grant) => grant.role === "owner" && grant.status === "active")}
       members={atBranch(grants, active.branch.id).map((grant) => ({
         id: grant.id,

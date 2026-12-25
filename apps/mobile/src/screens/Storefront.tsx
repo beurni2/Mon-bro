@@ -31,7 +31,7 @@ import { Offline, Problems, type Stopped } from "./Register.tsx";
 
 type Saving = {
   header: ReactNode;
-  /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
+  /** What's shown couldn't be read again: the time of its last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   busy?: boolean | undefined;
   /** A save that stopped, with "Réessayer". */

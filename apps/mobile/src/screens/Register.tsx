@@ -548,7 +548,7 @@ export type FileProps = {
    * missing (the last try didn't reach the server, or none was made). */
   onSubmit?: (() => void) | undefined;
   submitting?: boolean | undefined;
-  /** Offline, what was read before, with the time of its last answer (T52). */
+  /** What's shown couldn't be read again: the time of its last answer (T52). */
   stale?: ProStale | null | undefined;
   /** Something is missing that no form of the app can change yet: said honestly. */
   later?: boolean | undefined;

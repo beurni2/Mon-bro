@@ -72,7 +72,7 @@ import {
   unitsWord,
 } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { HOME as PRODUCTS, useProducts } from "./ProductsFlow.tsx";
+import { HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -253,12 +253,12 @@ export function StockListFlow() {
   // With no line to show and the products not read, nothing says the shop sells nothing.
   if (!read || (!own && lines.length === 0))
     return <ProWaiting header={header} testID="stock-waiting" stopped={read ? ownStopped : stopOf(stock, retry)} />;
-  const stale = !online || stock.isError || (own && products.isError);
+  const stale = staleOf(earliest(read.at, own?.at), online, own ? [stock, products] : [stock], retry);
   return (
     <StockList
       header={header}
       lines={lines}
-      stale={stale ? { refreshedAt: earliest(read.at, own?.at), onRetry: retry } : null}
+      stale={stale}
       reading={!own && !ownStopped}
       stopped={stale || !ownStopped ? null : { ...ownStopped, nothingKept: true }}
       onLine={(id, condition, counted) => {
@@ -319,6 +319,12 @@ function History({ readOnly }: { readOnly: boolean }) {
   const offline = !online;
   const refreshedAt = nowOf(fresh.data?.at, stock.data?.at);
   const movementsStopped = movements.data ? null : stopOf(movements, () => void movements.refetch());
+  const stale = staleOf(
+    fresh.data || stock.data ? refreshedAt : null,
+    online,
+    movements.data ? [fresh, movements] : [fresh],
+    () => void Promise.all([fresh.refetch(), movements.refetch()]),
+  );
   return (
     <StockHistory
       header={header}
@@ -333,7 +339,7 @@ function History({ readOnly }: { readOnly: boolean }) {
           by: recordedBy(movement),
           at: movement.recorded_at,
           ...(movement.note ? { note: movement.note } : {}),
-        })) ?? (movementsStopped ? [] : null)
+        })) ?? (movementsStopped ? "unread" : null)
       }
       now={nowOf(fresh.data?.at, stock.data?.at, movements.data?.at)}
       offline={offline}
@@ -351,15 +357,8 @@ function History({ readOnly }: { readOnly: boolean }) {
             }
           : undefined
       }
-      stale={
-        offline || fresh.isError || movements.isError
-          ? {
-              refreshedAt: fresh.data || stock.data ? refreshedAt : null,
-              onRetry: () => void Promise.all([fresh.refetch(), movements.refetch()]),
-            }
-          : null
-      }
-      stopped={movementsStopped ? { ...movementsStopped, nothingKept: true } : null}
+      stale={stale}
+      stopped={stale || !movementsStopped ? null : { ...movementsStopped, nothingKept: true }}
     />
   );
 }

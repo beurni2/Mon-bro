@@ -192,8 +192,9 @@ export function ProNoShop({
   );
 }
 
-/** Offline, with what was read before (handoff 1's F20 in Espace Pro's words): the server's time of
- * the last answer in branch time (T1, T52; a screen reader hears the full date, T4) and "Réessayer". */
+/** Offline, or without an answer from the server, with what was read before (handoff 1's F20 in Espace Pro's
+ * words): the server's time of the last answer in branch time (T1, T52; a screen reader hears the full date,
+ * T4) and "Réessayer". */
 export type ProStale = {
   refreshedAt: string | null;
   onRetry: () => void;

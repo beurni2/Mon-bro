@@ -66,3 +66,19 @@ One fresh subagent read the whole slice, with throwaway tests over the fake API.
 - **Two guards had no test** (the reads that go with the right, and a refusal with the page open): they have one each.
 - **A million francs was wider than the page at 200 % text:** both totals are a size smaller then; `M18-nombreux-versements` shows it.
 - **Small, fixed:** F08's labels in ink again; « Aucun paiement en ligne » said to a shop whose customers were all refunded; a payout's reference kept for nothing; « Bloqué »'s own room on Android; « Hors connexion » when only the server failed. That last one stands on Espace Pro's other pages, whose shared panel can now tell the two apart: a follow-up of its own.
+
+## The follow-up: « Service indisponible » on every page of Espace Pro
+
+`app/st4-server-failed`. A page shown as last read said « Hors connexion » whenever it couldn't be read again, though the phone was connected and the server had failed; six pages said nothing at all then. One rule now stands behind that panel wherever it's drawn, `staleOf` (`apps/mobile/src/pro/ProductsFlow.tsx`):
+
+- the phone is offline, or a read couldn't leave it: « Hors connexion », as before;
+- the connection is there and the server didn't answer: « Service indisponible »;
+- either way, when the page was last read, and « Réessayer ».
+
+It covers Accueil and the cashier's, Demandes, « Prix demandés », Offres, Ventes, the reservations, the shop's money, a conversation, Mes produits, a proposal, « Confirmer mes prix », the stock, an article, Boutique and a clerk's, « Mon dossier », the shop's card, its hours, its team and its preview. No new word, no new state: the panel is M18's.
+
+**An article whose history never came** said « Rien d'enregistré pour le moment. », which nobody knew (T53). It shows no history then, and says once that the service didn't answer.
+
+`tests/server-down.test.tsx` opens each page, then reads it again with the server down, then with nothing arriving; Boutique at each state of its file; and the pages made of two reads with one of them alone failing. Five deliberate faults (the rule's `every`, and each second read left out) were each caught by the test meant for it.
+
+**After the independent review** (one fresh subagent, with deliberate faults): one must-fix (a proposal's page still said « Hors connexion »), three should-fix (the pages that said nothing, one read failing alone without a test, the article's two panels), comments. All fixed.

@@ -109,7 +109,7 @@ export type VerificationProps = {
   /** Invitations waiting for this person at another business (M21, F20). */
   invitations?: readonly InvitationCard[] | undefined;
   onInvitation?: ((id: string) => void) | undefined;
-  /** Offline, read from the phone: the time of the last answer and "Réessayer" (T52). */
+  /** What's shown couldn't be read again: the time of its last answer and "Réessayer" (T52). */
   stale?: ProStale | null | undefined;
   /** F25's fields and dock, for the owner while Studio asks for information. */
   resend?: ResendProps | undefined;

@@ -243,8 +243,8 @@ export type StockHistoryProps = {
   /** The line's condition: "Neuf", "D’occasion". */
   condition: string;
   counts: StockCounts;
-  /** Newest first; null while they're read. */
-  movements: readonly MovementItem[] | null;
+  /** Newest first; null while they're read, "unread" when they couldn't be: no list then, rather than an empty one. */
+  movements: readonly MovementItem[] | "unread" | null;
   now: string;
   /** The person may move this branch's stock (`adjust_stock`). */
   onCount?: (() => void) | undefined;
@@ -314,14 +314,16 @@ export function StockHistory(props: StockHistoryProps) {
       {props.stale ? <ProStalePanel stale={props.stale} id="stock-history" /> : null}
       {props.counts.uncovered ? <CheckPanel missing={props.counts.uncovered} id="stock-history" /> : null}
       <CountsCard counts={props.counts} testID="stock-counts" />
-      <Card testID="stock-movements">
-        <Txt variant="section">{tp("stock.movements")}</Txt>
-        {props.movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-        {props.movements?.length === 0 ? <Txt variant="sub">{tp("stock.noMovements")}</Txt> : null}
-        {props.movements?.map((movement) => (
-          <Movement key={movement.id} movement={movement} now={now} />
-        ))}
-      </Card>
+      {props.movements === "unread" ? null : (
+        <Card testID="stock-movements">
+          <Txt variant="section">{tp("stock.movements")}</Txt>
+          {props.movements === null ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+          {props.movements?.length === 0 ? <Txt variant="sub">{tp("stock.noMovements")}</Txt> : null}
+          {props.movements?.map((movement) => (
+            <Movement key={movement.id} movement={movement} now={now} />
+          ))}
+        </Card>
+      )}
       <Problems stopped={props.stopped} id="stock-history" />
       {inPage ? count : null}
       {props.onGap ? (

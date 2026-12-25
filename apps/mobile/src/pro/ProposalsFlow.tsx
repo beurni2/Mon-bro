@@ -70,6 +70,7 @@ import {
   mayRegister,
   PROPOSAL,
   PROPOSE,
+  staleOf,
   stopOf,
   tooManyPro,
   useGate,
@@ -659,8 +660,7 @@ function ProposalScreen() {
   const categoryName = category
     ? categoryNames(categories.data?.data.items ?? []).find((c) => c.id === category.id)?.name
     : undefined;
-  const stale =
-    !online || (one.isError && !one.data) ? { refreshedAt: read.at, onRetry: () => void one.refetch() } : null;
+  const stale = staleOf(read.at, online, [one], () => void one.refetch());
   const mayPhoto = (context.pro?.branches ?? []).some(
     (each) =>
       each.branch.merchant_id === proposal.branch.merchant_id && hasCapability(each.capabilities, "manage_branches"),

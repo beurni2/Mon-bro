@@ -53,7 +53,7 @@ import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { LEADS, PUBLISH } from "./leadRoutes.ts";
 import { applyResults, standsIn } from "./PricesFlow.tsx";
-import { failureOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { failureOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { grouped } from "./catalogWords.ts";
 import { shortCardOf } from "./leadWords.ts";
 import { mayConfirmPrices } from "./words.ts";
@@ -311,7 +311,7 @@ function AskedPackPage({
     return { kind: "over" };
   };
   const view = nobody ? null : turnView();
-  const stale = !online || query.isError;
+  const stale = staleOf(query.data.at, online, [query], () => void query.refetch());
   return (
     <AskedPrice
       header={header}
@@ -341,7 +341,7 @@ function AskedPackPage({
         if (router.canGoBack()) router.back();
         else router.replace(LEADS);
       }}
-      stale={stale ? { refreshedAt: query.data.at, onRetry: () => void query.refetch() } : null}
+      stale={stale}
       offline={!online}
     />
   );

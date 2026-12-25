@@ -20,7 +20,7 @@ import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { blockedViewOf, moneyViewOf } from "./moneyWords.ts";
-import { stopOf, useGate, useLost } from "./ProductsFlow.tsx";
+import { staleOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { mayReadCase } from "./caseWords.ts";
 import { useOpensCases } from "./casesRead.ts";
 import { hasCapability } from "./words.ts";
@@ -48,7 +48,7 @@ export function useMoney<T extends { serverTime: string }>(
   const kept = query.data;
   const now = useServerNow(kept?.data?.serverTime, query.dataUpdatedAt, []);
   const stopped = stopOf(query, retry);
-  const stale = kept && (!online || query.isError) ? { refreshedAt: kept.at, failed: online, onRetry: retry } : null;
+  const stale = kept ? staleOf(kept.at, online, [query], retry) : null;
   return {
     read: kept?.data,
     now: new Date(now).toISOString(),
