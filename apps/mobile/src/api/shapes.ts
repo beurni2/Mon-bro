@@ -37,7 +37,10 @@ import type {
   CatalogSuggestionPage,
   CategoryList,
   CategorySchema,
+  DailyPriceAnswer,
   DailyPriceComparison,
+  DailyPriceGuidance,
+  DailyPriceGuidanceCreate,
   DailyProductPage,
   FavouritePage,
   FavouriteResult,
@@ -260,6 +263,10 @@ export type SelectionAnswerBody = Static<typeof ProductSelectionAnswer>;
 /** Slice 6 (M06): a shop's session on one lead's private offer, and the values its form confirms. */
 export type OfferGuidanceBody = Static<typeof OfferGuidance>;
 export type OfferGuidanceAnswerBody = Static<typeof OfferGuidanceAnswer>;
+/** Stage 3 (B10): a buyer's search in Le Prix du Jour, and a tap on it. */
+export type DailyPriceGuidanceBody = Static<typeof DailyPriceGuidance>;
+export type DailyPriceGuidanceCreateBody = Static<typeof DailyPriceGuidanceCreate>;
+export type DailyPriceAnswerBody = Static<typeof DailyPriceAnswer>;
 /** Slice 4 (B05's voice; B29): the account's consent to cloud transcription, a recording's upload
  * URL, and its transcript, the buyer's own (T70). */
 export type VoiceConsentBody = Static<typeof VoiceConsent>;
@@ -877,6 +884,9 @@ const GUIDANCE_QUESTIONS = [
   "confirm_values",
   "review_request",
   "describe_product",
+  "choose_brand",
+  "choose_grade",
+  "choose_size",
   "review_selection",
   "describe_offer",
   "choose_registration",
@@ -1842,7 +1852,43 @@ const isDailyProduct = (value: unknown) =>
 
 /** `GET /v1/daily-prices` (B10, B04). */
 export const isDailyProductPage = (value: unknown): value is DailyProductPageBody =>
-  isPageOf(value, isDailyProduct) && isObject(value) && isInstant(value.server_time);
+  isPageOf(value, isDailyProduct) &&
+  isObject(value) &&
+  isInstant(value.server_time) &&
+  typeof value.words_served === "boolean" &&
+  typeof value.voice_served === "boolean";
+
+const isDailyFilters = (value: unknown) =>
+  isObject(value) &&
+  ["name", "brand", "grade"].every((key) =>
+    isOptional(value[key], (one) => isSourced(one, (fields) => isText(fields.value))),
+  ) &&
+  isOptional(value.category, (one) => isSourced(one, (fields) => isCategory(fields.category))) &&
+  isOptional(value.size, (one) => isSourced(one, (fields) => isPackSize(fields.value))) &&
+  isListOf(value.attributes, (one) => isSourced(one, (fields) => isAttributeValue(fields.value))) &&
+  isListOf(value.unknown_keys, isKey);
+
+/** `createDailyPriceGuidance`, a read, a message, a tap or a discard: a buyer's search in Le Prix du Jour,
+ * in its own mode alone (T66). Its candidates are B10's own packs, priced by shops (T67). */
+export const isDailyPriceGuidance = (value: unknown): value is DailyPriceGuidanceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  value.mode === "daily_price_search" &&
+  oneOf(...GUIDANCE_STATUSES)(value.status) &&
+  isGuidanceStep(value.step) &&
+  isObject(value.step) &&
+  isOptional(value.step.names, (names) => isListOf(names, isText)) &&
+  isOptional(value.step.sizes, (sizes) => isListOf(sizes, isPackSize)) &&
+  typeof value.voice_available === "boolean" &&
+  isWhole(value.messages_left, 0) &&
+  (value.messages_left as number) <= 30 &&
+  isInstant(value.created_at) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.server_time) &&
+  isListOf(value.zones, isRef) &&
+  isDailyFilters(value.filters) &&
+  isListOf(value.candidates, isDailyProduct);
 
 /** The most prices one comparison gives (the contract's). */
 const MOST_DAILY_PRICES = 100;

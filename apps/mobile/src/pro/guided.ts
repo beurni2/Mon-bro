@@ -79,30 +79,57 @@ export function selectionNeedsOf(session: Session): "schema" | "categories" | nu
 /** Whether ids repeat: a step that names one twice isn't drawn. */
 const repeats = (ids: readonly string[]) => new Set(ids).size !== ids.length;
 
+/** What a step's question is drawn from: the catalog's categories, or the category's published schema. */
+export type Known = {
+  categories?: readonly { id: string; name: string }[] | undefined;
+  schema?: readonly SchemaAttribute[] | undefined;
+};
+
+/** A category's question, or an attribute's, in the catalog's own names, labels and choices (T67), for M07 and
+ * for Le Prix du Jour's search (src/daily/dayGuided.ts): null when the catalog doesn't back it, undefined
+ * while what it's drawn from isn't read yet. */
+export function catalogQuestionOf(
+  step: Pick<Session["step"], "question" | "category_ids" | "attribute_key" | "option_values" | "skippable">,
+  known: Known,
+): Extract<ProQuestion, { kind: "category" | "choice" | "number" }> | null | undefined {
+  if (step.question === "choose_category") {
+    const ids = step.category_ids;
+    if (!ids || ids.length < 2 || repeats(ids)) return null;
+    if (!known.categories) return undefined;
+    const options = ids.flatMap((id) => known.categories?.filter((one) => one.id === id).slice(0, 1) ?? []);
+    if (options.length !== ids.length) return null;
+    return { kind: "category", options: options.map(({ id, name }) => ({ id, name })) };
+  }
+  const { attribute_key: key, option_values: values, skippable } = step;
+  if (!key) return null;
+  if (!known.schema) return undefined;
+  const attribute = known.schema.find((one) => one.key === key);
+  if (!attribute) return null;
+  const { label } = attribute;
+  if (step.question === "enter_attribute")
+    return attribute.type === "number" && !values
+      ? { kind: "number", key, label, unit: attribute.unit, skippable }
+      : null;
+  if (attribute.type === "boolean") return values ? null : { kind: "choice", key, label, options: null, skippable };
+  if (attribute.type !== "choice" || !values || values.length < 2 || repeats(values)) return null;
+  const options = values.flatMap((value) => attribute.choices.filter((one) => one.value === value).slice(0, 1));
+  if (options.length !== values.length) return null;
+  return {
+    kind: "choice",
+    key,
+    label,
+    options: options.map((one) => ({ value: one.value, label: one.label })),
+    skippable,
+  };
+}
+
 /** The step to draw, or null while `selectionNeedsOf` isn't read yet. */
-export function selectionStepOf(
-  session: Session,
-  known: {
-    categories?: readonly { id: string; name: string }[] | undefined;
-    schema?: readonly SchemaAttribute[] | undefined;
-  },
-): ProStep | null {
+export function selectionStepOf(session: Session, known: Known): ProStep | null {
   const { step } = session;
   if (!PAIRS[step.component]?.includes(step.question)) return MANUAL;
   switch (step.question) {
     case "describe_product":
       return { kind: "describe" };
-    case "choose_category": {
-      const ids = step.category_ids;
-      if (!ids || ids.length < 2 || repeats(ids)) return MANUAL;
-      if (!known.categories) return null;
-      const options = ids.map((id) => known.categories?.find((one) => one.id === id));
-      if (options.some((one) => one === undefined)) return MANUAL;
-      return {
-        kind: "question",
-        question: { kind: "category", options: options.map((one) => ({ id: one?.id ?? "", name: one?.name ?? "" })) },
-      };
-    }
     case "choose_product": {
       const ids = step.entry_ids;
       if (!ids || repeats(ids)) return MANUAL;
@@ -110,48 +137,12 @@ export function selectionStepOf(
       if (found.some((one) => one === undefined || one.entry.status !== "published")) return MANUAL;
       return listedOr(session);
     }
+    case "choose_category":
     case "choose_attribute":
     case "enter_attribute": {
-      const key = step.attribute_key;
-      if (!key) return MANUAL;
-      if (!known.schema) return null;
-      const attribute = known.schema.find((one) => one.key === key);
-      if (!attribute) return MANUAL;
-      if (step.question === "enter_attribute")
-        return attribute.type === "number" && !step.option_values
-          ? {
-              kind: "question",
-              question: {
-                kind: "number",
-                key,
-                label: attribute.label,
-                unit: attribute.unit,
-                skippable: step.skippable,
-              },
-            }
-          : MANUAL;
-      if (attribute.type === "boolean")
-        return step.option_values
-          ? MANUAL
-          : {
-              kind: "question",
-              question: { kind: "choice", key, label: attribute.label, options: null, skippable: step.skippable },
-            };
-      if (attribute.type !== "choice") return MANUAL;
-      const values = step.option_values;
-      if (!values || values.length < 2 || repeats(values)) return MANUAL;
-      const options = values.map((value) => attribute.choices.find((one) => one.value === value));
-      if (options.some((one) => one === undefined)) return MANUAL;
-      return {
-        kind: "question",
-        question: {
-          kind: "choice",
-          key,
-          label: attribute.label,
-          options: options.map((one) => ({ value: one?.value ?? "", label: one?.label ?? "" })),
-          skippable: step.skippable,
-        },
-      };
+      const question = catalogQuestionOf(step, known);
+      if (question === undefined) return null;
+      return question === null ? MANUAL : { kind: "question", question };
     }
     case "choose_condition":
       return step.attribute_key

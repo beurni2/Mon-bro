@@ -2110,6 +2110,9 @@ export const labDay = {
       lowest: null,
     },
   ],
+  /** « Le riz en sac de vingt-cinq kilos », said aloud, and the brands of the rice found. */
+  said: ["Riz", "25\u00a0kg"],
+  brands: ["Grain d’Or", "Marque du Marché"],
   several: dayComparison(dayPrices),
   one: dayComparison(dayPrices.slice(1, 2)),
   none: dayComparison([]),

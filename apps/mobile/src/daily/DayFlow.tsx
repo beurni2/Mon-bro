@@ -4,7 +4,8 @@
 //   when it comes back;
 //   kept on the phone for reading offline, with when and « Ces prix ont pu expirer. » (T52).
 // - What's typed shortens the list on the phone and goes nowhere, unless the buyer proposes that product
-//   to the catalog team (src/requests/SuggestFlow.tsx).
+//   to the catalog team (src/requests/SuggestFlow.tsx), or asks for it in their own words once nothing in
+//   the list has them, or by voice (slice 10; src/daily/useDayGuide.ts, src/daily/dayGuided.ts).
 // - A price leaves at its last instant by the server's clock, and the count and the range with it (T1,
 //   T2); the page then reads the server again, which may have the price confirmed since.
 // - « Créer une alerte de prix » under the prices, or « Voir mon alerte » once the buyer has one for the pack
@@ -21,32 +22,122 @@ import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { dayPacksQuery, dayPricesQuery, zonesKey } from "../api/daily.ts";
+import { dayVoice, MOST_GUIDED_ZONES } from "../api/dayGuidance.ts";
 import { askedPackQuery, askedShopsQuery } from "../api/inquiries.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { zonesQuery } from "../api/profile.ts";
+import { categoriesQuery, zonesQuery } from "../api/profile.ts";
+import { categorySchemaQuery } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { newAlert, priceReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
+import { useVoice } from "../requests/dictation.ts";
 import { toShop } from "../requests/open.ts";
 import { useHeart } from "../saved/SavedFlow.tsx";
 import { DayList, DayPrices, type DayStopped } from "../screens/Daily.tsx";
+import type { DayHelp } from "../screens/DayGuided.tsx";
+import { tooManyTitle } from "../screens/failures.ts";
 import { ZonesForm } from "../screens/Publish.tsx";
+import { buyerFrame, FindVoice } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { usePackAlert } from "./AlertFlow.tsx";
 import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
-import { countHolds, endsOfPacks, findPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
-import { cut, noneIsKnown, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { beyond, changedAt, dayFoundOf, dayNeedsOf, namedOr, type DayFound } from "./dayGuided.ts";
+import { countHolds, endsOfPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
+import { cut, noneIsKnown, readNow, staleOf, unread, useReadAgain, useReadAtEnd, type Read } from "./read.ts";
 import { sawPrice } from "./seen.ts";
 import { useAsk } from "./useAsk.ts";
+import { useDayGuide, type DayGuideView } from "./useDayGuide.ts";
 import { carryZones, useCarriedZones, useDayZones, type DayZones } from "./zones.tsx";
 
 const LIST = "/prix-du-jour";
 
 /** The most packs drawn at once; typing finds the others. */
 const MOST_SHOWN = 50;
+/** The most a search in the buyer's own words finds (the contract's). */
+const MOST_FOUND = 20;
+
+/** « 50 produits affichés… », when more may answer. */
+function cappedOf({ packs, step }: DayFound): string | null {
+  // Its own other sizes come from the phone's list, as what's typed does.
+  const search = step !== null && step.kind !== "none";
+  const most = search ? MOST_FOUND : MOST_SHOWN;
+  return packs.length > most || (search && packs.length === most) ? tb("daily.capped", { count: most }) : null;
+}
+
+/** What stands under the field, for what's typed and what became of it. `onAsk` sends the words, afresh each
+ * time; null while they can't be. */
+function helpOf(found: DayFound, guide: ReturnType<typeof useDayGuide>, onAsk: (() => void) | null): DayHelp | null {
+  const { view, answer } = guide;
+  if (view.kind === "waiting") return { kind: "waiting", onCancel: guide.leave };
+  if (view.kind === "stopped") {
+    const { why, wait } = view;
+    const tap = view.session !== null;
+    return {
+      kind: "stopped",
+      icon: why === "limited" ? "clock" : why === "offline" ? "offline" : "warning",
+      title: why === "limited" ? tooManyTitle(wait) : tb(tap ? "guide.tapTitle" : "guide.interruptedTitle"),
+      body: tb(
+        why === "limited"
+          ? "guide.limitedBody"
+          : why === "offline"
+            ? "guide.interruptedOffline"
+            : tap
+              ? "guide.tapBody"
+              : "guide.interruptedBody",
+      ),
+      onRetry: guide.retry,
+    };
+  }
+  // Words nobody could read say what may help, « Rechercher » or not: that's no « Aucun produit trouvé ».
+  const hint = found.missing === "unclear" ? tb("daily.onlyName") : null;
+  if (found.ask || hint) {
+    const again = found.ask ? onAsk : null;
+    return hint || again ? { kind: "ask", hint, onAsk: again } : null;
+  }
+  if (found.step?.kind === "reading") return { kind: "waiting", onCancel: guide.leave };
+  if (view.kind !== "answered") return null;
+  const { busy, tapped } = view;
+  if (found.step?.kind === "question")
+    return { kind: "question", question: found.step.question, busy, onAnswer: answer, onChange: tapped ? onAsk : null };
+  if (found.step?.kind !== "confirm") return tapped && onAsk ? { kind: "chosen", onChange: onAsk } : null;
+  return {
+    kind: "confirm",
+    values: found.step.values,
+    busy,
+    onConfirm: () => {
+      answer({ kind: "confirm" });
+    },
+    onAnswer: answer,
+  };
+}
+
+/** Why there's nothing to list, under « Aucun produit trouvé »; null when « Rechercher » may still find it, and
+ * for words nobody could read. */
+function missingWords({ missing, ask }: DayFound): string | null {
+  if (ask || missing === null || missing === "unclear") return null;
+  return tb(missing === "notInSize" ? "daily.noMatchSize" : "daily.noMatchBody");
+}
+
+/** What changed, said once (T51): what's asked, what was found, that nothing was, or why there's no answer. */
+function saidOf(found: DayFound | null, help: DayHelp | null, view: DayGuideView): [string | null, string] {
+  const turn = view.kind === "answered" ? `${view.session.id}-${String(view.session.version)}` : "";
+  if (!found) return [null, ""];
+  if (help?.kind === "waiting") return ["waiting", tb("guide.waiting")];
+  if (help?.kind === "stopped") return ["stopped", `${help.title}. ${help.body}`];
+  if (help?.kind === "ask") return [help.hint ? "unread" : "ask", help.hint ?? tb("find.search")];
+  if (found.ask) return [null, ""];
+  if (help?.kind === "question") return [`question-${turn}`, help.question.title];
+  if (help?.kind === "confirm")
+    return [`confirm-${turn}`, [tb("daily.isIt"), ...help.values.map((one) => one.label)].join(" ")];
+  if (found.otherFormats) return ["other", tb("daily.otherFormats")];
+  const missing = missingWords(found);
+  if (missing) return [found.missing, `${tb("daily.noMatch")}. ${missing}`];
+  const count = found.packs.length;
+  return found.step ? [`found-${turn}`, count === 1 ? tb("daily.foundOne") : tb("daily.found", { count })] : [null, ""];
+}
 
 /** Why there's nothing to show yet; null once there is. */
 function stoppedOf(
@@ -77,19 +168,112 @@ export function DayListScreen() {
   const focused = useIsFocused();
   const packs = useQuery({ queryKey, queryFn: dayPacksQuery(send, zoneIds), enabled: focused && zoneIds !== "" });
   const list = zoneIds === "" ? undefined : packs.data?.data;
-  const now = useServerNow(list?.serverTime, packs.dataUpdatedAt, endsOfPacks(list?.items ?? []));
-  useReadAgain(client, queryKey, pastOf(list?.items ?? [], now), focused);
   const retry = () => {
     readAgain(client, queryKey, dayPacksQuery(send, zoneIds));
   };
   const toZones = () => {
     router.push("/prix-du-jour/zones");
   };
+
+  // The buyer's own words, once nothing followed has them, and their voice (ai §8.1): a signed-in buyer's,
+  // where the server says they'd be answered (T69).
+  const signedIn = session.status === "signedIn";
+  const served = signedIn && list?.words && zones.kind === "ready" && zones.all.length <= MOST_GUIDED_ZONES;
+  /** The words sent that couldn't be answered: a name alone may be found on the phone. */
+  const [notRead, setNotRead] = useState<string | null>(null);
+  const guide = useDayGuide(send, served ? zoneIds : "", (sent) => {
+    setNotRead(sent);
+    void readNow(client, JSON.stringify(queryKey));
+  });
+  const voice = useVoice({
+    send,
+    online,
+    session: guide.voice,
+    open: served && list.voice ? guide.open : undefined,
+    place: dayVoice,
+    onHeard: (text, from) => {
+      setWords(text);
+      setNotRead(null);
+      guide.say(text, from);
+    },
+    onExpired: guide.expired,
+  });
+  const { view } = guide;
+  // A price leaves at its last instant, one the search read since the list too (T1, T2).
+  const listed = { items: list?.items ?? [], readAt: list?.serverTime ?? "" };
+  const read = [...listed.items, ...beyond(listed, view)];
+  const now = useServerNow(list?.serverTime, packs.dataUpdatedAt, endsOfPacks(read));
+  useReadAgain(client, queryKey, pastOf(read, now), focused);
+  useReadAtEnd(client, queryKey, list ? changedAt(listed, view) : 0, focused);
   const noneKnown = noneIsKnown(packs, online, now - Date.parse(list?.serverTime ?? ""));
-  const found = list ? findPacks(list.items, words) : null;
-  const said =
-    !found || list?.items.length === 0 ? null : found.otherFormats ? "other" : found.packs.length ? null : "none";
-  useAnnounce(said, said === "other" ? tb("daily.otherFormats") : `${tb("daily.noMatch")}. ${tb("daily.noMatchBody")}`);
+  // What a question is drawn from; without it, the packs found are listed and nothing is asked.
+  const needs = view.kind === "answered" ? dayNeedsOf(view.session) : null;
+  const schemaOf = needs?.kind === "schema" ? needs.of : "";
+  const categories = useQuery({
+    queryKey: keys.categories(),
+    queryFn: categoriesQuery(send),
+    enabled: needs?.kind === "categories",
+  });
+  const schema = useQuery({
+    queryKey: keys.categorySchema(schemaOf),
+    queryFn: categorySchemaQuery(send, schemaOf),
+    enabled: schemaOf !== "",
+  });
+  const missed = (query: Read<unknown>) => unread(query) || query.fetchStatus === "paused";
+  const known = {
+    categories: categories.data?.data.items ?? (missed(categories) ? [] : undefined),
+    schema: schema.data?.data ?? (schemaOf === "" || missed(schema) ? [] : undefined),
+  };
+  const canAsk = Boolean(served) && online;
+  const found =
+    list && list.items.length > 0
+      ? dayFoundOf(listed, words, view, { canAsk, unread: notRead === words.trim(), known })
+      : null;
+  // Held while the microphone starts: one search at a time.
+  const search =
+    canAsk && !voice.opening
+      ? () => {
+          setNotRead(null);
+          guide.say(words.trim());
+        }
+      : null;
+  const ask = () => {
+    if (found?.ask) search?.();
+  };
+  const onWords = (text: string) => {
+    // Typing instead: the microphone still starting is let go.
+    if (voice.opening) voice.write();
+    setWords(text);
+    guide.leave();
+  };
+  const help = found ? helpOf(found, guide, search) : null;
+  // Not over another page: what the search came to is said once this one is back in front.
+  useAnnounce(...saidOf(found, help, view), focused);
+  // « Dicter ta recherche » stays while the page can use it; its line says when it couldn't after all.
+  const micOff = voice.off || (voice.mic?.kind === "held" && voice.mic.why === "off");
+  if (voice.view.kind !== "idle" && voice.view.kind !== "refused")
+    return (
+      <FindVoice
+        view={voice.view}
+        words={words}
+        onWords={onWords}
+        onSearch={() => {
+          voice.write();
+          ask();
+        }}
+        voice={{ mic: voice.mic, refused: false, onMic: voice.start, onSettings: voice.openSettings }}
+        onAccept={voice.accept}
+        onStop={voice.stop}
+        onWrite={voice.write}
+        onRetry={voice.retry}
+        onAgain={voice.start}
+        onEdit={voice.edit}
+        onGo={voice.go}
+        frame={buyerFrame(tb("daily.title"))}
+        label={tb("daily.search")}
+        backLabel={tb("daily.back")}
+      />
+    );
   return (
     <DayList
       onBack={() => {
@@ -98,11 +282,19 @@ export function DayListScreen() {
       }}
       zones={zones.kind === "ready" ? zones.all.map((zone) => zone.name) : []}
       words={words}
-      onWords={setWords}
-      packs={found?.packs.slice(0, MOST_SHOWN).map((one) => packViewOf(one, now, noneKnown)) ?? null}
+      onWords={onWords}
+      onSubmit={ask}
+      packs={list ? (found?.packs.slice(0, MOST_SHOWN).map((one) => packViewOf(one, now, noneKnown)) ?? []) : null}
       otherFormats={found?.otherFormats ?? false}
-      capped={found && found.packs.length > MOST_SHOWN ? tb("daily.capped", { count: MOST_SHOWN }) : null}
-      followed={(list?.items.length ?? 0) > 0}
+      capped={found ? cappedOf(found) : null}
+      followed={found !== null}
+      missing={found ? missingWords(found) : null}
+      help={help}
+      mic={{
+        onMic: online && voice.mic && !micOff && !voice.opening && view.kind !== "waiting" ? voice.start : null,
+        line: voice.opening ? "opening" : micOff ? "off" : voice.view.kind === "refused" ? "refused" : null,
+        onSettings: voice.openSettings,
+      }}
       stopped={stoppedOf(zones, packs, {
         online,
         retry,
@@ -116,10 +308,11 @@ export function DayListScreen() {
       }}
       onWiden={zones.kind === "ready" && zones.extra.length > 0 ? toZones : null}
       onPropose={
-        session.status === "signedIn"
+        signedIn
           ? () => {
-              // A second quick press finds it open.
-              router.navigate({ pathname: "/proposer-un-produit", params: { nom: words.trim() } });
+              // The product as understood, when the words were a sentence. A second quick press finds it open.
+              const nom = view.kind === "answered" ? namedOr(view.session, words.trim()) : words.trim();
+              router.navigate({ pathname: "/proposer-un-produit", params: { nom } });
             }
           : null
       }

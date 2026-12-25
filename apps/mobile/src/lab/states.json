@@ -799,6 +799,24 @@
     "id": "B10-aucun-produit"
   },
   {
+    "id": "B10-recherche"
+  },
+  {
+    "id": "B10-recherche-non-lue"
+  },
+  {
+    "id": "B10-analyse-en-cours"
+  },
+  {
+    "id": "B10-a-confirmer"
+  },
+  {
+    "id": "B10-marque-a-preciser"
+  },
+  {
+    "id": "B10-choix-fait"
+  },
+  {
     "id": "B10-sans-zone"
   },
   {
