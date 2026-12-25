@@ -1,6 +1,6 @@
 // The buyer's payments and the partner's messages (spec §11, §15, §17, §30; B28; T7, T9, T33 to T35, T41, T56).
-// Declared in Stage 4's contract, part 1 (`docs/plans/stage-4-contract.md`), built in `api/st4-payments` and
-// `api/st4-refunds`. No operation here starts a payment: « Payer » comes with Stage 6's checkout.
+// Declared in Stage 4's contract, part 1 (`docs/plans/stage-4-contract.md`), built in `api/st4-payments` (the partner's
+// messages), `api/st4-payment-reads` and `api/st4-refunds`. No operation here starts a payment: « Payer » comes with Stage 6's checkout.
 import Type from "typebox";
 
 import { pageQuery } from "../common.ts";

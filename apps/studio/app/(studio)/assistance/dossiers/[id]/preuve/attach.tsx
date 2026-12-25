@@ -1,14 +1,15 @@
 "use client";
-// S07 / Joindre une preuve (spec §17; T14, T15, T54): one file, a photo or a PDF of at most 10 MB, and what it shows,
+// Joindre une preuve, to a case about money (S07) or to a difference with the partner (S12; spec §16, §17; T14, T15,
+// T54): one file, a photo or a PDF of at most 10 MB, and what it shows,
 // attached with one press. The page asks Studio's server where to put the file and puts it there itself
 // (../../../../send-file.ts); waits for the worker's check, read every two seconds for half a minute; then attaches it
 // with its note. While it runs, neither the file nor the note changes, and a page left asks nothing more.
-// - Until the last of these nothing is in the case, and the page says so. A press after a stop takes up where it
+// - Until the last of these nothing is attached, and the page says so. A press after a stop takes up where it
 //   stopped: a file that arrived isn't sent again, and one whose send had no answer goes under the same key.
 // - The proof itself is attached once, for good. While a send of it is in doubt, the page holds the file and the note
 //   as they were sent: the only press left is the same one, under the same key, whose answer settles it. Each other
 //   send is a new proof, under a key of its own.
-// - Once it's joined the case is read again, so that the browser's « Retour » shows it there. Left in doubt, the page
+// - Once it's joined the record is read again, so that the browser's « Retour » shows it there. Left in doubt, the page
 //   reached is read again too: the one the browser kept, from before the send, may say that nothing was joined.
 // - The ticket lives only in this function's scope while the file is sent: never in the page's state, its address, a
 //   cookie or a log. All of it needs the page's scripts, so the button waits for them.
@@ -29,7 +30,7 @@ import { StatusPanel } from "../../../../status.tsx";
 import type { UploadState } from "../../../../upload-steps.ts";
 import { TextField } from "../text-field.tsx";
 import { attachStep, fileStep, ticketStep } from "./actions.ts";
-import type { AttachOutcome, AttachState } from "./steps.ts";
+import type { AttachOutcome, AttachState, RecordKind } from "./steps.ts";
 
 /** What's running, in the button's words. */
 type Doing = "sending" | "checking" | "attaching";
@@ -54,12 +55,28 @@ const STOPS = {
   mismatch: "cases.proofs.unconfigured",
 } as const satisfies Readonly<Record<string, StringKey>>;
 
+/** What the record is called: once it's gone, once it has changed, and on the way back to it. */
+const RECORD_WORDS = {
+  case: {
+    goneTitle: "cases.actions.goneTitle",
+    gone: "cases.actions.gone",
+    changedTitle: "cases.actions.changedTitle",
+    back: "cases.decide.toCase",
+  },
+  difference: {
+    goneTitle: "differences.page.notFoundTitle",
+    gone: "differences.page.notFound",
+    changedTitle: "differences.changedTitle",
+    back: "differences.page.back",
+  },
+} as const satisfies Readonly<Record<RecordKind, Readonly<Record<string, StringKey>>>>;
+
 /** How the last press ended. */
 type End =
   | { readonly kind: "stop"; readonly why: keyof typeof STOPS }
   | { readonly kind: "done" }
   | { readonly kind: "maybe" }
-  /** In doubt, and Studio was updated since: only the case can tell. */
+  /** In doubt, and Studio was updated since: only the record can tell. */
   | { readonly kind: "check" }
   | { readonly kind: "changed" }
   | { readonly kind: "gone" }
@@ -75,7 +92,8 @@ interface SentFile {
 
 /** The proof as it was sent. */
 interface SentProof {
-  readonly caseId: string;
+  readonly to: RecordKind;
+  readonly recordId: string;
   readonly version: number;
   readonly uploadId: string;
   readonly note: string;
@@ -96,7 +114,8 @@ async function asked<T>(step: () => Promise<T>): Promise<T | "lost" | "updated">
 }
 
 export function AttachProof({
-  caseId,
+  to,
+  recordId,
   version,
   opens,
   back,
@@ -104,22 +123,23 @@ export function AttachProof({
   goneHead,
   unavailable = null,
 }: {
-  readonly caseId: string;
+  readonly to: RecordKind;
+  readonly recordId: string;
   readonly version: number;
   /** Whether the operator may open what they attach (T14). */
   readonly opens: boolean;
-  /** The case's page, as it was left. */
+  /** The record's page, as it was left. */
   readonly back: string;
   readonly head: ReactNode;
-  /** The head of a case gone since it was read, or refused: nothing of it. */
+  /** The head of a record gone since it was read, or refused: nothing of it. */
   readonly goneHead: ReactNode;
-  /** What the page shows when the case couldn't be read, but for a proof already joined. */
+  /** What the page shows when the record couldn't be read, but for a proof already joined. */
   readonly unavailable?: ReactNode;
 }) {
   const hydrated = useHydrated();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  // The file chosen: kept here too, since a case that couldn't be read again takes the field away meanwhile.
+  // The file chosen: kept here too, since a record that couldn't be read again takes the field away meanwhile.
   const [picked, setPicked] = useState<File | null>(null);
   const [note, setNote] = useState("");
   // What was chosen and typed before the page's scripts ran.
@@ -160,7 +180,7 @@ export function AttachProof({
   const left = () => !here.current;
 
   // A press that ended takes the focus to what it says, or to the field that lacks something. Each is an object of
-  // its own, so the same place asked twice is focused twice; the case's new read may change what's there.
+  // its own, so the same place asked twice is focused twice; the record's new read may change what's there.
   const [focus, setFocus] = useState<{ readonly id: string } | null>(null);
   const unread = unavailable !== null;
   useEffect(() => {
@@ -356,7 +376,7 @@ export function AttachProof({
     if (!(await checked(uploadId))) return;
     setDoing("attaching");
     proof.current = newCommand();
-    await attach({ caseId, version, uploadId, note: text });
+    await attach({ to, recordId, version, uploadId, note: text });
   }
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -366,9 +386,10 @@ export function AttachProof({
     });
   };
 
-  const toCase = (
+  const words = RECORD_WORDS[to];
+  const toRecord = (
     <Link className="secondary-button" href={back} prefetch={false}>
-      {t("cases.decide.toCase")}
+      {t(words.back)}
     </Link>
   );
   if (end?.kind === "forbidden") {
@@ -390,8 +411,8 @@ export function AttachProof({
     return (
       <>
         {goneHead}
-        <StatusPanel tone="neutral" title={t("cases.actions.goneTitle")} role="alert" titleId="result-title">
-          <p>{t("cases.actions.gone")}</p>
+        <StatusPanel tone="neutral" title={t(words.goneTitle)} role="alert" titleId="result-title">
+          <p>{t(words.gone)}</p>
           {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
         </StatusPanel>
       </>
@@ -404,7 +425,7 @@ export function AttachProof({
         <StatusPanel tone="confirmed" title={t("cases.proofs.doneTitle")} role="status" titleId="result-title">
           <p>{t("cases.proofs.done")}</p>
         </StatusPanel>
-        {toCase}
+        {toRecord}
       </>
     );
   }
@@ -413,7 +434,7 @@ export function AttachProof({
   return (
     <>
       {head}
-      {end === null ? null : <EndPanel end={end} doubt={doubt} />}
+      {end === null ? null : <EndPanel end={end} doubt={doubt} changedTitle={words.changedTitle} />}
       <form className="edit-form" onSubmit={onSubmit} noValidate aria-label={t("cases.proofs.pageTitle")}>
         <FileField
           label={t("cases.proofs.fileLabel")}
@@ -471,7 +492,7 @@ export function AttachProof({
               {t(doing !== null ? `cases.proofs.${doing}` : doubt ? "common.retry" : "cases.proofs.attach")}
             </button>
           )}
-          <Leave href={back} pending={busy} words={doubt ? t("cases.decide.toCase") : null} />
+          <Leave href={back} pending={busy} words={doubt ? t(words.back) : null} />
         </div>
       </form>
     </>
@@ -484,9 +505,11 @@ const PROOF_UPLOAD = "createStudioProofUpload";
 function EndPanel({
   end,
   doubt,
+  changedTitle,
 }: {
   readonly end: Exclude<End, { readonly kind: "forbidden" | "gone" | "done" }>;
   readonly doubt: boolean;
+  readonly changedTitle: StringKey;
 }) {
   const earlier = doubt ? <p className="strong">{t("common.earlier")}</p> : null;
   switch (end.kind) {
@@ -514,7 +537,7 @@ function EndPanel({
       );
     case "changed":
       return (
-        <StatusPanel tone="neutral" title={t("cases.actions.changedTitle")} role="alert" titleId="result-title">
+        <StatusPanel tone="neutral" title={t(changedTitle)} role="alert" titleId="result-title">
           <p>{t("cases.proofs.changed")}</p>
         </StatusPanel>
       );

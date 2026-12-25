@@ -216,13 +216,14 @@ export function handedOut(answer: Answer): Sentinel[] {
 
 /**
  * An answer the contract gives before looking anything up, so the same for every id (T7): UNAUTHENTICATED
- * without a session; FORBIDDEN on Studio's routes without its session; a FORBIDDEN cell the matrix marks
+ * without a session, unless the cell says otherwise (`beforeLookup: false`: a payment partner's bad signature, checked by
+ * the partner the path names); FORBIDDEN on Studio's routes without its session; a FORBIDDEN cell the matrix marks
  * `beforeLookup` (a branch's staff without the capability, where the body names the branch and its policy is
  * asked before the path's object, T20); and a RATE_LIMITED cell it marks so (an account's limit taken before
  * the path's object is looked up, as reportIntent's).
  */
 function beforeLookup(op: DocOperation, cell: Cell): boolean {
-  if (cell.code === "UNAUTHENTICATED") return true;
+  if (cell.code === "UNAUTHENTICATED") return cell.beforeLookup !== false;
   if (cell.code === "RATE_LIMITED") return cell.beforeLookup === true;
   if (cell.code !== "FORBIDDEN") return false;
   return op.path.startsWith("/v1/studio/") || cell.beforeLookup === true;

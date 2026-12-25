@@ -11,17 +11,10 @@ import type { ReactNode } from "react";
 
 import { call, type RefundBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { lookChoices } from "../../../../../src/follow.ts";
 import { partnerWords, paymentHref, refundWords } from "../../../../../src/payments.ts";
 import { idOf } from "../../../../../src/reading.ts";
-import {
-  isOver,
-  listOf,
-  lookChoices,
-  pickRefund,
-  refundHref,
-  refundStepWords,
-  type Refund,
-} from "../../../../../src/refunds.ts";
+import { isOver, listOf, pickRefund, refundHref, refundStepWords, type Refund } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
@@ -31,6 +24,7 @@ import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CaseAboutIt } from "../../case-about.tsx";
+import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { RefundRecord } from "./flow.tsx";
@@ -131,6 +125,7 @@ export default async function RefundPage({
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(refund.serverTime) })}</p>
           <CaseAboutIt about={refund.case} roles={roles} />
+          <DifferenceAboutIt about={refund.difference} />
         </PageHead>
       }
       record={

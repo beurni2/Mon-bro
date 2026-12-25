@@ -12,6 +12,7 @@ import type postgres from "postgres";
 import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { EvaluatedAdapters } from "./ai/eval/run.ts";
 import type { Deps } from "./deps.ts";
+import type { PartnerAdapter } from "./money/partner.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -31,7 +32,9 @@ export type JobKind =
   | "price_alert.match"
   | "branch_prices.match"
   | "stock_move.match"
-  | "price_checks.draw";
+  | "price_checks.draw"
+  | "payment.follow"
+  | "partner.message";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
@@ -39,6 +42,8 @@ export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
   readonly evaluated?: EvaluatedAdapters | undefined;
   /** The commit the worker's image was built from, when it knows it: an evaluation's report names it. */
   readonly commit?: string | undefined;
+  /** The payment partner, where this environment has one (./money/payment-jobs.ts; T44). */
+  readonly partner?: PartnerAdapter | undefined;
   /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake` (FQ93). */
   readonly embedding: EmbeddingAdapter;
 };

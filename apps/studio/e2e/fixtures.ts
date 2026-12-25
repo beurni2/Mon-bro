@@ -24,6 +24,7 @@ import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
 import { REFUND_FIXTURES } from "./refund-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
+import { SETTLEMENT_FIXTURES } from "./settlement-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUBMISSION_FIXTURES } from "./submission-fixtures.ts";
 import { SUPPORT_FIXTURES } from "./support-fixtures.ts";
@@ -130,6 +131,7 @@ const financeCounts = {
   refunds_to_check: 2,
   payouts_to_send: 2,
   payouts_to_check: 1,
+  differences_to_examine: 3,
   simulated: true,
 };
 
@@ -1385,7 +1387,14 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...overview,
     body: {
       ...overviewBody(["finance"]),
-      finance: { payments_to_check: 0, refunds_to_check: 0, payouts_to_send: 0, payouts_to_check: 0, simulated: true },
+      finance: {
+        payments_to_check: 0,
+        refunds_to_check: 0,
+        payouts_to_send: 0,
+        payouts_to_check: 0,
+        differences_to_examine: 0,
+        simulated: true,
+      },
     },
   },
   "web-overview-finance-planted": {
@@ -2350,6 +2359,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...PAYMENT_FIXTURES,
   ...PAYOUT_FIXTURES,
   ...REFUND_FIXTURES,
+  ...SETTLEMENT_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).

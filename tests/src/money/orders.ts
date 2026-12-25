@@ -12,6 +12,7 @@ import {
 } from "@monbro/api/testing";
 import { balances, type Account, type Line } from "@monbro/domain/money";
 import type { Sql, TransactionSql } from "postgres";
+import { removeCategories, removeMerchants } from "../accounts.ts";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
@@ -84,6 +85,50 @@ export async function entriesOf(tx: TransactionSql, debit: string) {
   return entries;
 }
 
+/** What 0058 and 0059 keep: only a test takes it away, all of it at once. */
+const KEPT = [
+  "payment_event",
+  "payment",
+  "partner_message",
+  "partner_answer",
+  "journal_line",
+  "journal_entry",
+  "debit",
+  "paid_order",
+];
+
+/**
+ * Takes away every order, payment and entry of the database, with the buyers, shops and products made for them
+ * (`terms`): a test that commits leaves nothing behind for the next file, whose searches would find its products.
+ */
+export async function removeOrders(sql: Sql): Promise<void> {
+  await sql.begin(async (tx) => {
+    const made = await tx<{ buyer: string; merchant: string; locality: string; category: string }[]>`
+      SELECT o.user_id AS buyer, b.merchant_id AS merchant, b.locality_id AS locality, p.category_id AS category
+      FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
+      JOIN app.variant v ON v.id = o.variant_id JOIN app.product p ON p.id = v.product_id`;
+    const all = (one: (row: (typeof made)[number]) => string) => [...new Set(made.map(one))];
+    const tables = KEPT.map((table) => `app.${table}`);
+    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    await tx.unsafe(`TRUNCATE ${tables.join(", ")}`);
+    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+    const buyers = all(({ buyer }) => buyer);
+    await removeMerchants(
+      tx,
+      all(({ merchant }) => merchant),
+      buyers,
+    );
+    await removeCategories(
+      tx,
+      all(({ category }) => category),
+    );
+    const localities = all(({ locality }) => locality);
+    await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
+    await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
+    await tx`DELETE FROM app.app_user WHERE id = ANY(${buyers})`;
+  });
+}
+
 /** Checks now what the database checks at the commit, for a test that rolls back. */
 export const commitChecks = (tx: TransactionSql) => tx`SET CONSTRAINTS ALL IMMEDIATE`;
 
@@ -146,8 +191,20 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (pending > 0 && !pays.has(id)) wrong.push(`${id}: it pays no order, and isn't owed back`);
   }
   const orders = await tx<
-    { id: string; state: string; due: string; final: string | null; paid_by: string | null; because: string | null }[]
-  >`SELECT id, state, due_now_xof AS due, final_price_xof AS final, paid_by, ended_because AS because FROM app.paid_order`;
+    {
+      id: string;
+      state: string;
+      due: string;
+      final: string | null;
+      paid_by: string | null;
+      because: string | null;
+      back: boolean;
+    }[]
+  >`
+    SELECT o.id, o.state, o.due_now_xof AS due, o.final_price_xof AS final, o.paid_by, o.ended_because AS because,
+           EXISTS (SELECT 1 FROM app.journal_entry j WHERE j.debit_id = o.paid_by AND j.kind = 'payment_taken_back'
+                   AND j.posted_at <= o.ended_at) AS back
+    FROM app.paid_order o`;
   for (const order of orders) {
     if (order.paid_by === null) {
       if (lines.some((row) => row.source === order.id)) wrong.push(`${order.id}: nobody paid, and money moved`);
@@ -162,7 +219,9 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
       wrong.push(`${order.id}: the shop's share isn't what was paid of the final price`);
     }
     const ended = order.because === "not_supplied" ? "share_owed_back" : "pending_owed_back";
-    if (order.because !== null && !did.has(ended)) wrong.push(`${order.id}: it ended, and its money isn't owed back`);
+    // One whose payment the partner took back before it ended left nothing to owe: its buyer had their money already.
+    if (order.because !== null && !did.has(ended) && !order.back)
+      wrong.push(`${order.id}: it ended, and its money isn't owed back`);
     if (order.state === "open" && own.some((row) => row.source === order.id))
       wrong.push(`${order.id}: open, and its money moved`);
   }

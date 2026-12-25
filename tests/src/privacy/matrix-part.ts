@@ -13,12 +13,21 @@
 // their fake Storages share their objects (./shared-objects.ts), so a Studio queue listing another world's
 // photo signs it as Storage would; and no world is removed while another part plays (`GATE`).
 import { buildApp, connect, prepareClock, type Clock } from "@monbro/api";
-import { fakeEmbedding, fakeLanguage, fakeSpeech, fakeStorage, recordingSms, testAuth } from "@monbro/api/testing";
+import {
+  fakeEmbedding,
+  fakeLanguage,
+  fakeSpeech,
+  fakeStorage,
+  recordingSms,
+  simulatedAdapter,
+  simulatedPartner,
+  testAuth,
+} from "@monbro/api/testing";
 import type { ReservedSql, Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { appSql } from "../database.ts";
 import { runMatrix, type Target } from "./harness.ts";
-import { ACTIVE_ROLES, MATRIX, type Row } from "./matrix.ts";
+import { ACTIVE_ROLES, MATRIX, PARTNER_KEY, type Row } from "./matrix.ts";
 import { SharedObjects } from "./shared-objects.ts";
 import { drawNumbersFrom, plantWorld, type PlantedWorld } from "./world.ts";
 
@@ -128,8 +137,10 @@ export function matrixPart(
     const embedding = fakeEmbedding({ keep: true });
     embedded.push(embedding.received);
     const speech = fakeSpeech();
+    // It reads a message with its key alone, so its own tables aren't there (docs/plans/stage-4-partner.md).
+    const partner = simulatedAdapter(simulatedPartner({ sql: pool, clock, signingKey: PARTNER_KEY }), PARTNER_KEY);
     const app = buildApp(
-      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech },
+      { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech, partner },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },
     );
     // Every model call: the language model's instructions and context, and each text embedded (T68).

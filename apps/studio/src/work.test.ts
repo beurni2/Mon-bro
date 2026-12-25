@@ -57,12 +57,13 @@ describe("workGroups", () => {
     expect(seen(["finance", "admin"])).toEqual([...ALL]);
   });
 
-  it("shows finance's payments, refunds and payouts in their own group, last, to the roles that read them (S09 to S11)", () => {
+  it("shows finance's payments, refunds, payouts and differences in their own group, last, to the roles that read them (S09 to S12)", () => {
     const finance = {
       payments_to_check: 3,
       refunds_to_check: 2,
       payouts_to_send: 2,
       payouts_to_check: 1,
+      differences_to_examine: 3,
       simulated: true,
     };
     const shown = (roles: Parameters<typeof workGroups>[1], counts: Parameters<typeof workGroups>[2] = finance) =>
@@ -98,6 +99,12 @@ describe("workGroups", () => {
               waiting: 1,
               link: { href: "/finances/versements?etat=a-verifier", label: "overview.examine" },
             },
+            {
+              queue: "differences_to_examine",
+              title: "overview.queue.differences_to_examine",
+              waiting: 3,
+              link: { href: "/finances/differences", label: "overview.examine" },
+            },
           ],
         },
       ]);
@@ -107,9 +114,12 @@ describe("workGroups", () => {
     // Support reads no payment, whatever the API sends; a count of none offers nothing to press.
     expect(shown(["support"])).toEqual([]);
     expect(shown(["finance"], { ...finance, payments_to_check: 0, simulated: false })).toMatchObject([
-      { simulated: false, rows: [{ waiting: 0, link: null }, { waiting: 2 }, { waiting: 2 }, { waiting: 1 }] },
+      {
+        simulated: false,
+        rows: [{ waiting: 0, link: null }, { waiting: 2 }, { waiting: 2 }, { waiting: 1 }, { waiting: 3 }],
+      },
     ]);
-    // An API that doesn't count the payouts yet: no line for them, never a count of none that wasn't counted.
+    // An API that doesn't count the payouts or the differences yet: no line for them, never a count of none that wasn't counted.
     expect(shown(["finance"], { payments_to_check: 3, refunds_to_check: 2, simulated: true })).toMatchObject([
       { rows: [{ queue: "payments_to_check" }, { queue: "refunds_to_check" }] },
     ]);

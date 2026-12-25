@@ -10,7 +10,7 @@ import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { decisionStepOf } from "../../../../../src/decision.ts";
 import { field } from "../../../../../src/form.ts";
 import { idOf, instant, versionOf } from "../../../../../src/reading.ts";
-import { typedOf } from "../../../../../src/refunds.ts";
+import { typedOf } from "../../../../../src/follow.ts";
 import { sessionOver } from "../../../../../src/session-over.ts";
 import { review } from "./review.ts";
 import { actionOf, check, follow, keyed, relaunch, stateOf, UNSENT, type RefundState } from "./steps.ts";

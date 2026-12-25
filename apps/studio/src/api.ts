@@ -69,6 +69,11 @@ import type {
   StudioRefundCheck,
   StudioRefundPage,
   StudioHeldSalePage,
+  StudioDifference,
+  StudioDifferenceCheck,
+  StudioDifferencePage,
+  StudioStatement,
+  StudioStatementPage,
   StudioPayout,
   StudioPayoutCheck,
   StudioPayoutPage,
@@ -167,6 +172,11 @@ export type PayoutBody = Answer<typeof StudioPayout>;
 export type PayoutCheckBody = Answer<typeof StudioPayoutCheck>;
 export type PayoutPreviewBody = Answer<typeof StudioPayoutSendingPreview>;
 export type PayoutSendingBody = Answer<typeof StudioPayoutSending>;
+export type StatementPageBody = Answer<typeof StudioStatementPage>;
+export type StatementBody = Answer<typeof StudioStatement>;
+export type DifferencePageBody = Answer<typeof StudioDifferencePage>;
+export type DifferenceBody = Answer<typeof StudioDifference>;
+export type DifferenceCheckBody = Answer<typeof StudioDifferenceCheck>;
 export type HeldSalePageBody = Answer<typeof StudioHeldSalePage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
@@ -292,6 +302,13 @@ export type OperationId =
   | "previewStudioPayouts"
   | "sendStudioPayouts"
   | "listStudioHeldSales"
+  | "listStudioStatements"
+  | "getStudioStatement"
+  | "listStudioDifferences"
+  | "getStudioDifference"
+  | "reconcileStudioDifference"
+  | "followStudioDifference"
+  | "addStudioDifferenceProofs"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

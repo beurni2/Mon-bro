@@ -27,6 +27,7 @@ import {
 } from "./payments.ts";
 import {
   amount,
+  count,
   each,
   flag,
   idOf,
@@ -67,8 +68,6 @@ export type HeldState = (typeof HELD_STATES)[number];
 const SALES_MAX = 200;
 
 const digits = (value: unknown): string | null => (typeof value === "string" && /^\d{2}$/u.test(value) ? value : null);
-const count = (value: unknown): number | null =>
-  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 
 // ---- The payouts ----
 

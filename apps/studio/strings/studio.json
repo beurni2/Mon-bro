@@ -37,6 +37,8 @@
     "payments": "Paiements",
     "refunds": "Remboursements",
     "payouts": "Versements",
+    "statements": "Relevés",
+    "differences": "Différences",
     "reported": {
       "label": "Type de signalement",
       "requests": "Demandes",
@@ -68,7 +70,8 @@
     "account": "Compte",
     "payment": "Paiement",
     "refund": "Remboursement",
-    "payout": "Versement"
+    "payout": "Versement",
+    "difference": "Différence"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -168,7 +171,8 @@
       "payments_to_check": "Paiements à vérifier",
       "refunds_to_check": "Remboursements à vérifier",
       "payouts_to_send": "Versements à envoyer",
-      "payouts_to_check": "Versements à vérifier"
+      "payouts_to_check": "Versements à vérifier",
+      "differences_to_examine": "Différences à régler"
     },
     "waiting": "{count} à traiter",
     "nothing": "Aucun dossier à traiter",
@@ -2391,10 +2395,10 @@
       "noteLabel": "Ce que montre ce fichier",
       "missingNote": "Dites ce que montre ce fichier.",
       "forGood": "Un fichier joint ne peut plus être retiré.",
-      "attach": "Joindre au dossier",
+      "attach": "Joindre ce fichier",
       "sending": "Envoi du fichier…",
       "checking": "Vérification du fichier…",
-      "attaching": "Ajout au dossier…",
+      "attaching": "Ajout du fichier…",
       "stoppedTitle": "Fichier pas encore joint",
       "notSent": "L’envoi du fichier n’a pas abouti. Réessayez.",
       "noAnswer": "Le service n’a pas répondu. Réessayez sans changer de fichier.",
@@ -2402,11 +2406,11 @@
       "unconfigured": "Aucun fichier ne peut être envoyé d’ici pour le moment.",
       "maybeTitle": "Fichier peut-être joint",
       "maybe": "Le service n’a pas répondu. Réessayez : le fichier ne sera joint qu’une fois.",
-      "changed": "Rien n’a été joint. Le dossier a été relu : réessayez, votre fichier et votre texte sont gardés.",
-      "doneTitle": "Fichier joint au dossier",
+      "changed": "Rien n’a été joint. La page a été relue : réessayez, votre fichier et votre texte sont gardés.",
+      "doneTitle": "Fichier joint",
       "done": "Il est dans « Preuves », avec votre texte dans l’historique.",
       "lost": "Le service n’a plus ce fichier. Réessayez : il sera renvoyé.",
-      "check": "Studio a été mis à jour pendant l’envoi. Revenez au dossier : si le fichier est dans « Preuves », il est joint."
+      "check": "Studio a été mis à jour pendant l’envoi. Revenez à la page précédente : si le fichier est dans « Preuves », il est joint."
     },
     "handed": {
       "returned": "Rapporté à la boutique",
@@ -4038,8 +4042,6 @@
       "ours": "Versement",
       "caseOpen": "Dossier de la boutique en cours : {reference}",
       "caseOver": "Dossier de la boutique résolu : {reference}",
-      "differenceOpen": "Différence avec le partenaire à régler : {reference}",
-      "differenceOver": "Différence avec le partenaire réglée : {reference}",
       "paidAfterAllTitle": "Versement peut-être payé malgré le refus",
       "paidAfterAll": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
       "paidLaterTitle": "Ces achats peuvent partir dans un autre versement"
@@ -4102,7 +4104,7 @@
       "openCase": "Ouvrir le dossier {reference}",
       "case": "Dossier {reference}",
       "openRefund": "Ouvrir le remboursement {reference}",
-      "difference": "Différence {reference}",
+      "openDifference": "Ouvrir la différence {reference}",
       "openPayment": "Ouvrir le paiement",
       "allShops": "Voir toutes les boutiques",
       "emptyHeldTitle": "Aucun argent bloqué",
@@ -4111,5 +4113,219 @@
       "emptyWaiting": "Après le retrait, l’argent d’un achat attend 48 heures avant de partir.",
       "unavailableTitle": "Liste indisponible"
     }
+  },
+  "statements": {
+    "title": "Relevés du partenaire",
+    "loading": "Chargement des relevés…",
+    "about": "Chaque jour, Mon Bro compare le relevé du partenaire avec ses propres comptes.",
+    "state": {
+      "checking": "Comparaison en cours",
+      "agrees": "Tout concorde",
+      "differsOne": "1 différence à régler",
+      "differsMany": "{n} différences à régler",
+      "settled": "Différences réglées"
+    },
+    "missing": {
+      "one": "Un relevé manque : {day}",
+      "many": "{n} relevés manquent",
+      "more": "et {n} autres",
+      "body": "Mon Bro le redemande au partenaire automatiquement.",
+      "bodyMany": "Mon Bro les redemande au partenaire automatiquement."
+    },
+    "list": {
+      "caption": "Relevés, un par jour",
+      "colDay": "Jour",
+      "colState": "Résultat",
+      "colLines": "Mouvements",
+      "colReceived": "Reçu",
+      "colAction": "Action",
+      "view": "Ouvrir",
+      "viewFor": "le relevé du {day}",
+      "emptyTitle": "Aucun relevé pour le moment",
+      "empty": "Le relevé de chaque jour apparaît ici dès que Mon Bro l’a reçu du partenaire.",
+      "unavailableTitle": "Relevés indisponibles"
+    },
+    "page": {
+      "pageTitle": "Relevé",
+      "title": "Relevé du {day}",
+      "loading": "Chargement du relevé…",
+      "notFoundTitle": "Relevé introuvable",
+      "notFound": "Ce relevé n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Relevé indisponible",
+      "sumsTitle": "Les comptes du jour",
+      "colLine": "Ligne",
+      "colPartner": "Chez le partenaire",
+      "colOurs": "Chez nous",
+      "opening": "Au début du jour",
+      "in": "Argent entré",
+      "out": "Argent sorti",
+      "corrections": "Corrections",
+      "closing": "À la fin du jour",
+      "openingGap": "Différence au début du jour",
+      "fromBefore": "Elle vient des jours d’avant.",
+      "gap": "Différence à la fin du jour",
+      "toCover": "À remettre chez le partenaire, en tout",
+      "toCoverWhy": "Les frais et les pertes approuvés jusqu’au {day}. Mon Bro les paie, jamais un acheteur ni une boutique.",
+      "lines": "Mouvements du partenaire",
+      "same": "Identiques chez nous",
+      "received": "Relevé reçu",
+      "differencesTitle": "Différences de ce jour",
+      "differencesUnavailable": "Les différences de ce jour ne peuvent pas être lues pour le moment.",
+      "seeDifferences": "Voir les différences",
+      "allDifferences": "Voir toutes les différences"
+    }
+  },
+  "differences": {
+    "title": "Différences avec le partenaire",
+    "loading": "Chargement des différences…",
+    "about": "Les mouvements d’argent que le partenaire et nos comptes n’ont pas notés de la même façon.",
+    "kind": {
+      "ours_only": "Chez nous seulement",
+      "partner_only": "Chez le partenaire seulement",
+      "twice": "En double chez le partenaire",
+      "amount": "Montants différents"
+    },
+    "meaning": {
+      "ours_only": "{movement} : {amount}. Le partenaire n’a pas ce mouvement.",
+      "ours_not_in_statement": "{movement} : {amount}. Le relevé du partenaire n’a pas ce mouvement.",
+      "partner_only": "{movement} : {amount}. Selon nos comptes, cet argent n’a pas bougé.",
+      "partner_only_in": "{movement} : {amount}. Mon Bro n’avait rien noté pour cet argent.",
+      "both": "{movement} : {ours} chez nous, {partner} chez le partenaire.",
+      "asked": "{movement} : {ours} demandés, {partner} chez le partenaire."
+    },
+    "movement": {
+      "payment": "Paiement d’un acheteur",
+      "refund": "Remboursement à un acheteur",
+      "payout": "Versement à une boutique",
+      "taken_back": "Paiement repris par le partenaire",
+      "shop_return": "Argent rendu par une boutique",
+      "fee": "Frais du partenaire",
+      "otherIn": "Argent entré, sans explication",
+      "otherOut": "Argent sorti, sans explication"
+    },
+    "state": {
+      "open": "À régler",
+      "correction_proposed": "Correction à approuver",
+      "settled": "Réglée"
+    },
+    "settledBy": {
+      "partner": "Le partenaire et nos comptes disent maintenant la même chose.",
+      "correction": "Une correction de nos comptes a été approuvée.",
+      "given_back": "Un remboursement rend cet argent à la personne qui l’a payé. Ouvrez-le pour voir où il en est."
+    },
+    "nothing": "Rien",
+    "times": "{n} fois {amount}",
+    "aboutIt": {
+      "open": "Différence avec le partenaire à régler : {reference}",
+      "over": "Différence avec le partenaire réglée : {reference}"
+    },
+    "list": {
+      "state": "État",
+      "to_settle": "À régler",
+      "settled": "Réglées",
+      "captionToSettle": "Différences à régler",
+      "captionSettled": "Différences réglées",
+      "colWhat": "Ce qui diffère",
+      "colReference": "Différence",
+      "colOurs": "Chez nous",
+      "colPartner": "Chez le partenaire",
+      "colDay": "Jour",
+      "colFollow": "Suivi",
+      "colAction": "Action",
+      "view": "Ouvrir",
+      "viewFor": "la différence {reference}",
+      "emptyToSettleTitle": "Aucune différence à régler",
+      "emptyToSettle": "Une différence entre le partenaire et nos comptes apparaît ici.",
+      "emptySettledTitle": "Aucune différence réglée",
+      "emptySettled": "Une différence expliquée ou corrigée apparaît ici.",
+      "unavailableTitle": "Différences indisponibles"
+    },
+    "page": {
+      "pageTitle": "Différence",
+      "title": "Différence {reference}",
+      "loading": "Chargement de la différence…",
+      "notFoundTitle": "Différence introuvable",
+      "notFound": "Cette différence n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Différence indisponible",
+      "settledTitle": "Différence réglée",
+      "sidesTitle": "Les deux côtés",
+      "sidesThen": "Ce que disaient les deux côtés",
+      "colSide": "Côté",
+      "colAmount": "Montant",
+      "colAt": "Date",
+      "ours": "Chez nous",
+      "partner": "Chez le partenaire",
+      "onlyAsked": "Somme demandée",
+      "movement": "Mouvement",
+      "kind": "Ce qui différait",
+      "gap": "Montant de la différence",
+      "openPayment": "Ouvrir le paiement {reference}",
+      "openPayout": "Ouvrir le versement {reference}",
+      "openStatement": "Ouvrir le relevé",
+      "back": "Revenir à la différence",
+      "blocksTitle": "Argent bloqué",
+      "blocks": "Tant que cette différence n’est pas réglée, aucun nouveau versement ne partira pour ces achats.",
+      "colSale": "Achat",
+      "colShop": "Boutique",
+      "colShare": "Part de la boutique",
+      "reference": "Différence",
+      "partnerReference": "Chez le partenaire",
+      "partnerReferenceOurs": "Dans nos comptes"
+    },
+    "correction": {
+      "title": "Corrections",
+      "amount": "Montant",
+      "reason": "Motif",
+      "by": "Proposée par",
+      "decidedBy": {
+        "approved": "Approuvée par",
+        "refused": "Refusée par"
+      },
+      "note": "Réponse",
+      "who": "{name} · {when}",
+      "kind": {
+        "keep_ours": "Nos comptes sont justes",
+        "match_payment": "Compter ce paiement pour son achat",
+        "partner_fee": "Frais gardés par le partenaire",
+        "loss": "Perte à la charge de Mon Bro",
+        "shop_bears": "À la charge de la boutique"
+      },
+      "state": {
+        "proposed": "À approuver",
+        "approved": "Approuvée",
+        "refused": "Refusée",
+        "outdated": "Annulée : la situation a changé"
+      }
+    },
+    "step": {
+      "found": "Différence trouvée",
+      "asked": "Question posée au partenaire",
+      "answered": "Réponse du partenaire",
+      "answeredNothing": "Réponse du partenaire : il n’a pas ce mouvement",
+      "answeredTimes": "Réponse du partenaire : {n} fois",
+      "no_answer": "Pas de réponse du partenaire",
+      "followed": "Suivi par Mon Bro",
+      "proof_added": "Preuve jointe",
+      "proofs_added": "{n} preuves jointes",
+      "proposed": "Correction proposée",
+      "approved": "Correction approuvée",
+      "refused": "Correction refusée",
+      "outdated": "Correction annulée : la situation a changé",
+      "given_back": "Argent à rendre à la personne qui l’a payé",
+      "settled": "Différence réglée"
+    },
+    "check": {
+      "about": "Mon Bro lui demande ce qu’il a pour ce mouvement. Si sa réponse explique la différence, la différence est réglée. Cette question ne déplace aucun argent.",
+      "cannot": "Ce mouvement n’a pas de référence : le partenaire ne peut pas être interrogé d’ici.",
+      "explained": "Sa réponse règle cette différence.",
+      "notExplained": "Sa réponse est dans « Ce qui s’est passé ». Elle ne règle pas cette différence.",
+      "nothingToAskBody": "Cette différence est déjà réglée.",
+      "failed": "Le service ne répond pas. On ne sait pas encore ce que dit le partenaire."
+    },
+    "follow": {
+      "start": "Suivre cette différence",
+      "state": "Cette différence est déjà réglée."
+    },
+    "changedTitle": "Cette différence a changé"
   }
 }

@@ -15,6 +15,7 @@ const FINANCE_QUEUES = [
   "refunds_to_check",
   "payouts_to_send",
   "payouts_to_check",
+  "differences_to_examine",
 ] as const satisfies readonly (keyof Finance)[];
 type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
@@ -72,6 +73,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     href: "/finances/versements?etat=a-verifier",
     action: "overview.examine",
     operation: "listStudioPayouts",
+  },
+  differences_to_examine: {
+    href: "/finances/differences",
+    action: "overview.examine",
+    operation: "listStudioDifferences",
   },
 };
 

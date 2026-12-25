@@ -10,11 +10,11 @@ Thirteen operations:
 
 | Operation | Method and path | Who | Built by |
 |---|---|---|---|
-| `listMyPayments` | `GET /v1/me/payments?state=…` | the buyer | `api/st4-payments` |
-| `getPaymentAttempt`, `checkPaymentAttempt` | `GET /v1/payment-attempts/{payment_id}`, `POST …/checks` | the buyer | `api/st4-payments` |
+| `listMyPayments` | `GET /v1/me/payments?state=…` | the buyer | `api/st4-payment-reads` |
+| `getPaymentAttempt`, `checkPaymentAttempt` | `GET /v1/payment-attempts/{payment_id}`, `POST …/checks` | the buyer | `api/st4-payment-reads` |
 | `receiveProviderEvent` | `POST /v1/provider-events/{provider}` | the partner's servers, by their signature | `api/st4-payments` |
-| `listStudioPaymentsToCheck`, `searchStudioPayments` | `GET /v1/studio/payments-to-check`, `POST /v1/studio/payment-searches` | finance, administration | `api/st4-payments` |
-| `getStudioPayment`, `checkStudioPayment` | `GET /v1/studio/payments/{payment_id}`, `POST …/checks` | finance, administration | `api/st4-payments` |
+| `listStudioPaymentsToCheck`, `searchStudioPayments` | `GET /v1/studio/payments-to-check`, `POST /v1/studio/payment-searches` | finance, administration | `api/st4-payment-reads` |
+| `getStudioPayment`, `checkStudioPayment` | `GET /v1/studio/payments/{payment_id}`, `POST …/checks` | finance, administration | `api/st4-payment-reads` |
 | `listStudioRefunds`, `getStudioRefund` | `GET /v1/studio/refunds`, `GET …/{refund_id}` | finance, administration | `api/st4-refunds` |
 | `reconcileStudioRefund`, `followStudioRefund`, `relaunchStudioRefund` | `POST /v1/studio/refunds/{refund_id}/reconcile`, `/follow-ups`, `/relaunches` | finance, administration | `api/st4-refunds` |
 

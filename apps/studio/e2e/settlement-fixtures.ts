@@ -1,0 +1,196 @@
+// S12's statements and differences for Studio's smoke tests, where the contract's examples don't give them
+// (e2e/fixtures.ts says how the test front serves them, and e2e/geography.spec.ts checks each against the contract). The
+// story is the contract's own (packages/contracts src/fixtures/studio-settlements.ts), read here from its examples, on
+// the simulated partner (T44), so a sum or a time changed there changes here.
+import { messageOf, type ErrorCodeName } from "@monbro/contracts";
+
+import { contractExample } from "../src/contract-examples.ts";
+import type { WebFixture } from "./fixtures.ts";
+
+const statements = {
+  operation: "listStudioStatements",
+  method: "GET",
+  path: "/v1/studio/statements",
+  status: 200,
+} as const;
+const statement = {
+  operation: "getStudioStatement",
+  method: "GET",
+  path: "/v1/studio/statements/{statement_id}",
+} as const;
+const list = {
+  operation: "listStudioDifferences",
+  method: "GET",
+  path: "/v1/studio/differences",
+  status: 200,
+} as const;
+const one = { method: "GET", path: "/v1/studio/differences/{difference_id}" } as const;
+const read = { operation: "getStudioDifference", ...one, status: 200 } as const;
+const reconcile = {
+  operation: "reconcileStudioDifference",
+  method: "POST",
+  path: "/v1/studio/differences/{difference_id}/reconcile",
+} as const;
+const followUp = {
+  operation: "followStudioDifference",
+  method: "POST",
+  path: "/v1/studio/differences/{difference_id}/follow-ups",
+} as const;
+
+const error = (code: ErrorCodeName, request_id: string, param?: string) => ({
+  code,
+  message: messageOf(code),
+  request_id,
+  ...(param === undefined ? {} : { param }),
+});
+
+const without = (value: Readonly<Record<string, unknown>>, ...fields: readonly string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => !fields.includes(name)));
+
+const difference = (name: string) => contractExample("getStudioDifference", name);
+const [fan, rice, missingPayout, foundByPartner] = [
+  difference("amount"),
+  difference("wrong_amount"),
+  difference("missing_payout"),
+  difference("settled_by_partner"),
+];
+const open = contractExample("listStudioDifferences", "open");
+const [, , , payoutRow] = contractExample("listStudioDifferences", "all")["items"] as [object, object, object, object];
+const [, , fanRow] = open["items"] as [object, object, object];
+/** The rice's, followed by Ben until the next day at 9:00. */
+const followed = {
+  ...rice,
+  version: Number(rice["version"]) + 1,
+  assignee: { user_id: "usr_ben", display_name: "Ben" },
+  next_check_at: "2026-12-06T09:00:00Z",
+  history: [
+    ...(rice["history"] as object[]),
+    {
+      kind: "followed",
+      at: rice["server_time"],
+      by: { user_id: "usr_ben", display_name: "Ben" },
+      note: "Vu avec Awa.",
+    },
+  ],
+};
+/** Neither side has a reference for it: the partner can't be asked about it. */
+const unnamed = {
+  ...without(difference("not_asked"), "payment"),
+  partner: without(difference("not_asked")["partner"] as Record<string, unknown>, "reference"),
+  can_check: false,
+};
+const withProof = contractExample("addStudioDifferenceProofs", "attached");
+
+export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
+  "web-statements-many-missing": {
+    ...statements,
+    body: {
+      ...contractExample("listStudioStatements", "some"),
+      missing_days: [
+        "2026-12-05",
+        "2026-12-03",
+        "2026-12-02",
+        "2026-12-01",
+        "2026-11-30",
+        "2026-11-29",
+        "2026-11-28",
+        "2026-11-27",
+        "2026-11-26",
+      ],
+    },
+  },
+  "web-statements-eight-missing": {
+    ...statements,
+    body: {
+      ...contractExample("listStudioStatements", "some"),
+      missing_days: ["05", "04", "03", "02", "01"]
+        .map((day) => `2026-12-${day}`)
+        .concat(["2026-11-30", "2026-11-29", "2026-11-28"]),
+    },
+  },
+  "web-statements-bad-cursor": {
+    ...statements,
+    status: 422,
+    body: error("INVALID_REQUEST", "req_web_statements_cursor", "cursor"),
+  },
+  "web-statements-page-emptied": {
+    ...statements,
+    body: contractExample("listStudioStatements", "some"),
+    inTurn: [contractExample("listStudioStatements", "none"), contractExample("listStudioStatements", "some")],
+  },
+  // Every line of the day agrees, and what an earlier day left is still there.
+  "web-statement-left-by-before": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "agrees"),
+      ours: { opening_xof: 578_000, in_xof: 34_000, out_xof: 40_000, corrections_xof: 0, closing_xof: 572_000 },
+      gap_xof: -500,
+      to_cover_xof: 0,
+    },
+  },
+  // The same day, still being compared: what's left at its end says nothing yet.
+  "web-statement-checking-gap": {
+    ...statement,
+    status: 200,
+    body: {
+      ...contractExample("getStudioStatement", "checking"),
+      ours: { opening_xof: 578_000, in_xof: 34_000, out_xof: 40_000, corrections_xof: 0, closing_xof: 572_000 },
+      gap_xof: -500,
+    },
+  },
+  "web-statement-missing": { ...statement, status: 404, body: error("NOT_FOUND", "req_web_statement_missing") },
+  "web-differences-first-page": { ...list, body: { ...open, next_cursor: "page-2" } },
+  "web-differences-settled": { ...list, body: { ...open, items: [payoutRow] } },
+  "web-differences-of-day": { ...list, body: { ...open, items: [fanRow] } },
+  "web-differences-of-day-settled": { ...list, body: { ...open, items: [{ ...fanRow, state: "settled" }] } },
+  "web-differences-page-emptied": {
+    ...list,
+    body: open,
+    inTurn: [contractExample("listStudioDifferences", "none"), open],
+  },
+  "web-differences-bad-cursor": {
+    ...list,
+    status: 422,
+    body: error("INVALID_REQUEST", "req_web_differences_cursor", "cursor"),
+  },
+  // One difference, and the same read again once something was done.
+  "web-difference-then-settled": { ...read, body: foundByPartner, inTurn: [missingPayout, foundByPartner] },
+  "web-difference-then-followed": { ...read, body: followed, inTurn: [rice, followed] },
+  "web-difference-followed-now": { ...read, body: followed },
+  "web-difference-unnamed": { ...read, body: unnamed },
+  "web-difference-proved": { ...read, body: withProof },
+  "web-difference-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_difference_missing") },
+  "web-difference-check-explained": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "answered", difference: foundByPartner },
+  },
+  "web-difference-check-asked-recently": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "asked_recently", difference: fan },
+  },
+  "web-difference-check-nothing-to-ask": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "nothing_to_ask", difference: foundByPartner },
+  },
+  "web-difference-check-gone": { ...reconcile, status: 404, body: error("NOT_FOUND", "req_web_difference_gone") },
+  "web-difference-check-forbidden": {
+    ...reconcile,
+    status: 403,
+    body: error("FORBIDDEN", "req_web_difference_forbidden"),
+  },
+  "web-difference-followed": { ...followUp, status: 200, body: followed },
+  "web-difference-follow-changed": {
+    ...followUp,
+    status: 409,
+    body: error("VERSION_CONFLICT", "req_web_difference_follow"),
+  },
+  "web-difference-follow-settled": {
+    ...followUp,
+    status: 409,
+    body: error("STATE_CONFLICT", "req_web_difference_follow_settled"),
+  },
+};

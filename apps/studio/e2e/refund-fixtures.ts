@@ -172,6 +172,11 @@ export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-refund-going-not-received": { ...read, body: notReceived(refund("in_progress")) },
   "web-refund-then-not-received": { ...read, body: notReceived(late), inTurn: [late, notReceived(late)] },
+  // The partner's statement has another sum for it (S12).
+  "web-refund-differs": {
+    ...read,
+    body: { ...late, difference: { id: "dif_ventilateur", reference: "K2DP-8XHT", resolved: false } },
+  },
   "web-refund-check-asked-recently": { ...reconcile, status: 200, body: { reply: "asked_recently", refund: late } },
   "web-refund-check-nothing-to-ask": {
     ...reconcile,

@@ -23,6 +23,8 @@ import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./c
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { applyMessage } from "./money/partner-messages.ts";
+import { followPayment } from "./money/payment-jobs.ts";
 import { matchBranchPrices, matchPriceAlert, matchStockMove } from "./price-alert-jobs.ts";
 import { drawPriceChecks, ensurePriceChecks } from "./price-check-jobs.ts";
 import { lapseReservation } from "./reservation-lapse.ts";
@@ -51,6 +53,8 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "branch_prices.match": matchBranchPrices,
   "stock_move.match": matchStockMove,
   "price_checks.draw": drawPriceChecks,
+  "payment.follow": followPayment,
+  "partner.message": applyMessage,
 };
 
 /** The wait between looks when no job is due. */
@@ -134,14 +138,17 @@ export function isTransient(kind: string): boolean {
 
 /**
  * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71) and a
- * storefront photo's no longer shown (ADR-056), whose death would leave it public, and the voice sweep
- * (ADR-060), whose death would leave a recording past its day (T70). Each failure waits the longest backoff
+ * storefront photo's no longer shown (ADR-056), whose death would leave it public, the voice sweep
+ * (ADR-060), whose death would leave a recording past its day (T70), and what follows a payment (T35, T56),
+ * whose death would leave a buyer's money unheard of. Each failure waits the longest backoff
  * and tries again, logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "catalog_image.withdraw",
   "branch_photo.withdraw",
   "voice.sweep",
+  "payment.follow",
+  "partner.message",
 ]);
 
 /**

@@ -13,7 +13,7 @@ import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
-import { post } from "./journal.ts";
+import { heldOf, post } from "./journal.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -137,13 +137,16 @@ export type DebitOutcome = "pays" | "owed_back" | "unexplained" | "known" | "con
 
 /**
  * Records a debit the partner made, and posts it, once. `order` is the one it was asked for, locked; null for a debit
- * nobody asked for, which no order can be paid by later: it only ever goes back.
+ * nobody asked for, which no order can be paid by later: it only ever goes back. `mayPay` is false for one that's owed
+ * back even if its order still waits: a second debit, one of a payment its buyer was told had failed, or one already
+ * taken back when we hear of it.
  */
 export async function recordDebit(
   tx: Tx,
   order: PaidOrder | null,
   taken: Taken,
   now: ServerNow,
+  mayPay = true,
 ): Promise<{ readonly debitId: string; readonly outcome: DebitOutcome }> {
   const debitId = newId("deb");
   const recorded = await tx`
@@ -177,7 +180,7 @@ export async function recordDebit(
     await post(tx, debitId, { kind: "payment_unexplained", taken: taken.amountXof }, source, now);
     return { debitId, outcome: "unexplained" };
   }
-  if (order.state === "open" && order.paidBy === null) {
+  if (mayPay && order.state === "open" && order.paidBy === null) {
     const { dueNowXof: principal, buyerFeesXof: buyerFees } = order;
     await post(tx, debitId, { kind: "payment_confirmed", principal, buyerFees }, source, now);
     await change(tx, order, now, { paid_by: debitId });
@@ -191,10 +194,11 @@ export async function recordDebit(
 
 /**
  * Gives a paid order its one final price (T36), and says whose its money then is: the shop's share, and what goes back
- * to the buyer (T39). False for one that isn't open or that nobody paid.
+ * to the buyer (T39). False for one that isn't open, that nobody paid, or whose payment the partner took back.
  */
 export async function setFinalPrice(tx: Tx, order: PaidOrder, priceXof: number, now: ServerNow): Promise<boolean> {
   if (order.state !== "open" || order.paidBy === null) return false;
+  if (((await heldOf(tx, order.paidBy)).customer_funds_pending ?? 0) === 0) return false;
   await change(tx, order, now, {
     state: "successful",
     final_price_xof: priceXof,
@@ -219,15 +223,26 @@ export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, 
     ended_because: because,
     ended_at: pgInstant(now.epochMicroseconds),
   });
-  if (order.paidBy !== null) {
+  if (order.paidBy === null) return true;
+  const held = await heldOf(tx, order.paidBy);
+  // Nothing goes back of a payment the partner took back whole: its buyer has their money again (T39).
+  const left = priced
+    ? (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0)
+    : (held.customer_funds_pending ?? 0);
+  if (left > 0) {
     await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, ownStep(order, now), now);
   }
   return true;
 }
 
-/** The product was handed over, once. The shop's share stays where it is until it's payable (T42, slice 8b). */
+/**
+ * The product was handed over, once. The shop's share stays where it is until it's payable (T42, slice 8b). False for one
+ * whose payment the partner took back: its buyer has their money again, and the shop would give the product for nothing.
+ */
 export async function handOver(tx: Tx, order: PaidOrder, now: ServerNow): Promise<boolean> {
-  if (order.state !== "successful" || order.handedOver) return false;
+  if (order.state !== "successful" || order.handedOver || order.paidBy === null) return false;
+  const held = await heldOf(tx, order.paidBy);
+  if ((held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) === 0) return false;
   await change(tx, order, now, { handed_over_at: pgInstant(now.epochMicroseconds) });
   return true;
 }
