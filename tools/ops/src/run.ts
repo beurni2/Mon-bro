@@ -10,13 +10,20 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  actsOf,
+  closedProblems,
   describeDatabaseError,
   errorKind,
   migrate,
+  MONEY_ACTS,
+  MoneyScriptError,
+  playMoney,
   prepareClock,
   readKey,
   readTestCodes,
   runStaffCommand,
+  simulatedPartnerPresent,
+  simulatedPlays,
   STAFF_COMMANDS,
   StaffCommandError,
   type StaffCommand,
@@ -81,7 +88,10 @@ function optionsOf<Spec extends Record<string, { type: "string" }>>(
   try {
     parsed = parseArgs({ args: [...args], options: spec, strict: true, allowPositionals: false, tokens: true });
   } catch (error) {
-    throw new OpsError(`${script}: ${error instanceof Error ? error.message : "the arguments aren't understood"}`);
+    // Its words quote an argument without its option, which could be a number typed by mistake (T13).
+    const stray = (error as { code?: unknown }).code === "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL";
+    const why = error instanceof Error && !stray ? error.message : "an argument has no option before it";
+    throw new OpsError(`${script}: ${why}`);
   }
   // parseArgs keeps the last of an option given twice; which one was meant isn't ours to guess.
   const seen = new Set<string>();
@@ -297,9 +307,10 @@ function newKey(ctx: OpsContext, name: string): string {
 /**
  * The server keys each app reads, each a 32-byte key made here. `PICKUP_KEY` (slice 5k) is the pickup
  * code's own, apart from the sign-in's, so that a new SESSION_KEY or TOTP_KEY never voids a code.
+ * `SIMULATED_PARTNER_KEY` (Stage 4) signs the simulated payment partner's messages, on `dev` alone (T44).
  */
 const KEYS = {
-  api: ["SESSION_KEY", "TOTP_KEY", "PICKUP_KEY"],
+  api: ["SESSION_KEY", "TOTP_KEY", "PICKUP_KEY", "SIMULATED_PARTNER_KEY"],
   studio: ["MONBRO_STUDIO_COOKIE_KEY"],
 } as const satisfies Partial<Record<DevApp, readonly string[]>>;
 /**
@@ -311,7 +322,7 @@ const API_ANCHOR = "DATABASE_URL";
 
 const keysScript: Script = {
   about:
-    "after bootstrap, make each of SESSION_KEY, TOTP_KEY and PICKUP_KEY that monbro-api-dev lacks, and MONBRO_STUDIO_COOKIE_KEY if monbro-studio-dev lacks it, and stage them, printing none; a key an app has, deployed or staged, is kept, so running it again signs no one out and voids no pickup code",
+    "after bootstrap, make each of SESSION_KEY, TOTP_KEY, PICKUP_KEY and SIMULATED_PARTNER_KEY that monbro-api-dev lacks, and MONBRO_STUDIO_COOKIE_KEY if monbro-studio-dev lacks it, and stage them, printing none; a key an app has, deployed or staged, is kept, so running it again signs no one out and voids no pickup code",
   async run(ctx) {
     optionsOf(ctx.args, {}, "keys");
     // Each token named as it is read (tools/ci/ops_steps_test.py reads the variables a script's flyFor calls name).
@@ -428,14 +439,19 @@ const aiEvalScript: Script = {
  * The `position`-th number of DEV_TEST_CODES, from 1. The staff number comes from the secret, by its
  * position, never from an input: a workflow's inputs are public in a public repository (T13).
  */
-export function nthTestNumber(ctx: Pick<OpsContext, "env">, position: string): string {
+export function nthTestNumber(
+  ctx: Pick<OpsContext, "env">,
+  position: string,
+  script = "staff",
+  option = "--number",
+): string {
   if (!/^[1-9][0-9]{0,2}$/u.test(position)) {
-    throw new OpsError("staff: --number takes the position of a number in DEV_TEST_CODES, from 1");
+    throw new OpsError(`${script}: ${option} takes the position of a number in DEV_TEST_CODES, from 1`);
   }
-  const phones = [...testCodes(ctx, "staff").keys()];
+  const phones = [...testCodes(ctx, script).keys()];
   const phone = phones[Number(position) - 1];
   if (phone === undefined)
-    throw new OpsError(`staff: DEV_TEST_CODES lists ${String(phones.length)} numbers, not ${position}`);
+    throw new OpsError(`${script}: DEV_TEST_CODES lists ${String(phones.length)} numbers, not ${position}`);
   return phone;
 }
 
@@ -469,6 +485,53 @@ const staffScript: Script = {
       }
     });
     for (const line of lines) ctx.say(`staff: ${line}`);
+  },
+};
+
+const moneyScript: Script = {
+  about: `make the simulated payment partner's books on dev if they're missing, then play --play "<act>; key=value; … | <act> …" on made-up money: ${MONEY_ACTS.join(", ")} (docs/plans/stage-4-money-script.md)`,
+  async run(ctx) {
+    const { play = "" } = optionsOf(ctx.args, { play: { type: "string" } }, "money");
+    const say = (line: string) => {
+      ctx.say(`money: ${line}`);
+    };
+    const refused = (error: unknown) =>
+      error instanceof MoneyScriptError ? new OpsError(`money: ${error.message}`) : error;
+    let acts: ReturnType<typeof actsOf>;
+    try {
+      acts = play.trim() === "" ? [] : actsOf(play);
+    } catch (error) {
+      throw refused(error);
+    }
+    const db = devDatabase(ctx);
+    const makeSql = await readFile(join(ctx.repo, "db", "dev", "simulated_partner.sql"), "utf8");
+    await asApp(ctx, "money", db.appUrl, async (sql) => {
+      const clock = await prepareClock("dev", sql);
+      const there = await simulatedPartnerPresent("dev", sql);
+      await sql.begin(async (tx) => {
+        if (!there) await tx.unsafe(makeSql);
+        const open = await closedProblems(tx);
+        if (open.length > 0) {
+          throw new OpsError(`money: the schema app isn't closed (T15), so nothing is changed: ${open.join("; ")}`);
+        }
+      });
+      say(there ? "the simulated partner's books are there" : "made the simulated partner's books");
+      try {
+        await playMoney(
+          {
+            ...{ sql, clock, plays: simulatedPlays({ sql, clock }) },
+            numberAt: (position) => nthTestNumber(ctx, position, "money", "buyer="),
+          },
+          acts,
+          say,
+        );
+      } catch (error) {
+        if (error instanceof MoneyScriptError || error instanceof OpsError) throw refused(error);
+        throw new OpsError(
+          `money: failed (${describeDatabaseError(error)}); what that act did was most likely rolled back, so show the order before playing it again`,
+        );
+      }
+    });
   },
 };
 
@@ -556,6 +619,7 @@ export const SCRIPTS: Readonly<Record<string, Script>> = {
   "fly-apps": flyAppsScript,
   keys: keysScript,
   migrate: migrateScript,
+  money: moneyScript,
   seed: seedScript,
   staff: staffScript,
   storage: storageScript,

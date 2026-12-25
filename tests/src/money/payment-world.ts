@@ -119,6 +119,9 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     clock,
     auth,
     partner,
+    /** The simulated partner's own side: what it holds, and the messages it sends. */
+    theirs,
+    signingKey,
     app,
     logs,
     asked,

@@ -401,31 +401,33 @@ describe("keys", () => {
     expect(listApi?.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
     expect(listStudio?.options.env?.["FLY_API_TOKEN"]).toBe("studio-token-value");
     expect(api?.options.env?.["FLY_API_TOKEN"]).toBe("api-token-value");
-    expect(api?.options.input).toBe(`PICKUP_KEY=${key(3)}\nSESSION_KEY=${key(1)}\nTOTP_KEY=${key(2)}\n`);
+    expect(api?.options.input).toBe(
+      `PICKUP_KEY=${key(3)}\nSESSION_KEY=${key(1)}\nSIMULATED_PARTNER_KEY=${key(4)}\nTOTP_KEY=${key(2)}\n`,
+    );
     expect(studio?.options.env?.["FLY_API_TOKEN"]).toBe("studio-token-value");
-    expect(studio?.options.input).toBe(`MONBRO_STUDIO_COOKIE_KEY=${key(4)}\n`);
-    expect(result.held).toEqual([key(1), key(2), key(3), key(4)]);
+    expect(studio?.options.input).toBe(`MONBRO_STUDIO_COOKIE_KEY=${key(5)}\n`);
+    expect(result.held).toEqual([key(1), key(2), key(3), key(4), key(5)]);
     expect(result.said).toEqual([
-      "keys: staged PICKUP_KEY, SESSION_KEY, TOTP_KEY on monbro-api-dev, for its next deploy",
+      "keys: staged PICKUP_KEY, SESSION_KEY, SIMULATED_PARTNER_KEY, TOTP_KEY on monbro-api-dev, for its next deploy",
       "keys: staged MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, for its next deploy",
     ]);
-    expectNoSecret(result, [key(1), key(2), key(3), key(4), "d1g35t"]);
+    expectNoSecret(result, [key(1), key(2), key(3), key(4), key(5), "d1g35t"]);
   });
 
-  it("keeps every key an app has, deployed or staged, and stages only the one it lacks: PICKUP_KEY on dev today", async () => {
+  it("keeps every key an app has, deployed or staged, and stages only the one it lacks: SIMULATED_PARTNER_KEY on dev today", async () => {
     const result = await run("keys", [], {
-      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY"], ["MONBRO_STUDIO_COOKIE_KEY"]),
+      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY", "PICKUP_KEY"], ["MONBRO_STUDIO_COOKIE_KEY"]),
     });
     expect(result.error).toBeUndefined();
     expect(result.calls.map((call) => call.args)).toEqual([
       ...lists,
       ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
     ]);
-    expect(result.calls[2]?.options.input).toBe(`PICKUP_KEY=${key(1)}\n`);
+    expect(result.calls[2]?.options.input).toBe(`SIMULATED_PARTNER_KEY=${key(1)}\n`);
     expect(result.held).toEqual([key(1)]);
     expect(result.said).toEqual([
-      "keys: kept SESSION_KEY, TOTP_KEY on monbro-api-dev, as it has them",
-      "keys: staged PICKUP_KEY on monbro-api-dev, for its next deploy",
+      "keys: kept SESSION_KEY, TOTP_KEY, PICKUP_KEY on monbro-api-dev, as it has them",
+      "keys: staged SIMULATED_PARTNER_KEY on monbro-api-dev, for its next deploy",
       "keys: kept MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, as it has them",
       "keys: nothing to stage on monbro-studio-dev",
     ]);
@@ -433,13 +435,16 @@ describe("keys", () => {
 
     // Run again once it's staged: nothing is made, nothing staged, no one signed out.
     const again = await run("keys", [], {
-      spawn: holding(["DATABASE_URL", "SESSION_KEY", "TOTP_KEY", "PICKUP_KEY"], ["MONBRO_STUDIO_COOKIE_KEY"]),
+      spawn: holding(
+        ["DATABASE_URL", "SESSION_KEY", "TOTP_KEY", "PICKUP_KEY", "SIMULATED_PARTNER_KEY"],
+        ["MONBRO_STUDIO_COOKIE_KEY"],
+      ),
     });
     expect(again.error).toBeUndefined();
     expect(again.calls.map((call) => call.args)).toEqual(lists);
     expect(again.held).toEqual([]);
     expect(again.said).toEqual([
-      "keys: kept SESSION_KEY, TOTP_KEY, PICKUP_KEY on monbro-api-dev, as it has them",
+      "keys: kept SESSION_KEY, TOTP_KEY, PICKUP_KEY, SIMULATED_PARTNER_KEY on monbro-api-dev, as it has them",
       "keys: nothing to stage on monbro-api-dev",
       "keys: kept MONBRO_STUDIO_COOKIE_KEY on monbro-studio-dev, as it has them",
       "keys: nothing to stage on monbro-studio-dev",
@@ -463,7 +468,7 @@ describe("keys", () => {
       ["secrets", "import", "--stage", "-a", "monbro-studio-dev"],
     ]);
     const after = await run("keys", [], {
-      spawn: holding(["DATABASE_URL", "PICKUP_KEY", "SESSION_KEY", "TOTP_KEY"], []),
+      spawn: holding(["DATABASE_URL", "PICKUP_KEY", "SESSION_KEY", "SIMULATED_PARTNER_KEY", "TOTP_KEY"], []),
     });
     expect(after.error).toBeUndefined();
     expect(after.calls.map((call) => call.args)).toEqual([
@@ -479,13 +484,15 @@ describe("keys", () => {
           : holding(["DATABASE_URL"], [])(call),
     });
     expect(apiDown.error?.message).toBe(
-      "flyctl couldn't stage PICKUP_KEY, SESSION_KEY, TOTP_KEY on monbro-api-dev: exit code 1: Error: unauthorized",
+      "flyctl couldn't stage PICKUP_KEY, SESSION_KEY, SIMULATED_PARTNER_KEY, TOTP_KEY on monbro-api-dev: exit code 1: Error: unauthorized",
     );
     expect(apiDown.calls.map((call) => call.args)).toEqual([
       ...lists,
       ["secrets", "import", "--stage", "-a", "monbro-api-dev"],
     ]);
-    for (const result of [studioDown, after, apiDown]) expectNoSecret(result, [key(1), key(2), key(3), key(4)]);
+    for (const result of [studioDown, after, apiDown]) {
+      expectNoSecret(result, [key(1), key(2), key(3), key(4), key(5)]);
+    }
   });
 
   it("stages nothing when a token is missing, a list fails or can't be read or isn't the API's, or a key isn't random", async () => {
@@ -730,6 +737,39 @@ describe("staff", () => {
 
   it("refuses on a database without the dev clock, as the API would", async () => {
     const result = await run("staff", ["--command", "grant", "--number", "1", "--role", "admin"], {
+      connect: () =>
+        fakeSql((query) =>
+          query.includes("current_user")
+            ? [{ me: "monbro_app" }]
+            : query.includes("dev_clock")
+              ? [{ present: false }]
+              : [],
+        ),
+    });
+    expect(result.error?.message).toMatch(/^time: dev's clock reads app\.dev_clock/u);
+  });
+});
+
+describe("money", () => {
+  it("refuses an act, a detail or an option it doesn't know before connecting, and never says what was typed", async () => {
+    const typed = "+22670000001";
+    for (const [args, message] of [
+      [["--play", `give; to=${typed}`], /^money: /u],
+      [["--play", `pay; order=ord_01J8Z3K4M5N6P7Q8R9S0T1V2W3; outcome=confirm; phone=${typed}`], /^money: /u],
+      [["--play", `show | ${typed}`], /^money: act 2 isn't one of /u],
+      [["--amount", typed], /^money: /u],
+      [["--play", "show", typed.slice(4)], /^money: an argument has no option before it$/u],
+    ] as const) {
+      const result = await run("money", args);
+      expect(result.error?.message, args.join(" ")).toMatch(message);
+      expect(result.error?.message, args.join(" ")).not.toContain(typed.slice(4));
+      expect(result.connected, args.join(" ")).toHaveLength(0);
+      expectNoSecret(result);
+    }
+  });
+
+  it("refuses on a database without the dev clock: there's no made-up money elsewhere (T44)", async () => {
+    const result = await run("money", [], {
       connect: () =>
         fakeSql((query) =>
           query.includes("current_user")

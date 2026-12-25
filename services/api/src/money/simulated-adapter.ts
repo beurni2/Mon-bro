@@ -14,7 +14,7 @@ import {
   type PartnerEvent,
   type StatementLine,
 } from "./partner.ts";
-import { CODES, SIGNATURE_HEADER, signedAt, type SimulatedPartner } from "./simulated-partner.ts";
+import { CODES, SIGNATURE_HEADER, signedAt, SIMULATED, type SimulatedPartner } from "./simulated-partner.ts";
 
 /** Its codes in our words. One that isn't here is `unknown`: never guessed (spec §15). */
 const WORDS: Readonly<Record<string, MovementStatus>> = {
@@ -138,9 +138,7 @@ export function simulatedAdapter(
   signingKey: Buffer,
 ): PartnerAdapter {
   return {
-    provider: "simulated",
-    environment: "simulation",
-    simulated: true,
+    ...SIMULATED,
 
     startCollection: async (asked) => heard(await partner.instruct.collection(asked), "a collection"),
     lookupCollection: async (reference) =>
