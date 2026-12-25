@@ -67,6 +67,13 @@ import { createPriceAlert, deletePriceAlert, listMyPriceAlerts, updatePriceAlert
 import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
 import { getMySavings } from "./savings.ts";
 import { receiveProviderEvent } from "./provider-events.ts";
+import { checkPaymentAttempt, getPaymentAttempt, listMyPayments } from "./money/payment-reads.ts";
+import {
+  checkStudioPayment,
+  getStudioPayment,
+  listStudioPaymentsToCheck,
+  searchStudioPayments,
+} from "./studio-payments.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
@@ -486,6 +493,13 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioPriceCheck,
   recordStudioPriceCheck,
   receiveProviderEvent,
+  listMyPayments,
+  getPaymentAttempt,
+  checkPaymentAttempt,
+  listStudioPaymentsToCheck,
+  searchStudioPayments,
+  getStudioPayment,
+  checkStudioPayment,
 };
 
 /**
@@ -493,13 +507,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listMyPayments: "api/st4-payment-reads",
-  getPaymentAttempt: "api/st4-payment-reads",
-  checkPaymentAttempt: "api/st4-payment-reads",
-  listStudioPaymentsToCheck: "api/st4-payment-reads",
-  searchStudioPayments: "api/st4-payment-reads",
-  getStudioPayment: "api/st4-payment-reads",
-  checkStudioPayment: "api/st4-payment-reads",
   listStudioRefunds: "api/st4-refunds",
   getStudioRefund: "api/st4-refunds",
   reconcileStudioRefund: "api/st4-refunds",

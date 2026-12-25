@@ -49,6 +49,8 @@ describe("getStudioOverview's queues", () => {
     await kit.grant(phone?.phone ?? "", "support");
     const answer = (await call(kit, "GET", "/v1/studio/overview", access)).json<Json>();
     expect(answer["viewer_roles"]).toEqual(expect.arrayContaining(["finance", "support"]));
+    // This environment has no payment partner, so finance has nothing to be told of (../money/payment-reads.test.ts).
+    expect(answer).not.toHaveProperty("finance");
     expect((answer["queues"] as Json[]).map(({ queue }) => queue)).toEqual(
       QUEUES.filter((queue) => queue !== "catalog_proposals"),
     );

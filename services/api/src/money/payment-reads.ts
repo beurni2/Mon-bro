@@ -1,0 +1,303 @@
+// A payment as it's read (the contract's listMyPayments, getPaymentAttempt and checkPaymentAttempt; B28; spec §11, §15,
+// §27; T1, T6, T7, T9, T34, T38, T41, T44; FQ25; docs/plans/stage-4-payment-reads.md). Its state is worked out at each
+// read: one the partner hasn't answered in ten minutes reads as to be verified, whatever the worker has done (T55).
+//
+// Its buyer reads what it's for, what was taken, what goes back and what's left to pay at the shop, by our references
+// alone. The partner's, its words, and whose each franc is are Studio's (../studio-payments.ts), on the same row.
+
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type postgres from "postgres";
+import { problem } from "../answers.ts";
+import { variantCard, versionNumbered, type VersionJson } from "../catalog-entries.ts";
+import type { Deps } from "../deps.ts";
+import { allowed, type Refused } from "../pro.ts";
+import { branchOf } from "../reservations.ts";
+import { send } from "../respond.ts";
+import type { ServerNow } from "../time/clock.ts";
+import { contractInstant, fromMicros, pgInstant } from "../time/instants.ts";
+import type { PartnerAdapter } from "./partner.ts";
+import type { PaidOrderState } from "./paid-orders.ts";
+import { askPartner, type Asker, type PartnerReply } from "./payment-jobs.ts";
+import type { PartnerStatus, PaymentState, StoredTrouble } from "./payments.ts";
+
+type Tx = postgres.TransactionSql;
+type Sql = postgres.PendingQuery<postgres.Row[]>;
+
+const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
+const ID = /^[A-Za-z0-9_-]{1,64}$/u;
+
+/** How long a payment waits for its outcome before it reads as to be verified (FQ25). */
+const ANSWERED_WITHIN = "10 minutes";
+
+/** When the partner's time to answer `p` is over. */
+const answerDue = (tx: Tx) => tx`(p.started_at + ${ANSWERED_WITHIN}::interval)`;
+/** The state `p` reads as at `at` (T1). */
+const readState = (tx: Tx, at: string) =>
+  tx`(CASE WHEN p.state = 'pending' AND ${answerDue(tx)} <= ${at} THEN 'to_verify' ELSE p.state END)`;
+/** Whether something about `p` is to be settled at `at`: nothing came in time, or what came is in doubt. */
+export const toSettle = (tx: Tx, at: string) =>
+  tx`(p.trouble IS NOT NULL OR (p.state = 'pending' AND ${answerDue(tx)} <= ${at}))`;
+/** Since when. */
+export const settlesSince = (tx: Tx) => tx`coalesce(p.trouble_since, ${answerDue(tx)})`;
+
+export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
+export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
+
+/** What a payment's order says of it. All null for a debit nobody asked for. */
+export interface OrderRow {
+  readonly order_id: string;
+  readonly order_reference: string;
+  readonly order_state: PaidOrderState;
+  readonly payment_model: "deposit" | "full";
+  readonly maximum_xof: number;
+  readonly due_now_xof: number;
+  readonly buyer_fees_xof: number;
+  readonly final_price_xof: number | null;
+  readonly paid_by: string | null;
+  readonly handed_over_us: string | null;
+  readonly account_reference: string;
+  readonly variant_id: string;
+  readonly catalog_version: number;
+  readonly condition: "new" | "used";
+  readonly branch_id: string;
+  readonly merchant_id: string;
+  readonly branch_name: string;
+  readonly zone_id: string;
+  readonly zone_name: string;
+  readonly product: VersionJson;
+}
+/** A payment, as of a moment. */
+export interface PaymentRow {
+  readonly id: string;
+  readonly reference: string;
+  readonly simulated: boolean;
+  /** As it reads at that moment. */
+  readonly state: PaymentState;
+  readonly trouble: StoredTrouble | "no_answer" | null;
+  readonly since_us: string | null;
+  readonly repeats: string | null;
+  readonly started_us: string;
+  readonly network: string | null;
+  /** Whether it's its order's payment (T35). */
+  readonly has_place: boolean;
+  /** What the partner took, fees included, and when it says so. */
+  readonly taken_xof: number | null;
+  readonly taken_us: string | null;
+  readonly reversed_us: string | null;
+  /** What our journal says of that money: given back on the partner's word, still owed back, and taken back by it. */
+  readonly back_xof: number;
+  readonly owed_xof: number;
+  readonly taken_back_xof: number;
+  readonly provider_reference: string | null;
+  readonly partner_status: PartnerStatus | null;
+  readonly partner_heard_us: string | null;
+  readonly partner_effective_us: string | null;
+  readonly updated_us: string;
+  readonly order: OrderRow | null;
+}
+
+type Joined = Omit<PaymentRow, "order"> & (OrderRow | { readonly order_id: null });
+
+/**
+ * The payments `rest` selects (a fragment after `WHERE`, on `p`, its order `o` and its debit `d`, with its order and
+ * limit), as they read at `now`.
+ */
+export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<PaymentRow[]> {
+  const at = pgInstant(now.epochMicroseconds);
+  const rows = await tx<Joined[]>`
+    SELECT p.id, p.reference, p.simulated, ${readState(tx, at)} AS state,
+           CASE WHEN ${toSettle(tx, at)} THEN coalesce(p.trouble, 'no_answer') END AS trouble,
+           CASE WHEN ${toSettle(tx, at)} THEN ${us(tx, settlesSince(tx))} END AS since_us,
+           p.repeats, ${us(tx, tx`p.started_at`)} AS started_us, p.network,
+           p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
+           d.taken_xof::float8 AS taken_xof, ${us(tx, tx`d.taken_at`)} AS taken_us,
+           ${us(tx, tx`p.reversed_at`)} AS reversed_us,
+           held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof,
+           p.provider_reference, p.partner_status, ${us(tx, tx`p.partner_heard_at`)} AS partner_heard_us,
+           ${us(tx, tx`p.partner_effective_at`)} AS partner_effective_us, ${us(tx, tx`p.updated_at`)} AS updated_us,
+           o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
+           o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
+           o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
+           ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, u.reference AS account_reference,
+           o.variant_id, o.catalog_version, o.condition, o.branch_id, b.merchant_id, o.branch_name, o.zone_id,
+           o.zone_name, accepted.version AS product
+    FROM app.payment p
+    LEFT JOIN app.debit d ON d.id = p.debit_id
+    LEFT JOIN app.paid_order o ON o.id = p.order_id
+    LEFT JOIN app.app_user u ON u.id = o.user_id
+    LEFT JOIN app.branch b ON b.id = o.branch_id
+    LEFT JOIN LATERAL (${versionNumbered(tx, tx`o.variant_id`, tx`o.catalog_version`)}) accepted ON true
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(l.amount_xof) FILTER (WHERE j.kind = 'refund_confirmed'
+                                                  AND l.account = 'partner_clearing'), 0)::float8 AS back,
+             coalesce(sum(app.journal_change(l.account, l.side, l.amount_xof))
+                      FILTER (WHERE l.account = 'buyer_refund_payable'), 0)::float8 AS owed,
+             coalesce(sum(l.amount_xof) FILTER (WHERE j.kind = 'payment_taken_back'
+                                                  AND l.account = 'partner_clearing'), 0)::float8 AS taken_back
+      FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
+      WHERE j.debit_id = p.debit_id
+    ) held
+    WHERE ${rest}
+  `;
+  return rows.map((row) => ({ ...row, order: row.order_id === null ? null : row }));
+}
+
+/** What an order is for, as it was accepted (the contract's PaymentProduct; T59, T72). */
+export const productOf = (order: OrderRow, deps: Pick<Deps, "storage">) => ({
+  variant: variantCard(order.variant_id, order.product, deps.storage),
+  catalog_version: order.catalog_version,
+  condition: order.condition,
+  branch: branchOf(order),
+});
+
+/** A payment the partner may still be asked about. */
+export const canCheck = ({ state }: PaymentRow): boolean => state === "pending" || state === "to_verify";
+/** When the partner says the money was taken: said once the payment is confirmed. */
+export const confirmedAt = ({ state, taken_us: at }: PaymentRow) =>
+  (state === "confirmed" || state === "reversed") && at !== null ? { confirmed_at: instantOf(at) } : {};
+
+// ---- For its buyer.
+
+/** What `listMyPayments` and `getPaymentAttempt` both say. No refund has a record of its own yet: `api/st4-refunds`. */
+const mine = (row: PaymentRow, order: OrderRow, deps: Pick<Deps, "storage">) => ({
+  id: row.id,
+  reference: row.reference,
+  kind: order.payment_model,
+  state: row.state,
+  simulated: row.simulated,
+  currency: "XOF",
+  for: productOf(order, deps),
+  ...(row.network === null ? {} : { network: row.network }),
+  amount_xof: order.due_now_xof,
+  fees_xof: order.buyer_fees_xof,
+  has_place: row.has_place,
+  started_at: instantOf(row.started_us),
+  ...confirmedAt(row),
+  refunded_xof: row.back_xof,
+  refund_owed_xof: row.owed_xof,
+});
+
+/** What's left to pay at the shop, while the order waits to be collected (spec §13). */
+function pickupBalance(row: PaymentRow, order: OrderRow): { readonly pickup_balance_xof?: number } {
+  if (!row.has_place || order.order_state !== "successful" || order.final_price_xof === null) return {};
+  if (order.handed_over_us !== null) return {};
+  return { pickup_balance_xof: order.payment_model === "full" ? 0 : order.final_price_xof - order.due_now_xof };
+}
+
+/** One payment for its buyer (the contract's Payment). `problems` is empty until a case can be opened: `api/st4-disputes`. */
+async function myPayment(tx: Tx, deps: Pick<Deps, "storage">, paymentId: string, now: ServerNow) {
+  const [row] = await paymentRows(tx, tx`p.id = ${paymentId}`, now);
+  if (row === undefined || row.order === null) throw new Error("payment-reads: a payment of an order went missing");
+  const { order } = row;
+  return {
+    ...mine(row, order, deps),
+    ...(row.taken_xof === null ? {} : { received_xof: row.taken_xof }),
+    ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
+    ...pickupBalance(row, order),
+    refunds: [],
+    problems: [],
+    can_check: canCheck(row),
+    server_time: contractInstant(now.epochMicroseconds),
+  };
+}
+
+/** The policy on a payment (`payment.own`): its order's buyer alone; to anyone else it's missing, and so is a debit nobody asked for (T7). */
+async function mayOwn(deps: Deps, tx: Tx, request: FastifyRequest, paymentId: string) {
+  const [owner] = await tx<{ buyer_id: string }[]>`
+    SELECT o.user_id AS buyer_id FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${paymentId}
+  `;
+  if (owner === undefined) {
+    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+    return "refusal" in who ? who : NOT_FOUND;
+  }
+  return allowed(deps, tx, request, { action: "payment.own", buyerId: owner.buyer_id }, false);
+}
+
+/** Mes paiements (listMyPayments; B28): the last started first, then id, each as it reads now (T1). */
+export async function listMyPayments(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+  const query = request.query as { state?: PaymentState[]; cursor?: string; limit?: number };
+  const limit = query.limit ?? 20;
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+    if ("refusal" in who) return who;
+    const own = tx`o.user_id = ${who.person.userId}`;
+    let after = tx`true`;
+    if (query.cursor !== undefined) {
+      const [from] = ID.test(query.cursor)
+        ? await tx<{ started_us: string }[]>`
+            SELECT ${us(tx, tx`p.started_at`)} AS started_us
+            FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id WHERE p.id = ${query.cursor} AND ${own}`
+        : [];
+      if (from === undefined) return { invalid: "cursor" };
+      const started = pgInstant(fromMicros(from.started_us) ?? 0n);
+      after = tx`(p.started_at < ${started} OR (p.started_at = ${started} AND p.id COLLATE "C" > ${query.cursor}))`;
+    }
+    const at = pgInstant(who.now.epochMicroseconds);
+    const rows = await paymentRows(
+      tx,
+      tx`${own} AND ${query.state === undefined ? tx`true` : tx`${readState(tx, at)} = ANY (${query.state})`}
+         AND ${after} ORDER BY p.started_at DESC, p.id COLLATE "C" LIMIT ${limit + 1}`,
+      who.now,
+    );
+    const shown = rows.slice(0, limit);
+    const last = rows.length > limit ? shown.at(-1) : undefined;
+    return {
+      page: {
+        items: shown.flatMap((row) => (row.order === null ? [] : [mine(row, row.order, deps)])),
+        ...(last === undefined ? {} : { next_cursor: last.id }),
+        server_time: contractInstant(who.now.epochMicroseconds),
+      },
+    };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  return send(reply, 200, "self", "PaymentPage", answer.page);
+}
+
+/** One payment (getPaymentAttempt; B28), for its buyer. */
+export async function getPaymentAttempt(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { payment_id: paymentId } = request.params as { payment_id: string };
+  const answer = await deps.sql.begin(async (tx) => {
+    const who = await mayOwn(deps, tx, request, paymentId);
+    return "refusal" in who ? who : { value: await myPayment(tx, deps, paymentId, who.now) };
+  });
+  if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  return send(reply, 200, "self", "Payment", answer.value);
+}
+
+/**
+ * « Vérifier le statut » (checkPaymentAttempt; B28): the partner is asked about this same payment, with no transaction
+ * open (T24), then the buyer reads it as it is. It never starts another (T33, T41).
+ */
+export async function checkPaymentAttempt(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { payment_id: paymentId } = request.params as { payment_id: string };
+  const may = await deps.sql.begin((tx) => mayOwn(deps, tx, request, paymentId));
+  if ("refusal" in may) return problem(reply, may.refusal, may.facts);
+  const said = await askAbout(deps, paymentId, "buyer");
+  const payment = await deps.sql.begin(async (tx) => myPayment(tx, deps, paymentId, await deps.clock.sample(tx)));
+  return send(reply, 200, "self", "PaymentCheck", { reply: said, payment });
+}
+
+/**
+ * Asks about a payment for a person. A second debit is asked about by the payment it repeats, whose reference it came
+ * under; one that nobody asked for has nothing to be asked by. A partner this server doesn't have gives no answer.
+ */
+export async function askAbout(deps: Deps, paymentId: string, asker: Exclude<Asker, "worker">): Promise<PartnerReply> {
+  const [asked] = await deps.sql<{ id: string; order_id: string | null; provider: string; environment: string }[]>`
+    SELECT coalesce(repeats, id) AS id, order_id, provider, environment FROM app.payment WHERE id = ${paymentId}
+  `;
+  if (asked === undefined) throw new Error("payment-reads: the payment to ask about went missing");
+  if (asked.order_id === null) return "nothing_to_ask";
+  const { partner } = deps;
+  const its = ({ provider, environment }: PartnerAdapter) =>
+    provider === asked.provider && environment === asked.environment;
+  return partner !== undefined && its(partner) ? askPartner(deps, partner, asked.id, asker) : "unreachable";
+}

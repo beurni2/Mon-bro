@@ -90,24 +90,36 @@ import {
   recordingPath,
 } from "@monbro/api/testing";
 import {
+  applyMessage,
+  askPartner,
   equivalenceKey,
+  fakeEmbedding,
   fold,
+  keepMessage,
+  lockOrder,
   newSecret,
+  openOrder,
   pickupDigest,
   pickupKeys,
   plantSession,
   seal,
   sealPickupCode,
   searchText,
+  setFinalPrice,
+  simulatedAdapter,
+  simulatedPartner,
+  startPayment,
   totpAt,
   variantLabel,
   type AuthConfig,
   type FakeStorage,
+  type Movement,
+  type PartnerAdapter,
   type RecordingSms,
   type VariantFacts,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCategories, removeSwitches } from "../accounts.ts";
+import { removeAccounts, removeCategories, removePaidOrders, removeSwitches } from "../accounts.ts";
 import { letters } from "../random.ts";
 import type { ActiveRole, Role } from "./matrix.ts";
 
@@ -256,6 +268,17 @@ export interface Credentials {
 export interface OwnZones {
   readonly open: string;
   readonly archived: string;
+}
+
+/** Which planted payment (`PlantedWorld["payments"]`). */
+export type PaymentOf = "paid" | "second" | "waiting" | "wrong" | "reversed" | "others" | "unasked";
+/** A payment, by its id and each reference Studio may search it by. */
+export interface PlantedPayment {
+  readonly id: string;
+  readonly reference: string;
+  readonly theirs: string;
+  /** Its order's; the payment's own for one without. */
+  readonly order: string;
 }
 
 export interface World {
@@ -681,6 +704,13 @@ export interface PlantedWorld extends World {
    * would read beside the current one.
    */
   readonly checks: Readonly<Record<"open" | "closed" | "done", string>> & { readonly withdrawnAt: string };
+  /**
+   * Payments at the first branch (`plantPayments`; B28, S09; 0059): the owning buyer's, one `paid` whose order succeeded
+   * for less, so a part is owed back, with the `second` debit the partner made of it; one `waiting` for its answer; one
+   * `wrong`, of which it took another sum; and one `reversed`, taken back. Then the `others` buyer's, paid; and an
+   * `unasked` debit, which is no buyer's.
+   */
+  readonly payments: Readonly<Record<PaymentOf, PlantedPayment>>;
   /** An alert's version now. */
   alertVersion(alertId: string): Promise<number>;
   /**
@@ -1263,6 +1293,19 @@ const SHOP_PRODUCTS = inShops("listStudioBranchProducts");
  */
 export const PRICE_CHECKS = inS05("listStudioPriceChecks", "getStudioPriceCheck", "recordStudioPriceCheck");
 export const PRICE_CHECK = inS05("getStudioPriceCheck", "recordStudioPriceCheck");
+
+/** Where a buyer reads their own payments (B28); one of them, with what was taken and its final price. */
+const MY_PAYMENTS = ["listMyPayments", "getPaymentAttempt", "checkPaymentAttempt"];
+const MY_PAYMENT = ["getPaymentAttempt", "checkPaymentAttempt"];
+const PAYERS: Reading = { roles: ["buyer.owner", "buyer.other"], onlyIn: MY_PAYMENTS };
+/** Where Studio's finance and administration read payments (S09): all of them, then one, with the partner's own reference. */
+const inS09 = (...operations: readonly string[]): Reading => ({
+  roles: ["studio.finance", "studio.admin"],
+  onlyIn: operations,
+});
+const PAYMENTS = inS09("listStudioPaymentsToCheck", "searchStudioPayments", "getStudioPayment", "checkStudioPayment");
+const ONE_PAYMENT = inS09("getStudioPayment", "checkStudioPayment");
+
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
 /** The queue alone (listStudioIntentReports). */
@@ -1666,7 +1709,8 @@ export async function plantWorld(
   const otherPhone = phoneSentinel("the other buyer's number");
   // Each buyer's account reference (db/migrations/0032): the owning buyer's for Studio's support and admin,
   // as a case's account's and in a search or an access (part 2), never for the buyer, whose answers carry
-  // none; the other buyer's for no one, as no row opens that account. (The number's last six digits, which
+  // none; the other buyer's for none of these, as no row opens that account. Finance and administration read each as a
+  // payment's (S09). (The number's last six digits, which
   // Studio's search sends, aren't planted: six random digits would turn up in the run's other numbers by
   // chance; tests/src/support/accounts.test.ts proves the search's log lines and answer never carry them.)
   const ownerReference = {
@@ -1675,9 +1719,10 @@ export async function plantWorld(
       STUDIO_CASES,
       STUDIO_ACCOUNTS,
       inS05("listStudioIntentReports", "getStudioIntent", "previewStudioIntentRemoval"),
+      ONE_PAYMENT,
     ],
   };
-  const otherReference = referenceSentinel("the other buyer's account reference", []);
+  const otherReference = { ...referenceSentinel("the other buyer's account reference", []), alsoTo: ONE_PAYMENT };
   // Each buyer's own zone choices, beside the zone they share: one open, one archived (spec §2, A14).
   // A zone's name is geography, which S01 lists whole to Studio's admin and support; who chose which
   // zone stays the buyer's (CLAUDE.md). So each name stands in for its buyer's choice: planted for
@@ -1831,9 +1876,12 @@ export async function plantWorld(
   // The owning buyer and Studio's support and admin read the first branch's name and ids as the branch of a
   // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark. Studio's
   // read all three where a price of its is checked (`plantChecks`).
+  // Whoever paid there reads its name and ids as their payment's branch, and so do finance and administration (`plantPayments`).
   const branchName = {
     ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
     alsoTo: [
+      PAYERS,
+      PAYMENTS,
       ownerReads,
       OTHERS_RESERVED,
       OWNER_CASES,
@@ -1897,11 +1945,13 @@ export async function plantWorld(
     reason,
     {
       ...shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
-      alsoTo: [ownerReads, OTHERS_RESERVED, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+      alsoTo: [PAYERS, PAYMENTS, ownerReads, OTHERS_RESERVED, OWNER_CASES, STUDIO_CASE_SUBJECTS],
     },
     {
       ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
       alsoTo: [
+        PAYERS,
+        PAYMENTS,
         ownerReads,
         OTHERS_RESERVED,
         OWNER_CASES,
@@ -2295,7 +2345,8 @@ export async function plantWorld(
    * name is for `seenBy` alone, and only in `onlyIn`'s answers unless it's null: by default Studio's admin
    * in its list of operators (listStudioStaff, S14) and nowhere else; an operator named on a change
    * (spec §19) is seen wherever the change is. `own` is the matrix's role that signs in as this person: that
-   * role alone reads the name in the overview (getStudioOverview, S01), which gives each operator their own.
+   * role alone reads the name in the overview (getStudioOverview, S01), which gives each operator their own. Finance's
+   * and the admin's are on the questions they ask the partner about a payment (S09), which both read.
    */
   async function makeStaff(
     role: "admin" | "support" | "finance",
@@ -2311,7 +2362,14 @@ export async function plantWorld(
       ...(onlyIn === null ? {} : { onlyIn }),
       ...(own === undefined
         ? {}
-        : { exceptIn: ["getStudioOverview"], alsoTo: { roles: [own], onlyIn: ["getStudioOverview"] } }),
+        : {
+            exceptIn: ["getStudioOverview"],
+            alsoTo: [
+              { roles: [own], onlyIn: ["getStudioOverview"] },
+              // Who asked the partner about a payment is in its history (S09); support asks nothing there.
+              ...(role === "support" ? [] : [ONE_PAYMENT]),
+            ],
+          }),
     };
     sentinels.push(phone, name);
     await runStaffCommand({ sql, clock }, "grant", phone.e164, role);
@@ -2355,6 +2413,7 @@ export async function plantWorld(
     label: "studio.admin's id",
     forms: [studioUsers["studio.admin"]],
     visibleTo: ["studio.admin", "studio.support"],
+    alsoTo: ONE_PAYMENT,
   });
 
   const catalog = await plantCatalog();
@@ -2402,6 +2461,7 @@ export async function plantWorld(
     }),
   };
   const checks = await plantChecks(prices);
+  const payments = await plantPayments();
   const cases = await plantCases();
   const accounts = await plantAccesses();
   const following = {
@@ -5745,6 +5805,149 @@ export async function plantWorld(
   }
 
   /**
+   * Payments at the first branch (`PlantedWorld["payments"]`; B28, S09; 0058, 0059), started, answered and told of by the
+   * server's own code, the partner's part said here. Each sum and reference is its buyer's, in their payments alone, and
+   * finance's and administration's: no shop, and not Studio's support, reads any. The partner's own reference is Studio's
+   * alone; the order's too, until a shop reads its sales. What the partner wrote, a payer's number among it, is for nobody
+   * (T13, T56).
+   */
+  async function plantPayments(): Promise<PlantedWorld["payments"]> {
+    const payer = phoneSentinel("the payer's number, in the partner's own words");
+    sentinels.push(payer);
+    const raw = JSON.stringify({ payer: payer.e164 });
+    const adapter = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
+    /** A partner that answers a payment's start with `movements`. */
+    const saying = (movements: readonly Movement[]): PartnerAdapter => ({
+      ...adapter,
+      startCollection: () => Promise.resolve({ movements, declined: null, raw }),
+    });
+    const read = (roles: readonly Role[], onlyIn: readonly string[], alsoTo: Reading) => (sentinel: Sentinel) =>
+      sentinels.push({ ...sentinel, visibleTo: roles, onlyIn, alsoTo });
+    const theirsOf = (label: string) => {
+      const theirs = `SIM-${letters(16)}`;
+      sentinels.push({ ...shopSentinel(`the partner's reference of ${label}`, [theirs], []), alsoTo: ONE_PAYMENT });
+      return theirs;
+    };
+    /** What a payment is to its readers: its buyer when it has one, and Studio's finance and administration. */
+    const known = async (label: string, where: PendingQuery<Row[]>, readers: readonly Role[], theirs: string) => {
+      const [row] = await sql<{ id: string; reference: string; order_id: string | null; ordered: string | null }[]>`
+        SELECT p.id, p.reference, o.id AS order_id, o.reference AS ordered
+        FROM app.payment p LEFT JOIN app.paid_order o ON o.id = p.order_id WHERE ${where}`;
+      if (row === undefined) throw new Error(`privacy: ${label} wasn't made`);
+      const mine = read(readers, MY_PAYMENTS, PAYMENTS);
+      mine(shopSentinel(`${label}'s id`, [row.id], []));
+      mine(shopSentinel(`${label}'s reference`, [row.reference], []));
+      if (row.order_id !== null && row.ordered !== null)
+        sentinels.push({
+          ...shopSentinel(`the order of ${label}`, [row.order_id, row.ordered], []),
+          alsoTo: ONE_PAYMENT,
+        });
+      return { id: row.id, reference: row.reference, theirs, order: row.ordered ?? row.reference };
+    };
+    /** `buyer`'s order, and its payment as the partner answers it: `said` changes its one movement, or makes others. */
+    const pays = async (
+      label: string,
+      buyer: "buyer.owner" | "buyer.other",
+      said: (movement: Movement) => readonly Movement[],
+    ) => {
+      const theirs = theirsOf(label);
+      const asked = priceSentinel(`what ${label} asked`, [], true);
+      read([buyer], MY_PAYMENTS, PAYMENTS)(asked);
+      const [order, payment] = await sql.begin(async (tx) => {
+        const now = await clock.sample(tx);
+        const id = await openOrder(
+          tx,
+          {
+            ...{ source: "simulation", buyerId: buyer === "buyer.owner" ? owner : other, branchId: branch },
+            ...{ variantId: catalog.variant, catalogVersion: 1, condition: "new", paymentModel: "full" },
+            ...{ maximumXof: asked.amount, dueNowXof: asked.amount, buyerFeesXof: 0 },
+          },
+          now,
+        );
+        const started = await startPayment(tx, await lockOrder(tx, id), adapter, now);
+        if (started.outcome !== "started") throw new Error(`privacy: ${label} wasn't started`);
+        return [id, started.paymentId] as const;
+      });
+      const shown = await known(label, sql`p.id = ${payment}`, [buyer], theirs);
+      const { epochMicroseconds } = await sql.begin((tx) => clock.sample(tx));
+      const movement: Movement = {
+        ...{ kind: "collection", providerReference: theirs, reference: shown.reference, status: "confirmed" },
+        ...{ code: "DONE", amount: asked.amount, currency: "XOF", merchant, network: "Réseau A" },
+        ...{ effectiveAt: epochMicroseconds, reversedAt: null },
+      };
+      await askPartner({ sql, clock }, saying(said(movement)), payment, "worker");
+      return { ...shown, orderId: order, asked: asked.amount };
+    };
+
+    const again = theirsOf("the second debit");
+    const paid = await pays("the owning buyer's payment", "buyer.owner", (movement) => [
+      movement,
+      { ...movement, providerReference: again },
+    ]);
+    const final = priceSentinel("the final price of what the owning buyer paid", []);
+    read(["buyer.owner"], MY_PAYMENT, ONE_PAYMENT)(final);
+    await sql.begin(async (tx) =>
+      setFinalPrice(tx, await lockOrder(tx, paid.orderId), final.amount, await clock.sample(tx)),
+    );
+    const second = await known("the second debit", sql`p.repeats = ${paid.id}`, ["buyer.owner"], again);
+    const waiting = await pays("the owning buyer's payment that waits", "buyer.owner", (movement) => [
+      { ...movement, status: "pending", code: "IN_PROGRESS", effectiveAt: null },
+    ]);
+    // Asked about by both operators who may, each under their own name (T41).
+    for (const role of ["studio.finance", "studio.admin"] as const)
+      await sql`INSERT INTO app.payment_event (payment_id, kind, at, by_operator)
+                SELECT id, 'asked', updated_at, ${studioUsers[role]} FROM app.payment WHERE id = ${waiting.id}`;
+    const otherSum = priceSentinel("the other sum the partner took", []);
+    read(["buyer.owner"], MY_PAYMENT, PAYMENTS)(otherSum);
+    const wrong = await pays("the owning buyer's payment of another sum", "buyer.owner", (movement) => [
+      { ...movement, amount: otherSum.amount },
+    ]);
+    const reversed = await pays("the owning buyer's payment taken back", "buyer.owner", (movement) => [
+      { ...movement, status: "reversed", code: "TAKEN_BACK", reversedAt: movement.effectiveAt },
+    ]);
+    const others = await pays("the other buyer's payment", "buyer.other", (movement) => [movement]);
+
+    // A debit nobody asked for: only a message tells of one, applied as the worker does.
+    const loose = theirsOf("the debit nobody asked for");
+    const nobodys = priceSentinel("the sum of the debit nobody asked for", []);
+    sentinels.push({ ...nobodys, alsoTo: PAYMENTS });
+    const about = referenceSentinel("a reference of ours that names nothing", []);
+    const [job] = await sql.begin(async (tx) => {
+      const now = await clock.sample(tx);
+      const movement: Movement = {
+        ...{ kind: "collection", providerReference: loose, reference: about.reference, status: "confirmed" },
+        ...{ code: "DONE", amount: nobodys.amount, currency: "XOF", merchant: null, network: null },
+        ...{ effectiveAt: now.epochMicroseconds, reversedAt: null },
+      };
+      const event = {
+        id: `evt-${letters(16)}`,
+        movement,
+        about: { kind: "collection", reference: about.reference },
+        raw,
+      } as const;
+      await keepMessage(tx, adapter, event, Buffer.from(raw), now);
+      return tx<{ id: string; subject_id: string }[]>`
+        UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
+        FROM app.partner_message m
+        WHERE m.id = j.subject_id AND j.kind = 'partner.message' AND m.about_reference = ${about.reference}
+        RETURNING j.id, j.subject_id`;
+    });
+    if (job === undefined) throw new Error("privacy: no job for the partner's message");
+    await applyMessage(
+      { sql, clock, storage, embedding: fakeEmbedding() },
+      {
+        ...{ id: job.id, kind: "partner.message", subjectId: job.subject_id },
+        ...{ claim: 1, attempt: 1, crashes: 0 },
+      },
+    );
+    const unasked = await known("the debit nobody asked for", sql`p.provider_reference = ${loose}`, [], loose);
+    // Nothing asks about them again: no worker runs here with a partner.
+    await sql`DELETE FROM app.job WHERE kind = 'payment.follow'
+              AND subject_id = ANY(${[paid, waiting, wrong, reversed, others].map(({ id }) => id)})`;
+    return { paid, second, waiting, wrong, reversed, others, unasked };
+  }
+
+  /**
    * What the owning buyer's purchase saved (`PlantedWorld["savings"]`; B27; 0055), as createReservation and
    * redeemPurchase write it: another approved merchant's price of the same pack counted as they reserved, at the
    * branch of `seller.offer_holder_lost_eligibility`. That price, whose day is over, its time, the shop's name as it
@@ -6266,6 +6469,7 @@ export async function plantWorld(
     favourites,
     savings,
     checks,
+    payments,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,
@@ -6410,6 +6614,7 @@ export async function plantWorld(
     },
     images,
     async remove() {
+      await sql.begin((tx) => removePaidOrders(tx, tx`SELECT NULL::text WHERE false`, [payments.unasked.id]));
       await removeAccounts(sql, phones, installations);
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));
