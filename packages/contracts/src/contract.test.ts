@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(241);
+    expect(OPERATIONS.length).toBe(254);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -1757,13 +1757,27 @@ describe("the projection rules (T9, T13, T14)", () => {
     const money = of("SupportMoney", ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"]);
     const appeal = of("SupportAppeal", ["statement", "sent_at", "answer", "answered_at"]);
     const subject = [...of("SupportSubject", ["type", "id", "reference", "title", "branch"]), ...branch];
+    // About a payment (Stage 4): our reference, the problem and what was decided, never its amounts
+    // held for the shop, nor what the shop answered (T9, T42).
+    const casePayment = of("SupportCasePayment", [
+      "payment_id",
+      "reference",
+      "problem",
+      "product_title",
+      "branch",
+      "simulated",
+      "decision",
+      "awaiting_recovery",
+    ]);
     const buyerCase = [
+      ...casePayment,
       ...of("SupportCase", [
         "id",
         "reference",
         "kind",
         "state",
         "subject",
+        "payment",
         "statement",
         "evidence",
         "on_hold",
@@ -1913,10 +1927,12 @@ describe("the projection rules (T9, T13, T14)", () => {
           "kind",
           "state",
           "subject",
+          "payment",
           "on_hold",
           "opened_at",
           "updated_at",
         ]),
+        ...casePayment,
         ...subject,
       ],
       StudioAccountSearchResult: [

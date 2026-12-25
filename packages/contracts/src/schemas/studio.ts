@@ -89,9 +89,21 @@ export const StudioAiSpendingLine = named(
   }),
 );
 
+export const StudioFinanceWork = named(
+  "StudioFinanceWork",
+  "À traiter's « Finances » (S01; spec §19, §33): what waits for someone with the finance or administration role. Payouts and differences join with the contract's part 2.",
+  Type.Object({
+    payments_to_check: count("The payments `listStudioPaymentsToCheck` says wait for an operator (S09)."),
+    refunds_to_check: count("The refunds with a `trouble`: `listStudioRefunds` with `to_check=true` (S10)."),
+    simulated: Type.Boolean({
+      description: "The simulated partner's money: shown with « Simulation — aucun argent réel » (T44; ADR-009).",
+    }),
+  }),
+);
+
 export const StudioOverview = named(
   "StudioOverview",
-  "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98).",
+  "Studio's overview (S01): the operator's own name and roles, the market's shape and the queues their roles may list. In Stage 0 its counts are zero: \"Aucun dossier à traiter\". From Stage 2A, `ai_spending` once the month's AI spending crossed a threshold, for admin and finance (FQ98). From Stage 4, `finance`, for them alone.",
   Type.Object({
     viewer_display_name: opt(
       Type.String({ description: "The signed-in operator's own name. Absent while the account has none." }),
@@ -108,6 +120,7 @@ export const StudioOverview = named(
         "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so.",
     }),
     ai_spending: opt(StudioAiSpendingLine),
+    finance: opt(StudioFinanceWork),
     server_time: serverTime(),
   }),
 );

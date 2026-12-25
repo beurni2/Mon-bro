@@ -33,6 +33,7 @@ import {
   ReportReason,
   Requirement,
 } from "./intents.ts";
+import { PaymentProblem } from "./payments.ts";
 import { Operator } from "./studio.ts";
 
 const reference = (description: string) =>
@@ -51,13 +52,13 @@ const photoUploadIds = (description: string) =>
 
 export const SupportCaseKind = named(
   "SupportCaseKind",
-  "What a buyer's case is about (spec §17, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); deletion_request, the account's deletion; other. A case Studio opens for an account (`createStudioSupportCase`) is Studio's alone: its buyer never lists or reads it, since a lost or recycled number may be in someone else's hands (spec §32; T13).",
-  Type.Enum(["pickup_problem", "purchase_problem", "deletion_request", "other"]),
+  "What a buyer's case is about (spec §17, §32): pickup_problem, a problem at the counter before the handover, which holds the purchase until the case resolves (spec §14); purchase_problem, after the handover (a defect, a mismatch); payment_problem, about a payment made through the partner, before or after the handover; deletion_request, the account's deletion; other. A case Studio opens for an account (`createStudioSupportCase`) is Studio's alone: its buyer never lists or reads it, since a lost or recycled number may be in someone else's hands (spec §32; T13).",
+  Type.Enum(["pickup_problem", "purchase_problem", "payment_problem", "deletion_request", "other"]),
 );
 
 export const StudioSupportCaseKind = named(
   "StudioSupportCaseKind",
-  "What a case is about, as Studio reads it: a buyer's four kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
+  "What a case is about, as Studio reads it: a buyer's kinds (`SupportCaseKind`; payment_problem joins with the contract's part 2), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
   Type.Enum(["pickup_problem", "purchase_problem", "account_recovery", "deletion_request", "other"]),
 );
 
@@ -73,12 +74,19 @@ export const SupportSubjectInput = named(
   input({ type: Type.Enum(["reservation", "purchase", "intent"]), id: id() }),
 );
 
+export const SupportPaymentInput = named(
+  "SupportPaymentInput",
+  "The buyer's own payment a payment_problem is about, and what's wrong: one of the payment's `problems` now (STATE_CONFLICT otherwise). Another's answers NOT_FOUND naming `payment` (T7).",
+  input({ payment_id: id(), problem: PaymentProblem }),
+);
+
 export const SupportCaseCreate = named(
   "SupportCaseCreate",
-  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; deletion_request names nothing; other may name any of the three. account_recovery is Studio's to open (`createStudioSupportCase`).",
+  "Open a case (B30): its kind, what it's about, the buyer's statement and up to five photos of evidence, each the buyer's own ready `case_evidence` upload, attached nowhere else (T14). pickup_problem names a reservation of theirs; purchase_problem, a purchase of theirs; payment_problem, a `payment` of theirs and no subject; deletion_request names nothing; other may name any of the three. account_recovery is Studio's to open (`createStudioSupportCase`).",
   input({
     kind: SupportCaseKind,
     subject: opt(SupportSubjectInput),
+    payment: opt(SupportPaymentInput),
     statement: noteText(1000, "What happened, in the buyer's words."),
     photo_upload_ids: opt(photoUploadIds("Evidence: the buyer's ready `case_evidence` uploads.")),
   }),
@@ -112,6 +120,31 @@ export const SupportSubject = named(
     ),
     title: Type.String({ description: "The product's title." }),
     branch: opt(BranchRef),
+  }),
+);
+
+export const SupportCasePayment = named(
+  "SupportCasePayment",
+  "The payment a payment_problem is about, as its buyer reads it (B30; spec §17, §24): its reference, the product and the shop as accepted, what's wrong and, once decided, what was. Its amounts are the payment's own (`getPaymentAttempt`).",
+  Type.Object({
+    payment_id: id(),
+    reference: reference("The payment's reference."),
+    problem: PaymentProblem,
+    product_title: Type.String({ description: "The product's title, as accepted (T59)." }),
+    branch: BranchRef,
+    simulated: Type.Boolean({
+      description: "The simulated partner's money: shown with « Simulation — aucun argent réel » (T44; ADR-009).",
+    }),
+    decision: opt(
+      Type.Enum(["supplied_as_agreed", "given_back"], {
+        description:
+          "With a resolution of a problem about the shop (FQ128): supplied as agreed; or what remains of the money paid through the partner goes back. Absent for a problem that closed on the partner's word.",
+      }),
+    ),
+    awaiting_recovery: Type.Boolean({
+      description:
+        "Given back, but the shop was already paid: the refund leaves only once that money is back at the partner (FQ128). It's never said to be on its way then (T34).",
+    }),
   }),
 );
 
@@ -160,23 +193,25 @@ export const SupportEvent = named(
 
 export const SupportOutcome = named(
   "SupportOutcome",
-  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A case that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing.",
+  "How a case resolved (spec §14, §17): hold_lifted, the handover may go ahead, by a new deadline (FQ73); reservation_cancelled, the reservation released once and reading `resolved`, its units free, its code invalid and its purchase cancelled; closed, settled with nothing changed in Mon Bro (a remedy agreed with the shop, an account request recorded, an answer given). A case that holds a reservation resolves only with hold_lifted or reservation_cancelled; closed is for a case that holds nothing, a payment_problem included (its `payment.decision` says what was decided).",
   Type.Enum(["hold_lifted", "reservation_cancelled", "closed"]),
 );
 
 export const SupportMoney = named(
   "SupportMoney",
-  'What a resolution means for the buyer\'s money (B30 "Conséquences de la décision"): paid online, paid at the counter, and a refund due. In Stage 2 nothing is paid online and no refund is due through Mon Bro, so both are 0 (T44).',
+  'What a resolution means for the buyer\'s money (B30 "Conséquences de la décision"): paid online, paid at the counter, and a refund due. For a case about a reservation or a purchase, nothing is paid online and no refund is due through Mon Bro, so both are 0 (T44).',
   Type.Object({
     paid_online_xof: amountXof("Paid online for the purchase."),
     paid_at_counter_xof: amountXof("Paid at the counter for it."),
-    refund_due_xof: amountXof("A refund owed through Mon Bro."),
+    refund_due_xof: amountXof(
+      "What the decision gives back through the partner, as it was then: the payment says what became of it (`getPaymentAttempt`).",
+    ),
   }),
 );
 
 export const SupportResolution = named(
   "SupportResolution",
-  "The case's resolution, as its buyer reads it: the outcome, the words written to them, when, and the money, for a case about a reservation or a purchase. Never the operator's internal reason.",
+  "The case's resolution, as its buyer reads it: the outcome, the words written to them, when, and the money, for a case about a reservation, a purchase or a payment. Never the operator's internal reason.",
   Type.Object({
     outcome: SupportOutcome,
     message: Type.String({ description: "What Studio wrote to the buyer." }),
@@ -206,11 +241,12 @@ export const SupportCase = named(
     kind: SupportCaseKind,
     state: SupportCaseState,
     subject: opt(SupportSubject),
+    payment: opt(SupportCasePayment),
     statement: Type.String(),
     evidence: Type.Array(PrivatePhoto),
     on_hold: Type.Boolean({
       description:
-        "The case holds its purchase: no handover until it resolves, and the reservation's deadline waits (spec §14, §17).",
+        "The case holds its purchase: no handover until it resolves, and the reservation's deadline waits (spec §14, §17). Never true for a payment_problem: the shop's money it may hold is the shop's and Studio's to read (T42).",
     }),
     history: Type.Array(SupportEvent, { description: "Oldest first." }),
     resolution: opt(SupportResolution),
@@ -230,6 +266,7 @@ export const SupportCaseSummary = named(
     kind: SupportCaseKind,
     state: SupportCaseState,
     subject: opt(SupportSubject),
+    payment: opt(SupportCasePayment),
     on_hold: Type.Boolean(),
     opened_at: instant("When it was opened."),
     updated_at: instant("When it last changed."),

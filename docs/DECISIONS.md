@@ -997,7 +997,7 @@ Consequences: the first run of this shape (`app` run 51708494584, `fcc13d9`, 25 
 Links: `docs/TECH-DESIGN.md` sections 2 and 10; `docs/LIMITATIONS.md`, 24 and 25 December 2026; `docs/INVARIANTS.md` T58; ADR-034, ADR-074.
 Update 2026-12-25 (cross-lane thread, `claude/merge-order-17981624251841`): approved by the founder by decision card in its thread, the work on 24 December at 23:14 UTC ("Faster tests, earlier merges") and PR #357 on 25 December at 01:04 UTC ("Approve and merge", at `e88ca73`). Its merge, `f48e9f3`, was the first in the new order: `ci` took 5 minutes 58 seconds (51701414240), and `deploy-dev` (51701414237) passed, Studio, the site and the probe side by side (151 checks); 12 minutes 52 seconds from the merge to the probe's end, where the merge before it took 39 minutes 16 seconds. Decision 4 is in `docs/MILESTONES.md`, "Lanes", since this pull request, with what to do when a run fails or is cancelled: when merges start again, which run to cancel and which to run again, and when an `ops` script may start.
 
-## ADR-076 · Money hangs from a paid order, before Les bons plans exist, and the simulated partner keeps its own books · 2026-12-25 · proposed
+## ADR-076 · Money hangs from a paid order, before Les bons plans exist, and the simulated partner keeps its own books · 2026-12-25 · approved
 Context: Stage 4 builds payments, refunds, payouts and their accounts; the paid campaigns they serve come in Stage 6 (`docs/MILESTONES.md`). Spec §27 separates "a buyer's logical participation from each attempt to fund it", and §16 ties every line to a purchase or an attempt. A payment therefore needs something it pays for, today, that Stage 6 can keep. ADR-009 decided the simulated partner, in `dev` and in tests only, without saying where its records live.
 Decision:
 - **A paid order (`app.paid_order`) is what a buyer pays for online:** the buyer, the branch and its merchant, the terms as accepted, the payment model, the highest price, the amount due now and the fees; then one final price, or a failure or a cancellation; then the handover. Payments, refunds, the shop's share and the journal's lines hang from it. A line that has neither an order nor a debit (the partner's monthly fee, money out that nothing explains) names the statement's line instead, where T40 asks for a purchase or an attempt.
@@ -1013,7 +1013,7 @@ Alternatives:
 Consequences: in this stage a paid order moves no stock and has no pickup code; its handover is the script's word. The adapter's tests are written against its interface, and the contracted partner's must pass the same ones (T44). To undo: nothing real rests on it; before Stage 6 the tables can go with a migration, on the founder's yes.
 Links: spec §11, §15, §16, §27; `docs/INVARIANTS.md` T22, T25, T34, T40, T44, T56, T59; ADR-009, ADR-011; FQ21; `docs/plans/stage-4-api.md` section 3.
 
-## ADR-077 · Money's rows in T24's lock order · 2026-12-25 · proposed
+## ADR-077 · Money's rows in T24's lock order · 2026-12-25 · approved
 Context: T24 ends its order with "finance rows", in one word, before the month's AI spending. Stage 4 makes eight kinds of them, and they race: a callback with a lookup, a dispute with a payout being prepared, a refund with a second one, two approvals of one correction.
 Decision:
 - **Finance rows take their locks in this order:** paid order, payment attempt, the partner's event, refund, payout account, payout batch, statement, a difference's item. The support case stays first of all (ADR-057), and the month's AI spending last.
