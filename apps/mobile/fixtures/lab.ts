@@ -2493,6 +2493,7 @@ export const labPayments = {
         late: true,
       },
     ],
+    problems: [],
     caseId: "cas_huile",
   },
   reversed: { ...poloPage, state: "reversed" as const, balance: null, hasPlace: false },
@@ -2511,8 +2512,15 @@ export const labPayments = {
         waits: true,
       },
     ],
+    problems: [],
     caseId: "cas_ventilateur",
     serverTime: "2026-12-10T11:30:00.000Z",
+  },
+  /** Its case is about the refund: a problem with the shop may still be reported (FQ130). */
+  another: {
+    ...fanPage,
+    problems: ["not_supplied" as const, "asked_more" as const, "defective" as const, "different" as const],
+    caseId: "cas_ventilateur_2",
   },
   /** The partner took another sum than asked, fees included. */
   otherSum: { ...ricePage, fees: 100, taken: 2_500 },

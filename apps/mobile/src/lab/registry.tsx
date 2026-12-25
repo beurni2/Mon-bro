@@ -2246,7 +2246,13 @@ const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> =
     onBack={noop}
     view={one && paymentViewOf(one, one.serverTime)}
     kept={null}
-    help={one && { follows: one.caseId !== null, onPress: noop }}
+    help={
+      one && {
+        follows: one.caseId !== null,
+        onPress: noop,
+        onShop: one.caseId !== null && one.problems.length > 0 ? noop : null,
+      }
+    }
     gone={false}
     stopped={null}
     stale={null}
@@ -3716,6 +3722,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B28-remboursement-a-venir": () => paymentPage(labPayments.due),
   "B28-decision-en-ta-faveur": () => paymentPage(labPayments.waits),
   "B28-annule-par-l-operateur": () => paymentPage(labPayments.reversed),
+  // Its case is about the refund, and a problem with the shop may still be reported (FQ130).
+  "B28-probleme-avec-la-boutique": () => paymentPage(labPayments.another),
   "B28-hors-connexion": () =>
     paymentPage(labPayments.checking, {
       stale: paymentsStale,

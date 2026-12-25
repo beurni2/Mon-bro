@@ -75,7 +75,8 @@ export type TheirPayment = MyPayment & {
   balance: number | null;
   /** The oldest first. */
   refunds: TheirRefund[];
-  /** What a case may be opened for now, the likeliest first: never none while there's no case. */
+  /** What a case may be opened for now, the likeliest first: never none while there's no case. Beside one about
+   * something else, the shop's (FQ130). */
   problems: PaymentProblem[];
   /** The buyer's case about it, while it's open or its refund waits for the shop's money. */
   caseId: string | null;
