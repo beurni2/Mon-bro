@@ -14,6 +14,7 @@ import { messageOf } from "@monbro/contracts";
 
 import { AI_FIXTURES, PLANTED_AI } from "./ai-fixtures.ts";
 import { CASE_FIXTURES } from "./case-fixtures.ts";
+import { CASE_MONEY_FIXTURES } from "./case-money-fixtures.ts";
 import { CHECK_FIXTURES } from "./check-fixtures.ts";
 import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
@@ -2329,6 +2330,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...SHOP_TYPE_FIXTURES,
   // S04's cases (e2e/case-fixtures.ts).
   ...CASE_FIXTURES,
+  // S07's (e2e/case-money-fixtures.ts).
+  ...CASE_MONEY_FIXTURES,
   ...REVIEW_FIXTURES,
   ...INTENT_FIXTURES,
   ...MESSAGE_FIXTURES,

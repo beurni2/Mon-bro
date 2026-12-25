@@ -27,11 +27,13 @@ import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { WithReferences } from "../../../assistance/masked.tsx";
-import { Facts, Lines } from "../../../facts.tsx";
+import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { CaseAboutIt } from "../../case-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
+import { shareFact } from "../../share.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { PaymentRecord } from "./check.tsx";
 
@@ -117,6 +119,7 @@ export default async function PaymentPage({
             <Simulation on={payment.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payment.serverTime) })}</p>
+          <CaseAboutIt about={payment.case} roles={roles} />
         </PageHead>
       }
       record={
@@ -272,18 +275,7 @@ function Money({ payment, when }: { readonly payment: Payment; readonly when: Wh
   );
 }
 
-/** Why the shop's share is where it is: every reason that holds it, or when it can leave. */
-function shareWhy({ share, collectedAt }: Sale, when: When): readonly string[] {
-  if (share.state === "waiting") {
-    if (share.payableFrom !== null) return [t("payments.shareFrom", { when: when(share.payableFrom) })];
-    return collectedAt === null ? [t("payments.sharePickup")] : [];
-  }
-  return share.reasons.map((reason) => t(`payments.hold.${reason}`));
-}
-
 function SaleSection({ sale, when }: { readonly sale: Sale; readonly when: When }) {
-  const why = shareWhy(sale, when);
-  const { share } = sale;
   return (
     <section className="stack" aria-labelledby="sale-title">
       <h2 id="sale-title">{t("payments.page.saleTitle")}</h2>
@@ -297,19 +289,7 @@ function SaleSection({ sale, when }: { readonly sale: Sale; readonly when: When 
             ? null
             : { label: t("payments.page.price.final"), value: formatAmount(sale.finalXof), figure: true },
           sale.collectedAt === null ? null : { label: t("payments.page.collected"), value: when(sale.collectedAt) },
-          {
-            label: t("payments.page.share"),
-            value: (
-              <>
-                <span className="strong block">
-                  {share.state === "undecided" || share.state === "none"
-                    ? t(`payments.share.${share.state}`)
-                    : `${formatAmount(share.amountXof)} · ${t(`payments.share.${share.state}`)}`}
-                </span>
-                <Lines lines={why} />
-              </>
-            ),
-          },
+          shareFact(sale, when),
         ]}
       />
     </section>

@@ -230,6 +230,13 @@ describe("one payment", () => {
     }
   });
 
+  it("leads to the buyer's case about it, when there's one", () => {
+    const about = { id: "cas_debby_riz", reference: "C7JY-4RTP", resolved: true };
+    const read = example("getStudioPayment", "confirmed");
+    expect(pickPayment(read)?.case).toBeNull();
+    expect(pickPayment({ ...read, case: { ...about, account: "usr_debby" } })?.case).toEqual(about);
+  });
+
   it("is refused whole when a field isn't one Studio reads", () => {
     for (const [path, to] of [
       ["state", "paid"],
@@ -241,6 +248,8 @@ describe("one payment", () => {
       ["history", [{ kind: "guessed", at: "2026-12-05T10:00:00Z" }]],
       ["refunds", undefined],
       ["can_check", "yes"],
+      ["case", { id: "../x", reference: "C7JY-4RTP", resolved: false }],
+      ["case", { id: "cas_x", reference: "C7JY-4RTP" }],
     ] as const) {
       expect(pickPayment(changed(example("getStudioPayment", "confirmed"), path, to)), path).toBeNull();
     }

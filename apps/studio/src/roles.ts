@@ -70,6 +70,8 @@ export const OPERATION_ROLES = {
   getStudioSupportCase: ["support", "admin"],
   updateStudioSupportCase: ["support", "admin"],
   resolveStudioSupportCase: ["admin"],
+  writeToStudioCaseShop: ["support", "finance", "admin"],
+  promiseStudioCaseNews: ["support", "finance", "admin"],
   listStudioReviewReports: ["support", "admin"],
   getStudioReviewReport: ["support", "admin"],
   decideStudioReviewReport: ["admin"],

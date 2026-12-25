@@ -239,6 +239,8 @@ export type OperationId =
   | "getStudioSupportCase"
   | "updateStudioSupportCase"
   | "resolveStudioSupportCase"
+  | "writeToStudioCaseShop"
+  | "promiseStudioCaseNews"
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"

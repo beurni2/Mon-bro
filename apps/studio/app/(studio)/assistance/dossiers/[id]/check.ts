@@ -11,8 +11,9 @@ export function review(
   action: "resolve" | "answer_appeal",
   typed: Typed,
   step: "review" | "edit",
+  readAt: string,
 ): CaseActionState {
-  const built = actionBody(action, typed, REASON_MAX);
+  const built = actionBody(action, typed, REASON_MAX, readAt);
   const result: Result =
     step === "edit" ? { kind: "edit" } : built.ok ? { kind: "review" } : { kind: "missing", fields: built.missing };
   return {

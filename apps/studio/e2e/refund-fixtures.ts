@@ -86,7 +86,11 @@ const replaced = {
   server_time: "2026-12-05T10:05:00Z",
 };
 /** Refused, and the payment it gives back from is itself to be looked at: no other can leave now. */
-const refusedStuck = { ...refused, can_resend: false };
+const refusedStuck = {
+  ...refused,
+  can_resend: false,
+  case: { id: "cas_ben_kit", reference: "C7JY-4RTP", resolved: false },
+};
 /** Closed, since the partner took the whole payment back by itself. */
 const takenBack = {
   ...without(refused, "trouble"),

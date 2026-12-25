@@ -1,8 +1,9 @@
 // S04 / Dossier's actions on Studio's server (spec §14, §17, §19; FQ71; T6, T54): take a case, add
-// an internal note, write to the buyer, resolve it or answer its appeal. The server action
-// (./actions.ts) runs them for the case's forms (./case-actions.tsx).
-// - Each is one command: `updateStudioSupportCase` (take, note, message) or
-//   `resolveStudioSupportCase` (an admin's decision), with an Idempotency-Key kept while the body
+// an internal note, write to the buyer, resolve it or answer its appeal; about a payment (S07), write to
+// its shop and give the buyer a date for news. The server action (./actions.ts) runs them for the case's
+// forms (./case-actions.tsx).
+// - Each is one command: `updateStudioSupportCase` (take, note, message), `writeToStudioCaseShop`,
+//   `promiseStudioCaseNews` or `resolveStudioSupportCase` (an admin's decision), with an Idempotency-Key kept while the body
 //   and the case's version are the same (src/command.ts keyFor) and `If-Match` the version the page
 //   read: a double press or a retry after a lost answer gets the first receipt, never a second step,
 //   and a case that moved since the operator read it is VERSION_CONFLICT.
@@ -41,6 +42,7 @@ import {
   type Missing,
   type Typed,
 } from "../../../../../src/cases.ts";
+import { lookOf } from "../../../../../src/refunds.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 
@@ -59,6 +61,8 @@ export type Result =
   | { readonly kind: "state" }
   /** INVALID_REQUEST naming `outcome`: the hold changed. */
   | { readonly kind: "outcome" }
+  /** INVALID_REQUEST naming `next_news_at`: the date for news has passed since the page was read. */
+  | { readonly kind: "past" }
   | { readonly kind: "gone" }
   | { readonly kind: "refused"; readonly reference: string }
   | { readonly kind: "forbidden"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
@@ -88,7 +92,7 @@ export type CaseOutcome =
 /** The page's state before its first send: no key yet, its forms hold their own
  * (../../../press-key.tsx). */
 export const UNSENT: CaseActionState = { commands: {}, unanswered: {}, doubts: {} };
-export const NOTHING_TYPED: Typed = { text: "", message: "", reason: "", outcome: null };
+export const NOTHING_TYPED: Typed = { text: "", message: "", reason: "", outcome: null, question: true, look: null };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
@@ -127,12 +131,16 @@ export function typedOf(fields: {
   readonly message: unknown;
   readonly reason: unknown;
   readonly outcome: unknown;
+  readonly question: unknown;
+  readonly look: unknown;
 }): Typed {
   return {
     text: textIn(fields.text, KEPT_TEXT),
     message: textIn(fields.message, KEPT_TEXT),
     reason: textIn(fields.reason, KEPT_REASON),
     outcome: outcomeOf(fields.outcome),
+    question: fields.question === true || fields.question === "yes",
+    look: lookOf(fields.look),
   };
 }
 
@@ -154,6 +162,8 @@ function doubtOf(value: unknown): Doubt | null {
       message: typed["message"],
       reason: typed["reason"],
       outcome: typed["outcome"],
+      question: typed["question"],
+      look: typed["look"],
     }),
     version,
     since,
@@ -194,6 +204,8 @@ const casePath = (caseId: string) => `/v1/studio/support-cases/${encodeURICompon
 
 const ROUTES: Readonly<Record<ActionBody["operation"], string>> = {
   updateStudioSupportCase: "actions",
+  writeToStudioCaseShop: "shop-messages",
+  promiseStudioCaseNews: "next-news",
   resolveStudioSupportCase: "resolution",
 };
 
@@ -218,7 +230,7 @@ export async function act(
     state: { ...state, last: { action, typed, result } },
     reread,
   });
-  const built = actionBody(action, typed, REASON_MAX);
+  const built = actionBody(action, typed, REASON_MAX, readAt);
   if (!built.ok) return settle(base, { kind: "missing", fields: built.missing }, false);
   const sent = built.value;
 
@@ -227,7 +239,7 @@ export async function act(
   // another step: whether it was made or not, this one is the operator's own, and goes.
   const same = JSON.stringify(sent.body);
   const doubts = (from.doubts[action] ?? []).filter((doubt) => {
-    const body = actionBody(action, doubt.typed, REASON_MAX);
+    const body = actionBody(action, doubt.typed, REASON_MAX, doubt.since);
     return doubt.version !== version && body.ok && JSON.stringify(body.value.body) === same;
   });
   if (doubts.length > 0) {
@@ -324,6 +336,7 @@ async function send(
       return settle({ kind: "gone" }, false);
     case "INVALID_REQUEST":
       if (param === "outcome") return settle({ kind: "outcome" }, true);
+      if (param === "next_news_at") return settle({ kind: "past" }, true);
       if (param === "text" || param === "message" || param === "reason") {
         return settle({ kind: "missing", fields: [param] }, false);
       }

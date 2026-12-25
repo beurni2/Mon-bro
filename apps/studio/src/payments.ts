@@ -303,7 +303,7 @@ export interface Sale {
   readonly collectedAt: string | null;
   readonly share: Share;
 }
-function pickSale(value: unknown): Sale {
+export function pickSale(value: unknown): Sale {
   const order = record(value);
   const product = record(order["for"]);
   return {
@@ -343,6 +343,21 @@ export function pickStep(value: unknown): Step {
   };
 }
 
+/** The buyer's case about a payment or a refund (S07): the one not resolved, else the last. */
+export interface CaseAbout {
+  readonly id: string;
+  readonly reference: string;
+  readonly resolved: boolean;
+}
+export function pickCaseAbout(value: unknown): CaseAbout {
+  const about = record(value);
+  return {
+    id: must(about["id"], idOf),
+    reference: must(about["reference"], ours),
+    resolved: must(about["resolved"], flag),
+  };
+}
+
 export interface Payment {
   readonly id: string;
   readonly reference: string;
@@ -370,6 +385,7 @@ export interface Payment {
   readonly givenBackXof: number;
   readonly owedBackXof: number;
   readonly check: Check | null;
+  readonly case: CaseAbout | null;
   readonly history: readonly Step[];
   readonly canCheck: boolean;
   readonly serverTime: string;
@@ -401,6 +417,7 @@ export const pickPayment = (value: unknown): Payment | null =>
       givenBackXof: must(payment["confirmed_back_xof"], amount),
       owedBackXof: must(payment["refund_owed_xof"], amount),
       check: payment["check"] === undefined ? null : pickTrouble(record(payment["check"])),
+      case: may(payment["case"], pickCaseAbout),
       history: each(payment["history"], pickStep),
       canCheck: must(payment["can_check"], flag),
       serverTime: must(payment["server_time"], instant),

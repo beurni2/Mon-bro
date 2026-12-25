@@ -16,13 +16,13 @@ import { redirect } from "next/navigation";
 
 import { call, type PriceCheckPageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { isPast } from "../../../../../src/instant.ts";
 import {
   checkHref,
   CHECKS,
   checksHref,
   checksQuery,
   figureLines,
-  isPast,
   listOf,
   listValue,
   outcomeWords,
@@ -187,6 +187,7 @@ export default async function PriceChecksPage({
                   </>
                 ) : (
                   <td className="when" data-label={t("priceChecks.list.colBefore")}>
+                    {/* Still on the day's list: the shop has confirmed it again since, at the same amount. */}
                     {isPast(item.expiresAt, now)
                       ? t("priceChecks.list.again")
                       : t("priceChecks.list.before", { when: when(item.expiresAt) })}

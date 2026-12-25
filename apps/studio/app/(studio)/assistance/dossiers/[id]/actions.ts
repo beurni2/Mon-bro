@@ -29,10 +29,12 @@ export async function caseStep(previous: unknown, form: FormData): Promise<CaseA
     message: field(form, "message"),
     reason: field(form, "reason"),
     outcome: form.get("outcome"),
+    question: form.get("question"),
+    look: form.get("look"),
   });
   const step = decisionStepOf(form.get("step"));
   if ((action === "resolve" || action === "answer_appeal") && step !== "confirm") {
-    return review(from, action, typed, step);
+    return review(from, action, typed, step, readAt);
   }
   const outcome = await act(
     from,

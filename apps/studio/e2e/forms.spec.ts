@@ -550,6 +550,24 @@ test.describe("before the page's scripts run", () => {
       send: "Enregistrer la note interne",
       to: "/actions",
     },
+    {
+      path: "/assistance/dossiers/cas_ben_ventilateur",
+      fill: async (page: Page) => {
+        const form = await open(page, "Écrire à la boutique");
+        await form.getByRole("textbox", { name: /^Message/u }).fill("Avez-vous vérifié l’article ?");
+      },
+      send: "Envoyer à la boutique",
+      to: "/shop-messages",
+    },
+    {
+      path: "/assistance/dossiers/cas_ben_ventilateur",
+      fill: async (page: Page) => {
+        const form = await open(page, "Donner une date à l’acheteur");
+        await form.getByRole("radio", { name: /^Demain/u }).check();
+      },
+      send: "Donner cette date",
+      to: "/next-news",
+    },
     { path: "/assistance/dossiers/cas_ben_recovery", fill: null, send: "Prendre en charge", to: "/actions" },
     {
       path: "/assistance/comptes/acs_ben_1/recuperation",
