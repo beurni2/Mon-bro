@@ -34,6 +34,7 @@ import type {
   StudioIndexingJob,
   StudioIndexingJobPage,
   StudioReindex,
+  StudioCaseDecisionPreview,
   StudioCatalogMeasures,
   StudioUnmetSearchPage,
   StudioLocalityList,
@@ -135,6 +136,7 @@ export type DailyPackStopPreviewBody = Answer<typeof DailyPackStopPreview>;
 export type DailyPackChangeBody = Answer<typeof DailyPackChange>;
 export type AccountSearchResultBody = Answer<typeof StudioAccountSearchResult>;
 export type SupportCaseBody = Answer<typeof StudioSupportCase>;
+export type CaseDecisionPreviewBody = Answer<typeof StudioCaseDecisionPreview>;
 export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
 export type ReviewReportBody = Answer<typeof StudioReviewReport>;
 export type ReviewReportPageBody = Answer<typeof StudioReviewReportPage>;
@@ -241,6 +243,9 @@ export type OperationId =
   | "resolveStudioSupportCase"
   | "writeToStudioCaseShop"
   | "promiseStudioCaseNews"
+  | "previewStudioCaseDecision"
+  | "decideStudioCase"
+  | "answerStudioShopAppeal"
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"

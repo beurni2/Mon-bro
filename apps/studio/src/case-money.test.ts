@@ -18,7 +18,6 @@ import {
   appealChanged,
   CASE_ACTIONS,
   CASE_KINDS,
-  decidedHere,
   EVENT_KINDS,
   eventWords,
   offers,
@@ -27,6 +26,7 @@ import {
   PRODUCT_ENDS,
   readerOf,
   shopAnswer,
+  simulatedCase,
   shows,
   type SupportCase,
   type Typed,
@@ -124,7 +124,6 @@ describe("a case about a payment", () => {
       // The one it has is confirmed.
       open: [],
       atCounterXof: null,
-      decision: null,
       decisionWaits: false,
       debt: null,
     });
@@ -158,14 +157,14 @@ describe("a case about a payment", () => {
     const c = picked(contested());
     expect(c.shop?.appeal?.answeredAt).not.toBeNull();
     expect(c.resolution?.shopMessage).not.toBe(c.resolution?.message);
-    expect(c.money?.decision).toBe("given_back");
+    expect(c.resolution?.decision).toBe("given_back");
     expect(c.resolution?.product).toBe("returned");
   });
 
   it("reads a decision that waits for a payout, one changed after an appeal, and a payment taken back", () => {
     const c = picked(waiting());
     expect(c).toMatchObject({ state: "in_review", resolution: null, canDecide: false });
-    expect(c.money).toMatchObject({ decisionWaits: true, decision: null, open: [], debt: null });
+    expect(c.money).toMatchObject({ decisionWaits: true, open: [], debt: null });
     expect(c.history.at(-1)?.kind).toBe("decision_recorded");
     expect(waitingDecision(c)).toBe("given_back");
     expect(appealChanged(picked(upheld()))).toBe(true);
@@ -185,28 +184,29 @@ describe("a case about a payment", () => {
     expect(appealChanged(picked(agreed()))).toBe(false);
   });
 
-  it("names the decision in the case it was made in alone: another case of that payment ends its own way", () => {
-    expect(decidedHere(picked(owing()))).toBe("given_back");
-    expect(decidedHere(picked(recovery()))).toBeNull();
+  it("names a case's own decision, never another's of the same payment", () => {
+    expect(picked(owing()).resolution?.decision).toBe("given_back");
+    expect(picked(agreed()).resolution?.decision).toBe("supplied_as_agreed");
+    // A later case of the same payment was decided otherwise: this one keeps its own end.
+    const money = { ...(agreed()["money"] as Case), decision: "given_back" };
+    expect(picked({ ...agreed(), money }).resolution?.decision).toBe("supplied_as_agreed");
+    const none = without(agreed()["resolution"] as Case, "decision");
+    expect(picked({ ...agreed(), resolution: none }).resolution?.decision).toBeNull();
+    expect(pickCase({ ...agreed(), resolution: { ...none, decision: "kept" } })).toBeNull();
+  });
+
+  it("says that a decision waits only in the case it was made in, which keeps the state it had (ADR-077)", () => {
     const money = owing()["money"] as Case;
-    const other = (more: Case) => picked({ ...owing(), money: { ...money, ...more } });
-    expect(decidedHere(other({ problem: "refund_missing" }))).toBeNull();
-    expect(waitingDecision(other({ problem: "refund_missing", decision_waiting: "given_back" }))).toBeNull();
-    // A later case of the same payment, about its shop too, was decided otherwise: this one keeps its own end.
-    const first = picked({ ...agreed(), money: { ...(agreed()["money"] as Case), decision: "given_back" } });
-    expect(decidedHere(picked(agreed()))).toBe("supplied_as_agreed");
-    expect(decidedHere(first)).toBeNull();
-    // Decided for the buyer here, it stays so whatever a later case says, even when nothing was left to give back.
-    const mine = owing();
-    const resolution = mine["resolution"] as Case;
-    const since = { ...(mine["money"] as Case), decision: "supplied_as_agreed" };
-    expect(decidedHere(picked({ ...mine, money: since }))).toBe("given_back");
-    const nothing = { ...(resolution["money"] as Case), refund_due_xof: 0 };
-    expect(decidedHere(picked({ ...mine, resolution: { ...resolution, money: nothing } }))).toBe("given_back");
+    const other = { ...money, problem: "refund_missing", decision_waiting: "given_back" };
+    expect(waitingDecision(picked({ ...owing(), state: "in_review", money: other }))).toBeNull();
     const later = { ...(agreed()["money"] as Case), decision_waiting: "given_back" };
     expect(waitingDecision(picked({ ...agreed(), money: later }))).toBeNull();
-    // Who bears a payment taken back is the money's own case's.
-    expect(decidedHere(picked({ ...recovery(), money: { ...money, decision: "loss_to_shop" } }))).toBe("loss_to_shop");
+  });
+
+  it("says that a shop's own case is simulated, by the shop's side (T44)", () => {
+    const own = shopQuestion();
+    expect(simulatedCase(picked(own))).toBe(true);
+    expect(simulatedCase(picked({ ...own, shop: { ...(own["shop"] as Case), simulated: false } }))).toBe(false);
   });
 
   it("shows the answer to the last question, never an older one's or a later word", () => {
@@ -355,23 +355,25 @@ describe("what a case about a payment allows", () => {
       can_ask_shop: true,
     });
     expect(allowedFor(shop, ["admin"])).toMatchObject({ take: true, message: false, news: false, answerAppeal: false });
-    expect(allowedFor(shop, ["admin"])).toMatchObject({ shop: true, shopWaits: true });
+    expect(allowedFor(shop, ["admin"])).toMatchObject({ shop: true, answerShop: true, decide: false });
     expect(CASE_ACTIONS.filter((action) => offers(allowedFor(shop, ["admin"]), action))).toEqual([
       "take",
       "note",
       "shop",
+      "answer_shop",
     ]);
-    expect(allowedFor(shop, ["support"]).decisionForAdmin).toBe(false);
+    // Answering a shop is an administrator's too (FQ71): support reads whose it is.
+    expect(allowedFor(shop, ["support"])).toMatchObject({ answerShop: false, decisionForAdmin: true });
     const buyer = picked(buyerContests());
-    // Answering alone would keep « Remis comme convenu » and let the shop's money go: a decision, not offered yet.
+    // Answering alone would keep « Remis comme convenu » and let the shop's money go: a decision, on its own page.
     expect(allowedFor(buyer, ["admin"])).toMatchObject({ message: true, news: true, answerAppeal: false });
-    expect(allowedFor(buyer, ["admin"])).toMatchObject({ decisionOpen: true, resolve: [] });
+    expect(allowedFor(buyer, ["admin"])).toMatchObject({ decide: true, answerShop: false, resolve: [] });
     // Given back after all, but not applied yet: the appeal has its answer.
     const money = buyer.money;
     if (money === null) throw new Error("the case should hold money");
     expect(allowedFor({ ...buyer, canDecide: false }, ["admin"]).answerAppeal).toBe(true);
     const recorded = { ...buyer, canDecide: false, money: { ...money, decisionWaits: true } };
-    expect(allowedFor(recorded, ["admin"])).toMatchObject({ answerAppeal: false, decisionOpen: false });
+    expect(allowedFor(recorded, ["admin"])).toMatchObject({ answerAppeal: false, decide: false });
     expect(allowedFor(recorded, ["support"]).decisionForAdmin).toBe(false);
   });
 
@@ -380,21 +382,21 @@ describe("what a case about a payment allows", () => {
     const held = c.money;
     if (held === null) throw new Error("the case should hold money");
     expect(reportsTheShop(held)).toBe(true);
-    expect(allowedFor(c, ["admin"])).toMatchObject({ decisionOpen: true, resolve: [], decisionForAdmin: false });
-    expect(allowedFor(c, null)).toMatchObject({ decisionOpen: true, resolve: [] });
-    expect(allowedFor(c, ["support"])).toMatchObject({ decisionOpen: true, decisionForAdmin: true });
+    expect(allowedFor(c, ["admin"])).toMatchObject({ decide: true, resolve: [], decisionForAdmin: false });
+    expect(allowedFor(c, null)).toMatchObject({ decide: true, resolve: [] });
+    expect(allowedFor(c, ["support"])).toMatchObject({ decide: false, resolve: [], decisionForAdmin: true });
     for (const problem of ["not_confirmed", "refund_missing", "other"] as const) {
       expect(reportsTheShop({ ...held, problem })).toBe(false);
     }
     expect(reportsTheShop(null)).toBe(false);
     // Decided and waiting for a payout, or holding no money: still never simply closed.
-    expect(allowedFor(picked(waiting()), ["admin"])).toMatchObject({ decisionOpen: false, resolve: [] });
+    expect(allowedFor(picked(waiting()), ["admin"])).toMatchObject({ decide: false, resolve: [] });
     // The others end as any case does, but money to get back, which ends by itself.
-    expect(allowedFor(picked(attached()), ["admin"])).toMatchObject({ decisionOpen: false, resolve: ["closed"] });
-    expect(allowedFor(picked(shopQuestion()), ["admin"])).toMatchObject({ decisionOpen: false, resolve: ["closed"] });
+    expect(allowedFor(picked(attached()), ["admin"])).toMatchObject({ decide: false, resolve: ["closed"] });
+    expect(allowedFor(picked(shopQuestion()), ["admin"])).toMatchObject({ decide: false, resolve: ["closed"] });
     for (const role of ["admin", "support"] as const) {
       expect(allowedFor(picked(recovery()), [role])).toMatchObject({
-        decisionOpen: false,
+        decide: false,
         resolve: [],
         endsAlone: true,
         decisionForAdmin: false,

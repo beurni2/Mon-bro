@@ -78,7 +78,6 @@ export interface MoneySide {
   /** Paid at the counter: between the buyer and the shop (FQ128). */
   readonly atCounterXof: number | null;
   readonly sale: Sale | null;
-  readonly decision: End | null;
   /** Decided for the buyer, but a payout with this sale is on its way: neither the buyer nor the shop reads
    * anything of it until the partner says what became of that payout (ADR-077). */
   readonly decisionWaits: boolean;
@@ -124,7 +123,6 @@ export function pickMoneySide(value: unknown): MoneySide {
     open: each(money["refunds"], pickRefund, REFUNDS_MAX).filter((refund) => !settled(refund)),
     atCounterXof: may(money["at_counter_xof"], amount),
     sale: may(money["order"], pickSale),
-    decision: may(money["decision"], oneOf(ENDS)),
     decisionWaits: may(money["decision_waiting"], oneOf(["given_back"])) !== null,
     debt: may(money["debt"], pickDebt),
   };
@@ -197,6 +195,8 @@ export interface CaseSale {
 /** « La boutique »: its side of the case, which the buyer never reads (T9). */
 export interface ShopSide {
   readonly place: Place;
+  /** The simulated partner's money (T44). */
+  readonly simulated: boolean;
   /** Its own reference for the case, as it quotes it. */
   readonly reference: string;
   /** What a case the shop opened is about, when it's a sale or a payout. */
@@ -258,6 +258,7 @@ export function pickShopSide(value: unknown): ShopSide {
   const shop = record(value);
   return {
     place: pickPlace(shop["branch"]),
+    simulated: must(shop["simulated"], flag),
     reference: must(shop["reference"], ours),
     sale: may(shop["sale"], pickCaseSale),
     payout: may(shop["payout"], pickPayout),

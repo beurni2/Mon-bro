@@ -293,6 +293,12 @@ export const PAGES: readonly Shown[] = [
     choices: { getStudioSupportCase: "example=web-money-case" },
   },
   {
+    path: "/assistance/dossiers/cas_ben_ventilateur/decider",
+    heading: "Décider de ce dossier",
+    forms: 1,
+    choices: { getStudioSupportCase: "example=web-decide-case", previewStudioCaseDecision: "example=web-decide" },
+  },
+  {
     path: "/assistance/dossiers/cas_ben_recovery",
     heading: "Numéro perdu ou réattribué",
     forms: 3,

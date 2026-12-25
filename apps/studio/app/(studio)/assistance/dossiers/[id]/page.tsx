@@ -25,19 +25,15 @@ import {
   aboutMoney,
   allowedFor,
   appealChanged,
-  decidedHere,
-  eventWords,
   newsDue,
   outcomeWords,
   pickCase,
   purchaseWords,
   readerOf,
   shopAnswer,
+  simulatedCase,
   reservationWords,
   waitingDecision,
-  type CaseAppeal,
-  type CaseEvent,
-  type EventKind,
   type Reader,
   type SupportCase,
 } from "../../../../../src/cases.ts";
@@ -48,7 +44,6 @@ import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Facts, type Fact } from "../../../facts.tsx";
 import { Refused } from "../../../refused.tsx";
@@ -56,10 +51,11 @@ import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
 import { Simulation } from "../../../finances/simulation.tsx";
-import { caseHref, cursorOf, filterOf } from "../filter.ts";
+import { caseHref, cursorOf, decideHref, filterOf } from "../filter.ts";
 import { CaseFlow } from "./case-actions.tsx";
-import { PhotoLinks } from "./files.tsx";
+import { History } from "./history.tsx";
 import { MoneySection, ProofsSection, ShopSection, shopSays } from "./money.tsx";
+import { Appeal, Statement } from "./said.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("cases.case.pageTitle") };
@@ -143,6 +139,7 @@ export default async function CasePage({
       withShop={c.shop !== null}
       warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
       looks={lookChoices(c.serverTime)}
+      decideHref={decideHref(c.id, filter, cursor)}
       concerns={concerned(c)}
       initial={UNSENT}
       head={
@@ -151,7 +148,7 @@ export default async function CasePage({
             <p className="reference">{t("cases.case.title", { reference: c.reference })}</p>
             <p className="badge">{caseStateWords(c.state)}</p>
             {c.onHold ? <p className="badge">{t("cases.queue.onHold")}</p> : null}
-            <Simulation on={c.money?.simulated === true} />
+            <Simulation on={simulatedCase(c)} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
         </PageHead>
@@ -383,36 +380,6 @@ function saleFacts(sold: CaseSale, when: When): readonly (Fact | null)[] {
   ];
 }
 
-function Statement({
-  c,
-  statement,
-  when,
-}: {
-  readonly c: SupportCase;
-  readonly statement: string;
-  readonly when: When;
-}) {
-  return (
-    <section className="card stack" aria-labelledby="statement-title">
-      <h2 id="statement-title">
-        {t(
-          c.openedBy === "shop"
-            ? "cases.case.statementShop"
-            : aboutMoney(c)
-              ? "cases.case.statementBuyer"
-              : "cases.case.statementTitle",
-        )}
-      </h2>
-      <p className="kept-text">{statement}</p>
-      {c.evidence.length > 0 ? (
-        <PhotoLinks photos={c.evidence} when={when} />
-      ) : c.openedBy === "shop" ? null : (
-        <p className="secondary">{t("cases.case.evidenceNone")}</p>
-      )}
-    </section>
-  );
-}
-
 /** What a decision's words are headed with, by who reads them. */
 const READS: Readonly<Record<Reader, StringKey>> = {
   buyer: "cases.case.message",
@@ -437,7 +404,7 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
   const { newDeadline, shopMessage } = resolution;
   // About a payment, its sums are in « L'argent de ce dossier », as they stand now.
   const money = c.money === null ? resolution.money : null;
-  const end = decidedHere(c);
+  const end = resolution.decision;
   return (
     <section className="card stack" aria-labelledby="resolution-title">
       <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>
@@ -479,169 +446,6 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
           },
         ]}
       />
-    </section>
-  );
-}
-
-/** The buyer's appeal, or the shop's, and its answer once given. One that changed the decision has the
- * decision's own words, said there. */
-function Appeal({
-  title,
-  id,
-  appeal,
-  changed,
-  answered,
-  when,
-}: {
-  readonly title: string;
-  readonly id: string;
-  readonly appeal: CaseAppeal;
-  /** Whether it changed the decision, whose words then answer it. */
-  readonly changed: boolean;
-  /** Whether its answer is given, and waits with the new decision, said above. */
-  readonly answered: boolean;
-  readonly when: When;
-}) {
-  return (
-    <section className="card stack" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      <p className="kept-text">{appeal.statement}</p>
-      <p className="secondary">{t("cases.case.appealSent", { time: when(appeal.sentAt) })}</p>
-      {appeal.answer === null ? (
-        answered ? null : (
-          <p className="strong">{t("cases.case.appealWaiting")}</p>
-        )
-      ) : (
-        <>
-          <h3>{t("cases.case.appealAnswer")}</h3>
-          <p className="kept-text">{changed ? t("cases.case.appealUpheld") : appeal.answer}</p>
-          {appeal.answeredAt === null ? null : (
-            <p className="secondary">{t("cases.case.appealAnswered", { time: when(appeal.answeredAt) })}</p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-/** The steps a buyer takes on a case they opened: with no operator named, they're the buyer's. */
-const BUYER_STEPS: ReadonlySet<EventKind> = new Set(["opened", "evidence_added", "buyer_message", "appealed"]);
-
-/** The steps a shop takes on its side of a case: the shop's, when no operator is named. */
-const SHOP_STEPS: ReadonlySet<EventKind> = new Set(["shop_answered", "shop_appealed"]);
-
-/** Who took a step: the operator the API names; with none, the buyer or the shop for their own steps on a
- * case each reads; the partner, whose word says that money came back; the server, which opens by itself a
- * case about money to get back; and someone at Mon Bro for every other, never the buyer for a step only
- * Studio takes or on a case Studio opened, which its buyer never reads. */
-function eventWho(event: CaseEvent, c: Pick<SupportCase, "openedBy" | "kind">): string {
-  if (event.by !== null) {
-    return event.by.name === null ? t("cases.case.byTeam") : t("cases.case.by", { name: event.by.name });
-  }
-  if (event.kind === "money_returned") return t("cases.case.byPartner");
-  if (event.kind === "resolved" && c.kind === "money_recovery") return t("cases.case.endedAlone");
-  if (event.kind === "opened" && c.kind === "money_recovery") return t("cases.case.bySystem");
-  if (SHOP_STEPS.has(event.kind) || (event.kind === "opened" && c.openedBy === "shop")) return t("cases.case.byShop");
-  return c.openedBy === "buyer" && BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
-}
-
-/** Who reads a step's words, when that isn't the page's reader alone. */
-const TO_SHOP: ReadonlySet<EventKind> = new Set(["shop_asked", "shop_message", "shop_appeal_answered"]);
-/** The steps whose words are written to whoever reads the case's decision (`readerOf`). */
-const TO_READER: ReadonlySet<EventKind> = new Set(["support_message", "resolved", "appeal_answered"]);
-
-function readerWords(event: CaseEvent, text: string | null, reader: Reader, shop: boolean): string | null {
-  if (event.kind === "note") return t(shop ? "cases.case.internalBoth" : "cases.case.internal");
-  if (text === null) return null;
-  if (event.kind === "decision_recorded") return t("cases.case.notYetRead");
-  if (TO_SHOP.has(event.kind)) return t("cases.case.toShop");
-  if (!TO_READER.has(event.kind) || reader === "team") return null;
-  return t(reader === "buyer" ? "cases.case.toBuyer" : "cases.case.toShop");
-}
-
-/** A step's own words, unless the page shows them already: the statement, the decision's message, the
- * appeal, and the shop's question, last answer and appeal stand above the history. A date for news is the
- * step itself. */
-function eventText(event: CaseEvent, c: SupportCase, answer: CaseEvent | null, when: When): string | null {
-  if (event.kind === "news_promised") return event.nextNewsAt === null ? null : when(event.nextNewsAt);
-  const text = event.text === null || event.text.trim() === "" ? null : event.text;
-  const above = aboveOf(event, c, answer);
-  return text === above ? null : text;
-}
-
-function aboveOf(event: CaseEvent, c: SupportCase, answer: CaseEvent | null): string | null | undefined {
-  switch (event.kind) {
-    case "opened":
-      return c.statement;
-    case "resolved":
-    case "decision_recorded":
-      return c.resolution?.message;
-    case "appealed":
-      return c.appeal?.statement;
-    case "appeal_answered":
-      return c.appeal?.answer;
-    case "shop_asked":
-      return c.shop?.question?.askedAt === event.at ? c.shop.question.text : null;
-    case "shop_answered":
-      return event === answer ? event.text : null;
-    case "shop_appealed":
-      return c.shop?.appeal?.statement;
-    case "shop_appeal_answered":
-      return c.shop?.appeal?.answer;
-    default:
-      return null;
-  }
-}
-
-function History({
-  c,
-  answer,
-  reader,
-  when,
-}: {
-  readonly c: SupportCase;
-  /** The shop's answer its side shows whole. */
-  readonly answer: CaseEvent | null;
-  readonly reader: Reader;
-  readonly when: When;
-}) {
-  return (
-    <section className="card stack" aria-labelledby="history-title">
-      <h2 id="history-title">{t("cases.case.historyTitle")}</h2>
-      <ol className="history">
-        {c.history.map((event, index) => {
-          const text = eventText(event, c, answer, when);
-          const read = readerWords(event, text, reader, c.shop !== null);
-          return (
-            // The history is the API's, oldest first, never reordered: its order is the key.
-            <li key={index} className={event.kind === "note" ? "note" : undefined}>
-              <div className="history-head">
-                <h3>
-                  {event.kind === "note" ? <Icon name="lock" /> : null}
-                  <span>
-                    {eventWords(event.kind)}
-                    {read === null ? null : <span className="reader"> · {read}</span>}
-                  </span>
-                </h3>
-                <p className="secondary">
-                  {t("cases.case.eventLine", { who: eventWho(event, c), when: when(event.at) })}
-                </p>
-              </div>
-              {text === null ? null : <p className="kept-text">{text}</p>}
-              {event.photos === null || event.photos === 0 ? null : (
-                <p>
-                  {event.photos === 1 ? t("cases.case.photosOne") : t("cases.case.photosMany", { count: event.photos })}
-                </p>
-              )}
-              {event.proofs === null || event.proofs === 0 ? null : (
-                <p>
-                  {event.proofs === 1 ? t("cases.case.proofsOne") : t("cases.case.proofsMany", { count: event.proofs })}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
     </section>
   );
 }

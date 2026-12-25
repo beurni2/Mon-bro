@@ -12,7 +12,7 @@ import { decisionStepOf } from "../../../../../src/decision.ts";
 import { field } from "../../../../../src/form.ts";
 import { sessionOver } from "../../../../../src/session-over.ts";
 import { act, actionOf, caseIdOf, caseStateOf, instantOf, typedOf, versionOf, type CaseActionState } from "./steps.ts";
-import { review } from "./check.ts";
+import { isDecided, review } from "./check.ts";
 
 export async function caseStep(previous: unknown, form: FormData): Promise<CaseActionState> {
   const from = caseStateOf(previous);
@@ -33,7 +33,7 @@ export async function caseStep(previous: unknown, form: FormData): Promise<CaseA
     look: form.get("look"),
   });
   const step = decisionStepOf(form.get("step"));
-  if ((action === "resolve" || action === "answer_appeal") && step !== "confirm") {
+  if (isDecided(action) && step !== "confirm") {
     return review(from, action, typed, step, readAt);
   }
   const outcome = await act(

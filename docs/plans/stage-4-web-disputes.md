@@ -44,7 +44,7 @@ A case about what the shop supplied isn't closed by « Résoudre le dossier », 
     - **« Remis comme convenu »:** the buyer gets nothing back, and this case no longer holds the shop's money. What still holds it is named.
     - **« Pas fourni comme convenu »:** what goes back to the buyer, and what the shop loses, or owes if it was already paid.
 - **Then** what the buyer reads, what the shop reads, and the internal reason; a last look; one button. No sum is ever typed (T43).
-- **The preview ends after ten minutes,** or when a sum moves: the page asks for a new one, shows it, and keeps what was typed. Nothing is decided on old figures.
+- **The preview ends after ten minutes,** or when a sum moves: the page asks for a new one, shows it, and keeps what was typed. Nothing is decided on old figures. When someone else decided meanwhile, the page says so, that this send changed nothing, and shows the words typed.
 - **A payout on its way:** the page says that the decision is kept, and applied once the partner has answered.
 - **Appeals.** The buyer's: answered as today, or turned into « Pas fourni comme convenu » by the same preview (FQ128). The shop's: read, answered and kept; the page says that it moves no money.
 
@@ -60,7 +60,7 @@ A case about what the shop supplied isn't closed by « Résoudre le dossier », 
 
 - `src/cases.test.ts`: every kind, state, problem, reason and step of the contract has its words, and one it adds fails; a case without a buyer, or without a statement, is read whole; a field Studio doesn't show never leaves the server.
 - `src/case-steps.test.ts`: each new step, its key and its version; a lost answer, sent again under the same key; an upload that isn't ready.
-- `src/decision-steps.test.ts` (second): the sums sent are never typed; an expired preview, and one whose sums moved, decide nothing; a double press decides once.
+- `src/decide-steps.test.ts` and `src/case-decision.test.ts` (second): the sums sent are never typed; an expired preview, and one whose sums moved, decide nothing. A double press decides once: `e2e/forms.spec.ts`.
 - `e2e/cases-money.spec.ts`: Ben's broken fan from his report to the decision (F14's first half); Debby's, where the shop was already paid; her refund that never came, closed on the partner's written answer; a shop's own question; finance, who sees these cases and no other; each size.
 - `e2e/resend.spec.ts` and `e2e/pages.ts` gain the new forms and pages.
 

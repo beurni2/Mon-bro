@@ -1,9 +1,9 @@
 // S04 / Dossier's actions on Studio's server (spec §14, §17, §19; FQ71; T6, T54): take a case, add
 // an internal note, write to the buyer, resolve it or answer its appeal; about a payment (S07), write to
-// its shop and give the buyer a date for news. The server action (./actions.ts) runs them for the case's
+// its shop, answer its appeal, and give the buyer a date for news. The server action (./actions.ts) runs them for the case's
 // forms (./case-actions.tsx).
 // - Each is one command: `updateStudioSupportCase` (take, note, message), `writeToStudioCaseShop`,
-//   `promiseStudioCaseNews` or `resolveStudioSupportCase` (an admin's decision), with an Idempotency-Key kept while the body
+//   `promiseStudioCaseNews`, or, an admin's, `resolveStudioSupportCase` and `answerStudioShopAppeal`, with an Idempotency-Key kept while the body
 //   and the case's version are the same (src/command.ts keyFor) and `If-Match` the version the page
 //   read: a double press or a retry after a lost answer gets the first receipt, never a second step,
 //   and a case that moved since the operator read it is VERSION_CONFLICT.
@@ -207,6 +207,7 @@ const ROUTES: Readonly<Record<ActionBody["operation"], string>> = {
   writeToStudioCaseShop: "shop-messages",
   promiseStudioCaseNews: "next-news",
   resolveStudioSupportCase: "resolution",
+  answerStudioShopAppeal: "shop-appeal-answers",
 };
 
 /**

@@ -268,6 +268,7 @@ export const AREAS: readonly Area[] = [
         label: "nav.cases",
         operation: "listStudioSupportCases",
         keeps: ["etat", "objet", "curseur"],
+        record: "nav.case",
       },
       REPORT_PAGES,
       {
