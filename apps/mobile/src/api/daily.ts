@@ -72,7 +72,10 @@ export const dayPrice = (price: PriceBody): DayPrice => ({
   reservable: price.reservable,
 });
 
-const dayPack = (one: DailyProductPageBody["items"][number]): DayPack => ({
+/** A pack with its lowest price in the buyer's zones: a line of B10, or of Favoris (B26). */
+export const dayPack = (
+  one: Pick<DailyProductPageBody["items"][number], "variant" | "shops" | "counted_until" | "lowest">,
+): DayPack => ({
   entry: buyerVariant(one.variant),
   shops: one.shops,
   ...(one.counted_until === undefined ? {} : { shopsUntil: one.counted_until }),

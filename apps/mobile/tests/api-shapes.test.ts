@@ -4,6 +4,7 @@
 import openapi from "@monbro/contracts/openapi.json";
 
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
+import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
@@ -81,8 +82,11 @@ import {
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
+  isFavouritePage,
+  isFavouriteResult,
   isPriceAlertList,
   isPriceAlertResult,
+  isSavings,
   isPriceAnswerResult,
   isPriceInquiry,
   isPriceInquiryCount,
@@ -1519,6 +1523,77 @@ test("a price asked for is read as the contract gives it; a public price is neve
   expect(counted.length).toBeGreaterThan(0);
   for (const value of counted) expect(isPriceInquiryCount(value)).toBe(true);
   expect(isPriceInquiryCount({ ...counted[0], shops: -1 })).toBe(false);
+});
+
+test("Favoris and Mes économies are read as the contract gives them: a price only on a pack still followed, and a saving that is its reference less what was paid (B26, B27, T9, T45, app/st3-favourites-savings)", async () => {
+  const lists = examples("listMyFavourites") as { items: Record<string, unknown>[] }[];
+  expect(lists.length).toBeGreaterThan(0);
+  for (const value of lists) expect(isFavouritePage(value)).toBe(true);
+  const kept = examples("saveFavourite") as Record<string, unknown>[];
+  expect(kept.length).toBeGreaterThan(0);
+  for (const value of kept) expect(isFavouriteResult(value)).toBe(true);
+  expect(isFavouriteResult({ ...kept[0], server_time: undefined })).toBe(false);
+
+  const items = lists.flatMap((one) => one.items);
+  const pack = items.find((one) => one.type === "pack" && one.lowest !== undefined) as Record<string, unknown>;
+  const shop = items.find((one) => one.type === "shop") as Record<string, unknown>;
+  expect([pack, shop].every(Boolean)).toBe(true);
+  const withOne = (one: Record<string, unknown>) => isFavouritePage({ ...lists[0], items: [one] });
+  const none = { ...pack, shops: 0, lowest: undefined, counted_until: undefined };
+  for (const one of [pack, shop, none, { ...none, followed: false }]) expect([one, withOne(one)]).toEqual([one, true]);
+  for (const one of [
+    { ...pack, followed: false },
+    { ...pack, shops: 0 },
+    { ...none, shops: 1 },
+    { ...pack, type: "plan" },
+    { ...pack, id: undefined },
+    { ...shop, shop: { ...(shop.shop as object), public_id: undefined } },
+    { ...shop, standing: "gone" },
+    { ...shop, saved_at: "hier" },
+  ])
+    expect([one, withOne(one)]).toEqual([one, false]);
+
+  const savings = examples("getMySavings") as { items: Record<string, unknown>[] }[];
+  expect(savings.length).toBeGreaterThan(0);
+  for (const value of savings) expect(isSavings(value)).toBe(true);
+  const purchases = savings.flatMap((one) => one.items);
+  const proved = purchases.find((one) => one.reference !== undefined) as Record<string, unknown>;
+  const bare = purchases.find((one) => one.reference === undefined) as Record<string, unknown>;
+  expect([proved, bare].every(Boolean)).toBe(true);
+  const total = (proved.reference as { total_xof: number }).total_xof;
+  const withPurchase = (one: Record<string, unknown>) => isSavings({ ...savings[0], items: [one] });
+  // Paid more than the reference: nothing saved, never less than nothing.
+  for (const one of [proved, bare, { ...proved, paid_xof: total + 500, saved_xof: 0 }])
+    expect([one, withPurchase(one)]).toEqual([one, true]);
+  for (const one of [
+    { ...proved, saved_xof: (proved.saved_xof as number) + 1 },
+    { ...proved, paid_xof: total + 500, saved_xof: -500 },
+    { ...proved, saved_xof: undefined },
+    { ...bare, saved_xof: 500 },
+    { ...proved, paid_xof: 13_800.5 },
+    { ...proved, quantity: 0 },
+    { ...proved, collected_at: "hier" },
+    { ...proved, branch: undefined },
+  ])
+    expect([one, withPurchase(one)]).toEqual([one, false]);
+  expect(isSavings({ ...savings[0], total_xof: -1 })).toBe(false);
+  expect(isSavings({ ...savings[0], server_time: undefined })).toBe(false);
+
+  // Nothing is kept but what the pages read (T9).
+  const read = async (body: unknown, query: typeof favouritesQuery | typeof savingsQuery) =>
+    JSON.stringify((await query(() => Promise.resolve({ kind: "ok", status: 200, body, serverTime: null }))()).data);
+  const more = { buyer: "SENTINEL", budget_xof: 765_432 };
+  const all = [
+    await read(
+      { ...lists[0], next_cursor: undefined, items: items.map((one) => ({ ...one, ...more })) },
+      favouritesQuery,
+    ),
+    await read(
+      { ...savings[0], next_cursor: undefined, items: purchases.map((one) => ({ ...one, ...more })) },
+      savingsQuery,
+    ),
+  ];
+  for (const one of all) expect(one).not.toMatch(/SENTINEL|765432/u);
 });
 
 test("a buyer's alerts are read as the contract gives them: a price only on one that watches, at or under its target, and never a private answer (B25, T11, T27, app/st3-alerts)", async () => {

@@ -80,6 +80,8 @@ describe("the destination", () => {
     "/prix-du-jour/var_01J-riz_25",
     "/prix-du-jour/var_01J-riz_25/reserver?prix=qte_1",
     "/prix-du-jour/var_01J-riz_25/alerte",
+    // A shop's page, back from signing in to keep it (B31).
+    "/boutique/sto_01J-awa",
   ])("%s is one of the app's", (path) => {
     expect(destinationOf(path)).toBe(path);
     expect(destinationOf([path])).toBe(path);
@@ -101,6 +103,13 @@ describe("the destination", () => {
     "/prix-du-jour/demandes/inq_1",
     "/prix-du-jour/alertes",
     "/prix-du-jour/alertes/alr_1",
+    "/boutique",
+    "/boutique/",
+    "/boutique/sto_1/avis",
+    "/boutique/sto_1?de=sto_2",
+    "/boutique/../moi",
+    "//boutique/sto_1",
+    "/favoris",
     "/prix-du-jour/alertes/alerte",
     "/prix-du-jour/demandes/alerte",
     "/prix-du-jour/var_1/alerte?prix=13500",

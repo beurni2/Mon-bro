@@ -443,7 +443,7 @@ test("the reviews failing leave the page, and are tried again alone; the newest 
   expect(text("shop-reviews-newest")).toBe("Les 2 avis les plus récents sont affichés.");
 });
 
-test("no screen lists shops or opens a shop's page but an offer, a reservation, a shop's price of the day, its private answer (ux §08), their review (B22) and the page itself (FQ52; ai §1.2)", () => {
+test("no screen lists shops or opens a shop's page but an offer, a reservation, a shop's price of the day, its private answer (ux §08), their review (B22), a shop the buyer keeps (B26) and the page itself (FQ52; ai §1.2)", () => {
   const sources = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((one) =>
       one.isDirectory() ? sources(join(folder, one.name)) : [join(folder, one.name)],
@@ -454,7 +454,13 @@ test("no screen lists shops or opens a shop's page but an offer, a reservation, 
       .filter((file) => /\.tsx?$/.test(file) && words.test(readFileSync(file, "utf8")))
       .map((file) => file.slice(root.length + 1))
       .sort();
-  expect(using(/["'`]\/boutique\//)).toEqual(["src/requests/ShopPageFlow.tsx", "src/requests/open.ts"]);
+  // The page to its other branches, the way every other screen goes, and a guest's way back to the page they
+  // were on when they signed in to keep it (src/nav/destination.ts, T19).
+  expect(using(/["'`]\/boutique\//)).toEqual([
+    "src/nav/destination.ts",
+    "src/requests/ShopPageFlow.tsx",
+    "src/requests/open.ts",
+  ]);
   expect(using(/toShop\(/)).toEqual([
     "src/daily/AskFlow.tsx",
     "src/daily/DayFlow.tsx",
@@ -462,5 +468,6 @@ test("no screen lists shops or opens a shop's page but an offer, a reservation, 
     "src/requests/CompareFlow.tsx",
     "src/requests/ReservationFlow.tsx",
     "src/requests/ReserveFlow.tsx",
+    "src/saved/SavedFlow.tsx",
   ]);
 });

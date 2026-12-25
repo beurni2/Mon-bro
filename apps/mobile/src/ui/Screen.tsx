@@ -76,6 +76,8 @@ type Props = {
   title?: string;
   onBack?: () => void;
   backLabel?: string;
+  /** At the right of the top bar: the heart that keeps the page's pack or shop (handoff 6's F03). */
+  action?: ReactNode;
   header?: ReactNode;
   dock?: ReactNode;
   children: ReactNode;
@@ -99,6 +101,7 @@ export function Screen({
   title,
   onBack,
   backLabel,
+  action,
   header,
   dock,
   children,
@@ -166,7 +169,7 @@ export function Screen({
           <Txt variant="strong" tone="forest" accessibilityRole="header" style={styles.topTitle}>
             {title}
           </Txt>
-          <View style={styles.hit} />
+          {action ?? <View style={styles.hit} />}
         </View>
       ) : null}
       <ScrollView

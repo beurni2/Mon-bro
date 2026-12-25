@@ -8,6 +8,7 @@
 // while the page is open.
 // Its prices of the day (Stage 3, slice 4b) come with the page: each leaves at its last instant by the
 // server's clock (T1, T2), and « Comparer » opens that pack in Le Prix du Jour, in the buyer's own zones.
+// Its heart keeps the branch in Favoris (Stage 3, slice 9; src/saved/SavedFlow.tsx).
 // « Changer de succursale » opens another branch over this one, naming the branch it came from (`de`),
 // so Android's Back leads there (F57's note), and choosing the branch under this one goes back to it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,12 +21,16 @@ import { useOnline } from "../api/online.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
 import { useReadAtEnd } from "../daily/read.ts";
+import { usePreferencesGate } from "../prefs/gate.tsx";
 import { ShopPage, type ShopReviewsProps } from "../screens/Shop.tsx";
+import { useHeart } from "../saved/SavedFlow.tsx";
 import { useServerNow } from "./CompareFlow.tsx";
 import { refreshedOf } from "./pickupWords.ts";
 import { categoryLine, newestLine, reviewViewOf, shopViewOf } from "./shopWords.ts";
 
 export function ShopPageScreen() {
+  // A new account signed in from the heart is asked its preferences, as from a pack's page.
+  usePreferencesGate();
   const router = useRouter();
   const navigation = useNavigation();
   const send = useApi();
@@ -52,6 +57,8 @@ export function ShopPageScreen() {
   const [listed, setListed] = useState(false);
   const [allPrices, setAllPrices] = useState(false);
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
+
+  const heart = useHeart({ type: "shop", id: publicId }, `/boutique/${publicId}`);
 
   const shop = page.data?.data ?? null;
   const gone = publicId === "" || page.data?.data === null;
@@ -128,6 +135,7 @@ export function ShopPageScreen() {
             }
           : null
       }
+      heart={heart}
       changed={changed}
       categories={categoryLine(
         shop?.front.category_ids ?? [],
