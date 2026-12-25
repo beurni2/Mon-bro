@@ -72,6 +72,7 @@ describe("the authorization module", () => {
           routeMode: "merchant_product_selection",
         },
         { action: "reservation.own", buyerId: "usr_ben" },
+        { action: "payment.own", buyerId: "usr_ben" },
         { action: "case.own", buyerId: "usr_ben", openedBy: "buyer" },
         { action: "upload.own", uploaderId: "usr_ben", purpose: "request_photo" },
         { action: "merchant.read", merchantId: BOUTIQUE },
@@ -269,6 +270,13 @@ describe("the authorization module", () => {
       }
     });
 
+    it("shows a payment to its buyer alone: to another buyer, and to everyone at the shop, it's missing (T7, T9)", () => {
+      expect(decide(ben, { action: "payment.own", buyerId: "usr_ben" }, NOW)).toEqual(ALLOW);
+      for (const actor of [owner, at("manager"), at("cashier"), at("finance"), competitor, person("usr_debby")]) {
+        expect(decide(actor, { action: "payment.own", buyerId: "usr_ben" }, NOW), actor.userId).toEqual(NOT_FOUND);
+      }
+    });
+
     it("shows a buyer's upload to its uploader alone, and only for a buyer's purpose", () => {
       for (const purpose of ["request_photo", "case_evidence"]) {
         expect(decide(ben, { action: "upload.own", uploaderId: "usr_ben", purpose }, NOW), purpose).toEqual(ALLOW);
@@ -293,6 +301,7 @@ describe("the authorization module", () => {
         { action: "price_alert.own", buyerId: "usr_staff" },
         { action: "favourite.own", buyerId: "usr_staff" },
         { action: "reservation.own", buyerId: "usr_staff" },
+        { action: "payment.own", buyerId: "usr_staff" },
         { action: "upload.own", uploaderId: "usr_staff", purpose: "request_photo" },
       ] satisfies Request[]) {
         expect(decide(studio(["admin"]), request, NOW), request.action).toEqual(UNAUTHENTICATED);

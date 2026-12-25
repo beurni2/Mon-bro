@@ -12,15 +12,16 @@ import { redirect } from "next/navigation";
 import { call, type DifferenceBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import {
+  differenceCorrectHref,
   differenceHref,
   differenceProofHref,
+  differenceReturnHref,
   differenceStepWords,
   listOf,
   meaningWords,
   movementWords,
   pickDifference,
   sideWords,
-  type Correction,
   type Difference,
   type DifferenceSide,
 } from "../../../../../src/differences.ts";
@@ -39,6 +40,7 @@ import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { CorrectLinks, Corrections } from "../../correct/corrections.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { DifferenceRecord } from "./flow.tsx";
@@ -130,6 +132,14 @@ export default async function DifferencePage({
         looks: lookChoices(difference.serverTime),
       }}
       goneHead={<PageHead title={t("differences.page.pageTitle")} />}
+      correcting={
+        <CorrectLinks
+          about="difference"
+          correcting={difference}
+          href={differenceCorrectHref(difference.id, ...place)}
+          giveBackHref={difference.giveBackXof === null ? null : differenceReturnHref(difference.id, ...place)}
+        />
+      }
       head={
         <PageHead title={<WithReferences text={t("differences.page.title", { reference: difference.reference })} />}>
           <div className="head-line">
@@ -297,49 +307,6 @@ function HeldMoney({ blocks }: { readonly blocks: Difference["blocks"] }) {
           ))}
         </tbody>
       </table>
-    </section>
-  );
-}
-
-/** Each correction proposed, the last first: what it says happened, where it stands, and who said so (FQ127). */
-function Corrections({ corrections, when }: { readonly corrections: readonly Correction[]; readonly when: When }) {
-  if (corrections.length === 0) return null;
-  const who = (name: string, at: string) =>
-    t("differences.correction.who", { name: name === "" ? t("refunds.list.team") : name, when: when(at) });
-  return (
-    <section className="stack" aria-labelledby="corrections-title">
-      <h2 id="corrections-title">{t("differences.correction.title")}</h2>
-      {corrections.map(({ reference, kind, state, amountXof, reason, by, proposedAt, decidedBy, decidedAt, note }) => (
-        <div key={reference} className="stack">
-          <div className="head-line">
-            <h3>{t(`differences.correction.kind.${kind}`)}</h3>
-            <p className="badge">{t(`differences.correction.state.${state}`)}</p>
-          </div>
-          <Facts
-            facts={[
-              amountXof === null
-                ? null
-                : { label: t("differences.correction.amount"), value: formatAmount(amountXof), figure: true },
-              { label: t("differences.correction.by"), value: who(by, proposedAt) },
-              {
-                label: t("differences.correction.reason"),
-                value: <span className="kept-text">{reason}</span>,
-                long: true,
-              },
-              (state === "approved" || state === "refused") && decidedAt !== null
-                ? { label: t(`differences.correction.decidedBy.${state}`), value: who(decidedBy ?? "", decidedAt) }
-                : null,
-              note === null
-                ? null
-                : {
-                    label: t("differences.correction.note"),
-                    value: <span className="kept-text">{note}</span>,
-                    long: true,
-                  },
-            ]}
-          />
-        </div>
-      ))}
     </section>
   );
 }

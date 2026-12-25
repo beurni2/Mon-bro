@@ -494,7 +494,8 @@ export interface AuditEvent {
     | "indexing_job"
     | "ai_vocabulary_term"
     | "price_check"
-    /** None only for a search of accounts, which records who and when, never what (0033; T13). */
+    | "payment"
+    /** None only for a search of accounts or of payments, and the list of those to check: who and when, never what (0033, 0060; T13). */
     | null;
   readonly targetId: string | null;
   /**
@@ -505,7 +506,8 @@ export interface AuditEvent {
    * (0017), with a branch's registrations and their changes (0018), and with an approval of a shop's
    * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
    * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032), and with a case Studio
-   * opens for an account and a search of accounts (0033), and with what a price check found (0056).
+   * opens for an account and a search of accounts (0033), and with what a price check found (0056),
+   * and with a payment's reads and checks (0060).
    */
   readonly reason: string | null;
   readonly requestId: string;

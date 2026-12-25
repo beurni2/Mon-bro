@@ -2206,6 +2206,7 @@
       "statementBuyer": "Ce que l’acheteur écrit",
       "shopMessage": "Ce que lit la boutique",
       "reasonBoth": "Motif interne, jamais lu par l’acheteur ni par la boutique",
+      "byCorrection": "Correction",
       "byShop": "Par la boutique",
       "byPartner": "Confirmé par le partenaire",
       "bySystem": "Ouvert automatiquement par Mon Bro",
@@ -3675,6 +3676,7 @@
       "paid": "Versé",
       "none": "Rien : tout revient à l’acheteur"
     },
+    "shareTakenBack": "Rien",
     "shareFrom": "À verser à partir du {when}, si rien ne bloque d’ici là",
     "sharePickup": "Attend le retrait du produit",
     "hold": {
@@ -4274,12 +4276,12 @@
     },
     "correction": {
       "title": "Corrections",
-      "amount": "Montant",
       "reason": "Motif",
       "by": "Proposée par",
       "decidedBy": {
         "approved": "Approuvée par",
-        "refused": "Refusée par"
+        "refused": "Refusée par",
+        "withdrawn": "Annulée par"
       },
       "note": "Réponse",
       "who": "{name} · {when}",
@@ -4294,6 +4296,7 @@
         "proposed": "À approuver",
         "approved": "Approuvée",
         "refused": "Refusée",
+        "withdrawn": "Annulée",
         "outdated": "Annulée : la situation a changé"
       }
     },
@@ -4310,6 +4313,7 @@
       "proposed": "Correction proposée",
       "approved": "Correction approuvée",
       "refused": "Correction refusée",
+      "withdrawn": "Correction annulée",
       "outdated": "Correction annulée : la situation a changé",
       "given_back": "Argent à rendre à la personne qui l’a payé",
       "settled": "Différence réglée"
@@ -4327,5 +4331,89 @@
       "state": "Cette différence est déjà réglée."
     },
     "changedTitle": "Cette différence a changé"
+  },
+  "corrections": {
+    "pageTitle": "Corriger nos comptes",
+    "about": "Rien ne change tant qu’une autre personne n’a pas approuvé la correction.",
+    "question": "Comment régler cette différence ?",
+    "missingKind": "Choisissez comment régler cette différence.",
+    "needsProof": "Il faut d’abord joindre la réponse écrite du partenaire.",
+    "freesTitle": "Une fois la correction approuvée",
+    "propose": "Proposer la correction",
+    "effect": {
+      "title": "Ce qui change",
+      "proposed": "Ce qui était proposé",
+      "keep_ours": "Rien ne change chez nous : c’est au partenaire de corriger son côté.",
+      "partner_fee": "Mon Bro paie {amount} de frais.",
+      "match_payment": "Les {amount} reçus comptent pour l’achat {order}.",
+      "matchNoOrder": "Les {amount} reçus comptent pour leur achat.",
+      "refund": "{amount} de trop sont à rendre à l’acheteur.",
+      "shopLoses": "{amount} en moins sur l’argent à verser à la boutique.",
+      "shopOwes": "La boutique a déjà été payée : elle devra rendre {amount}.",
+      "lost": "Mon Bro perd {amount}. Ni l’acheteur ni la boutique ne les paient.",
+      "left": "{amount} resteront à régler par une autre correction.",
+      "frees": "Achat {order} : {amount} pour {shop} ne seront plus bloqués.",
+      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison."
+    },
+    "decide": {
+      "pageTitle": "Correction à approuver",
+      "what": "Correction",
+      "by": "Proposée par",
+      "own": "Vous l’avez proposée : une autre personne doit l’approuver.",
+      "proofs": "Lire les preuves jointes",
+      "reason": "Votre motif",
+      "approve": "Approuver la correction",
+      "refuse": "Refuser la correction",
+      "cancel": "Annuler ma proposition"
+    },
+    "back": {
+      "pageTitle": "Rendre cet argent",
+      "amount": "Somme à rendre",
+      "to": "À la personne qui l’a payée, et à personne d’autre.",
+      "button": "Rendre {amount}",
+      "noneTitle": "Rien à rendre pour le moment"
+    },
+    "done": {
+      "proposedTitle": "Correction proposée",
+      "proposed": "Une autre personne doit l’approuver. Rien n’a encore changé.",
+      "approvedTitle": "Correction approuvée",
+      "approvedDifference": "Cette différence est réglée.",
+      "approvedCase": "La boutique peut lire votre décision dans son dossier.",
+      "refusedTitle": "Correction refusée",
+      "refused": "Nos comptes n’ont pas changé.",
+      "withdrawnTitle": "Proposition annulée",
+      "withdrawn": "Nos comptes n’ont pas changé.",
+      "givenBackTitle": "Remboursement demandé",
+      "givenBack": "Le remboursement montre où en est cet argent."
+    },
+    "ending": {
+      "unknownTitle": "Envoi peut-être enregistré",
+      "unknown": "Le service n’a pas répondu. Réessayez : l’envoi ne sera enregistré qu’une fois.",
+      "refusedTitle": "Envoi non enregistré",
+      "changed": "Rien n’a été enregistré. Relisez ce qui suit avant de continuer.",
+      "changedMaybe": "Votre envoi précédent a peut-être été enregistré. Relisez ce qui suit avant de continuer.",
+      "staleTitle": "Cette correction n’est plus possible",
+      "stale": "Ce qu’elle devait changer n’est plus pareil. Rien n’a été enregistré."
+    },
+    "none": {
+      "title": "Rien à corriger pour le moment",
+      "body": "La page de cette différence montre où elle en est."
+    },
+    "record": {
+      "waits": "Une correction attend votre accord.",
+      "decide": "Lire et décider",
+      "own": "Voir ma proposition",
+      "waitsRefund": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le remboursement {reference}.",
+      "waitsPayout": "Avant de corriger nos comptes, il faut la réponse du partenaire sur le versement {reference}.",
+      "title": "Régler cette différence"
+    },
+    "case": {
+      "pageTitle": "Décider qui paie",
+      "question": "Qui paie cette somme ?",
+      "missingKind": "Choisissez qui paie cette somme.",
+      "recordTitle": "Argent repris par le partenaire",
+      "record": "Le partenaire a repris {amount}.",
+      "left": "Il reste {amount} à régler."
+    }
   }
 }

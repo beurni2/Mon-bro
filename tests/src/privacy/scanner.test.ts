@@ -57,15 +57,26 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
-  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98)", () => {
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment (S09)", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
+    const FINANCES = ["ai_spending", "finance"];
+    const OF_PAYMENTS = [
+      ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
+      ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
+      ...["MoneyEvent", "StudioPaidOrder", "PaymentProduct", "ShopShare"],
+    ];
     expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());
     for (const [schema, fields] of Object.entries(studio)) {
       expect(support[schema], schema).toEqual(
-        schema === "StudioOverview" ? fields.filter((field) => field !== "ai_spending") : fields,
+        schema === "StudioOverview"
+          ? fields.filter((field) => !FINANCES.includes(field))
+          : OF_PAYMENTS.includes(schema)
+            ? []
+            : fields,
       );
     }
-    expect(studio["StudioOverview"]).toContain("ai_spending");
+    expect(studio["StudioOverview"]).toEqual(expect.arrayContaining(FINANCES));
+    for (const schema of OF_PAYMENTS) expect(studio[schema], schema).not.toEqual([]);
   });
 
   it("catches a field the contract allows but the audience's whitelist doesn't list", async () => {

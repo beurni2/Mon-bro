@@ -27,6 +27,64 @@ export function installationId(): string {
   return randomUUID();
 }
 
+/** What 0058 and 0059 keep of an order, its payments and its money. */
+export const KEPT_MONEY = [
+  "payment_event",
+  "payment",
+  "partner_message",
+  "partner_answer",
+  "journal_line",
+  "journal_entry",
+  "debit",
+  "paid_order",
+] as const;
+
+/** Does `remove` with the triggers that keep `tables` set aside, in this transaction alone. */
+export async function unkept(tx: TransactionSql, tables: readonly string[], remove: () => Promise<unknown>) {
+  for (const table of tables) await tx`ALTER TABLE app.${tx(table)} DISABLE TRIGGER USER`;
+  await remove();
+  for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
+}
+
+/**
+ * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with their debits, the
+ * journal's entries about them, and what the partner said of them.
+ */
+export async function removePaidOrders(
+  tx: TransactionSql,
+  which: PendingQuery<Row[]>,
+  unasked: readonly string[] = [],
+): Promise<void> {
+  const orders = (await tx<{ id: string }[]>`SELECT id FROM app.paid_order WHERE id IN (${which})`).map(({ id }) => id);
+  const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
+    SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
+  if (orders.length === 0 && payments.length === 0) return;
+  const ids = payments.map(({ id }) => id);
+  const references = payments.map(({ reference }) => reference);
+  const debits = [
+    ...payments.flatMap(({ debit_id: debit }) => (debit === null ? [] : [debit])),
+    ...(await tx<{ id: string }[]>`SELECT id FROM app.debit WHERE order_id = ANY(${orders})`).map(({ id }) => id),
+  ];
+  await tx`
+    DELETE FROM app.job WHERE subject_id = ANY(${ids})
+      OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
+  // One statement: an order names the debit that pays it, and that debit names it back.
+  await unkept(
+    tx,
+    KEPT_MONEY,
+    () => tx`
+      WITH steps AS (DELETE FROM app.payment_event WHERE payment_id = ANY(${ids})),
+           paid AS (DELETE FROM app.payment WHERE id = ANY(${ids})),
+           told AS (DELETE FROM app.partner_message WHERE about_reference = ANY(${references})),
+           answered AS (DELETE FROM app.partner_answer WHERE reference = ANY(${references})),
+           lines AS (DELETE FROM app.journal_line
+                     WHERE entry_id IN (SELECT id FROM app.journal_entry WHERE debit_id = ANY(${debits}))),
+           entries AS (DELETE FROM app.journal_entry WHERE debit_id = ANY(${debits})),
+           taken AS (DELETE FROM app.debit WHERE id = ANY(${debits}))
+      DELETE FROM app.paid_order WHERE id = ANY(${orders})`,
+  );
+}
+
 /**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
@@ -47,6 +105,11 @@ export async function removeMerchants(
   const merchants = merchantIds as string[];
   const users = userIds as string[];
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
+  await removePaidOrders(
+    tx,
+    tx`SELECT o.id FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
+       WHERE b.merchant_id = ANY(${merchants}) OR o.user_id = ANY(${users})`,
+  );
   await tx`LOCK TABLE app.staff_invitation IN ACCESS EXCLUSIVE MODE`;
   await tx`
     LOCK TABLE app.branch_photo_copy, app.branch_photo, app.verification_document, app.verification_event,

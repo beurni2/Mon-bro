@@ -1485,6 +1485,12 @@ h3 {
   padding-block: var(--mon_bro-space-2);
 }
 
+/* What a choice still needs, under its words. */
+.link-button.of-choice {
+  justify-self: start;
+  margin-inline-start: calc(1.375rem + var(--mon_bro-space-3));
+}
+
 /* A withdrawal's replacements past a few: a list of their own that scrolls under the search. */
 .replacement-list.long-list {
   max-height: 360px;

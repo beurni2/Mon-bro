@@ -79,6 +79,31 @@ const unnamed = {
   partner: without(difference("not_asked")["partner"] as Record<string, unknown>, "reference"),
   can_check: false,
 };
+/** The first correction taken back and another proposed, both by somebody else. */
+const otherCorrection = (() => {
+  const waiting = difference("to_decide");
+  const [first] = waiting["corrections"] as readonly [Record<string, unknown>];
+  const effect = first["effect"] as Record<string, unknown>;
+  const loss = { ...first, id: "cor_perte", reference: "Q6WM-3HKT", kind: "loss" };
+  return {
+    ...waiting,
+    version: Number(waiting["version"]) + 2,
+    corrections: [{ ...loss, effect: { ...effect, lost_xof: effect["amount_xof"] } }],
+  };
+})();
+/** Taken back by whoever had proposed it. */
+const takenBack = (() => {
+  const refused = difference("refused");
+  const [first] = refused["corrections"] as readonly [Record<string, unknown>];
+  const by = first["by"];
+  return {
+    ...refused,
+    corrections: [{ ...first, decided_by: by, decision_note: "Proposée par erreur." }],
+    history: (refused["history"] as readonly Record<string, unknown>[]).map((step) =>
+      step["kind"] === "refused" ? { ...step, by, note: "Proposée par erreur." } : step,
+    ),
+  };
+})();
 const withProof = contractExample("addStudioDifferenceProofs", "attached");
 
 export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
@@ -158,6 +183,8 @@ export const SETTLEMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-difference-then-settled": { ...read, body: foundByPartner, inTurn: [missingPayout, foundByPartner] },
   "web-difference-then-followed": { ...read, body: followed, inTurn: [rice, followed] },
   "web-difference-followed-now": { ...read, body: followed },
+  "web-difference-correction-taken-back": { ...read, body: takenBack },
+  "web-difference-other-correction": { ...read, body: otherCorrection },
   "web-difference-unnamed": { ...read, body: unnamed },
   "web-difference-proved": { ...read, body: withProof },
   "web-difference-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_difference_missing") },

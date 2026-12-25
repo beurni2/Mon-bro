@@ -18,6 +18,7 @@ import {
   fakeLanguage,
   fakeSpeech,
   fakeStorage,
+  PartnerUnreachable,
   recordingSms,
   simulatedAdapter,
   simulatedPartner,
@@ -137,8 +138,11 @@ export function matrixPart(
     const embedding = fakeEmbedding({ keep: true });
     embedded.push(embedding.received);
     const speech = fakeSpeech();
-    // It reads a message with its key alone, so its own tables aren't there (docs/plans/stage-4-partner.md).
-    const partner = simulatedAdapter(simulatedPartner({ sql: pool, clock, signingKey: PARTNER_KEY }), PARTNER_KEY);
+    // It reads a message with its key alone, and answers no question: « Vérifier le statut » says so.
+    const partner = {
+      ...simulatedAdapter(simulatedPartner({ sql: pool, clock, signingKey: PARTNER_KEY }), PARTNER_KEY),
+      lookupCollection: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
+    };
     const app = buildApp(
       { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech, partner },
       { logStream: { write: (line) => void logs.push(line.trimEnd()) } },

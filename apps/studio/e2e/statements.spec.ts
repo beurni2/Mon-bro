@@ -495,7 +495,9 @@ test("S12 / Différence: a correction proposed, refused, out of date or approved
   const corrections = section(page, "Corrections");
   await expect(corrections.getByRole("heading", { level: 3 })).toHaveText("Frais gardés par le partenaire");
   await expect(corrections.locator(".badge")).toHaveText("À approuver");
-  await expect(fact(corrections, "Montant")).toHaveText(/^500\s+F\s+CFA$/u);
+  await expect(fact(corrections, "Ce qui change")).toHaveText(
+    /^Mon Bro paie 500\sF\sCFA de frais\.\s*Achat H6WN-2PQD\s: 10\s000\sF\sCFA pour Boutique A · Gounghin ne seront plus bloqués\.$/u,
+  );
   await expect(fact(corrections, "Proposée par")).toHaveText(/ · \d/u);
   await expect(section(page, "Preuves")).toContainText("Document 1");
   await expect(rows(page, "Les deux côtés").first()).toHaveText(/^Chez nous\s*5\s+000\s+F\s+CFA/su);
@@ -507,6 +509,9 @@ test("S12 / Différence: a correction proposed, refused, out of date or approved
   await expect(badge(page)).toHaveText("À régler");
   await expect(corrections.locator(".badge")).toHaveText("Refusée");
   await expect(fact(corrections, "Refusée par")).toHaveText(/ · \d/u);
+  // It never happened: what it says is what was proposed.
+  await expect(fact(corrections, "Ce qui change")).toHaveCount(0);
+  await expect(fact(corrections, "Ce qui était proposé")).toHaveText(/^Mon Bro paie 500\sF\sCFA de frais\.$/u);
   await shoot(page, "S12-difference-correction-refusee", ["390"]);
   await mock(context, { getStudioDifference: "example=outdated" });
   await page.reload();
