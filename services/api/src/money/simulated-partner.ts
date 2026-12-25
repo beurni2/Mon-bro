@@ -59,6 +59,9 @@ export const CODES = {
   declined: "NOT_ACCEPTED",
 } as const;
 
+/** What every record made from its word carries (T44). */
+export const SIMULATED = { provider: "simulated", environment: "simulation", simulated: true } as const;
+
 /** The header that carries a message's signature: `t=<seconds>,v1=<hex>`, over the seconds, a dot and the body. */
 export const SIGNATURE_HEADER = "simulated-partner-signature";
 

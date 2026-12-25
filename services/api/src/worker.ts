@@ -7,13 +7,17 @@
 // (./ai/embedding.ts; ADR-047). On `dev`, Cloudflare's models read the evaluation alone, its synthetic cases
 // and recordings and the published catalog around them (./ai/workers-ai.ts; FQ59, FQ93, FQ97, FQ103), once
 // `ops ai-keys` has put CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on Fly, never logged (T57); without
-// them a run stops and every other job goes on (T69).
+// them a run stops and every other job goes on (T69). On `dev`, once `ops keys` has put SIMULATED_PARTNER_KEY on Fly,
+// it also speaks to the simulated payment partner, and sends that partner's own messages to our public route, at
+// MONBRO_API_URL (./money/dev-partner.ts, ./money/simulated-sender.ts; T44).
 
 import { commitOfImage } from "./ai-evaluation.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
 import { evaluatedModels } from "./ai/workers-ai.ts";
 import { connect } from "./db/connection.ts";
+import { devPartner } from "./money/dev-partner.ts";
 import { simulatedPartnerPresent } from "./money/simulated-partner.ts";
+import { routeOf, runSender } from "./money/simulated-sender.ts";
 import { readStorageConfig } from "./storage/config.ts";
 import { supabaseStorage } from "./storage/supabase.ts";
 import { prepareClock } from "./time/clock.ts";
@@ -27,6 +31,8 @@ const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
 await simulatedPartnerPresent(environment, sql);
+const paying = devPartner(environment, process.env, sql, clock);
+const route = paying === undefined ? undefined : routeOf(process.env["MONBRO_API_URL"]);
 
 const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -36,5 +42,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 const commit = commitOfImage(process.env["FLY_IMAGE_REF"]);
 const evaluated = evaluatedModels(process.env);
-await runWorker({ sql, clock, storage, embedding: fakeEmbedding(), evaluated, commit }, stop.signal);
+const deps = { sql, clock, storage, embedding: fakeEmbedding(), evaluated, commit };
+if (paying === undefined || route === undefined) await runWorker(deps, stop.signal);
+else {
+  await Promise.all([
+    runWorker({ ...deps, partner: paying.partner }, stop.signal),
+    runSender({ sql, theirs: paying.theirs, route }, stop.signal),
+  ]);
+}
 await sql.end({ timeout: 5 });

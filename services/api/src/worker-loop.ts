@@ -192,7 +192,7 @@ export async function workOnce(deps: WorkerDeps, options: WorkerOptions = {}): P
 }
 
 /** Waits `ms`, or less if `signal` aborts first. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) {
       resolve();
