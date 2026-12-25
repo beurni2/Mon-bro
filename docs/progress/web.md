@@ -115,7 +115,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #404, merged on 2026-12-25 (`a157563d1`): Remboursements read against the real server, and the one sentence that corrected.
     - PR #407, merged on 2026-12-25 (`0a9f10652`): finance reads and works the dossiers about money.
     - PR #409, merged on 2026-12-25 (`358dde527`): decisions and appeals read against the real server.
-- **In progress:** `web/st4-recovery-read`: what reading a payment taken back and the proofs against the real server found; built and reviewed, its PR to open.
+- **In progress:** `web/st4-recovery-read`: what reading a payment taken back and the proofs against the real server found; built and reviewed, PR #412, waiting for its approval.
 - **Next:** this branch's PR, then `web/st4-gate-b`, Gate B's web part on `dev`, once the api lane's slices are there; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
