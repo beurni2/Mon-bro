@@ -21,7 +21,7 @@ import type { Deps } from "./deps.ts";
 import { pickupOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
-import { operatorOf } from "./support-cases.ts";
+import { operatorOf } from "./operators.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 

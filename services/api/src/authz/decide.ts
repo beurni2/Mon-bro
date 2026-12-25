@@ -94,6 +94,11 @@ export type Request =
    */
   | { readonly action: "account.open"; readonly accountId: string }
   /**
+   * A case of `kind`, or its place in the queue (S04, S07; FQ71), after `studio.call`: support and administration read
+   * every kind; finance those about money alone (`MONEY_CASES`), and any other is missing to it (T7).
+   */
+  | { readonly action: "case.studio"; readonly kind: string }
+  /**
    * S04: an access to an account (getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest,
    * and a replay of openStudioAccount), after `studio.call`, with its operator as the database has it: its
    * operator alone. Another operator's is missing, exactly as one that isn't there (T7). Whether it is still
@@ -165,7 +170,13 @@ export type Request =
    * lost or recycled number may be in someone else's hands: to its account's buyer, as to anyone else,
    * the branch's staff included, it's missing (T7). Studio reads cases through its own operations.
    */
-  | { readonly action: "case.own"; readonly buyerId: string; readonly openedBy: "buyer" | "studio" }
+  | { readonly action: "case.own"; readonly buyerId: string; readonly openedBy: "buyer" | "studio" | "shop" }
+  /**
+   * One kind of a branch's own cases (listBranchCases to addBranchCaseMessage; M19; spec §18): about a payout, whoever
+   * holds `view_settlements` there; about a sale or a restriction, `manage_branches`. An owner holds both. The branch's
+   * other staff are refused, and to anyone else it doesn't exist (T7, T20). The customer's case is never one of them.
+   */
+  | { readonly action: "branch.case"; readonly branch: BranchFacts; readonly kind: BranchCaseKind }
   /**
    * A buyer's own upload (getMyUpload; a replay of createMyUpload), with its uploader and purpose as the
    * database has them: its uploader alone, and only a buyer's purpose (a request's photo, a case's
@@ -225,7 +236,8 @@ export type Request =
    * An upload for a merchant (createUpload; ADR-010): a verification document, its owner alone, who
    * alone submits the verification it goes in; a branch or catalog photo, the owner or whoever holds
    * `manage_branches` at one of its branches (FQ35); an offer's photo of the actual item, also whoever
-   * holds `answer_requests` at one of them (spec §18; T71). Its other staff can see the merchant, so
+   * holds `answer_requests` at one of them (spec §18; T71); a photo for one of the shop's cases, whoever may open one
+   * at a branch of it (`branch.case`). Its other staff can see the merchant, so
    * they're refused; to anyone else it doesn't exist (T7).
    */
   | { readonly action: "upload.create"; readonly merchantId: string; readonly purpose: UploadPurpose }
@@ -248,7 +260,21 @@ export type ShopMode = "merchant_product_selection" | "merchant_private_offer";
 export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence"];
 
 /** What an upload is for (the contract's UploadPurpose). */
-export type UploadPurpose = "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo";
+export type UploadPurpose =
+  "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence";
+
+/** The cases about money, which finance reads (FQ71); money to get back and a payout's come with their slices. */
+export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale"];
+
+/** What a shop's case is about (the contract's BranchCaseKind; a payment taken back comes with `api/st4-recovery`). */
+export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payout";
+/** What reading, and opening, each takes at its branch (M19). */
+const CASE_CAPABILITY: Readonly<Record<BranchCaseKind, Capability>> = {
+  dispute: "manage_branches",
+  sale: "manage_branches",
+  restriction: "manage_branches",
+  payout: "view_settlements",
+};
 
 /**
  * The tasks that name a catalog variant (spec §6, §9, §18): answering a request with an exact
@@ -346,7 +372,8 @@ function mayUpload(
       ? owns(grants, merchantId, now)
       : owns(grants, merchantId, now) ||
         capableSomewhere(grants, merchantId, "manage_branches", now) ||
-        (purpose === "offer_photo" && capableSomewhere(grants, merchantId, "answer_requests", now));
+        (purpose === "offer_photo" && capableSomewhere(grants, merchantId, "answer_requests", now)) ||
+        (purpose === "case_evidence" && capableSomewhere(grants, merchantId, "view_settlements", now));
   if (allowed) return ALLOW;
   return worksAt(grants, merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
 }
@@ -393,6 +420,11 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
   if (request.action === "account.open") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
     return actor.userId === request.accountId ? refuse("FORBIDDEN") : ALLOW;
+  }
+  if (request.action === "case.studio") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    if (actor.roles.includes("support") || actor.roles.includes("admin")) return ALLOW;
+    return actor.roles.includes("finance") && MONEY_CASES.includes(request.kind) ? ALLOW : refuse("NOT_FOUND");
   }
   if (request.action === "account.access") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
@@ -443,6 +475,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return capableAt(actor.grants, request.branch, "manage_branches", now);
     case "branch.capability":
       return capableAt(actor.grants, request.branch, request.capability, now);
+    case "branch.case":
+      return capableAt(actor.grants, request.branch, CASE_CAPABILITY[request.kind], now);
     case "catalog.propose":
     case "catalog.register": {
       const roles = rolesAt(actor.grants, request.branch, now);

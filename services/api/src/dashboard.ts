@@ -8,6 +8,7 @@ import { problem } from "./answers.ts";
 import type { Capability } from "./authz/capabilities.ts";
 import { decide } from "./authz/decide.ts";
 import { admittedIntents } from "./authz/eligibility.ts";
+import { questionsWaiting } from "./branch-cases.ts";
 import { packsAwaitingPrice } from "./branch-inquiries.ts";
 import { pricesToConfirm } from "./branch-prices.ts";
 import type { Deps } from "./deps.ts";
@@ -33,6 +34,7 @@ const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
  * - `confirm_prices`: the prices to confirm again (./branch-prices.ts `pricesToConfirm`), absent while none of
  *   the branch's prices can reach buyers; and the packs whose price a buyer waits for (./branch-inquiries.ts
  *   `packsAwaitingPrice`).
+ * And Mon Bro's questions that wait for the shop, for whoever reads some of its cases (M19; `questionsWaiting`).
  */
 export async function getBranchDashboard(
   deps: Deps,
@@ -98,6 +100,8 @@ export async function getBranchDashboard(
       if (expired !== null) counts["prices_to_confirm"] = expired;
       counts["price_inquiries"] = await packsAwaitingPrice(tx, branchId, who.now);
     }
+    const questions = await questionsWaiting(tx, who.person, branch, who.now);
+    if (questions !== null) counts["case_questions"] = questions;
     return {
       value: {
         branch: await readBranchRef(tx, branchId),

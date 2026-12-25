@@ -48,6 +48,8 @@ export {
 export { startPayment } from "./money/payments.ts";
 export { coverTakenBack } from "./money/refund-word.ts";
 export { applyMessage, keepMessage } from "./money/partner-messages.ts";
+export { answerFromSide, openSide, sideOf, takeSide, writeToSide } from "./shop-side.ts";
+export { addEvent, attachEvidence, bumpCase, insertCase } from "./support-cases.ts";
 export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";
 export { askPartner } from "./money/payment-jobs.ts";
 export { askRefund } from "./money/refund-jobs.ts";

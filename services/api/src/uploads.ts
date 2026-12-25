@@ -98,10 +98,6 @@ interface Ticket {
  * merchant named, as `decide`'s `upload.create` allows; a PDF only as a verification document.
  */
 export async function createUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  // The contract already names a photo for one of the shop's cases; `api/st4-disputes` serves it
-  // (docs/plans/stage-4-api.md section 5). Until then nothing is looked up or written for one.
-  if ((request.body as { readonly purpose: string }).purpose === "case_evidence")
-    return problem(reply, "INVALID_REQUEST", { param: "purpose" });
   const body = request.body as UploadBody;
   const asked = { action: "upload.create", merchantId: body.merchant_id, purpose: body.purpose } as const;
   const key = idempotencyKey(request.headers["idempotency-key"]);

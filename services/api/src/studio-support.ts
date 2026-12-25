@@ -1,15 +1,17 @@
-// Studio's support cases, slice 8's part 1 (the contract's listStudioSupportCases, getStudioSupportCase,
-// updateStudioSupportCase and resolveStudioSupportCase; S04; spec §14, §17, §19, §32; FQ71 to FQ73;
-// ADR-057; T7, T8, T9, T13, T14, T22, T24, T46, T54; docs/plans/stage-2-support.md section 2).
+// Studio's cases (the contract's listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase and
+// resolveStudioSupportCase; S04, S07; spec §14, §17, §19, §32; FQ71 to FQ73, FQ128; ADR-057; T7, T8, T9, T13, T14, T22,
+// T24, T42, T46, T54; docs/plans/stage-2-support.md section 2, docs/plans/stage-4-disputes.md).
 //
 // Support and admin read every case, its account masked (its reference and the number's last two digits,
 // T13), its subject's states and amounts but never the code (T13) or a budget (T8), every step with the
 // operator who acted, and its evidence through URLs signed for the operator, each signing audited (spec
 // §32). Support and admin take a case, note it (internal, never the buyer's) and write to its buyer; only an
 // admin resolves it or answers its appeal (FQ71, FQ72). Resolving a pickup problem ends its hold once: lifted
-// with a new deadline (FQ73), or the reservation cancelled, released once (T22, T23). Finance has nothing
-// here (spec §32's least privilege): the contract names no finance role, and `decide`'s `studio.call`
-// refuses it before anything is looked up.
+// with a new deadline (FQ73), or the reservation cancelled, released once (T22, T23). Finance reads, takes, notes and
+// writes in the cases about money alone (`decide`'s `case.studio`): any other is missing to it (spec §32).
+//
+// About a payment, a case has its money by our references (./money/case-money.ts) and, about the shop, that shop's side
+// (./shop-side.ts), which moves with it. ./studio-cases.ts writes to the shop and gives the buyer a date.
 //
 // Locks (T24, ADR-057): the case `FOR UPDATE` first; then, for a resolution that ends a hold, the request
 // `FOR NO KEY UPDATE`, the variant `FOR SHARE`, the line `FOR UPDATE` and the reservation `FOR NO KEY
@@ -19,6 +21,8 @@ import { HOLD_LIFETIME, holdDeadline, type OpeningPeriod } from "@monbro/domain/
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { GUEST } from "./authz/actor.ts";
+import { decide, type Refusal } from "./authz/decide.ts";
 import {
   audit,
   idempotencyKey,
@@ -33,9 +37,13 @@ import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { lockIntentOf } from "./intents.ts";
 import { jobAt } from "./jobs.ts";
+import { caseMoney, paymentOfCase } from "./money/case-money.ts";
+import { holdStill } from "./money/payment-reads.ts";
+import { operatorOf } from "./operators.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
-import { reservationAt } from "./reservations.ts";
+import { readBranchRef, reservationAt } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { aboutShop, closeSide, shopOfCase, sideOf, takeSide, waitsForShop, type HeldSide } from "./shop-side.ts";
 import { lockLine, lockVariants } from "./stock-ledger.ts";
 import { studioActor } from "./studio-verification.ts";
 import {
@@ -47,47 +55,78 @@ import {
   evidenceOf,
   historyOf,
   instantOf,
-  lockCase,
-  operatorOf,
+  lockCaseAndOrder,
+  nextNewsOf,
   signEvidence,
   subjectOf,
+  type CaseKind,
   type CaseOutcome,
   type CaseRow,
+  type LockedCase,
 } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
-/** The account as a case shows it: masked (the contract's StudioCaseAccount; T13). */
-const accountOf = (row: CaseRow) => ({
-  account_id: row.user_id,
-  reference: row.account_reference,
-  phone_suffix: row.phone_suffix,
-});
+/** Every kind of case there is (support_case_kind_check). */
+const KINDS: readonly CaseKind[] = [
+  "pickup_problem",
+  "purchase_problem",
+  "payment_problem",
+  "account_recovery",
+  "deletion_request",
+  "other",
+  "shop_sale",
+  "shop_restriction",
+];
 
-/** The case as support and admin read it (the contract's StudioSupportCase), its evidence unsigned. */
+/** The account as a case shows it: masked (the contract's StudioCaseAccount; T13). A shop's has none. */
+const accountOf = (row: CaseRow) =>
+  row.user_id === null
+    ? {}
+    : { account: { account_id: row.user_id, reference: row.account_reference, phone_suffix: row.phone_suffix } };
+
+/**
+ * The case as its reader in Studio reads it (the contract's StudioSupportCase; S04, S07), its evidence unsigned, and the
+ * shop's. What was done through its account is for whoever opens accounts (S04), so never finance's (spec §32). The
+ * caller holds its order still, if it has one, and sampled the clock after (T1, ADR-077).
+ */
 export async function studioCase(
   tx: postgres.TransactionSql,
+  deps: Pick<Deps, "storage" | "partner">,
+  request: FastifyRequest,
   caseId: string,
   now: ServerNow,
 ): Promise<Record<string, unknown>> {
   const row = await caseRow(tx, caseId);
   if (row === undefined) throw new Error("studio-support: a case went missing in its own transaction");
-  const { subject, money } = await subjectOf(tx, row, now, true);
+  const { subject, money: bought } = await subjectOf(tx, row, now, true);
+  const money = await caseMoney(tx, deps, row, now);
+  const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
+  const side = await sideOf(tx, caseId);
   return {
     id: row.id,
     reference: row.reference,
     kind: row.kind,
     state: row.state,
     opened_by: row.opened_by,
-    account: accountOf(row),
+    ...accountOf(row),
     ...(subject === null ? {} : { subject }),
+    ...(money === null ? {} : { money }),
+    ...(side === undefined ? {} : { shop: await shopOfCase(tx, deps, caseId, now), can_ask_shop: mayAsk(side) }),
     statement: row.statement,
     evidence: await evidenceOf(tx, caseId),
+    ...nextNewsOf(row),
+    // The preview that says what a decision would move comes with `api/st4-decisions`.
+    ...(money === null ? {} : { can_decide: false }),
     on_hold: row.on_hold,
     ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
-    history: await historyOf(tx, caseId, true),
+    history: await historyOf(
+      tx,
+      caseId,
+      "refusal" in studioActor(request, "openStudioAccount", now) ? "studio" : "studio_accounts",
+    ),
     ...(row.outcome === null ||
     row.resolution_message === null ||
     row.resolution_reason === null ||
@@ -101,7 +140,7 @@ export async function studioCase(
             by: operatorOf(row.resolved_by, row.resolver_name),
             decided_at: instantOf(row.resolved_us),
             ...(row.new_deadline_us === null ? {} : { new_deadline: instantOf(row.new_deadline_us) }),
-            ...(money === null ? {} : { money }),
+            ...(paid === null ? {} : { money: paid }),
           },
         }),
     ...appealOf(row),
@@ -112,15 +151,59 @@ export async function studioCase(
   };
 }
 
+/** Whether the shop may be written to now: it can answer, and no question waits. */
+export const mayAsk = (side: HeldSide): boolean => side.state !== "resolved" && !waitsForShop(side);
+
+/** The policy on a Studio operation about one case, by its kind (`studio.call`, then `case.studio`). */
+export function caseOperator(
+  request: FastifyRequest,
+  operationId: string,
+  kind: string,
+  now: ServerNow,
+): { readonly userId: string } | { readonly refusal: Refusal } {
+  const operator = studioActor(request, operationId, now);
+  if ("refusal" in operator) return operator;
+  const decision = decide(request.authenticated?.actor ?? GUEST, { action: "case.studio", kind }, now);
+  return decision.allowed ? operator : { refusal: decision.refusal };
+}
+
+/** The kinds of case the caller reads. */
+const kindsRead = (request: FastifyRequest, now: ServerNow): readonly CaseKind[] =>
+  KINDS.filter((kind) => decide(request.authenticated?.actor ?? GUEST, { action: "case.studio", kind }, now).allowed);
+
+/** Whether the caller reads every kind, so that one count holds them all (getStudioOverview). */
+export const readsEveryCase = (request: FastifyRequest, now: ServerNow): boolean =>
+  kindsRead(request, now).length === KINDS.length;
+
+/** The kind of a case, or a refusal: missing, to whoever doesn't read that kind too (T7). */
+async function foundCase(
+  tx: postgres.TransactionSql,
+  request: FastifyRequest,
+  operationId: string,
+  caseId: string,
+  now: ServerNow,
+) {
+  const operator = studioActor(request, operationId, now);
+  if ("refusal" in operator) return operator;
+  const [found] = await tx<{ kind: CaseKind }[]>`SELECT kind FROM app.support_case WHERE id = ${caseId}`;
+  return found === undefined ? { refusal: "NOT_FOUND" as const } : caseOperator(request, operationId, found.kind, now);
+}
+
+/** A side of the answer with photos on it: its buyer's, or its shop's. */
+const hasPhotos = (side: unknown): side is Record<string, unknown> => {
+  const photos = (side as { readonly evidence?: unknown } | undefined)?.evidence;
+  return Array.isArray(photos) && photos.length > 0;
+};
+
 /**
  * Signs a Studio answer's evidence URLs for its operator (T14), after the transaction, once the read is in
  * the audit trail (spec §32's restricted evidence download): no URL is signed that the trail doesn't hold.
  */
-function finishForOperator(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
+export function finishForOperator(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
   return async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
     const out = structuredClone(answer) as Record<string, unknown>;
-    const evidence = out["evidence"];
-    if (Array.isArray(evidence) && evidence.length > 0) {
+    const sides = [out, out["shop"]].filter(hasPhotos);
+    if (sides.length > 0) {
       await deps.sql.begin(async (tx) => {
         const now = await deps.clock.sample(tx);
         const operator = studioActor(request, operationId, now);
@@ -135,7 +218,7 @@ function finishForOperator(deps: Deps, request: FastifyRequest, operationId: str
           now,
         });
       });
-      await signEvidence(deps, out);
+      for (const side of sides) await signEvidence(deps, side);
     }
     return out;
   };
@@ -161,9 +244,28 @@ const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
 const cursorOf = ({ id, on_hold: held, state, resolved_us: resolved }: CaseRow) =>
   `${GROUPS[held ? 0 : resolved === null || state === "appealed" ? 1 : 2]}.${id}`;
 
+/** What a case about money is about, as the queue says it (S07): the product, the branch, and what it waits for. */
+async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
+  const rows = await tx<
+    { id: string; title: string | null; branch_id: string; simulated: boolean | null; waits: boolean | null }[]
+  >`
+    SELECT c.id, accepted.title, coalesce(b.branch_id, o.branch_id) AS branch_id,
+           b.state <> 'resolved' AND b.asked_at IS NOT NULL AND b.answered_at IS NULL AS waits,
+           coalesce(p.simulated, (SELECT first.simulated FROM app.payment first WHERE first.order_id = o.id
+                                  ORDER BY first.started_at, first.id LIMIT 1)) AS simulated
+    FROM app.support_case c
+    LEFT JOIN app.branch_case b ON b.case_id = c.id
+    LEFT JOIN app.payment p ON p.id = c.payment_id
+    LEFT JOIN app.paid_order o ON o.id = coalesce(b.order_id, p.order_id)
+    LEFT JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version
+    WHERE c.id = ANY (${[...ids]}) AND coalesce(b.branch_id, o.branch_id) IS NOT NULL
+  `;
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
 /**
- * S04's queue (listStudioSupportCases), for support and admin: holds first, then the cases waiting, the
- * oldest first, then id; one state's or kind's when asked; each account masked (T13).
+ * The queue (listStudioSupportCases; S04, S07): holds first, then the cases waiting, the oldest first, then id; one
+ * state's or kind's when asked; each account masked (T13). Finance's holds the cases about money alone (FQ71).
  */
 export async function listStudioSupportCases(
   deps: Deps,
@@ -182,30 +284,43 @@ export async function listStudioSupportCases(
       const [mark = "", id = "", ...more] = query.cursor.split(".");
       const group = GROUPS.findIndex((one) => one === mark);
       if (group < 0 || !ID.test(id) || more.length > 0) return { invalid: "cursor" };
-      const [from] = await tx`SELECT 1 FROM app.support_case WHERE id = ${id}`;
+      const [from] = await tx`
+        SELECT 1 FROM app.support_case WHERE id = ${id} AND kind = ANY (${[...kindsRead(request, now)]})
+      `;
       if (from === undefined) return { invalid: "cursor" };
       after = tx`(${order}) > (SELECT ${group}::int, (EXTRACT(EPOCH FROM o.opened_at) * 1000000)::int8, o.id COLLATE "C"
                                FROM app.support_case o WHERE o.id = ${id})`;
     }
     const rows = await caseRows(
       tx,
-      tx`(${query.state ?? null}::text IS NULL OR c.state = ${query.state ?? null})
+      tx`c.kind = ANY (${[...kindsRead(request, now)]})
+         AND (${query.state ?? null}::text IS NULL OR c.state = ${query.state ?? null})
          AND (${query.kind ?? null}::text IS NULL OR c.kind = ${query.kind ?? null}) AND ${after}
          ORDER BY ${order} LIMIT ${limit + 1}`,
     );
     const shown = rows.slice(0, limit);
     const last = rows.length > limit ? shown.at(-1) : undefined;
+    const lines = await moneyLines(
+      tx,
+      shown.map(({ id }) => id),
+    );
     const items = [];
     for (const row of shown) {
       const { subject } = await subjectOf(tx, row, now, true);
+      const line = lines.get(row.id);
+      const title = subject?.["title"] ?? line?.title ?? null;
       items.push({
         id: row.id,
         reference: row.reference,
         kind: row.kind,
         state: row.state,
         opened_by: row.opened_by,
-        account: accountOf(row),
-        ...(subject === null ? {} : { subject_title: subject["title"] }),
+        ...accountOf(row),
+        ...(line === undefined ? {} : { branch: await readBranchRef(tx, line.branch_id) }),
+        ...(title === null ? {} : { subject_title: title }),
+        ...(line === undefined || line.simulated === null ? {} : { simulated: line.simulated }),
+        ...(line === undefined || line.waits === null ? {} : { waits_for_shop: line.waits }),
+        ...nextNewsOf(row),
         on_hold: row.on_hold,
         ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
         opened_at: instantOf(row.opened_us),
@@ -225,7 +340,7 @@ export async function listStudioSupportCases(
   return send(reply, 200, "studio", "StudioSupportCasePage", answer.page);
 }
 
-/** One case (getStudioSupportCase; S04), for support and admin, its evidence signed for the operator and audited. */
+/** One case (getStudioSupportCase; S04, S07), its evidence signed for the operator and audited. */
 export async function getStudioSupportCase(
   deps: Deps,
   request: FastifyRequest,
@@ -233,12 +348,17 @@ export async function getStudioSupportCase(
 ): Promise<FastifyReply> {
   const { case_id: caseId } = request.params as { case_id: string };
   const answer = await deps.sql.begin(async (tx) => {
+    const [about] = await tx<{ payment_id: string | null; order_id: string | null }[]>`
+      SELECT c.payment_id, b.order_id
+      FROM app.support_case c LEFT JOIN app.branch_case b ON b.case_id = c.id WHERE c.id = ${caseId}
+    `;
+    // What a step on it locks (`lockCaseAndOrder`), held still while its page is read.
+    if (about?.payment_id != null) await holdStill(tx, about.payment_id);
+    else if (about?.order_id != null) await tx`SELECT 1 FROM app.paid_order WHERE id = ${about.order_id} FOR SHARE`;
     const now = await deps.clock.sample(tx);
-    const operator = studioActor(request, "getStudioSupportCase", now);
+    const operator = await foundCase(tx, request, "getStudioSupportCase", caseId, now);
     if ("refusal" in operator) return operator;
-    const [found] = await tx`SELECT 1 FROM app.support_case WHERE id = ${caseId}`;
-    if (found === undefined) return { refusal: "NOT_FOUND" as const };
-    return { value: await studioCase(tx, caseId, now) };
+    return { value: await studioCase(tx, deps, request, caseId, now) };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   const out = await finishForOperator(deps, request, "getStudioSupportCase", caseId)(answer.value);
@@ -258,15 +378,13 @@ type Decision =
 
 function studioRefusal(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
   return async (tx: postgres.TransactionSql): Promise<Refusing> => {
-    const operator = studioActor(request, operationId, await deps.clock.sample(tx));
-    if ("refusal" in operator) return operator;
-    const [found] = await tx`SELECT 1 FROM app.support_case WHERE id = ${caseId}`;
-    return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
+    const operator = await foundCase(tx, request, operationId, caseId, await deps.clock.sample(tx));
+    return "refusal" in operator ? operator : undefined;
   };
 }
 
 /** The receipt of a Studio step on a case, or the refusal to answer at once when there's no key. */
-async function studioReceipt(
+export async function studioReceipt(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
@@ -320,10 +438,10 @@ export async function updateStudioSupportCase(
     async (tx): Promise<Outcome> => {
       const first = studioActor(request, operationId, await deps.clock.sample(tx));
       if ("refusal" in first) return first;
-      const locked = await lockCase(tx, caseId);
+      const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
       const now = await deps.clock.sample(tx);
-      const operator = studioActor(request, operationId, now);
+      const operator = caseOperator(request, operationId, locked.kind, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)
@@ -338,12 +456,15 @@ export async function updateStudioSupportCase(
           now,
           tx`assignee_id = ${operator.userId}, state = ${locked.state === "open" ? "in_review" : "appealed"}`,
         );
+        // Its shop reads that someone has it, at the same moment.
+        const side = await sideOf(tx, caseId);
+        if (side?.state === "open") await takeSide(tx, side, operator.userId, now);
       } else if (body.action === "note") {
         await addEvent(tx, caseId, { kind: "note", text: body.text, photos: 0, operatorId: operator.userId }, now);
         version = await bumpCase(tx, caseId, now);
       } else {
-        // Words to the buyer while the case isn't resolved; a case Studio opened has no buyer to write to.
-        if (locked.state === "resolved" || locked.opened_by === "studio") return { refusal: "STATE_CONFLICT" };
+        // Words to the buyer while the case isn't resolved; one Studio or a shop opened has no buyer to write to.
+        if (locked.state === "resolved" || locked.opened_by !== "buyer") return { refusal: "STATE_CONFLICT" };
         await addEvent(
           tx,
           caseId,
@@ -361,7 +482,7 @@ export async function updateStudioSupportCase(
         requestId: request.id,
         now,
       });
-      // A step the buyer reads tells them (ids only); a note, or any step on a case Studio opened, nobody.
+      // A step the buyer reads tells them (ids only); a note, or any step on a case without a buyer, nobody.
       if (body.action !== "note" && locked.opened_by === "buyer") {
         await outbox(tx, {
           type: "support_case.updated",
@@ -373,7 +494,7 @@ export async function updateStudioSupportCase(
           payload: { case_id: caseId },
         });
       }
-      const value = await studioCase(tx, caseId, now);
+      const value = await studioCase(tx, deps, request, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
     },
     finishForOperator(deps, request, operationId, caseId),
@@ -428,7 +549,7 @@ export async function resolveStudioSupportCase(
     async (tx): Promise<Outcome> => {
       const first = studioActor(request, operationId, await deps.clock.sample(tx));
       if ("refusal" in first) return first;
-      const locked = await lockCase(tx, caseId);
+      const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
       // A pickup problem not resolved may still hold its reservation: its locks, in ADR-042's order; the
       // variant and the line only for a cancellation, which releases the units.
@@ -449,7 +570,7 @@ export async function resolveStudioSupportCase(
           : await lockLine(tx, { branchId: facts.branch_id, variantId: facts.variant_id, condition: facts.condition });
       const held = facts === undefined ? undefined : await reservationAt(tx, facts.reservation_id, true);
       const now = await deps.clock.sample(tx);
-      const operator = studioActor(request, operationId, now);
+      const operator = caseOperator(request, operationId, locked.kind, now);
       if ("refusal" in operator) return operator;
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       if (locked.version !== expected)
@@ -469,7 +590,7 @@ export async function resolveStudioSupportCase(
           caseId,
           now,
           tx`state = 'resolved', appeal_answer = ${body.message}, appeal_reason = ${body.reason},
-             answered_by = ${operator.userId}, answered_at = ${at}`,
+             answered_by = ${operator.userId}, answered_at = ${at}, next_news_at = NULL`,
         );
         await decided(
           tx,
@@ -482,11 +603,13 @@ export async function resolveStudioSupportCase(
           version,
           now,
         );
-        const value = await studioCase(tx, caseId, now);
+        const value = await studioCase(tx, deps, request, caseId, now);
         return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
       }
 
       if (locked.state !== "open" && locked.state !== "in_review") return { refusal: "STATE_CONFLICT" };
+      // About the shop of a payment, it's decided instead, as previewed (`api/st4-decisions`; FQ128).
+      if (aboutShop(locked.problem)) return { refusal: "STATE_CONFLICT" };
       const holding = held !== undefined && held.stored === "reserved" && held.on_hold;
       const fits = holding ? body.outcome !== "closed" : body.outcome === "closed";
       if (!fits) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };
@@ -523,10 +646,14 @@ export async function resolveStudioSupportCase(
         now,
         tx`state = 'resolved', outcome = ${body.outcome}, resolution_message = ${body.message},
            resolution_reason = ${body.reason}, resolved_by = ${operator.userId}, resolved_at = ${at},
-           new_deadline = ${newDeadline === null ? null : pgInstant(newDeadline)}`,
+           new_deadline = ${newDeadline === null ? null : pgInstant(newDeadline)}, next_news_at = NULL`,
       );
+      // The shop's own case: what it reads is what's written here.
+      const side = await sideOf(tx, caseId);
+      if (side !== undefined)
+        await closeSide(tx, side, { message: body.message, operatorId: operator.userId, requestId: request.id }, now);
       await decided(tx, request, operator.userId, locked, caseId, "support_case.resolve", body.reason, version, now);
-      const value = await studioCase(tx, caseId, now);
+      const value = await studioCase(tx, deps, request, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
     },
     finishForOperator(deps, request, operationId, caseId),
@@ -534,14 +661,14 @@ export async function resolveStudioSupportCase(
 }
 
 /**
- * A decision's audit row, with its internal reason, and its event with ids only (T46, T55); none for a case
- * Studio opened, which has no buyer to tell (StudioSupportCase.opened_by).
+ * A decision's audit row, with its internal reason, and its event with ids only (T46, T55); none for a case Studio or a
+ * shop opened, which has no buyer to tell (StudioSupportCase.opened_by).
  */
 async function decided(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   operatorId: string,
-  locked: { readonly opened_by: "buyer" | "studio" },
+  locked: Pick<LockedCase, "opened_by">,
   caseId: string,
   action: "support_case.resolve" | "support_case.answer_appeal",
   reason: string,
@@ -557,7 +684,7 @@ async function decided(
     requestId: request.id,
     now,
   });
-  if (locked.opened_by === "studio") return;
+  if (locked.opened_by !== "buyer") return;
   await outbox(tx, {
     type: action === "support_case.resolve" ? "support_case.resolved" : "support_case.updated",
     aggregateType: "support_case",

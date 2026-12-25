@@ -771,7 +771,7 @@ describe("what the commands take", () => {
     expect(takes(studio.StudioCaseNews, { next_news_at: "2026-12-09T16:00:00Z", refund_at: "x" })).toBe(false);
   });
 
-  it("leaves the four case operations Studio already uses as they are: their bodies and their roles", () => {
+  it("opens the case operations Studio already used to finance, for cases about money, but for resolving one, an administrator's (FQ71)", () => {
     const live = [
       "listStudioSupportCases",
       "getStudioSupportCase",
@@ -780,7 +780,9 @@ describe("what the commands take", () => {
     ];
     for (const id of live) {
       const op = SUPPORT_OPERATIONS.find((candidate) => candidate.id === id);
-      expect(op?.studioRoles, id).toEqual(id === "resolveStudioSupportCase" ? ["admin"] : ["support", "admin"]);
+      expect(op?.studioRoles, id).toEqual(
+        id === "resolveStudioSupportCase" ? ["admin"] : ["support", "finance", "admin"],
+      );
     }
     expect(Schema.Compile(BranchCaseSummary).Check(STUDIO_MONEY_CASES.asked)).toBe(false);
   });

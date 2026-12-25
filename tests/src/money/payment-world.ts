@@ -29,7 +29,7 @@ import {
   type OrderTerms,
   type PartnerAdapter,
 } from "@monbro/api/testing";
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { expect } from "vitest";
 import { buyerOf } from "./asks.ts";
 import { holds, OPENED, terms, wrongInTheBooks } from "./orders.ts";
@@ -163,6 +163,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     /** The simulated partner's own side: what it holds, and the messages it sends. */
     theirs,
     signingKey,
+    storage,
     app,
     logs,
     asked,
@@ -383,18 +384,18 @@ async function untilWaiting(sql: Sql, count: number) {
   throw new Error(`${String(count)} never waited`);
 }
 /**
- * Starts each of `acts` while the order is another's, once the one before it waits for it, then lets go: they wait at
- * once, and go in turn. `meanwhile` runs while they all wait.
+ * Starts each of `acts` while the order, or what `held` locks, is another's, once the one before it waits for it, then
+ * lets go: they wait at once, and go in turn. `meanwhile` runs while they all wait.
  */
 export async function inTurn(
   { sql }: PaymentWorld,
-  orderId: string,
+  held: string | ((tx: TransactionSql) => Promise<unknown>),
   acts: readonly (() => Promise<unknown>)[],
   meanwhile: () => void = () => undefined,
 ): Promise<void> {
   const all: Promise<unknown>[] = [];
   await sql.begin(async (tx) => {
-    await lockOrder(tx, orderId);
+    await (typeof held === "string" ? lockOrder(tx, held) : held(tx));
     for (const act of acts) {
       all.push(act());
       await untilWaiting(sql, all.length);
@@ -405,8 +406,8 @@ export async function inTurn(
 }
 
 /** An order whose payment the partner was asked for, and of which it says only what a test tells. */
-export async function asked(world: PaymentWorld) {
-  const order = await world.order();
+export async function asked(world: PaymentWorld, over: Partial<OrderTerms> = {}) {
+  const order = await world.order(over);
   await world.start(order);
   await world.plays.play("collection", (await world.payment(order)).reference, "never_received");
   world.script.answer = new PartnerUnreachable("a test that says nothing yet");

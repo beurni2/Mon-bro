@@ -99,14 +99,16 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop. E
 | 5c | `api/st4-money-script` | The simulated partner on `dev`: its tables, its key, its messages; the script `money` | | The script rehearsed in the session |
 | 5d | `api/st4-ops-ci` | The `ops` workflow offers the script `money` (a CI-configuration pull request, under a freeze) | | The first simulated payment on `dev`, with the founder's yes: B28 and S09 there |
 | 6 | `api/st4-refunds` | Refunds, their follow-up and reconciliation (section 8) | 0061 | F12, F16, UX10; S10 on `dev` |
-| 7 | `api/st4-disputes` | Cases about a payment, disputes, the shop's cases, a payment taken back before the payout (section 8) | 0062 | F14's first half; B30, M19 and S07 on `dev` |
-| 8a | `api/st4-payout-account` | The payout account, its verification and its change (FQ129) | 0063 | M18's account on `dev` |
-| 8b | `api/st4-settlements` | What's payable, with FQ125's 48 hours written in each order's terms, batches, payouts, the shop's finances; a dispute or a reversal once a payout is sent (section 9) | 0064 | F14; S11 and M18 on `dev` |
-| 9 | `api/st4-reconciliation` | Statements, differences, corrections (section 9); giving back a debit nobody asked for, and ending the payment that later named it (`stage-4-payments.md`, section 3) | 0065 | F13; S12 on `dev` |
-| 10 | `api/st4-money-health` | The incident dashboard's measures, the daily jobs, the races and load of the whole | 0066 | Spec §33's measures in Studio; Gate B's money checks rehearsed |
+| 7a | `api/st4-disputes` | Cases about a payment, the money a dispute holds, the shop's side and its own cases (section 8; `stage-4-disputes.md`) | 0062 | F14's first half; B30, M19 and S07's reading on `dev` |
+| 7b | `api/st4-decisions` | A decision about a shop's money, previewed then made; both appeals (section 8) | 0063 | S07's decisions on `dev` |
+| 7c | `api/st4-recovery` | A payment taken back before the payout, and Studio's proofs (section 8) | 0064 | The rest of S07 on `dev` |
+| 8a | `api/st4-payout-account` | The payout account, its verification and its change (FQ129) | 0065 | M18's account on `dev` |
+| 8b | `api/st4-settlements` | What's payable, with FQ125's 48 hours written in each order's terms, batches, payouts, the shop's finances; a dispute or a reversal once a payout is sent (section 9) | 0066 | F14; S11 and M18 on `dev` |
+| 9 | `api/st4-reconciliation` | Statements, differences, corrections (section 9); giving back a debit nobody asked for, and ending the payment that later named it (`stage-4-payments.md`, section 3) | 0067 | F13; S12 on `dev` |
+| 10 | `api/st4-money-health` | The incident dashboard's measures, the daily jobs, the races and load of the whole | 0068 | Spec §33's measures in Studio; Gate B's money checks rehearsed |
 | 11 | `api/st4-gate-b` | Gate B's report, both stages, with the other lanes' parts | | The founder's answer |
 
-3 and 4a need no contract and start while the app and web lanes read 2a and 2b. 2c was 2b's second half: some forty operations were too many for one review, and only the web lane's last two pages wait for it. 7 and 8a can change places.
+3 and 4a need no contract and start while the app and web lanes read 2a and 2b. 2c was 2b's second half: some forty operations were too many for one review, and only the web lane's last two pages wait for it. 7 is three pull requests, since one would be too much for a review. 7c and 8a can change places.
 
 ## 6. The contract (2a, 2b, 2c)
 

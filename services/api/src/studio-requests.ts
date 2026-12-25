@@ -32,7 +32,7 @@ import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
-import { operatorOf } from "./support-cases.ts";
+import { operatorOf } from "./operators.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 

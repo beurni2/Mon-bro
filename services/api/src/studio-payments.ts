@@ -8,21 +8,22 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { MONEY_CASES } from "./authz/decide.ts";
 import { audit } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import {
   askAbout,
   canCheck,
   confirmedAt,
+  holdStill,
   paymentRows,
-  productOf,
   settlesSince,
+  studioOrder,
   toSettle,
   type PaymentRow,
 } from "./money/payment-reads.ts";
-import { historyOf, instantOf, wordOf } from "./money/reads.ts";
+import { caseShown, historyOf, instantOf, wordOf } from "./money/reads.ts";
 import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money/refund-reads.ts";
-import { shareOf } from "./money/shares.ts";
 import { takeRead } from "./read-limits.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
@@ -81,16 +82,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
           amount_xof: order.due_now_xof,
           fees_xof: order.buyer_fees_xof,
           started_at: instantOf(row.started_us),
-          order: {
-            id: order.order_id,
-            reference: order.order_reference,
-            state: order.order_state,
-            for: productOf(order, deps),
-            maximum_price_xof: order.maximum_xof,
-            ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
-            ...(order.handed_over_us === null ? {} : { collected_at: instantOf(order.handed_over_us) }),
-            share: await shareOf(tx, order, now),
-          },
+          order: await studioOrder(tx, deps, order, now),
         }),
     state: row.state,
     simulated: row.simulated,
@@ -105,6 +97,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     refund_owed_xof: row.owed_xof,
     ...(row.state === "reversed" ? { taken_back_xof: row.taken_back_xof } : {}),
     ...(check === null ? {} : { check }),
+    ...caseShown(row.about),
     history: await historyOf(tx, "payment", row.id),
     can_check: canCheck(row),
     ...confirmedAt(row),
@@ -114,17 +107,9 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
   };
 }
 
-/**
- * One payment at one instant, or none. What each change of it locks first, its order or a debit without one (ADR-077),
- * stays still while its rows are read one after the other, and the clock is read after (T1).
- */
+/** One payment at one instant, or none: held still, then the clock (T1). */
 async function readOne(tx: Tx, deps: Pick<Deps, "clock" | "storage">, paymentId: string) {
-  const [its] = await tx<{ order_id: string | null; debit_id: string | null }[]>`
-    SELECT order_id, debit_id FROM app.payment WHERE id = ${paymentId}
-  `;
-  if (its === undefined) return undefined;
-  if (its.order_id === null) await tx`SELECT 1 FROM app.debit WHERE id = ${its.debit_id} FOR SHARE`;
-  else await tx`SELECT 1 FROM app.paid_order WHERE id = ${its.order_id} FOR SHARE`;
+  if (!(await holdStill(tx, paymentId))) return undefined;
   const now = await deps.clock.sample(tx);
   const [row] = await paymentRows(tx, tx`p.id = ${paymentId}`, now);
   return row && { value: await studioPayment(tx, deps, row, now), now };
@@ -235,21 +220,28 @@ export async function listStudioPaymentsToCheck(
   return send(reply, 200, "studio", "StudioPaymentToCheckPage", answer.page);
 }
 
-/** « Finances » in À traiter (getStudioOverview; S01): what waits for someone here, late refunds too. None without a partner. */
+/**
+ * « Finances » in À traiter (getStudioOverview; S01): what waits for someone here, late refunds too; and the cases about
+ * money, for whoever reads no other (`cases`), since support's count has them already. None without a partner.
+ */
 export async function financeWork(
   tx: Tx,
   deps: Pick<Deps, "partner">,
   now: ServerNow,
+  cases: boolean,
 ): Promise<Record<string, unknown> | undefined> {
   if (deps.partner === undefined) return undefined;
-  const [counted] = await tx<{ payments: number; refunds: number }[]>`
+  const [counted] = await tx<{ payments: number; refunds: number; cases: number }[]>`
     SELECT (SELECT count(*) FROM app.payment WHERE trouble IS NOT NULL)::int4 AS payments,
            (SELECT count(*) FROM app.refund r
-            WHERE ${refundToCheck(tx, pgInstant(now.epochMicroseconds))})::int4 AS refunds
+            WHERE ${refundToCheck(tx, pgInstant(now.epochMicroseconds))})::int4 AS refunds,
+           (SELECT count(*) FROM app.support_case
+            WHERE state <> 'resolved' AND kind = ANY (${[...MONEY_CASES]}))::int4 AS cases
   `;
   return {
     payments_to_check: counted?.payments ?? 0,
     refunds_to_check: counted?.refunds ?? 0,
+    ...(cases ? { money_cases: counted?.cases ?? 0 } : {}),
     simulated: deps.partner.simulated,
   };
 }

@@ -108,7 +108,7 @@ export const StudioFinanceWork = named(
     ),
     money_cases: opt(
       count(
-        "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them, and until `api/st4-disputes`.",
+        "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them.",
       ),
     ),
     simulated: Type.Boolean({

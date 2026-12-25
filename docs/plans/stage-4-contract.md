@@ -29,7 +29,7 @@ Thirteen operations:
 - **The sums of a refund** are all given (T38; spec §17): taken, fees, back, owed, taken back by the partner, still refundable. No refund gives fees back until the partner's contract says so. In the list, `refund_state` is the least settled of a payment's refunds, `due` before `in_progress`, so a sum not sent yet is never said to be on its way (T34; the app lane's ask).
 - **Who follows a refund** is `assignee`, as on a case, so Studio takes the operator down to a name there as everywhere (its `operators.test.ts` caught another name).
 - **A refund that waits for a shop's money** (`awaiting_recovery`; FQ128) is `due`, never late, in the buyer's payment, in Studio and on the case. The decision resolves the buyer's case, so it can be read and contested; the payment still leads to it while the refund waits. What the shop owes is a recovery case of Studio's own (spec §17; section 2).
-- **`Payment.problems`** says what a case may be opened for now, so no app works that rule out, and is empty while one is open.
+- **`Payment.problems`** says what a case may be opened for now, so no app works that rule out. While one is open it's empty, or holds the problems with the shop alone when that case is about something else (FQ130; `api/st4-disputes`).
 - **What Studio lists** is what needs someone: `listStudioPaymentsToCheck`, bounded, with what's wrong, since when and who acts next (the web lane's ask; studio §9.1). Everything else is found by one whole reference. A shop has no reference: its page and its payouts lead there.
 - **The order's own reference** (« Vente … ») is the one its shop reads, in part 2. It's never the payment's.
 - **A debit we never asked for** is a payment with no account, no kind, no order and no amount asked, so those fields are optional in Studio's shapes.
@@ -54,10 +54,10 @@ Twenty operations. The other half of what was part 2, Studio's payouts and state
 | `listBranchPayouts`, `getBranchPayout` | `GET /v1/branches/{branch_id}/payouts?state=…`, `…/{payout_id}` | owner, finance role | `api/st4-settlements` |
 | `getPayoutAccount` | `GET /v1/merchants/{merchant_id}/payout-account` | owner, finance role | `api/st4-payout-account` |
 | `requestPayoutAccountCode`, `changePayoutAccount` | `POST …/payout-account/codes`, `/changes` | owner | `api/st4-payout-account` |
-| `listBranchCases`, `getBranchCase`, `createBranchCase`, `addBranchCaseMessage`, `appealBranchCase` | `/v1/branches/{branch_id}/support-cases…` | owner; manager (sales, restrictions); finance role (payouts) | `api/st4-disputes` |
-| `writeToStudioCaseShop`, `promiseStudioCaseNews`, `addStudioCaseProofs` | `POST /v1/studio/support-cases/{case_id}/shop-messages`, `/next-news`, `/proofs` | support, finance, administration | `api/st4-disputes` |
-| `previewStudioCaseDecision`, `decideStudioCase`, `answerStudioShopAppeal` | `POST …/{case_id}/decision-previews`, `/decision`, `/shop-appeal-answers` | administration | `api/st4-disputes` |
-| `createStudioProofUpload`, `getStudioProofUpload` | `POST /v1/studio/proof-uploads`, `GET …/{upload_id}` | support, finance, administration | `api/st4-disputes` |
+| `listBranchCases`, `getBranchCase`, `createBranchCase`, `addBranchCaseMessage`, `appealBranchCase` | `/v1/branches/{branch_id}/support-cases…` | owner; manager (sales, restrictions); finance role (payouts) | `api/st4-disputes`; the appeal `api/st4-decisions` |
+| `writeToStudioCaseShop`, `promiseStudioCaseNews`, `addStudioCaseProofs` | `POST /v1/studio/support-cases/{case_id}/shop-messages`, `/next-news`, `/proofs` | support, finance, administration | `api/st4-disputes`; the proofs `api/st4-recovery` |
+| `previewStudioCaseDecision`, `decideStudioCase`, `answerStudioShopAppeal` | `POST …/{case_id}/decision-previews`, `/decision`, `/shop-appeal-answers` | administration | `api/st4-decisions` |
+| `createStudioProofUpload`, `getStudioProofUpload` | `POST /v1/studio/proof-uploads`, `GET …/{upload_id}` | support, finance, administration | `api/st4-recovery` |
 
 **The shop's money (M18)**
 - **Four sums make « Fonds confirmés »:** ready (a payout still `preparing` included), on its way, waiting, blocked. The app adds nothing up (T32). Once its payout is sent, nothing blocks a sale any more; before, a blocked sale leaves the payout being prepared at once. So no sale is in two sums. What isn't the shop's stands apart: sales without a final price, and what's owed to customers.

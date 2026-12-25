@@ -215,7 +215,9 @@ import {
 } from "./reservations.ts";
 import { getBranchPurchase, getPurchase, listBranchPurchases, listMyPurchases, redeemPurchase } from "./purchases.ts";
 import { createReview, listBranchReviews, reportReview, respondToReview } from "./reviews.ts";
+import { addBranchCaseMessage, createBranchCase, getBranchCase, listBranchCases } from "./branch-cases.ts";
 import { getBranchDashboard } from "./dashboard.ts";
+import { promiseStudioCaseNews, writeToStudioCaseShop } from "./studio-cases.ts";
 import { submitVerification } from "./verification.ts";
 import {
   addSupportCaseMessage,
@@ -479,6 +481,12 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getStudioSupportCase,
   updateStudioSupportCase,
   resolveStudioSupportCase,
+  writeToStudioCaseShop,
+  promiseStudioCaseNews,
+  listBranchCases,
+  createBranchCase,
+  getBranchCase,
+  addBranchCaseMessage,
   searchStudioAccounts,
   createStudioSupportCase,
   openStudioAccount,
@@ -519,19 +527,13 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listBranchCases: "api/st4-disputes",
-  createBranchCase: "api/st4-disputes",
-  getBranchCase: "api/st4-disputes",
-  addBranchCaseMessage: "api/st4-disputes",
-  appealBranchCase: "api/st4-disputes",
-  writeToStudioCaseShop: "api/st4-disputes",
-  promiseStudioCaseNews: "api/st4-disputes",
-  addStudioCaseProofs: "api/st4-disputes",
-  previewStudioCaseDecision: "api/st4-disputes",
-  decideStudioCase: "api/st4-disputes",
-  answerStudioShopAppeal: "api/st4-disputes",
-  createStudioProofUpload: "api/st4-disputes",
-  getStudioProofUpload: "api/st4-disputes",
+  appealBranchCase: "api/st4-decisions",
+  previewStudioCaseDecision: "api/st4-decisions",
+  decideStudioCase: "api/st4-decisions",
+  answerStudioShopAppeal: "api/st4-decisions",
+  addStudioCaseProofs: "api/st4-recovery",
+  createStudioProofUpload: "api/st4-recovery",
+  getStudioProofUpload: "api/st4-recovery",
   getPayoutAccount: "api/st4-payout-account",
   requestPayoutAccountCode: "api/st4-payout-account",
   changePayoutAccount: "api/st4-payout-account",

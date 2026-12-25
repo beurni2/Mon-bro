@@ -76,10 +76,12 @@ describe("a payment, for its buyer (B28)", () => {
       const { reference } = await world.payment(order);
       const asIs = {
         ...{ id, reference, kind: "deposit", simulated: true, currency: "XOF", amount_xof: 3_000, fees_xof: 60 },
-        ...{ started_at: after(0), refunded_xof: 0, refund_owed_xof: 0, refunds: [], problems: [] },
+        ...{ started_at: after(0), refunded_xof: 0, refund_owed_xof: 0, refunds: [] },
       };
       const waits = await mine(world, buyer, id);
       expect(waits).toMatchObject({ ...asIs, state: "pending", has_place: false, can_check: true });
+      // What it says may be reported, in each state: ../support/payment-cases.test.ts.
+      expect(waits["problems"]).toEqual(["other"]);
       expect(waits).not.toHaveProperty("confirmed_at");
       expect(waits).not.toHaveProperty("received_xof");
       expect(waits).not.toHaveProperty("pickup_balance_xof");

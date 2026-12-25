@@ -17,6 +17,7 @@ const PICKUPS = ["pickups_due", "on_hold"];
 const STOCK = ["stock_exceptions"];
 const REQUESTS = ["unanswered_leads", "offers_to_reconfirm"];
 const PRICES = ["price_inquiries"];
+const CASES = ["case_questions"];
 const ALWAYS = ["branch", "server_time"];
 /** Nobody asks a price here (../pro/branch-inquiries.test.ts counts those). */
 const NO_PRICES = { price_inquiries: 0 };
@@ -41,14 +42,14 @@ afterAll(async () => {
 });
 
 describe("getBranchDashboard (M04; spec §18; FQ35; T7, T20)", () => {
-  it("sends each count only for a capability held at the branch: the owner all, a cashier the pickups, a sales clerk the requests and the prices asked for, a manager those and the stock, finance none; anyone else NOT_FOUND as a missing branch, a guest UNAUTHENTICATED", async () => {
+  it("sends each count only for a capability held at the branch: the owner all, a cashier the pickups, a sales clerk the requests and the prices asked for, a manager those and the stock, and with finance what Mon Bro asks about their cases; anyone else NOT_FOUND as a missing branch, a guest UNAUTHENTICATED", async () => {
     const { at, awa } = await counter.world();
     const roles: [Who, string[]][] = [
-      [at.owner, [...ALWAYS, ...PICKUPS, ...STOCK, ...REQUESTS, ...PRICES]],
+      [at.owner, [...ALWAYS, ...PICKUPS, ...STOCK, ...REQUESTS, ...PRICES, ...CASES]],
       [await counter.cashier(at), [...ALWAYS, ...PICKUPS]],
       [await counter.clerk(at), [...ALWAYS, ...REQUESTS, ...PRICES]],
-      [await counter.manager(at), [...ALWAYS, ...STOCK, ...REQUESTS, ...PRICES]],
-      [await counter.finance(at), ALWAYS],
+      [await counter.manager(at), [...ALWAYS, ...STOCK, ...REQUESTS, ...PRICES, ...CASES]],
+      [await counter.finance(at), [...ALWAYS, ...CASES]],
     ];
     for (const [who, keys] of roles) {
       const answer = await dashboard(who, at.branchId);

@@ -5,11 +5,11 @@
 import { refundable } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { branchOf } from "../reservations.ts";
-import { operatorOf } from "../support-cases.ts";
+import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
-import { historyOf, instantOf, us, wordOf, type Sql } from "./reads.ts";
+import { caseAbout, caseShown, historyOf, instantOf, us, wordOf, type CaseAbout, type Sql } from "./reads.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -66,7 +66,7 @@ export const buyersRefund = (refund: BuyersRefund) => ({
   reason: refund.reason,
   state: refund.state,
   late: refund.late,
-  // No refund waits for a shop's money before a decision can owe one (`api/st4-disputes`).
+  // No refund waits for a shop's money before a payout can have been sent (`api/st4-settlements`).
   awaiting_recovery: false,
   owed_since: instantOf(refund.owed_us),
   ...sentAt(refund),
@@ -115,6 +115,8 @@ interface RefundRow {
   readonly replaced_by: string | null;
   readonly updated_us: string;
   readonly version: number;
+  /** The buyer's case about that payment. */
+  readonly about: CaseAbout | null;
   /** What the journal says of that payment's money. */
   readonly taken_xof: number;
   readonly fees_xof: number;
@@ -149,6 +151,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            ${us(tx, tx`r.partner_effective_at`)} AS partner_effective_us, r.replaces,
            (SELECT again.id FROM app.refund again WHERE again.replaces = r.id) AS replaced_by,
            ${us(tx, tx`r.updated_at`)} AS updated_us, r.version,
+           ${caseAbout(tx, tx`p.id`)} AS about,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
            accepted.title AS product_title, o.branch_id, b.merchant_id, o.branch_name, o.zone_id, o.zone_name
@@ -224,6 +227,7 @@ export async function studioRefund(tx: Tx, refundId: string, now: ServerNow): Pr
     refund_owed_xof: row.owed_xof,
     taken_back_xof: row.taken_back_xof,
     still_refundable_xof: refundable({ captured: row.taken_xof - row.fees_xof, reversed: row.taken_back_xof }, kept),
+    ...caseShown(row.about),
     ...sentAt(row),
     ...(row.confirmed_us === null ? {} : { confirmed_at: instantOf(row.confirmed_us) }),
     history: await historyOf(tx, "refund", row.id),

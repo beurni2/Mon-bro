@@ -29,15 +29,23 @@ export interface ShareOf {
   readonly handed_over_us: string | null;
 }
 
+/** What the partner holds of the order's money, and how much of it is for its shop, whatever keeps it there. */
+export async function heldForShop(tx: Tx, order: Pick<ShareOf, "order_state" | "final_price_xof" | "paid_by">) {
+  const priced = order.order_state !== "open" && order.final_price_xof !== null && order.paid_by !== null;
+  const held = priced ? await heldOf(tx, order.paid_by) : {};
+  return { held, amount: (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) };
+}
+
 /** A shop's share of `order`, as of `now`. */
 export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<Record<string, unknown>> {
   if (order.order_state === "open") return { amount_xof: 0, state: "undecided", reasons: [] };
-  const held = order.paid_by === null || order.final_price_xof === null ? {} : await heldOf(tx, order.paid_by);
-  const amount = (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
+  const { held, amount } = await heldForShop(tx, order);
   if (amount === 0) return { amount_xof: 0, state: "none", reasons: [] };
 
-  const [facts] = await tx<Record<"disagrees" | "owes" | "restricted", boolean>[]>`
-    SELECT EXISTS (SELECT 1 FROM app.payment p
+  const [facts] = await tx<Record<"disputed" | "disagrees" | "owes" | "restricted", boolean>[]>`
+    SELECT EXISTS (SELECT 1 FROM app.branch_case c
+                   WHERE c.order_id = ${order.order_id} AND c.kind = 'dispute' AND c.state <> 'resolved') AS disputed,
+           EXISTS (SELECT 1 FROM app.payment p
                    WHERE p.order_id = ${order.order_id} AND p.trouble = 'answers_disagree')
              OR EXISTS (SELECT 1 FROM app.debit d JOIN app.refund r ON r.debit_id = d.id
                         WHERE d.order_id = ${order.order_id} AND r.trouble = 'mismatch') AS disagrees,
@@ -48,8 +56,9 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<R
            NOT EXISTS (SELECT 1 FROM app.verification v
                        WHERE v.merchant_id = ${order.merchant_id} AND v.status = 'approved') AS restricted
   `;
-  /** What holds this order's share alone. A dispute's hold comes with its case: `api/st4-disputes`. */
+  /** What holds this order's share alone. A buyer's dispute does while its shop's side isn't resolved (T42). */
   const own: HoldReason[] = [
+    ...(facts?.disputed === true ? (["dispute"] as const) : []),
     // Until it's settled who bears what the partner took back (slice 9).
     ...((held.reversals_to_allocate ?? 0) > 0 ? (["payment_reversed"] as const) : []),
     ...(facts?.disagrees === true ? (["partner_difference"] as const) : []),

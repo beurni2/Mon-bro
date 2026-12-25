@@ -33,11 +33,12 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { operatorOf } from "./operators.ts";
 import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import { studioCase } from "./studio-support.ts";
 import { studioActor } from "./studio-verification.ts";
-import { addEvent, bumpCase, insertCase, instantOf, lockCase, operatorOf } from "./support-cases.ts";
+import { addEvent, bumpCase, insertCase, instantOf, lockCase } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
@@ -392,15 +393,12 @@ export async function createStudioSupportCase(
     const caseId = newId("cas");
     await insertCase(tx, {
       id: caseId,
+      openedBy: "studio",
+      openerId: operator.userId,
       userId: body.account_id,
       kind: body.kind,
-      reservationId: null,
-      purchaseId: null,
-      intentId: null,
       statement: body.statement,
-      holdLeft: null,
       at: pgInstant(now.epochMicroseconds),
-      openerId: operator.userId,
     });
     await addEvent(tx, caseId, { kind: "opened", text: body.statement, photos: 0, operatorId: operator.userId }, now);
     await audit(tx, {
@@ -412,7 +410,7 @@ export async function createStudioSupportCase(
       requestId: request.id,
       now,
     });
-    const value = await studioCase(tx, caseId, now);
+    const value = await studioCase(tx, deps, request, caseId, now);
     return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
   });
 }

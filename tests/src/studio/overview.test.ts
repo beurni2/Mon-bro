@@ -38,7 +38,8 @@ describe("getStudioOverview's queues", () => {
       expect([200, 403]).toContain(list.statusCode);
       if (list.statusCode === 200) listed.push(queue);
     }
-    expect(listed).toEqual(expected);
+    // Finance lists the cases about money alone, and its own work counts them (../support/payment-cases.test.ts).
+    expect(listed).toEqual(role === "finance" ? ["support_cases"] : expected);
   });
 
   it("gives an operator holding two roles what either may list", async () => {
