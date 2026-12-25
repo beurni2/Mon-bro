@@ -1,0 +1,285 @@
+// S11 / Versement (spec §12, §16, §17, §19; ux §20; studio §9.1, §9.2; FQ124, FQ125; T1, T6, T7, T9, T13, T34, T38,
+// T41, T43, T44): one payout. What's wrong with it and the one next step (./flow.tsx); then the payout, the account
+// it goes to, the sales it pays, and what the partner holds for the shop, each sum as the API gave it; then what
+// happened, and the references to copy. « Réglé » stands on the partner's confirmation alone. A payout the API
+// doesn't show reads like a missing one (T7).
+import { formatAmount, formatDateTime } from "@monbro/domain/format";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { call, type PayoutBody } from "../../../../../src/api.ts";
+import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { partnerWords, paymentHref } from "../../../../../src/payments.ts";
+import {
+  accountLines,
+  heldHref,
+  listOf,
+  payoutHref,
+  payoutStepWords,
+  payoutWords,
+  pickPayout,
+  sendingHref,
+  shopName,
+  type Payout,
+} from "../../../../../src/payouts.ts";
+import { idOf } from "../../../../../src/reading.ts";
+import { cursorIn } from "../../../../../src/review-reports.ts";
+import { t } from "../../../../../src/strings.ts";
+import { viewerRoles } from "../../../../../src/viewer.ts";
+import { WithReferences } from "../../../assistance/masked.tsx";
+import { Facts, Lines } from "../../../facts.tsx";
+import { PageHead } from "../../../head.tsx";
+import { Refused } from "../../../refused.tsx";
+import { StatusPanel } from "../../../status.tsx";
+import { CaseAboutIt } from "../../case-about.tsx";
+import { MoneyHistory, MoneyReferences } from "../../history.tsx";
+import { Simulation } from "../../simulation.tsx";
+import { ShopMoney } from "../shop-money.tsx";
+import { PayoutRecord } from "./flow.tsx";
+
+export const metadata: Metadata = { title: t("payouts.page.pageTitle") };
+
+type When = (at: string) => string;
+
+export default async function PayoutPage({
+  params,
+  searchParams,
+}: {
+  readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
+}) {
+  const session = await sessionState();
+  if (session === null) redirect("/connexion");
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const payoutId = idOf(id);
+  const [result, roles] = await Promise.all([
+    payoutId === null
+      ? null
+      : call<PayoutBody>("getStudioPayout", {
+          method: "get",
+          path: `/v1/studio/payouts/${encodeURIComponent(payoutId)}`,
+          token: session.access_token,
+          mock: await mockCookie(),
+        }),
+    viewerRoles(),
+  ]);
+  if (result !== null && !result.ok && result.kind === "error") {
+    if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
+    if (result.error.code === "FORBIDDEN") {
+      return (
+        <>
+          <PageHead title={t("refused.title")} />
+          <Refused operation="getStudioPayout" scope="page" roles={roles} reference={result.error.request_id} />
+        </>
+      );
+    }
+  }
+  if (result === null || (!result.ok && result.kind === "error" && result.error.code === "NOT_FOUND")) {
+    return (
+      <PageHead title={t("payouts.page.notFoundTitle")}>
+        <p>{t("payouts.page.notFound")}</p>
+      </PageHead>
+    );
+  }
+  const payout = result.ok ? pickPayout(result.data) : null;
+  if (payout === null) {
+    return (
+      <>
+        <PageHead title={t("payouts.page.pageTitle")} />
+        <StatusPanel tone="critical" title={t("payouts.page.unavailableTitle")} role="alert">
+          {!result.ok && result.kind === "error" ? (
+            <>
+              <p>{t("common.refusedRequest")}</p>
+              <p className="secondary">{t("common.reference", { reference: result.error.request_id })}</p>
+            </>
+          ) : (
+            <p>{t("common.unavailable")}</p>
+          )}
+          <p className="secondary">{t("common.help")}</p>
+          <Link className="link-button" href={payoutHref(id, listOf(query), cursorIn(query))} prefetch={false}>
+            {t("common.retry")}
+          </Link>
+        </StatusPanel>
+      </>
+    );
+  }
+
+  const when: When = (at) => formatDateTime(at, { now: payout.serverTime });
+  const { difference, branchId, branchMoney } = payout;
+  return (
+    <PayoutRecord
+      // Another payout's page starts anew: the state of one never stands on another.
+      key={payout.id}
+      payoutId={payout.id}
+      canCheck={payout.canCheck}
+      trouble={troubleOf(payout)}
+      sending={
+        payout.canSend ? (
+          <Link className="primary" href={sendingHref(payout.id)} prefetch={false}>
+            {t("payouts.page.send")}
+          </Link>
+        ) : null
+      }
+      goneHead={<PageHead title={t("payouts.page.pageTitle")} />}
+      head={
+        <PageHead title={<WithReferences text={t("payouts.page.title", { reference: payout.reference })} />}>
+          <div className="head-line">
+            <p className="badge">{payoutWords(payout.state)}</p>
+            <Simulation on={payout.simulated} />
+          </div>
+          <p className="secondary">{t("common.refreshed", { time: when(payout.serverTime) })}</p>
+          <CaseAboutIt about={payout.case} opener="shop" roles={roles} />
+          {difference === null ? null : (
+            <p>
+              <WithReferences
+                text={t(difference.resolved ? "payouts.page.differenceOver" : "payouts.page.differenceOpen", {
+                  reference: difference.reference,
+                })}
+              />
+            </p>
+          )}
+        </PageHead>
+      }
+      record={
+        <>
+          <ThisPayout payout={payout} when={when} />
+          <ItsSales payout={payout} when={when} />
+          <ShopMoney title={t("payouts.page.moneyTitle")} money={branchMoney}>
+            {branchMoney.blockedXof === 0 ? null : (
+              <Link className="link-button" href={heldHref({ state: "held", branch: branchId })} prefetch={false}>
+                {t("payouts.page.held")}
+              </Link>
+            )}
+            {branchMoney.waitingXof === 0 ? null : (
+              <Link className="link-button" href={heldHref({ state: "waiting", branch: branchId })} prefetch={false}>
+                {t("payouts.page.waitingSales")}
+              </Link>
+            )}
+          </ShopMoney>
+        </>
+      }
+      history={
+        <>
+          <MoneyHistory steps={payout.history} words={payoutStepWords} when={when} />
+          <MoneyReferences
+            references={[
+              { label: t("payouts.page.ours"), reference: payout.reference },
+              { label: t("payments.page.partners"), reference: payout.partnerReference },
+            ]}
+          />
+        </>
+      }
+    />
+  );
+}
+
+/** What's wrong, and what it means for the shop: an answer still to come or to be read, or the partner's refusal; and
+ * once refused, the partner's statement that shows it paid all the same, a difference that holds its sales until it's
+ * settled (S12; F13). */
+function troubleOf({ trouble, refusal, difference }: Payout): ReactNode {
+  if (trouble !== null) {
+    return (
+      <StatusPanel tone="critical" title={t(`payouts.trouble.${trouble}`)} titleId="trouble-title">
+        <p>{t(`payouts.meaning.${trouble}`)}</p>
+      </StatusPanel>
+    );
+  }
+  if (refusal === null) return null;
+  const paidAfterAll = difference !== null && !difference.resolved;
+  return (
+    <StatusPanel
+      tone="critical"
+      title={t(
+        paidAfterAll
+          ? "payouts.page.paidAfterAllTitle"
+          : refusal === "other"
+            ? "payouts.page.paidLaterTitle"
+            : `payouts.refusal.${refusal}`,
+      )}
+      titleId="trouble-title"
+    >
+      <p>{t(paidAfterAll ? "payouts.page.paidAfterAll" : `payouts.meaning.${refusal}`)}</p>
+    </StatusPanel>
+  );
+}
+
+function ThisPayout({ payout, when }: { readonly payout: Payout; readonly when: When }) {
+  const { account, partner, feesXof, state, endedAt } = payout;
+  return (
+    <section className="stack" aria-labelledby="payout-title">
+      <h2 id="payout-title">{t("payouts.page.payoutTitle")}</h2>
+      <Facts
+        facts={[
+          { label: t("payouts.page.amount"), value: formatAmount(payout.amountXof), figure: true },
+          feesXof === 0 ? null : { label: t("payouts.page.fees"), value: formatAmount(feesXof), figure: true },
+          { label: t("payouts.page.shop"), value: shopName(payout.place) },
+          {
+            label: t("payouts.page.account"),
+            value: (
+              <Lines
+                lines={[...accountLines(account), t("payouts.page.verified", { when: when(account.verifiedAt) })]}
+              />
+            ),
+          },
+          partner === null
+            ? null
+            : {
+                label: t("payments.page.lastWord"),
+                value: `${partnerWords(partner.status)} · ${when(partner.at)}`,
+              },
+          state !== "paid" || endedAt === null ? null : { label: t("payouts.page.received"), value: when(endedAt) },
+        ]}
+      />
+    </section>
+  );
+}
+
+/** The sales it pays, each with the payment it was bought with. */
+function ItsSales({ payout, when }: { readonly payout: Payout; readonly when: When }) {
+  return (
+    <section className="stack" aria-labelledby="sales-title">
+      <h2 id="sales-title">{t("payouts.page.salesTitle")}</h2>
+      <table className="datatable worklist" aria-labelledby="sales-title">
+        <thead>
+          <tr>
+            <th scope="col">{t("payouts.page.colProduct")}</th>
+            <th scope="col">{t("payouts.page.colAmount")}</th>
+            <th scope="col">{t("payouts.page.colCollected")}</th>
+            <th scope="col">
+              <span className="visually-hidden">{t("payouts.list.colAction")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {payout.sales.map((sale) => (
+            <tr key={sale.reference}>
+              <th scope="row">
+                {sale.product}
+                <span className="cell-line reference">{sale.reference}</span>
+              </th>
+              <td className="figure" data-label={t("payouts.page.colAmount")}>
+                {formatAmount(sale.amountXof)}
+              </td>
+              <td className="when" data-label={t("payouts.page.colCollected")}>
+                {when(sale.collectedAt)}
+              </td>
+              <td className="open">
+                <Link className="link-button" href={paymentHref(sale.paymentId)} prefetch={false}>
+                  <span>
+                    {t("payouts.page.openPayment")}
+                    <span className="visually-hidden">
+                      {" "}
+                      {t("payouts.page.openPaymentFor", { reference: sale.reference })}
+                    </span>
+                  </span>
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}

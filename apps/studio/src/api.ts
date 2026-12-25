@@ -68,6 +68,12 @@ import type {
   StudioRefund,
   StudioRefundCheck,
   StudioRefundPage,
+  StudioHeldSalePage,
+  StudioPayout,
+  StudioPayoutCheck,
+  StudioPayoutPage,
+  StudioPayoutSending,
+  StudioPayoutSendingPreview,
   StudioReviewReport,
   StudioReviewReportPage,
   StudioIntent,
@@ -156,6 +162,12 @@ export type PaymentCheckBody = Answer<typeof StudioPaymentCheck>;
 export type RefundPageBody = Answer<typeof StudioRefundPage>;
 export type RefundBody = Answer<typeof StudioRefund>;
 export type RefundCheckBody = Answer<typeof StudioRefundCheck>;
+export type PayoutPageBody = Answer<typeof StudioPayoutPage>;
+export type PayoutBody = Answer<typeof StudioPayout>;
+export type PayoutCheckBody = Answer<typeof StudioPayoutCheck>;
+export type PayoutPreviewBody = Answer<typeof StudioPayoutSendingPreview>;
+export type PayoutSendingBody = Answer<typeof StudioPayoutSending>;
+export type HeldSalePageBody = Answer<typeof StudioHeldSalePage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
@@ -274,6 +286,12 @@ export type OperationId =
   | "reconcileStudioRefund"
   | "relaunchStudioRefund"
   | "followStudioRefund"
+  | "listStudioPayouts"
+  | "getStudioPayout"
+  | "reconcileStudioPayout"
+  | "previewStudioPayouts"
+  | "sendStudioPayouts"
+  | "listStudioHeldSales"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

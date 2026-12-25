@@ -21,6 +21,7 @@ import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
+import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
 import { REFUND_FIXTURES } from "./refund-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
@@ -124,7 +125,13 @@ const sixQueues = [
 ];
 
 // What waits among the simulated partner's payments (T44).
-const financeCounts = { payments_to_check: 3, refunds_to_check: 2, simulated: true };
+const financeCounts = {
+  payments_to_check: 3,
+  refunds_to_check: 2,
+  payouts_to_send: 2,
+  payouts_to_check: 1,
+  simulated: true,
+};
 
 // S03's verification (handoff 2's F38 to F44; handoff 1's F52 to F54): Maison Awa's dossier, sent
 // again after a request for information, with two branches, two documents and a category the
@@ -1376,7 +1383,10 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-overview-finance-none": {
     ...overview,
-    body: { ...overviewBody(["finance"]), finance: { payments_to_check: 0, refunds_to_check: 0, simulated: true } },
+    body: {
+      ...overviewBody(["finance"]),
+      finance: { payments_to_check: 0, refunds_to_check: 0, payouts_to_send: 0, payouts_to_check: 0, simulated: true },
+    },
   },
   "web-overview-finance-planted": {
     ...overview,
@@ -2338,6 +2348,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
   ...PAYMENT_FIXTURES,
+  ...PAYOUT_FIXTURES,
   ...REFUND_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,

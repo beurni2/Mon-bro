@@ -194,6 +194,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     getStudioPriceCheck: "example=web-check",
     getStudioPayment: "example=no_answer",
     getStudioRefund: "example=late",
+    getStudioPayout: "example=to_verify",
   });
   for (const [path, heading, offered] of [
     ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
@@ -207,6 +208,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     ],
     ["/finances/paiements/pay_debby_riz", "Paiement P7QM-4TXD", "Vérifier le statut"],
     ["/finances/remboursements/ref_debby_huile", "Remboursement K6RM-2XBT", "Vérifier le statut"],
+    ["/finances/versements/pyo_a_1209", "Versement Z3HK-9QLD", "Vérifier le statut"],
   ] as const) {
     await page.goto(path);
     await expect(title(page)).toHaveText(heading);

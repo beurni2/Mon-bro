@@ -39,6 +39,7 @@ import {
 } from "../../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { isPast } from "../../../../../src/instant.ts";
+import { payoutHref, payoutWords } from "../../../../../src/payouts.ts";
 import { lookChoices } from "../../../../../src/refunds.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
@@ -161,7 +162,12 @@ export default async function CasePage({
       }
       record={
         <>
-          <Concerns c={c} accounts={roles === null || allows(roles, "searchStudioAccounts")} when={when} />
+          <Concerns
+            c={c}
+            accounts={roles === null || allows(roles, "searchStudioAccounts")}
+            payouts={roles === null || allows(roles, "getStudioPayout")}
+            when={when}
+          />
           {c.statement === null ? null : <Statement c={c} statement={c.statement} when={when} />}
           {c.shop === null || !shopSays(c.shop) ? null : <ShopSection shop={c.shop} answer={answer} when={when} />}
           {c.money === null ? null : (
@@ -236,11 +242,14 @@ function concerned(c: SupportCase): readonly Fact[] {
 function Concerns({
   c,
   accounts,
+  payouts,
   when,
 }: {
   readonly c: SupportCase;
   /** Whether the operator reads the accounts' pages: finance doesn't. */
   readonly accounts: boolean;
+  /** Whether the operator reads the payouts' pages: support doesn't. */
+  readonly payouts: boolean;
   readonly when: When;
 }) {
   const { subject, money, account, shop } = c;
@@ -308,7 +317,14 @@ function Concerns({
                 value: (
                   <>
                     <span className="reference">{shop.payout.reference}</span> · {formatAmount(shop.payout.amountXof)} ·{" "}
-                    {t(`cases.payout.${shop.payout.state}`)}
+                    {payoutWords(shop.payout.state)}
+                    {payouts ? (
+                      <span className="fact-actions">
+                        <Link className="link-button" href={payoutHref(shop.payout.id)} prefetch={false}>
+                          {t("payouts.page.open")}
+                        </Link>
+                      </span>
+                    ) : null}
                   </>
                 ),
               },
