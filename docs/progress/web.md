@@ -105,7 +105,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #378, merged on 2026-12-25 (`9d5a24958`): Remboursements in Studio (S10).
     - PR #382, merged on 2026-12-25 (`dc1bbf68c`): a case about money, read and worked in Studio (S07).
     - PR #386, merged on 2026-12-25 (`2f97ebc3f`): « Décider », a case about money decided in Studio (S07).
-- **In progress:** `web/st4-proofs`: « Joindre une preuve » in a case about money (S07), on the mock; built and reviewed, its PR to open.
+- **In progress:** `web/st4-proofs`: « Joindre une preuve » in a case about money (S07), on the mock; built and reviewed, PR #387, waiting for its approval.
 - **Next:** this branch's PR, then `web/st4-payouts` (S11), then `web/st4-statements` (S12), then Gate B's web part; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
