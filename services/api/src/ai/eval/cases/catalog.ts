@@ -138,3 +138,28 @@ export const SCENTED: Labels = {
 export const WIFI: May = { requirements: { wifi: [true] } };
 /** « combiné », once it is a refrigerator: the freezer. */
 export const FREEZER: May = { requirements: { congelateur: [true] } };
+
+const OIL_VEGETABLE = "var_huile_vegetale_5l";
+/** What a need finds among the packs Le Prix du Jour's cases follow: each a pack, never a family. */
+export const PACKS = {
+  rice: [RICE_50, RICE_25, GRAIN_DOR, RICE_MARKED],
+  /** Broken rice alone; and any rice of the size. */
+  rice25: [RICE_25, GRAIN_DOR],
+  riceAny25: [RICE_25, GRAIN_DOR, RICE_MARKED],
+  rice50: [RICE_50],
+  oilAny: [OIL_5, OIL_20, OIL_VEGETABLE],
+  oil5: [OIL_5],
+  oil20: [OIL_20],
+  oilVegetable: [OIL_VEGETABLE],
+  tv: [HISENSE, KIVORA, TCL, LUMIVO],
+  tv43: [HISENSE, KIVORA, TCL],
+  tvWifi: [HISENSE, KIVORA],
+  phone: [NOVAPHONE, KORA],
+  fridge: [FRIGELIA, POLARIX],
+  fan: ["var_ventilateur_sur_pied"],
+  solar: ["var_kit_solaire"],
+  polo: ["var_polo_coton_m"],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+
+/** The packs those cases' runs follow, for a transaction's time (../run.ts): every invented one. */
+export const FOLLOWED: readonly string[] = [...new Set([...Object.values(PACKS).flat(), CEMENT, "var_smart_tv_43"])];

@@ -350,7 +350,20 @@ const PRICE_ASKED = new Set([
   "une",
   "est",
   "sac",
+  "kilos",
+  "litres",
 ]);
+/** Small words inside a product's name (« huile d'arachide »). */
+const INSIDE = new Set(["d", "de", "du", "en", "a"]);
+/** The first of `words` in `tokens`, with those right after it. */
+function firstRun(tokens: readonly string[], words: readonly string[]): string[] {
+  const run: string[] = [];
+  for (const token of tokens.slice(tokens.findIndex((each) => words.includes(each)))) {
+    if (words.includes(token)) run.push(token);
+    else if (!INSIDE.has(token)) break;
+  }
+  return run;
+}
 const PACK_SAID = /(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?|g|grammes?|ml|cl|litres?|l)\b/giu;
 
 /**
@@ -381,7 +394,7 @@ function fakeDailyAnswer(call: LanguageCall): string {
     }
     const known = [...left].filter((token) => context.names.some((name) => startsAWord(name, token)));
     const category = sayCategory({ ...context, products: [] }, looked(tokens), context.filters.category_id, say);
-    const named = known.length > 0 || category !== undefined ? known : [...left];
+    const named = firstRun(tokens, known.length > 0 || category !== undefined ? known : [...left]);
     if (named.length > 0) say(named.join(" "), "NAME", named.join(" "));
     for (const [said] of context.words.matchAll(PACK_SAID)) say(said, "PACK", null);
     sayValues(context, category, tokens, say);

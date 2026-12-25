@@ -11,6 +11,7 @@
 // - offline or switched off, the microphone is held and nothing is recorded or sent.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
+import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { AccessibilityInfo, AppState, Linking } from "react-native";
 
@@ -591,6 +592,54 @@ test("leaving B05 while recording deletes the recording", async () => {
   await settle();
   expect(recordings()).toEqual([]);
   expect(sent("POST", RECORDINGS)).toHaveLength(0);
+});
+
+/** Another page over B05, then back to it. */
+const over = async (move: () => void) => {
+  await act(() => {
+    move();
+  });
+  await settle();
+};
+
+test("a page opened over B05 while the microphone's press is decided: nothing is recorded under it", async () => {
+  signIn({ consented: true });
+  await open();
+  const reading = held();
+  reply(`GET ${CONSENT}`, reading.reply);
+  await press("voice-mic");
+  await over(() => {
+    navigation.push("/mes-zones");
+  });
+  await reading.release();
+  await settle();
+  expect(audio.started).toBe(0);
+  expect(recordings()).toEqual([]);
+  await over(() => {
+    navigation.back();
+  });
+  // The next press records.
+  await press("voice-mic");
+  expect(screen.getByTestId("voice-recording")).toBeTruthy();
+});
+
+test("a page opened over a recording ends it, deletes it, and says nothing over that page", async () => {
+  signIn({ consented: true });
+  await open();
+  await record();
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  said.mockClear();
+  await over(() => {
+    navigation.push("/mes-zones");
+  });
+  expect(recordings()).toEqual([]);
+  await settle(31_000);
+  expect(sent("POST", RECORDINGS)).toHaveLength(0);
+  expect(said).not.toHaveBeenCalled();
+  await over(() => {
+    navigation.back();
+  });
+  expect(screen.getByTestId("voice-mic")).toBeTruthy();
 });
 
 test("only the recorder's copies are ever deleted, and sign-out's purge takes its folder", () => {

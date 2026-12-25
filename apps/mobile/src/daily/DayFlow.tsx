@@ -30,6 +30,7 @@ import { newAlert, priceReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
+import { useHeart } from "../saved/SavedFlow.tsx";
 import { DayList, DayPrices, type DayStopped } from "../screens/Daily.tsx";
 import { ZonesForm } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -239,6 +240,9 @@ export function DayPricesScreen() {
       router.push({ pathname: "/connexion", params: { next: newAlert(variantId) } });
     }
   };
+  const heart = useHeart({ type: "pack", id: variantId }, `/prix-du-jour/${variantId}`, () => {
+    if (zones.kind === "ready") carryZones(zones.all);
+  });
   const notFollowed = variantId === "" || read === null || read?.followed === false;
   const stale = read && view ? staleOf(prices, read.serverTime, online, retry) : null;
   // No price left in what was read, and too old a copy to say there's none.
@@ -280,6 +284,7 @@ export function DayPricesScreen() {
         toShop(router, publicId)?.();
       }}
       onReserve={online ? reserve : null}
+      heart={heart}
       alert={
         view && (ownAlert || (ownAlert === null && view.prices.length > 0))
           ? { own: Boolean(ownAlert), onOpen: toAlert }

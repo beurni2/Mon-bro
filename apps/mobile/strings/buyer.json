@@ -1464,6 +1464,34 @@
     "empty": "Tu n’as aucune alerte.",
     "loading": "Chargement de tes alertes…"
   },
+  "favourites": {
+    "title": "Favoris",
+    "add": "Ajouter aux favoris",
+    "remove": "Retirer des favoris",
+    "addOne": "Ajouter aux favoris · {name}",
+    "removeOne": "Retirer des favoris · {name}",
+    "added": "Ajouté à tes favoris, dans Moi.",
+    "removed": "Retiré de tes favoris.",
+    "unsure": "La réponse n’est pas arrivée. Réessaie.",
+    "failed": "Rien n’a changé. Réessaie.",
+    "offline": "Hors connexion : tes favoris ne peuvent pas changer.",
+    "empty": "Aucun favori. Touche le cœur d’un produit ou d’une boutique pour le retrouver ici.",
+    "loading": "Chargement de tes favoris…"
+  },
+  "savings": {
+    "title": "Mes économies",
+    "paid": "Payé {amount} · {shop}",
+    "paidFor": "Payé {amount} pour {count} · {shop}",
+    "reference": "Prix le plus bas chez un autre commerçant de tes zones quand tu as réservé",
+    "at": "{amount} · {shop}",
+    "atFor": "{amount} pour {count} · {shop}",
+    "confirmed": "Confirmé {when}",
+    "confirmedEach": "{amount} l’unité, confirmé {when}",
+    "saved": "{amount} économisés",
+    "none": "Pas de prix de référence quand tu as réservé.",
+    "empty": "Aucun achat retiré pour le moment.",
+    "loading": "Chargement de tes économies…"
+  },
   "support": {
     "pageTitle": "Assistance",
     "formTitle": "Signaler un problème",

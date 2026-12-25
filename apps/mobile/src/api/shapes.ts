@@ -39,6 +39,8 @@ import type {
   CategorySchema,
   DailyPriceComparison,
   DailyProductPage,
+  FavouritePage,
+  FavouriteResult,
   GuidanceMessageCreate,
   Intent,
   IntentChange,
@@ -77,6 +79,7 @@ import type {
   SupportCasePage,
   Redemption,
   ReviewCreate,
+  Savings,
   SeenMark,
   SeenMarked,
   ShopTypeList,
@@ -229,6 +232,10 @@ export type PriceInquiryBody = Static<typeof PriceInquiry>;
 export type PriceInquiryPageBody = Static<typeof PriceInquiryPage>;
 export type PriceAlertListBody = Static<typeof PriceAlertList>;
 export type PriceAlertResultBody = Static<typeof PriceAlertResult>;
+/** Slice 9 (B26, B27): what a buyer keeps, and what their purchases saved. */
+export type FavouritePageBody = Static<typeof FavouritePage>;
+export type FavouriteResultBody = Static<typeof FavouriteResult>;
+export type SavingsBody = Static<typeof Savings>;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -1825,19 +1832,17 @@ const isDailyPrice = (value: unknown) =>
   isInstant(value.expires_at) &&
   typeof value.reservable === "boolean";
 
-/** `GET /v1/daily-prices` (B10, B04): a pack has a lowest price exactly when a shop has one. */
-export const isDailyProductPage = (value: unknown): value is DailyProductPageBody =>
-  isPageOf(
-    value,
-    (one) =>
-      isObject(one) &&
-      isVariantSummary(one.variant) &&
-      isWhole(one.shops, 0) &&
-      isOptional(one.counted_until, isInstant) &&
-      (one.shops === 0 ? one.lowest === undefined : isDailyPrice(one.lowest)),
-  ) &&
+/** A pack has a lowest price exactly when a shop has one. */
+const isDailyProduct = (value: unknown) =>
   isObject(value) &&
-  isInstant(value.server_time);
+  isVariantSummary(value.variant) &&
+  isWhole(value.shops, 0) &&
+  isOptional(value.counted_until, isInstant) &&
+  (value.shops === 0 ? value.lowest === undefined : isDailyPrice(value.lowest));
+
+/** `GET /v1/daily-prices` (B10, B04). */
+export const isDailyProductPage = (value: unknown): value is DailyProductPageBody =>
+  isPageOf(value, isDailyProduct) && isObject(value) && isInstant(value.server_time);
 
 /** The most prices one comparison gives (the contract's). */
 const MOST_DAILY_PRICES = 100;
@@ -1942,6 +1947,53 @@ export const isPriceAlertList = (value: unknown): value is PriceAlertListBody =>
 /** `POST /v1/me/price-alerts`, `PATCH /v1/me/price-alerts/{alert_id}` (B25). */
 export const isPriceAlertResult = (value: unknown): value is PriceAlertResultBody =>
   isObject(value) && isPriceAlert(value.alert) && isInstant(value.server_time);
+
+/** The branch a price or a favourite names, by its public page (T4, T9). */
+const isPublicShop = (value: unknown) =>
+  isObject(value) && isText(value.public_id) && isText(value.name) && isRef(value.zone);
+
+/** What a buyer keeps (B26): a pack no longer followed has no price (CAT-07). */
+const isFavourite = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isInstant(value.saved_at) &&
+  (value.type === "pack"
+    ? isDailyProduct(value) && typeof value.followed === "boolean" && (value.followed || value.shops === 0)
+    : value.type === "shop" &&
+      isPublicShop(value.shop) &&
+      typeof value.standing === "string" &&
+      STANDINGS.includes(value.standing));
+
+/** `GET /v1/me/favourites` (B26). */
+export const isFavouritePage = (value: unknown): value is FavouritePageBody =>
+  isPageOf(value, isFavourite) && isObject(value) && isInstant(value.server_time);
+
+/** `POST /v1/me/favourites` (B26). */
+export const isFavouriteResult = (value: unknown): value is FavouriteResultBody =>
+  isObject(value) && isFavourite(value.favourite) && isInstant(value.server_time);
+
+/** A purchase and what it proves (B27; FQ109): saved is the reference less what was paid, never less than
+ * nothing, and there's none without a reference. */
+const isSaving = (value: unknown) =>
+  isObject(value) &&
+  isText(value.purchase_id) &&
+  isObject(value.product) &&
+  isVariantSummary(value.product.variant) &&
+  isWhole(value.quantity, 1) &&
+  isBranchRef(value.branch) &&
+  isWhole(value.paid_xof, 0) &&
+  isInstant(value.collected_at) &&
+  (value.reference === undefined
+    ? value.saved_xof === undefined
+    : isObject(value.reference) &&
+      isPublicShop(value.reference.shop) &&
+      isWhole(value.reference.total_xof, 1) &&
+      isInstant(value.reference.confirmed_at) &&
+      value.saved_xof === Math.max(0, (value.reference.total_xof as number) - (value.paid_xof as number)));
+
+/** `GET /v1/me/savings` (B27). */
+export const isSavings = (value: unknown): value is SavingsBody =>
+  isPageOf(value, isSaving) && isObject(value) && isWhole(value.total_xof, 0) && isInstant(value.server_time);
 
 /** The branch's own answer to one buyer (M09). */
 const isBranchPriceAnswer = (value: unknown) =>

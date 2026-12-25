@@ -19,9 +19,12 @@ import {
   type SessionRow,
 } from "../../guidance-messages.ts";
 import { SEARCH_WORDS } from "../../intent-guidance.ts";
+import { DAILY_WORDS } from "../../price-guidance.ts";
 import { SELECTION_WORDS } from "../../product-guidance.ts";
-import type { Clock } from "../../time/clock.ts";
+import type { Clock, ServerNow } from "../../time/clock.ts";
+import { pgInstant } from "../../time/instants.ts";
 import type { Usage } from "../budget.ts";
+import { FIRST_DAILY_FILTERS, type DailyFilters } from "../daily.ts";
 import { vectorText, type EmbeddingAdapter } from "../embedding.ts";
 import type { LanguageAdapter } from "../language.ts";
 import type { SpeechAdapter } from "../speech.ts";
@@ -30,6 +33,7 @@ import { queryText } from "../query.ts";
 import { firstFilters, type Filters } from "../selection.ts";
 import { firstTerms, TAPPED, type Step, type Terms } from "../sessions.ts";
 import { categoriesOf, type Chosen, type EvalCase, type Labels, type Values } from "./case.ts";
+import { FOLLOWED } from "./cases/catalog.ts";
 
 /** The models the evaluation reads (../models.ts `EVALUATED_MODELS`), apart from every other call's (FQ93). */
 export interface EvaluatedAdapters {
@@ -45,6 +49,8 @@ export interface EvalDeps extends Pick<EvaluatedAdapters, "embedding"> {
   readonly clock: Pick<Clock, "sample">;
   /** Runs `body` in a transaction of its own: `sql.begin` on `dev`, one rolled back under test. */
   readonly within: <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => Promise<T>;
+  /** The same, in a transaction that keeps nothing: Le Prix du Jour's cases follow their packs in it (`following`). */
+  readonly undone: EvalDeps["within"];
 }
 
 /** What a case's words left: what the session would hold, its step and its candidates, best first. */
@@ -53,6 +59,12 @@ export type Reading =
   | {
       readonly mode: "merchant_product_selection";
       readonly terms: Filters;
+      readonly step: Step;
+      readonly found: string[];
+    }
+  | {
+      readonly mode: "daily_price_search";
+      readonly terms: DailyFilters;
       readonly step: Step;
       readonly found: string[];
     };
@@ -195,6 +207,29 @@ export async function published(tx: postgres.TransactionSql, labels: Labels, cho
   return settling.length === 0 || (await entries(settling)) === new Set(settling).size;
 }
 
+/**
+ * Follows the cases' own packs for `tx`'s time, as Studio would (../../daily-packs.ts), those not followed already: `dev`
+ * follows the few the founder chose. The caller keeps nothing of `tx` (`EvalDeps.undone`), so no pack is followed, no
+ * shop is asked to confirm one and no buyer sees one for it. The rows' own checks hold each pack's variant as they're
+ * inserted, so in the ids' order (T24).
+ */
+async function following(tx: postgres.TransactionSql, now: ServerNow): Promise<void> {
+  const at = pgInstant(now.epochMicroseconds);
+  await tx`
+    WITH started AS (
+      INSERT INTO app.daily_pack_change (id, variant_id, number, change, reason, operator_id, changed_at)
+      SELECT 'dpc_eval_' || pg_catalog.md5(v.id), v.id,
+             1 + (SELECT count(*) FROM app.daily_pack_change c WHERE c.variant_id = v.id), 'followed',
+             'The evaluation, for one transaction', 'usr_evaluation', ${at}
+      FROM app.variant v
+      WHERE v.id = ANY (${[...FOLLOWED]}::text[]) AND v.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM app.daily_pack p WHERE p.variant_id = v.id)
+      ORDER BY v.id COLLATE "C"
+      RETURNING id, variant_id, changed_at
+    )
+    INSERT INTO app.daily_pack (variant_id, change_id, followed_since) SELECT variant_id, id, changed_at FROM started`;
+}
+
 const since = (started: number) => Math.round(performance.now() - started);
 
 /** `query`'s distance to the nearest entry the case's labels name, and to the nearest other its search may read. */
@@ -285,6 +320,18 @@ export async function evaluated(deps: EvalDeps, each: EvalCase, usages: Usage[] 
     const { after, ...ran } = await through(deps, SEARCH_WORDS, termsBefore(each.chosen), each, usages);
     return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
   }
-  const { after, ...ran } = await through(deps, SELECTION_WORDS, filtersBefore(each.chosen), each, usages);
-  return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
+  if (each.mode === "merchant_product_selection") {
+    const { after, ...ran } = await through(deps, SELECTION_WORDS, filtersBefore(each.chosen), each, usages);
+    return after === undefined ? ran : { ...ran, reading: { mode: each.mode, ...after } };
+  }
+  const within: EvalDeps["within"] = (body) =>
+    deps.undone(async (tx) => {
+      await following(tx, await deps.clock.sample(tx));
+      return body(tx);
+    });
+  const { after, ...ran } = await through({ ...deps, within }, DAILY_WORDS, FIRST_DAILY_FILTERS, each, usages);
+  if (after === undefined) return ran;
+  // Whatever else the founder follows on `dev` is no answer to the case, and no mistake either.
+  const found = after.found.filter((id) => FOLLOWED.includes(id));
+  return { ...ran, reading: { mode: each.mode, ...after, found } };
 }

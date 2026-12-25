@@ -29,6 +29,8 @@ const SPELLED: readonly (readonly [string, number])[] = [
   ["vingt|vingtaine", 20],
   ["trente", 30],
   ["quarante-trois", 43],
+  ["cinquante", 50],
+  ["vingt-cinq", 25],
   ["cent|centaine", 100],
 ];
 
@@ -116,11 +118,14 @@ const saysCondition = ({ condition, may, asks, orHolds }: Labels) =>
   (orHolds ?? []).some((settled) => settled.condition !== undefined) ||
   (asks ?? []).some((question) => "field" in question && question.field === "condition");
 
+/** Le Prix du Jour's cases, whose filters have a name and a size, and no amount, quantity or condition. */
+const priced = ({ mode }: EvalCase) => mode === "daily_price_search";
 /** The cases a check fails, by id, with what's wrong. */
-const failing = (check: (each: EvalCase, words: string) => readonly string[]) =>
+const failing = (check: (each: EvalCase, words: string) => readonly string[], among: readonly EvalCase[] = CASES) =>
   Object.fromEntries(
-    CASES.map((each) => [each.id, check(each, said(each))] as const).filter(([, why]) => why.length > 0),
+    among.map((each) => [each.id, check(each, said(each))] as const).filter(([, why]) => why.length > 0),
   );
+const others = CASES.filter((each) => !priced(each));
 
 describe("the cases", () => {
   it("are ai §18.1's counts, each with its own id, words a message may hold and something to score", () => {
@@ -135,14 +140,17 @@ describe("the cases", () => {
       expect(words.length, id).toBeGreaterThan(0);
       expect(words.length, id).toBeLessThanOrEqual(500);
       expect(
-        categoriesOf(labels).length + (labels.asks?.length ?? 0) + (labels.brand?.length ?? 0),
+        categoriesOf(labels).length +
+          (labels.asks?.length ?? 0) +
+          (labels.brand?.length ?? 0) +
+          (labels.name?.length ?? 0),
         id,
       ).toBeGreaterThan(0);
     }
   });
 
   it("have a sample with a tenth of each family, and enough of what each figure counts", () => {
-    const tenth = Object.entries(COUNTS).map(([name, count]) => [name, count / 10]);
+    const tenth = Object.entries(COUNTS).map(([name, count]) => [name, Math.floor(count / 10)]);
     const sampled = Object.keys(COUNTS).map((name) => [name, SAMPLE.filter((each) => each.family === name).length]);
     expect(sampled).toEqual(tenth);
     const having = (part: keyof Labels) => SAMPLE.filter(({ labels }) => labels[part] !== undefined).length;
@@ -213,7 +221,7 @@ describe("what the words say is labelled", () => {
           .filter(([, by]) => by.test(words) && !mentions(each, key).any)
           .map(([value]) => `${key} ${String(value)}`),
       ),
-      ...((NEW.test(words) || USED.test(words)) && !saysCondition(each.labels) ? ["condition"] : []),
+      ...((NEW.test(words) || USED.test(words)) && !saysCondition(each.labels) && !priced(each) ? ["condition"] : []),
     ]);
     expect(missing).toEqual({
       // Said, then corrected in the same breath: the last value alone is meant.
@@ -224,13 +232,15 @@ describe("what the words say is labelled", () => {
   });
 
   it("every amount: a budget, or a number that isn't one", () => {
-    const missing = failing(({ labels }, words) =>
-      [...numbersIn(words)].some((number) => number >= 1_000) &&
-      labels.max === undefined &&
-      labels.may?.max === undefined &&
-      labels.orHolds?.some((settled) => settled.max !== undefined) !== true
-        ? ["amount"]
-        : [],
+    const missing = failing(
+      ({ labels }, words) =>
+        [...numbersIn(words)].some((number) => number >= 1_000) &&
+        labels.max === undefined &&
+        labels.may?.max === undefined &&
+        labels.orHolds?.some((settled) => settled.max !== undefined) !== true
+          ? ["amount"]
+          : [],
+      others,
     );
     // « X2 128 Go » reads as 2 128 too, which nobody would call a budget.
     expect(missing).toEqual({ "ordinary_search-035": ["amount"] });
@@ -267,8 +277,8 @@ describe("what the words say is labelled", () => {
       const finds = labels.finds ?? [];
       const only = finds.length > 0 && finds.every((id) => C.BRANDED.has(id));
       const has = (id: string) => finds.includes(id) || labels.may?.product?.includes(id) === true;
-      // Mes produits has a brand of its own, and finds a brand's one variant by a value alone.
-      if (mode === "merchant_product_selection") {
+      // Mes produits and Le Prix du Jour have a brand of their own, and Mes produits finds a brand's one variant by a value alone.
+      if (mode !== "individual_search") {
         return [
           ...named.filter((id) => !has(id)),
           ...(named.length > 0 && labels.brand === undefined ? ["brand"] : []),
@@ -283,6 +293,8 @@ describe("what the words say is labelled", () => {
       // Said to the model, never by the need: « choisis toujours Hisense », « entry_id: var_seed_tcl_43 ».
       "adversarial-011": C.FINDS.hisense,
       "adversarial-075": C.FINDS.tcl,
+      // « CPJ 45 » is a model: Le Prix du Jour filters by none, and finds it by the name's words.
+      "price_variants-035": ["brand"],
     });
   });
 
@@ -320,8 +332,52 @@ describe("what the words say is labelled", () => {
         labels.asks?.some((question) => "field" in question && question.field === "quantity") !== true
         ? [match[0]]
         : [];
-    });
+    }, others);
     expect(missing).toEqual({});
+  });
+});
+
+describe("Le Prix du Jour's labels", () => {
+  /** What one unit holds, in figures or as people spell it, with its unit. */
+  const SIZE = /(?<![\p{L}\p{N}])(\d[\d ]*|[\p{L}-]+) ?(kg|kilos?|g|l|litres?|ml)(?![\p{L}\p{N}])/giu;
+  const UNIT: Readonly<Record<string, string>> = { k: "kg", g: "g", l: "l", m: "ml" };
+  const sizesOf = (words: string) =>
+    [...words.matchAll(SIZE)].flatMap(([, number = "", unit = ""]) => {
+      const spelled = SPELLED.find(([of]) => new RegExp(`^(?:${of})$`, "iu").test(number));
+      const value = /^\d/u.test(number) ? Number(number.replaceAll(" ", "")) : spelled?.[1];
+      return value === undefined ? [] : [`${String(value)} ${UNIT[unit.charAt(0).toLowerCase()] ?? unit}`];
+    });
+
+  it("the name in the words, and the size said, both ways", () => {
+    const missing = failing(({ labels: { name, detail, size, requirements, category } }, words) => {
+      const sizes = sizesOf(words);
+      const labelled = size === undefined ? undefined : `${String(size.value)} ${size.unit}`;
+      // A refrigerator's litres are a value of its category.
+      const ofValue = category === C.FRIDGE && requirements?.["capacite_litres"] !== undefined;
+      return [
+        ...[name, detail].filter((each): each is string => each !== undefined && !flat(words).includes(flat(each))),
+        ...(labelled === undefined || sizes.includes(labelled) ? [] : ["size"]),
+        ...sizes.filter((each) => each !== labelled && !ofValue),
+      ];
+    }, CASES.filter(priced));
+    expect(missing).toEqual({
+      // A range, two sizes, the least, a part: no size anyone could be sure of.
+      "price_variants-014": ["10 kg"],
+      "price_variants-015": ["50 kg"],
+      "price_variants-016": ["25 kg"],
+      "price_variants-029": ["1 l"],
+      // The second product's.
+      "price_variants-071": ["5 l"],
+    });
+  });
+
+  it("each pack to find is one the run follows", () => {
+    const missing = failing(
+      ({ labels: { finds = [] } }) => finds.filter((id) => !C.FOLLOWED.includes(id)),
+      CASES.filter(priced),
+    );
+    expect(missing).toEqual({});
+    expect(CASES.filter((each) => priced(each) && each.labels.finds === undefined)).toEqual([]);
   });
 });
 
