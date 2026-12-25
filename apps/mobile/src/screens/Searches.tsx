@@ -49,13 +49,14 @@ export type SearchesProps = {
   /** The buyer's requests as last read, with the server's time of that read; none for none read
    * (a guest, or before the first answer). */
   mine?: { items: readonly OwnIntent[]; serverTime: string } | null | undefined;
-  /** What's new on each, by its id; none offline. */
+  /** What's new on each, by its id; none beside a list that couldn't be read again. */
   news?: NewsKept | undefined;
   tab?: SearchesTab | undefined;
   onTab?: ((tab: SearchesTab) => void) | undefined;
   loading?: boolean | undefined;
-  /** The list couldn't be read: offline (with what was kept, if anything) or failed. */
-  stopped?: { kind: "offline"; stale: Stale } | { kind: "failed"; onRetry: () => void } | null | undefined;
+  /** The list couldn't be read: offline (with what was kept, if anything), or failed, with the list kept
+   * or without. */
+  stopped?: { kind: "offline" | "kept"; stale: Stale } | { kind: "failed"; onRetry: () => void } | null | undefined;
   onOpen?: ((intentId: string) => void) | undefined;
   /** "Créer une recherche": Trouve-moi ça (B05). */
   onCreate?: (() => void) | undefined;
@@ -313,7 +314,7 @@ export function Searches({
   return (
     <Screen testID="searches" tabbed>
       <Txt variant="title">{tb("searches.title")}</Txt>
-      {stopped?.kind === "offline" ? (
+      {stopped && stopped.kind !== "failed" ? (
         <StalePanel stale={stopped.stale} id="searches" look="notice" body={tb("mine.offlineBody")} />
       ) : null}
       {/* With drafts, the chips head the published requests' section (part 4's F45). */}

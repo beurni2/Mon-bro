@@ -1488,7 +1488,8 @@
     "failed": "Rien n’a changé. Réessaie.",
     "offline": "Hors connexion : tes favoris ne peuvent pas changer.",
     "empty": "Aucun favori. Touche le cœur d’un produit ou d’une boutique pour le retrouver ici.",
-    "loading": "Chargement de tes favoris…"
+    "loading": "Chargement de tes favoris…",
+    "unread": "Impossible de charger tes favoris"
   },
   "savings": {
     "title": "Mes économies",
@@ -1502,7 +1503,8 @@
     "saved": "{amount} économisés",
     "none": "Pas de prix de référence quand tu as réservé.",
     "empty": "Aucun achat retiré pour le moment.",
-    "loading": "Chargement de tes économies…"
+    "loading": "Chargement de tes économies…",
+    "failed": "Impossible de charger tes économies"
   },
   "payments": {
     "title": "Mes paiements",

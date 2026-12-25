@@ -242,17 +242,7 @@ export function ProThreadFlow() {
       }
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={shown}
-      stale={
-        page
-          ? staleOf(
-              thread.data?.pages[0]?.at ?? null,
-              online,
-              // Older messages that didn't come leave what's here as it is.
-              thread.isFetchNextPageError ? [] : [thread],
-              retryReads,
-            )
-          : null
-      }
+      stale={page ? staleOf(thread.data?.pages[0]?.at ?? null, online, [thread], retryReads) : null}
       proStopped={stopped ? { kind: stopped, retry: () => void sendMessage() } : null}
       refusal={refusal}
       offline={!online ? tp("stopped.offlineReason") : null}
