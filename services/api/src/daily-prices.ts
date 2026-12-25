@@ -23,7 +23,7 @@ import { matching, queryOf } from "./catalog-search.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant, fromMicros } from "./time/instants.ts";
+import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -111,10 +111,9 @@ interface ListQuery {
   readonly limit?: number;
 }
 
-/** A row of the list's statement: whether a price is from later than its time, and a pack of the page, if any. */
-interface PackRow {
-  readonly ahead: boolean;
-  readonly id: string | null;
+/** A followed pack as the list finds it, with the prices that count for it in the zones named. */
+export interface PricedPack {
+  readonly id: string;
   readonly number: number;
   readonly unpriced: boolean;
   readonly published: VersionJson;
@@ -134,11 +133,82 @@ function cursorOf(cursor: string): { unpriced: boolean; id: string; number: numb
   return { unpriced: unpriced === "1", id, number: Number(number) };
 }
 
+/** Which followed packs a page holds: those `where` finds of `s` (`app.catalog_search`), after `after`, at most `limit`. */
+interface PackPage {
+  readonly zoneIds: readonly string[];
+  readonly where: postgres.PendingQuery<postgres.Row[]>;
+  readonly after?: { readonly unpriced: boolean; readonly title: string; readonly id: string };
+  readonly limit: number;
+}
+
+/**
+ * The followed packs `page` holds at `at`, in the list's order: those with a price in the zones first, then by title
+ * in French order, then id; and whether a price is from later than `at` (`atOneTime`).
+ */
+export async function pricedPacks(
+  tx: Tx,
+  at: ServerNow,
+  { zoneIds, where, after, limit }: PackPage,
+): Promise<{ readonly packs: PricedPack[]; readonly ahead: boolean }> {
+  const lines: Lines = { branches: branchesIn(tx, zoneIds), variants: tx`ARRAY(SELECT p.id FROM pack p)` };
+  const rows = await tx<(Omit<PricedPack, "id"> & { readonly ahead: boolean; readonly id: string | null })[]>`
+    WITH pack AS MATERIALIZED (
+      SELECT s.entry_id AS id, s.title, s.number
+      FROM app.daily_pack d JOIN app.catalog_search s ON s.entry_id = d.variant_id
+      WHERE ${where} AND ${packCompared(tx, tx`s.entry_id`)}
+    ),
+    price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)}),
+    counted AS (${countedPacks(tx)}),
+    page AS (
+      SELECT p.*, c.shops, c.oldest, c.lowest_id, c.variant_id IS NULL AS unpriced
+      FROM pack p LEFT JOIN counted c ON c.variant_id = p.id
+      WHERE ${after === undefined}
+         OR (c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C")
+            > (${after?.unpriced ?? false}::boolean, ${after?.title ?? ""}::text COLLATE app.fr,
+               ${after?.id ?? ""}::text COLLATE "C")
+      ORDER BY c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C"
+      LIMIT ${limit}
+    )
+    SELECT a.ahead, page.id, page.number, page.unpriced, published.version AS published, page.shops,
+           ${micros(tx, tx`page.oldest`)} AS oldest,
+           CASE WHEN q.id IS NOT NULL THEN ${priceJson(tx)} END AS lowest
+    FROM (SELECT ${pricesAhead(tx, lines, at)} AS ahead) a
+    LEFT JOIN page ON true
+    LEFT JOIN LATERAL (${versionOf(tx, tx`page.id`, "published")}) published ON true
+    LEFT JOIN price q ON q.id = page.lowest_id
+    LEFT JOIN app.branch b ON b.id = q.branch_id
+    LEFT JOIN app.zone z ON z.id = b.zone_id
+    ORDER BY page.unpriced, page.title COLLATE app.fr, page.id COLLATE "C"
+  `;
+  const packs = rows.flatMap(({ id, number, unpriced, published, shops, oldest, lowest }): PricedPack[] =>
+    id === null ? [] : [{ id, number, unpriced, published, shops, oldest, lowest }],
+  );
+  return { packs, ahead: rows[0]?.ahead === true };
+}
+
+/** The contract's DailyProduct: the pack's card, and the shops' prices that count for it (T9, T16). */
+export const dailyProduct = (pack: PricedPack, storage: Deps["storage"]): Record<string, unknown> => ({
+  variant: variantCard(pack.id, pack.published, storage),
+  shops: pack.shops ?? 0,
+  ...(pack.lowest === null ? {} : { lowest: dailyPrice(pack.lowest) }),
+  ...countedUntil(pack.oldest),
+});
+
+/** Whether the page's search in words starts now, and takes the microphone (T69; ./price-guidance.ts): anyone's answer. */
+async function searchServed(tx: postgres.TransactionSql, now: ServerNow) {
+  const at = pgInstant(now.epochMicroseconds);
+  const [on] = await tx<{ words: boolean; voice: boolean }[]>`
+    SELECT app.ai_available('ai_price_guidance', ${at}) AS words, app.ai_available('ai_voice', ${at}) AS voice`;
+  const words = on?.words ?? false;
+  return { words_served: words, voice_served: words && (on?.voice ?? false) };
+}
+
 /**
  * The packs Le Prix du Jour compares, with what the shops of the zones named confirmed for each (listDailyProducts;
  * B10, B04; public): those with a price first, then by title in French order, then id; found by `q` and within
- * `category_id` as searchCatalog finds them, so never in a category Studio doesn't offer. A pack with no price
- * that counts is listed without one, and never said to have had one. A cursor that isn't one is INVALID_REQUEST.
+ * `category_id` as searchCatalog finds them, by their family's words too (« smartphone »), so never in a category
+ * Studio doesn't offer. A pack with no price that counts is listed without one, and never said to have had one. A
+ * cursor that isn't one is INVALID_REQUEST.
  */
 export async function listDailyProducts(
   deps: Deps,
@@ -146,71 +216,38 @@ export async function listDailyProducts(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { zone_id: zoneIds, q, category_id: categoryId, cursor, limit = 20 } = request.query as ListQuery;
-  const after = cursor === undefined ? undefined : cursorOf(cursor);
-  if (after === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
+  const from = cursor === undefined ? undefined : cursorOf(cursor);
+  if (from === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
   const list = await deps.sql.begin(async (tx) => {
-    let title: string | undefined;
-    if (after !== undefined) {
-      const [from] = await tx<{ title: string }[]>`
+    let after: PackPage["after"];
+    if (from !== undefined) {
+      const [last] = await tx<{ title: string }[]>`
         SELECT title FROM app.catalog_version
-        WHERE entry_id = ${after.id} AND number = ${after.number} AND kind = 'variant' AND state = 'published'`;
-      if (from === undefined) return null;
-      ({ title } = from);
+        WHERE entry_id = ${from.id} AND number = ${from.number} AND kind = 'variant' AND state = 'published'`;
+      if (last === undefined) return null;
+      after = { ...from, title: last.title };
     }
     const query = q === undefined ? undefined : await queryOf(tx, q);
     // Words that fold to nothing find nothing (after the cursor's check, as any words).
-    if (query === null) return { rows: [], now: await deps.clock.sample(tx) };
+    if (query === null) {
+      const now = await deps.clock.sample(tx);
+      return { packs: [], now, served: await searchServed(tx, now) };
+    }
     const filters = { kind: "variant" as const, ...(categoryId === undefined ? {} : { category_id: categoryId }) };
-    const { where } = matching(tx, filters, query);
-    const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), async (at) => {
-      const lines: Lines = { branches: branchesIn(tx, zoneIds), variants: tx`ARRAY(SELECT p.id FROM pack p)` };
-      const rows = await tx<PackRow[]>`
-        WITH pack AS MATERIALIZED (
-          SELECT s.entry_id AS id, s.title, s.number
-          FROM app.daily_pack d JOIN app.catalog_search s ON s.entry_id = d.variant_id
-          WHERE ${where} AND ${packCompared(tx, tx`s.entry_id`)}
-        ),
-        price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, at)}),
-        counted AS (${countedPacks(tx)}),
-        page AS (
-          SELECT p.*, c.shops, c.oldest, c.lowest_id, c.variant_id IS NULL AS unpriced
-          FROM pack p LEFT JOIN counted c ON c.variant_id = p.id
-          WHERE ${after === undefined}
-             OR (c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C")
-                > (${after?.unpriced ?? false}::boolean, ${title ?? ""}::text COLLATE app.fr,
-                   ${after?.id ?? ""}::text COLLATE "C")
-          ORDER BY c.variant_id IS NULL, p.title COLLATE app.fr, p.id COLLATE "C"
-          LIMIT ${limit + 1}
-        )
-        SELECT a.ahead, page.id, page.number, page.unpriced, published.version AS published, page.shops,
-               ${micros(tx, tx`page.oldest`)} AS oldest,
-               CASE WHEN q.id IS NOT NULL THEN ${priceJson(tx)} END AS lowest
-        FROM (SELECT ${pricesAhead(tx, lines, at)} AS ahead) a
-        LEFT JOIN page ON true
-        LEFT JOIN LATERAL (${versionOf(tx, tx`page.id`, "published")}) published ON true
-        LEFT JOIN price q ON q.id = page.lowest_id
-        LEFT JOIN app.branch b ON b.id = q.branch_id
-        LEFT JOIN app.zone z ON z.id = b.zone_id
-        ORDER BY page.unpriced, page.title COLLATE app.fr, page.id COLLATE "C"
-      `;
-      return { rows, ahead: rows[0]?.ahead === true };
-    });
-    return { rows: answer.rows.filter((row): row is PackRow & { id: string } => row.id !== null), now };
+    const { where } = matching(tx, filters, query, true);
+    const page = { zoneIds, where, limit: limit + 1, ...(after === undefined ? {} : { after }) };
+    const { answer, now } = await atOneTime(deps.clock, tx, await deps.clock.sample(tx), (at) =>
+      pricedPacks(tx, at, page),
+    );
+    return { packs: answer.packs, now, served: await searchServed(tx, now) };
   });
   if (list === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
-  const shown = list.rows.slice(0, limit);
-  const last = list.rows.length > limit ? shown.at(-1) : undefined;
+  const shown = list.packs.slice(0, limit);
+  const last = list.packs.length > limit ? shown.at(-1) : undefined;
   return send(reply, 200, "everyone", "DailyProductPage", {
-    items: shown.map((row) => ({
-      variant: variantCard(row.id, row.published, deps.storage),
-      shops: row.shops ?? 0,
-      ...(row.lowest === null ? {} : { lowest: dailyPrice(row.lowest) }),
-      ...countedUntil(row.oldest),
-    })),
+    items: shown.map((pack) => dailyProduct(pack, deps.storage)),
     ...(last === undefined ? {} : { next_cursor: `${last.unpriced ? "1" : "0"}:${last.id}:${String(last.number)}` }),
-    // No search in words is served yet (docs/plans/stage-3-price-guidance.md).
-    words_served: false,
-    voice_served: false,
+    ...list.served,
     server_time: contractInstant(list.now.epochMicroseconds),
   });
 }

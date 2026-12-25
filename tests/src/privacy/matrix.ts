@@ -35,6 +35,8 @@ import {
   type CatalogSeller,
   type Credentials,
   type Guidance,
+  type PriceGuidance,
+  type PriceVoice,
   type MessageOf,
   type OfferShop,
   type PersonRole,
@@ -1401,7 +1403,17 @@ function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {
  * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
  */
 function publication(
-  kind: "fresh" | "replay" | "mismatch" | "nobody" | "archived" | "foreign" | "keyless" | "guided" | "shopGuided",
+  kind:
+    | "fresh"
+    | "replay"
+    | "mismatch"
+    | "nobody"
+    | "archived"
+    | "foreign"
+    | "keyless"
+    | "guided"
+    | "shopGuided"
+    | "priceGuided",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
@@ -1431,6 +1443,7 @@ function publication(
       ...(photos.length === 0 ? {} : { photo_upload_ids: photos }),
       ...(kind === "guided" ? { guidance_id: w.guidance.publishing } : {}),
       ...(kind === "shopGuided" ? { guidance_id: w.shopGuidance.read } : {}),
+      ...(kind === "priceGuided" ? { guidance_id: w.priceGuidance.read } : {}),
     });
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
@@ -1717,6 +1730,126 @@ function sessionDiscard(which: SessionOf, kind: "fresh" | "replay") {
     return { body: {}, headers };
   };
 }
+
+/** A search in Le Prix du Jour of the world's (`PriceGuidance`; B10; Stage 3). */
+type SearchOf = keyof PriceGuidance;
+
+const searchBuyer = (which: SearchOf): Role => (which.startsWith("other") ? "buyer.other" : "buyer.owner");
+
+/** A search of the world's, for the path. */
+function searchAt(which: SearchOf) {
+  return (world: World) => ({ guidance_id: planted(world).priceGuidance[which] });
+}
+
+/** Paths that are no buyer's search: Trouve-moi ça's session and a shop's, their makers' too (T66), and a guessed one. */
+const notSearches: readonly { readonly name: string; readonly id: (world: World) => string }[] = [
+  { name: "a Trouve-moi ça session, its buyer's too (T66)", id: (world) => planted(world).guidance.read },
+  { name: "a shop's Mes produits session, its maker's too (T66)", id: (world) => planted(world).shopGuidance.read },
+  { name: "an unknown session", id: () => unknownId("aig") },
+];
+
+/** A new search (createDailyPriceGuidance; B10): in the zones of the planted prices, with an archived one, or no key. */
+function searchStart(kind: "fresh" | "archived" | "keyless") {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const zones = [w.requests.zone, kind === "archived" ? w.shops.archived : world.ids.zone];
+    return Promise.resolve({ body: { zone_ids: zones }, headers: keyed(kind === "keyless").headers });
+  };
+}
+
+type SearchKind = "fresh" | "replay" | "stale" | "unmatched" | "keyless";
+
+/**
+ * A command on a search of the world's, at `rest` under its path, as `kind` names it: fresh; under a key its buyer sent
+ * just before (a replay, the buyer's own cell alone); at a version it hasn't reached; without `If-Match`; or without a
+ * key. `versioned` says whether the command takes one.
+ */
+async function searchCommand(
+  { world, role, credentials, inject }: CellContext,
+  which: SearchOf,
+  rest: string,
+  body: Readonly<Record<string, unknown>>,
+  kind: SearchKind,
+  versioned: boolean,
+): Promise<Prepared> {
+  const w = planted(world);
+  const id = w.priceGuidance[which];
+  const version = await w.guidanceVersion(id);
+  const { key, headers } = keyed(kind === "keyless");
+  const matched: Record<string, string> =
+    !versioned || kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+  if (kind === "replay" && credentials && role === searchBuyer(which)) {
+    const first = await inject({
+      method: "POST",
+      url: `/v1/daily-price-guidance/${id}/${rest}`,
+      headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key, ...matched },
+      payload: body,
+      as: { role, audience: "self" },
+    });
+    if (first.statusCode !== 201) throw new Error(`privacy: the buyer's first ${rest} answered ${first.body}`);
+  }
+  return { body, headers: { ...headers, ...matched } };
+}
+
+/** A tap on a search of the world's (answerDailyPriceGuidance; B10): what waits confirmed, which changes no filter here. */
+const searchTap = (which: SearchOf, kind: SearchKind) => (context: CellContext) =>
+  searchCommand(context, which, "answers", { kind: "confirm" }, kind, true);
+
+/**
+ * The buyer's words on a search of the world's (sendDailyPriceGuidanceMessage; B10): the priced pack's word, and a number
+ * that is the caller's own sentinel, taken out before the model reads them, and in no answer or log (T68).
+ */
+const searchWords = (which: SearchOf, kind: SearchKind) => async (context: CellContext) => {
+  const phone = phoneSentinel(`the number in ${context.role}'s words to a Prix du Jour search (${which}, ${kind})`);
+  const text = `${planted(context.world).dailyPacks.countedWord}, appelle-moi au ${phone.e164}`;
+  return { ...(await searchCommand(context, which, "messages", { text }, kind, true)), sentinels: [phone] };
+};
+
+/** A name written on a search of the world's with the caller's own number in it: refused, so it's never kept or sent (T68). */
+const searchNamed = (which: SearchOf) => async (context: CellContext) => {
+  const phone = phoneSentinel(`the number in the name ${context.role} writes on a Prix du Jour search`);
+  const name = `${planted(context.world).dailyPacks.countedWord} ${phone.e164}`;
+  return {
+    ...(await searchCommand(context, which, "answers", { kind: "name", name }, "fresh", true)),
+    sentinels: [phone],
+  };
+};
+
+/** A discard of a search of the world's (discardDailyPriceGuidance). */
+const searchDiscard = (which: SearchOf, kind: SearchKind) => (context: CellContext) =>
+  searchCommand(context, which, "discard", {}, kind, false);
+
+/** A recording's signed URL asked for in a search of the world's (createDailyPriceGuidanceRecording): three seconds, or longer than 30. */
+const searchRecording =
+  (which: SearchOf, kind: SearchKind, durationMs = 3000) =>
+  (context: CellContext) =>
+    searchCommand(
+      context,
+      which,
+      "recordings",
+      { content_type: "audio/mp4", byte_size: 4096, duration_ms: durationMs },
+      kind,
+      false,
+    );
+
+/** A recording of the world's in a search of its buyer's, for the path. */
+function searchRecordingAt(session: SearchOf, which: keyof PriceVoice) {
+  return (world: World) => ({
+    guidance_id: planted(world).priceGuidance[session],
+    recording_id: planted(world).priceVoice[which],
+  });
+}
+
+/** Its transcription (transcribeDailyPriceGuidanceRecording). */
+const searchTranscription = (session: SearchOf, which: keyof PriceVoice, kind: SearchKind) => (context: CellContext) =>
+  searchCommand(
+    context,
+    session,
+    `recordings/${planted(context.world).priceVoice[which]}/transcription`,
+    {},
+    kind,
+    false,
+  );
 
 /** A Mes produits search session of the world's (`ShopGuidance`; Stage 2A slice 5). */
 type ShopSessionOf = keyof ShopGuidance;
@@ -9689,6 +9822,13 @@ export const MATRIX: readonly Row[] = [
         request: publication("shopGuided"),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
+      {
+        // Nor does a search in Le Prix du Jour (T66), its buyer's too.
+        name: "naming a search in Le Prix du Jour",
+        database: "answers",
+        request: publication("priceGuided"),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
     ],
   },
   {
@@ -10073,6 +10213,12 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF),
       },
       {
+        name: "a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -10145,6 +10291,13 @@ export const MATRIX: readonly Row[] = [
         name: "a shop's Mes produits session, its maker's too (T66)",
         database: "answers",
         params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: sessionWords("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read }),
         request: sessionWords("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
@@ -10226,6 +10379,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF),
       },
       {
+        name: "a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read }),
+        request: sessionTap("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -10277,6 +10437,13 @@ export const MATRIX: readonly Row[] = [
         name: "a shop's Mes produits session, its maker's too (T66)",
         database: "answers",
         params: (world) => ({ guidance_id: planted(world).shopGuidance.read }),
+        request: sessionDiscard("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read }),
         request: sessionDiscard("read", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
@@ -10388,6 +10555,13 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF),
       },
       {
+        name: "a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read }),
+        request: recordingAsk("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown session",
         database: "answers",
         params: () => ({ guidance_id: unknownId("aig") }),
@@ -10490,10 +10664,405 @@ export const MATRIX: readonly Row[] = [
         cells: buyerCells(NOT_FOUND_SELF),
       },
       {
+        name: "a recording of a search in Le Prix du Jour, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({
+          guidance_id: planted(world).priceGuidance.read,
+          recording_id: planted(world).priceVoice.unsent,
+        }),
+        request: transcription("read", "unsent", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
         name: "an unknown recording",
         database: "answers",
         params: (world) => ({ guidance_id: planted(world).guidance.read, recording_id: unknownId("rec") }),
         request: transcription("read", "unsent", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // A buyer's new search in Le Prix du Jour's words (B10; ai §4.1, §8.1; T66): any account signed in to the app, for
+    // itself, with the platform's workflow on (the world switches it on).
+    operationId: "createDailyPriceGuidance",
+    states: [
+      {
+        name: "the zones of the planted prices",
+        database: "answers",
+        request: searchStart("fresh"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
+      },
+      {
+        name: "with an archived zone",
+        database: "answers",
+        request: searchStart("archived"),
+        cells: byKind(UNAUTHENTICATED, self(422, "ZONE_NOT_ACTIVE"), UNAUTHENTICATED),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: searchStart("keyless"),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A search (B10; T2, T7, T11, T66): its buyer alone, with the prices everyone reads; anyone else NOT_FOUND, as for a
+    // missing one.
+    operationId: "getDailyPriceGuidance",
+    states: [
+      {
+        name: "the owning buyer's search, where one of its two packs' prices counts",
+        database: "answers",
+        params: searchAt("read"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's search past its expiry",
+        database: "answers",
+        params: searchAt("expired"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's discarded search",
+        database: "answers",
+        params: searchAt("discarded"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the other buyer's search",
+        database: "answers",
+        params: searchAt("other"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      ...notSearches.map(({ name, id }) => ({
+        name,
+        database: "answers" as const,
+        params: (world: World) => ({ guidance_id: id(world) }),
+        cells: buyerCells(NOT_FOUND_SELF),
+      })),
+    ],
+  },
+  {
+    // The buyer's words (B10; ai §4.2; T54, T68): its buyer alone, with a key and If-Match; anyone else NOT_FOUND before
+    // either is read (T7). The number in the words reaches no model, answer or log.
+    operationId: "sendDailyPriceGuidanceMessage",
+    states: [
+      {
+        name: "words on the owning buyer's search",
+        database: "answers",
+        params: searchAt("messaging"),
+        request: searchWords("messaging", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: searchAt("messageReplay"),
+        request: searchWords("messageReplay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a version the search hasn't reached",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchWords("read", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchWords("read", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchWords("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a search past its expiry",
+        database: "answers",
+        params: searchAt("expired"),
+        request: searchWords("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded search",
+        database: "answers",
+        params: searchAt("discarded"),
+        request: searchWords("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's search",
+        database: "answers",
+        params: searchAt("otherMessaging"),
+        request: searchWords("otherMessaging", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      ...notSearches.map(({ name, id }) => ({
+        name,
+        database: "answers" as const,
+        params: (world: World) => ({ guidance_id: id(world) }),
+        request: searchWords("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      })),
+    ],
+  },
+  {
+    // A tap (B10; ai §4.2; T54): its buyer alone, with a key and If-Match; anyone else NOT_FOUND before either is read (T7).
+    operationId: "answerDailyPriceGuidance",
+    states: [
+      {
+        name: "a tap on the owning buyer's search",
+        database: "answers",
+        params: searchAt("answering"),
+        request: searchTap("answering", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: searchAt("replayed"),
+        request: searchTap("replayed", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "a name with a number in it",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchNamed("read"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a version the search hasn't reached",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchTap("read", "stale"),
+        cells: buyerCells(self(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchTap("read", "unmatched"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchTap("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a search past its expiry",
+        database: "answers",
+        params: searchAt("expired"),
+        request: searchTap("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded search",
+        database: "answers",
+        params: searchAt("discarded"),
+        request: searchTap("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's search",
+        database: "answers",
+        params: searchAt("otherAnswering"),
+        request: searchTap("otherAnswering", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      ...notSearches.map(({ name, id }) => ({
+        name,
+        database: "answers" as const,
+        params: (world: World) => ({ guidance_id: id(world) }),
+        request: searchTap("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      })),
+    ],
+  },
+  {
+    // A discard (ai §4.1; T54): its buyer alone, with a key; anyone else NOT_FOUND (T7).
+    operationId: "discardDailyPriceGuidance",
+    states: [
+      {
+        name: "a discard on the owning buyer's search",
+        database: "answers",
+        params: searchAt("discarding"),
+        request: searchDiscard("discarding", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: searchAt("discardReplay"),
+        request: searchDiscard("discardReplay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchDiscard("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a search already discarded",
+        database: "answers",
+        params: searchAt("discarded"),
+        request: searchDiscard("discarded", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the other buyer's search",
+        database: "answers",
+        params: searchAt("otherDiscarding"),
+        request: searchDiscard("otherDiscarding", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      ...notSearches.map(({ name, id }) => ({
+        name,
+        database: "answers" as const,
+        params: (world: World) => ({ guidance_id: id(world) }),
+        request: searchDiscard("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      })),
+    ],
+  },
+  {
+    // A recording's signed upload URL (B10; ai §11.1; T14, T15, T54): its search's buyer alone, with a key; anyone else
+    // NOT_FOUND before the key is read (T7).
+    operationId: "createDailyPriceGuidanceRecording",
+    states: [
+      {
+        name: "the owning buyer's open search",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchRecording("read", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchRecording("read", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "longer than 30 seconds",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchRecording("read", "fresh", 30_001),
+        cells: buyerCells(self(422, "AUDIO_TOO_LONG")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: searchAt("read"),
+        request: searchRecording("read", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a search past its expiry",
+        database: "answers",
+        params: searchAt("expired"),
+        request: searchRecording("expired", "fresh"),
+        cells: buyerCells(self(409, "SESSION_EXPIRED")),
+      },
+      {
+        name: "a discarded search",
+        database: "answers",
+        params: searchAt("discarded"),
+        request: searchRecording("discarded", "fresh"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the other buyer's search",
+        database: "answers",
+        params: searchAt("other"),
+        request: searchRecording("other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      ...notSearches.map(({ name, id }) => ({
+        name,
+        database: "answers" as const,
+        params: (world: World) => ({ guidance_id: id(world) }),
+        request: searchRecording("read", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      })),
+    ],
+  },
+  {
+    // A recording's transcription (B10; ai §11.1, §11.2; T13, T54, T68, T70): its search's buyer alone, with a key;
+    // anyone else, another search's recording or a guessed one NOT_FOUND (T7).
+    operationId: "transcribeDailyPriceGuidanceRecording",
+    states: [
+      {
+        name: "the owning buyer's recording, its file there",
+        database: "answers",
+        params: searchRecordingAt("read", "ready"),
+        request: searchTranscription("read", "ready", "fresh"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: searchRecordingAt("read", "replay"),
+        request: searchTranscription("read", "replay", "replay"),
+        cells: buyerCells(self(201)),
+      },
+      {
+        name: "no file yet",
+        database: "answers",
+        params: searchRecordingAt("read", "unsent"),
+        request: searchTranscription("read", "unsent", "fresh"),
+        cells: buyerCells(self(409, "MEDIA_NOT_READY")),
+      },
+      {
+        name: "a recording of another of the buyer's searches",
+        database: "answers",
+        params: searchRecordingAt("read", "elsewhere"),
+        request: searchTranscription("read", "elsewhere", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "the other buyer's recording",
+        database: "answers",
+        params: searchRecordingAt("other", "other"),
+        request: searchTranscription("other", "other", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF, self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: searchRecordingAt("read", "unsent"),
+        request: searchTranscription("read", "unsent", "keyless"),
+        cells: buyerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a Trouve-moi ça recording, its buyer's too (T66)",
+        database: "answers",
+        params: (world) => ({
+          guidance_id: planted(world).guidance.read,
+          recording_id: planted(world).voice.unsent,
+        }),
+        request: searchTranscription("read", "unsent", "fresh"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "an unknown recording",
+        database: "answers",
+        params: (world) => ({ guidance_id: planted(world).priceGuidance.read, recording_id: unknownId("rec") }),
+        request: searchTranscription("read", "unsent", "fresh"),
         cells: buyerCells(NOT_FOUND_SELF),
       },
     ],
@@ -10583,6 +11152,12 @@ export const MATRIX: readonly Row[] = [
         name: "a buyer's Trouve-moi ça session read at the first branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).guidance.read }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+      {
+        name: "a buyer's search in Le Prix du Jour read at the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).priceGuidance.read }),
         cells: shopSessionCells("read", NOT_FOUND_PRO),
       },
       {
@@ -10992,6 +11567,12 @@ export const MATRIX: readonly Row[] = [
         name: "a Mes produits session read as an offer's",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).shopGuidance.read }),
+        cells: shopSessionCells("read", NOT_FOUND_PRO),
+      },
+      {
+        name: "a buyer's search in Le Prix du Jour read as an offer's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, guidance_id: planted(world).priceGuidance.read }),
         cells: shopSessionCells("read", NOT_FOUND_PRO),
       },
       {

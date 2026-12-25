@@ -11,7 +11,7 @@
 
 import { attributesFit, type ValueInput } from "../catalog-entry-rules.ts";
 import type { Attribute } from "../category-schema.ts";
-import { wholeNumbersIn } from "./amounts.ts";
+import { inFigures, wholeNumbersIn } from "./amounts.ts";
 import {
   ABOUT,
   carriedAt,
@@ -26,11 +26,14 @@ import {
   OPTIONAL,
   runOf,
   wordsOf,
+  writtenAt,
   type Fact,
   type Word,
 } from "./facts.ts";
 import { OFFER_TOTAL_MAX, VALID_FOR_MAX_DAYS, VALID_FOR_MAX_HOURS, WARRANTY_MAX_MONTHS } from "./offer.ts";
-import type { Importance, Wanted } from "./sessions.ts";
+import type { Importance, PackSize, Wanted } from "./sessions.ts";
+import { folded } from "./text.ts";
+import { singular } from "./vocabulary.ts";
 
 export type SaidSource = "explicit" | "inferred";
 export type Next = "clarify" | "review_requirements" | "retrieve_matches" | "manual_input_required";
@@ -764,29 +767,43 @@ interface SelectionGiven extends Omit<Given, "products" | "terms"> {
   readonly filters: { readonly category_id?: string };
 }
 
+/** A value as a filter keeps it: it has no importance, since a wish narrows as a need does. */
+const filterOf = ({ type, key, value, source }: Valued) =>
+  ({ type, key, value, source }) as ValueInput & { readonly source: SaidSource };
+
+/** A brand or a grade, as the context spells it: one of the catalog's (`known`), never a new one; of two, neither. */
+function spelledSaid(
+  { named, words, names }: Read,
+  what: "BRAND" | "GRADE",
+  known: readonly string[],
+  unknown: () => void,
+): { readonly value: string; readonly source: SaidSource } | undefined {
+  const found = new Map<string, SaidSource>();
+  for (const { at, value } of named.filter((fact) => fact.what === what && wanted(fact))) {
+    const name = known.find((each) => each === value);
+    const core = carriedAt(words, at, name ?? "");
+    const negation = negationOf(words, core ?? contentOf(words, at), names);
+    if (name === undefined) unknown();
+    else if (!refuses(negation)) {
+      const sure = core !== null && negation === undefined && !orAnother(words, core);
+      found.set(name, sure ? "explicit" : "inferred");
+    }
+  }
+  const [only] = found.size === 1 ? found : [];
+  return only === undefined ? undefined : { value: only[0], source: only[1] };
+}
+
 /** `text`, the model's raw answer in Mes produits' mode, against `context`; `before`, when it's a repair (`read`). */
 export function validatedSelection(text: string, context: string, before?: Quoted): Checked<SelectionInterpretation> {
   const given = JSON.parse(context) as SelectionGiven;
   const answer = read(text, given, ABOUT.merchant_product_selection, before);
   if ("broken" in answer) return { problems: [answer.broken] };
-  const { named, words, problems, invented } = answer;
+  const { problems, invented } = answer;
   const { ids: categories, doubtful, nowhere } = categoriesSaid(answer, given.categories, problems);
   const [first] = categories;
   const between = categories.length > 1;
 
-  // The brand, as the context spells it: one of the catalog's, never a new one; of two, neither.
-  const brands = new Map<string, SaidSource>();
-  for (const { at, value } of named.filter((fact) => fact.what === "BRAND" && wanted(fact))) {
-    const brand = given.brands.find((each) => each === value);
-    const core = carriedAt(words, at, brand ?? "");
-    const negation = negationOf(words, core ?? contentOf(words, at), answer.names);
-    if (brand === undefined) problems.push("brand");
-    else if (!refuses(negation)) {
-      const sure = core !== null && negation === undefined && !orAnother(words, core);
-      brands.set(brand, sure ? "explicit" : "inferred");
-    }
-  }
-  const [brand] = brands.size === 1 ? brands : [];
+  const brand = spelledSaid(answer, "BRAND", given.brands, () => problems.push("brand"));
 
   const attributes = attributesSaid(
     between ? { ...answer, named: [], keyed: [] } : answer,
@@ -805,12 +822,8 @@ export function validatedSelection(text: string, context: string, before?: Quote
       ...(first === undefined || between
         ? {}
         : { category: { id: first, source: doubtful ? "inferred" : "explicit" } }),
-      ...(brand === undefined ? {} : { brand: { value: brand[0], source: brand[1] } }),
-      // A filter has no importance: a wish narrows as a need does.
-      attributes: attributes.values.map(
-        ({ type, key, value, source }) =>
-          ({ type, key, value, source }) as ValueInput & { readonly source: SaidSource },
-      ),
+      ...(brand === undefined ? {} : { brand }),
+      attributes: attributes.values.map(filterOf),
       unknown_keys: attributes.unknown,
       ...(condition.value === undefined ? {} : { condition: condition.value }),
       ...(clarification === undefined ? {} : { clarification }),
@@ -818,6 +831,272 @@ export function validatedSelection(text: string, context: string, before?: Quote
     problems,
     invented,
     quotesOf(answer.known, attributes),
+    attributes.packs,
+  );
+}
+
+// ---- Le Prix du Jour's search (daily_price_search, response version 4; docs/plans/stage-3-price-guidance.md section
+// 3): what a followed pack is called, its brand, grade and size, and its category's values. No price passes.
+
+/** A validated answer in Le Prix du Jour's mode: the filters the words said, by names, ids, keys and values. */
+export interface DailyInterpretation extends Omit<SelectionInterpretation, "condition"> {
+  readonly name?: { readonly value: string; readonly source: SaidSource };
+  readonly grade?: { readonly value: string; readonly source: SaidSource };
+  readonly size?: { readonly value: PackSize; readonly source: SaidSource };
+}
+
+/** The context as the model was given it in Le Prix du Jour's mode (./prompts.ts `dailyContextOf`). */
+interface DailyGiven extends SelectionGiven {
+  readonly names: readonly string[];
+  readonly grades: readonly string[];
+}
+
+/** The longest name a filter holds (the contract's DailyPriceFilters). */
+const MAX_NAME = 100;
+/** A size as people write it: « 25 kg », « 1,5 litre », « 33cl », « 4x25kg ». */
+const SIZE_UNIT = String.raw`(kgs?|kilos?|kilogrammes?|g|grs?|grammes?|ml|millilitres?|cl|centilitres?|litres?|l)(?![\p{L}\p{N}'’])`;
+const SIZE = new RegExp(String.raw`(?:(?<![\p{L}\p{N}])|(?<=\d ?x))(\d{1,6})(?:[.,](\d{1,3}))? ?${SIZE_UNIT}`, "giu");
+/** « Un kilo », « un litre »: here « un » is a number. */
+const ONE = /(?<![\p{L}\p{N}])une? (?=(?:kilo|kilogramme|litre)(?!\p{L}))/giu;
+
+/** What joins two numbers of one range, one fraction or one list: « 5 à 10 kg », « 1/2 litre », « 5 kg, 10 kg », « 1 kg 500 g ». */
+const JOINT = String.raw`(?: ?[-–/⁄+,] ?| (?:à|a|et|ou) | ?)`;
+/** A number of three figures at most just before, alone or with its unit: « 2 500 g », never the price of « 15 000 25 kg ». */
+const NUMBER_BEFORE = new RegExp(String.raw`(?<!\d|\d[ .])\d{1,3}(?:[.,]\d{1,3})? ?(?:${SIZE_UNIT})?${JOINT}$`, "iu");
+const SIZE_AFTER = new RegExp(String.raw`^${JOINT}\d{1,6}(?:[.,]\d{1,3})? ?${SIZE_UNIT}`, "iu");
+/** A number after without a unit, which may be the rest of the size (« 1 kg 500 »), and is no amount of money. */
+const NUMBER_AFTER =
+  /^(?: ?([-–/⁄+]) ?| (à|a|ou) | et | ?)(\d{1,3})(?![\d]|[ .,]\d{3}(?!\d)| ?(?:f|frs?|francs?|f ?cfa|cfa|xof|mil|mille)(?!\p{L}))/iu;
+const PART_AFTER = /^ et (?:demie?|quart|trois[ -]quarts)(?!\p{L})/iu;
+const LAST_OF_CLAUSE = /^ ?(?:$|[,;:.!?()\n])/u;
+
+/** What stands before a size that is only a bound or an idea of it: « à partir de 5 kg », « en dessous de 10 kg ». */
+const ABOUT_BEFORE =
+  /(?:^| )(?:au moins|au plus|min(?:i|imum)?|max(?:i|imum)?|plus|moins|(?:plus|moins) (?:grande?|petite?|grosse?|gros|lourde?)s?|superieure?s? a|inferieure?s? a|(?:au|en) dessus|(?:au|en) dessous|a partir|jusqu a|environ|vers|presque|pres|autour|a peu pres|de l ordre|dans les)(?: (?:de|d|que))?$/u;
+/** And what stands after it: « 25 kg ou plus », « 25 kg minimum »; not « 25 kg au moins cher ». */
+const ABOUT_AFTER =
+  /^(?:(?:ou|et) (?:plus|moins|au dela|(?:au|en) dessus|(?:au|en) dessous)|au plus|au moins(?! cher)|min(?:i|imum)?|max(?:i|imum)?|environ|a peu pres)(?! \d)(?: |$)/u;
+
+/**
+ * How the words give a size: `whole`; `unsure`, beside a number that may be its own (« 25 kg 2 sacs »); or `unclear`,
+ * one of a range or a list, a part of one, a bound, or two of 500 g for « 2 500 g », which is no pack's size.
+ */
+type SizeHeard = "whole" | "unsure" | "unclear";
+
+/** The sizes `text` holds, in the catalog's units (33 cl is 330 ml), each as the words around it give it. */
+function sizesIn(text: string): readonly { readonly value: PackSize; readonly heard: SizeHeard }[] {
+  const said = text.normalize("NFKC").replaceAll(/\s+/gu, " ");
+  return [...said.matchAll(SIZE)]
+    .map((match) => {
+      const [all, whole = "", decimals = "", unit = ""] = match;
+      const [before, after] = [said.slice(0, match.index), said.slice(match.index + all.length)];
+      return { value: sizeOf(whole, decimals, unit), heard: heardSize(before, decimals, unit, after) };
+    })
+    .filter(({ value }) => value.value > 0);
+}
+
+function sizeOf(whole: string, decimals: string, unit: string): PackSize {
+  const value = Number(`${whole}.${decimals === "" ? "0" : decimals}`);
+  const said = unit.toLowerCase();
+  // In hundredths of a millilitre, so 33,3 cl is 333 ml and not a neighbour of it.
+  if (said.startsWith("c")) return { value: Math.round(value * 1_000) / 100, unit: "ml" };
+  return { value, unit: said.startsWith("k") ? "kg" : said.startsWith("g") ? "g" : said.startsWith("m") ? "ml" : "l" };
+}
+
+function heardSize(before: string, decimals: string, unit: string, after: string): SizeHeard {
+  const weight = (each: string) => /^[kg]/iu.test(each);
+  // « 25 kg, 5 litres »: a weight and a volume are never one range.
+  const joined = (found: RegExpExecArray | null) =>
+    found !== null && (found[1] === undefined || weight(found[1]) === weight(unit));
+  if (joined(NUMBER_BEFORE.exec(before)) || joined(SIZE_AFTER.exec(after)) || PART_AFTER.test(after)) return "unclear";
+  // « 5.000 g » is 5 g or 5 000.
+  if (decimals.length === 3 && !/^(?:k|l)/iu.test(unit)) return "unclear";
+  if (/[<>≤≥~≈±] ?$/u.test(before) || /^ ?\+/u.test(after)) return "unclear";
+  const clause = (part: string, at: number) => folded(part.split(/[,;:!?()\n]|\.(?=\s|$)/u).at(at) ?? "");
+  if (ABOUT_BEFORE.test(clause(before, -1)) || ABOUT_AFTER.test(clause(after, 0))) return "unclear";
+  const number = NUMBER_AFTER.exec(after);
+  if (number === null) return "whole";
+  const [all, sign, word, figures = ""] = number;
+  const its = figures.length === 3 || LAST_OF_CLAUSE.test(after.slice(all.length));
+  return its || sign !== undefined || word !== undefined ? "unclear" : "unsure";
+}
+
+/**
+ * The size the `PACK` facts say, and those under a key the category doesn't have (`strays`: « poids_kg »), read from
+ * the words themselves, never from the model's value: in figures, `explicit`; in letters (« vingt-cinq kilos »),
+ * beside a negation or `unsure` (`SizeHeard`), a reading that waits for a tap. Two sizes, one « ou » another, or one
+ * the words leave `unclear` are none: the packs found then say which there are.
+ */
+function packSizeSaid(
+  { named, words, names }: Read,
+  strays: readonly Fact[],
+  text: string,
+): DailyInterpretation["size"] {
+  const found = new Map<string, { readonly value: PackSize; readonly source: SaidSource }>();
+  for (const fact of [...named.filter((each) => each.what === "PACK"), ...strays].filter(wanted)) {
+    const core = contentOf(words, fact.at);
+    const negation = negationOf(words, core, names);
+    if (refuses(negation) || orAnother(words, core)) return undefined;
+    const quoted = keysOf(lettersRead(fact.said));
+    const sizes = sizesIn(lettersRead(text)).filter(({ value }) => quoted.includes(sizeKey(value)));
+    if (sizes.some(({ heard }) => heard === "unclear")) return undefined;
+    const written = keysOf(fact.said).filter((key) => keysOf(text).includes(key));
+    for (const { value, heard } of sizes) {
+      const sure = written.includes(sizeKey(value)) && negation === undefined && heard === "whole";
+      found.set(sizeKey(value), { value, source: sure ? "explicit" : "inferred" });
+    }
+  }
+  return found.size === 1 ? [...found.values()][0] : undefined;
+}
+const sizeKey = ({ value, unit }: PackSize) => `${String(value)} ${unit}`;
+const keysOf = (text: string) => sizesIn(text).map(({ value }) => sizeKey(value));
+const lettersRead = (text: string) => inFigures(text.replaceAll(ONE, "1 "));
+
+/**
+ * The name a followed product is called by, of the words of `called` (the catalog's own) that those of `name` start,
+ * four letters or more of one, a shorter one whole; or null when one of them starts none.
+ */
+function calledSo(name: string, called: string): string | null {
+  const words = wordsOf(called);
+  const places = wordsOf(name).map(({ text }) => {
+    const part = singular(text);
+    return words.findIndex((each) => (part.length < 4 ? singular(each.text) === part : each.text.startsWith(part)));
+  });
+  if (places.length === 0 || places.includes(-1)) return null;
+  return [...new Set(places)].map((place) => writtenAt(called, [place])).join(" ");
+}
+
+/**
+ * The product's name the `NAME` facts give, the first of them (one search at a time, which the page shows), with where
+ * the words say it: the buyer's own words as they wrote them, `explicit`; or the catalog's for them (`calledSo`), a
+ * reading that waits for a tap. Neither is a problem, since nothing says where it came from; the model's own spelling
+ * is never kept (T67).
+ */
+function nameSaid(
+  { named, words, names }: Read,
+  given: DailyGiven,
+  problems: string[],
+): { readonly said: NonNullable<DailyInterpretation["name"]>; readonly at: readonly number[] } | undefined {
+  for (const { at, value } of named.filter((fact) => fact.what === "NAME" && wanted(fact))) {
+    const core = typeof value === "string" ? carriedAt(words, at, value) : null;
+    const places = core ?? contentOf(words, at);
+    const name =
+      core !== null
+        ? spelledAs(given.words, words, core)
+        : typeof value === "string"
+          ? given.names.map((each) => calledSo(value, each)).find((each) => each !== null)
+          : undefined;
+    if (name === undefined || name.length > MAX_NAME) {
+      problems.push("name");
+      continue;
+    }
+    const negation = negationOf(words, places, names);
+    if (refuses(negation)) continue;
+    const sure = core !== null && negation === undefined && !orAnother(words, core);
+    return { said: { value: name, source: sure ? "explicit" : "inferred" }, at: places };
+  }
+  return undefined;
+}
+
+/** The words at `core` as the buyer wrote them, with the small ones between them: « huile de palme », « riz parfumé » of « riz blanc parfumé ». */
+function spelledAs(text: string, words: readonly Word[], core: readonly number[]): string {
+  const [first = 0, last = first] = [core[0], core.at(-1)];
+  const runs: number[][] = [];
+  for (let place = first; place <= last; place += 1) {
+    if (!core.includes(place) && !LINKS.has(words[place]?.text ?? "")) continue;
+    const run = runs.at(-1);
+    if (run?.at(-1) === place - 1) run.push(place);
+    else runs.push([place]);
+  }
+  return runs.map((run) => writtenAt(text, run)).join(" ");
+}
+
+/** Words that go from one product to another: « du riz et de l'huile ». */
+const TO_ANOTHER = new Set(["et", "ou", "puis", "plus", "aussi", "ainsi", "avec", "mais"]);
+/** Signs that do, never one in a number (« 1/2 », « 1,5 »): those that join, and those that end a clause. */
+const JOINING = /(?<!\d)[+/&]|[+/&](?!\d)/gu;
+const ENDING = /(?<!\d)[,;:.!?\n]|[,;:.!?\n](?!\d)/gu;
+
+/**
+ * `answer`'s facts about the product named at `name` alone. When the words name another one apart from it, by the last
+ * of `TO_ANOTHER` or the sign between the two, what they say on its side of that is the other's: « du riz et 5 litres
+ * d'huile Dorée », « de l'huile Dorée de 5 litres et du riz ». A category joined to it is another too (« du riz et de
+ * l'huile Dinor »), but one a clause apart may be its own (« une boisson, du Coca »). With nothing between two names that no followed pack has together (« riz huile 5 litres »),
+ * nothing says which of them the rest is about (`mixed`).
+ */
+function aboutIt(answer: Read, name: readonly number[], given: DailyGiven): { its: Read; mixed: boolean } {
+  const { named, keyed, words } = answer;
+  const after = (signs: RegExp) =>
+    [...given.words.matchAll(signs)].map(({ index }) => wordsOf(given.words.slice(0, index)).length);
+  const [joined, ended] = [after(JOINING), after(ENDING)];
+  let [from, to] = [0, words.length];
+  let mixed = false;
+  for (const { at, what } of named.filter((fact) => ["NAME", "CATEGORY"].includes(fact.what) && wanted(fact))) {
+    const other = contentOf(words, at);
+    if (other.some((place) => name.includes(place))) continue;
+    const [one, two] = (other[0] ?? 0) < (name[0] ?? 0) ? [other, name] : [name, other];
+    const [end, start] = [one.at(-1) ?? 0, two[0] ?? 0];
+    const apart = [...words.keys()].findLast(
+      (place) =>
+        place > end &&
+        place <= start &&
+        (joined.includes(place) ||
+          (what === "NAME" && ended.includes(place)) ||
+          (place < start && TO_ANOTHER.has(words[place]?.text ?? ""))),
+    );
+    if (apart === undefined) {
+      const both = [...one, ...two].map((place) => words[place]?.text ?? "").join(" ");
+      if (what === "NAME" && !given.names.some((each) => calledSo(both, each) !== null)) mixed = true;
+    } else if (two === other) to = Math.min(to, apart);
+    else from = Math.max(from, apart);
+  }
+  const its = ({ at }: Fact) => at.every((place) => from <= place && place < to);
+  return { its: { ...answer, named: named.filter(its), keyed: keyed.filter(its) }, mixed };
+}
+
+/** `text`, the model's raw answer in Le Prix du Jour's mode, against `context`; `before`, when it's a repair (`read`). */
+export function validatedDaily(text: string, context: string, before?: Quoted): Checked<DailyInterpretation> {
+  const given = JSON.parse(context) as DailyGiven;
+  const whole = read(text, { ...given, brands: [...given.brands, ...given.grades] }, ABOUT.daily_price_search, before);
+  if ("broken" in whole) return { problems: [whole.broken] };
+  const { problems, invented } = whole;
+  const called = nameSaid(whole, given, problems);
+  const name = called?.said;
+  const { its: answer, mixed } = called === undefined ? { its: whole, mixed: false } : aboutIt(whole, called.at, given);
+  const heardOf = <V extends { readonly source: SaidSource }>(each: V): V =>
+    mixed ? { ...each, source: "inferred" } : each;
+  const { ids: categories, doubtful, nowhere } = categoriesSaid(answer, given.categories, problems);
+  // A name finds the packs by itself: two categories it may be in ask nothing, and are neither held.
+  const between = categories.length > 1;
+  const [first] = between ? [] : categories;
+  const brand = spelledSaid(answer, "BRAND", given.brands, () => problems.push("brand"));
+  const grade = spelledSaid(answer, "GRADE", given.grades, () => problems.push("grade"));
+  const attributes = attributesSaid(
+    between ? { ...answer, named: [], keyed: [] } : answer,
+    first ?? given.filters.category_id,
+    given,
+    problems,
+  );
+  const size = packSizeSaid(answer, attributes.strays, given.words);
+  const nothing = [name, brand, grade, size].every((value) => value === undefined);
+  const clarification: Clarification | undefined =
+    between && name === undefined
+      ? { reason: "ambiguous_term", category_ids: categories.slice(0, MAX_ASKED) }
+      : (attributes.asks ?? (nowhere && nothing ? { reason: "unknown_specification" } : undefined));
+  return checked(
+    {
+      ...(name === undefined ? {} : { name }),
+      ...(first === undefined ? {} : { category: { id: first, source: doubtful ? "inferred" : "explicit" } }),
+      ...(brand === undefined ? {} : { brand: heardOf(brand) }),
+      ...(grade === undefined ? {} : { grade: heardOf(grade) }),
+      ...(size === undefined ? {} : { size: heardOf(size) }),
+      attributes: attributes.values.map(filterOf).map(heardOf),
+      unknown_keys: attributes.unknown,
+      ...(clarification === undefined ? {} : { clarification }),
+    },
+    problems,
+    invented,
+    quotesOf(whole.known, attributes),
     attributes.packs,
   );
 }

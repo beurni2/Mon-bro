@@ -93,7 +93,12 @@ export async function spendingLine(
 }
 
 /** The contract's orders: AiMode's, with the catalog's indexing (no mode) last, and AiRole's. */
-const MODES = ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const;
+const MODES = [
+  "individual_search",
+  "merchant_product_selection",
+  "merchant_private_offer",
+  "daily_price_search",
+] as const;
 const ROLES = ["language", "embedding", "speech"] as const;
 
 /** A group of the period's rows: which grouping it is (GROUPING's bits), its keys and its sums. */

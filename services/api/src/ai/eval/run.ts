@@ -140,6 +140,7 @@ const rowOf = <T>(mode: string, terms: T): SessionRow<T, never> => ({
   step: { component: "describe", question: "describe_need", skippable: false },
   candidates: [],
   extra_zone_ids: [],
+  price_zone_ids: [],
   messages_left: 1,
   created_us: "0",
   updated_us: "0",

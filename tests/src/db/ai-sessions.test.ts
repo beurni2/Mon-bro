@@ -95,6 +95,12 @@ async function world(tx: TransactionSql): Promise<World> {
 
 const SEARCH_TERMS = { requirements: [], unknown_keys: [] };
 const FILTERS = { attributes: [], unknown_keys: [] };
+const DAILY_FILTERS = { attributes: [], unknown_keys: [], skipped: [] };
+const EMPTY: Readonly<Record<string, object>> = {
+  individual_search: SEARCH_TERMS,
+  merchant_product_selection: FILTERS,
+  daily_price_search: DAILY_FILTERS,
+};
 
 interface Session {
   readonly id?: string;
@@ -104,6 +110,7 @@ interface Session {
   readonly terms?: unknown;
   readonly candidates?: unknown[];
   readonly zones?: string[];
+  readonly priceZones?: readonly string[];
   readonly branch?: string | null;
   readonly lead?: string | null;
   readonly revision?: number | null;
@@ -113,16 +120,14 @@ interface Session {
 /** Inserts a session as `made` says, created at AT; its id. */
 async function session(tx: TransactionSql, made: Session): Promise<string> {
   const sessionId = made.id ?? id("aig");
-  const terms =
-    made.terms ??
-    (made.mode === "individual_search" ? SEARCH_TERMS : made.mode === "merchant_product_selection" ? FILTERS : {});
+  const terms = made.terms ?? EMPTY[made.mode] ?? {};
   await tx`
     INSERT INTO app.ai_session (id, user_id, mode, status, version, terms, step, candidates, extra_zone_ids,
-                                messages_left, prompt_version, response_version, intent_id, branch_id,
+                                price_zone_ids, messages_left, prompt_version, response_version, intent_id, branch_id,
                                 lead_intent_id, lead_revision, created_at, updated_at, expires_at)
     VALUES (${sessionId}, ${made.user}, ${made.mode}, ${made.status ?? "created"}, 1, ${tx.json(terms)},
             ${tx.json({ component: "describe" })}, ${tx.json(made.candidates ?? [])},
-            ${made.zones ?? []}::text[], 30, 1, 1, ${made.completes ?? null}, ${made.branch ?? null},
+            ${made.zones ?? []}::text[], ${[...(made.priceZones ?? [])]}::text[], 30, 1, 1, ${made.completes ?? null}, ${made.branch ?? null},
             ${made.lead ?? null}, ${made.revision ?? null}, ${AT}, ${AT}, ${AT}::timestamptz + interval '24 hours')`;
   return sessionId;
 }
@@ -130,7 +135,7 @@ async function session(tx: TransactionSql, made: Session): Promise<string> {
 const insertCode = (tx: TransactionSql, made: Session) => sqlState(tx, (sp) => session(sp, made));
 const kept = (n: number) => Array.from({ length: n }, (_, place) => ({ entry_id: `ent_${String(place)}` }));
 
-describe("app.ai_session's modes (0042)", () => {
+describe("app.ai_session's modes (0042, 0057)", () => {
   it("takes the buyer's session with no branch and the shops' with their own, and no other mode", async () => {
     await rolledBack(sql, async (tx) => {
       const w = await world(tx);
@@ -145,7 +150,7 @@ describe("app.ai_session's modes (0042)", () => {
       });
       expect(await insertCode(tx, { user: w.buyer, mode: "individual_search", branch: w.branch })).toBe(CHECK);
       expect(await insertCode(tx, { user: w.clerk, mode: "merchant_product_selection" })).toBe(CHECK);
-      expect(await insertCode(tx, { user: w.clerk, mode: "daily_price_search", branch: w.branch })).toBe(CHECK);
+      expect(await insertCode(tx, { user: w.clerk, mode: "price_history" })).toBe(CHECK);
       expect(await insertCode(tx, { user: w.clerk, mode: "merchant_product_selection", branch: id("brn") })).toBe(
         FOREIGN_KEY,
       );
@@ -212,6 +217,67 @@ describe("app.ai_session's modes (0042)", () => {
       await session(tx, { ...offer, terms: { unit_price_xof: { value: 145000 } } });
       expect(await insertCode(tx, { ...offer, candidates: kept(1) })).toBe(CHECK);
       expect(await insertCode(tx, { ...offer, terms: [] })).toBe(CHECK);
+    });
+  });
+
+  it("takes Le Prix du Jour's session with the zones whose prices it shows, at no shop, and keeps them (0057)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const search = { user: w.buyer, mode: "daily_price_search", priceZones: [w.zone] } as const;
+      const kept20 = await session(tx, { ...search, candidates: kept(20) });
+      // One zone at least and fifty at most, and none on another mode's; no shop, no request, no other zones.
+      const fifty = Array.from({ length: 50 }, (_, place) => `zon_${String(place)}`);
+      await session(tx, { ...search, priceZones: fifty });
+      for (const refused of [
+        { ...search, priceZones: [] },
+        { ...search, priceZones: [...fifty, w.zone] },
+        { user: w.buyer, mode: "individual_search", priceZones: [w.zone] },
+        { user: w.clerk, mode: "merchant_product_selection", branch: w.branch, priceZones: [w.zone] },
+        { ...search, branch: w.branch },
+        { ...search, lead: w.intent, revision: 1 },
+        { ...search, zones: [w.zone] },
+        { ...search, status: "completed", completes: w.intent },
+        { ...search, status: "completed" },
+        { ...search, candidates: kept(21) },
+        { ...search, terms: FILTERS },
+        { ...search, terms: { ...DAILY_FILTERS, skipped: ["brand", "grade", "size", "name"] } },
+        { ...search, terms: { ...DAILY_FILTERS, attributes: kept(41) } },
+      ]) {
+        expect(await insertCode(tx, refused), JSON.stringify(refused).slice(0, 120)).toBe(CHECK);
+      }
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`
+            UPDATE app.ai_session SET price_zone_ids = ${["zon_0"]}::text[], version = 2, status = 'understanding'
+            WHERE id = ${kept20}`,
+        ),
+      ).toBe(REFUSED);
+    });
+  });
+
+  it("drops the buyer's words from a price search as it ends, however it ends, and from no other session", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const name = { value: "riz", source: "explicit", confirmation_required: false };
+      const search = async (mode: "daily_price_search" | "individual_search") =>
+        session(tx, {
+          user: w.buyer,
+          mode,
+          priceZones: mode === "daily_price_search" ? [w.zone] : [],
+          terms: { ...(mode === "daily_price_search" ? DAILY_FILTERS : EMPTY[mode]), name },
+        });
+      const after = async (id: string, status: string) =>
+        (
+          await tx<{ terms: Record<string, unknown> }[]>`
+            UPDATE app.ai_session SET status = ${status}, version = version + 1 WHERE id = ${id} RETURNING terms`
+        )[0]?.terms;
+      for (const status of ["discarded", "expired", "failed"]) {
+        const id = await search("daily_price_search");
+        expect((await after(id, "ready_for_review"))?.["name"], status).toEqual(name);
+        expect(await after(id, status), status).toEqual(DAILY_FILTERS);
+      }
+      expect((await after(await search("individual_search"), "discarded"))?.["name"]).toEqual(name);
     });
   });
 

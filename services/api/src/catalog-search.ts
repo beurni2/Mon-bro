@@ -72,22 +72,29 @@ const ofShopType = (sql: Sql, shopTypeId: string) => sql`
 
 /**
  * The conditions on `s` (an `app.catalog_search` row) that `filters` set, and its rank: 0 for an
- * exact identifier, 1 for every word starting a word, 2 for the stems; 0 for all without `q`.
+ * exact identifier, 1 for every word starting a word, 2 for the stems; 0 for all without `q`. With `family`, a
+ * word may be the family's too (« smartphone »), for a list of variants alone, where no family is there to be found.
  */
-export function matching(sql: Sql, filters: Filters, query: Query | undefined) {
+export function matching(sql: Sql, filters: Filters, query: Query | undefined, family = false) {
   const exact =
     query === undefined ? sql`false` : sql`s.identifiers OPERATOR(pg_catalog.@>) ARRAY[${query.identifier}]::text[]`;
+  const words = family
+    ? sql`pg_catalog.concat_ws(' ', s.words, (SELECT f.words FROM app.catalog_search f WHERE f.entry_id = s.family_id))`
+    : sql`s.words`;
   const starts =
     query === undefined
       ? sql`false`
       : sql`NOT EXISTS (SELECT 1 FROM pg_catalog.unnest(${query.words as string[]}::text[]) AS w (word)
-                        WHERE NOT app.starts_a_word(s.words, w.word))`;
+                        WHERE NOT app.starts_a_word(${words}, w.word))`;
+  const vector = family
+    ? sql`(s.vector OPERATOR(pg_catalog.||) COALESCE((SELECT f.vector FROM app.catalog_search f WHERE f.entry_id = s.family_id), ''::pg_catalog.tsvector))`
+    : sql`s.vector`;
   const stems =
     query === undefined
       ? sql`false`
-      : sql`s.vector OPERATOR(pg_catalog.@@) pg_catalog.plainto_tsquery('pg_catalog.french'::pg_catalog.regconfig, ${query.text})`;
+      : sql`${vector} OPERATOR(pg_catalog.@@) pg_catalog.plainto_tsquery('pg_catalog.french'::pg_catalog.regconfig, ${query.text})`;
   const category = filters.category_id ?? null;
-  const family = filters.family_id ?? null;
+  const familyId = filters.family_id ?? null;
   const brand = filters.brand ?? null;
   const where = sql`
     app.category_offered(s.category_id)
@@ -96,8 +103,8 @@ export function matching(sql: Sql, filters: Filters, query: Query | undefined) {
     AND (${category}::text IS NULL OR s.category_id IN (
            SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
            WHERE ${category} IN (c.id, c.parent_id, up.parent_id)))
-    AND (${family}::text IS NULL
-         OR (s.family_id = ${family} AND EXISTS (SELECT 1 FROM app.catalog_search f WHERE f.entry_id = ${family})))
+    AND (${familyId}::text IS NULL
+         OR (s.family_id = ${familyId} AND EXISTS (SELECT 1 FROM app.catalog_search f WHERE f.entry_id = ${familyId})))
     AND (${brand}::text IS NULL OR s.brand_key = app.fold(${brand}))
     AND ${filters.shop_type_id === undefined ? sql`true` : ofShopType(sql, filters.shop_type_id)}`;
   const rank = query === undefined ? sql`0` : sql`CASE WHEN ${exact} THEN 0 WHEN ${starts} THEN 1 ELSE 2 END`;

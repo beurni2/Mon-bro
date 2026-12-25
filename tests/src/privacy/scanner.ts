@@ -18,7 +18,8 @@
 //   (`pending/upl…`, `checked/upl…`, `voice/rec…`) or the private bucket's name, appears only where a
 //   signed URL belongs, as that kind of URL, of its own object (`SIGNED_URL_AT`): createUpload's
 //   `upload_url` for its caller, a signed upload URL of the pending object it names (`upload_id`), and
-//   createIntentGuidanceRecording's and createProductSelectionRecording's, of the recording it names
+//   createIntentGuidanceRecording's, createDailyPriceGuidanceRecording's and createProductSelectionRecording's, of the
+//   recording it names
 //   (`recording_id`, at `voice/`); a branch photo's `url` for those who read the branch or its dossier, a
 //   signed read URL of that photo's checked copy (its `id`), and for the storefront, of a checked copy (the
 //   storefront shows no id);
@@ -607,6 +608,44 @@ const AUDIENCES: Readonly<
     "IntentGuidanceTerms.max_total_xof": ["value", "source", "confirmation_required"],
     GuidanceRequirement: ["value", "importance", "source", "confirmation_required"],
     GuidanceCandidate: ["entry", "registrations"],
+    // The buyer's own search in Le Prix du Jour (B10; ai §8.1; T2, T66 to T68): its step, the filters by the
+    // catalog's words, its zones, and the packs found with the prices everyone reads. Never a transcript, a prompt,
+    // a model's output, another person, or a shop but by its public page.
+    DailyPriceGuidance: [
+      "id",
+      "version",
+      "status",
+      "step",
+      "voice_available",
+      "messages_left",
+      "created_at",
+      "expires_at",
+      "server_time",
+      "mode",
+      "filters",
+      "zones",
+      "candidates",
+    ],
+    DailyPriceStep: [
+      "component",
+      "question",
+      "reason",
+      "attribute_key",
+      "option_values",
+      "names",
+      "sizes",
+      "category_ids",
+      "entry_ids",
+      "skippable",
+    ],
+    DailyProduct: ["variant", "shops", "lowest", "counted_until"],
+    DailyPriceFilters: ["name", "category", "brand", "grade", "size", "attributes", "unknown_keys"],
+    "DailyPriceFilters.name": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.category": ["category", "source", "confirmation_required"],
+    "DailyPriceFilters.brand": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.grade": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.size": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.attributes": ["value", "source", "confirmation_required"],
     // The account's own consent, its recording's signed URL and the transcript, to its owner alone (T70).
     VoiceConsent: [
       "state",
@@ -1991,6 +2030,15 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createIntentGuidanceRecording: [
     { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },
   ],
+  // Stage 3: the same in a search in Le Prix du Jour, and its packs' squares, as everyone's list shows them.
+  createDailyPriceGuidanceRecording: [
+    { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },
+  ],
+  createDailyPriceGuidance: [squares("self", "candidates", "[]", "variant", "image")],
+  getDailyPriceGuidance: [squares("self", "candidates", "[]", "variant", "image")],
+  sendDailyPriceGuidanceMessage: [squares("self", "candidates", "[]", "variant", "image")],
+  answerDailyPriceGuidance: [squares("self", "candidates", "[]", "variant", "image")],
+  discardDailyPriceGuidance: [squares("self", "candidates", "[]", "variant", "image")],
   // Stage 2A slice 5: a shop's recording's URL in its Mes produits search session, for its maker alone.
   createProductSelectionRecording: [
     { audience: "self", path: ["upload_url"], kind: "voice", object: { sibling: "recording_id" } },

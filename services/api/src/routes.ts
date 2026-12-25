@@ -156,6 +156,15 @@ import {
 } from "./product-guidance.ts";
 import { markIntentSeen } from "./news.ts";
 import {
+  answerDailyPriceGuidance,
+  createDailyPriceGuidance,
+  createDailyPriceGuidanceRecording,
+  discardDailyPriceGuidance,
+  getDailyPriceGuidance,
+  sendDailyPriceGuidanceMessage,
+  transcribeDailyPriceGuidanceRecording,
+} from "./price-guidance.ts";
+import {
   answerOfferGuidance,
   createOfferGuidance,
   discardOfferGuidance,
@@ -396,6 +405,13 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   discardProductSelectionGuidance,
   createProductSelectionRecording,
   transcribeProductSelectionRecording,
+  createDailyPriceGuidance,
+  getDailyPriceGuidance,
+  sendDailyPriceGuidanceMessage,
+  answerDailyPriceGuidance,
+  discardDailyPriceGuidance,
+  createDailyPriceGuidanceRecording,
+  transcribeDailyPriceGuidanceRecording,
   createOfferGuidance,
   getOfferGuidance,
   sendOfferGuidanceMessage,
@@ -475,15 +491,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-3-contract.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  createDailyPriceGuidance: "3-11b",
-  getDailyPriceGuidance: "3-11b",
-  sendDailyPriceGuidanceMessage: "3-11b",
-  answerDailyPriceGuidance: "3-11b",
-  discardDailyPriceGuidance: "3-11b",
-  createDailyPriceGuidanceRecording: "3-11b",
-  transcribeDailyPriceGuidanceRecording: "3-11b",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

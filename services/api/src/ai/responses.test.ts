@@ -4,13 +4,14 @@
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
+import { FIRST_DAILY_FILTERS } from "./daily.ts";
 import type { AiMode } from "./models.ts";
 import { firstDraft } from "./offer.ts";
-import { contextOf, offerContextOf, selectionContextOf } from "./prompts.ts";
+import { contextOf, dailyContextOf, offerContextOf, selectionContextOf } from "./prompts.ts";
 import { shapeOf } from "./responses.ts";
 import { firstFilters } from "./selection.ts";
 import { firstTerms } from "./sessions.ts";
-import { validated, validatedOffer, validatedSelection } from "./validate.ts";
+import { validated, validatedDaily, validatedOffer, validatedSelection } from "./validate.ts";
 
 const about = { required: false, on_card: true, comparison: "equal" } as const;
 const TV: readonly Attribute[] = [
@@ -94,6 +95,37 @@ const MODES: Readonly<Record<AiMode, Mode>> = {
     ],
     // No product, quantity or budget in Mes produits.
     bad: ["PRODUCT", "QUANTITY", "BUDGET", "prix"].map((what) => ({ facts: [fact("43 pouces", what, 43)] })),
+  },
+  daily_price_search: {
+    check: validatedDaily,
+    context: dailyContextOf({
+      ...CATALOG,
+      names: ["Smart TV"],
+      brands: ["Écranor"],
+      grades: ["Série 6"],
+      filters: FIRST_DAILY_FILTERS,
+      words: "la smart tv Écranor série 6 wifi 43 pouces, 25 kg, hdmi je ne sais pas, 150 000 F",
+    }),
+    good: [
+      { facts: [] },
+      {
+        facts: [
+          fact("smart tv", "NAME", "smart tv"),
+          fact("tv", "CATEGORY", "cat_tv"),
+          fact("Écranor", "BRAND", "Écranor"),
+          fact("série 6", "GRADE", "Série 6"),
+          fact("wifi", "wifi", true),
+          fact("43 pouces", "ecran_pouces", 43),
+          fact("25 kg", "PACK", null),
+          fact("hdmi je ne sais pas", "hdmi", null, "unknown"),
+          fact("150 000 F", "OTHER", null),
+        ],
+      },
+    ],
+    // No product's id, condition, quantity, budget or price in Le Prix du Jour.
+    bad: ["PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "prix"].map((what) => ({
+      facts: [fact("150 000 F", what, 150_000)],
+    })),
   },
   merchant_private_offer: {
     check: validatedOffer,
