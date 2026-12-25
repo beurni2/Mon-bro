@@ -17,11 +17,10 @@ import { useOnline } from "../api/online.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
 import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
-import type { DayStopped } from "../screens/Daily.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { answersNow, answersWords, askedNews, askedRowOf, askedViewOf, endedSince, endsOf } from "./askWords.ts";
-import { cut, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { staleOf, stoppedOf, useReadAgain } from "./read.ts";
 import { sawPrice } from "./seen.ts";
 import { useDayZones } from "./zones.tsx";
 import { useAsk } from "./useAsk.ts";
@@ -51,12 +50,6 @@ export function useAskedLine(): { line: string | null; onOpen: () => void } | nu
       router.push(LIST);
     },
   };
-}
-
-function stoppedOf(query: Read<unknown>, online: boolean, retry: () => void): DayStopped | null {
-  if (query.data) return null;
-  if (cut(query, online)) return { kind: "offline", onRetry: retry };
-  return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 }
 
 /** B08 · Mes prix demandés. */

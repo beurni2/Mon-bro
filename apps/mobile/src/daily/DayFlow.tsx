@@ -46,7 +46,17 @@ import { usePackAlert } from "./AlertFlow.tsx";
 import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
 import { beyond, changedAt, dayFoundOf, dayNeedsOf, namedOr, type DayFound } from "./dayGuided.ts";
 import { countHolds, endsOfPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
-import { cut, noneIsKnown, readNow, staleOf, unread, useReadAgain, useReadAtEnd, type Read } from "./read.ts";
+import {
+  cut,
+  noneIsKnown,
+  readNow,
+  staleOf,
+  stoppedOf,
+  unread,
+  useReadAgain,
+  useReadAtEnd,
+  type Read,
+} from "./read.ts";
 import { sawPrice } from "./seen.ts";
 import { useAsk } from "./useAsk.ts";
 import { useDayGuide, type DayGuideView } from "./useDayGuide.ts";
@@ -140,7 +150,7 @@ function saidOf(found: DayFound | null, help: DayHelp | null, view: DayGuideView
 }
 
 /** Why there's nothing to show yet; null once there is. */
-function stoppedOf(
+function dayStoppedOf(
   zones: DayZones,
   query: Read<unknown>,
   { online, retry, onZones }: { online: boolean; retry: () => void; onZones: () => void },
@@ -148,9 +158,7 @@ function stoppedOf(
   if (zones.kind === "loading") return { kind: "loading" };
   if (zones.kind === "none") return { kind: "noZones", onZones };
   if (zones.kind !== "ready") return { kind: zones.kind, onRetry: zones.retry };
-  if (query.data) return null;
-  if (cut(query, online)) return { kind: "offline", onRetry: retry };
-  return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
+  return stoppedOf(query, online, retry);
 }
 
 /** B10 · Le Prix du Jour. */
@@ -295,7 +303,7 @@ export function DayListScreen() {
         line: voice.opening ? "opening" : micOff ? "off" : voice.view.kind === "refused" ? "refused" : null,
         onSettings: voice.openSettings,
       }}
-      stopped={stoppedOf(zones, packs, {
+      stopped={dayStoppedOf(zones, packs, {
         online,
         retry,
         onZones: () => {
@@ -461,7 +469,7 @@ export function DayPricesScreen() {
           ? { kind: "notFollowed", onOthers: toList }
           : unknown && !stale
             ? { kind: "loading" }
-            : stoppedOf(zones, prices, {
+            : dayStoppedOf(zones, prices, {
                 online,
                 retry,
                 onZones: () => {

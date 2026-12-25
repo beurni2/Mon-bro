@@ -4,6 +4,7 @@
 import openapi from "@monbro/contracts/openapi.json";
 
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
+import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
@@ -62,6 +63,9 @@ import {
   isReservationPage,
   isBranchReservationPage,
   isReservationPreview,
+  isPayment,
+  isPaymentCheck,
+  isPaymentPage,
   isPickupCode,
   isPickupCodeReissue,
   isPurchase,
@@ -1673,6 +1677,109 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
     ),
   ];
   for (const one of all) expect(one).not.toMatch(/SENTINEL|765432/u);
+});
+
+test("a buyer's payments are read as the contract gives them: money taken or given back only with the partner's own time, and nothing of the partner's or the journal's (B28, T9, T34, T35)", async () => {
+  type Body = Record<string, unknown>;
+  const lists = examples("listMyPayments") as { items: Body[] }[];
+  const pages = examples("getPaymentAttempt") as (Body & { refunds: Body[] })[];
+  const checks = examples("checkPaymentAttempt") as Body[];
+  expect([lists.length > 1, pages.length > 5, checks.length > 0]).toEqual([true, true, true]);
+  for (const value of lists) expect(isPaymentPage(value)).toBe(true);
+  for (const value of pages) expect([value, isPayment(value)]).toEqual([value, true]);
+  for (const value of checks) expect(isPaymentCheck(value)).toBe(true);
+  // The contract's examples hold every state the page tells apart.
+  expect(new Set(pages.map((one) => one.state))).toEqual(
+    new Set(["pending", "to_verify", "confirmed", "failed", "reversed"]),
+  );
+  expect(new Set(pages.flatMap((one) => one.refunds.map((it) => it.state)))).toEqual(
+    new Set(["due", "in_progress", "confirmed", "to_verify"]),
+  );
+  const found = <T>(one: T | undefined): T => {
+    if (one === undefined) throw new Error("no such example");
+    return one;
+  };
+  const confirmed = found(pages.find((one) => one.state === "confirmed" && one.has_place === true));
+  const checking = found(pages.find((one) => one.state === "to_verify"));
+  const paid = found(pages.find((one) => one.refunds.some((it) => it.state === "confirmed")));
+  const given = found(paid.refunds.find((it) => it.state === "confirmed"));
+  const waiting = found(pages.flatMap((one) => one.refunds).find((it) => it.awaiting_recovery === true));
+  const back = (one: Body) => ({ ...paid, refunds: [one] });
+  for (const one of [
+    { ...confirmed, confirmed_at: undefined },
+    { ...checking, confirmed_at: confirmed.confirmed_at },
+    { ...checking, has_place: true },
+    { ...confirmed, state: "" },
+    { ...confirmed, kind: "loan" },
+    { ...confirmed, simulated: undefined },
+    { ...confirmed, currency: "EUR" },
+    { ...confirmed, amount_xof: 0 },
+    { ...confirmed, amount_xof: 1_000.5 },
+    { ...confirmed, fees_xof: -1 },
+    { ...confirmed, received_xof: "1000" },
+    { ...confirmed, final_price_xof: 0 },
+    { ...confirmed, pickup_balance_xof: -1 },
+    { ...confirmed, reference: "" },
+    { ...confirmed, for: undefined },
+    { ...confirmed, started_at: "hier" },
+    { ...confirmed, can_check: undefined },
+    { ...confirmed, server_time: undefined },
+    back({ ...given, confirmed_at: undefined }),
+    back({ ...given, state: "in_progress" }),
+    back({ ...given, reason: undefined }),
+    back({ ...given, late: undefined }),
+    back({ ...given, amount_xof: 0 }),
+    back({ ...waiting, state: "in_progress" }),
+  ])
+    expect([one, isPayment(one)]).toEqual([one, false]);
+  const [row] = found(lists[0]).items;
+  for (const one of [
+    { ...row, refund_state: 1 },
+    { ...row, confirmed_at: undefined, state: "confirmed" },
+  ])
+    expect([one, isPaymentPage({ ...lists[0], items: [one] })]).toEqual([one, false]);
+  expect(isPaymentPage({ ...lists[0], server_time: undefined })).toBe(false);
+  expect(isPaymentCheck({ ...checks[0], reply: "perhaps" })).toBe(false);
+
+  // Nothing is kept but what the pages read (T9).
+  const more = { provider_reference: "SENTINEL", account: "SENTINEL", phone: "SENTINEL" };
+  const answering = (body: unknown) => () =>
+    Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null });
+  const items = lists.flatMap((one) => one.items.map((it) => ({ ...it, ...more })));
+  const all: unknown[] = [
+    (await paymentsQuery(answering({ ...lists[0], next_cursor: undefined, items }))()).data,
+    (await beingCheckedQuery(answering({ ...lists[0], next_cursor: undefined, items }))()).data,
+  ];
+  for (const one of pages) {
+    const body = { ...one, ...more, refunds: one.refunds.map((it) => ({ ...it, ...more })) };
+    all.push((await paymentQuery(answering(body), "pay")()).data);
+    all.push((await checkPayment(answering({ reply: "answered", payment: body, ...more }), "pay")).payment.data);
+  }
+  expect(JSON.stringify(all)).not.toContain("SENTINEL");
+  // The refund beside a line: what's still owed until it's confirmed, then what went back.
+  const lineOf = async (one: Body) =>
+    (await paymentsQuery(answering({ ...lists[0], next_cursor: undefined, items: [{ ...row, ...one }] }))()).data
+      .items[0]?.refund;
+  const sums = { refund_owed_xof: 700, refunded_xof: 300 };
+  expect([
+    await lineOf({ ...sums, refund_state: "due" }),
+    await lineOf({ ...sums, refund_state: "confirmed" }),
+    await lineOf({ ...sums, refund_state: "cancelled" }),
+    await lineOf(sums),
+  ]).toEqual([{ state: "due", amount: 700 }, { state: "confirmed", amount: 300 }, null, null]);
+  // What this version of the app doesn't know yet is read as still being checked: never as confirmed, with no
+  // place, no time and no reason of its own (T34).
+  const later = { ...paid, state: "settled", has_place: true, refunds: [{ ...given, state: "sent", reason: "gift" }] };
+  expect(isPayment(later)).toBe(true);
+  expect((await paymentQuery(answering(later), "pay")()).data).toMatchObject({
+    state: "to_verify",
+    hasPlace: false,
+    refunds: [{ state: "to_verify", reason: "not_asked", confirmedAt: null }],
+  });
+  expect(await lineOf({ ...sums, refund_state: "sent" })).toEqual({ state: "to_verify", amount: 700 });
+  // One closed with nothing given back isn't there.
+  const closed = { ...given, state: "cancelled", confirmed_at: undefined };
+  expect((await paymentQuery(answering(back(closed)), "pay")()).data.refunds).toEqual([]);
 });
 
 test("a buyer's alerts are read as the contract gives them: a price only on one that watches, at or under its target, and never a private answer (B25, T11, T27, app/st3-alerts)", async () => {

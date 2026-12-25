@@ -2336,6 +2336,139 @@ export const labSaved = {
   ],
 };
 
+/** B28 and Accueil's card (Stage 4, slice 2), as handoff 7's brief gives them: Debby's four payments on Saturday 5
+ * December 2026 at 10:00, all with the simulated partner. The rice's deposit has no answer yet; the fan, paid in full,
+ * closed lower, so the difference is on its way back; the polo's deposit is confirmed; too few joined for the oil, and
+ * its money is late coming back. */
+const paidFor = (id: string, title: string, shop: string, zone: string) => ({
+  id: `pay_${id}`,
+  simulated: true,
+  entry: dayEntry(`var_${id}`, title),
+  shop,
+  zone,
+  fees: 0,
+});
+const ricePaid = {
+  ...paidFor("riz", rice25.title, "Alimentation Wend", pissy.name),
+  reference: "P7QM-4TXD",
+  kind: "deposit" as const,
+  state: "to_verify" as const,
+  amount: 3_000,
+  hasPlace: false,
+  startedAt: "2026-12-05T09:50:00.000Z",
+};
+const fanPaid = {
+  ...paidFor("ventilateur", "Ventilateur sur pied 16\u00a0pouces", "Boutique A", gounghin.name),
+  reference: "B3KT-7WQE",
+  kind: "full" as const,
+  state: "confirmed" as const,
+  amount: 15_000,
+  hasPlace: true,
+  startedAt: "2026-12-03T10:12:00.000Z",
+};
+const poloPaid = {
+  ...paidFor("polo", "Polo en coton · taille\u00a0M", "Maison Awa", gounghin.name),
+  reference: "H2VN-8LRS",
+  kind: "deposit" as const,
+  state: "confirmed" as const,
+  amount: 1_000,
+  hasPlace: true,
+  startedAt: "2026-12-02T16:20:00.000Z",
+};
+const oilPaid = {
+  ...paidFor("huile", oil5.title, "Boutique A", gounghin.name),
+  reference: "D9CW-3ZFA",
+  kind: "full" as const,
+  state: "confirmed" as const,
+  amount: 6_000,
+  hasPlace: true,
+  startedAt: "2026-12-01T11:05:00.000Z",
+};
+const paidAt = "2026-12-05T10:00:00.000Z";
+const paidPage = {
+  network: "Réseau A",
+  taken: null,
+  finalPrice: null,
+  balance: null,
+  refunds: [],
+  canCheck: false,
+  serverTime: paidAt,
+};
+const fanBack = {
+  id: "ref_ventilateur",
+  amount: 5_000,
+  reason: "price_difference" as const,
+  state: "in_progress" as const,
+  late: false,
+  waits: false,
+  confirmedAt: null,
+};
+const fanPage = { ...paidPage, ...fanPaid, taken: 15_000, finalPrice: 10_000, balance: 0, refunds: [fanBack] };
+const poloPage = { ...paidPage, ...poloPaid, taken: 1_000, finalPrice: 2_500, balance: 1_500 };
+const ricePage = { ...paidPage, ...ricePaid, canCheck: true };
+const riceTaken = { ...ricePage, state: "confirmed" as const, taken: 3_000, canCheck: false };
+const fanGiven = { ...fanBack, state: "confirmed" as const, confirmedAt: "2026-12-05T14:30:00.000Z" };
+const afternoon = "2026-12-05T14:31:00.000Z";
+export const labPayments = {
+  now: paidAt,
+  items: [
+    { ...ricePaid, refund: null },
+    { ...fanPaid, refund: { state: "in_progress" as const, amount: 5_000 } },
+    { ...poloPaid, refund: null },
+    { ...oilPaid, refund: { state: "to_verify" as const, amount: 6_000 } },
+  ],
+  kept: { id: ricePaid.id, reference: ricePaid.reference, simulated: true },
+  checking: ricePage,
+  failed: { ...ricePage, state: "failed" as const, canCheck: false },
+  deposit: poloPage,
+  /** Before the final price is known. */
+  full: { ...paidPage, ...fanPaid, taken: 15_000 },
+  /** Taken too late to have a place: all of it goes back. */
+  noPlace: {
+    ...riceTaken,
+    refunds: [{ ...fanBack, id: "ref_riz", amount: 3_000, reason: "no_place" as const, state: "due" as const }],
+  },
+  /** The final price is known; the difference isn't sent yet. */
+  due: { ...fanPage, refunds: [{ ...fanBack, state: "due" as const }] },
+  partial: fanPage,
+  returned: { ...fanPage, refunds: [fanGiven], serverTime: afternoon },
+  late: {
+    ...paidPage,
+    ...oilPaid,
+    taken: 6_000,
+    refunds: [
+      {
+        ...fanBack,
+        id: "ref_huile",
+        amount: 6_000,
+        reason: "minimum_not_met" as const,
+        state: "to_verify" as const,
+        late: true,
+      },
+    ],
+  },
+  reversed: { ...poloPage, state: "reversed" as const, balance: null, hasPlace: false },
+  /** Decided for the buyer after the shop was paid: a second refund, that waits for the shop's money. */
+  waits: {
+    ...fanPage,
+    balance: null,
+    refunds: [
+      fanGiven,
+      {
+        ...fanBack,
+        id: "ref_ventilateur_2",
+        amount: 10_000,
+        reason: "dispute" as const,
+        state: "due" as const,
+        waits: true,
+      },
+    ],
+    serverTime: "2026-12-10T11:30:00.000Z",
+  },
+  /** The partner took another sum than asked, fees included. */
+  otherSum: { ...ricePage, fees: 100, taken: 2_500 },
+};
+
 /** B22 at a price of the day (Stage 3, slice 7): Ben reserves Maison Awa's rice on 2 December at 09:10, to
  * collect at Gounghin before the next day at the same hour. No frame draws it: F37's page, with B06's
  * quantity. */

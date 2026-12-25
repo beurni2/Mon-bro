@@ -5,6 +5,8 @@
 //   zones, or a guest's zones kept on the phone. « Mes 3 zones » opens them.
 // - Signed in and offline, handoff 1's F20 (B04 / Données anciennes): "Hors connexion", the time of the
 //   profile's last answer in branch time (T1, T52), and "Réessayer".
+// - A payment being checked, first of all (B04 / Paiement en attente, handoff 7's F01; T53): its amount, « Ne paie pas
+//   une deuxième fois. » and the way to follow it (src/screens/Payments.tsx).
 // - A pickup due today, ahead of discovery (B04 / Retrait du jour, handoff 3's part 1 F01; ux §05,
 //   "Behavior under change"): « Ton retrait du jour » (« Tes retraits du jour » for several) and each
 //   reservation's card (src/screens/MyReservations.tsx), without the badge its heading says already.
@@ -30,6 +32,7 @@ import { BrandMark } from "../ui/Wordmark.tsx";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
 import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
 import { ReservationCard } from "./MyReservations.tsx";
+import { PaymentCard, type PaymentCardProps } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 export type HomeProps = {
@@ -40,12 +43,14 @@ export type HomeProps = {
   stale?: Stale | null | undefined;
   /** "Trouve-moi ça": B05, or the draft kept (B06). */
   onFind: () => void;
+  /** The payment being checked. */
+  payment?: PaymentCardProps | null | undefined;
   /** The buyer's pickups due today, each opening « Ma réservation ». */
   pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
   prices: HomePricesProps;
 };
 
-export function Home({ name, zones, onZones, stale, onFind, pickups, prices }: HomeProps) {
+export function Home({ name, zones, onZones, stale, onFind, payment, pickups, prices }: HomeProps) {
   return (
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
@@ -70,6 +75,7 @@ export function Home({ name, zones, onZones, stale, onFind, pickups, prices }: H
         ) : null}
       </View>
       {stale ? <StalePanel stale={stale} id="home" body={tb("pickup.offlineBody")} /> : null}
+      {payment ? <PaymentCard {...payment} /> : null}
       {pickups && pickups.cards.length > 0 ? (
         <View style={styles.pickups} testID="home-pickups">
           <Txt variant="section" accessibilityRole="header">
