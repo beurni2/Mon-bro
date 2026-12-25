@@ -17,6 +17,10 @@ import { LAB_ENABLED, stateOf } from "../../src/lab/registry.tsx";
 import { InLab, LabMark } from "../../src/ui/Screen.tsx";
 import { Txt } from "../../src/ui/Txt.tsx";
 
+type Startup = { startTime: number; endTime: number };
+
+const since = (start: number, at: number) => (Number.isFinite(at) && at > 0 ? Math.round(at - start) : -1);
+
 export default function LabState() {
   const { state } = useLocalSearchParams<{ state: string }>();
   if (!LAB_ENABLED) return <Redirect href="/" />;
@@ -42,10 +46,25 @@ function Opened({ state }: { state: string }) {
     if (holds.current === 0) setReady(true);
   }, []);
   const render = stateOf(state);
+  // SP2's probe (app/st4-speed-check only, never merged): the state's first layout, and the frame after it.
+  const logged = useRef(false);
+  const onLayout = () => {
+    if (logged.current) return;
+    logged.current = true;
+    const laidOut = performance.now();
+    const t = (performance as unknown as { rnStartupTiming?: Startup }).rnStartupTiming;
+    requestAnimationFrame(() => {
+      const painted = performance.now();
+      const start = t?.startTime ?? 0;
+      console.log(
+        `SP2 ${state} useful=${since(start, laidOut)} painted=${since(start, painted)} end=${since(start, t?.endTime ?? 0)}`,
+      );
+    });
+  };
   const mark = render && ready ? `lab-ready-${state}` : undefined;
   // A sheet over the state (src/ui/Sheet.tsx) is a window of its own, and carries the mark too.
   return (
-    <View testID={mark} collapsable={false} style={{ flex: 1 }}>
+    <View testID={mark} collapsable={false} style={{ flex: 1 }} onLayout={onLayout}>
       <InLab.Provider value={hold}>
         <LabMark.Provider value={mark}>
           <LabData>{render ? render() : <Txt>{tl("lab.missing", { id: state })}</Txt>}</LabData>
