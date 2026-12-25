@@ -221,6 +221,18 @@ export const PAGES: readonly Shown[] = [
       listFeatureSwitchChanges: "example=web-switch-history",
     },
   },
+  {
+    path: "/finances/paiements",
+    heading: "Paiements",
+    forms: 1,
+    choices: { listStudioPaymentsToCheck: "example=web-payments-first-page" },
+  },
+  {
+    path: "/finances/paiements/pay_debby_riz",
+    heading: "Paiement P7QM-4TXD",
+    forms: 1,
+    choices: { getStudioPayment: "example=no_answer" },
+  },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },

@@ -1,5 +1,5 @@
 // À traiter (studio §5, FS-01; spec §19): where Studio opens. The queues the operator's roles can
-// list, in two groups, one line each: its name, how many wait, and one action; then nothing else.
+// list, in their groups, one line each: its name, how many wait, and one action; then nothing else.
 // The time is the API's answer's, and "Actualiser" asks again. Every state the page can be in is
 // here: queues waiting, some or all of them empty, no queue for the roles, and the API not answering,
 // which says when the queues were last read in this tab (./refreshed.tsx). A session the API no longer
@@ -21,6 +21,7 @@ import { t } from "../../../src/strings.ts";
 import { overview as askOverview } from "../../../src/viewer.ts";
 import { workGroups, type QueueRow } from "../../../src/work.ts";
 import { Icon } from "../../icons.tsx";
+import { Simulation } from "../finances/simulation.tsx";
 import { PageHead } from "../head.tsx";
 import { LastRefreshed, Refreshed } from "./refreshed.tsx";
 
@@ -80,7 +81,7 @@ export default async function WorkPage() {
   }
 
   const overview = result.data;
-  const groups = workGroups(overview.queues, overview.viewer_roles);
+  const groups = workGroups(overview.queues, overview.viewer_roles, overview.finance);
   const waiting = groups.some((group) => group.rows.some((row) => row.waiting > 0));
   const spending = allows(overview.viewer_roles, "getStudioAiBudget") ? spendingLine(overview.ai_spending) : null;
   const refreshed = formatDateTime(overview.server_time, { now: overview.server_time });
@@ -110,6 +111,7 @@ export default async function WorkPage() {
         groups.map((group) => (
           <section key={group.key} className="work-group" aria-labelledby={`group-${group.key}`}>
             <h2 id={`group-${group.key}`}>{t(group.title)}</h2>
+            <Simulation on={group.simulated} />
             <ul>
               {group.rows.map((row) => (
                 <Queue key={row.queue} row={row} />

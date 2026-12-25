@@ -33,7 +33,8 @@ const openMenu = (page: Page) => page.getByRole("button", { name: "Menu", exact:
 
 const JOB = "/reglages/ia/indexation/idx_telesahel_43ts_2";
 const FAILED_JOB = { getStudioIndexingJob: "example=web-indexing-job-failed" } as const;
-const ADMIN_AREAS = ["À traiter", "Catalogue", "Boutiques", "Assistance", "Réglages"];
+const ADMIN_AREAS = ["À traiter", "Catalogue", "Boutiques", "Assistance", "Finances", "Réglages"];
+const SUPPORT_AREAS = ADMIN_AREAS.filter((area) => area !== "Finances");
 const CATALOG_PAGES = ["Propositions", "Produits", "Catégories", "Types de boutique", "Photothèque", "Recherches"];
 
 test("the menu holds the areas, and an area's pages stand above its lists' titles", async ({ page, context }) => {
@@ -102,11 +103,13 @@ test("an area's own address opens its first page", async ({ page, context }) => 
     ["/assistance", "/assistance/dossiers", "Assistance", "Dossiers"],
     ["/assistance/signalements", "/assistance/signalements/demandes", "Assistance", "Signalements"],
     ["/assistance/marche", "/assistance/marche/prix-du-jour", "Assistance", "Activité du marché"],
+    ["/finances", "/finances/paiements", "Finances", null],
     ["/reglages", "/reglages/localites", "Réglages", "Localités et zones"],
   ] as const) {
     await page.goto(asked);
     await expect(page).toHaveURL(`${BASE}${opened}`);
-    await standsIn(page, area, { tab });
+    // An area with one page shows no pages above its title.
+    await standsIn(page, area, tab === null ? null : { tab });
   }
 });
 
@@ -190,6 +193,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     getStudioMessageReport: "example=open",
     getStudioIntent: "example=web-intent",
     getStudioPriceCheck: "example=web-check",
+    getStudioPayment: "example=no_answer",
   });
   for (const [path, heading, offered] of [
     ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
@@ -201,6 +205,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
       "Riz parfumé Marque du Marché · sac de 25 kg",
       "Vérifier avant d’enregistrer",
     ],
+    ["/finances/paiements/pay_debby_riz", "Paiement P7QM-4TXD", "Vérifier le statut"],
   ] as const) {
     await page.goto(path);
     await expect(title(page)).toHaveText(heading);
@@ -228,11 +233,12 @@ test("Signalements is one page, with a choice between the three types", async ({
 });
 
 test("each role sees only the areas and the pages it may read", async ({ page, context }) => {
-  // Finance reads the AI's budget and use, and nothing else of Réglages: no other page beside the two.
+  // Finance reads the payments, and the AI's budget and use, and nothing else of Réglages: no other page
+  // beside the two.
   await signedIn(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
-  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Réglages"]);
+  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Finances", "Réglages"]);
   await menu(page).getByRole("link", { name: "Réglages" }).click();
   await expect(page).toHaveURL(`${BASE}/reglages/ia`);
   await standsIn(page, "Réglages", null);
@@ -253,7 +259,7 @@ test("each role sees only the areas and the pages it may read", async ({ page, c
     listStudioSupportCases: "example=web-cases-queue",
   });
   await page.goto("/assistance/dossiers");
-  await expect(menu(page).getByRole("link")).toHaveText(ADMIN_AREAS);
+  await expect(menu(page).getByRole("link")).toHaveText(SUPPORT_AREAS);
   await expect(menu(page).getByRole("link", { name: "Catalogue" })).toHaveAttribute(
     "href",
     "/catalogue/recherches-sans-resultat",

@@ -15,6 +15,7 @@
     "shops": "Boutiques",
     "shop": "Boutique",
     "assistance": "Assistance",
+    "finance": "Finances",
     "settings": "Réglages",
     "pages": "Pages · {area}",
     "back": "Retour : ",
@@ -33,6 +34,7 @@
     "accounts": "Comptes",
     "market": "Activité du marché",
     "priceChecks": "Contrôle des prix",
+    "payments": "Paiements",
     "reported": {
       "label": "Type de signalement",
       "requests": "Demandes",
@@ -60,7 +62,8 @@
     "shopType": "Type de boutique",
     "photo": "Photo",
     "word": "Mot",
-    "account": "Compte"
+    "account": "Compte",
+    "payment": "Paiement"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -147,7 +150,8 @@
     },
     "group": {
       "catalog": "Boutiques et catalogue",
-      "assistance": "Assistance"
+      "assistance": "Assistance",
+      "finance": "Finances"
     },
     "queue": {
       "verifications": "Boutiques à examiner",
@@ -155,7 +159,8 @@
       "support_cases": "Dossiers à résoudre",
       "intent_reports": "Demandes signalées",
       "review_reports": "Avis signalés",
-      "message_reports": "Messages signalés"
+      "message_reports": "Messages signalés",
+      "payments_to_check": "Paiements à vérifier"
     },
     "waiting": "{count} à traiter",
     "nothing": "Aucun dossier à traiter",
@@ -3349,6 +3354,228 @@
       "suspended": "Le traitement de la version {number} est gardé jusqu’à la reprise.",
       "keyword": "La recherche par mots n’attend pas.",
       "open": "Voir l’indexation"
+    }
+  },
+  "payments": {
+    "title": "Paiements",
+    "loading": "Chargement des paiements…",
+    "about": "Retrouvez un paiement avec une référence : celle du paiement, d’un remboursement, de l’achat, du partenaire ou du compte de l’acheteur.",
+    "simulation": "Simulation — aucun argent réel",
+    "search": {
+      "label": "Référence",
+      "submit": "Rechercher",
+      "searching": "Recherche…",
+      "empty": "Saisissez une référence.",
+      "format": "Copiez la référence en entier.",
+      "failedTitle": "Recherche non aboutie",
+      "throttled": "Trop de recherches en peu de temps. Réessayez dans {time}.",
+      "countOne": "1 paiement trouvé",
+      "countMany": "{count} paiements trouvés",
+      "more": "D’autres paiements plus anciens correspondent, sans être affichés ici.",
+      "noneTitle": "Aucun paiement trouvé",
+      "none": "Vérifiez que la référence est copiée en entier, puis cherchez de nouveau.",
+      "colProduct": "Produit",
+      "colState": "État",
+      "colDate": "Date",
+      "refund": "Remboursement : {state}",
+      "back": "Revenir aux paiements à vérifier"
+    },
+    "toCheck": {
+      "title": "À vérifier",
+      "caption": "Paiements à vérifier",
+      "colPayment": "Paiement",
+      "colTrouble": "Ce qui ne va pas",
+      "colShop": "Boutique",
+      "colAmount": "Montant",
+      "colSince": "Depuis",
+      "colAction": "Action",
+      "open": "Ouvrir",
+      "openFor": "le paiement {reference}",
+      "asked": "Demandé : {amount}",
+      "received": "Reçu : {amount}",
+      "receivedWithFees": "Reçu, frais compris : {amount}",
+      "noShop": "Aucune",
+      "lastWord": "Dernière réponse : {said}, {when}",
+      "emptyTitle": "Aucun paiement à vérifier",
+      "empty": "Les paiements sans résultat, ou qui posent un problème, apparaissent ici.",
+      "unavailableTitle": "Paiements indisponibles"
+    },
+    "trouble": {
+      "no_answer": "Résultat toujours attendu",
+      "answers_disagree": "Deux réponses différentes du partenaire",
+      "wrong_amount": "Montant différent de la demande",
+      "not_asked": "Débit que Mon Bro n’a pas demandé",
+      "unknown_status": "Réponse du partenaire incomprise",
+      "mismatch": "Réponse qui ne correspond pas à la demande",
+      "taken_back": "Repris par le partenaire"
+    },
+    "meaning": {
+      "no_answer": "L’acheteur a peut-être été débité. Il ne doit pas payer une deuxième fois.",
+      "answers_disagree": "L’acheteur a peut-être été débité. Il ne doit pas payer une deuxième fois. Mon Bro doit voir avec le partenaire quelle réponse est la bonne.",
+      "wrong_amount": "L’acheteur a été débité d’un autre montant. Ce paiement ne valide pas l’achat, mais l’acheteur ne doit pas payer une deuxième fois. Mon Bro doit voir avec le partenaire d’où vient la différence.",
+      "not_asked": "Aucun achat ne correspond à ce débit. Mon Bro doit voir avec le partenaire d’où il vient.",
+      "unknown_status": "L’acheteur a peut-être été débité. Il ne doit pas payer une deuxième fois. Mon Bro doit demander au partenaire ce que sa réponse veut dire.",
+      "mismatch": "La monnaie, la boutique ou la référence n’est pas celle de la demande. L’acheteur a peut-être été débité, et il ne doit pas payer une deuxième fois. Mon Bro doit voir avec le partenaire d’où vient la différence.",
+      "taken_back": "Le partenaire avait confirmé ce paiement, puis il a repris l’argent. Il reste à savoir qui supporte cette perte."
+    },
+    "waitsFor": {
+      "partner": "Le partenaire doit répondre",
+      "operator": "À vérifier par Mon Bro"
+    },
+    "state": {
+      "pending": "En attente",
+      "to_verify": "À vérifier",
+      "confirmed": "Confirmé",
+      "failed": "Non abouti",
+      "reversed": "Repris par le partenaire"
+    },
+    "kind": {
+      "deposit": "Acompte",
+      "full": "Paiement complet"
+    },
+    "refund": {
+      "due": "Pas encore envoyé",
+      "in_progress": "En cours",
+      "confirmed": "Remboursé",
+      "to_verify": "À vérifier",
+      "cancelled": "Fermé, rien n’a été rendu"
+    },
+    "refundAwaiting": "Attend que la boutique rende l’argent",
+    "refundReason": {
+      "price_difference": "Différence de prix",
+      "minimum_not_met": "Minimum non atteint",
+      "seller_cancelled": "Annulé par la boutique",
+      "buyer_cancelled": "Annulé par l’acheteur",
+      "not_supplied": "Produit non fourni",
+      "no_place": "Paiement arrivé trop tard ou en double",
+      "amount_mismatch": "Montant différent de la demande",
+      "not_asked": "Débit que Mon Bro n’a pas demandé",
+      "dispute": "Dossier décidé pour l’acheteur"
+    },
+    "order": {
+      "open": "En cours",
+      "successful": "Minimum atteint",
+      "failed": "Minimum non atteint",
+      "cancelled": "Annulé"
+    },
+    "share": {
+      "undecided": "Pas encore fixé",
+      "waiting": "En attente",
+      "held": "Bloqué",
+      "payable": "Prêt à verser",
+      "in_payout": "En cours de versement",
+      "paid": "Versé",
+      "none": "Rien : tout revient à l’acheteur"
+    },
+    "shareFrom": "À verser à partir du {when}, si rien ne bloque d’ici là",
+    "sharePickup": "Attend le retrait du produit",
+    "hold": {
+      "dispute": "Un dossier est ouvert sur cet achat.",
+      "partner_difference": "Nos comptes et ceux du partenaire diffèrent.",
+      "account_not_verified": "Le compte de versement de la boutique n’est pas vérifié.",
+      "shop_restricted": "Les activités de la boutique sont limitées.",
+      "refund_open": "Un remboursement de cet achat n’est pas terminé.",
+      "payment_reversed": "Le partenaire a repris un paiement de cet achat."
+    },
+    "said": {
+      "pending": "en attente",
+      "confirmed": "confirmé",
+      "failed": "refusé",
+      "reversed": "repris",
+      "not_received": "demande jamais reçue",
+      "unknown": "statut inconnu"
+    },
+    "step": {
+      "created": "Paiement créé",
+      "sent": "Demande envoyée au partenaire",
+      "heard": "Message du partenaire",
+      "heardSaid": "Message du partenaire : {said}",
+      "asked": "Question posée au partenaire",
+      "answered": "Réponse du partenaire",
+      "answeredSaid": "Réponse du partenaire : {said}",
+      "no_answer": "Pas de réponse du partenaire",
+      "confirmed": "Confirmation du partenaire reçue",
+      "failed": "Paiement non abouti",
+      "reversed": "Paiement repris par le partenaire",
+      "cancelled": "Fermé",
+      "followed": "Suivi par Mon Bro",
+      "relaunched": "Remplacé par un autre"
+    },
+    "page": {
+      "pageTitle": "Paiement",
+      "title": "Paiement {reference}",
+      "loading": "Chargement du paiement…",
+      "notFoundTitle": "Paiement introuvable",
+      "notFound": "Ce paiement n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Paiement indisponible",
+      "noPlaceTitle": "Ce paiement ne valide pas l’achat",
+      "noSaleTitle": "Ce débit ne correspond à aucun achat",
+      "late": "Il est arrivé trop tard ou en double.",
+      "twiceTitle": "Débit en double",
+      "twice": "Le partenaire a débité l’acheteur deux fois pour le même paiement.",
+      "first": "Voir le premier paiement",
+      "allOwed": "Mon Bro doit rendre cet argent.",
+      "goingBack": "Le remboursement est en cours.",
+      "moneyTitle": "Montants",
+      "kind": "Type",
+      "asked": "Demandé pour le produit",
+      "fees": "Frais",
+      "received": "Reçu par le partenaire",
+      "notReceived": "Pas de confirmation",
+      "notSaid": "Montant non indiqué",
+      "lastWord": "Dernière réponse du partenaire",
+      "takenBack": "Repris par le partenaire",
+      "nothingTaken": "Rien n’a été débité",
+      "noDebitKnown": "Aucun débit connu",
+      "refund": {
+        "confirmed": "Remboursé à l’acheteur"
+      },
+      "owedBack": "Reste à rendre à l’acheteur",
+      "network": "Réseau",
+      "saleTitle": "Achat",
+      "product": "Produit",
+      "shop": "Boutique",
+      "sale": "Achat",
+      "state": "État de l’achat",
+      "maximum": "Prix maximum",
+      "price": {
+        "final": "Prix final"
+      },
+      "collected": "Retrait en boutique",
+      "share": "Argent de la boutique",
+      "refundsTitle": "Remboursements",
+      "updated": "Mis à jour le {when}",
+      "refundsCaption": "Remboursements de ce paiement",
+      "colRefund": "Remboursement",
+      "colReason": "Raison",
+      "colAmount": "Montant",
+      "colState": "État",
+      "since": "Depuis le {when}",
+      "stillAsking": "Mon Bro continue de lui demander.",
+      "historyTitle": "Ce qui s’est passé",
+      "by": "Par {name}",
+      "byTeam": "Par l’équipe Mon Bro",
+      "effective": "Selon le partenaire : {when}",
+      "referencesTitle": "Références",
+      "ours": "Paiement",
+      "partners": "Chez le partenaire",
+      "account": "Compte de l’acheteur"
+    },
+    "check": {
+      "title": "Vérifier auprès du partenaire",
+      "about": "Mon Bro lui demande où en est ce paiement. Cette question ne déplace aucun argent.",
+      "submit": "Vérifier le statut",
+      "asking": "Vérification en cours…",
+      "answered": "Le partenaire a répondu",
+      "answeredSaid": "Le partenaire a répondu : {said}",
+      "unreachable": "Le partenaire ne répond pas",
+      "unreachableBody": "Rien n’a changé. Réessayez plus tard.",
+      "asked_recently": "Déjà demandé à l’instant",
+      "askedRecentlyBody": "Attendez 15 secondes, puis recommencez.",
+      "nothing_to_ask": "Il n’y a rien à demander",
+      "nothingToAskBody": "Le résultat de ce paiement est déjà connu, ou il n’a jamais été envoyé au partenaire.",
+      "failedTitle": "Vérification non aboutie",
+      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce paiement."
     }
   }
 }

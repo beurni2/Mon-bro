@@ -60,6 +60,10 @@ import type {
   StudioMessageReportPage,
   StudioPriceCheck,
   StudioPriceCheckPage,
+  StudioPayment,
+  StudioPaymentCheck,
+  StudioPaymentSearchResult,
+  StudioPaymentToCheckPage,
   StudioReviewReport,
   StudioReviewReportPage,
   StudioIntent,
@@ -139,6 +143,10 @@ export type MessageReportBody = Answer<typeof StudioMessageReport>;
 export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
 export type PriceCheckBody = Answer<typeof StudioPriceCheck>;
 export type PriceCheckPageBody = Answer<typeof StudioPriceCheckPage>;
+export type PaymentToCheckPageBody = Answer<typeof StudioPaymentToCheckPage>;
+export type PaymentSearchResultBody = Answer<typeof StudioPaymentSearchResult>;
+export type PaymentBody = Answer<typeof StudioPayment>;
+export type PaymentCheckBody = Answer<typeof StudioPaymentCheck>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
@@ -239,6 +247,10 @@ export type OperationId =
   | "listStudioPriceChecks"
   | "getStudioPriceCheck"
   | "recordStudioPriceCheck"
+  | "listStudioPaymentsToCheck"
+  | "searchStudioPayments"
+  | "getStudioPayment"
+  | "checkStudioPayment"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

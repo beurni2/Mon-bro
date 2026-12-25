@@ -9,7 +9,7 @@
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
 
-export type AreaKey = "work" | "catalog" | "shops" | "assistance" | "settings";
+export type AreaKey = "work" | "catalog" | "shops" | "assistance" | "finance" | "settings";
 
 interface Page {
   readonly key: string;
@@ -278,6 +278,21 @@ export const AREAS: readonly Area[] = [
         record: "nav.account",
       },
       MARKET_PAGES,
+    ],
+  },
+  {
+    // Refunds, payouts and statements join it, each with its own slice (docs/plans/stage-4-web.md).
+    key: "finance",
+    name: "nav.finance",
+    href: "/finances",
+    pages: [
+      {
+        key: "payments",
+        href: "/finances/paiements",
+        label: "nav.payments",
+        operation: "listStudioPaymentsToCheck",
+        keeps: ["curseur"],
+      },
     ],
   },
   {

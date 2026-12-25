@@ -1,4 +1,4 @@
-// The contract's own examples (packages/contracts openapi.json), for Studio's unit tests only: an
+// The contract's own examples (packages/contracts openapi.json), for Studio's own tests only: an
 // operation's success examples, or one by name, so a test reads the answers the mock serves and a change in
 // the contract shows in Studio's tests. Nothing in Studio's pages imports it.
 import { readFileSync } from "node:fs";
