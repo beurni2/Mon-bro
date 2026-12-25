@@ -10,16 +10,21 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 """
 
 import contextlib
-import io
 import glob
+import http.client
+import inspect
+import io
 import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest import mock
 import zipfile
 from types import SimpleNamespace
@@ -75,6 +80,23 @@ def ships(code, package):
                       TYPES_ALONE.sub("", code))
 
 
+def loads_reference(code):
+    """The files under design/reference/ that `code` loads: an import, an export's `from`, `import()` or `require`,
+    whole folders (`require.context`) among them."""
+    return re.findall(r"""\b(?:from|import|require(?:\.resolve|\.context)?)\s*\(?\s*["'`]([^"'`\n]*design/reference/[^"'`\n]*)["'`]""", code)
+
+
+def shipped_code(root):
+    """Each code file of a folder that a build of the app may read, with its text: not its tests."""
+    for folder, inner, files in os.walk(os.path.join(ROOT, root)):
+        inner[:] = [name for name in inner if name not in ("node_modules", "tests", "android", "ios", "dist", ".expo")]
+        for name in files:
+            if re.search(r"\.[cm]?[jt]sx?$", name) and ".test." not in name:
+                path = os.path.join(folder, name)
+                with open(path, encoding="utf-8") as f:
+                    yield path, f.read()
+
+
 class Scratch(unittest.TestCase):
     """A scratch folder as the working directory, with git's environment cleaned."""
 
@@ -121,11 +143,8 @@ class Workflows(unittest.TestCase):
     def test_app_runs_on_every_path_the_script_reads_and_by_hand(self):
         text = self.read("app.yml")
         block = text[text.index("    paths:\n") + len("    paths:\n"):text.index("  workflow_dispatch:")]
-        # In the script's order: GitHub lets a "!" path take away only what a path above it gave.
         self.assertEqual([line.strip()[2:].strip('"') for line in block.splitlines() if line.strip()[0] != "#"],
                          list(app_steps.TRIGGERS))
-        self.assertLess(app_steps.TRIGGERS.index("design/reference/**"),
-                        app_steps.TRIGGERS.index("!design/reference/INVENTORY.md"))
         self.assertIn("    branches-ignore:\n      - evidence\n", text)
 
     # ADR-075: a change to a shared package starts `app` only when the app ships that package. So the app
@@ -149,18 +168,37 @@ class Workflows(unittest.TestCase):
         self.assertIn("contracts", others)  # what the rule is about
         for root in (app_steps.APP, *sorted(f"packages/{package}" for package in shipped)):
             read = 0
-            for folder, inner, files in os.walk(os.path.join(ROOT, root)):
-                inner[:] = [name for name in inner if name not in ("node_modules", "tests", "android", "ios", "dist", ".expo")]
-                for name in files:
-                    if not re.search(r"\.[cm]?[jt]sx?$", name) or ".test." in name:
-                        continue
-                    with open(os.path.join(folder, name), encoding="utf-8") as f:
-                        code = f.read()
-                    read += 1
-                    for package in others:
-                        self.assertEqual(ships(code, package), [], f"{os.path.join(folder, name)}: import only its types, or "
-                                         f"add packages/{package} to the app's dependencies, to TRIGGERS and to app.yml's paths")
+            for path, code in shipped_code(root):
+                read += 1
+                for package in others:
+                    self.assertEqual(ships(code, package), [], f"{path}: import only its types, or "
+                                     f"add packages/{package} to the app's dependencies, to TRIGGERS and to app.yml's paths")
             self.assertGreater(read, 0, root)
+
+    # A frame brought in or replaced starts no run, since only the side-by-sides read it (ADR-075, amended).
+    # The app names those files in comments and as the Lab's `reference`s (states.json, each of which
+    # `ci` looks for: lab.test.ts), and never loads one.
+    def test_the_app_ships_nothing_of_the_design_references(self):
+        self.assertEqual([path for path in app_steps.TRIGGERS if "design/" in path], [])
+        for name in ("app.json", "package.json", "metro.config.js"):
+            with open(os.path.join(ROOT, app_steps.APP, name), encoding="utf-8") as f:
+                self.assertNotIn("design/reference", f.read(), name)
+        for root in (app_steps.APP, *(path.removesuffix("/**") for path in app_steps.TRIGGERS if path.startswith("packages/"))):
+            read = 0
+            for path, code in shipped_code(root):
+                read += 1
+                self.assertEqual(loads_reference(code), [], f"{path}: copy the file into the app's assets, or add "
+                                 "design/reference to TRIGGERS and to app.yml's paths")
+            self.assertGreater(read, 0, root)
+
+    def test_what_counts_as_loading_a_reference(self):
+        for code in ("// design/reference/brand/logos/x.svg, drawn here", "// each state's row in `design/reference/INVENTORY.md`.",
+                     'export const SOURCE = "design/reference/brand/tokens/mon_bro.json";'):
+            self.assertEqual(loads_reference(code), [], code)
+        for code in ('const a = require("../../../design/reference/screens/B01.png");',
+                     "import a from '../../../../design/reference/brand/a.json';", "await import(`../design/reference/a.ts`)",
+                     'require.context("../../../design/reference/screens", true)'):
+            self.assertEqual(len(loads_reference(code)), 1, code)
 
     def test_what_counts_as_shipping_a_package(self):
         for code in ('import type { A } from "@monbro/contracts";', "import type {\n  A,\n  B,\n} from '@monbro/contracts';",
@@ -1170,6 +1208,75 @@ class Maestro(Scratch):
         empty = self.archive({"other/file": "x"})
         with self.assertRaisesRegex(app_steps.StepError, "no maestro/bin/maestro"):
             app_steps.install_maestro(os.path.join(self.root, "c"), fetch=self.fetcher(empty), expected=app_steps.sha256(empty))
+
+    def answers(self, *said):
+        """A fetch that says each of `said` in turn, an error raised or the file put there, and the calls made."""
+        left, calls = list(said), []
+
+        def fetch(url, dest):
+            calls.append(url)
+            answer = left.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            write(dest, answer)
+        return fetch, calls
+
+    @staticmethod
+    def refused(code):
+        return urllib.error.HTTPError(app_steps.MAESTRO_URL, code, "said", {}, None)
+
+    def test_a_download_held_back_or_cut_off_is_asked_for_again(self):
+        dest = os.path.join(self.root, "maestro.zip")
+        for passing in (self.refused(403), self.refused(429), self.refused(408), self.refused(502), urllib.error.URLError("no route"),
+                        urllib.error.ContentTooShortError("got 3 of 9 bytes", None), ConnectionResetError("reset"),
+                        TimeoutError("timed out"), ssl.SSLError("bad record"), http.client.IncompleteRead(b"")):
+            with self.subTest(answer=repr(passing)):
+                fetch, calls = self.answers(passing, passing, "the file")
+                waits = []
+                app_steps.download(app_steps.MAESTRO_URL, dest, fetch=fetch, wait=waits.append)
+                self.assertEqual((len(calls), waits), (3, list(app_steps.DOWNLOAD_WAITS[:2])))
+                with open(dest, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), "the file")
+
+    def test_a_download_still_refused_stops_with_its_address_and_the_answer(self):
+        fetch, calls = self.answers(*[self.refused(403)] * 9)
+        waits = []
+        with self.assertRaisesRegex(app_steps.StepError, r"maestro\.zip: HTTP Error 403"):
+            app_steps.download(app_steps.MAESTRO_URL, "x", fetch=fetch, wait=waits.append)
+        self.assertEqual((len(calls), waits), (len(app_steps.DOWNLOAD_WAITS) + 1, list(app_steps.DOWNLOAD_WAITS)))
+        # Within the step's own limit even when each try is a connection that says nothing.
+        with open(os.path.join(ROOT, ".github", "workflows", "app.yml"), encoding="utf-8") as f:
+            step = f.read().split("- name: Maestro\n")[1]
+        self.assertLess(sum(app_steps.DOWNLOAD_WAITS) + (len(app_steps.DOWNLOAD_WAITS) + 1) * app_steps.DOWNLOAD_STALL,
+                        int(re.match(r"\s*timeout-minutes: (\d+)\n", step)[1]) * 60)
+
+    def test_a_connection_that_says_nothing_is_cut_and_the_limit_is_put_back(self):
+        before, seen = socket.getdefaulttimeout(), []
+
+        def fetch(url, dest):
+            seen.append(socket.getdefaulttimeout())
+            if len(seen) == 1:
+                raise TimeoutError("timed out")
+        app_steps.download(app_steps.MAESTRO_URL, "x", fetch=fetch, wait=lambda s: seen.append(socket.getdefaulttimeout()))
+        self.assertEqual(seen, [app_steps.DOWNLOAD_STALL, before, app_steps.DOWNLOAD_STALL])
+        self.assertEqual(socket.getdefaulttimeout(), before)
+
+    def test_a_file_that_is_not_there_or_a_full_disk_is_not_asked_for_again(self):
+        for answer, error in ((self.refused(404), app_steps.StepError), (self.refused(401), app_steps.StepError),
+                              (OSError(28, "No space left on device"), OSError)):
+            with self.subTest(answer=repr(answer)):
+                fetch, calls = self.answers(answer, "the file")
+                with self.assertRaises(error):
+                    app_steps.download(app_steps.MAESTRO_URL, "x", fetch=fetch, wait=self.fail)
+                self.assertEqual(len(calls), 1)
+
+    def test_a_wrong_archive_is_downloaded_once(self):
+        fetch, calls = self.answers("another file", "another file")
+        with self.assertRaisesRegex(app_steps.StepError, "SHA-256"):
+            app_steps.install_maestro(os.path.join(self.root, "w"), fetch=lambda url, dest: app_steps.download(
+                url, dest, fetch=fetch, wait=self.fail))
+        self.assertEqual(len(calls), 1)
+        self.assertIs(inspect.signature(app_steps.install_maestro).parameters["fetch"].default, app_steps.download)
 
     def test_the_pin_is_a_release_and_a_digest(self):
         self.assertRegex(app_steps.MAESTRO_VERSION, r"^\d+\.\d+\.\d+$")
