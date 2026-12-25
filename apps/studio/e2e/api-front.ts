@@ -3,9 +3,9 @@
 // - it remembers each request's method, path, bearer token, Idempotency-Key and If-Match, and from
 //   its JSON body the `installation_id`, a geography change's fields (`action`, `target_id`,
 //   `preview_id`, `reason`), a switch's (`key`, `scope`, `scope_id`, `enabled`) and a verification
-//   decision's (`decision`, and its `permitted_activities` and `requested_items` joined by
-//   commas) and a catalog publication's (`draft_number`, `reason`, and its `not_duplicate_ids`
-//   joined by commas), and the whole JSON body, for the catalog editor's saves and creations, which
+//   decision's or its owner's name's (`decision`, `owner_name`, and its `permitted_activities` and
+//   `requested_items` joined by commas) and a catalog publication's (`draft_number`, `reason`, and
+//   its `not_duplicate_ids` joined by commas), and the whole JSON body, for the catalog editor's saves and creations, which
 //   a test reads at GET /__test/seen, so a test can show what Studio's server sent (Prism checks
 //   none of these values); the bodies are the tests' synthetic data (T60);
 // - a fixture can answer in turn (`inTurn`): one body a request since the last reset, so an entry
@@ -53,6 +53,7 @@ const FIELDS = [
   "preview_id",
   "reason",
   "decision",
+  "owner_name",
   "outcome",
   "variant_id",
   "source_variant_id",

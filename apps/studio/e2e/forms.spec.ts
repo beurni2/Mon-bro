@@ -544,6 +544,19 @@ test.describe("before the page's scripts run", () => {
       to: "/decisions",
     },
     {
+      path: "/boutiques/mer_maison_awa",
+      heading: "Maison Awa",
+      choices: { getStudioShop: "example=web-shop-awa-restricted", getStudioVerification: "example=web-awa-named" },
+      fill: async (page: Page) => {
+        const form = await open(page, "Corriger le nom du propriétaire");
+        await form.getByRole("textbox", { name: "Nom du propriétaire" }).fill("Awa Exemple");
+        await form.getByRole("textbox", { name: "Note interne" }).fill("Une lettre manquait.");
+      },
+      check: "Vérifier le nom",
+      confirm: "Confirmer et enregistrer",
+      to: "/owner-name",
+    },
+    {
       path: "/catalogue/cpr_telesahel_43ts",
       fill: async (page: Page) => {
         const form = await open(page, "Demander des informations");
@@ -668,7 +681,8 @@ test.describe("before the page's scripts run", () => {
       await sending.fill?.(page);
       if ("confirm" in sending) {
         const checked = page.waitForResponse(pressedTo(here));
-        await page.locator("form:visible").getByRole("button", { name: "Vérifier la décision" }).click();
+        const check = "check" in sending ? sending.check : "Vérifier la décision";
+        await page.locator("form:visible").getByRole("button", { name: check }).click();
         await checked;
         await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
       }

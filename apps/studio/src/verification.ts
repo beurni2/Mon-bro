@@ -62,39 +62,71 @@ export function submittedAt(history: readonly HistoryEvent[]): string | null {
   return null;
 }
 
-/** The history's last step, which carries Studio's last reason when Studio decided. */
+/** The history's last step that moved the dossier, which carries Studio's last reason when Studio
+ * decided. The owner's name written down since decided nothing. */
 export function lastEvent(history: readonly HistoryEvent[]): HistoryEvent | null {
-  return history.at(-1) ?? null;
+  return history.findLast((event) => event.recorded === undefined) ?? null;
 }
 
 /** The decision a form makes: approve, restrict (approve with a restriction), request
  * information, or reject (the contract's VerificationDecision). */
 export type Decision = "approve" | "restrict" | "request_information" | "reject";
 
-/** What a decision form holds, as the operator filled it in. */
+/** What the page's forms send: a decision, or the owner's verified name, written down once Studio has
+ * let the shop in (recordVerifiedOwnerName), which decides nothing. */
+export type Step = Decision | "owner_name";
+
+/** What a form holds, as the operator filled it in. */
 export interface Draft {
-  readonly decision: Decision;
+  /** The form's own: a decision, or the owner's name. */
+  readonly decision: Step;
   readonly activities: readonly Activity[];
   readonly items: readonly VerificationItem[];
+  /** The owner's name as typed. */
+  readonly owner: string;
   /** The reason as typed. */
   readonly reason: string;
 }
 
-/** A field a decision still needs: an activity to approve (or, to restrict, one left out), an
- * item to ask for, or the reason. */
-export type Missing = "activities" | "items" | "reason";
+/** A field a form still needs: an activity to approve (or, to restrict, one left out), an item to
+ * ask for, the owner's name (or one the contract takes), or the reason. */
+export type Missing = "activities" | "items" | "owner" | "reason";
 
 export type DecisionBody =
-  | { decision: "approve"; permitted_activities: Activity[]; reason?: string }
+  | { decision: "approve"; permitted_activities: Activity[]; owner_name?: string; reason?: string }
   | { decision: "restrict"; permitted_activities: Activity[]; reason: string }
   | { decision: "request_information"; requested_items: VerificationItem[]; reason: string }
   | { decision: "reject"; reason: string };
 
+/** The owner's name with why it's written down (the contract's VerifiedOwnerName). */
+export interface OwnerNameBody {
+  owner_name: string;
+  reason: string;
+}
+
 /** A form as it opens: nothing chosen, nothing typed. */
-export const blankDraft = (decision: Decision): Draft => ({ decision, activities: [], items: [], reason: "" });
+export const blankDraft = (decision: Step): Draft => ({
+  decision,
+  activities: [],
+  items: [],
+  owner: "",
+  reason: "",
+});
 
 /** The decisions a dossier takes, in the order Studio offers them (studio §7.2). */
 export const DECISIONS: readonly Decision[] = ["request_information", "approve", "restrict", "reject"];
+
+/** Every form of the page. */
+export const STEPS: readonly Step[] = [...DECISIONS, "owner_name"];
+
+/** The owner's name is one line of 120 characters at most (the contract's VerificationApprove). */
+export const OWNER_MAX = 120;
+
+/** A name as the contract takes it, its spaces tidied; "" for none, null for one too long. */
+export function cleanOwner(typed: string): string | null {
+  const name = typed.trim().replace(/\s+/gu, " ");
+  return name.length <= OWNER_MAX ? name : null;
+}
 
 /** The activities chosen, each once, in the contract's order. */
 const chosenActivities = (draft: Draft) => ACTIVITIES.filter((activity) => draft.activities.includes(activity));
@@ -108,28 +140,43 @@ const chosenItems = (draft: Draft) => ITEMS.filter((item) => draft.items.include
  * names at least one item and says what's needed, as the shop will read it; restricting names the
  * activities still permitted, possibly none but never all three (that's an approval, and the API
  * refuses it as a restriction: 422 INVALID_REQUEST naming `permitted_activities`), and says why;
- * rejecting says why. A reason is trimmed, and one over 500 characters is lacking, as the
- * contract's.
+ * rejecting says why. An approval may carry the owner's name as on the identity document: with it the
+ * shop can be paid on an account in that name too (FQ129). Written down later or corrected, the name is
+ * a step of its own, with a note, which the contract asks only of a correction. A reason is trimmed, and
+ * one over 500 characters is lacking, as the contract's.
  */
-export function decisionBody(draft: Draft): { readonly body: DecisionBody } | { readonly missing: readonly Missing[] } {
+export function stepBody(
+  draft: Draft,
+): { readonly body: DecisionBody | OwnerNameBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(draft.reason);
+  const owner = cleanOwner(draft.owner);
   const missing: Missing[] = [];
   const activities = chosenActivities(draft);
   const items = chosenItems(draft);
   if (draft.decision === "approve" && activities.length === 0) missing.push("activities");
   if (draft.decision === "restrict" && activities.length === ACTIVITIES.length) missing.push("activities");
   if (draft.decision === "request_information" && items.length === 0) missing.push("items");
+  if (owner === null || (draft.decision === "owner_name" && owner === "")) missing.push("owner");
   if (reason === null) missing.push("reason");
-  if (missing.length > 0 || reason === null) return { missing };
+  if (missing.length > 0 || owner === null || reason === null) return { missing };
   switch (draft.decision) {
     case "approve":
-      return { body: { decision: "approve", permitted_activities: activities, reason } };
+      return {
+        body: {
+          decision: "approve",
+          permitted_activities: activities,
+          ...(owner === "" ? {} : { owner_name: owner }),
+          reason,
+        },
+      };
     case "restrict":
       return { body: { decision: "restrict", permitted_activities: activities, reason } };
     case "request_information":
       return { body: { decision: "request_information", requested_items: items, reason } };
     case "reject":
       return { body: { decision: "reject", reason } };
+    case "owner_name":
+      return { body: { owner_name: owner, reason } };
   }
 }
 

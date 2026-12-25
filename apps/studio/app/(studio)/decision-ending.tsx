@@ -4,7 +4,7 @@
 // is said under any of them (T54).
 import type { ReactNode } from "react";
 
-import { t } from "../../src/strings.ts";
+import { t, type StringKey } from "../../src/strings.ts";
 import { StatusPanel } from "./status.tsx";
 
 /** Why a send didn't go through. */
@@ -13,10 +13,28 @@ export type DecisionProblem =
   | { readonly kind: "refused"; readonly reference: string }
   | { readonly kind: "changed" };
 
+/** A send's own words: perhaps recorded, for want of an answer; or not recorded. */
+export interface Words {
+  readonly unknownTitle: StringKey;
+  readonly unknown: StringKey;
+  readonly refusedTitle: StringKey;
+}
+const DECIDING: Words = {
+  unknownTitle: "review.unknownTitle",
+  unknown: "review.unknown",
+  refusedTitle: "review.refusedTitle",
+};
+const ASKING: Words = {
+  unknownTitle: "review.askUnknownTitle",
+  unknown: "review.askUnknown",
+  refusedTitle: "review.askRefusedTitle",
+};
+
 export function DecisionEnding({
   problem,
   conflict,
   asking,
+  words = asking ? ASKING : DECIDING,
   doubt,
   changedTitle,
   changed,
@@ -27,6 +45,8 @@ export function DecisionEnding({
   readonly conflict: "decided" | "changed" | null;
   /** A question to its sender, which is no decision. */
   readonly asking: boolean;
+  /** What the send is called, when it's neither a decision nor a question. */
+  readonly words?: Words;
   /** An earlier send got no answer. */
   readonly doubt: boolean;
   readonly changedTitle: string;
@@ -65,14 +85,8 @@ export function DecisionEnding({
       return earlier;
     case "unreachable":
       return (
-        <StatusPanel
-          tone="neutral"
-          title={t(asking ? "review.askUnknownTitle" : "review.unknownTitle")}
-          level={3}
-          role="alert"
-          titleId="result-title"
-        >
-          <p>{t(asking ? "review.askUnknown" : "review.unknown")}</p>
+        <StatusPanel tone="neutral" title={t(words.unknownTitle)} level={3} role="alert" titleId="result-title">
+          <p>{t(words.unknown)}</p>
         </StatusPanel>
       );
     case "changed":
@@ -86,7 +100,7 @@ export function DecisionEnding({
       return (
         <StatusPanel
           tone="critical"
-          title={t(doubt ? "review.notTakenTitle" : asking ? "review.askRefusedTitle" : "review.refusedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : words.refusedTitle)}
           level={3}
           role="alert"
           titleId="result-title"

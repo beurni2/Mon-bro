@@ -239,12 +239,15 @@ const awaDecided = (status: string, fields: Record<string, unknown>, reason?: st
 const awaAfter = {
   approved: awaDecided(
     "approved",
-    { permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"] },
+    {
+      permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"],
+      verified_names: { shop: "Maison Awa", owner: "Awa Exemple" },
+    },
     "Pièces et adresse conformes.",
   ),
   restricted: awaDecided(
     "restricted",
-    { permitted_activities: ["answer_requests"] },
+    { permitted_activities: ["answer_requests"], verified_names: { shop: "Maison Awa" } },
     "Stock à vérifier avant publication.",
   ),
   asked: awaDecided(
@@ -254,6 +257,23 @@ const awaAfter = {
   ),
   rejected: awaDecided("rejected", {}, "L’adresse de retrait et la façade n’ont pas pu être vérifiées."),
 };
+// The owner's name, once the shop is let in: written down beside what was decided, then corrected. Each
+// is a step of its own that decided nothing, and the dossier keeps its status.
+const awaNamed = (names: readonly string[], version: number) => ({
+  ...awaAfter.restricted,
+  verified_names: { shop: "Maison Awa", owner: names.at(-1) },
+  history: [
+    ...awaAfter.restricted.history,
+    ...names.map((_, index) => ({
+      status: "restricted",
+      at: `2026-12-02T09:0${String(6 + index * 2)}:00Z`,
+      by: "studio",
+      reason: index === 0 ? "Lu sur la carte d’identité." : "Une lettre manquait.",
+      recorded: "owner_name",
+    })),
+  ],
+  version,
+});
 const awaMoved = {
   ...awaDossier,
   note: "Nouvelle photo de la façade ajoutée ce matin.",
@@ -274,6 +294,13 @@ const decided = {
   operation: "decideVerification",
   method: "POST",
   path: "/v1/studio/verifications/{verification_id}/decisions",
+  status: 201,
+} as const;
+
+const named = {
+  operation: "recordVerifiedOwnerName",
+  method: "POST",
+  path: "/v1/studio/verifications/{verification_id}/owner-name",
   status: 201,
 } as const;
 
@@ -1332,6 +1359,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: awaDecided("approved", {
       permitted_activities: ["answer_requests", "confirm_daily_prices"],
       campaign_eligibility: { status: "pending", missing: ["paid_feature"] },
+      // Its name when Studio approved it: the shop changed it since.
+      verified_names: { shop: "Chez Awa" },
     }),
   },
   // The same dossier rejected meanwhile: what a refusal whose answer was lost may have recorded.
@@ -1350,6 +1379,23 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-awa-after-restricted": { ...dossier, body: awaAfter.restricted },
   "web-awa-after-asked": { ...dossier, body: awaAfter.asked },
   "web-awa-after-rejected": { ...dossier, body: awaAfter.rejected },
+  // The owner's name as on the identity document (spec §18): written down, then corrected; and what
+  // support, which is told nothing of it, reads of the same dossier.
+  "web-awa-name-recorded": { ...named, body: awaNamed(["Awa Exmple"], 6) },
+  "web-awa-name-refused": { ...named, status: 422, body: invalidRequest("req_web_awa_name", "owner_name") },
+  "web-awa-named": { ...dossier, body: awaNamed(["Awa Exmple"], 6) },
+  "web-awa-renamed": { ...dossier, body: awaNamed(["Awa Exmple", "Awa Exemple"], 7) },
+  "web-awa-named-support": {
+    ...dossier,
+    body: {
+      ...awaAfter.restricted,
+      verified_names: { shop: "Maison Awa" },
+      history: awaNamed(["Awa Exmple"], 6).history.map((step) =>
+        "recorded" in step ? { status: step.status, at: step.at, by: step.by, recorded: step.recorded } : step,
+      ),
+      version: 6,
+    },
+  },
   // F41: a document's link that expires two seconds after the API's answer (T1).
   "web-link-soon": {
     operation: "createDocumentReadUrl",

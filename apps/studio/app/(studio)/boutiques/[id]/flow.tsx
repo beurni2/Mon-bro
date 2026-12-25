@@ -5,23 +5,26 @@
 // activities it permits; approve it with a restriction, naming those it keeps; or refuse it. The
 // last three are checked before they're sent (../../decision-review.tsx): which branches they cover,
 // what changes at once, and who reads the words. Once it's decided, while it waits for the shop, or
-// for a role that only reads, the actions give way to that. How the last send ended shows above them,
-// and takes the focus; what was typed stays in its own form until a send is recorded, and is shown
-// again when another decision came first.
+// for a role that only reads, the actions give way to that; once Studio has let the shop in, its owner's
+// verified name can still be written down, or corrected, checked the same way (FQ129). How the last send
+// ended shows above them, and takes the focus; what was typed stays in its own form until a send is
+// recorded, and is shown again when another decision came first.
 import { useCallback, type ReactNode } from "react";
 
 import { t } from "../../../../src/strings.ts";
 import {
   ACTIVITIES,
   blankDraft,
+  cleanOwner,
   DECISIONS,
   ITEMS,
-  type Decision,
+  OWNER_MAX,
   type Draft,
   type Missing,
+  type Step,
 } from "../../../../src/verification.ts";
 import { ActionRow } from "../../action-row.tsx";
-import { DecisionEnding } from "../../decision-ending.tsx";
+import { DecisionEnding, type Words } from "../../decision-ending.tsx";
 import { DecisionReview } from "../../decision-review.tsx";
 import { Lines, type Fact } from "../../facts.tsx";
 import { PressKey } from "../../press-key.tsx";
@@ -49,10 +52,21 @@ export interface VerificationFacts {
   readonly several: boolean;
   /** The Plans d'offre's own checks are done. */
   readonly plansChecked: boolean;
+  /** The owner's name can be written down, over the one there, if any; null when it can't. */
+  readonly naming: { readonly current: string | null } | null;
 }
 
 type Ended = Exclude<VerificationState, VerificationForm>;
-type Forms = ReturnType<typeof useRecordForms<Decision, Draft, VerificationForm, Ended>>;
+type Forms = ReturnType<typeof useRecordForms<Step, Draft, VerificationForm, Ended>>;
+
+/** Each form's first field. */
+const FIRST: Readonly<Record<Step, Missing>> = {
+  request_information: "reason",
+  approve: "activities",
+  restrict: "activities",
+  reject: "reason",
+  owner_name: "owner",
+};
 
 /** What takes the focus after a step: the check; the first field a send lacked, or the first of the
  * words taken up again; or how the step ended. */
@@ -62,7 +76,7 @@ function focusOn(state: VerificationState): readonly string[] {
   const { view, stage, missing, problem } = state;
   if (stage === "review") return ["check-title"];
   if (problem !== undefined && missing === undefined) return ["result-title"];
-  const first = missing?.[0] ?? (view === "approve" || view === "restrict" ? "activities" : "reason");
+  const first = missing?.[0] ?? FIRST[view];
   return [`field-${view}-${first}`];
 }
 
@@ -85,13 +99,13 @@ export function VerificationFlow({
   readonly outcome: ReactNode;
 }) {
   const { id, version, waiting } = record;
-  const forms = useRecordForms<Decision, Draft, VerificationForm, Ended>({
+  const forms = useRecordForms<Step, Draft, VerificationForm, Ended>({
     step: verificationStep,
     initial: RECORD,
     version,
     blank: blankDraft,
     review: useCallback(
-      (from: VerificationState, view: Decision, draft: Draft, step: "review" | "edit") =>
+      (from: VerificationState, view: Step, draft: Draft, step: "review" | "edit") =>
         review(formFor(from, view, id, draft), step),
       [id],
     ),
@@ -128,7 +142,21 @@ export function VerificationFlow({
   }
 
   const form = "draft" in state ? state : null;
+  const naming = form?.view === "owner_name";
   const open = waiting && record.canDecide && state.view !== "refused";
+  const offer = (view: Step, title: string) => (
+    <ActionRow
+      key={view}
+      group="actions"
+      title={title}
+      open={forms.open === view}
+      onOpen={(now) => {
+        forms.toggle(view, now);
+      }}
+    >
+      <VerificationFields record={record} view={view} forms={forms} />
+    </ActionRow>
+  );
   return (
     <>
       {head}
@@ -137,21 +165,18 @@ export function VerificationFlow({
         <section className="record-actions" aria-labelledby="actions-title">
           <h2 id="actions-title">{t(open ? "review.actions" : "review.decision")}</h2>
           {state.view === "recorded" ? (
-            <StatusPanel
-              tone="confirmed"
-              title={t(state.status === "needs_information" ? "review.askedTitle" : "review.doneTitle")}
-              level={3}
-              role="status"
-              titleId="result-title"
-            >
-              {state.status === "needs_information" ? <p>{t("verification.decide.askedShop")}</p> : null}
+            <StatusPanel tone="confirmed" title={t(DONE[state.step])} level={3} role="status" titleId="result-title">
+              {state.step === "request_information" ? <p>{t("verification.decide.askedShop")}</p> : null}
             </StatusPanel>
           ) : null}
           {form === null ? null : (
             <DecisionEnding
               problem={form.problem}
-              conflict={waiting ? null : record.decided ? "decided" : "changed"}
+              conflict={
+                waiting || (naming && record.naming !== null) ? null : record.decided && !naming ? "decided" : "changed"
+              }
               asking={form.view === "request_information"}
+              {...(naming ? { words: NAMING } : {})}
               doubt={form.unanswered !== undefined}
               changedTitle={t("verification.decide.changedTitle")}
               changed={
@@ -159,11 +184,13 @@ export function VerificationFlow({
                   {t(
                     form.view === "request_information"
                       ? "verification.decide.changedAsk"
-                      : "verification.decide.changed",
+                      : naming
+                        ? "verification.owner.changed"
+                        : "verification.decide.changed",
                   )}
                 </p>
               }
-              typed={[form.draft.reason]}
+              typed={[form.draft.owner, form.draft.reason]}
             />
           )}
           {state.view === "refused" ? (
@@ -179,23 +206,17 @@ export function VerificationFlow({
               <></>
             </Refused>
           ) : open ? (
-            <div>
-              {DECISIONS.map((view) => (
-                <ActionRow
-                  key={view}
-                  group="actions"
-                  title={t(`verification.decide.open.${view}`)}
-                  open={forms.open === view}
-                  onOpen={(now) => {
-                    forms.toggle(view, now);
-                  }}
-                >
-                  <DecisionForm record={record} view={view} forms={forms} />
-                </ActionRow>
-              ))}
-            </div>
+            <div>{DECISIONS.map((view) => offer(view, t(`verification.decide.open.${view}`)))}</div>
           ) : (
-            outcome
+            <>
+              {outcome}
+              {record.naming === null
+                ? null
+                : offer(
+                    "owner_name",
+                    t(record.naming.current === null ? "verification.owner.open" : "verification.owner.correct"),
+                  )}
+            </>
           )}
         </section>
         <div className="record-history">{history}</div>
@@ -204,13 +225,29 @@ export function VerificationFlow({
   );
 }
 
-function DecisionForm({
+/** What a recorded step is called. */
+const DONE = {
+  request_information: "review.askedTitle",
+  approve: "review.doneTitle",
+  restrict: "review.doneTitle",
+  reject: "review.doneTitle",
+  owner_name: "verification.owner.doneTitle",
+} as const;
+
+/** The owner's name, when its send got no answer or was refused. */
+const NAMING: Words = {
+  unknownTitle: "verification.owner.unknownTitle",
+  unknown: "verification.owner.unknown",
+  refusedTitle: "verification.owner.refusedTitle",
+};
+
+function VerificationFields({
   record,
   view,
   forms,
 }: {
   readonly record: VerificationFacts;
-  readonly view: Decision;
+  readonly view: Step;
   readonly forms: Forms;
 }) {
   const draft = forms.draftOf(view);
@@ -235,13 +272,14 @@ function DecisionForm({
         {draft.activities.map((activity) => (
           <input key={activity} type="hidden" name="activity" value={activity} />
         ))}
+        <input type="hidden" name="owner" value={draft.owner} />
         <input type="hidden" name="reason" value={draft.reason} />
         <DecisionReview
           facts={checkFacts(record, view, draft)}
           {...(draft.activities.includes("offer_plans") && !record.plansChecked
             ? { note: t("verification.decide.plansApart") }
             : {})}
-          confirm={t(`verification.decide.confirm.${view}`)}
+          confirm={t(view === "owner_name" ? "verification.owner.confirm" : `verification.decide.confirm.${view}`)}
           disabled={forms.pending}
           sending={forms.sending(view)}
           asked={forms.here}
@@ -291,6 +329,33 @@ function DecisionForm({
       </>,
     );
   }
+  // The API's own word on a name the page let through is another thing than a name missing.
+  const owner = (optional: boolean) => (
+    <OwnerField
+      form={view}
+      optional={optional}
+      value={draft.owner}
+      error={
+        missing("owner")
+          ? t(left?.problem?.kind === "refused" ? "verification.owner.nameRefused" : "verification.owner.missing")
+          : null
+      }
+      onChange={(text) => {
+        change({ owner: text });
+      }}
+    />
+  );
+  if (view === "owner_name") {
+    return shell(
+      <>
+        {owner(false)}
+        {reason}
+        <button type="submit" name="step" value="review" className="primary" disabled={forms.pending}>
+          {t("verification.owner.check")}
+        </button>
+      </>,
+    );
+  }
   return shell(
     <>
       {view === "reject" ? null : (
@@ -313,6 +378,7 @@ function DecisionForm({
           }}
         />
       )}
+      {view === "approve" ? owner(true) : null}
       {reason}
       <button type="submit" name="step" value="review" className="primary" disabled={forms.pending}>
         {t("review.open")}
@@ -321,14 +387,60 @@ function DecisionForm({
   );
 }
 
-/** Each decision's words: who reads them, and what they're for. */
+/** The owner's name as on the identity document, in the approval's form and in its own. */
+function OwnerField({
+  form,
+  optional,
+  value,
+  error,
+  onChange,
+}: {
+  readonly form: Step;
+  readonly optional: boolean;
+  readonly value: string;
+  readonly error: string | null;
+  readonly onChange: (value: string) => void;
+}) {
+  const id = `${form}-owner`;
+  return (
+    <>
+      <label htmlFor={`field-${id}`} className="card-lead">
+        {t(optional ? "verification.owner.nameOptional" : "verification.owner.name")}
+      </label>
+      <input
+        id={`field-${id}`}
+        name="owner"
+        type="text"
+        className={error === null ? "text-input" : "text-input invalid"}
+        maxLength={OWNER_MAX}
+        autoComplete="off"
+        required={!optional}
+        aria-invalid={error !== null}
+        aria-describedby={`${id}-help ${id}-error`}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+      <p id={`${id}-help`} className="secondary">
+        {t("verification.owner.help")}
+      </p>
+      <p id={`${id}-error`} className="field-error" role="alert">
+        {error}
+      </p>
+    </>
+  );
+}
+
+/** Each form's words: who reads them, and what they're for. */
 const WORDS = {
   request_information: {
     label: "review.messageShop",
     help: "verification.decide.messageHelp",
     missing: "review.messageMissing",
   },
-  approve: { label: "review.note", help: "review.noteHelpShop", missing: "review.noteMissing" },
+  approve: { label: "review.note", help: "verification.owner.approvalNoteHelp", missing: "review.noteMissing" },
+  owner_name: { label: "review.note", help: "verification.owner.noteHelp", missing: "review.noteMissing" },
   restrict: {
     label: "review.reasonShop",
     help: "verification.decide.reasonHelpRestrict",
@@ -341,12 +453,28 @@ const WORDS = {
   },
 } as const;
 
-/** What a decision does, to which branches, at once, and who reads the words (studio §7.2, §14.1). */
+/** What a form does, to which branches, at once, and who reads the words (studio §7.2, §14.1). */
 function checkFacts(
   record: VerificationFacts,
-  view: Exclude<Decision, "request_information">,
+  view: Exclude<Step, "request_information">,
   draft: Draft,
-): readonly Fact[] {
+): readonly (Fact | null)[] {
+  const name = cleanOwner(draft.owner) ?? "";
+  const owner = name === "" ? null : { label: t("verification.owner.name"), value: name };
+  const words = { label: t(WORDS[view].label), value: <span className="kept-text">{draft.reason.trim()}</span> };
+  if (view === "owner_name") {
+    // A corrected name ends the account given in the former one: payouts wait for the shop to give it again.
+    const former = record.naming?.current === name ? null : (record.naming?.current ?? null);
+    return [
+      owner,
+      former === null ? null : { label: t("verification.owner.replaces"), value: former },
+      {
+        label: t("verification.decide.effect"),
+        value: t(former === null ? "verification.owner.effect" : "verification.owner.corrects"),
+      },
+      words,
+    ];
+  }
   const named = (chosen: boolean) => (
     <Lines lines={activityWords(ACTIVITIES.filter((activity) => draft.activities.includes(activity) === chosen))} />
   );
@@ -362,6 +490,7 @@ function checkFacts(
           },
           ...(view === "restrict" ? [{ label: t("verification.decide.removed"), value: named(false) }] : []),
         ]),
+    owner,
     {
       label: t("verification.decide.effect"),
       value: t(
@@ -372,7 +501,7 @@ function checkFacts(
             : "verification.decide.published",
       ),
     },
-    { label: t(WORDS[view].label), value: <span className="kept-text">{draft.reason.trim()}</span> },
+    words,
   ];
 }
 
@@ -389,7 +518,7 @@ function Choices<T extends string>({
   error,
   onChange,
 }: {
-  readonly view: Decision;
+  readonly view: Step;
   readonly field: Missing;
   readonly name: string;
   readonly legend: string;

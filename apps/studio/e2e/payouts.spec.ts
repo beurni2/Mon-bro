@@ -685,7 +685,7 @@ test("S11 / Argent bloqué: every reason with where it's settled, and nothing th
   await page.goto(HELD);
   await expect(rows(page, "Achats dont l’argent est bloqué")).toHaveText([
     /Un remboursement de cet achat n’est pas terminé\.\s*Ouvrir le remboursement V3PC-7HYD\s*Les activités de la boutique sont limitées\.\s*Un administrateur en voit la raison dans «\sBoutiques\s»\.\s*\d+\s+décembre à/su,
-    /Le compte de versement de la boutique n’est pas vérifié\.\s*Le partenaire doit vérifier le compte donné dans Espace Pro\. Si la boutique n’en a pas, son propriétaire l’ajoute\.\s*\d+\s+décembre à/su,
+    /La boutique n’a pas de compte de versement utilisable pour l’instant\.\s*Son propriétaire le donne dans Espace Pro, puis le partenaire le vérifie\.\s*\d+\s+décembre à/su,
   ]);
   await accessible(page);
   await shoot(page, "S11-argent-bloque-raisons", ["390", "1280"]);

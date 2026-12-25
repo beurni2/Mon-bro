@@ -28,6 +28,7 @@ const FILES = "/v1/studio/verifications";
 const AWA = "/boutiques/mer_maison_awa";
 const READ = `${FILES}/ver_maison_awa`;
 const DECISIONS = `${READ}/decisions`;
+const OWNER_NAME = `${READ}/owner-name`;
 /** The contract's example link (createDocumentReadUrl's `url`). */
 const READ_URL = "https://storage.example.invalid/object/sign/private/doc_comptoir_issa_1?token=mock";
 const SIGNED = "storage.example.invalid/object/sign";
@@ -54,6 +55,7 @@ const check = (page: Page) => page.getByRole("heading", { name: "Vérifiez avant
 /** What the check says: each fact, its label and its value. */
 const checked = (page: Page) => form(page).locator(".facts > div");
 const note = (page: Page) => form(page).getByRole("textbox", { name: "Note interne", exact: true });
+const owner = (within: Locator) => within.getByRole("textbox", { name: /^Nom du propriétaire/u });
 const reason = (page: Page) => form(page).getByRole("textbox", { name: "Motif lu par la boutique" });
 const message = (page: Page) => form(page).getByRole("textbox", { name: "Message lu par la boutique" });
 
@@ -71,6 +73,9 @@ const SHOP: Readonly<Record<string, string>> = {
   "web-awa-approved": "web-shop-awa-let-in",
   "web-awa-after-approved": "web-shop-awa-let-in",
   "web-awa-after-restricted": "web-shop-awa-restricted",
+  "web-awa-named": "web-shop-awa-restricted",
+  "web-awa-renamed": "web-shop-awa-restricted",
+  "web-awa-named-support": "web-shop-awa-restricted",
   "web-awa-rejected": "web-shop-awa-rejected",
   "web-awa-after-rejected": "web-shop-awa-rejected",
 };
@@ -245,13 +250,21 @@ test("a file waiting for its shop, or already decided, says so in the actions' p
   await answers(context, "web-awa-approved");
   await page.reload();
   await expect(page.locator(".page-head .badge")).toHaveText("Vérifiée");
-  await expect(decision(page)).toHaveText(/^Décision\s*Boutique approuvée\s*Décidée\s*2\s+décembre à 09:05$/u);
+  // No decision is left to take: only the owner's name to write down, which the approval didn't carry.
+  await expect(decision(page).locator(".strong, .facts > div, summary")).toHaveText([
+    /^Boutique approuvée$/u,
+    /^Décidée\s*2\s+décembre à 09:05$/u,
+    /^Enregistrer le nom du propriétaire$/u,
+  ]);
   // Decided, it waits for nobody: when it was sent stays in the history.
   await expect(page.locator(".page-head")).not.toContainText("Dossier reçu");
   const info = page.getByRole("region", { name: "Informations de la boutique" });
   await expect(info).toContainText(/Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour/u);
   await expect(info).toContainText(/Plans d’offre\s*En attente\s*À vérifier à part\s: activation du service\./u);
-  await expect(page.locator(".record-actions").locator("form, button, summary")).toHaveCount(0);
+  // The name the shop had when Studio let it in, once it has another: its account must bear that one.
+  await expect(info).toContainText(
+    /Nom vérifié du propriétaire\s*Pas encore enregistré\s*Nom vérifié de la boutique\s*Chez Awa/u,
+  );
 });
 
 test("a file the API doesn't show answers as missing, with its list's place kept; one it can't read says so (T7)", async ({
@@ -480,7 +493,9 @@ test("an approval names its activities, says what it publishes and keeps its not
   await openFile(page, context);
   await row(page, APPROVE).click();
   await expect(form(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
-  await expect(note(page)).toHaveAccessibleDescription(/jamais lue par la boutique/u);
+  await expect(note(page)).toHaveAccessibleDescription(
+    /jamais lue par la boutique\. N’y écrivez pas le nom du propriétaire\./u,
+  );
   await form(page).getByRole("button", { name: "Vérifier la décision" }).click();
   await expect(form(page).getByText("Choisissez au moins une activité à permettre.")).toBeVisible();
   await expect(form(page).getByText("Écrivez une note, en 500 caractères au plus.")).toBeVisible();
@@ -489,13 +504,17 @@ test("an approval names its activities, says what it publishes and keeps its not
     await box(page, activity).check();
   }
   await note(page).fill(`  ${NOTE} `);
+  // The owner's name is optional here: without it, the shop is paid on an account in its own name alone.
+  await expect(owner(form(page))).toHaveAccessibleDescription(/seul un compte au nom de la boutique convient\.$/u);
   await accessible(page);
   await shoot(page, "S03-approuver", ["1280", "390"]);
+  await owner(form(page)).fill(" Awa  Exemple ");
   await toCheck(page);
   await expect(checked(page)).toHaveText([
     /^Décision\s*Approuver la boutique$/u,
     /^Concerne\s*Maison Awa, 2 boutiques\s: Boutique Awa\s·\sPissy et Maison Awa\s·\sGounghin$/u,
     /^Activités permises\s*Répondre aux recherches\s*Confirmer les Prix du Jour\s*Proposer des Plans d’offre$/u,
+    /^Nom du propriétaire\s*Awa Exemple$/u,
     /^Dès la confirmation\s*Les pages publiques de ces boutiques deviennent visibles\.$/u,
     /^Note interne\s*Pièces et adresse conformes\.$/u,
   ]);
@@ -517,11 +536,15 @@ test("an approval names its activities, says what it publishes and keeps its not
   await expect(decision(page)).toContainText(/Note interne\s*Pièces et adresse conformes\./u);
   await expect(decision(page)).not.toContainText(/informée|transmis|lu par la boutique/u);
   await expect(actions(page)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Informations de la boutique" })).toContainText(
+    /Nom vérifié du propriétaire\s*Awa Exemple\s*Catégories/u,
+  );
   const requests = await sent(DECISIONS);
   expect(requests).toHaveLength(1);
   expect(requests[0]?.fields).toEqual({
     decision: "approve",
     permitted_activities: "answer_requests,confirm_daily_prices,offer_plans",
+    owner_name: "Awa Exemple",
     reason: NOTE,
   });
   expect(requests[0]?.ifMatch).toBe('"4"');
@@ -810,4 +833,124 @@ test("a decision the API refuses takes the actions away without signing out; a f
   await form(page).getByRole("button", { name: "Confirmer et refuser" }).click();
   await expect(page).toHaveURL(/\/connexion\?motif=session$/u);
   await expect(page.getByText("La session a expiré. Reconnectez-vous.")).toBeVisible();
+});
+
+test("the owner's verified name is written down once the shop is let in, then corrected, and decides nothing (spec §18; T54)", async ({
+  page,
+  context,
+}) => {
+  await openFile(page, context, "web-awa-after-restricted");
+  const info = page.getByRole("region", { name: "Informations de la boutique" });
+  const naming = decision(page).locator("details[open]");
+  const confirm = async (example: string, choice: string) => {
+    await answers(context, example, { recordVerifiedOwnerName: choice });
+    const answered = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === AWA);
+    await naming.getByRole("button", { name: "Confirmer et enregistrer", exact: true }).click();
+    await answered;
+  };
+  await expect(info).toContainText(/Nom vérifié du propriétaire\s*Pas encore enregistré/u);
+  await decision(page).locator("summary").filter({ hasText: "Enregistrer le nom du propriétaire" }).click();
+  await naming.getByRole("button", { name: "Vérifier le nom" }).click();
+  await expect(naming.getByRole("alert").filter({ hasText: /./u })).toHaveText([
+    "Écrivez le nom, en 120 caractères au plus.",
+    "Écrivez une note, en 500 caractères au plus.",
+  ]);
+  await expect(owner(naming)).toBeFocused();
+  await expect(naming.getByRole("textbox", { name: "Note interne" })).toHaveAccessibleDescription(
+    /sans écrire le nom\. La boutique ne lit pas cette note\./u,
+  );
+  await accessible(page);
+  await shoot(page, "S03-nom-du-proprietaire");
+  await owner(naming).fill("Awa Exmple");
+  await naming.getByRole("textbox", { name: "Note interne" }).fill("Lu sur la carte d’identité.");
+  await naming.getByRole("button", { name: "Vérifier le nom" }).click();
+  await expect(check(page)).toBeFocused();
+  await expect(naming.locator(".facts > div")).toHaveText([
+    /^Nom du propriétaire\s*Awa Exmple$/u,
+    /^Dès la confirmation\s*La boutique peut donner un compte à ce nom pour être payée\.$/u,
+    /^Note interne\s*Lu sur la carte d’identité\.$/u,
+  ]);
+  // No answer: confirmed again as it is, it's the same command.
+  await confirm("web-awa-after-restricted", "code=502");
+  await expect(result(page)).toHaveText("Nom peut-être enregistré");
+  await expect(result(page)).toBeFocused();
+  await accessible(page);
+  await shoot(page, "S03-nom-sans-reponse", ["1280", "390"]);
+  await confirm("web-awa-named", "example=web-awa-name-recorded");
+  await expect(result(page)).toHaveText("Nom enregistré");
+  await expect(result(page)).toBeFocused();
+  await expect(info).toContainText(/Nom vérifié du propriétaire\s*Awa Exmple/u);
+  const requests = await sent(OWNER_NAME);
+  expect(requests.map(({ fields, ifMatch }) => ({ fields, ifMatch }))).toEqual(
+    [1, 2].map(() => ({
+      fields: { owner_name: "Awa Exmple", reason: "Lu sur la carte d’identité." },
+      ifMatch: '"5"',
+    })),
+  );
+  expect(requests[0]?.idempotencyKey).toMatch(UUID);
+  expect(requests[1]?.idempotencyKey).toBe(requests[0]?.idempotencyKey);
+  // What was decided stands as it was: when, and the reason the shop read.
+  await expect(decision(page)).toContainText(/Décidée\s*2\s+décembre à 09:05/u);
+  await expect(decision(page)).toContainText(/Motif lu par la boutique\s*Stock à vérifier avant publication\./u);
+  // The name's own step says so, with the team's note.
+  await expect(page.getByRole("region", { name: "Historique" }).getByRole("listitem").last()).toHaveText(
+    /^Nom du propriétaire enregistré\s*Studio\s·\s2\s+décembre à 09:06\s*Note interne\s*Lu sur la carte d’identité\.$/u,
+  );
+  await shoot(page, "S03-nom-enregistre", ["1280", "390"]);
+  // Corrected: the check says which name it replaces. Another operator's came first: it's read again, the words kept.
+  await decision(page).locator("summary").filter({ hasText: "Corriger le nom du propriétaire" }).click();
+  await owner(naming).fill("Awa Exemple");
+  await naming.getByRole("textbox", { name: "Note interne" }).fill("Une lettre manquait.");
+  await naming.getByRole("button", { name: "Vérifier le nom" }).click();
+  await expect(naming.locator(".facts > div")).toHaveText([
+    /^Nom du propriétaire\s*Awa Exemple$/u,
+    /^Remplace\s*Awa Exmple$/u,
+    /^Dès la confirmation\s*La boutique peut donner un compte à ce nom pour être payée\. Un compte donné sous le nom remplacé est refusé\s: les versements attendent qu’elle en donne un à nouveau\.$/u,
+    /^Note interne\s*Une lettre manquait\.$/u,
+  ]);
+  await accessible(page);
+  await shoot(page, "S03-nom-corrige", ["1280", "390"]);
+  // A name the API refuses is said at its field, the words kept.
+  await confirm("web-awa-named", "code=422, example=web-awa-name-refused");
+  await expect(naming.getByRole("alert").filter({ hasText: /./u })).toHaveText([
+    "Le service n’a pas accepté ce nom. Modifiez-le, puis réessayez.",
+  ]);
+  await expect(owner(naming)).toBeFocused();
+  await expect(owner(naming)).toHaveValue("Awa Exemple");
+  await naming.getByRole("button", { name: "Vérifier le nom" }).click();
+  await confirm("web-awa-renamed", "code=409, example=VERSION_CONFLICT");
+  await expect(result(page)).toHaveText("Le dossier a changé");
+  await expect(owner(naming)).toHaveValue("Awa Exemple");
+  await expect(info).toContainText(/Nom vérifié du propriétaire\s*Awa Exemple/u);
+  await accessible(page);
+});
+
+test("while the viewer's roles can't be read, a name that came can be corrected, and nothing is said of one that didn't (spec §32)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await answers(context, "web-awa-named", { getStudioOverview: "code=502" });
+  await page.goto(AWA);
+  await expect(page.getByText("Nom vérifié du propriétaire")).toHaveCount(1);
+  await expect(decision(page).locator("summary")).toHaveText(["Corriger le nom du propriétaire"]);
+  await answers(context, "web-awa-after-restricted", { getStudioOverview: "code=502" });
+  await page.goto(AWA);
+  await expect(page.getByRole("region", { name: "Historique" })).toBeVisible();
+  await expect(page.getByText("Nom vérifié du propriétaire")).toHaveCount(0);
+  await expect(decision(page).locator("summary")).toHaveCount(0);
+});
+
+test("support reads that a name was written down, never the name nor whether one is missing (spec §32)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context);
+  await answers(context, "web-awa-named-support", { getStudioOverview: "example=web-support" });
+  await page.goto(AWA);
+  await expect(page.getByRole("region", { name: "Historique" }).getByRole("listitem").last()).toHaveText(
+    /^Nom du propriétaire enregistré\s*Studio\s·\s2\s+décembre à 09:06$/u,
+  );
+  await expect(page.getByText("Nom vérifié du propriétaire")).toHaveCount(0);
+  await expect(page.locator(".record-actions").locator("form, button, summary")).toHaveCount(0);
 });

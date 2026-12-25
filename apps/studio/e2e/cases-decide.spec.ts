@@ -164,7 +164,7 @@ test("S07 / Décider: remis comme convenu asks nothing of the product, and names
     "Remis comme convenu",
     "Cette décision ne rend pas d’argent à l’acheteur.",
     /^L’argent de la boutique reste bloqué pour une autre raison\s:$/u,
-    "Le compte de versement de la boutique n’est pas vérifié.",
+    "La boutique n’a pas de compte de versement utilisable pour l’instant.",
   ]);
   await choice(page, "Remis comme convenu").check();
   await expect(page.getByRole("group", { name: /^Où est le produit/u })).toHaveCount(0);

@@ -6,11 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   decide,
-  decisionOf,
   draftOf,
   idOf,
   readDocument,
   stateOf,
+  stepOf,
   versionOf,
   type Outcome,
 } from "../app/(studio)/boutiques/[id]/steps.ts";
@@ -37,9 +37,17 @@ const approving: Draft = {
   decision: "approve",
   activities: ["answer_requests"],
   items: [],
+  owner: "",
   reason: "Pièces conformes.",
 };
-const rejecting: Draft = { decision: "reject", activities: [], items: [], reason: "Adresse introuvable." };
+const rejecting: Draft = { decision: "reject", activities: [], items: [], owner: "", reason: "Adresse introuvable." };
+const naming: Draft = {
+  decision: "owner_name",
+  activities: [],
+  items: [],
+  owner: "Awa Exemple",
+  reason: "Lu sur la carte.",
+};
 
 const formOf = (draft: Draft, more: Partial<VerificationForm> = {}): VerificationForm => ({
   view: draft.decision,
@@ -81,18 +89,20 @@ beforeEach(() => {
 
 describe("a decision's form", () => {
   it("names its decision, its dossier and its version only as the page writes them", () => {
-    expect(decisionOf("restrict")).toBe("restrict");
-    for (const bad of [undefined, "decision", "suspend", ["approve"]]) expect(decisionOf(bad)).toBeNull();
+    expect(stepOf("restrict")).toBe("restrict");
+    expect(stepOf("owner_name")).toBe("owner_name");
+    for (const bad of [undefined, "decision", "suspend", ["approve"]]) expect(stepOf(bad)).toBeNull();
     expect(idOf("ver_comptoir_issa")).toBe("ver_comptoir_issa");
     expect(idOf("../studio/overview")).toBeNull();
     expect(versionOf("3")).toBe(3);
     for (const bad of ["0", "-1", "1.5", "", "1e3", 3, null]) expect(versionOf(bad)).toBeNull();
   });
 
-  it("keeps each field only for the decision that takes it, in the contract's order, and a text clipped a little past its length", () => {
+  it("keeps each field only for the form that takes it, in the contract's order, and a text clipped a little past its length", () => {
     const sent = {
       activities: ["offer_plans", "everything", "answer_requests"],
       items: ["branch_photo", "everything", "categories"],
+      owner: "Awa Exemple",
       reason: "Note",
     };
     for (const decision of ["approve", "restrict"] as const) {
@@ -100,13 +110,17 @@ describe("a decision's form", () => {
         decision,
         activities: ["answer_requests", "offer_plans"],
         items: [],
+        owner: decision === "approve" ? "Awa Exemple" : "",
         reason: "Note",
       });
     }
+    expect(draftOf("owner_name", sent)).toEqual({ ...naming, reason: "Note" });
+    expect(draftOf("owner_name", { ...sent, owner: null }).owner).toBe("");
     expect(draftOf("request_information", sent)).toEqual({
       decision: "request_information",
       activities: [],
       items: ["categories", "branch_photo"],
+      owner: "",
       reason: "Note",
     });
     expect(draftOf("reject", { ...sent, reason: 3 })).toEqual({ ...rejecting, reason: "" });
@@ -153,7 +167,7 @@ describe("a decision sent", () => {
     expect(await send(formOf(approving), 3)).toEqual({
       ended: false,
       reread: true,
-      state: { view: "recorded", status: "approved" },
+      state: { view: "recorded", step: "approve", status: "approved" },
     });
     expect(called).toHaveBeenCalledWith("decideVerification", {
       method: "post",
@@ -170,7 +184,13 @@ describe("a decision sent", () => {
     called.mockResolvedValue(recorded("restricted"));
     await send({ view: "restrict", id: "ver_a", draft: { ...approving, decision: "restrict" } });
     await send(
-      formOf({ decision: "request_information", activities: [], items: ["branch_photo"], reason: "La façade ?" }),
+      formOf({
+        decision: "request_information",
+        activities: [],
+        items: ["branch_photo"],
+        owner: "",
+        reason: "La façade ?",
+      }),
     );
     await send(formOf(rejecting));
     expect(called.mock.calls.map(([, options]) => options.body)).toEqual([
@@ -180,6 +200,37 @@ describe("a decision sent", () => {
     ]);
     expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/u);
     expect(keys()[0]).not.toBe(KEY);
+  });
+
+  it("carries the owner's name with an approval, or by itself, to an address of its own", async () => {
+    called.mockResolvedValueOnce(recorded("approved")).mockResolvedValueOnce(recorded("restricted"));
+    await send(formOf({ ...approving, owner: "Awa Exemple" }));
+    expect(stateIn(await send(formOf(naming), 5))).toEqual({
+      view: "recorded",
+      step: "owner_name",
+      status: "restricted",
+    });
+    expect(
+      called.mock.calls.map(([operation, { path, body, ifMatch }]) => ({ operation, path, body, ifMatch })),
+    ).toEqual([
+      {
+        operation: "decideVerification",
+        path: "/v1/studio/verifications/ver_a/decisions",
+        body: {
+          decision: "approve",
+          permitted_activities: ["answer_requests"],
+          owner_name: "Awa Exemple",
+          reason: "Pièces conformes.",
+        },
+        ifMatch: 2,
+      },
+      {
+        operation: "recordVerifiedOwnerName",
+        path: "/v1/studio/verifications/ver_a/owner-name",
+        body: { owner_name: "Awa Exemple", reason: "Lu sur la carte." },
+        ifMatch: 5,
+      },
+    ]);
   });
 
   it("isn't sent while it lacks something, and says what, keeping its key and what is in doubt", async () => {
@@ -239,6 +290,8 @@ describe("a decision sent", () => {
   it("says at its field a text the API refused, and any other refusal by its reference, the key kept", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
     expect(await left(formOf(rejecting))).toMatchObject({ missing: ["reason"], problem: { kind: "refused" } });
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "owner_name"));
+    expect(await left(formOf(naming))).toMatchObject({ missing: ["owner"], problem: { kind: "refused" } });
     // Only if the API's rule on activities and Studio's drift apart.
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "permitted_activities"));
     const refused = await left(formOf(approving));
@@ -266,6 +319,7 @@ describe("a decision sent", () => {
         decision: "request_information",
         activities: [],
         items: ["branch_photo"],
+        owner: "",
         reason: "La façade ?",
       }),
     );
@@ -288,6 +342,13 @@ describe("a decision sent", () => {
       roles: ["support"],
       reference: "req_forbidden",
       unanswered: OTHER,
+    });
+    // Support reads the dossier, but never writes the owner's name down.
+    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
+    expect(stateIn(await send(formOf(naming)))).toEqual({
+      view: "refused",
+      roles: ["support"],
+      reference: "req_forbidden",
     });
     called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
     expect(await send(formOf(rejecting))).toEqual({ ended: true });

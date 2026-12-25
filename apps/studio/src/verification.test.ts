@@ -2,7 +2,7 @@
 // bodies the contract takes and what a form lacks (docs/plans/stage-1-web.md, slice 2), the masked
 // business phone (T13), opening hours and document sizes as the brand writes them. The bodies are
 // checked against the contract's VerificationDecision schema, so a change there fails here.
-import { VerificationDecision } from "@monbro/contracts";
+import { VerificationDecision, VerifiedOwnerName } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 import Schema from "typebox/schema";
 
@@ -10,7 +10,7 @@ import {
   ACTIVITIES,
   blankDraft,
   decidable,
-  decisionBody,
+  stepBody,
   DECISIONS,
   hourWords,
   ITEMS,
@@ -26,25 +26,28 @@ import {
 } from "./verification.ts";
 
 const contract = Schema.Compile(VerificationDecision);
+const naming = Schema.Compile(VerifiedOwnerName);
 
 const draft = (fields: Partial<Draft>): Draft => ({
   decision: "approve",
   activities: [],
   items: [],
+  owner: "",
   reason: "",
   ...fields,
 });
 
 /** The body for a draft, checked against the contract; fails the test when the draft lacks something. */
 function bodyOf(fields: Partial<Draft>) {
-  const result = decisionBody(draft(fields));
+  const result = stepBody(draft(fields));
   if (!("body" in result)) throw new Error(`lacks ${result.missing.join(", ")}`);
-  expect(contract.Check(result.body), JSON.stringify(contract.Errors(result.body))).toBe(true);
+  const schema = fields.decision === "owner_name" ? naming : contract;
+  expect(schema.Check(result.body), JSON.stringify(schema.Errors(result.body))).toBe(true);
   return result.body;
 }
 
 const missingOf = (fields: Partial<Draft>) => {
-  const result = decisionBody(draft(fields));
+  const result = stepBody(draft(fields));
   return "missing" in result ? result.missing : [];
 };
 
@@ -81,6 +84,16 @@ describe("a dossier waiting for a decision", () => {
     expect(lastEvent(history.slice(0, 3))?.reason).toBe("La façade");
     expect(lastEvent([])).toBeNull();
   });
+
+  it("was decided at the last step that moved it: a name written down since decided nothing", () => {
+    const history = [
+      { status: "submitted", at: "2026-12-01T10:05:00Z", by: "merchant" },
+      { status: "restricted", at: "2026-12-01T15:00:00Z", by: "studio", reason: "Stock à vérifier." },
+      { status: "restricted", at: "2026-12-02T08:05:00Z", by: "studio", reason: "Lu.", recorded: "owner_name" },
+      { status: "restricted", at: "2026-12-02T08:06:00Z", by: "studio", reason: "Corrigé.", recorded: "owner_name" },
+    ] as const;
+    expect(lastEvent(history)?.reason).toBe("Stock à vérifier.");
+  });
 });
 
 describe("the decision bodies", () => {
@@ -100,6 +113,34 @@ describe("the decision bodies", () => {
     expect(missingOf({ activities: [] })).toEqual(["activities", "reason"]);
     expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(501) })).toEqual(["reason"]);
     expect(missingOf({ activities: ["answer_requests"], reason: "a".repeat(500) })).toEqual([]);
+  });
+
+  it("approve with the owner's name when it was typed, its spaces tidied, and only one the contract takes", () => {
+    const approving = { activities: ["answer_requests"], reason: "Pièces conformes." } as const;
+    expect(bodyOf({ ...approving, owner: "  Awa \u00a0 Exemple " })).toEqual({
+      decision: "approve",
+      permitted_activities: ["answer_requests"],
+      owner_name: "Awa Exemple",
+      reason: "Pièces conformes.",
+    });
+    for (const owner of ["", "   "]) expect(bodyOf({ ...approving, owner })).not.toHaveProperty("owner_name");
+    expect(missingOf({ ...approving, owner: "a".repeat(120) })).toEqual([]);
+    expect(missingOf({ ...approving, owner: "a".repeat(121) })).toEqual(["owner"]);
+    expect(missingOf({ owner: "a".repeat(121) })).toEqual(["activities", "owner", "reason"]);
+    // No other decision carries it.
+    for (const decision of ["restrict", "reject"] as const) {
+      expect(bodyOf({ decision, owner: "Awa Exemple", reason: "Non." })).not.toHaveProperty("owner_name");
+    }
+  });
+
+  it("write the owner's name down by itself, with a note, and nothing else", () => {
+    expect(bodyOf({ decision: "owner_name", owner: " Awa Exemple ", reason: " Lu sur la carte. " })).toEqual({
+      owner_name: "Awa Exemple",
+      reason: "Lu sur la carte.",
+    });
+    expect(missingOf({ decision: "owner_name" })).toEqual(["owner", "reason"]);
+    expect(missingOf({ decision: "owner_name", owner: " ", reason: "Lu." })).toEqual(["owner"]);
+    expect(missingOf({ decision: "owner_name", owner: "a".repeat(121), reason: "Lu." })).toEqual(["owner"]);
   });
 
   it("restrict to the activities still permitted, possibly none, with a reason", () => {
@@ -164,8 +205,8 @@ describe("the decision bodies", () => {
   it("are four, each starting with nothing chosen and nothing typed", () => {
     expect(DECISIONS).toEqual(["request_information", "approve", "restrict", "reject"]);
     for (const decision of DECISIONS) {
-      expect(blankDraft(decision)).toEqual({ decision, activities: [], items: [], reason: "" });
-      expect(decisionBody(blankDraft(decision))).toHaveProperty("missing");
+      expect(blankDraft(decision)).toEqual({ decision, activities: [], items: [], owner: "", reason: "" });
+      expect(stepBody(blankDraft(decision))).toHaveProperty("missing");
     }
   });
 

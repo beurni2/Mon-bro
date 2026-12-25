@@ -21,6 +21,7 @@ export const OPERATION_ROLES = {
   getStudioVerification: ["admin", "support"],
   createDocumentReadUrl: ["admin"],
   decideVerification: ["admin"],
+  recordVerifiedOwnerName: ["admin"],
   getStudioCatalogProposal: ["admin"],
   decideCatalogSubmission: ["admin"],
   listStudioCatalogSubmissions: ["admin"],

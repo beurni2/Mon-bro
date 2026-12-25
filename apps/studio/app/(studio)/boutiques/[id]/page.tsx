@@ -7,7 +7,8 @@
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session; a shop the API doesn't show answers as missing (T7).
 // When the overview can't say what the viewer's roles are, the actions are offered and the API
-// decides (docs/plans/stage-1-web.md, "The rail").
+// decides (docs/plans/stage-1-web.md, "The rail"), except writing down the owner's name when the
+// answer has none: only an administrator is told whether one is missing.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -127,6 +128,12 @@ export default async function ShopPage({
   const verification = result.data;
   const when = dates(shop.server_time);
   const known = categories.ok ? new Map(categories.data.items.map((c) => [c.id, c.name])) : null;
+  // The owner's name is the administration's alone, to read and to write (spec §32). The API sends it to
+  // nobody else, so when the viewer's roles can't be told, a name that came says who reads; none says nothing.
+  const letIn = verification.status === "approved" || verification.status === "restricted";
+  const ownerName = verification.verified_names?.owner ?? null;
+  const naming =
+    letIn && (ownerName !== null || allows(roles, "recordVerifiedOwnerName")) ? { current: ownerName } : null;
   const names = verification.merchant.category_ids.map((categoryId) =>
     known === null
       ? t("verification.dossier.categoryId", { id: categoryId })
@@ -143,6 +150,7 @@ export default async function ShopPage({
         scope: scopeOf(verification),
         several: verification.branches.length > 1,
         plansChecked: verification.campaign_eligibility.status === "eligible",
+        naming,
       }}
       head={<ShopHead shop={shop} verification={verification} when={when} refreshed={when(shop.server_time)} />}
       goneHead={<PageHead title={t("shops.page.title")} />}
@@ -152,6 +160,7 @@ export default async function ShopPage({
           verification={verification}
           categories={names}
           canRead={roles === null || allows(roles, "createDocumentReadUrl")}
+          naming={naming}
           branches={
             <ShopBranches
               shop={shop.id}
