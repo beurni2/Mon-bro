@@ -3,7 +3,8 @@
 // sends the same command, under the same key and against the same version, so the API records it once; a
 // change that carries no key reads its record first. Sent again, it gets either no answer from the service,
 // and the page keeps what was typed, or a refusal of the role, which says nothing of the first send: both
-// times the page says the first may have been recorded.
+// times the page says the first may have been recorded. Pressed once more and refused for another reason,
+// only that send is said not to have gone.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { cut, dropAnswers, mock, plant, resetSeen, scripted, seenByApi, studioSession } from "./helpers.ts";
@@ -420,6 +421,12 @@ for (const form of SENDS) {
     await expect(page.getByRole("main")).not.toContainText(NOTHING_DONE);
     if (form.commands === undefined) expect(await typed(page)).toEqual(words);
     await sameTwice(form);
+    // Pressed again and refused without settling the first: only this send is said not to have gone.
+    await mock(context, { ...form.answers, [form.operation]: "code=429, example=RATE_LIMITED" });
+    await button(page, form.send).click();
+    await expect(page.getByRole("alert", { name: "Cet envoi n’a pas abouti" })).toBeVisible();
+    await expect(page.getByRole("main")).toContainText(/Un envoi précédent (?:est )?resté sans réponse/u);
+    await expect(page.getByRole("main")).not.toContainText(NOTHING_DONE);
   });
 
   test(`${form.name}: refused when it's sent again, the page says the first may have been recorded`, async ({

@@ -6,7 +6,18 @@
 // ones; and the refused and missing states. Each test shows what Studio's server sent the API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, confirmedBy, fact, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  confirmedBy,
+  fact,
+  mock,
+  notTaken,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -230,16 +241,9 @@ test("a send that got no answer may have been recorded: its retry sends the same
   page,
   context,
 }) => {
-  for (const [choices, operation, path, name, unknown, failed] of [
-    [
-      TO_FOLLOW,
-      "followDailyPack",
-      FOLLOWS,
-      "Suivre ce produit",
-      "le produit est peut-être déjà suivi",
-      "Suivi non enregistré",
-    ],
-    [FOLLOWED, "stopDailyPack", STOPS, "Arrêter le suivi", "le suivi est peut-être arrêté", "Suivi non arrêté"],
+  for (const [choices, operation, path, name, unknown] of [
+    [TO_FOLLOW, "followDailyPack", FOLLOWS, "Suivre ce produit", "le produit est peut-être déjà suivi"],
+    [FOLLOWED, "stopDailyPack", STOPS, "Arrêter le suivi", "le suivi est peut-être arrêté"],
   ] as const) {
     await open(page, context, { ...choices, [operation]: "code=502" });
     await reason(page).fill(WHY);
@@ -255,13 +259,18 @@ test("a send that got no answer may have been recorded: its retry sends the same
     await mock(context, { ...choices, [operation]: "code=422, example=INVALID_REQUEST" });
     await reason(page).fill("Autre motif.");
     await button(page, name).click();
-    const refused = page.getByRole("alert").filter({ hasText: failed });
-    await expect(refused).toContainText("Un envoi précédent est resté sans réponse");
-    await expect(refused).not.toContainText("Rien n’a été modifié");
+    await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
     const keys = (await sent(path)).map((r) => r.idempotencyKey);
     expect(keys[0]).toMatch(UUID);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
+    // The product to follow no longer there, for another edited reason: the same.
+    if (operation !== "followDailyPack") continue;
+    await mock(context, { ...choices, [operation]: "code=404" });
+    await reason(page).fill("Encore un motif.");
+    await button(page, name).click();
+    await expect.poll(async () => (await sent(path)).length).toBe(4);
+    await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   }
 });
 

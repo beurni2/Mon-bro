@@ -14,7 +14,7 @@ import {
   fact,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -579,6 +579,15 @@ test("a save that got no answer may have gone through: the next one reads the ca
   await expect(unknown).toContainText("le brouillon a peut-être été enregistré");
   await accessible(page);
   await shoot(page, "S02-schema-sans-reponse", ["1280"]);
+  // A field refused before anything is sent says nothing of the first save.
+  const name = attribute(page, 6).getByRole("textbox", { name: "Nom", exact: true });
+  await name.fill("");
+  await save(page).click();
+  const refused = page.getByRole("alert", { name: "Cet envoi n’a pas abouti" });
+  await expect(refused).toContainText("Corrigez les champs signalés.");
+  await expect(refused).toContainText("a peut-être enregistré une partie de ces modifications");
+  await expect(page.getByText(/rien n’a été enregistré/u)).toHaveCount(0);
+  await name.fill("Dolby Vision");
   await save(page).click();
   await expect(page.getByRole("status").filter({ hasText: "Brouillon enregistré" })).toBeVisible();
   await expect(page).toHaveURL(TV);
@@ -727,7 +736,7 @@ test("a publication refused after one that got no answer says the first may have
   });
   await reason(page).fill(`${REASON} Vérifié.`);
   await publish(page).click();
-  await refusedInDoubt(page, "Un envoi précédent resté sans réponse l’a peut-être publié.");
+  await notTaken(page, "Un envoi précédent resté sans réponse l’a peut-être publié.");
   const posts = await sent(PUBLICATIONS, "POST");
   expect(posts).toHaveLength(2);
   expect(posts[1]?.idempotencyKey).not.toBe(posts[0]?.idempotencyKey);

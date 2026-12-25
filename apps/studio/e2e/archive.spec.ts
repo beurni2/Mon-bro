@@ -6,7 +6,18 @@
 // and the refused and missing states. Each test shows what Studio's server sent the API.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { accessible, confirmedBy, fact, mock, plant, resetSeen, seenByApi, shoot, studioSession } from "./helpers.ts";
+import {
+  accessible,
+  confirmedBy,
+  fact,
+  mock,
+  notTaken,
+  plant,
+  resetSeen,
+  seenByApi,
+  shoot,
+  studioSession,
+} from "./helpers.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const ENTRY = "/catalogue/produits/var_telesahel_43ts";
@@ -246,9 +257,10 @@ test("an archive that got no answer may have been made: its retry sends the same
   await mock(context, { ...TELESAHEL, archiveCatalogEntry: "code=422, example=INVALID_REQUEST" });
   await reason(page).fill("Retiré.");
   await confirm(page).click();
-  const refused = page.getByRole("alert").filter({ hasText: "Archivage non fait" });
-  await expect(refused).toContainText("le produit a peut-être été archivé");
-  await expect(refused).not.toContainText("Rien n’a été modifié");
+  await notTaken(
+    page,
+    "Un envoi précédent est resté sans réponse\u00a0: le produit a peut-être été archivé. Vérifiez sa fiche avant de recommencer.",
+  );
   // Sent without a reason: nothing goes out, and the doubt is still said.
   await reason(page).fill("");
   await confirm(page).click();

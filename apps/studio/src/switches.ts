@@ -22,23 +22,21 @@ export type MarketFeature = (typeof FEATURES)[number];
 export type AiFeature = Extract<FeatureKey, `ai_${string}`>;
 
 /** The AI workflows (ai §3, §11, §14), each switched for Mon Bro as a whole, at the `platform`
- * scope alone: Trouve-moi ça's guidance, the shops' guidance, voice transcription and the
+ * scope alone: Trouve-moi ça's guidance, Le Prix du Jour's, the shops', voice transcription and the
  * catalog's semantic indexing. Turning one on outside `dev` is refused (AI_LOCKED, FQ59). */
 export const AI_FEATURES = [
   "ai_request_guidance",
+  "ai_price_guidance",
   "ai_merchant_guidance",
   "ai_voice",
   "ai_embeddings",
 ] as const satisfies readonly AiFeature[];
 
 type Assert<T extends true> = T;
-/** Named in Studio before the contract does: Le Prix du Jour's guidance (ai §8.1; the api lane's Stage 3,
- * slice 11). Its words are ready and nothing offers it, until the API serves it and it joins AI_FEATURES. */
-type Coming = "ai_price_guidance";
-/** Every key the contract names is a market feature or an AI workflow Studio lists, or the one coming: any
- * other it adds fails typecheck. */
+/** Every key the contract names is a market feature or an AI workflow Studio lists: any other it
+ * adds fails typecheck. */
 export type EveryFeatureListed = Assert<
-  [FeatureKey] extends [MarketFeature | (typeof AI_FEATURES)[number] | Coming] ? true : false
+  [FeatureKey] extends [MarketFeature | (typeof AI_FEATURES)[number]] ? true : false
 >;
 
 /** The market features' scopes, widest first. */

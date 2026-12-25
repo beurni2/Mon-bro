@@ -157,6 +157,30 @@ describe("checking a draft before publishing", () => {
     );
   });
 
+  it("says a publication in doubt still is, whatever the checks read again answer (T54)", async () => {
+    const entry = ok({ ...ENTRY, version: 5 });
+    for (const [answer, problem] of [
+      [unreachable, { kind: "unreachable" }],
+      [refusal("RATE_LIMITED"), { kind: "refused", reference: "req_x" }],
+      [refusal("NOT_FOUND"), { kind: "gone" }],
+      [ok({ ...PREVIEW, entry_id: "var_telesahel_32ts" }), { kind: "refused", reference: null }],
+    ] as const) {
+      called.mockResolvedValueOnce(entry);
+      called.mockResolvedValueOnce(answer);
+      expect(stateAfter(await checkAgain(preview({ unanswered: KEY }), "", "tok", undefined))).toEqual({
+        view: "entry",
+        problem,
+        uncertain: true,
+      });
+    }
+    called.mockResolvedValueOnce(refusal("NOT_FOUND"));
+    expect(stateAfter(await checkAgain(preview({ unanswered: KEY }), "", "tok", undefined))).toEqual({
+      view: "entry",
+      problem: { kind: "gone" },
+      uncertain: true,
+    });
+  });
+
   it("keeps the note typed for the publication through the checks read again, and when the entry can’t be read again (F30)", async () => {
     const note = "Alias complétés sans changer l’identité du produit.";
     called.mockResolvedValueOnce(ok(ENTRY)).mockResolvedValueOnce(ok(PREVIEW));

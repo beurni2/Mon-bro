@@ -222,7 +222,7 @@ function FormEnding({
           level={3}
           role="alert"
           titleId="result-title"
-          title={t(doubt ? "indexing.retry.notTakenTitle" : "indexing.retry.failedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "indexing.retry.failedTitle")}
         >
           {/* With an attempt still in doubt, nothing says the job wasn't retried. */}
           {earlier ?? <p>{t("common.unchangedRefused")}</p>}

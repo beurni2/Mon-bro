@@ -13,7 +13,7 @@ import {
   menu,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -368,7 +368,7 @@ test("S04 / Motif d'accès: a refusal after an access that got no answer says th
   await reasonField(page).fill("Examiner la déclaration de numéro perdu par téléphone.");
   await openIt(page).click();
   await expect(page.locator("#problem-title")).toBeFocused();
-  await refusedInDoubt(page, "Un envoi précédent resté sans réponse a peut-être déjà ouvert l’accès.");
+  await notTaken(page, "Un envoi précédent resté sans réponse a peut-être déjà ouvert l’accès.");
   const keys = (await sent("/v1/studio/account-accesses")).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(2);
   expect(keys[1]).not.toBe(keys[0]);
@@ -710,8 +710,7 @@ test("S04 / Récupération: a refusal after a revocation that got no answer says
   });
   await reasonField(page).fill("Numéro déclaré perdu ; sécuriser le compte au plus vite.");
   await revoke.getByRole("button", { name: "Révoquer les sessions" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Action non faite" })).toBeVisible();
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const tries = await sent("/v1/studio/account-accesses/acs_ben_1/session-revocations");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);

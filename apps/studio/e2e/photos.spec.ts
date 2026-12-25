@@ -17,7 +17,6 @@ import {
   mock,
   notTaken,
   plant,
-  refusedInDoubt,
   resetSeen,
   seenByApi,
   shoot,
@@ -372,9 +371,7 @@ test("S02 / Ajouter une photo / refus après un envoi sans réponse: another fil
     .getByLabel(/^Photo/u)
     .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
   await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi non préparé");
-  await expect(result(page)).toBeFocused();
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(2);
   expect(keys[1]).not.toBe(keys[0]);
@@ -447,8 +444,7 @@ test("S02 / Ajouter une photo / réponse perdue, puis un autre fichier refusé: 
     .getByLabel(/^Photo/u)
     .setInputFiles({ ...JPEG, name: "autre.jpg", buffer: Buffer.from("other bytes, still no picture") });
   await page.getByRole("button", { name: "Envoyer la photo" }).click();
-  await expect(result(page)).toHaveText("Envoi non préparé");
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const keys = (await sent(LIBRARY, "POST")).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(2);
   expect(keys[1]).toMatch(UUID);

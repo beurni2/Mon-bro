@@ -507,6 +507,9 @@ function OpenProblemPanel({
       {lines.map((line) => (line === null ? null : <p key={line}>{line}</p>))}
     </StatusPanel>
   );
+  // With an access perhaps open already, only this send is said not to have gone.
+  const failed = t(openDoubt ? "review.notTakenTitle" : "support.reason.failedTitle");
+  const maybeOpen = openDoubt ? t("support.reason.maybeAccess") : null;
   switch (problem.kind) {
     case "openUnknown":
       return panel("neutral", t("support.reason.openUnknownTitle"), t("support.reason.openUnknown"));
@@ -520,9 +523,9 @@ function OpenProblemPanel({
         </StatusPanel>
       );
     case "resolved":
-      return panel("neutral", t("support.reason.resolvedTitle"), t("support.reason.resolved"));
+      return panel("neutral", t("support.reason.resolvedTitle"), t("support.reason.resolved"), maybeOpen);
     case "notThisAccount":
-      return panel("neutral", t("support.reason.failedTitle"), t("support.reason.notThisAccount"));
+      return panel("neutral", failed, t("support.reason.notThisAccount"), maybeOpen);
     case "ownAccount":
       // A rule, not a failure: nothing opens on the operator's own account, neither a case nor an
       // access, so no earlier send is left in doubt (steps.ts), and nothing more to send here (the
@@ -537,11 +540,12 @@ function OpenProblemPanel({
         </>
       );
     case "resolvedOrEnded":
-      return panel("neutral", t("support.reason.failedTitle"), t("support.reason.resolvedOrEnded"));
+      return panel("neutral", failed, t("support.reason.resolvedOrEnded"), maybeOpen);
     case "gone":
       return (
         <StatusPanel tone="neutral" title={t("support.reason.goneTitle")} role="alert" titleId="problem-title">
           <p>{t("support.reason.gone")}</p>
+          {maybeOpen === null ? null : <p>{maybeOpen}</p>}
           {back}
         </StatusPanel>
       );
@@ -549,10 +553,10 @@ function OpenProblemPanel({
       // Nothing changed only when no case was opened here and no send is in doubt.
       return panel(
         "critical",
-        t("support.reason.failedTitle"),
-        t(doubt || openDoubt || created ? "common.notTaken" : "common.unchangedRefused"),
+        failed,
+        openDoubt ? null : t(doubt || created ? "common.notTaken" : "common.unchangedRefused"),
         doubt ? t("support.reason.maybeOpened") : null,
-        openDoubt ? t("support.reason.maybeAccess") : null,
+        maybeOpen,
         t("common.reference", { reference: problem.reference }),
       );
   }

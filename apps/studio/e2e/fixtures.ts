@@ -1557,14 +1557,14 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Dev before any switch is set: every feature stays closed (the api lane seeds none).
   "web-switches-none": { ...switches, body: { items: [] } },
-  // From Stage 2A, on `dev`: the four AI workflows on for Mon Bro as a whole (ai §17; T69).
+  // On `dev`: the five AI workflows on for Mon Bro as a whole (ai §17; T69).
   "web-switches-ai-on": {
     ...switches,
     body: {
       items: [
         ...ouagaSwitches(true, false),
-        ...["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map((key) =>
-          fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
+        ...["ai_request_guidance", "ai_price_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map(
+          (key) => fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
         ),
       ],
     },
@@ -1573,9 +1573,38 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-switches-ai-only": {
     ...switches,
     body: {
-      items: ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map((key) =>
-        fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
+      items: ["ai_request_guidance", "ai_price_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"].map(
+        (key) => fswitch(key, "platform", "platform", "Mon Bro", true, 2, "2026-12-01T10:00:00Z"),
       ),
+    },
+  },
+  // Le Prix du Jour's guidance turned off, or on, for Mon Bro.
+  "web-ai-price-off": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_ai_price_off",
+      key: "ai_price_guidance",
+      scope: "platform",
+      scope_id: "platform",
+      scope_name: "Mon Bro",
+      enabled: false,
+      impact: { branches: 0, buyers: 0, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-ai-price-on": {
+    ...switchPreview,
+    body: {
+      preview_id: "fsp_ai_price_on",
+      key: "ai_price_guidance",
+      scope: "platform",
+      scope_id: "platform",
+      scope_name: "Mon Bro",
+      enabled: true,
+      impact: { branches: 0, buyers: 0, open_requests: 0 },
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
     },
   },
   // The voice turned on again for Mon Bro: the API counts nobody at the platform.

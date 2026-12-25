@@ -475,7 +475,7 @@ test("a creation sent empty, lost, then sent again says what to correct and that
   await button(page, "Créer le brouillon").click();
   await button(page, "Renvoyer").click();
   await expect(cut(page)).toHaveCount(0);
-  const said = page.getByRole("alert", { name: "Brouillon non créé" });
+  const said = page.getByRole("alert", { name: "Cet envoi n’a pas abouti" });
   await expect(said).toContainText(
     /Corrigez les champs signalés\. Un envoi précédent est resté sans réponse\s: il a peut-être été enregistré\./u,
   );

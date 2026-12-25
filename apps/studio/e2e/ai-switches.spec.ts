@@ -1,4 +1,4 @@
-// S14's AI switches against the contract's mock (ai §17; studio §10.3; T44, T54, T69; FQ59, FQ98): the four
+// S14's AI switches against the contract's mock (ai §17; studio §10.3; T44, T54, T69; FQ59, FQ98): the five
 // AI workflows in a table of their own, each switched for Mon Bro as a whole and off where no switch is
 // set; a preview that counts nobody and says what stops and what stays; the change made with a reason, and
 // its way back; turning one on outside `dev` refused before any reason (AI_LOCKED), as paid joins are; the
@@ -49,6 +49,7 @@ const confirmed = (page: Page, verb: "Activer" | "Désactiver") =>
 
 const AI = [
   "Guidage de Trouve-moi ça",
+  "Guidage du Prix du Jour",
   "Guidage des boutiques",
   "Transcription vocale",
   "Indexation sémantique du catalogue",
@@ -64,7 +65,7 @@ test("the AI workflows have a table of their own, each off where no switch is se
   await open(page, context, HERE, { listFeatureSwitches: "example=web-switches" });
   await expect(region(page)).toContainText("Pour tout Mon Bro, sur dev.");
   const rows = rowsOf(page);
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
   await expect(rows.nth(0)).toHaveText(/^Traitement\s*État\s*Depuis\s*Action$/u);
   for (const [index, feature] of AI.entries()) {
     await expect(rows.nth(index + 1)).toHaveText(
@@ -83,15 +84,16 @@ test("the AI workflows have a table of their own, each off where no switch is se
   await mock(context, { listFeatureSwitches: "example=ai" });
   await page.goto(HERE);
   await expect(rows.nth(1)).toHaveText(/^Guidage de Trouve-moi ça\s*Activé\s*1er\sdécembre à .*Désactiver/u);
-  await expect(rows.nth(3)).toHaveText(/^Transcription vocale\s*Désactivé\s*\d.*08:40\s*Activer/u);
-  await expect(rows.nth(4)).toHaveText(/^Indexation sémantique du catalogue\s*Activé/u);
+  await expect(rows.nth(2)).toHaveText(/^Guidage du Prix du Jour\s*Désactivé · aucun interrupteur\s*Activer/u);
+  await expect(rows.nth(4)).toHaveText(/^Transcription vocale\s*Désactivé\s*\d.*08:40\s*Activer/u);
+  await expect(rows.nth(5)).toHaveText(/^Indexation sémantique du catalogue\s*Activé/u);
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia");
   // With no switch set anywhere, the AI workflows' table is there too, each off.
   await mock(context, { listFeatureSwitches: "example=web-switches-none" });
   await page.goto(HERE);
-  await expect(rows).toHaveCount(5);
-  await expect(rows.nth(3)).toHaveText(/^Transcription vocale\s*Désactivé · aucun interrupteur/u);
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(4)).toHaveText(/^Transcription vocale\s*Désactivé · aucun interrupteur/u);
 });
 
 test("turning an AI workflow off previews what stops and what stays, counting nobody; the change is made with a reason and leads back (T69)", async ({
@@ -174,6 +176,36 @@ test("turning an AI workflow on says what reaches the model on dev and that the 
   expect((await sent(CHANGES)).map((r) => r.fields)).toEqual([
     { preview_id: "fsp_ai_voice_on", reason: "Essai de la transcription avec des enregistrements synthétiques." },
   ]);
+});
+
+test("Le Prix du Jour's guidance is switched like the others: off, it says the buyers' keyboard search and prices stay (ai §8.1; T66, T69)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, HERE, { previewFeatureSwitch: "example=web-ai-price-off" });
+  await change(page, "Désactiver", "Guidage du Prix du Jour").click();
+  await expect(title(page)).toHaveText(/^Désactiver «\sGuidage du Prix du Jour\s»$/u);
+  await expect(fact(what(page), "Ce qui s’arrête")).toHaveText(
+    "Les acheteurs ne pourront plus chercher un prix en décrivant le produit avec leurs mots ou au micro.",
+  );
+  await expect(fact(what(page), "Ce qui reste disponible")).toHaveText(
+    "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
+  );
+  await accessible(page);
+  await shoot(page, "S14-interrupteurs-ia-prix-du-jour", ["390", "1280"]);
+  // On `dev` no switch is set for it yet: turning it on starts from off.
+  await mock(context, { listFeatureSwitches: "example=ai", previewFeatureSwitch: "example=web-ai-price-on" });
+  await page.goto(HERE);
+  await change(page, "Activer", "Guidage du Prix du Jour").click();
+  await expect(title(page)).toHaveText(/^Activer «\sGuidage du Prix du Jour\s»$/u);
+  await expect(what(page)).toContainText(/État\s*Désactivé · aucun interrupteur → Activé/u);
+  await expect(what(page)).toContainText("Ce traitement sera activé pour tout Mon Bro.");
+  await expect(confirmed(page, "Activer")).toBeVisible();
+  expect((await sent(PREVIEWS)).map((r) => r.fields)).toEqual([
+    { key: "ai_price_guidance", scope: "platform", scope_id: "platform", enabled: "false" },
+    { key: "ai_price_guidance", scope: "platform", scope_id: "platform", enabled: "true" },
+  ]);
+  expect(await sent(CHANGES)).toEqual([]);
 });
 
 test("outside dev, turning an AI workflow on is refused before any reason, and turning one off is not (AI_LOCKED; FQ59)", async ({
@@ -371,7 +403,7 @@ test("with only the AI workflows switched, each market feature still has its lin
   const features = page.getByRole("table", { name: "Fonctions, de la portée la plus large à la plus étroite" });
   await expect(features.getByRole("row")).toHaveCount(6);
   await expect(features.getByText("Partout", { exact: true })).toHaveCount(5);
-  await expect(rowsOf(page).nth(3)).toContainText(/Transcription vocale\s*Activé/u);
+  await expect(rowsOf(page).nth(4)).toContainText(/Transcription vocale\s*Activé/u);
 });
 
 test("the month's AI budget reached stops every workflow whatever its switch says, with the way to the budget (ai §15.3; FQ98)", async ({
@@ -395,7 +427,7 @@ test("the month's AI budget reached stops every workflow whatever its switch say
   // A workflow that's off is off by its switch.
   await mock(context, { getStudioOverview: "example=web-overview-ai-stopped", listFeatureSwitches: "example=ai" });
   await page.goto(HERE);
-  await expect(rows.nth(3)).toHaveText(/^Transcription vocale\s*Désactivé\s*\d/u);
+  await expect(rows.nth(4)).toHaveText(/^Transcription vocale\s*Désactivé\s*\d/u);
   await accessible(page);
   await shoot(page, "S14-interrupteurs-ia-budget-atteint", ["390", "1280"]);
   // Under the budget, no such panel.
