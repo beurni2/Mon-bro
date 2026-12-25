@@ -1928,7 +1928,12 @@
       "purchase_problem": "Problème après l’achat",
       "account_recovery": "Numéro perdu ou réattribué",
       "deletion_request": "Demande de suppression",
-      "other": "Autre demande"
+      "other": "Autre demande",
+      "payment_problem": "Problème sur un paiement",
+      "money_recovery": "Argent à récupérer",
+      "shop_sale": "Question d’une boutique sur une vente",
+      "shop_payout": "Question d’une boutique sur un versement",
+      "shop_restriction": "Question d’une boutique sur sa suspension"
     },
     "caseState": {
       "open": "À prendre en charge",
@@ -2126,11 +2131,14 @@
       "filtered": "Modifiez ou effacez les filtres.",
       "unavailableTitle": "Dossiers indisponibles",
       "colCase": "Dossier",
-      "colAccount": "Compte",
+      "colAccount": "Compte ou boutique",
       "colAction": "Action",
       "open": "Ouvrir",
       "openCase": "le dossier {reference}",
-      "loading": "Chargement des dossiers…"
+      "loading": "Chargement des dossiers…",
+      "waitsForShop": "Attend la réponse de la boutique",
+      "news": "Nouvelle promise à l’acheteur : {when}",
+      "newsPast": "Nouvelle promise à l’acheteur : {when}, date passée"
     },
     "case": {
       "pageTitle": "Dossier d’assistance",
@@ -2182,7 +2190,26 @@
       "notFound": "Ce dossier est introuvable. Revenez à la liste des dossiers.",
       "openAccount": "Rechercher dans Comptes",
       "eventLine": "{who} · {when}",
-      "loading": "Chargement du dossier…"
+      "loading": "Chargement du dossier…",
+      "nextNews": "Prochaine nouvelle à l’acheteur",
+      "newsPast": "{when} : cette date est passée. Écrivez à l’acheteur.",
+      "statementShop": "Ce que la boutique écrit",
+      "statementBuyer": "Ce que l’acheteur écrit",
+      "shopMessage": "Ce que lit la boutique",
+      "reasonBoth": "Motif interne, jamais lu par l’acheteur ni par la boutique",
+      "byShop": "Par la boutique",
+      "byPartner": "Confirmé par le partenaire",
+      "bySystem": "Ouvert automatiquement par Mon Bro",
+      "internalBoth": "Jamais lue par l’acheteur ni par la boutique",
+      "toShop": "Visible par la boutique",
+      "proofsOne": "1 preuve jointe",
+      "proofsMany": "{count} preuves jointes",
+      "handed": "Le produit",
+      "decisionWaits": "Un versement à la boutique est en cours. La décision s’appliquera quand le partenaire aura dit s’il est arrivé. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
+      "appealUpheld": "La décision a été changée après ce recours.",
+      "notYetRead": "Pas encore lue par l’acheteur",
+      "waitingTitle": "Décision en attente",
+      "endedAlone": "Fermé automatiquement par Mon Bro"
     },
     "actions": {
       "title": "Actions",
@@ -2235,7 +2262,26 @@
       "reservation_cancelledConfirm": "Confirmer et annuler la réservation",
       "closedConfirm": "Confirmer et clore le dossier",
       "appealConfirm": "Confirmer et envoyer la réponse",
-      "studioCase": "L’acheteur ne lit pas ce dossier, ouvert par l’équipe."
+      "studioCase": "L’acheteur ne lit pas ce dossier, ouvert par l’équipe.",
+      "noteLabelBoth": "Note interne · Jamais lue par l’acheteur ni par la boutique",
+      "reasonHelpBoth": "Conservé avec la décision, jamais montré à l’acheteur ni à la boutique.",
+      "shopMessageLabel": "Ce que lira la boutique",
+      "missingShopMessage": "Indiquez ce que lira la boutique.",
+      "shopOpen": "Écrire à la boutique",
+      "shopLabel": "Message · Visible par la boutique",
+      "shopHelp": "N’écrivez ni le nom, ni le numéro, ni les mots de l’acheteur, et ne parlez pas de ses photos : la boutique ne les voit pas.",
+      "shopAsks": "J’attends une réponse : la boutique a deux jours.",
+      "shopSubmit": "Envoyer à la boutique",
+      "doneShop": "Message envoyé à la boutique",
+      "newsOpen": "Donner une date à l’acheteur",
+      "newsLabel": "Quand lui écrirez-vous ?",
+      "newsHelp": "L’acheteur lit cette date dans son dossier. Elle promet une nouvelle, jamais un remboursement.",
+      "newsSubmit": "Donner cette date",
+      "doneNews": "Date donnée à l’acheteur",
+      "endsAlone": "Vous n’avez pas à fermer ce dossier : il se ferme seul quand l’argent est revenu, ou quand une correction est approuvée.",
+      "buyerHelp": "Ne dites pas ce que la boutique a répondu : l’acheteur ne le lit pas.",
+      "decisionOpen": "Une décision reste à prendre sur ce dossier. Elle ne peut pas encore se prendre dans Studio.",
+      "shopWaits": "La réponse à la boutique ne peut pas encore se faire dans Studio."
     },
     "outcome": {
       "hold_lifted": "Blocage levé",
@@ -2264,7 +2310,81 @@
       "appealed": "Recours envoyé",
       "appeal_answered": "Recours répondu",
       "note": "Note interne",
-      "account_action": "Action sur le compte"
+      "account_action": "Action sur le compte",
+      "shop_asked": "Question à la boutique",
+      "shop_message": "Message à la boutique",
+      "shop_answered": "Réponse de la boutique",
+      "shop_appealed": "Décision contestée par la boutique",
+      "shop_appeal_answered": "Réponse à la boutique",
+      "news_promised": "Date donnée à l’acheteur",
+      "money_returned": "Argent de la boutique revenu",
+      "decision_recorded": "Décision enregistrée"
+    },
+    "problem": {
+      "not_confirmed": "Argent parti, paiement non confirmé",
+      "refund_missing": "Remboursement non reçu",
+      "not_supplied": "Produit non remis",
+      "asked_more": "Prix demandé plus élevé que prévu",
+      "defective": "Produit défectueux",
+      "different": "Produit différent de celui prévu",
+      "other": "Autre problème"
+    },
+    "end": {
+      "supplied_as_agreed": "Remis comme convenu",
+      "given_back": "Pas fourni comme convenu",
+      "loss_to_shop": "La perte est pour la boutique",
+      "loss_not_to_shop": "La perte n’est pas pour la boutique"
+    },
+    "payout": {
+      "preparing": "En préparation",
+      "sent": "En cours",
+      "paid": "Versé",
+      "to_verify": "À vérifier",
+      "refused": "Refusé"
+    },
+    "money": {
+      "title": "L’argent de ce dossier",
+      "problem": "Ce que l’acheteur signale",
+      "payment": "Paiement",
+      "openPayment": "Ouvrir le paiement",
+      "awaiting": "Partira quand l’argent de la boutique sera revenu chez le partenaire.",
+      "counter": "Payé au comptoir",
+      "counterNote": "Cette somme reste entre l’acheteur et la boutique.",
+      "shopOwes": "À rendre par la boutique",
+      "notReturned": "Pas encore revenu chez le partenaire.",
+      "returned": "Revenu chez le partenaire le {when}.",
+      "openRecovery": "Ouvrir le dossier de cette somme",
+      "giveReference": "Référence à donner par la boutique",
+      "shopReturned": "Rendu par la boutique",
+      "returnedReference": "Référence"
+    },
+    "shop": {
+      "title": "La boutique",
+      "reference": "Référence du dossier pour la boutique",
+      "payout": "Versement",
+      "question": "Notre question",
+      "waits": "Réponse attendue avant le {when}",
+      "late": "Sans réponse. La boutique avait jusqu’au {when}.",
+      "answered": "Répondu le {when}",
+      "answer": "Sa réponse",
+      "appeal": "La boutique conteste la décision",
+      "unanswered": "Restée sans réponse",
+      "photosOnly": "Des photos, sans texte",
+      "photoLabel": "Photo {number} de la boutique, s’ouvre dans un nouvel onglet",
+      "sale": "Vente"
+    },
+    "proofs": {
+      "title": "Preuves",
+      "private": "Pour l’équipe Mon Bro seulement.",
+      "pdf": "Document {number}",
+      "pdfLabel": "Document {number}, s’ouvre dans un nouvel onglet",
+      "photo": "Photo {number}",
+      "photoLabel": "Photo {number} des preuves, s’ouvre dans un nouvel onglet",
+      "closed": "Seules les finances et l’administration peuvent ouvrir ces fichiers."
+    },
+    "handed": {
+      "returned": "Rapporté à la boutique",
+      "never_received": "Jamais reçu par l’acheteur"
     }
   },
   "reviews": {
@@ -3563,7 +3683,9 @@
       "ours": "Paiement",
       "partners": "Chez le partenaire",
       "account": "Compte de l’acheteur",
-      "openRefund": "Ouvrir le remboursement"
+      "openRefund": "Ouvrir le remboursement",
+      "caseOpen": "Dossier de l’acheteur en cours : {reference}",
+      "caseOver": "Dossier de l’acheteur résolu : {reference}"
     },
     "check": {
       "title": "Vérifier auprès du partenaire",

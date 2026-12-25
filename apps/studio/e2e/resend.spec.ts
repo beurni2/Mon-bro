@@ -301,6 +301,28 @@ const SENDS: readonly Send[] = [
     operation: "updateStudioSupportCase",
   },
   {
+    name: "a question to a case's shop",
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    answers: { getStudioSupportCase: "example=web-money-case" },
+    fill: async (page) => {
+      await row(page, "Écrire à la boutique").click();
+      await text(page, "Message · Visible par la boutique").fill("Avez-vous vérifié l’article avant la remise ?");
+    },
+    send: "Envoyer à la boutique",
+    operation: "writeToStudioCaseShop",
+  },
+  {
+    name: "a date given to a case's buyer",
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    answers: { getStudioSupportCase: "example=web-money-case" },
+    fill: async (page) => {
+      await row(page, "Donner une date à l’acheteur").click();
+      await page.getByRole("radio", { name: /^Demain/u }).check();
+    },
+    send: "Donner cette date",
+    operation: "promiseStudioCaseNews",
+  },
+  {
     name: "a reported review hidden",
     path: "/assistance/signalements/avis/rpt_rev_awa_b",
     answers: { getStudioReviewReport: "example=open" },

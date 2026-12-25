@@ -287,6 +287,12 @@ export const PAGES: readonly Shown[] = [
     choices: { getStudioSupportCase: "example=web-case-held" },
   },
   {
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    heading: "Problème sur un paiement",
+    forms: 4,
+    choices: { getStudioSupportCase: "example=web-money-case" },
+  },
+  {
     path: "/assistance/dossiers/cas_ben_recovery",
     heading: "Numéro perdu ou réattribué",
     forms: 3,

@@ -179,6 +179,12 @@ describe("one refund", () => {
     expect(refund("awaiting_recovery")).toMatchObject({ canCheck: false, canResend: false, awaitingRecovery: true });
   });
 
+  it("leads to the buyer's case about it, when there's one", () => {
+    const about = { id: "cas_ben_kit", reference: "C7JY-4RTP", resolved: false };
+    expect(refund("late")?.case).toBeNull();
+    expect(refund("late", { case: about })?.case).toEqual(about);
+  });
+
   it("is refused whole when a field isn't one Studio reads", () => {
     for (const more of [
       { version: 0 },
@@ -187,6 +193,7 @@ describe("one refund", () => {
       { can_resend: undefined },
       { history: [{ kind: "guessed", at: "2026-12-05T10:00:00Z" }] },
       { replaced_by: "../x" },
+      { case: { id: "cas_x", reference: "C7JY-4RTP" } },
     ]) {
       expect(refund("late", more), JSON.stringify(more)).toBeNull();
     }

@@ -5,7 +5,7 @@
 // (T9); the choice of list an address carries; the 30 days' figure; and the result's body. Neither
 // answer names another shop's price or a buyer. src/price-checks.test.ts tests it.
 import { REASON_MAX } from "./command.ts";
-import { isInstant } from "./instant.ts";
+import { isInstant, isPast } from "./instant.ts";
 import { pickPack } from "./intents.ts";
 import { t } from "./strings.ts";
 import { DAYS, type OpeningHours } from "./verification.ts";
@@ -265,11 +265,6 @@ export function pickCheck(value: unknown): PriceCheck | null {
   }
   return { ...drawn, address: place["address"], landmark, hours, current, result, serverTime };
 }
-
-/** Whether the 24 hours of a price drawn have ended, by the server's clock (T1, T2). A check still on the
- * day's list then is of a price the shop has confirmed again since, at the same amount. */
-export const isPast = (expiresAt: string, serverTime: string): boolean =>
-  Date.parse(serverTime) >= Date.parse(expiresAt);
 
 /**
  * Where a price with no result yet stands, by the server's clock (T1, T2). It's still the shop's, whether

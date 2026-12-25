@@ -253,9 +253,9 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S06 / Édition | `S06-edition` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
 | S06 / Liste de clôture | `S06-liste-de-cloture` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
 | S06 / Suspension | `S06-suspension` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
-| S07 / Dossier | `S07-dossier` | not built | Assistance → Dossiers, its money in Finances | FS-08, FS-12 | Stage 4 | spec only | none |
-| S07 / Règlement bloqué | `S07-reglement-bloque` | not built | Assistance → Dossiers, its money in Finances | FS-08, FS-12 | Stage 4 | spec only | none |
-| S07 / Recours | `S07-recours` | not built | Assistance → Dossiers, its money in Finances | FS-08, FS-12 | Stage 4 | spec only | none |
+| S07 / Dossier | `S07-dossier` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
+| S07 / Règlement bloqué | `S07-reglement-bloque` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
+| S07 / Recours | `S07-recours` | none before | `/assistance/dossiers/<id>` | FS-08, FS-12 | Stage 4 | built | `cases-money.spec.ts` |
 | S08 / Audience | `S08-audience` | not built | Réglages → Fonctions et notifications | FS-13, FS-14 | Stage 8 | spec only | none |
 | S08 / Confirmation | `S08-confirmation` | not built | Réglages → Fonctions et notifications | FS-13, FS-14 | Stage 8 | spec only | none |
 | S09 / Recherche | `S09-recherche` | none before | `/finances/paiements` (« Paiements », studio's « Transactions ») | FS-12 | Stage 4 | built | `payments.spec.ts` |
@@ -302,7 +302,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | W03 / Avis indisponibles | `W03-avis-indisponibles` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 | W03 / Service indisponible | `W03-indisponible` | the public site | the public site | FS-15 | none | built | `apps/site/e2e` |
 
-**Counts:** 238 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 19, W03 7. Of Studio's 231, 213 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 29, Stage 4's payments: 2, refunds: 3), 16 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
+**Counts:** 238 rows: S01 17, S02 106, S03 13, S04 37, S05 14, S06 3, S07 3, S08 2, S09 2, S10 3, S11 2, S12 2, S13 8, S14 19, W03 7. Of Studio's 231, 216 are on a page today (slice 1: 11, slice 2: 20, slice 3: 39, slice 4: 32, the shops' slice: 2, slice 5a: 28, slice 5b: 18, slice 6: 29, slice 7: 29, Stage 4's payments: 2, refunds: 3, cases about money: 3), 13 belong to a later stage and 2 are retired. The 7 of W03 are the public site's, unchanged (studio §3.2).
 
 ## 3. Handoff 4 part 8's 49 states, in its order
 

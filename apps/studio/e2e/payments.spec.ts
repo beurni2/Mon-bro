@@ -318,7 +318,18 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await expect(section(page, "Ce qui s’est passé").getByRole("listitem").nth(3)).toHaveText(
     /^Question posée au partenaire\s*Par Ben · 5\s+décembre à 09:58\s*L’acheteuse a reçu un SMS de débit\.$/u,
   );
+  // The buyer's case about it (S07), one press away.
+  await expect(page.getByRole("link", { name: /^Dossier de l’acheteur en cours\s: C7JY-4RTP$/u })).toHaveAttribute(
+    "href",
+    "/assistance/dossiers/cas_debby_riz",
+  );
   await accessible(page);
+  await shoot(page, "S09-paiement-dossier", ["390", "1280"]);
+  // Finance reads its reference alone, until it opens cases itself.
+  await mock(context, { getStudioPayment: "example=web-payment-disagree", getStudioOverview: "example=web-finance" });
+  await page.goto(RIZ);
+  await expect(page.getByText(/^Dossier de l’acheteur en cours\s: C7JY-4RTP$/u)).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Dossier de l’acheteur/u })).toHaveCount(0);
 
   for (const [example, name, taken] of [
     ["web-payment-unknown-status", "Réponse du partenaire incomprise", "Pas de confirmation"],

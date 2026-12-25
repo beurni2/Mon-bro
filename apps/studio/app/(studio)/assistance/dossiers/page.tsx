@@ -16,8 +16,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCasePageBody } from "../../../../src/api.ts";
-import { CASE_KINDS, CASE_STATES, pickCasePage, type Operator } from "../../../../src/cases.ts";
+import { CASE_KINDS, CASE_STATES, newsDue, pickCasePage, type Operator } from "../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
+import { isPast } from "../../../../src/instant.ts";
 import { t } from "../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../src/support.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
@@ -27,6 +28,7 @@ import { PageHead } from "../../head.tsx";
 import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
+import { Simulation } from "../../finances/simulation.tsx";
 import { caseHref, cursorOf, filterOf, queueHref } from "./filter.ts";
 
 export const metadata: Metadata = { title: t("cases.queue.title") };
@@ -115,6 +117,7 @@ export default async function CaseQueuePage({
     <>
       <PageHead title={title}>
         {page.items.length === 0 ? null : <p>{t("cases.queue.sub")}</p>}
+        <Simulation on={page.items.some((item) => item.simulated)} />
         <p className="secondary">{refreshed}</p>
       </PageHead>
       <Filters
@@ -169,11 +172,20 @@ export default async function CaseQueuePage({
                   </span>
                 </th>
                 <td data-label={t("cases.queue.colAccount")}>
-                  <span className="reference">{item.account.reference}</span>
+                  {item.account === null ? null : <span className="reference">{item.account.reference}</span>}
+                  {item.place === null ? null : (
+                    <span className={item.account === null ? "block" : "cell-line secondary"}>
+                      {`${item.place.shop} · ${item.place.zone}`}
+                    </span>
+                  )}
                 </td>
                 <td data-label={t("cases.queue.colState")}>
                   {caseStateWords(item.state)}
                   {item.onHold ? <span className="held-line">{t("cases.queue.onHold")}</span> : null}
+                  {item.waitsForShop ? (
+                    <span className="cell-line secondary">{t("cases.queue.waitsForShop")}</span>
+                  ) : null}
+                  <News at={newsDue(item)} now={now} />
                 </td>
                 <td data-label={t("cases.queue.colAssignee")}>{assigneeWords(item.assignee)}</td>
                 <td className="when" data-label={t("cases.queue.colOpened")}>
@@ -205,5 +217,15 @@ export default async function CaseQueuePage({
         first={cursor === null ? null : queueHref(filter)}
       />
     </>
+  );
+}
+
+/** The date the buyer was given for their next news, said once it has passed. */
+function News({ at, now }: { readonly at: string | null; readonly now: string }) {
+  if (at === null) return null;
+  return (
+    <span className="cell-line secondary">
+      {t(isPast(at, now) ? "cases.queue.newsPast" : "cases.queue.news", { when: formatDateTime(at, { now }) })}
+    </span>
   );
 }

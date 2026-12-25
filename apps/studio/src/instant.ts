@@ -33,6 +33,9 @@ export function isInstant(value: unknown): value is string {
   return hour <= 23 && minute <= 59 && second <= 59 && realDay(year, month, day);
 }
 
+/** Whether an instant has come, by the server's clock (T1): a price's end, a date promised. */
+export const isPast = (instant: string, serverTime: string): boolean => Date.parse(serverTime) >= Date.parse(instant);
+
 /** A calendar day as the contract writes one: "2026-12-16". */
 export function isDay(value: unknown): value is string {
   if (typeof value !== "string") return false;
