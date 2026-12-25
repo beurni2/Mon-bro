@@ -329,6 +329,7 @@ export function CaseForm(props: CaseFormProps) {
             <Card testID="support-about">
               <Txt variant="strong" accessibilityLabel={about.reference.spoken}>
                 {about.reference.text}
+                <Room />
               </Txt>
               <Txt variant="sub">{about.line}</Txt>
               {about.money.length > 0 ? <Money rows={about.money} testID="support-about-money" /> : null}
@@ -424,6 +425,7 @@ export function PhotoPending(props: PhotoPendingProps) {
       {props.simulated ? <Simulated /> : null}
       <Txt variant="title" accessibilityLabel={props.title.spoken}>
         {props.title.text}
+        <Room />
       </Txt>
       <View style={styles.badges}>
         <Badge
@@ -550,6 +552,7 @@ export function CasePage(props: CasePageProps) {
           {view.simulated ? <Simulated /> : null}
           <Txt variant="title" accessibilityLabel={view.title.spoken} testID="case-title">
             {view.title.text}
+            <Room />
           </Txt>
           <View style={styles.badges}>
             <Badge label={view.badge} testID="case-state" />

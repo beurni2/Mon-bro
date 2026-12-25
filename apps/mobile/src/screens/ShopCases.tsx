@@ -19,7 +19,7 @@ import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { hairline } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { PhotoProblem } from "./Attachments.tsx";
 import type { PhotoState } from "./Compose.tsx";
 import { Unread, type Stops } from "./Money.tsx";
@@ -54,7 +54,10 @@ export function CasesPage({ header, stale, refreshing, failed, view, onOpen }: C
               }}
               testID={`case-row-${row.id}`}
             >
-              <Txt variant={row.waits ? "strong" : "sub"}>{row.status}</Txt>
+              <Txt variant={row.waits ? "strong" : "sub"}>
+                {row.status}
+                <Room />
+              </Txt>
             </RowLink>
           ))}
         </View>
@@ -155,6 +158,7 @@ function Photo({ answering }: { answering: AnsweringProps }) {
 const Words = ({ said, strong, testID }: { said: Said; strong?: boolean; testID?: string }) => (
   <Txt variant={strong ? "strong" : "sub"} accessibilityLabel={said.spoken} testID={testID}>
     {said.text}
+    <Room />
   </Txt>
 );
 
@@ -253,11 +257,13 @@ export function ShopCasePage(props: ShopCasePageProps) {
           {view.status ? (
             <Txt variant="strong" testID="shop-case-status">
               {view.status}
+              <Room />
             </Txt>
           ) : null}
           {view.question ? (
             <Txt variant="strong" testID="shop-case-question">
               {view.question.text}
+              <Room />
             </Txt>
           ) : null}
           {answering ? (

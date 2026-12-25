@@ -10,7 +10,7 @@ import type { CaseCardView } from "../requests/supportWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
 import { StaleNotice, Stopped, type CaseStop, type StaleCase } from "./Support.tsx";
 
@@ -23,7 +23,10 @@ function CaseCard({ card, onOpen }: { card: CaseCardView; onOpen: (caseId: strin
           <Badge label={card.badge} testID={`case-card-${card.id}-state`} />
           {card.held ? <Badge label={card.held} testID={`case-card-${card.id}-held`} /> : null}
         </View>
-        <Txt variant="section">{card.title.text}</Txt>
+        <Txt variant="section">
+          {card.title.text}
+          <Room />
+        </Txt>
         {card.about.map((line, index) => (
           <Txt key={index} variant="sub">
             {line.text}

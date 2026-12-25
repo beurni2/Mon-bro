@@ -70,3 +70,7 @@ One fresh subagent read the whole slice, with throwaway tests over the fake API 
 - **Should-fix, answered:** a limit (429) after a lost answer gives the words back to be changed. The server answers a key it has kept before any limit (the api lane's promise, `docs/plans/stage-2-read-limits.md`), so a limit means that the lost try wasn't kept. B30's form does the same.
 - **Small, fixed:** « Voir le dossier » after a change of role; a sentence announced twice; « Voici où il en est. », untrue when the case couldn't be read again; « Votre réponse est envoyée. » over a later decision; the title's sentence said twice; a message of the shop's own called an answer.
 - **Small, answered:** Accueil's count after a change of role, above.
+
+## What its first screenshots found
+
+On the 78 shots of `944e5bc`, beside F11 and F12, one fault: at 200 % text, « Assistance » wrote « Versement de » and not « Versement de 25 000 F CFA ». Android 15 breaks a line by the ink of its letters, React Native measures it by their advances, and a bold line whose words end at the edge of their box loses the last one (`docs/LIMITATIONS.md`, 2026-12-21). `Room` (`src/ui/Txt.tsx`) goes after those words, as it already did elsewhere: in the shared `RowLink`, and on the bold lines with an amount, a reference, a pack or a date of the payment, money, account and dossier pages. `tests/last-word.test.tsx` checks it on every Lab state of B28, B30, M18 and M19.

@@ -77,6 +77,7 @@ function Sum({ amount, testID }: { amount: Said; testID?: string }) {
       testID={testID}
     >
       {amount.text}
+      <Room />
     </Txt>
   );
 }
@@ -132,10 +133,12 @@ function Owes({ owes }: { owes: NonNullable<MoneyView["owes"]> }) {
           {debt.amount ? (
             <Txt variant="strong" accessibilityLabel={debt.amount.spoken}>
               {debt.amount.text}
+              <Room />
             </Txt>
           ) : null}
           <Txt variant="strong" accessibilityLabel={debt.reference.spoken}>
             {debt.reference.text}
+            <Room />
           </Txt>
         </View>
       ))}
@@ -219,9 +222,13 @@ export function BlockedPage({ header, stale, refreshing, failed, view, onCase }:
           ))}
           {view.sales.map((sale) => (
             <View key={sale.id} style={styles.sale} testID={`blocked-${sale.id}`}>
-              <Txt variant="strong">{sale.title}</Txt>
+              <Txt variant="strong">
+                {sale.title}
+                <Room />
+              </Txt>
               <Txt variant="section" accessibilityRole="text" accessibilityLabel={sale.amount.spoken}>
                 {sale.amount.text}
+                <Room />
               </Txt>
               <Txt variant="sub" accessibilityLabel={sale.collected.spoken}>
                 {sale.collected.text}

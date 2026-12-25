@@ -22,7 +22,7 @@ import { CodeField } from "../ui/CodeField.tsx";
 import { Link } from "../ui/Link.tsx";
 import { PhoneField } from "../ui/PhoneField.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { Unread, type Stops } from "./Money.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, Refreshing } from "./Pro.tsx";
@@ -78,6 +78,7 @@ export function AccountPage({
         <View style={styles.account}>
           <Txt variant="strong" accessibilityLabel={account.line.spoken} testID="account-line">
             {account.line.text}
+            <Room />
           </Txt>
           <Txt variant="sub" testID="account-state">
             {account.state}
@@ -343,6 +344,7 @@ export function AccountCode(props: AccountCodeProps) {
           testID="account-new"
         >
           {`${props.network} · ${number}`}
+          <Room />
         </Txt>
         <Txt variant="sub" accessible={false} importantForAccessibility="no" testID="account-held">
           {holder}
