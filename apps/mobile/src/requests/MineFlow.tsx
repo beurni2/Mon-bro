@@ -113,7 +113,11 @@ export function MineScreen() {
   let stopped: SearchesProps["stopped"] = null;
   if (scope.signedIn && (!online || offline(mine)))
     stopped = { kind: "offline", stale: { refreshedAt: kept?.at ?? null, onRetry: retry } };
-  else if (scope.signedIn && !kept && mine.error && mine.fetchStatus !== "fetching")
+  else if (kept && (mine.error || suggestions.error)) {
+    // The page's two lists: the older of their times.
+    const [refreshedAt = null] = [kept.at, suggestions.data?.at ?? kept.at].sort();
+    stopped = { kind: "kept", stale: { refreshedAt, onRetry: retry, failed: true } };
+  } else if (scope.signedIn && !kept && mine.error && mine.fetchStatus !== "fetching")
     stopped = { kind: "failed", onRetry: retry };
   const loading = scope.signedIn && !kept && !stopped;
   const cards = (suggestions.data?.data ?? []).map((one) =>
@@ -124,7 +128,7 @@ export function MineScreen() {
       zones={scope.zones}
       // A guest has none; signed in, none until the first answer.
       mine={scope.signedIn ? (kept?.data ?? null) : { items: [], serverTime: new Date().toISOString() }}
-      // Of the moment: never beside a kept list, offline.
+      // Of the moment: never beside a list that couldn't be read again.
       news={stopped ? undefined : news}
       tab={tab}
       onTab={setTab}

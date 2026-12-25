@@ -1,10 +1,10 @@
-// Over a page of Espace Pro shown as last read, the panel says which of the two it is (T52): the phone has no connection,
+// Over a page shown as last read, in Espace Pro then in the buyer's app, the panel says which of the two it is (T52): the phone has no connection,
 // or the connection is there and the server didn't answer. Each page is opened, then read again while the server is down.
 import { onlineManager } from "@tanstack/react-query";
-import { act, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
-import { tp } from "../src/copy/index.ts";
+import { tb, tp } from "../src/copy/index.ts";
 import {
   addLead,
   addMerchant,
@@ -13,13 +13,18 @@ import {
   ben,
   gounghin,
   installFakeApi,
+  published,
   registered,
   removeFakeApi,
+  reservation,
   session,
   stockAt,
+  suggested,
+  theirOffer,
   thread,
   TCL,
   TV,
+  WEND_PISSY,
   world,
   type Branch,
   type Proposal,
@@ -71,7 +76,12 @@ async function open(url: string, role: Role | null = null, status = "approved") 
   stockAt(BRANCH, TV, { on_hand: 10 });
   askedOf(BRANCH, TCL, ["2026-12-09T07:00:00.000Z"]);
   const lead = addLead(BRANCH);
-  thread(lead.id, access.branch, [{ author: "branch", body: "Bonjour, il est en boutique." }]);
+  const said = { author: "branch", body: "Bonjour, il est en boutique." } as const;
+  thread(
+    lead.id,
+    access.branch,
+    Array.from({ length: 35 }, () => said),
+  );
   world.money.set(BRANCH, {});
   world.proposals.unshift(proposalAt(access.branch));
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -202,4 +212,111 @@ test("an article whose history never came: said once, with one « Réessayer »,
   await readAgain();
   expect(panel("stock-history")).toBeTruthy();
   expect(screen.getAllByText(tp("stopped.retry"))).toHaveLength(1);
+});
+
+const openShopThread = () => open("/pro/demandes/conversation?demande=int_1_brn_mer_1_1");
+
+/** Ben's, with one of each: a request with an offer and its conversation, a reservation, a suggestion. */
+async function openBuyer(url: string) {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = ben();
+  const offer = theirOffer(published({ offers_received: 1 }));
+  const said = { author: "branch", body: "Bonjour, il est en boutique." } as const;
+  thread(
+    "int_1",
+    WEND_PISSY,
+    Array.from({ length: 35 }, () => said),
+  );
+  reservation(offer);
+  suggested();
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+
+const BUYERS: [name: string, id: string, url: string][] = [
+  ["Mes recherches", "searches", "/recherches"],
+  ["Mes réservations", "my-reservations", "/moi/reservations"],
+  ["Ma réservation", "reservation", "/reservations/res_1"],
+  ["Une conversation", "thread-read", "/recherches/int_1/conversation?offre=off_1"],
+  ["Une suggestion", "suggestion", "/trouve-moi-ca/suggestion/sug_1"],
+];
+
+/** A page's own words, where it has some. */
+const FAILED: Record<string, string> = { reservation: tb("reserve.pageFailed") };
+
+test.each(BUYERS)("%s: the server doesn't answer, and the page says so with its time (T52)", async (_, id, url) => {
+  await openBuyer(url);
+  expect(screen.queryByTestId(`${id}-stale`)).toBeNull();
+  const server = jest.mocked(globalThis.fetch).getMockImplementation();
+  jest.spyOn(globalThis, "fetch").mockImplementation(down);
+  await readAgain();
+  expect(panel(id)).toHaveTextContent(new RegExp(FAILED[id] ?? tb("prefs.unavailableTitle"), "u"));
+  expect(panel(id)).toHaveTextContent(/Dernière actualisation\s·\s9\sdécembre/u);
+  expect(panel(id)).not.toHaveTextContent(/Hors\sconnexion|dernière visite/u);
+  // The server back, the panel goes.
+  jest.spyOn(globalThis, "fetch").mockImplementation(server);
+  await readAgain();
+  expect(screen.queryByTestId(`${id}-stale`)).toBeNull();
+});
+
+test.each(BUYERS)("%s: what leaves the phone doesn't arrive, and the page says so (T52)", async (_, id, url) => {
+  await openBuyer(url);
+  jest.spyOn(globalThis, "fetch").mockImplementation(cut);
+  await readAgain();
+  expect(panel(id)).toHaveTextContent(/Hors\sconnexion/u);
+  expect(panel(id)).not.toHaveTextContent(new RegExp(FAILED[id] ?? tb("prefs.unavailableTitle"), "u"));
+});
+
+test("Mes recherches: its suggestions alone not answered, the page says so all the same (T52)", async () => {
+  await openBuyer("/recherches");
+  failing([/\/me\/catalog-suggestions/u, down]);
+  await readAgain();
+  expect(panel("searches")).toHaveTextContent(new RegExp(tb("prefs.unavailableTitle"), "u"));
+});
+
+test.each([
+  ["a buyer's", "thread-read", tb("prefs.unavailableTitle"), () => openBuyer(BUYERS[3]?.[2] ?? "")],
+  ["a shop's", "thread", tp("stopped.unavailableTitle"), () => openShopThread()],
+])(
+  "Une conversation, %s: older messages not answered are said, and a read that comes ends it (T52)",
+  async (_, id, words, start) => {
+    await start();
+    const server = jest.mocked(globalThis.fetch).getMockImplementation();
+    jest.spyOn(globalThis, "fetch").mockImplementation(down);
+    await fireEvent.press(screen.getByTestId("thread-older"));
+    await settle(10_000);
+    expect(panel(id)).toHaveTextContent(new RegExp(words, "u"));
+    jest.spyOn(globalThis, "fetch").mockImplementation(server);
+    await readAgain();
+    expect(screen.queryByTestId(`${id}-stale`)).toBeNull();
+  },
+);
+
+test("Mes recherches as last read, the server down: a new request can still be started; offline it can't (T52)", async () => {
+  await openBuyer("/recherches");
+  jest.spyOn(globalThis, "fetch").mockImplementation(down);
+  await readAgain();
+  expect(screen.getByTestId("searches-create")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(screen.queryByTestId("searches-create")).toBeNull();
+});
+
+test("Mes économies not read again: the savings are named with their time, and no price is said to expire (T47)", async () => {
+  await openBuyer("/economies");
+  jest.spyOn(globalThis, "fetch").mockImplementation(down);
+  await readAgain();
+  expect(screen.getByTestId("day-stale")).toHaveTextContent(new RegExp(tb("savings.failed"), "u"));
+  expect(screen.getByTestId("day-stale")).toHaveTextContent(/9\sdécembre/u);
+  expect(screen.queryByText(tb("daily.stale"))).toBeNull();
+});
+
+test("Mes économies never read: the savings are named, not the prices (T47)", async () => {
+  failing([/\/me\/savings/u, down]);
+  await openBuyer("/economies");
+  await settle(10_000);
+  expect(screen.getByTestId("day-failed")).toHaveTextContent(new RegExp(tb("savings.failed"), "u"));
+  expect(screen.queryByText(tb("daily.failed"))).toBeNull();
 });

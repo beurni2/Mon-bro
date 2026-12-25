@@ -2927,6 +2927,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "B08-hors-connexion": () =>
     searches({ stopped: { kind: "offline", stale: { refreshedAt: labMine.listTime, onRetry: noop } } }),
+  "B08-service-indisponible": () =>
+    searches({
+      stopped: { kind: "kept", stale: { refreshedAt: labMine.listTime, onRetry: noop, failed: true } },
+    }),
   "B08-aucune-reponse": () => request({}),
   "B08-detail-hors-connexion": () =>
     request(
@@ -3215,7 +3219,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>
     myReservations(labMyReservations.due, labMyReservations.now, {
-      stopped: { kind: "offline", stale: { refreshedAt: labMyReservations.keptAt, onRetry: noop } },
+      stopped: { kind: "kept", stale: { refreshedAt: labMyReservations.keptAt, onRetry: noop } },
     }),
   "B09-conversation": () => buyerThread(labThread.answered),
   "B09-conversation-bas": () => atEnd(buyerThread(labThread.answered)),

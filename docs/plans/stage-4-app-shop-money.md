@@ -82,3 +82,19 @@ It covers Accueil and the cashier's, Demandes, « Prix demandés », Offres, Ven
 `tests/server-down.test.tsx` opens each page, then reads it again with the server down, then with nothing arriving; Boutique at each state of its file; and the pages made of two reads with one of them alone failing. Five deliberate faults (the rule's `every`, and each second read left out) were each caught by the test meant for it.
 
 **After the independent review** (one fresh subagent, with deliberate faults): one must-fix (a proposal's page still said « Hors connexion »), three should-fix (the pages that said nothing, one read failing alone without a test, the article's two panels), comments. All fixed.
+
+## The same, on the buyer's side
+
+`app/st4-buyer-failed`. Five of the buyer's pages said nothing when they couldn't be read again because the server had failed: Mes recherches, Mes réservations, « Ma réservation », a conversation and a suggestion. A buyer waiting for an offer or a reply, or about to leave for the shop, then took an old page for the present one.
+
+- **Four have the panel of « Hors connexion »** with « Service indisponible » (`Stale`'s `failed`, `apps/mobile/src/screens/Stale.tsx`), the time of the last answer and « Réessayer ». « Ma réservation » has its own, « Impossible de charger ta réservation »; its pickup code stays on screen, as before (FQ50).
+- **What works without the page stays:** « Créer une recherche » is there while the phone is connected. What's new on each request isn't, as offline: it's of the moment.
+- **Accueil isn't changed.** Its prices say themselves when they're old or couldn't be loaded, and the day's pickup opens « Ma réservation », which is read again and says so.
+- **Mes préférences isn't either:** what it shows is what the buyer chose, and a save that fails says so.
+- **A conversation whose older messages don't come** says it by the same panel, until the next answer; nothing said it before. In Espace Pro too.
+
+**Mes économies and Mes favoris** said « Impossible de charger les prix ». They say « Impossible de charger tes économies » and « Impossible de charger tes favoris » (two new sentences, on the model of « Impossible de charger tes paiements »); Mes économies no longer says that prices have expired.
+
+One new Lab state, `B08-service-indisponible`. Tests in `tests/server-down.test.tsx`.
+
+**After the independent review** (one fresh subagent, with probes and deliberate faults): two must-fix (the Lab's list, a type), three should-fix (a conversation's panel that came and went with its older messages, « Ma réservation » that said nothing, two untrue sentences here), small points. All fixed but two, left as they are offline too: « Réessayer » shows nothing while it reads, and a first message whose first read fails has the panel without a time.

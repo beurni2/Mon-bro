@@ -84,8 +84,10 @@ export function FavouritesPage({ onBack, items, stopped, stale, notice, onOpen, 
       backLabel={tb("daily.back")}
       testID={items ? "favourites" : "favourites-waiting"}
     >
-      {stale ? <Stale stale={stale} /> : null}
-      {stopped ? <Stopped stopped={stopped} loading={tb("favourites.loading")} /> : null}
+      {stale ? <Stale stale={stale} failed={tb("favourites.unread")} /> : null}
+      {stopped ? (
+        <Stopped stopped={stopped} loading={tb("favourites.loading")} failed={tb("favourites.unread")} />
+      ) : null}
       {items?.length === 0 ? <Txt testID="favourites-empty">{tb("favourites.empty")}</Txt> : null}
       {items && items.length > 0 ? (
         <View>
@@ -161,8 +163,8 @@ export function SavingsPage({ onBack, total, items, stopped, stale }: SavingsPag
       backLabel={tb("daily.back")}
       testID={items ? "savings" : "savings-waiting"}
     >
-      {stale ? <Stale stale={stale} /> : null}
-      {stopped ? <Stopped stopped={stopped} loading={tb("savings.loading")} /> : null}
+      {stale ? <Stale stale={stale} failed={tb("savings.failed")} body={null} /> : null}
+      {stopped ? <Stopped stopped={stopped} loading={tb("savings.loading")} failed={tb("savings.failed")} /> : null}
       {items?.length === 0 ? <Txt testID="savings-empty">{tb("savings.empty")}</Txt> : null}
       {items && items.length > 0 ? (
         <View>

@@ -484,7 +484,7 @@ export type SuggestionViewProps = {
   suggestion: SuggestionShown;
   /** The draft that waits on this suggestion; none for another, or none kept. */
   draft: DraftShown | null;
-  /** Offline, with what was read before. */
+  /** It couldn't be read again: shown as last read. */
   stale?: Stale | null | undefined;
   /** What changed under a command ("Ta suggestion a changé entre-temps…"), or the answer sent. */
   /** The last answer's word: sent, or the suggestion moved meanwhile (with what to do, if anything). */
@@ -541,7 +541,7 @@ function Described({ suggestion }: { suggestion: SuggestionShown }) {
 export function SuggestionView(props: SuggestionViewProps) {
   const { suggestion } = props;
   const product = productLine(suggestion.name, suggestion.brand);
-  // Offline, the panel heads the screen, above its title (F44, as F05 heads B08's request).
+  // Shown as last read, the panel heads the screen, above its title (F44, as F05 heads B08's request).
   const stale = props.stale ? <StalePanel stale={props.stale} id="suggestion" look="notice" /> : null;
   const head = <Said said={props.said} />;
   const draft = props.draft ? <DraftCard draft={props.draft} /> : null;

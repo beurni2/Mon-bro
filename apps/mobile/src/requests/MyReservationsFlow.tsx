@@ -75,12 +75,11 @@ export function MyReservationsScreen() {
   if (session.status === "loading") return null;
   if (!signedIn) return <Redirect href="/moi" />;
   let stopped: MyReservationsProps["stopped"] = null;
-  if (!online || offline(mine))
-    stopped = kept
-      ? { kind: "offline", stale: { refreshedAt: kept.at, onRetry: retry } }
-      : { kind: "failed", offline: true, onRetry: retry };
-  else if (!kept && mine.error && mine.fetchStatus !== "fetching")
-    stopped = { kind: "failed", offline: false, onRetry: retry };
+  const cut = !online || offline(mine);
+  if (kept && (cut || mine.error))
+    stopped = { kind: "kept", stale: { refreshedAt: kept.at, onRetry: retry, failed: !cut } };
+  else if (!kept && (cut || (mine.error && mine.fetchStatus !== "fetching")))
+    stopped = { kind: "failed", offline: cut, onRetry: retry };
   const split = kept ? splitReservations(kept.data.items, now) : null;
   return (
     <MyReservations

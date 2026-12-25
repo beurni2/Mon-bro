@@ -124,9 +124,9 @@ export type MyReservationsProps = {
   /** The buyer's reservations as last read, split by their state as of now; null until the first
    * answer. */
   list: { due: readonly ReservationCardView[]; history: readonly ReservationCardView[] } | null;
-  /** The list couldn't be read: offline with a copy kept (the copy is shown under the panel), or
-   * nothing to show, offline or failed. */
-  stopped: { kind: "offline"; stale: Stale } | { kind: "failed"; offline: boolean; onRetry: () => void } | null;
+  /** The list couldn't be read, offline or failed: with a copy kept, shown under the panel, or with
+   * nothing to show. */
+  stopped: { kind: "kept"; stale: Stale } | { kind: "failed"; offline: boolean; onRetry: () => void } | null;
   /** « Ma réservation ». */
   onOpen: (reservationId: string) => void;
 };
@@ -141,7 +141,7 @@ export function MyReservations({ onBack, list, stopped, onOpen }: MyReservations
       tabbed
       testID="my-reservations"
     >
-      {stopped?.kind === "offline" ? (
+      {stopped?.kind === "kept" ? (
         <StalePanel stale={stopped.stale} id="my-reservations" look="notice" body={tb("pickup.offlineBody")} />
       ) : null}
       {stopped?.kind === "failed" && !list ? (

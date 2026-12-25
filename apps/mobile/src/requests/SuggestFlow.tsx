@@ -640,7 +640,9 @@ export function SuggestionScreen() {
   }
   const at = suggestion.data?.at ?? new Date().toISOString();
   const shown = shownOf(found, at);
-  const stale = !online || offline(suggestion) ? { refreshedAt: suggestion.data?.at ?? null, onRetry: retry } : null;
+  const cut = !online || offline(suggestion);
+  const stale =
+    cut || suggestion.error ? { refreshedAt: suggestion.data?.at ?? null, onRetry: retry, failed: !cut } : null;
   // The draft waits on this suggestion: its own terms go on with it.
   const linked = draft !== undefined && draft !== null && waitsOn(draft)?.id === found.id;
   const waitsHere = linked ? draftShown(draft) : null;

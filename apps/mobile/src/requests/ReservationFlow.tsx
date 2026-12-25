@@ -168,7 +168,8 @@ export function ReservationScreen() {
   const mine = reservation.data?.data ?? null;
   const offline = !online || reservation.fetchStatus === "paused";
   // Never answered, its read failed online (a refusal or an answer the guard refused; NOT_FOUND answers
-  // null). Read once, a later read that fails leaves it as it was: its code's own read asks the server.
+  // null). Read once, a later read that fails leaves its code as it was (the code's own read asks the
+  // server), and the page says when it was read (`behind`).
   const unread = reservation.data === undefined && reservation.error !== null && reservation.fetchStatus !== "fetching";
   // The kept copy only while the reservation can't be read now, offline or failed, and was never
   // answered: once the server says it isn't the buyer's (T7) it isn't shown, and while it's read the
@@ -228,6 +229,7 @@ export function ReservationScreen() {
   const follow = useCaseAbout(reservationId, mine !== null && (kind === "held" || kind === "resolved"), now);
 
   const stale = offline || unread;
+  const behind = mine !== null && reservation.error !== null ? failureOf(reservation.error).kind : null;
   const gone = reservationId === "" || (reservation.data !== undefined && mine === null);
   const view =
     source && !gone
@@ -261,8 +263,11 @@ export function ReservationScreen() {
                 : { kind: "loading" }
       }
       stale={
-        view && stale
-          ? { reason: offline ? "offline" : "failed", refreshedAt: answeredAt ? refreshedOf(answeredAt) : null }
+        view && (stale || behind)
+          ? {
+              reason: offline || behind === "offline" ? "offline" : "failed",
+              refreshedAt: answeredAt ? refreshedOf(answeredAt) : null,
+            }
           : null
       }
       code={code}

@@ -417,9 +417,10 @@ export function BuyerThreadScreen() {
     threadId !== null && lastOfShop ? { message: { threadId, id: lastOfShop.id } } : null,
     thread.dataUpdatedAt,
   );
+  const cut = !online || isOffline(thread);
   const stale =
-    page && (!online || isOffline(thread))
-      ? { refreshedAt: thread.data?.pages[0]?.at ?? null, onRetry: retryReads }
+    page && (cut || thread.error)
+      ? { refreshedAt: thread.data?.pages[0]?.at ?? null, onRetry: retryReads, failed: !cut }
       : null;
   return (
     <ThreadScreen

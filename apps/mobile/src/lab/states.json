@@ -447,6 +447,9 @@
     "reference": "design/reference/screens/B08-hors-connexion.png"
   },
   {
+    "id": "B08-service-indisponible"
+  },
+  {
     "id": "B08-aucune-reponse",
     "reference": "design/reference/screens/B08-aucune-reponse.png"
   },
