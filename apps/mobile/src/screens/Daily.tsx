@@ -7,7 +7,7 @@
 // - B11 / Plusieurs prix, Un seul prix: the pack, the zones, how many shops and their prices' range, then
 //   each shop's price, when it was confirmed and one button, drawn the same on every line, so the look
 //   recommends nobody: « Réserver » where the server says one can be reserved (slice 7; FQ111), « Voir la
-//   boutique » elsewhere. The alert (8) and the heart (9) come with their slices.
+//   boutique » elsewhere; then « Créer une alerte de prix » (slice 8). The heart comes with slice 9.
 // - B11 / Aucun prix: said once, with « Demander le prix » (src/screens/Ask.tsx) and « Élargir mes zones »,
 //   which adds zones to this comparison alone.
 // - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
@@ -305,6 +305,8 @@ export type DayPricesProps = {
   answers: { line: string; onOpen: () => void } | null;
   /** Without a price: « Demander le prix », or what was sent (slice 5). */
   ask: { words: AskWords; action: AskAction } | null;
+  /** « Créer une alerte de prix », or the buyer's own on this pack (slice 8; B25). */
+  alert: { own: boolean; onOpen: () => void } | null;
   /** « Élargir mes zones »: without a price, or once zones were added, to change them, also when their
    * prices couldn't be read. */
   onWiden: (() => void) | null;
@@ -355,6 +357,13 @@ export function DayPrices(props: DayPricesProps) {
         <Txt variant="sub" testID="day-prices-capped">
           {view.capped}
         </Txt>
+      ) : null}
+      {props.alert ? (
+        <Link
+          label={tb(props.alert.own ? "alerts.own" : "alerts.new")}
+          onPress={props.alert.onOpen}
+          testID="day-alert"
+        />
       ) : null}
       {props.onWiden ? <Widen onPress={props.onWiden} /> : null}
     </Screen>

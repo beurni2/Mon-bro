@@ -64,6 +64,8 @@ import type {
   PickupCodeReissue,
   PriceAnswerCreate,
   PriceAnswerResult,
+  PriceAlertList,
+  PriceAlertResult,
   PriceInquiry,
   PriceInquiryCount,
   PriceInquiryPage,
@@ -225,6 +227,8 @@ export type DailyPriceComparisonBody = Static<typeof DailyPriceComparison>;
 /** Slice 5 (B12, B08): a price asked for with its private answers, the list, and how many shops it reaches. */
 export type PriceInquiryBody = Static<typeof PriceInquiry>;
 export type PriceInquiryPageBody = Static<typeof PriceInquiryPage>;
+export type PriceAlertListBody = Static<typeof PriceAlertList>;
+export type PriceAlertResultBody = Static<typeof PriceAlertResult>;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -1914,6 +1918,30 @@ export const isPriceInquiryPage = (value: unknown): value is PriceInquiryPageBod
 /** `POST /v1/price-inquiry-counts` (B11 / Aucun prix). */
 export const isPriceInquiryCount = (value: unknown): value is PriceInquiryCountBody =>
   isObject(value) && isWhole(value.shops, 0) && isInstant(value.server_time);
+
+/** A buyer's price alert (B25): the price that reached it is at or under its target, on an alert that watches
+ * only. */
+const isPriceAlert = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.version, 1) &&
+  isVariantSummary(value.variant) &&
+  isWhole(value.target_xof, 1) &&
+  isListOf(value.zones, isRef) &&
+  oneOf("not_followed", "expired", "paused", "active")(value.state) &&
+  isInstant(value.expires_at) &&
+  (value.reached === undefined ||
+    (value.state === "active" &&
+      isDailyPrice(value.reached) &&
+      (value.reached as { amount_xof: number }).amount_xof <= (value.target_xof as number)));
+
+/** `GET /v1/me/price-alerts` (B25). */
+export const isPriceAlertList = (value: unknown): value is PriceAlertListBody =>
+  isObject(value) && isListOf(value.items, isPriceAlert) && isWhole(value.limit, 1) && isInstant(value.server_time);
+
+/** `POST /v1/me/price-alerts`, `PATCH /v1/me/price-alerts/{alert_id}` (B25). */
+export const isPriceAlertResult = (value: unknown): value is PriceAlertResultBody =>
+  isObject(value) && isPriceAlert(value.alert) && isInstant(value.server_time);
 
 /** The branch's own answer to one buyer (M09). */
 const isBranchPriceAnswer = (value: unknown) =>

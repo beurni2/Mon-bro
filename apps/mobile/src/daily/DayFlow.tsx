@@ -7,6 +7,8 @@
 //   to the catalog team (src/requests/SuggestFlow.tsx).
 // - A price leaves at its last instant by the server's clock, and the count and the range with it (T1,
 //   T2); the page then reads the server again, which may have the price confirmed since.
+// - « Créer une alerte de prix » under the prices, or « Voir mon alerte » once the buyer has one for the pack
+//   (slice 8; src/daily/AlertFlow.tsx).
 // - Without a price, « Demander le prix » (slice 5; src/daily/useAsk.ts): a signed-in buyer reads how many
 //   shops it would reach and what was already sent; a guest signs in first and comes back to the same pack
 //   and zones (T19). The private answers are on their own page (src/daily/AskFlow.tsx), one line away.
@@ -24,7 +26,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { zonesQuery } from "../api/profile.ts";
 import { tb } from "../copy/index.ts";
-import { priceReview } from "../nav/destination.ts";
+import { newAlert, priceReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
@@ -32,6 +34,7 @@ import { DayList, DayPrices, type DayStopped } from "../screens/Daily.tsx";
 import { ZonesForm } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
+import { usePackAlert } from "./AlertFlow.tsx";
 import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
 import { countHolds, endsOfPacks, findPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
 import { cut, noneIsKnown, staleOf, unread, useReadAgain, type Read } from "./read.ts";
@@ -226,6 +229,16 @@ export function DayPricesScreen() {
       router.push({ pathname: "/connexion", params: { next: review } });
     }
   };
+  // One alert a pack: the buyer's own once there is one. A guest signs in first and lands on the form (T19).
+  const ownAlert = usePackAlert(variantId);
+  const toAlert = () => {
+    if (ownAlert) router.push({ pathname: "/prix-du-jour/alertes/[id]", params: { id: ownAlert } });
+    else if (session.status === "signedIn") router.push(newAlert(variantId));
+    else {
+      if (zones.kind === "ready") carryZones(zones.all);
+      router.push({ pathname: "/connexion", params: { next: newAlert(variantId) } });
+    }
+  };
   const notFollowed = variantId === "" || read === null || read?.followed === false;
   const stale = read && view ? staleOf(prices, read.serverTime, online, retry) : null;
   // No price left in what was read, and too old a copy to say there's none.
@@ -267,6 +280,11 @@ export function DayPricesScreen() {
         toShop(router, publicId)?.();
       }}
       onReserve={online ? reserve : null}
+      alert={
+        view && (ownAlert || (ownAlert === null && view.prices.length > 0))
+          ? { own: Boolean(ownAlert), onOpen: toAlert }
+          : null
+      }
       onWiden={
         zones.kind === "ready" && !notFollowed && (view?.prices.length === 0 || zones.extra.length > 0)
           ? () => {

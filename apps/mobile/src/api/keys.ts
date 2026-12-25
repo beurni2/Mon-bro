@@ -141,6 +141,8 @@ export const keys = {
   askedOne: (inquiryId: string) => ["asked", "one", inquiryId] as const,
   /** How many shops a request for a pack would reach in some zones (B11): memory only. */
   askedShops: (variantId: string, zones: string) => ["asked-shops", variantId, zones] as const,
+  /** Slice 8 (B25): the buyer's price alerts, all in one read, with their targets: memory only (T8, T14). */
+  alerts: () => ["alerts"] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

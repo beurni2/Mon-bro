@@ -154,7 +154,7 @@ test("« Décrire mon offre avec mes mots » opens one session for the branch an
   await settle(2_000);
   expect(sent("POST", MESSAGES)).toHaveLength(0);
   expect(screen.getByTestId("offer-guide-prefill").props.accessibilityState).toMatchObject({ disabled: false });
-}, 15_000);
+});
 
 test("« Préremplir mon offre » sends the words as one message at the version; each value waits « À confirmer » outside the form (T67)", async () => {
   const lead = await compose();
