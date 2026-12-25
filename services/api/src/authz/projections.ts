@@ -245,7 +245,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // Le Prix du Jour as everyone reads it (B10, B11; spec §6; FQ51; T4, T11): a pack's prices that count
     // now, each with its shop by its public page's id, name and zone alone, never the branch's own id, its
     // stock, who confirmed it, or a price that no longer counts.
-    DailyProductPage: ["items:DailyProduct[]", "next_cursor", "server_time"],
+    DailyProductPage: ["items:DailyProduct[]", "next_cursor", "words_served", "voice_served", "server_time"],
     DailyProduct: ["variant:CatalogVariantSummary", "shops", "lowest:DailyPrice", "counted_until"],
     DailyPrice: ["id", "version", "shop:DailyPriceShop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
     DailyPriceShop: ["public_id", "name", "zone:ZoneRef"],

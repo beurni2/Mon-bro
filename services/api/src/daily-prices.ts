@@ -208,6 +208,9 @@ export async function listDailyProducts(
       ...countedUntil(row.oldest),
     })),
     ...(last === undefined ? {} : { next_cursor: `${last.unpriced ? "1" : "0"}:${last.id}:${String(last.number)}` }),
+    // No search in words is served yet (docs/plans/stage-3-price-guidance.md).
+    words_served: false,
+    voice_served: false,
     server_time: contractInstant(list.now.epochMicroseconds),
   });
 }

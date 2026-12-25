@@ -204,6 +204,8 @@ describe("the day's draw (FQ118)", () => {
   });
 
   it("is made again when it's gone, one open at a time, and is the worker's own", async () => {
+    // Other files' jobs share the database: the worker's runs here meet only this file's own.
+    await kit.sql`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
     await forget();
     await Promise.all([ensurePriceChecks(deps), ensurePriceChecks(deps)]);
     expect(await kit.sql`SELECT 1 FROM app.job WHERE kind = 'price_checks.draw'`).toHaveLength(1);
