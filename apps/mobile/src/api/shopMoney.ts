@@ -54,6 +54,8 @@ export type BlockedSale = {
   amount: number;
   collectedAt: string | null;
   reasons: HoldReason[];
+  /** The shop's case about it, given to an owner or a manager alone. */
+  caseId: string | null;
 };
 export type BlockedMoney = { sums: ShopSums; sales: BlockedSale[]; serverTime: string };
 
@@ -168,6 +170,7 @@ export const blockedMoneyQuery = (send: Send, branchId: string) => async (): Pro
         amount: one.amount_xof,
         collectedAt: one.collected_at ?? null,
         reasons: one.reasons.map((reason) => known(HOLD_REASONS, reason)),
+        caseId: one.case_id ?? null,
       })),
       serverTime: sums.data.server_time,
     },

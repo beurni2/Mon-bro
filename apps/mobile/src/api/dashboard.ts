@@ -23,6 +23,8 @@ export type ShopCounts = {
   prices: number | null;
   /** Packs whose price a buyer waits for, once each (`confirm_prices`). */
   asked: number | null;
+  /** The shop's cases with a question from Mon Bro that waits for its answer (M19), among those the caller may read. */
+  questions: number | null;
   /** The server's time of the answer (T1). */
   serverTime: string;
 };
@@ -36,6 +38,7 @@ export const shopCounts = (body: BranchDashboardBody): ShopCounts => ({
   offers: body.offers_to_reconfirm ?? null,
   prices: body.prices_to_confirm ?? null,
   asked: body.price_inquiries ?? null,
+  questions: body.case_questions ?? null,
   serverTime: body.server_time,
 });
 

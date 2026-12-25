@@ -8,6 +8,7 @@ import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { accountQuery } from "../src/api/payoutAccount.ts";
+import { shopCase, shopCaseQuery, shopCasesQuery } from "../src/api/shopCases.ts";
 import { blockedMoneyQuery, shopMoneyQuery } from "../src/api/shopMoney.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
@@ -17,6 +18,8 @@ import {
   isBranch,
   isBranchOffer,
   isBranchBlockedSalePage,
+  isBranchCase,
+  isBranchCasePage,
   isBranchFinances,
   isBranchOfferPage,
   isBranchPayoutPage,
@@ -1115,6 +1118,8 @@ test("the branch's counts are read as the contract gives them, each absent for a
     "unanswered_leads",
     "offers_to_reconfirm",
     "prices_to_confirm",
+    "price_inquiries",
+    "case_questions",
   ]) {
     expect([count, isBranchDashboard({ ...owner, [count]: undefined })]).toEqual([count, true]);
     expect([count, isBranchDashboard({ ...owner, [count]: -1 })]).toEqual([count, false]);
@@ -1793,6 +1798,113 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
   expect(read[0].sums.debts).toEqual([{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 }]);
   expect(read[0].payouts.map(({ amount }) => amount)).toEqual([paid?.amount_xof]);
   expect(read[1].sales.map(({ reasons }) => reasons)).toEqual([[null, "dispute"]]);
+});
+
+test("a shop's cases are read as the contract gives them: what Mon Bro asks and decides, the shop's own words, and nothing of the customer's (M19, T9, T14, T34)", async () => {
+  type Body = Record<string, unknown>;
+  const lists = examples("listBranchCases") as { items: Body[] }[];
+  const read = examples("getBranchCase") as Body[];
+  expect([lists.length > 2, read.length > 10]).toEqual([true, true]);
+  for (const value of lists) expect(isBranchCasePage(value)).toBe(true);
+  for (const value of [...read, ...(examples("addBranchCaseMessage") as Body[])])
+    expect(isBranchCase(value)).toBe(true);
+  const [asked] = read;
+  const decided = read.find((one) => one.state === "resolved");
+  const owing = read.find((one) => one.debt !== undefined);
+  const about = examples("createBranchCase") as Body[];
+  const payout = about.find((one) => one.payout !== undefined);
+  const question = asked?.question as Body;
+  for (const [good, bad] of [
+    [asked, { id: "" }],
+    [asked, { reference: "w8dn" }],
+    [asked, { kind: undefined }],
+    [asked, { state: "later" }],
+    [asked, { branch: undefined }],
+    [asked, { simulated: undefined }],
+    [asked, { sale: { reference: "V5KD-8HWN" } }],
+    [asked, { held_xof: 0 }],
+    [asked, { held_xof: "10000" }],
+    [asked, { question: { ...question, answer_by: "demain" } }],
+    [asked, { question: { ...question, text: "" } }],
+    [asked, { question: { ...question, waits: undefined } }],
+    [asked, { evidence: undefined }],
+    [asked, { history: undefined }],
+    [asked, { history: [{ kind: "opened" }] }],
+    [asked, { can_add: undefined }],
+    [asked, { can_appeal: undefined }],
+    [asked, { server_time: undefined }],
+    // Undecided, and it says what was decided; decided, and it doesn't.
+    [asked, { decision: decided?.decision }],
+    [decided, { decision: undefined }],
+    [decided, { decision: { ...(decided?.decision as Body), not_paid_xof: 0 } }],
+    [decided, { decision: { ...(decided?.decision as Body), decided_at: undefined } }],
+    [owing, { debt: { ...(owing?.debt as Body), owed_xof: 0 } }],
+    [owing, { debt: { ...(owing?.debt as Body), returned_at: "hier" } }],
+    [payout, { payout: { ...(payout?.payout as Body), amount_xof: 0 } }],
+  ] as const) {
+    expect(isBranchCase(good)).toBe(true);
+    expect([bad, isBranchCase({ ...good, ...bad })]).toEqual([bad, false]);
+  }
+  const [first] = lists[0]?.items ?? [];
+  expect(isBranchCasePage({ items: [first] })).toBe(false);
+  expect(isBranchCasePage({ items: [{ ...first, state: "later" }], server_time: asked?.server_time })).toBe(false);
+
+  // A kind, a problem, an end or a step a later version adds is read and named for none of ours; nothing else is kept.
+  const more = {
+    statement: "SENTINEL",
+    customer_statement: "SENTINEL",
+    evidence: [{ id: "SENTINEL", url: "https://storage.example.invalid/SENTINEL", url_expires_at: asked?.server_time }],
+    buyer: { name: "SENTINEL" },
+    refund: { reference: "SENTINEL" },
+  };
+  const later = {
+    ...decided,
+    kind: "later",
+    problem: "later",
+    decision: { ...(decided?.decision as Body), outcome: "later", decided_by: "SENTINEL" },
+    history: [...(decided?.history as Body[]), { kind: "later", at: asked?.server_time, text: "SENTINEL" }],
+    ...more,
+  };
+  expect(isBranchCase(later)).toBe(true);
+  const kept = shopCase(later as never);
+  expect(kept).toMatchObject({ kind: null, problem: null, decision: { outcome: null } });
+  expect(JSON.stringify(kept)).not.toContain("SENTINEL");
+  // The shop's photos are a count, never an address (T14).
+  const answered = read.find((one) => (one.evidence as unknown[]).length > 0);
+  expect(JSON.stringify(shopCase(answered as never))).not.toMatch(/https?:|upl_/u);
+  expect(shopCase(answered as never).history.some(({ photos }) => photos > 0)).toBe(true);
+
+  // Every page of the list, in the server's order, each once; another branch's answer is no answer (T7).
+  const pages = (branch: { id: string }) => {
+    const all = lists.flatMap(({ items }) => items.map((item) => ({ ...item, branch, ...more })));
+    return (request: { query?: { cursor?: string } }) => {
+      const at = Number(request.query?.cursor ?? 0);
+      return Promise.resolve({
+        kind: "ok" as const,
+        status: 200,
+        body: {
+          items: all.slice(at, at + 2),
+          server_time: asked?.server_time,
+          ...(at + 2 < all.length ? { next_cursor: String(at + 1) } : {}),
+        },
+        serverTime: null,
+      });
+    };
+  };
+  const shop = asked?.branch as { id: string };
+  const list = (await shopCasesQuery(pages(shop), shop.id)()).data;
+  expect(list?.items.map(({ id }) => id)).toEqual([
+    ...new Set(lists.flatMap(({ items }) => items.map(({ id }) => id))),
+  ]);
+  expect(JSON.stringify(list)).not.toContain("SENTINEL");
+  await expect(shopCasesQuery(pages(shop) as never, "br_other")()).rejects.toThrow();
+  const one = (body: unknown) => () =>
+    Promise.resolve({ kind: "ok" as const, status: 200, body, serverTime: null }) as never;
+  expect((await shopCaseQuery(one(asked) as never, shop.id, String(asked?.id))()).data?.reference).toBe(
+    asked?.reference,
+  );
+  await expect(shopCaseQuery(one(asked) as never, "br_other", String(asked?.id))()).rejects.toThrow();
+  await expect(shopCaseQuery(one(asked) as never, shop.id, "cas_other")()).rejects.toThrow();
 });
 
 test("a buyer's payments are read as the contract gives them: money taken or given back only with the partner's own time, and nothing of the partner's or the journal's (B28, T9, T34, T35)", async () => {

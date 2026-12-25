@@ -1531,6 +1531,9 @@
     "reference": "design/reference/screens/M02-approuvee.png"
   },
   {
+    "id": "M02-approuvee-avec-dossier"
+  },
+  {
     "id": "M02-restreinte",
     "reference": "design/reference/screens/M02-restreinte.png"
   },
@@ -1607,6 +1610,9 @@
   },
   {
     "id": "M04-finance"
+  },
+  {
+    "id": "M04-finance-question"
   },
   {
     "id": "M04-caissier",
@@ -2249,7 +2255,81 @@
     "id": "M18-code-du-compte-sans-reponse"
   },
   {
+    "id": "M19-assistance"
+  },
+  {
+    "id": "M19-assistance-aucun-dossier"
+  },
+  {
+    "id": "M19-assistance-chargement"
+  },
+  {
+    "id": "M19-assistance-erreur"
+  },
+  {
+    "id": "M19-assistance-hors-connexion"
+  },
+  {
+    "id": "M19-preuves",
+    "reference": "design/reference/screens/M19-preuves.png"
+  },
+  {
+    "id": "M19-preuves-photo-ajoutee"
+  },
+  {
+    "id": "M19-preuves-photo-en-echec"
+  },
+  {
+    "id": "M19-preuves-delai-passe"
+  },
+  {
+    "id": "M19-preuves-envoi"
+  },
+  {
+    "id": "M19-preuves-sans-reponse"
+  },
+  {
+    "id": "M19-preuves-hors-connexion"
+  },
+  {
+    "id": "M19-reponse-envoyee"
+  },
+  {
+    "id": "M19-precision"
+  },
+  {
+    "id": "M19-decision",
+    "reference": "design/reference/screens/M19-decision.png"
+  },
+  {
+    "id": "M19-decision-vente-conforme"
+  },
+  {
+    "id": "M19-decision-argent-a-rendre"
+  },
+  {
+    "id": "M19-decision-argent-rendu"
+  },
+  {
+    "id": "M19-de-nouveau-examine"
+  },
+  {
+    "id": "M19-paiement-repris"
+  },
+  {
+    "id": "M19-dossier-indisponible"
+  },
+  {
+    "id": "M19-dossier-chargement"
+  },
+  {
+    "id": "M19-dossier-erreur"
+  },
+  {
     "id": "M03-acces-refuse-argent"
+  },
+  {
+    "id": "M03-acces-refuse-assistance"
   },
   {
     "id": "M16-contestes",
