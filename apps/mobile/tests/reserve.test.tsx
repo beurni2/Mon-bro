@@ -15,11 +15,13 @@
 import { formatAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { deadlineOf, newTotalLabel, payOf, tickLabel } from "../src/requests/reservationWords.ts";
 import { tooManyTitle } from "../src/screens/failures.ts";
+import { LAID_OUT_MS } from "../src/ui/News.tsx";
 import {
   app,
   atDayPrice,
@@ -40,6 +42,7 @@ import {
   WEND_PICKUP,
   world,
 } from "./fake-api.ts";
+import { forgetLayout, laidOut } from "./laid-out.ts";
 import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -64,9 +67,9 @@ function signIn() {
   world.profile = ben();
 }
 
-const settle = () =>
+const settle = (ms = 400) =>
   act(async () => {
-    await jest.advanceTimersByTimeAsync(400);
+    await jest.advanceTimersByTimeAsync(ms);
   });
 
 async function open(url: string) {
@@ -123,7 +126,10 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
     accepted_total_xof: 125_000,
   });
   expect(world.reservations).toHaveLength(0);
+  const reads = sent("GET", `/v1/offers/${offer.id}`).length;
   await press("reserve-confirm");
+  // What the reservation changed is read again: the offer now reads reserved.
+  expect(sent("GET", `/v1/offers/${offer.id}`).length).toBeGreaterThan(reads);
   const made = sent("POST", "/v1/reservations");
   expect(made).toHaveLength(1);
   expect(made[0]?.key).toMatch(/^00000000-/);
@@ -231,6 +237,88 @@ test("too many tries says the wait alone, in part 3's notice look; « Réserver 
   expect(sent("POST", "/v1/reservations")).toHaveLength(2);
   expect(world.reservations).toHaveLength(1);
   expect(screen).toHavePathname("/reservations/res_1");
+});
+
+const noAnswer = () => Promise.reject<Response>(new TypeError("Network request failed"));
+const busy = (seconds: number) => refusal(429, "RATE_LIMITED", { retry_after_seconds: seconds });
+
+test("what became of « Réserver » is brought into view above the bar and said, each time a press ends with it, the same words again included", async () => {
+  const heard = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  signIn();
+  const { intent, offer } = offered();
+  await open(reviewUrl(intent.id, offer.id));
+  const scrolls = laidOut("reserve");
+  heard.mockClear();
+  const wait = tooManyTitle(42);
+  const unsure = `${tb("reserve.unconfirmedTitle")}. ${tb("reserve.unconfirmedBody")}`;
+  const ends = [
+    [busy(42), wait],
+    [busy(42), wait],
+    [noAnswer, unsure],
+    [noAnswer, unsure],
+    [noAnswer, unsure],
+  ] as const;
+  for (const [k, [answer, words]] of ends.entries()) {
+    reply("POST /v1/reservations", answer);
+    await press("reserve-confirm");
+    expect(screen.getByTestId("reserve-notice")).toBeTruthy();
+    expect(scrolls()).toEqual(Array.from({ length: k + 1 }, () => ({ y: 628, animated: false })));
+    expect(heard).toHaveBeenCalledTimes(k + 1);
+    expect(heard).toHaveBeenLastCalledWith(words);
+  }
+  forgetLayout();
+  heard.mockRestore();
+});
+
+test("the notice is brought once the phone has laid it out, never before", async () => {
+  signIn();
+  const { intent, offer } = offered();
+  await open(reviewUrl(intent.id, offer.id));
+  const scrolls = laidOut("reserve");
+  let lose: () => void = () => undefined;
+  reply(
+    "POST /v1/reservations",
+    () =>
+      new Promise<Response>((_answered, refuse) => {
+        lose = () => {
+          refuse(new TypeError("Network request failed"));
+        };
+      }),
+  );
+  await press("reserve-confirm");
+  // On its way, however long it takes: nothing to bring yet.
+  await settle(1000);
+  expect(scrolls()).toEqual([]);
+  await act(() => {
+    lose();
+  });
+  for (let waited = 0; !screen.queryByTestId("reserve-notice") && waited < 50; waited += 1) await settle(1);
+  expect(screen.getByTestId("reserve-notice")).toBeTruthy();
+  await settle(LAID_OUT_MS / 2);
+  expect(scrolls()).toEqual([]);
+  await settle(LAID_OUT_MS / 2);
+  expect(scrolls()).toHaveLength(1);
+  forgetLayout();
+});
+
+test("a wait that comes from a read made on its own moves nothing: only a press does", async () => {
+  signIn();
+  const { intent, offer } = offered();
+  await open(reviewUrl(intent.id, offer.id));
+  const scrolls = laidOut("reserve");
+  // Old enough to be read again once the connection is back.
+  await settle(31_000);
+  reply("POST /v1/reservation-previews", busy(42));
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle();
+  expect(screen.getByText(tooManyTitle(42))).toBeTruthy();
+  expect(scrolls()).toEqual([]);
+  forgetLayout();
 });
 
 test("a lost answer stays a lost answer: read again after a reconnect, or left and opened again, Réessayer sends the same key (T54)", async () => {

@@ -47,16 +47,29 @@ import {
   type ReservationPreviewBody,
 } from "./shapes.ts";
 
-/** What the buyer saw on B09 and reserves: the offer at its version, and its terms as stated there. */
+/** What's reserved, at the version the buyer read (T27): an offer, a shop's price of the day, or its private
+ * answer (Stage 3, slice 7). */
+export type ReserveSource =
+  | { type: "offer"; id: string; version: number }
+  /** `acceptedZoneId`: the shop's zone when it isn't one of Mes zones, accepted for this reservation alone
+   * (T18); null otherwise. */
+  | { type: "daily_price"; id: string; version: number; acceptedZoneId: string | null }
+  | { type: "price_answer"; id: string; version: number };
+
+/** What the buyer saw and reserves: its source, and its terms as stated there. */
 export type ReserveTerms = {
-  offerId: string;
-  version: number;
-  branchId: string;
+  source: ReserveSource;
+  /** The branch the review shows. An offer names it from the start; a price is one branch's, which its
+   * preview names: null until then. */
+  branchId: string | null;
   variantId: string;
   quantity: number;
   /** The total the buyer accepted (« À payer au retrait »), in whole F CFA. */
   total: number;
 };
+
+/** The most units one reservation takes at a day's price or a private answer (FQ115; the contract's). */
+export const MOST_AT_A_PRICE = 5;
 
 /** Where and when to collect, from the branch's own details (spec §14). */
 export type PickupPlace = { address: string; landmark: string | null; hours: Period[] };
@@ -171,9 +184,26 @@ export const theirReservation = (body: ReservationBody): TheirReservation => ({
   serverTime: body.server_time,
 });
 
+function sourceOf(source: ReserveSource): ReservationCreateBody["source"] {
+  switch (source.type) {
+    case "offer":
+      return { type: "offer", offer_id: source.id, offer_version: source.version };
+    case "daily_price":
+      return {
+        type: "daily_price",
+        price_id: source.id,
+        price_version: source.version,
+        ...(source.acceptedZoneId === null ? {} : { accepted_zone_id: source.acceptedZoneId }),
+      };
+    case "price_answer":
+      return { type: "price_answer", answer_id: source.id, answer_version: source.version };
+  }
+}
+
 const bodyOf = (terms: ReserveTerms): ReservationCreateBody => ({
-  source: { type: "offer", offer_id: terms.offerId, offer_version: terms.version },
-  branch_id: terms.branchId,
+  source: sourceOf(terms.source),
+  // A price is its branch's alone, so the contract refuses one named beside it.
+  ...(terms.source.type === "offer" && terms.branchId !== null ? { branch_id: terms.branchId } : {}),
   variant_id: terms.variantId,
   quantity: terms.quantity,
   accepted_total_xof: terms.total,
@@ -182,7 +212,7 @@ const bodyOf = (terms: ReserveTerms): ReservationCreateBody => ({
 /** An answer for another branch, product, quantity or total than the terms sent is no answer: the
  * amount shown is always the one the buyer accepted. */
 const answersTerms = (body: ReservationPreviewBody | ReservationBody, terms: ReserveTerms) =>
-  body.branch.id === terms.branchId &&
+  (terms.branchId === null || body.branch.id === terms.branchId) &&
   body.product.variant.id === terms.variantId &&
   body.quantity === terms.quantity &&
   body.total_xof === terms.total;
@@ -198,6 +228,12 @@ export async function previewReservation(send: Send, terms: ReserveTerms): Promi
   return { data: previewed(answer.data), at: answer.at };
 }
 
+/** Whether a reservation is the one asked for: made on that offer, or on no offer at all. */
+const madeFrom = (body: ReservationBody, source: ReserveSource) =>
+  source.type === "offer"
+    ? body.offer_id === source.id && body.offer_version === source.version
+    : body.offer_id === undefined && (body.source === undefined || body.source === source.type);
+
 /** `POST /v1/reservations`: reserves, under one key for every retry (T54); a retry after a lost
  * answer gets the reservation the first try made. */
 export async function createReservation(
@@ -210,11 +246,7 @@ export async function createReservation(
     { method: "POST", path: "/v1/reservations", headers: commandHeaders(key), body: bodyOf(terms) },
     isReservation,
   );
-  if (
-    !answersTerms(answer.data, terms) ||
-    answer.data.offer_id !== terms.offerId ||
-    answer.data.offer_version !== terms.version
-  )
+  if (!answersTerms(answer.data, terms) || !madeFrom(answer.data, terms.source))
     throw new FailureError({ kind: "unavailable" });
   return { data: theirReservation(answer.data), at: answer.at };
 }

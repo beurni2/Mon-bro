@@ -103,6 +103,7 @@ export const resumeValidOf = (expiresAt: string, now: number): Said => ({
 export type Refusal =
   | { kind: "gone" }
   | { kind: "conflict" }
+  | { kind: "limit" }
   | { kind: "reserved" }
   | { kind: "stale" }
   | { kind: "expired" }
@@ -126,19 +127,32 @@ export function refusalOf(error: unknown): Refusal {
     case "unavailable":
       return { kind: "unconfirmed" };
     case "rule":
-      if (failure.code === "OFFER_STALE") return { kind: "stale" };
+      if (failure.code === "OFFER_STALE" || failure.code === "PRICE_STALE") return { kind: "stale" };
       if (failure.code === "INTENT_EXPIRED") return { kind: "expired" };
+      if (failure.code === "RESERVATION_LIMIT") return { kind: "limit" };
       return { kind: "failed" };
     default:
       return { kind: "failed" };
   }
 }
 
+/** « Il n’en reste que 2. »: fewer units than asked. */
+export const stockWords = (available: number) =>
+  available === 1 ? tb("reserve.stockOne") : tb("reserve.stockFew", { count: String(available) });
+
+/** The refusals that end the review; the others leave it there. */
+export type Ending = Exclude<Refusal["kind"], "stock" | "unconfirmed" | "rateLimited">;
+export const endingOf = (refusal: Refusal | null): Ending | null =>
+  refusal && refusal.kind !== "stock" && refusal.kind !== "unconfirmed" && refusal.kind !== "rateLimited"
+    ? refusal.kind
+    : null;
+
 /** The words of a refusal that ends the review (« Revenir aux offres »). */
-export const refusalBody = (kind: "gone" | "conflict" | "reserved" | "stale" | "expired" | "failed") =>
+export const refusalBody = (kind: Ending) =>
   ({
     gone: tb("reserve.goneBody"),
     conflict: tb("reserve.conflictBody"),
+    limit: tb("reserve.priceLimit"),
     reserved: tb("reserve.reservedBody"),
     stale: tb("reserve.reconfirmBody"),
     expired: tb("reserve.expiredBody"),

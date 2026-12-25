@@ -105,6 +105,8 @@ const styles = {
       minWidth: touch,
       borderRadius: radius.control,
       borderWidth: 1,
+      // Said, not left out: Android keeps the dashed edge of a style that only drops it (docs/LIMITATIONS.md).
+      borderStyle: "solid",
       paddingVertical: 8,
       paddingHorizontal: 14,
       flexDirection: "row",

@@ -24,10 +24,13 @@ import type { ReservationView } from "../requests/pickupWords.ts";
 import type { ProductView } from "../requests/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { TextField } from "../ui/TextField.tsx";
 import { color, font, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { ProductLines } from "./Find.tsx";
@@ -35,7 +38,14 @@ import { CodeCard, MaskedCode, type CodeProps } from "./Pickup.tsx";
 import { DateLine } from "./Publish.tsx";
 
 /** The branch's card: « Wend Électronique · Pissy », the address, its landmark and the week. */
-export type PickupView = { title: string; address: string; landmark: string | null; hours: readonly string[] };
+export type PickupView = {
+  title: string;
+  address: string;
+  landmark: string | null;
+  hours: readonly string[];
+  /** « Cette boutique n’est pas dans tes zones habituelles. » (T18), at a price of the day. */
+  note?: string | null;
+};
 export type RowView = { label: string; value: string };
 
 /** What stopped the review: being read, offline or failed with nothing shown yet. */
@@ -48,7 +58,8 @@ export type ReviewStopped =
 /** F37's review, as the preview answered it. */
 export type ReviewView = {
   product: ProductView;
-  pay: Said;
+  /** Null while the quantity typed isn't one. */
+  pay: Said | null;
   rows: readonly RowView[];
   pickup: PickupView;
   deadline: Said;
@@ -70,6 +81,9 @@ export type ChangedView = {
   onRefuse: () => void;
 };
 
+/** A pickup outside the buyer's zones, to accept before "Réserver" (T18). */
+export type TickView = { label: string; ticked: boolean; onTick: () => void };
+
 /** F42: the units went to someone else before this reservation, or fewer are left than asked. */
 export type StockView = { title: string };
 
@@ -78,16 +92,31 @@ export type StockView = { title: string };
  * (part 5's F03): the clock, the neutral edge; a try with no answer keeps its clock in the circle. */
 export type ReviewNotice = { title: string; body: string | null; wait: boolean } | null;
 
+/** How many, at a price of the day or a private answer (FQ115): B06's field. */
+export type QuantityField = {
+  value: string;
+  onChange: (text: string) => void;
+  /** « Il n’en reste que 2. », or one that can't be asked for. */
+  error: string | undefined;
+  hint: string;
+};
+
 type ReviewProps = {
   onBack: () => void;
   backLabel: string;
   stopped: ReviewStopped | null;
   review: ReviewView | null;
   changed: ChangedView | null;
+  accept?: TickView | null;
   stock: StockView | null;
   product: ProductView | null;
   /** A refusal that ends the review, in its words, with « Revenir aux offres ». */
   refused: string | null;
+  /** The way on once refused or out of units, at a price: « Revenir aux prix ». */
+  onward?: string;
+  quantity?: QuantityField | null;
+  /** The server hasn't judged that quantity yet. */
+  waiting?: boolean;
   notice: ReviewNotice;
   busy: boolean;
   offline: boolean;
@@ -142,6 +171,7 @@ function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => vo
         <Txt style={styles.grow}>{pickup.address}</Txt>
       </View>
       {pickup.landmark ? <Txt variant="sub">{pickup.landmark}</Txt> : null}
+      {pickup.note ? <Txt testID="reserve-outside">{pickup.note}</Txt> : null}
       {pickup.hours.map((line, index) =>
         index === 0 ? (
           <View key={line} style={styles.inline}>
@@ -204,41 +234,48 @@ function Changed({ changed }: { changed: ChangedView }) {
           </Txt>
         </View>
       </View>
-      <Rows bare rows={changed.feeRows} testID="reserve-changed-fees" />
+      {changed.feeRows.length > 0 ? <Rows bare rows={changed.feeRows} testID="reserve-changed-fees" /> : null}
     </Card>
   );
 }
 
 /** B22 before reserving: F37, F40 and F42 by what the server answered. */
 export function ReservationReview(props: ReviewProps) {
-  const { review, changed, stock, refused, notice } = props;
-  const held = props.offline || props.busy || (changed !== null && !changed.ticked);
-  const dock = refused ? (
-    <Button label={tb("reserve.backOffers")} onPress={props.onOthers} testID="reserve-others" />
-  ) : stock ? (
-    <Button label={tb("reserve.others")} onPress={props.onOthers} testID="reserve-others" />
-  ) : review ? (
-    <>
-      <Button
-        kind={props.unconfirmed ? "secondary" : "primary"}
-        label={props.unconfirmed ? tb("reserve.retry") : tb("reserve.action")}
-        onPress={props.onReserve}
-        busy={props.busy}
-        busyLabel={tb("reserve.reserving")}
-        disabled={held}
-        testID="reserve-confirm"
-      />
-      {changed ? (
+  const { review, changed, accept, stock, refused, notice } = props;
+  const held =
+    props.offline ||
+    props.busy ||
+    props.waiting === true ||
+    (changed !== null && !changed.ticked) ||
+    accept?.ticked === false;
+  const cutOff = props.offline && review !== null && !stock && !refused;
+  useAnnounce(cutOff ? "offline" : null, `${tb("reserve.offlineTitle")}. ${tb("reserve.offlineBody")}`);
+  const onward = props.onward ?? tb(refused ? "reserve.backOffers" : "reserve.others");
+  const dock =
+    refused || stock ? (
+      <Button label={onward} onPress={props.onOthers} testID="reserve-others" />
+    ) : review ? (
+      <>
         <Button
-          kind="secondary"
-          label={tb("reserve.refuse")}
-          onPress={changed.onRefuse}
-          disabled={props.busy}
-          testID="reserve-refuse"
+          kind={props.unconfirmed ? "secondary" : "primary"}
+          label={props.unconfirmed ? tb("reserve.retry") : tb("reserve.action")}
+          onPress={props.onReserve}
+          busy={props.busy}
+          busyLabel={tb("reserve.reserving")}
+          disabled={held}
+          testID="reserve-confirm"
         />
-      ) : null}
-    </>
-  ) : undefined;
+        {changed ? (
+          <Button
+            kind="secondary"
+            label={tb("reserve.refuse")}
+            onPress={changed.onRefuse}
+            disabled={props.busy}
+            testID="reserve-refuse"
+          />
+        ) : null}
+      </>
+    ) : undefined;
   // The page's own title says it when there's only the reservation to check.
   const title = stock ? stock.title : changed ? changed.title : refused ? tb("reserve.stoppedTitle") : null;
   return (
@@ -285,6 +322,20 @@ export function ReservationReview(props: ReviewProps) {
       {review && !stock && !refused ? (
         <>
           <ProductHead product={review.product} testID="reserve-head" />
+          {props.quantity ? (
+            <TextField
+              label={tb("compose.quantity")}
+              value={props.quantity.value}
+              onChange={props.quantity.onChange}
+              error={props.quantity.error}
+              hint={props.quantity.hint}
+              keyboardType="number-pad"
+              maxLength={2}
+              editable={!props.busy}
+              selectsAll
+              testID="reserve-quantity"
+            />
+          ) : null}
           {changed ? (
             <>
               <Changed changed={changed} />
@@ -293,22 +344,35 @@ export function ReservationReview(props: ReviewProps) {
             </>
           ) : (
             <>
-              <PayCard pay={review.pay} before />
-              <Rows bare rows={review.rows} testID="reserve-rows" />
+              {review.pay ? <PayCard pay={review.pay} before /> : null}
+              {review.rows.length > 0 ? <Rows bare rows={review.rows} testID="reserve-rows" /> : null}
             </>
           )}
           <PickupCard pickup={review.pickup} onShop={props.onShop} />
           {/* How long the hold lasts isn't said while nobody knows if it was made (part 5's F03). */}
           <Deadline deadline={review.deadline} hold={changed || props.unconfirmed ? null : review.hold} />
-          {notice ? (
+          <News said={notice?.title ?? null} sending={props.busy}>
+            {notice ? (
+              <FailurePanel
+                look="notice"
+                tone={notice.wait ? "wait" : "stopped"}
+                icon="clock"
+                title={notice.title}
+                testID="reserve-notice"
+              >
+                {notice.body ?? undefined}
+              </FailurePanel>
+            ) : null}
+          </News>
+          {cutOff ? (
             <FailurePanel
               look="notice"
-              tone={notice.wait ? "wait" : "stopped"}
-              icon="clock"
-              title={notice.title}
-              testID="reserve-notice"
+              tone="stopped"
+              icon="offline"
+              title={tb("reserve.offlineTitle")}
+              testID="reserve-cut-off"
             >
-              {notice.body ?? undefined}
+              {tb("reserve.offlineBody")}
             </FailurePanel>
           ) : null}
           {changed ? (
@@ -319,6 +383,15 @@ export function ReservationReview(props: ReviewProps) {
               onPress={changed.onTick}
               disabled={props.busy}
               testID="reserve-tick"
+            />
+          ) : null}
+          {accept ? (
+            <CheckRow
+              label={accept.label}
+              checked={accept.ticked}
+              onPress={accept.onTick}
+              disabled={props.busy}
+              testID="reserve-accept"
             />
           ) : null}
         </>
