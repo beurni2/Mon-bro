@@ -13,7 +13,8 @@ time arithmetic in datetime and timedelta, exact to the microsecond.
   spec §13   deposit: P - D at pickup; prepaid: M - P back; failure: the upfront principal back
   spec §17   outstanding = captured - verified reversals - confirmed and reserved refunds;
              below zero, the excess is over-recovered and nothing is refundable
-  T41, F12   refunds hold their amount until resolved unpaid; never more than the principal captured
+  T41, F12   refunds hold their amount until resolved unpaid, or cancelled before they were sent;
+             never more than the principal captured
 """
 
 import json
@@ -21,7 +22,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
-HOLDING = {"due", "submitted", "pending", "confirmed", "exception"}  # every state but resolved_unpaid
+HOLDING = {"due", "submitted", "pending", "confirmed", "exception"}  # all but resolved_unpaid and cancelled
 
 
 def moment(microseconds):

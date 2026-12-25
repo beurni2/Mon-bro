@@ -2,21 +2,34 @@
 // actually captured. Spec §17: what's outstanding is the principal captured, less confirmed
 // returns, less verified reversals that returned principal to the payer, less amounts reserved by
 // outstanding refunds. A refund is an obligation first: its amount is reserved when it's created,
-// and stays reserved through every state until it's confirmed paid or verified as never paid. So a
+// and stays reserved through every state until it's confirmed paid, verified as never paid, or
+// cancelled before it was sent because the partner took the payment back. So a
 // second instruction can't overlap one in flight: it gets only what's left. A failure, a
 // cancellation or an inability to supply returns exactly what's left (T39: "all remaining
 // principal").
 
 /**
  * A refund instruction's state, in spec §17's and T41's words: due → submitted → pending →
- * confirmed, or exception → verified retry or resolution. `resolved_unpaid` is the resolution
- * that the partner verified no money moved: the only state that frees the amount. A resolution
- * found paid is `confirmed`; a verified retry is a new instruction, after the old one is
- * `resolved_unpaid`.
+ * confirmed, or exception → verified retry or resolution. Two states free the amount.
+ * `resolved_unpaid` is the resolution that the partner verified no money moved: a resolution found
+ * paid is `confirmed`, and a verified retry is a new instruction, after the old one is
+ * `resolved_unpaid`. `cancelled` is a refund never sent, once the partner took the payment back:
+ * its buyer already has that money.
  */
-export type RefundState = "due" | "submitted" | "pending" | "confirmed" | "exception" | "resolved_unpaid";
+export type RefundState = "due" | "submitted" | "pending" | "confirmed" | "exception" | "resolved_unpaid" | "cancelled";
 
-const STATES: readonly RefundState[] = ["due", "submitted", "pending", "confirmed", "exception", "resolved_unpaid"];
+/** Whether a refund in each state still holds its amount (T41). */
+const HOLDS: Readonly<Record<RefundState, boolean>> = {
+  due: true,
+  submitted: true,
+  pending: true,
+  confirmed: true,
+  exception: true,
+  resolved_unpaid: false,
+  cancelled: false,
+};
+
+export const REFUND_STATES = Object.keys(HOLDS) as readonly RefundState[];
 
 /** One refund instruction on a purchase's principal. */
 export interface RefundInstruction {
@@ -47,8 +60,10 @@ function tally(principal: Principal, instructions: readonly RefundInstruction[])
   let held = francs(principal.reversed, "the reversed principal");
   for (const instruction of instructions) {
     francs(instruction.amount, "a refund's amount");
-    if (!STATES.includes(instruction.state)) throw new RangeError("money: that isn't a refund's state (spec §17)");
-    if (instruction.state !== "resolved_unpaid") held += instruction.amount;
+    if (!REFUND_STATES.includes(instruction.state)) {
+      throw new RangeError("money: that isn't a refund's state (spec §17)");
+    }
+    if (HOLDS[instruction.state]) held += instruction.amount;
   }
   return { captured, held };
 }
