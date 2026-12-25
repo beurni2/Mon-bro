@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { requestedInstant } from "../time/instants.ts";
 import {
   PartnerUnreadable,
+  type AccountAnswer,
   type Heard,
   type InstructionKind,
   type Movement,
@@ -14,7 +15,14 @@ import {
   type PartnerEvent,
   type StatementLine,
 } from "./partner.ts";
-import { CODES, SIGNATURE_HEADER, signedAt, SIMULATED, type SimulatedPartner } from "./simulated-partner.ts";
+import {
+  CODES,
+  PAYOUT_NETWORK,
+  SIGNATURE_HEADER,
+  signedAt,
+  SIMULATED,
+  type SimulatedPartner,
+} from "./simulated-partner.ts";
 
 /** Its codes in our words. One that isn't here is `unknown`: never guessed (spec §15). */
 const WORDS: Readonly<Record<string, MovementStatus>> = {
@@ -22,6 +30,12 @@ const WORDS: Readonly<Record<string, MovementStatus>> = {
   [CODES.confirmed]: "confirmed",
   [CODES.failed]: "failed",
   [CODES.reversed]: "reversed",
+};
+/** The same of an account it was asked to check. */
+const ACCOUNT_WORDS: Readonly<Record<string, AccountAnswer["status"]>> = {
+  [CODES.pending]: "pending",
+  [CODES.confirmed]: "verified",
+  [CODES.failed]: "refused",
 };
 const ASKED: readonly InstructionKind[] = ["collection", "refund", "payout"];
 const KINDS: readonly MovementKind[] = [...ASKED, "repayment", "withdrawal", "fee"];
@@ -121,6 +135,15 @@ function heard(raw: string, what: string): Heard {
   return { movements, declined, raw };
 }
 
+/** What it says of an account. Its text may hold the number, so one that can't be read is said without it (T13). */
+function accountAnswer(raw: string): AccountAnswer {
+  const answer = parsed(raw);
+  const { check, code } = isObject(answer) ? answer : {};
+  if (!isReference(check) || !isText(code)) throw new PartnerUnreadable("an account's check", "");
+  const status = Object.hasOwn(ACCOUNT_WORDS, code) ? (ACCOUNT_WORDS[code] ?? "unknown") : "unknown";
+  return { status, providerReference: check, code };
+}
+
 /** The instruction a message is about, whatever else of it can be read. */
 function aboutOf(value: unknown): PartnerEvent["about"] {
   if (!isObject(value)) return null;
@@ -134,7 +157,7 @@ const headerOf = (value: string | readonly string[] | undefined) => (typeof valu
 
 /** `signingKey` is the partner's, which its messages are checked by. */
 export function simulatedAdapter(
-  partner: Pick<SimulatedPartner, "instruct" | "lookup" | "statement">,
+  partner: Pick<SimulatedPartner, "instruct" | "lookup" | "account" | "statement">,
   signingKey: Buffer,
 ): PartnerAdapter {
   return {
@@ -147,6 +170,9 @@ export function simulatedAdapter(
     lookupRefund: async (reference) => heard(await partner.lookup("refund", reference), "a refund's lookup"),
     submitPayout: async (asked) => heard(await partner.instruct.payout(asked), "a payout"),
     lookupPayout: async (reference) => heard(await partner.lookup("payout", reference), "a payout's lookup"),
+
+    payoutNetworks: [PAYOUT_NETWORK],
+    checkAccount: (question) => Promise.resolve().then(() => accountAnswer(partner.account(question))),
 
     async statement(day) {
       const raw = await partner.statement(day);

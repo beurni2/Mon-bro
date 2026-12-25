@@ -353,6 +353,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     DailyPrice: ["id", "version", "shop:DailyPriceShop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
     DailyPriceShop: ["public_id", "name", "zone:ZoneRef"],
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
+    PayoutAccountCode: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
     SignedIn: ["step", "session:Session"],
     Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
     SecondFactorNeeded: ["step", "second_factor_token", "enrollment_required", "expires_at", "server_time"],
@@ -1175,6 +1176,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "opened_at",
       "updated_at",
     ],
+    PayoutAccountView: ["simulated", "account:PayoutAccount", "networks:PayoutNetwork[]", "holders[]", "server_time"],
+    // The number's last two digits, and never the name it's under (T13; FQ129).
+    PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
+    PayoutNetwork: ["id", "name"],
     BranchCase: [
       "id",
       "reference",
@@ -1503,9 +1508,12 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "permitted_activities[]",
       "requested_items[]",
       "campaign_eligibility:CampaignEligibility",
+      "verified_names:VerifiedNames",
       "history:VerificationEvent[]",
       "version",
     ],
+    // The owner's is put in for administration alone (../studio-verification.ts; FQ129).
+    VerifiedNames: ["shop", "owner"],
     "StudioVerification.merchant": ["id", "business_name", "business_phone_suffix", "category_ids[]", "created_at"],
     Branch: [
       "id",
@@ -1523,7 +1531,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
     VerificationDocument: ["id", "kind", "branch:BranchRef", "content_type", "byte_size", "uploaded_at"],
-    VerificationEvent: ["status", "at", "by", "reason"],
+    VerificationEvent: ["status", "at", "by", "reason", "recorded"],
     CampaignEligibility: ["status", "missing[]"],
     DocumentReadUrl: ["url", "expires_at", "server_time"],
     // S02 (spec §19): a proposal with its merchant and branch, the shop's note, its photos (signed

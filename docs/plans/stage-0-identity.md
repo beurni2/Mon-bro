@@ -112,7 +112,7 @@ Each prints what it did without the number (its last two digits only), counting 
 
 ## Not in this slice
 
-- `PUT /v1/me/zones` (Stage 1, with the geography's lists); account recovery and deletion flows (spec §32; with Stage 2's support cases); the SMS provider (FQ11), with the per-address limit and the SMS-cost guard; `ops`'s workflow (slice 8b); the sweep of dead codes and counters (the worker's first job).
+- `PUT /v1/me/zones` (Stage 1, with the geography's lists); account recovery and deletion flows (spec §32; with Stage 2's support cases); the SMS provider (FQ11), with the per-address limit and the SMS-cost guard; `ops`'s workflow (slice 8b); the sweep of dead codes and counters (the worker's first job; a payout account's codes since Stage 4, `app.payout_account_code`).
 
 ## Done when
 

@@ -12,8 +12,10 @@ import {
   devPartner,
   fakeClock,
   OUTCOME_NAMES,
+  payoutKeys,
   routeOf,
   runSender,
+  sealNumber,
   SIGNATURE_HEADER,
   signedAt,
   simulatedPartnerPresent,
@@ -37,6 +39,30 @@ afterAll(async () => {
   await sql.end({ timeout: 5 });
 });
 const trial = trialOn(sql);
+
+/** An account of a shop's, as its owner's change leaves it: its number sealed under `pickupKey`, and its job due. */
+async function accountToCheck(merchant: string, pickupKey: Buffer): Promise<string> {
+  const [account, name] = [randomId("pac"), randomId("vnm")];
+  const sealed = sealNumber(payoutKeys(pickupKey), account, "+22670000012");
+  await sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, version, created_at, updated_at)
+      VALUES (${randomId("ver")}, ${merchant}, 'approved', '{}', '[]'::jsonb, 1, ${AT}, ${AT})`;
+    await tx`
+      INSERT INTO app.verified_name (id, merchant_id, holder, name, recorded_at)
+      VALUES (${name}, ${merchant}, 'shop', 'Maison Awa', ${AT})`;
+    await tx`
+      INSERT INTO app.payout_account (id, merchant_id, provider, environment, simulated, network_id, network,
+                                      number_suffix, number_sealed, holder, verified_name_id, state, given_at, given_by,
+                                      version)
+      VALUES (${account}, ${merchant}, 'simulated', 'simulation', true, 'reseau_a', 'Réseau A', '12', ${sealed}, 'shop',
+              ${name}, 'checking', ${AT}, 'usr_owner', 1)`;
+    await tx`
+      INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+      VALUES (${randomId("job")}, 'payout_account.check', ${account}, 'queued', 0, 0, 0, ${AT}, ${AT}, ${AT})`;
+  });
+  return account;
+}
 
 /** What the acts of a test are about: a test number that has an account, a shop's branch and a published product. */
 async function stage(world: PaymentWorld) {
@@ -476,6 +502,7 @@ describe("the script, through the ops tool's own entry, on a database with dev's
         SUPABASE_URL: `https://${"a".repeat(20)}.supabase.co`,
         SUPABASE_SECRET_KEY: `sb_secret_${"not-a-key-".repeat(2)}`,
         SIMULATED_PARTNER_KEY: key(),
+        PICKUP_KEY: key(),
       };
       const heard: string[] = [];
       const start = (file: string, more: Record<string, string>) => {
@@ -487,7 +514,7 @@ describe("the script, through the ops tool's own entry, on a database with dev's
           stream.setEncoding("utf8").on("data", (text: string) => heard.push(text));
         return child;
       };
-      const api = start("server.ts", { PORT: port, SESSION_KEY: key(), TOTP_KEY: key(), PICKUP_KEY: key() });
+      const api = start("server.ts", { PORT: port, SESSION_KEY: key(), TOTP_KEY: key() });
       const worker = start("worker.ts", { MONBRO_API_URL: `http://127.0.0.1:${port}` });
       try {
         await ops(at.phone, "--play", `debit; branch=${at.publicId}; amount=700`);
@@ -499,7 +526,15 @@ describe("the script, through the ops tool's own entry, on a database with dev's
         await ops(at.phone, "--play", `${at.open} | pay`);
         const { id } = await at.order();
         await until(async () => (await world.payment(id)).theirs ?? undefined);
-        expect(heard.join("")).not.toContain(env.SIMULATED_PARTNER_KEY);
+        // And with the API's own PICKUP_KEY, opens the number of an account the partner is asked about.
+        const account = await accountToCheck(at.merchant, Buffer.from(env.PICKUP_KEY, "base64url"));
+        await until(async () => {
+          const [row] = await sql<{ state: string }[]>`SELECT state FROM app.payout_account WHERE id = ${account}`;
+          return row?.state === "verified" ? row : undefined;
+        }).catch((error: unknown) => {
+          throw new Error(`${String(error)}: ${heard.join("")}`);
+        });
+        for (const secret of [env.SIMULATED_PARTNER_KEY, env.PICKUP_KEY]) expect(heard.join("")).not.toContain(secret);
       } finally {
         const over = [api, worker].map((child) => new Promise((resolve) => child.once("exit", resolve)));
         api.kill("SIGTERM");

@@ -64,6 +64,7 @@ import {
 } from "./price-inquiries.ts";
 import { listMyFavourites, removeFavourite, saveFavourite } from "./favourites.ts";
 import { createPriceAlert, deletePriceAlert, listMyPriceAlerts, updatePriceAlert } from "./price-alerts.ts";
+import { changePayoutAccount, getPayoutAccount, requestPayoutAccountCode } from "./payout-account.ts";
 import { createBranch, createMerchant, getBranch, getMerchant, getMyPro, updateBranch, updateMerchant } from "./pro.ts";
 import { getMySavings } from "./savings.ts";
 import { receiveProviderEvent } from "./provider-events.ts";
@@ -89,7 +90,12 @@ import {
   listStudioLocalities,
   previewGeographyChange,
 } from "./studio-geography.ts";
-import { createDocumentReadUrl, decideVerification, getStudioVerification } from "./studio-verification.ts";
+import {
+  createDocumentReadUrl,
+  decideVerification,
+  getStudioVerification,
+  recordVerifiedOwnerName,
+} from "./studio-verification.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import {
   answerCatalogProposal,
@@ -535,6 +541,10 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   reconcileStudioRefund,
   followStudioRefund,
   relaunchStudioRefund,
+  getPayoutAccount,
+  requestPayoutAccountCode,
+  changePayoutAccount,
+  recordVerifiedOwnerName,
 };
 
 /**
@@ -542,9 +552,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  getPayoutAccount: "api/st4-payout-account",
-  requestPayoutAccountCode: "api/st4-payout-account",
-  changePayoutAccount: "api/st4-payout-account",
   getBranchFinances: "api/st4-settlements",
   listBranchBlockedSales: "api/st4-settlements",
   listBranchPayouts: "api/st4-settlements",

@@ -3,7 +3,13 @@
 // same suite in its test environment before any real money. A partner that can't be made to act one of
 // these parts there has that test proven another way, in the evidence of its own integration.
 import { randomBytes } from "node:crypto";
-import { PartnerReferenceReused, PartnerUnreachable, type Delivery, type PartnerAdapter } from "@monbro/api/testing";
+import {
+  PartnerReferenceReused,
+  PartnerUnreachable,
+  type Delivery,
+  type AccountQuestion,
+  type PartnerAdapter,
+} from "@monbro/api/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /** A key of ours at the partner, as a command draws one: 128 random bits. */
@@ -14,6 +20,8 @@ export interface PartnerBench {
   readonly adapter: PartnerAdapter;
   /** A shop the partner knows, and another. */
   readonly merchants: readonly [string, string];
+  /** An account in the name given with it, and one in somebody else's, where the partner pays out. */
+  readonly accounts: Readonly<Record<"right" | "wrong", Omit<AccountQuestion, "reference" | "merchant">>>;
   /** Decides how the partner takes the instruction that will have this reference. */
   act(kind: "collection" | "refund" | "payout", reference: string, part: "refuse" | "say nothing"): Promise<void>;
   /** Lets the time pass that the partner takes to finish what it has begun. */
@@ -130,6 +138,28 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
         await expect(ask[kind](reference, 3_001, merchant), kind).rejects.toThrow(PartnerReferenceReused);
         await expect(ask[kind](reference, 3_000, bench.merchants[1]), kind).rejects.toThrow(PartnerReferenceReused);
         expect((await look[kind](reference)).movements).toEqual(found.movements);
+      }
+    });
+
+    it("says whether an account is in a name, however often it's asked, and moves no money (FQ129)", async () => {
+      const { right, wrong } = bench.accounts;
+      expect(adapter.payoutNetworks.map(({ id }) => id)).toEqual(
+        expect.arrayContaining([right.network, wrong.network]),
+      );
+      for (const [account, status] of [
+        [right, "verified"],
+        [wrong, "refused"],
+      ] as const) {
+        const question = { ...account, reference: newReference(), merchant };
+        await adapter.checkAccount(question);
+        await bench.settle();
+        const answer = await adapter.checkAccount(question);
+        expect(answer).toMatchObject({ status });
+        expect(await adapter.checkAccount(question)).toEqual(answer);
+        // Nothing it answers may repeat the number or the name: what's kept of it would (T13).
+        expect(JSON.stringify(answer)).not.toContain(account.phone.slice(-8));
+        expect(JSON.stringify(answer)).not.toContain(account.holderName);
+        expect((await adapter.lookupPayout(question.reference)).movements).toEqual([]);
       }
     });
 

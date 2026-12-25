@@ -720,7 +720,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: Stage 4; the terms of the pilot (FQ22).
 - **FQ129. Who can change the account a shop is paid on.**
     - Spec §32: "Sensitive beneficiary changes require step-up verification and approved partner workflow." A stolen phone must not be enough to take a shop's money. Raised by the api lane's Stage 4 plan.
-    - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too.
+    - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too. An account in a name Mon Bro has corrected since is paid no more: the owner gives it again.
     - The other readings: no 72 hours; or Studio's approval of each change.
     - Needed by: Stage 4.
 - **FQ130. A problem with the shop, when a case about something else on the same payment is open.**

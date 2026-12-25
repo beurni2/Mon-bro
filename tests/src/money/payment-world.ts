@@ -14,6 +14,7 @@ import {
   lockOrder,
   openOrder,
   PartnerUnreachable,
+  payoutKeys,
   post,
   recordingSms,
   recovered,
@@ -26,6 +27,8 @@ import {
   testAuth,
   workOnce,
   type EndedBecause,
+  type AccountAnswer,
+  type AccountQuestion,
   type Heard,
   type Movement,
   type OrderTerms,
@@ -97,7 +100,14 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   const asked: string[] = [];
   /** The same about refunds. */
   const askedBack: string[] = [];
-  const script: { answer: Heard | Error | null; refund: Heard | Error | null } = { answer: null, refund: null };
+  const script: {
+    answer: Heard | Error | null;
+    refund: Heard | Error | null;
+    /** What it says of an account, or does while it's asked. */
+    account: ((question: AccountQuestion) => Promise<AccountAnswer>) | null;
+  } = { answer: null, refund: null, account: null };
+  /** What it was asked about the shops' accounts. */
+  const askedAccounts: AccountQuestion[] = [];
   const partner: PartnerAdapter = {
     ...simulated,
     async startCollection(instruction) {
@@ -128,10 +138,15 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
       if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
       return simulated.lookupRefund(reference);
     },
+    async checkAccount(question) {
+      askedAccounts.push(question);
+      return script.account === null ? simulated.checkAccount(question) : script.account(question);
+    },
   };
   const logs: string[] = [];
   const log = { write: (line: string) => void logs.push(line) };
   const auth = testAuth();
+  const sms = recordingSms(auth);
   const storage = fakeStorage();
   const embedding = fakeEmbedding();
   const app = buildApp(
@@ -139,7 +154,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
       sql,
       clock,
       auth,
-      sms: recordingSms(auth),
+      sms,
       environment: "dev",
       storage,
       language: fakeLanguage(),
@@ -171,7 +186,10 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     logs,
     asked,
     askedBack,
+    askedAccounts,
     script,
+    /** The codes sent, instead of a message to a phone. */
+    sms,
     post,
     sign,
     plays: simulatedPlays({ sql, clock }),
@@ -179,7 +197,11 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     /** The worker, until nothing is due, with the partner it knows. */
     async work(knows: { readonly partner?: PartnerAdapter } = { partner }) {
       for (let jobs = 0; jobs < 50; jobs += 1) {
-        const rest = (await workOnce({ sql, clock, storage, embedding, ...knows }, { log })) === "idle";
+        const rest =
+          (await workOnce(
+            { sql, clock, storage, embedding, payoutKeys: payoutKeys(auth.pickupKey), ...knows },
+            { log },
+          )) === "idle";
         // A job that fails is tried again later, and only its log line says so: here it's a bug.
         const failed = logs.find((line) => line.includes('"failure"'));
         if (failed !== undefined) throw new Error(failed);
@@ -391,7 +413,7 @@ async function untilWaiting(sql: Sql, count: number) {
  * lets go: they wait at once, and go in turn. `meanwhile` runs while they all wait.
  */
 export async function inTurn(
-  { sql }: PaymentWorld,
+  { sql }: Pick<PaymentWorld, "sql">,
   held: string | ((tx: TransactionSql) => Promise<unknown>),
   acts: readonly (() => Promise<unknown>)[],
   meanwhile: () => void | Promise<void> = () => undefined,

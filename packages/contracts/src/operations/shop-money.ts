@@ -75,7 +75,7 @@ export const SHOP_MONEY_OPERATIONS: Operation[] = [
     path: "/v1/merchants/{merchant_id}/payout-account/codes",
     summary: "Send the code that changes the payout account",
     description:
-      "For an owner of the shop alone (FQ129; spec §32: step-up verification): sends six digits by SMS to that owner's own sign-in number, for this change and nothing else. A sign-in code doesn't work in its place, nor this one to sign in. It's stored as a hash, bound to the installation that asked, and replaces the last one asked for; codes, resends and wrong tries are limited as a sign-in's are, and count apart from them (T21). Other staff of the shop get FORBIDDEN first; then a shop not verified yet, STATE_CONFLICT: the account must be in the verified name. In `dev`, only listed test numbers receive a code.",
+      "For an owner of the shop alone (FQ129; spec §32: step-up verification): sends six digits by SMS to that owner's own sign-in number, for this change and nothing else. A sign-in code doesn't work in its place, nor this one to sign in. It's stored as a hash, bound to the installation that asked, and replaces the last one asked for; codes, resends and wrong tries are limited as a sign-in's are, and count apart from them (T21). Other staff of the shop get FORBIDDEN first; then a shop not verified yet, STATE_CONFLICT, since the account must be in the verified name, and so does any shop while no payment partner is there to pay it: `networks` is empty, and no code is sent. In `dev`, only listed test numbers receive a code.",
     body: m.PayoutAccountCodeRequest,
     ok: { status: 202, json: m.PayoutAccountCode },
     errors: ["FORBIDDEN", "STATE_CONFLICT"],

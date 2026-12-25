@@ -348,3 +348,38 @@ describe("0061 on the money of the slices before it (T34, T39, T59; docs/plans/s
     }),
   );
 });
+
+describe("0065 on the shops Studio decided before it (FQ129; docs/plans/stage-4-payout-account.md section 2)", () => {
+  it(
+    "keeps the name each approved or restricted shop has that day, and none of any other",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(64));
+      const shops = new Map<string, string>();
+      for (const status of ["draft", "submitted", "needs_information", "approved", "restricted", "rejected"]) {
+        const merchant = randomId("mer");
+        shops.set(status, merchant);
+        const why = ["needs_information", "restricted", "rejected"].includes(status) ? "Un justificatif manque." : null;
+        await sql`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+                  VALUES (${merchant}, ${`Maison ${status}`}, '+22670123456', 1, ${AT}, ${AT})`;
+        await sql`
+          INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason, version,
+                                        decided_at, created_at, updated_at)
+          VALUES (${randomId("ver")}, ${merchant}, ${status}, '{}', '[]'::jsonb, ${why}, 1,
+                  ${status === "approved" ? LATER : null}, ${AT}, ${AT})`;
+      }
+      await migrate(sql, MIGRATIONS);
+      const names = await sql`
+        SELECT merchant_id, holder, name, recorded_by, recorded_at FROM app.verified_name ORDER BY name`;
+      expect(names).toEqual([
+        {
+          ...{ merchant_id: shops.get("approved"), holder: "shop", name: "Maison approved" },
+          ...{ recorded_by: null, recorded_at: new Date(LATER) },
+        },
+        {
+          ...{ merchant_id: shops.get("restricted"), holder: "shop", name: "Maison restricted" },
+          ...{ recorded_by: null, recorded_at: new Date(AT) },
+        },
+      ]);
+    }),
+  );
+});

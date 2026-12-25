@@ -292,6 +292,8 @@ const AUDIENCES: Readonly<
     DailyPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
     DailyPriceShop: ["public_id", "name", "zone"],
     CodeChallenge: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
+    // The code that changes a payout account (M18; T13): the last two digits of the owner's own number, where it went.
+    PayoutAccountCode: ["challenge_id", "phone_suffix", "expires_at", "resend_available_at", "server_time"],
     SignedIn: ["step", "session"],
     Session: ["access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "server_time"],
     SecondFactorNeeded: ["step", "second_factor_token", "enrollment_required", "expires_at", "server_time"],
@@ -1023,6 +1025,11 @@ const AUDIENCES: Readonly<
     ],
     // The shop's cases (M19; T9, T14, T20): its own sale, words and photos, and the problem in ours. Never a customer, what
     // they wrote or sent, their payment, their case, or who acted, an operator or a colleague.
+    // « Compte de versement » (M18; T13; FQ129): the account by its last two digits, whose it is by a word, and never the
+    // name it's in.
+    PayoutAccountView: ["simulated", "account", "networks", "holders", "server_time"],
+    PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
+    PayoutNetwork: ["id", "name"],
     BranchCasePage: ["items", "next_cursor", "server_time"],
     BranchCaseSummary: BRANCH_CASE_SUMMARY,
     BranchCase: [
@@ -1318,6 +1325,7 @@ const AUDIENCES: Readonly<
       "permitted_activities",
       "requested_items",
       "campaign_eligibility",
+      "verified_names",
       "history",
       "version",
     ],
@@ -1327,7 +1335,9 @@ const AUDIENCES: Readonly<
     OpeningHours: ["day", "opens", "closes"],
     PublicPhoto: ["id", "url", "width", "height"],
     VerificationDocument: ["id", "kind", "branch", "content_type", "byte_size", "uploaded_at"],
-    VerificationEvent: ["status", "at", "by", "reason"],
+    // The owner's is for administration alone, as the world's planted name proves (T9; FQ129).
+    VerifiedNames: ["shop", "owner"],
+    VerificationEvent: ["status", "at", "by", "reason", "recorded"],
     CampaignEligibility: ["status", "missing"],
     DocumentReadUrl: ["url", "expires_at", "server_time"],
     // S02 (spec §19): a proposal with its merchant and branch, the shop's note, its photos, the
@@ -2464,6 +2474,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   compareDailyPrices: [squares("everyone", "variant", "image")],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
+  recordVerifiedOwnerName: [DOSSIER_PHOTOS],
   // A shop's page: its branches' photos, as in its verification's file. Its products' public squares.
   getStudioShop: [
     {

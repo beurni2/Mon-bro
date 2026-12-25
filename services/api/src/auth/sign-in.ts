@@ -11,67 +11,12 @@ import { decide } from "../authz/decide.ts";
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
-import { fromMicros, later, pgInstant } from "../time/instants.ts";
+import { later, pgInstant } from "../time/instants.ts";
+import { checkCode, countCode, countersOf, lockAsking, lockTry, spendCode, type Tried } from "./code-limits.ts";
 import { LIMITS } from "./limits.ts";
 import { activeStudioRoles } from "./roles.ts";
 import { openSession, type Client, type IssuedSession } from "./sessions.ts";
-import { codeHash, newToken, sameHash, tokenHash } from "./tokens.ts";
-
-interface Counters {
-  readonly key: string;
-  readonly windowStart: bigint | null;
-  readonly codes: number;
-  readonly wrongTries: number;
-  readonly lastCodeAt: bigint | null;
-}
-
-/** Locks the counters at `key`, making them if they don't exist yet; read before the clock. */
-async function lockCounters(tx: postgres.TransactionSql, key: string): Promise<void> {
-  await tx`
-    INSERT INTO app.sign_in_limit (limit_key, window_started_at, codes, wrong_tries, last_code_at)
-    VALUES (${key}, '-infinity', 0, 0, NULL)
-    ON CONFLICT (limit_key) DO NOTHING
-  `;
-  await tx`SELECT limit_key FROM app.sign_in_limit WHERE limit_key = ${key} FOR UPDATE`;
-}
-
-/** The counters at `key` as they stand at `now`: a window that has passed counts nothing. */
-async function readCounters(tx: postgres.TransactionSql, key: string, now: bigint): Promise<Counters> {
-  const [row] = await tx<{ start_us: string | null; codes: number; wrong_tries: number; last_us: string | null }[]>`
-    SELECT CASE WHEN window_started_at = '-infinity' THEN NULL
-                ELSE (EXTRACT(EPOCH FROM window_started_at) * 1000000)::int8::text END AS start_us,
-           codes, wrong_tries,
-           (EXTRACT(EPOCH FROM last_code_at) * 1000000)::int8::text AS last_us
-    FROM app.sign_in_limit WHERE limit_key = ${key}
-  `;
-  const start = fromMicros(row?.start_us);
-  if (!row || start === null || now >= later(start, LIMITS.window)) {
-    return { key, windowStart: null, codes: 0, wrongTries: 0, lastCodeAt: fromMicros(row?.last_us) };
-  }
-  return {
-    key,
-    windowStart: start,
-    codes: row.codes,
-    wrongTries: row.wrong_tries,
-    lastCodeAt: fromMicros(row.last_us),
-  };
-}
-
-async function writeCounters(tx: postgres.TransactionSql, counters: Counters, now: bigint): Promise<void> {
-  const start = counters.windowStart ?? now;
-  await tx`
-    UPDATE app.sign_in_limit
-    SET window_started_at = ${pgInstant(start)}, codes = ${counters.codes}, wrong_tries = ${counters.wrongTries},
-        last_code_at = ${counters.lastCodeAt === null ? null : pgInstant(counters.lastCodeAt)}
-    WHERE limit_key = ${counters.key}
-  `;
-}
-
-/** Whole seconds until `until`, at least 1, at most a day (the contract's retry_after_seconds). */
-function secondsUntil(until: bigint, now: bigint): number {
-  const seconds = Number((until - now + 999_999n) / 1_000_000n);
-  return Math.min(86_400, Math.max(1, seconds));
-}
+import { codeHash, newToken, tokenHash } from "./tokens.ts";
 
 export type CodeOutcome =
   | {
@@ -93,28 +38,12 @@ export type CodeOutcome =
  */
 export async function requestCode(deps: Deps, phone: string, installationId: string): Promise<CodeOutcome> {
   const code = deps.sms.codeFor(phone);
+  const counters = countersOf("sign_in", phone, installationId);
   const outcome = await deps.sql.begin(async (tx): Promise<CodeOutcome> => {
-    await lockCounters(tx, `phone:${phone}`);
-    await lockCounters(tx, `installation:${installationId}`);
+    await lockAsking(tx, counters);
     const now = (await deps.clock.sample(tx)).epochMicroseconds;
-    const number = await readCounters(tx, `phone:${phone}`, now);
-    const installation = await readCounters(tx, `installation:${installationId}`, now);
-    const waits: bigint[] = [];
-    if (number.windowStart !== null) {
-      const windowEnd = later(number.windowStart, LIMITS.window);
-      if (number.codes >= LIMITS.codesPerNumber || number.wrongTries >= LIMITS.wrongTriesPerNumber)
-        waits.push(windowEnd);
-    }
-    if (number.lastCodeAt !== null && now < later(number.lastCodeAt, LIMITS.resendAfter)) {
-      waits.push(later(number.lastCodeAt, LIMITS.resendAfter));
-    }
-    if (installation.windowStart !== null && installation.codes >= LIMITS.codesPerInstallation) {
-      waits.push(later(installation.windowStart, LIMITS.window));
-    }
-    if (waits.length > 0) {
-      const until = waits.reduce((a, b) => (a > b ? a : b));
-      return { kind: "limited", retryAfterSeconds: secondsUntil(until, now) };
-    }
+    const counted = await countCode(tx, counters, now);
+    if (counted.kind === "limited") return counted;
     const challengeId = newId("chl");
     const expiresAt = later(now, LIMITS.codeLife);
     await tx`DELETE FROM app.sign_in_code WHERE phone_e164 = ${phone}`;
@@ -123,19 +52,9 @@ export async function requestCode(deps: Deps, phone: string, installationId: str
       VALUES (${challengeId}, ${phone}, ${installationId}, ${codeHash(deps.auth.sessionKey, challengeId, code)},
               ${pgInstant(now)}, ${pgInstant(expiresAt)}, NULL, NULL)
     `;
-    const codes = number.codes + 1;
-    const installationCodes = installation.codes + 1;
-    await writeCounters(tx, { ...number, codes, lastCodeAt: now }, now);
-    await writeCounters(tx, { ...installation, codes: installationCodes }, now);
-    const resendAts = [later(now, LIMITS.resendAfter)];
-    if (codes >= LIMITS.codesPerNumber) resendAts.push(later(number.windowStart ?? now, LIMITS.window));
-    if (installationCodes >= LIMITS.codesPerInstallation) {
-      resendAts.push(later(installation.windowStart ?? now, LIMITS.window));
-    }
-    const resendAt = resendAts.reduce((a, b) => (a > b ? a : b));
-    return { kind: "sent", challengeId, expiresAt, resendAt, now };
+    return { kind: "sent", challengeId, expiresAt, resendAt: counted.resendAt, now };
   });
-  if (outcome.kind === "sent") await deps.sms.send(phone, code);
+  if (outcome.kind === "sent") await deps.sms.send(phone, code, "sign_in");
   return outcome;
 }
 
@@ -187,42 +106,17 @@ export async function verifyCode(
     >`SELECT phone_e164 FROM app.sign_in_code WHERE id = ${challengeId}`;
     if (!challenge) return EXPIRED;
     const phone = challenge.phone_e164;
-    await lockCounters(tx, `phone:${phone}`);
-    const [row] = await tx<
-      { installation_id: string | null; code_hash: Uint8Array; expires_us: string; ended: boolean }[]
-    >`
-      SELECT installation_id::text AS installation_id, code_hash,
-             (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us,
-             ended_at IS NOT NULL AS ended
-      FROM app.sign_in_code WHERE id = ${challengeId} FOR UPDATE
-    `;
+    const tried: Tried = {
+      table: "sign_in_code",
+      number: countersOf("sign_in", phone, installationId).number,
+      challengeId,
+    };
+    await lockTry(tx, tried);
     const sampled = await deps.clock.sample(tx);
     const now = sampled.epochMicroseconds;
-    if (!row || row.ended || now >= BigInt(row.expires_us)) return EXPIRED;
-    const number = await readCounters(tx, `phone:${phone}`, now);
-    // A used or spent code forgets its installation at once (T13); an expired one keeps it until
-    // the next code for the number deletes it, or the worker's sweep does (before `prod`).
-    const endCode = (because: "used" | "tries") => tx`
-      UPDATE app.sign_in_code SET ended_at = ${pgInstant(now)}, ended_because = ${because}, installation_id = NULL
-      WHERE id = ${challengeId}
-    `;
-    if (number.wrongTries >= LIMITS.wrongTriesPerNumber) {
-      await endCode("tries");
-      return EXPIRED;
-    }
-    const right =
-      row.installation_id !== null &&
-      row.installation_id === installationId &&
-      sameHash(row.code_hash, codeHash(deps.auth.sessionKey, challengeId, code));
-    if (!right) {
-      const wrongTries = number.wrongTries + 1;
-      await writeCounters(tx, { ...number, wrongTries }, now);
-      const attemptsLeft = Math.max(0, LIMITS.wrongTriesPerNumber - wrongTries);
-      if (attemptsLeft === 0) await endCode("tries");
-      return { kind: "invalid", attemptsLeft };
-    }
-    await endCode("used");
-    if (number.windowStart !== null) await writeCounters(tx, { ...number, wrongTries: 0 }, now);
+    const checked = await checkCode(tx, deps, tried, { code, installationId, theirs: true }, now);
+    if (checked.kind !== "right") return checked;
+    await spendCode(tx, tried, now);
 
     if (client === "app") {
       const userId = await accountFor(tx, phone, sampled);

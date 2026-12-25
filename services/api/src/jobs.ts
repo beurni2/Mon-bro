@@ -13,6 +13,7 @@ import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { EvaluatedAdapters } from "./ai/eval/run.ts";
 import type { Deps } from "./deps.ts";
 import type { PartnerAdapter } from "./money/partner.ts";
+import type { PayoutKeys } from "./money/payout-number.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { pgInstant } from "./time/instants.ts";
 
@@ -36,7 +37,8 @@ export type JobKind =
   | "payment.follow"
   | "partner.message"
   | "refund.follow"
-  | "money_recovery.end";
+  | "money_recovery.end"
+  | "payout_account.check";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
@@ -46,6 +48,8 @@ export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {
   readonly commit?: string | undefined;
   /** The payment partner, where this environment has one (./money/payment-jobs.ts; T44). */
   readonly partner?: PartnerAdapter | undefined;
+  /** What opens a payout account's number, to ask that partner about it (./money/account-check.ts; T13). */
+  readonly payoutKeys?: PayoutKeys | undefined;
   /** The active embedding model's adapter (./ai/embedding.ts): the test adapter, `fake` (FQ93). */
   readonly embedding: EmbeddingAdapter;
 };

@@ -345,7 +345,7 @@ describe("the logs (T13)", () => {
       expect(own.logs).toHaveLength(3);
       // Each line as the API wrote it, without pino's time, process, host and request id, whose digits aren't ours.
       const text = logText(own.logs);
-      expect(own.sms.sent).toHaveLength(1);
+      expect(own.sms.sent.map(({ purpose }) => purpose)).toEqual(["sign_in"]);
       for (const sent of own.sms.sent) {
         expect(text).not.toContain(sent.phone.slice(4));
         expect(text).not.toContain(sent.code);

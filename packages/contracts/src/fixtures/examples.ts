@@ -1002,7 +1002,25 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       },
     },
   },
-  getStudioVerification: { comptoir_issa: { summary: "Comptoir Issa's application", value: pendingVerification } },
+  getStudioVerification: {
+    comptoir_issa: { summary: "Comptoir Issa's application", value: pendingVerification },
+    // The owner's name was written down, then corrected with a reason: neither is said here.
+    read_by_support: {
+      summary: "Approved, its owner's name corrected since, as support reads it",
+      value: {
+        ...pendingVerification,
+        status: "approved",
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        verified_names: { shop: merchants.comptoirIssa.business_name },
+        history: [
+          ...pendingVerification.history,
+          { status: "approved", at: "2026-12-01T15:20:00Z", by: "studio" },
+          { status: "approved", at: SERVER_TIME, by: "studio", recorded: "owner_name" },
+        ],
+        version: 4,
+      },
+    },
+  },
   createDocumentReadUrl: {
     url: {
       summary: "A five-minute URL",
@@ -1020,8 +1038,43 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         ...pendingVerification,
         status: "approved",
         permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        verified_names: { shop: merchants.comptoirIssa.business_name },
         history: [...pendingVerification.history, { status: "approved", at: SERVER_TIME, by: "studio" }],
         version: 3,
+      },
+    },
+    with_owner_name: {
+      summary: "Approved, with the owner's name from their identity document",
+      value: {
+        ...pendingVerification,
+        status: "approved",
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        verified_names: { shop: merchants.comptoirIssa.business_name, owner: "Issa Sawadogo" },
+        history: [...pendingVerification.history, { status: "approved", at: SERVER_TIME, by: "studio" }],
+        version: 3,
+      },
+    },
+  },
+  recordVerifiedOwnerName: {
+    corrected: {
+      summary: "The owner's name corrected after the approval",
+      value: {
+        ...pendingVerification,
+        status: "approved",
+        permitted_activities: ["answer_requests", "confirm_daily_prices"],
+        verified_names: { shop: merchants.comptoirIssa.business_name, owner: "Issa Sawadogo" },
+        history: [
+          ...pendingVerification.history,
+          { status: "approved", at: "2026-12-01T15:20:00Z", by: "studio" },
+          {
+            status: "approved",
+            at: SERVER_TIME,
+            by: "studio",
+            recorded: "owner_name",
+            reason: "Une lettre manquait dans le nom de famille",
+          },
+        ],
+        version: 4,
       },
     },
   },

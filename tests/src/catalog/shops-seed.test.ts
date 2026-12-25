@@ -137,6 +137,8 @@ describe("dev's Stage 2 shops (slice 2c's part 3)", () => {
         SELECT m.id, m.business_name, m.business_phone_e164 AS phone, v.status, v.permitted_activities AS activities,
                v.submitted_at, v.decided_at, v.version,
                (SELECT count(*)::int FROM app.verification_event e WHERE e.verification_id = v.id) AS history,
+               ARRAY(SELECT n.holder || ' ' || n.name FROM app.verified_name n WHERE n.merchant_id = m.id) =
+                 ARRAY['shop ' || m.business_name] AS named,
                ARRAY(SELECT c.category_id FROM app.merchant_category c WHERE c.merchant_id = m.id ORDER BY c.category_id)
                  AS categories
         FROM app.merchant m JOIN app.verification v ON v.merchant_id = m.id
@@ -148,6 +150,8 @@ describe("dev's Stage 2 shops (slice 2c's part 3)", () => {
         decided_at: null,
         version: 1,
         history: 0,
+        // The name its payout account may be in (FQ129).
+        named: true,
       };
       const electronics = ["cat_electronique"];
       expect(merchants).toEqual([

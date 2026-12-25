@@ -77,6 +77,36 @@ export interface RefundInstruction extends Instruction {
 }
 export type PayoutInstruction = Instruction;
 
+/** A mobile money network it pays out to. */
+export interface PayoutNetwork {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Whether one account is in one name (spec §18, §32; FQ129). It moves no money, so asking twice does nothing twice. */
+export interface AccountQuestion {
+  /** Ours, and the same each time this account is asked about. */
+  readonly reference: string;
+  /** The shop it would pay, by its reference at the partner. */
+  readonly merchant: string;
+  /** One of `payoutNetworks`. */
+  readonly network: string;
+  /** The whole number, and the name Mon Bro verified: only this question carries them (T13). */
+  readonly phone: string;
+  readonly holderName: string;
+}
+/**
+ * What it says of that account: `verified`, it's in that name; `refused`, it isn't, or it can't be paid; `pending`, not
+ * known yet; `unknown`, a code nobody mapped, so it's asked again. Its raw text isn't here, unlike any other answer's:
+ * it may repeat the number or the name, and nothing of ours may hold them (T13).
+ */
+export interface AccountAnswer {
+  readonly status: "pending" | "verified" | "refused" | "unknown";
+  /** Its own reference for the check, when it gives one. */
+  readonly providerReference: string | null;
+  readonly code: string;
+}
+
 /** What our route received from the partner: the headers and the body's bytes, as they came. */
 export interface Delivery {
   readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
@@ -139,6 +169,10 @@ export interface PartnerAdapter {
   /** Asks it to pay a shop what it holds for it. */
   submitPayout(instruction: PayoutInstruction): Promise<Heard>;
   lookupPayout(reference: string): Promise<Heard>;
+  /** The networks it pays out to, in the order to show them. */
+  readonly payoutNetworks: readonly PayoutNetwork[];
+  /** Asks whether an account is in the name given, and asks again until it's known. */
+  checkAccount(question: AccountQuestion): Promise<AccountAnswer>;
   /** The account's day, its lines in any order, or null while the partner hasn't closed it. */
   statement(day: string): Promise<Statement | null>;
 

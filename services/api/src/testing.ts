@@ -67,6 +67,7 @@ export { attachProofs } from "./studio-proofs.ts";
 export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";
 export { askPartner } from "./money/payment-jobs.ts";
 export { askRefund } from "./money/refund-jobs.ts";
+export { openNumber, payoutKeys, sealNumber } from "./money/payout-number.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";
@@ -117,6 +118,7 @@ export {
 } from "./catalog-index.ts";
 export { newSecret, plantSession, recordingSms, seal, testAuth, totpAt, type RecordingSms } from "./auth/testing.ts";
 export type { AuthConfig } from "./auth/config.ts";
+export { codeHash } from "./auth/tokens.ts";
 export type { Client, IssuedSession } from "./auth/sessions.ts";
 export { FAKE_STORAGE_BASE, fakeStorage, type FakeStorage, type StoredObject } from "./storage/testing.ts";
 export {

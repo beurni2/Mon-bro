@@ -33917,7 +33917,7 @@
       "post": {
         "operationId": "requestPayoutAccountCode",
         "summary": "Send the code that changes the payout account",
-        "description": "For an owner of the shop alone (FQ129; spec §32: step-up verification): sends six digits by SMS to that owner's own sign-in number, for this change and nothing else. A sign-in code doesn't work in its place, nor this one to sign in. It's stored as a hash, bound to the installation that asked, and replaces the last one asked for; codes, resends and wrong tries are limited as a sign-in's are, and count apart from them (T21). Other staff of the shop get FORBIDDEN first; then a shop not verified yet, STATE_CONFLICT: the account must be in the verified name. In `dev`, only listed test numbers receive a code.",
+        "description": "For an owner of the shop alone (FQ129; spec §32: step-up verification): sends six digits by SMS to that owner's own sign-in number, for this change and nothing else. A sign-in code doesn't work in its place, nor this one to sign in. It's stored as a hash, bound to the installation that asked, and replaces the last one asked for; codes, resends and wrong tries are limited as a sign-in's are, and count apart from them (T21). Other staff of the shop get FORBIDDEN first; then a shop not verified yet, STATE_CONFLICT, since the account must be in the verified name, and so does any shop while no payment partner is there to pay it: `networks` is empty, and no code is sent. In `dev`, only listed test numbers receive a code.",
         "parameters": [
           {
             "name": "merchant_id",
@@ -33958,7 +33958,7 @@
                     "value": {
                       "challenge_id": "chg_payout_1",
                       "phone_suffix": "03",
-                      "expires_at": "2026-12-08T10:05:00Z",
+                      "expires_at": "2026-12-08T10:10:00Z",
                       "resend_available_at": "2026-12-08T10:01:00Z",
                       "server_time": "2026-12-08T10:00:00Z"
                     }
@@ -77721,7 +77721,7 @@
       "get": {
         "operationId": "getStudioVerification",
         "summary": "Examine a verification",
-        "description": "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason. Studio roles: admin, support.",
+        "description": "The merchant, its branches, the documents' facts and the history (S03). A document's contents are read through a short-lived URL, with a reason. The owner's verified name, and the reason of a step that recorded it, are for administration alone (T9): support's answer has `verified_names` with the shop's name, and that step without its reason. Studio roles: admin, support.",
         "x-studio-roles": [
           "admin",
           "support"
@@ -77853,6 +77853,126 @@
                       ],
                       "version": 2
                     }
+                  },
+                  "read_by_support": {
+                    "summary": "Approved, its owner's name corrected since, as support reads it",
+                    "value": {
+                      "id": "ver_comptoir_issa",
+                      "status": "approved",
+                      "merchant": {
+                        "id": "mer_comptoir_issa",
+                        "business_name": "Comptoir Issa",
+                        "business_phone_suffix": "07",
+                        "category_ids": [
+                          "cat_alimentation"
+                        ],
+                        "created_at": "2026-11-30T09:00:00Z"
+                      },
+                      "branches": [
+                        {
+                          "id": "br_comptoir_issa_patte_doie",
+                          "merchant_id": "mer_comptoir_issa",
+                          "name": "Comptoir Issa",
+                          "locality": {
+                            "id": "loc_ouagadougou",
+                            "name": "Ouagadougou"
+                          },
+                          "zone": {
+                            "id": "zone_patte_doie",
+                            "name": "Patte d’Oie"
+                          },
+                          "address": "Adresse fictive, Patte d’Oie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "12:30"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "15:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            }
+                          ],
+                          "photos": [],
+                          "version": 1
+                        }
+                      ],
+                      "documents": [
+                        {
+                          "id": "doc_comptoir_issa_1",
+                          "kind": "identity_document",
+                          "content_type": "application/pdf",
+                          "byte_size": 482113,
+                          "uploaded_at": "2026-12-01T10:02:00Z"
+                        }
+                      ],
+                      "permitted_activities": [
+                        "answer_requests",
+                        "confirm_daily_prices"
+                      ],
+                      "requested_items": [],
+                      "campaign_eligibility": {
+                        "status": "not_started",
+                        "missing": [
+                          "settlement_identity",
+                          "operational_readiness",
+                          "paid_feature"
+                        ]
+                      },
+                      "history": [
+                        {
+                          "status": "draft",
+                          "at": "2026-11-30T09:00:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-01T10:05:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-01T15:20:00Z",
+                          "by": "studio"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "studio",
+                          "recorded": "owner_name"
+                        }
+                      ],
+                      "version": 4,
+                      "verified_names": {
+                        "shop": "Comptoir Issa"
+                      }
+                    }
                   }
                 }
               }
@@ -77968,7 +78088,7 @@
       "post": {
         "operationId": "decideVerification",
         "summary": "Decide on a verification",
-        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. A verification that isn't waiting for a decision answers STATE_CONFLICT; a restriction that permits all three activities, INVALID_REQUEST naming `permitted_activities`. Studio roles: admin.",
+        "description": "Approve with the permitted activities, request information, restrict a stated capability, or reject, with a reason (S03; spec §19). The merchant is told. An approval or a restriction keeps the business's name as it is then, and an approval may give the owner's too (`verified_names`; FQ129). A verification that isn't waiting for a decision answers STATE_CONFLICT; a restriction that permits all three activities, INVALID_REQUEST naming `permitted_activities`. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -78121,7 +78241,432 @@
                           "by": "studio"
                         }
                       ],
-                      "version": 3
+                      "version": 3,
+                      "verified_names": {
+                        "shop": "Comptoir Issa"
+                      }
+                    }
+                  },
+                  "with_owner_name": {
+                    "summary": "Approved, with the owner's name from their identity document",
+                    "value": {
+                      "id": "ver_comptoir_issa",
+                      "status": "approved",
+                      "merchant": {
+                        "id": "mer_comptoir_issa",
+                        "business_name": "Comptoir Issa",
+                        "business_phone_suffix": "07",
+                        "category_ids": [
+                          "cat_alimentation"
+                        ],
+                        "created_at": "2026-11-30T09:00:00Z"
+                      },
+                      "branches": [
+                        {
+                          "id": "br_comptoir_issa_patte_doie",
+                          "merchant_id": "mer_comptoir_issa",
+                          "name": "Comptoir Issa",
+                          "locality": {
+                            "id": "loc_ouagadougou",
+                            "name": "Ouagadougou"
+                          },
+                          "zone": {
+                            "id": "zone_patte_doie",
+                            "name": "Patte d’Oie"
+                          },
+                          "address": "Adresse fictive, Patte d’Oie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "12:30"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "15:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            }
+                          ],
+                          "photos": [],
+                          "version": 1
+                        }
+                      ],
+                      "documents": [
+                        {
+                          "id": "doc_comptoir_issa_1",
+                          "kind": "identity_document",
+                          "content_type": "application/pdf",
+                          "byte_size": 482113,
+                          "uploaded_at": "2026-12-01T10:02:00Z"
+                        }
+                      ],
+                      "permitted_activities": [
+                        "answer_requests",
+                        "confirm_daily_prices"
+                      ],
+                      "requested_items": [],
+                      "campaign_eligibility": {
+                        "status": "not_started",
+                        "missing": [
+                          "settlement_identity",
+                          "operational_readiness",
+                          "paid_feature"
+                        ]
+                      },
+                      "history": [
+                        {
+                          "status": "draft",
+                          "at": "2026-11-30T09:00:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-01T10:05:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "studio"
+                        }
+                      ],
+                      "version": 3,
+                      "verified_names": {
+                        "shop": "Comptoir Issa",
+                        "owner": "Issa Sawadogo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/verifications/{verification_id}/owner-name": {
+      "post": {
+        "operationId": "recordVerifiedOwnerName",
+        "summary": "Write down the owner's verified name",
+        "description": "For a shop already approved or restricted (S03; FQ129): the name of its owner, as their identity document gives it, so the shop may be paid on an account in that name. It also corrects one, with a reason: an account of the owner's given under the former name is then refused, whatever the partner had said of it, and payouts wait until the shop gives it again. A verification not decided yet, or rejected, answers STATE_CONFLICT; a correction without its reason, INVALID_REQUEST naming `reason`. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "verification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifiedOwnerName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Write down the owner's verified name",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioVerification"
+                },
+                "examples": {
+                  "corrected": {
+                    "summary": "The owner's name corrected after the approval",
+                    "value": {
+                      "id": "ver_comptoir_issa",
+                      "status": "approved",
+                      "merchant": {
+                        "id": "mer_comptoir_issa",
+                        "business_name": "Comptoir Issa",
+                        "business_phone_suffix": "07",
+                        "category_ids": [
+                          "cat_alimentation"
+                        ],
+                        "created_at": "2026-11-30T09:00:00Z"
+                      },
+                      "branches": [
+                        {
+                          "id": "br_comptoir_issa_patte_doie",
+                          "merchant_id": "mer_comptoir_issa",
+                          "name": "Comptoir Issa",
+                          "locality": {
+                            "id": "loc_ouagadougou",
+                            "name": "Ouagadougou"
+                          },
+                          "zone": {
+                            "id": "zone_patte_doie",
+                            "name": "Patte d’Oie"
+                          },
+                          "address": "Adresse fictive, Patte d’Oie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "12:30"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "15:00",
+                              "closes": "19:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "19:00"
+                            }
+                          ],
+                          "photos": [],
+                          "version": 1
+                        }
+                      ],
+                      "documents": [
+                        {
+                          "id": "doc_comptoir_issa_1",
+                          "kind": "identity_document",
+                          "content_type": "application/pdf",
+                          "byte_size": 482113,
+                          "uploaded_at": "2026-12-01T10:02:00Z"
+                        }
+                      ],
+                      "permitted_activities": [
+                        "answer_requests",
+                        "confirm_daily_prices"
+                      ],
+                      "requested_items": [],
+                      "campaign_eligibility": {
+                        "status": "not_started",
+                        "missing": [
+                          "settlement_identity",
+                          "operational_readiness",
+                          "paid_feature"
+                        ]
+                      },
+                      "history": [
+                        {
+                          "status": "draft",
+                          "at": "2026-11-30T09:00:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "submitted",
+                          "at": "2026-12-01T10:05:00Z",
+                          "by": "merchant"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-01T15:20:00Z",
+                          "by": "studio"
+                        },
+                        {
+                          "status": "approved",
+                          "at": "2026-12-02T08:40:00Z",
+                          "by": "studio",
+                          "recorded": "owner_name",
+                          "reason": "Une lettre manquait dans le nom de famille"
+                        }
+                      ],
+                      "version": 4,
+                      "verified_names": {
+                        "shop": "Comptoir Issa",
+                        "owner": "Issa Sawadogo"
+                      }
                     }
                   }
                 }
@@ -92622,7 +93167,7 @@
         "additionalProperties": false
       },
       "PayoutAccountState": {
-        "description": "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, so payouts wait for another account.",
+        "description": "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or Mon Bro has corrected the name it was in since, so payouts wait for another account.",
         "type": "string",
         "enum": [
           "checking",
@@ -105035,6 +105580,9 @@
           "campaign_eligibility": {
             "$ref": "#/components/schemas/CampaignEligibility"
           },
+          "verified_names": {
+            "$ref": "#/components/schemas/VerifiedNames"
+          },
           "history": {
             "type": "array",
             "items": {
@@ -106448,6 +106996,13 @@
             "maxLength": 500,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "The operator's reason, kept in the audit trail (spec §19)."
+          },
+          "owner_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The owner's name, as their identity document gives it: the partner checks the payout account against it. Without it, the shop can only be paid on an account in its own name, until `recordVerifiedOwnerName`."
           }
         },
         "additionalProperties": false
@@ -106541,7 +107096,15 @@
             ]
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Why, when one was given. A `recorded` step's is for administration alone (T9), since it may say the name: absent for support, even when there is one."
+          },
+          "recorded": {
+            "type": "string",
+            "enum": [
+              "owner_name"
+            ],
+            "description": "Present when this step decided nothing, and its `status` is the one the verification already had: owner_name, an administrator wrote down the owner's verified name, or corrected it (FQ129). The name itself isn't here."
           }
         }
       },
@@ -106676,6 +107239,47 @@
             "maxLength": 500,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "A note for the reviewer."
+          }
+        },
+        "additionalProperties": false
+      },
+      "VerifiedNames": {
+        "description": "The names Mon Bro verified for a shop, once it's approved or restricted: a payout account must be in one of them, and the shop never types one (FQ129).",
+        "type": "object",
+        "required": [
+          "shop"
+        ],
+        "properties": {
+          "shop": {
+            "type": "string",
+            "description": "The business's name as it was when Studio decided. A later change of the shop's doesn't change it."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The owner's, as their identity document gives it. For administration alone (T9), and absent until an administrator has written it down."
+          }
+        }
+      },
+      "VerifiedOwnerName": {
+        "description": "Write down the owner's verified name, or correct it (FQ129).",
+        "type": "object",
+        "required": [
+          "owner_name"
+        ],
+        "properties": {
+          "owner_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The owner's name, as their identity document gives it: the partner checks the payout account against it."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "Why, for the audit trail. Needed to correct a name already written down. Say what was wrong, without the name itself: the audit keeps these words."
           }
         },
         "additionalProperties": false
@@ -107435,7 +108039,7 @@
         }
       },
       "CODE_INVALID": {
-        "summary": "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
+        "summary": "The code sent by SMS is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21). A sign-in's and a payout account's are counted apart.",
         "value": {
           "code": "CODE_INVALID",
           "message": "Ce code est incorrect.",
