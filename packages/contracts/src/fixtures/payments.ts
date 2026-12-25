@@ -375,7 +375,7 @@ const huileCasePage = {
   history: [{ kind: "opened", at: day5("09:20"), text: statement }],
 };
 const broken = "La grille du ventilateur est cassée.";
-const decision = "L’article a été remis avec une grille cassée : tu es remboursé de ce que tu as payé en ligne.";
+const decision = "L’article a été remis avec une grille cassée. La décision est en ta faveur.";
 const ventilateurCase = {
   id: DECIDED_CASE,
   reference: "R2WM-8QXF",

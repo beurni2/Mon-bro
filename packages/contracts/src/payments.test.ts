@@ -5,77 +5,18 @@ import type { TSchema } from "typebox";
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 
-import { buildDocument, errorsOf, type Json, type JsonObject } from "./document.ts";
-import { SUCCESS_EXAMPLES } from "./fixtures/examples.ts";
+import { errorsOf, type JsonObject } from "./document.ts";
+import { document, enumOf, fieldsOf, isObject, objects, schemas, values } from "./examples.testing.ts";
 import { PAYMENT_CASES } from "./fixtures/payments.ts";
 import type { Operation } from "./operation.ts";
 import { OPERATIONS } from "./operations/index.ts";
 import { PAYMENT_OPERATIONS, PROVIDER_OPERATIONS } from "./operations/payments.ts";
 import { STUDIO_PAYMENT_OPERATIONS } from "./operations/studio-payments.ts";
-import { metaOf } from "./registry.ts";
 import { StudioPaymentSearch, StudioRefundFollow, StudioRefundRelaunch } from "./schemas/studio-payments.ts";
 import { SupportCase, SupportCaseCreate, SupportCaseSummary } from "./schemas/support.ts";
 import { unknownKeys } from "./strict.ts";
 
-const document = buildDocument();
-const schemas = (document.components as JsonObject).schemas as Record<string, JsonObject>;
-const isObject = (value: unknown): value is JsonObject =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
-/** Every field an operation's answer may carry, as "<schema>.<field>", at every depth. */
-function fieldsOf(op: Operation): string[] {
-  const out = new Set<string>();
-  const seen = new Set<string>();
-  const walk = (node: Json | undefined, owner: string): void => {
-    if (Array.isArray(node)) {
-      for (const item of node) walk(item, owner);
-      return;
-    }
-    if (!isObject(node)) return;
-    if (typeof node.$ref === "string") {
-      const name = node.$ref.split("/").pop() ?? "";
-      if (seen.has(name)) return;
-      seen.add(name);
-      walk(schemas[name], name);
-      return;
-    }
-    if (isObject(node.properties))
-      for (const [key, child] of Object.entries(node.properties)) {
-        out.add(`${owner}.${key}`);
-        walk(child, owner);
-      }
-    walk(node.items, owner);
-    walk(node.oneOf, owner);
-  };
-  if ("json" in op.ok) walk({ $ref: `#/components/schemas/${metaOf(op.ok.json)?.id ?? ""}` }, "");
-  return [...out].sort();
-}
-const enumOf = (name: string) => schemas[name]?.enum as string[];
-const values = (id: string) =>
-  Object.entries(SUCCESS_EXAMPLES[id] ?? {}).map(([name, example]) => ({
-    where: `${id}/${name}`,
-    value: example.value as JsonObject,
-  }));
 const MONEY = [...PAYMENT_OPERATIONS, ...PROVIDER_OPERATIONS, ...STUDIO_PAYMENT_OPERATIONS];
-
-/** Every object of the money examples that has these fields, wherever it's nested. */
-function objects(ids: readonly string[], ...fields: string[]): { where: string; value: JsonObject; now: string }[] {
-  const out: { where: string; value: JsonObject; now: string }[] = [];
-  const walk = (node: unknown, where: string, now: string): void => {
-    if (Array.isArray(node)) {
-      node.forEach((item, i) => {
-        walk(item, `${where}[${String(i)}]`, now);
-      });
-      return;
-    }
-    if (!isObject(node)) return;
-    const at = typeof node.server_time === "string" ? node.server_time : now;
-    if (fields.every((field) => field in node)) out.push({ where, value: node, now: at });
-    for (const [key, child] of Object.entries(node)) walk(child, `${where}.${key}`, at);
-  };
-  for (const id of ids) for (const { where, value } of values(id)) walk(value, where, "");
-  return out;
-}
 const BUYER = PAYMENT_OPERATIONS.map((op) => op.id);
 const STUDIO = STUDIO_PAYMENT_OPERATIONS.map((op) => op.id);
 const ALL = [...BUYER, ...STUDIO];

@@ -374,6 +374,21 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
         server_time: COUNTER,
       },
     },
+    question: {
+      summary: "Boutique A's owner, with a question from Mon Bro about a sale (Stage 4)",
+      value: {
+        branch: branches.boutiqueAGounghin,
+        pickups_due: 1,
+        on_hold: 0,
+        stock_exceptions: 0,
+        unanswered_leads: 2,
+        offers_to_reconfirm: 0,
+        prices_to_confirm: 2,
+        price_inquiries: 1,
+        case_questions: 1,
+        server_time: COUNTER,
+      },
+    },
     cashier: {
       summary: "A cashier: the counter's counts only",
       value: { branch: branches.boutiqueAGounghin, pickups_due: 1, on_hold: 0, server_time: COUNTER },

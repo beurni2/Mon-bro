@@ -531,6 +531,11 @@ export const BranchDashboard = named(
         "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each.",
       ),
     ),
+    case_questions: opt(
+      count(
+        "The shop's cases with a question from Mon Bro that waits for an answer (M19, `question.waits`), among those the caller may read (`listBranchCases`): « 1 question de Mon Bro ». Absent for anyone who may read none.",
+      ),
+    ),
     server_time: serverTime(),
   }),
 );

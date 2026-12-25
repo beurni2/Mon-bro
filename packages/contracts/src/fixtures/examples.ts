@@ -11,6 +11,8 @@ import { INTENT_EXAMPLES } from "./intents.ts";
 import { PAYMENT_EXAMPLES } from "./payments.ts";
 import { PRICE_INQUIRY_EXAMPLES, SAVED_EXAMPLES, STUDIO_PRICE_EXAMPLES } from "./price-inquiries.ts";
 import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices, storefrontPricesUntil } from "./prices.ts";
+import { SHOP_MONEY_EXAMPLES } from "./shop-money.ts";
+import { STUDIO_CASE_EXAMPLES } from "./studio-cases.ts";
 import { STUDIO_PAYMENT_EXAMPLES } from "./studio-payments.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
@@ -1189,6 +1191,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...STUDIO_PRICE_EXAMPLES,
   ...PAYMENT_EXAMPLES,
   ...STUDIO_PAYMENT_EXAMPLES,
+  ...SHOP_MONEY_EXAMPLES,
+  ...STUDIO_CASE_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
