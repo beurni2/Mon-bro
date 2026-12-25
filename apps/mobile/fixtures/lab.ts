@@ -2516,6 +2516,23 @@ export const labPayments = {
     caseId: "cas_ventilateur",
     serverTime: "2026-12-10T11:30:00.000Z",
   },
+  /** Decided for the buyer before the shop was paid: the difference and the rest are both back. */
+  bothBack: {
+    ...fanPage,
+    balance: null,
+    refunds: [
+      fanGiven,
+      {
+        ...fanGiven,
+        id: "ref_ventilateur_2",
+        amount: 10_000,
+        reason: "dispute" as const,
+        confirmedAt: "2026-12-06T09:10:00.000Z",
+      },
+    ],
+    problems: ["other" as const],
+    serverTime: "2026-12-06T11:30:00.000Z",
+  },
   /** Its case is about the refund: a problem with the shop may still be reported (FQ130). */
   another: {
     ...fanPage,

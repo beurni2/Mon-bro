@@ -622,6 +622,22 @@ describe("the case", () => {
     expect(await screen.findByTestId("case")).toBeTruthy();
   });
 
+  test("two cases about one payment are told apart by their problems, on the page and aloud (FQ130)", async () => {
+    const one = pays();
+    const refund = paymentCase(one, "refund_missing");
+    const shop = paymentCase(one, "defective");
+    await open("/moi/dossiers");
+    for (const [made, problem, other] of [
+      [refund, "refund_missing", "defective"],
+      [shop, "defective", "refund_missing"],
+    ] as const) {
+      const card = screen.getByTestId(`case-card-${made.id}-words`);
+      expect(card).toHaveTextContent(plain(tb(`support.problems.${problem}`)));
+      expect(card).not.toHaveTextContent(plain(tb(`support.problems.${other}`)));
+      expect(card.props.accessibilityLabel).toMatch(plain(tb(`support.problems.${problem}`)));
+    }
+  });
+
   test("the simulated partner's money says so on the form, its photo's wait, the case and the list; a real one never does (T44)", async () => {
     for (const simulated of [true, false]) {
       const one = pays({ simulated });

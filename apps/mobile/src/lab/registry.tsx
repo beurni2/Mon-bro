@@ -3721,6 +3721,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B28-sans-place": () => paymentPage(labPayments.noPlace),
   "B28-remboursement-a-venir": () => paymentPage(labPayments.due),
   "B28-decision-en-ta-faveur": () => paymentPage(labPayments.waits),
+  "B28-deux-remboursements": () => paymentPage(labPayments.bothBack),
   "B28-annule-par-l-operateur": () => paymentPage(labPayments.reversed),
   // Its case is about the refund, and a problem with the shop may still be reported (FQ130).
   "B28-probleme-avec-la-boutique": () => paymentPage(labPayments.another),

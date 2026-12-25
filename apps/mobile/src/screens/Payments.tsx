@@ -3,9 +3,9 @@
 // - `PaymentsPage`, B28 / Mes paiements: one line each, the last first; the one Mon Bro is checking in bolder
 //   letters; each opens its page, with the chevron such lines have (D3).
 // - `PaymentPage`, « Suivi du paiement »: one page whatever became of it. Where the money is, how much, one sentence
-//   at most, the sums that are known (D9), then the product, the shop and the payment's own facts, written one way
-//   (D4), with no line for what isn't known (D5). « Vérifier le statut » is in the bar at the foot (D6); nothing here
-//   pays (T33).
+//   at most (and, beside another refund, why this one goes back), the sums that are known (D9), then the product, the
+//   shop and the payment's own facts, written one way (D4), with no line for what isn't known (D5). « Vérifier le
+//   statut » is in the bar at the foot (D6); nothing here pays (T33).
 // - `PaymentCard`, B04 / Paiement en attente: first on Accueil while a payment is being checked (T53; D2).
 // « Simulation — aucun argent réel » is over every amount of the simulated partner's, and only over those (T44).
 // Every word comes from src/payments/paymentWords.ts; the flow is src/payments/PaymentsFlow.tsx.
@@ -158,6 +158,12 @@ function Kept({ kept, stopped }: { kept: NonNullable<PaymentPageProps["kept"]>; 
 function Body({ view }: { view: PaymentView }) {
   // « Remboursement », at the title's size and 200 % text, is wider than a phone.
   const large = useStacked();
+  const reason = view.reason ? (
+    <Txt variant="strong" testID="payment-reason">
+      {view.reason}
+      <Room />
+    </Txt>
+  ) : null;
   return (
     <>
       {view.simulated ? <Simulated /> : null}
@@ -182,15 +188,11 @@ function Body({ view }: { view: PaymentView }) {
             {view.when.text}
           </Txt>
         ) : null}
+        {view.reasonFirst ? reason : null}
         {view.body ? <Txt testID="payment-body">{view.body}</Txt> : null}
       </View>
       {view.sums.length > 0 ? <Rows bare plain rows={view.sums} testID="payment-sums" /> : null}
-      {view.reason ? (
-        <Txt variant="strong" testID="payment-reason">
-          {view.reason}
-          <Room />
-        </Txt>
-      ) : null}
+      {view.reasonFirst ? null : reason}
       <View style={styles.about} testID="payment-about">
         <Txt variant="strong">
           {view.product}

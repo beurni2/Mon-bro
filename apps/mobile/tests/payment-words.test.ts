@@ -33,9 +33,10 @@ const said = (one: TheirPayment) => {
     is.title,
     is.amount.text,
     is.when?.text,
+    is.reasonFirst ? is.reason : null,
     is.body,
     ...is.sums.map((row) => `${row.label} ${row.value}`),
-    is.reason,
+    is.reasonFirst ? null : is.reason,
     is.product,
     is.detail,
     is.shop,
@@ -133,14 +134,26 @@ test("the states no frame draws, in the same shape", () => {
     "Ta participation n’est pas confirmée.",
   ]);
   // Two refunds: the one to follow is the title's, the other has a line of its own, and they're never one sum (T38).
-  expect(said(labPayments.waits).slice(0, 7)).toEqual([
+  // Why is said with the refund it explains, above the other one's line: under it, it read as that one's reason.
+  expect(said(labPayments.waits).slice(0, 8)).toEqual([
     "Remboursement à venir",
     "10 000 F CFA",
+    "Décision de Mon Bro en ta faveur",
     "Il partira quand la boutique aura rendu l’argent.",
     "Paiement intégral 15 000 F CFA",
     "Prix final 10 000 F CFA",
     "Remboursement confirmé 5 000 F CFA",
+    "Ventilateur sur pied 16 pouces",
+  ]);
+  // Both back: the decision's reason is the 10 000's, and the difference is a line.
+  expect(said(labPayments.bothBack).slice(0, 7)).toEqual([
+    "Remboursement confirmé",
+    "10 000 F CFA remboursés",
+    "Aujourd’hui à 09:10",
     "Décision de Mon Bro en ta faveur",
+    "Paiement intégral 15 000 F CFA",
+    "Prix final 10 000 F CFA",
+    "Remboursement confirmé 5 000 F CFA",
   ]);
   // Another sum than asked, and fees: each on its line (T38).
   expect(said(labPayments.otherSum).slice(3, 5)).toEqual(["Frais 100 F CFA", "Montant débité 2 500 F CFA"]);
@@ -218,6 +231,38 @@ test("the refund to follow is the least settled, and the latest of them", () => 
   expect(title(due, sent, given)).toBe("Remboursement à venir 3 000 F CFA");
   expect(title(given, sent)).toBe("Remboursement en cours 2 000 F CFA");
   expect(title(given, back("e", "confirmed", 5_000))).toBe("Remboursement confirmé 5 000 F CFA remboursés");
+});
+
+test("the reason is the top refund's own, said once beside it, whatever the others are", () => {
+  const at = "2026-12-05T09:30:00.000Z";
+  const back = (id: string, reason: RefundReason, state: RefundState): TheirRefund => ({
+    ...refund,
+    id,
+    reason,
+    state,
+    confirmedAt: state === "confirmed" ? at : null,
+  });
+  const why = (...refunds: TheirRefund[]) => {
+    const { reason, reasonFirst } = view({ ...labPayments.partial, refunds });
+    return { reason, reasonFirst };
+  };
+  const decided = "Décision de Mon Bro en ta faveur";
+  // The difference at the top: the decision's reason isn't its own.
+  expect(why(back("a", "price_difference", "to_verify"), back("b", "dispute", "confirmed")).reason).toBeNull();
+  // The other one still under way, and two others.
+  expect(why(back("a", "price_difference", "in_progress"), back("b", "dispute", "to_verify"))).toEqual({
+    reason: decided,
+    reasonFirst: true,
+  });
+  const three = [
+    back("a", "price_difference", "confirmed"),
+    back("b", "not_supplied", "confirmed"),
+    back("c", "dispute", "confirmed"),
+  ];
+  expect(why(...three)).toEqual({ reason: decided, reasonFirst: true });
+  expect(said({ ...labPayments.partial, refunds: three }).filter((words) => words === decided)).toHaveLength(1);
+  // Alone, it stays under the sums (F07).
+  expect(why(back("b", "dispute", "confirmed"))).toEqual({ reason: decided, reasonFirst: false });
 });
 
 test("a line of Mes paiements: its type, amount, day and state; the one being checked stands out (F02)", () => {
