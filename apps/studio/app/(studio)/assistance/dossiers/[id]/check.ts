@@ -7,9 +7,9 @@ import { REASON_MAX } from "../../../../../src/command.ts";
 import type { CaseActionState, Result } from "./steps.ts";
 
 /** The actions checked before they're sent: an admin's. */
-export type Decided = Extract<CaseAction, "resolve" | "answer_appeal" | "answer_shop">;
-export const isDecided = (action: CaseAction): action is Decided =>
-  action === "resolve" || action === "answer_appeal" || action === "answer_shop";
+export const DECISIONS = ["resolve", "answer_appeal", "answer_shop"] as const satisfies readonly CaseAction[];
+export type Decided = (typeof DECISIONS)[number];
+export const isDecided = (action: CaseAction): action is Decided => DECISIONS.some((decided) => decided === action);
 
 export function review(
   from: CaseActionState,
