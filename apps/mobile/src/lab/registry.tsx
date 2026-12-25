@@ -59,12 +59,15 @@ import type { CodeProps } from "../screens/Pickup.tsx";
 import { codeSpoken, kindOf, refreshedOf, reservationViewOf } from "../requests/pickupWords.ts";
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
+import type { PriceAlert } from "../api/alerts.ts";
+import { AlertPage, AlertsPage, type AlertPageProps, type AlertsPageProps } from "../screens/Alerts.tsx";
 import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
 import type { DayComparison } from "../api/daily.ts";
 import type { AskedDetail } from "../api/inquiries.ts";
+import { alertsLine, alertViewOf, lowestLine } from "../daily/alertWords.ts";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
-import { findPacks, homePackViewOf, packViewOf, pricesViewOf } from "../daily/dayWords.ts";
+import { findPacks, homePackViewOf, packViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
 import { reviewViewOf, shopViewOf } from "../requests/shopWords.ts";
 import {
@@ -234,6 +237,7 @@ import {
   labShopReservations,
   labCounter,
   labDashboard,
+  labAlerts,
   labAsk,
   labAsked,
   labDay,
@@ -1952,6 +1956,7 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     onReserve={noop}
     answers={null}
     ask={null}
+    alert={comparison?.prices.length ? { own: false, onOpen: noop } : null}
     onWiden={comparison?.prices.length === 0 ? noop : null}
     {...more}
   />
@@ -1987,6 +1992,55 @@ const askedPage = (asked: AskedDetail) => (
     onPrices={noop}
   />
 );
+
+const same = (text: string) => ({ text, spoken: text });
+/** B25 · Mes alertes (Stage 3, slice 8), as its flow draws them (src/daily/AlertFlow.tsx). */
+const alertsAt = Date.parse(labAlerts.later);
+const alertsPage = (alerts: readonly PriceAlert[], more: Partial<AlertsPageProps> = {}) => (
+  <AlertsPage
+    onBack={noop}
+    alerts={alerts.map((one) => alertViewOf(one, alertsAt))}
+    stopped={null}
+    stale={null}
+    onOpen={noop}
+    onPrice={noop}
+    {...more}
+  />
+);
+const alertPage = (more: Partial<AlertPageProps> = {}) => (
+  <AlertPage
+    onBack={noop}
+    kind="new"
+    pack={{ entry: labAlerts.rice.entry, detail: "" }}
+    stopped={null}
+    stands={null}
+    field={{ typed: String(labAlerts.rice.target), onType: noop, error: undefined, attempt: 0 }}
+    lowest={lowestLine(labAlerts.lowest, Date.parse(labAlerts.now))}
+    facts={same(tb("alerts.days", { zones: zonesText(labAlerts.zones) }))}
+    myZones={null}
+    notice={null}
+    main={{ label: tb("alerts.create"), onPress: noop }}
+    onPause={null}
+    remove={null}
+    busy={null}
+    offline={false}
+    held={false}
+    onAlerts={noop}
+    {...more}
+  />
+);
+const ownAlert = (alert: PriceAlert, main: string, more: Partial<AlertPageProps> = {}) => {
+  const view = alertViewOf(alert, Date.parse(labAlerts.now));
+  return alertPage({
+    kind: "own",
+    stands: view.stands,
+    lowest: null,
+    facts: view.facts,
+    main: { label: main, onPress: noop },
+    remove: { asking: false, onAsk: noop, onKeep: noop, onConfirm: noop, notice: null },
+    ...more,
+  });
+};
 
 /** B30 · Assistance (slice 10), as handoff 3's part 1 F51 to F55 draw it, and its states built from
  * components. */
@@ -2558,7 +2612,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "B08-historique": () => searches({ tab: "history" }),
   "B08-chargement": () => searches({ mine: null, loading: true }),
-  "B08-recherches-et-prix": () => searches({ asked: { line: tb("ask.answersOne"), onOpen: noop } }),
+  "B08-recherches-et-prix": () =>
+    searches({
+      asked: { line: tb("ask.answersOne"), onOpen: noop },
+      alerts: { line: alertsLine({ items: [labAlerts.rice, ...labAlerts.still.slice(0, 1)] }, alertsAt), onOpen: noop },
+    }),
   "B08-prix-demandes": () => (
     <AskedListPage
       onBack={noop}
@@ -3233,6 +3291,40 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dayReview("1", { review: null, refused: priceEndingWords("conflict"), onward: tb("reserve.mine") }),
   "B11-non-suivi": () => dayPrices(null, { stopped: { kind: "notFollowed", onOthers: noop } }),
   "B11-lecture-impossible": () => dayPrices(null, { stopped: { kind: "failed", onRetry: noop } }),
+  "B25-prix-cible-atteint": () => alertsPage(labAlerts.reached),
+  "B25-creer-une-alerte": () => alertPage(),
+  // Built from components (slice 8): an amount refused, an answer that never came, as many alerts as a buyer
+  // may keep; one alert, with Mes zones since changed, in pause, over, and asked before it's deleted; one no
+  // longer there; and the list of those that watch nothing now, of none, and as last read offline (T52).
+  "B25-montant-refuse": () =>
+    alertPage({ field: { typed: "0", onType: noop, error: tb("compose.budgetZero"), attempt: 0 } }),
+  "B25-non-confirmee": () => (
+    <AfterPress
+      pressed={alertPage({ busy: "main" })}
+      answered={alertPage({ notice: { text: tb("alerts.unsureNew"), wait: false, onZones: null } })}
+    />
+  ),
+  "B25-au-complet": () => alertPage({ stopped: { kind: "full", limit: labAlerts.limit } }),
+  "B25-mon-alerte": () =>
+    ownAlert(labAlerts.rice, tb("alerts.save"), {
+      onPause: noop,
+      myZones: { label: tb("alerts.myZones", { zones: zonesText(labAlerts.otherZones) }), onUse: noop },
+    }),
+  "B25-en-pause": () => ownAlert({ ...labAlerts.rice, state: "paused" }, tb("alerts.resume")),
+  "B25-expiree": () =>
+    ownAlert({ ...labAlerts.rice, state: "expired", expiresAt: "2026-12-01T10:00:00.000Z" }, tb("alerts.renew")),
+  "B25-supprimer": () =>
+    ownAlert(labAlerts.rice, tb("alerts.save"), {
+      onPause: noop,
+      remove: { asking: true, onAsk: noop, onKeep: noop, onConfirm: noop, notice: null },
+    }),
+  "B25-supprimee": () => alertPage({ kind: "own", pack: null, stopped: { kind: "gone" } }),
+  "B25-mes-alertes": () => alertsPage(labAlerts.still),
+  "B25-aucune-alerte": () => alertsPage([]),
+  "B25-hors-connexion": () =>
+    alertsPage(labAlerts.reached, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labAlerts.later), onRetry: noop },
+    }),
   "M04-prix-a-confirmer": () =>
     dashboard(labDashboard.prices, {
       header: <ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />,

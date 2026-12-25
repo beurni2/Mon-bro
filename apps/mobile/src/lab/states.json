@@ -1032,6 +1032,47 @@
     "reference": "design/reference/screens/B24-paye-en-boutique.png"
   },
   {
+    "id": "B25-prix-cible-atteint",
+    "reference": "design/reference/screens/B25-prix-cible-atteint.png"
+  },
+  {
+    "id": "B25-creer-une-alerte",
+    "reference": "design/reference/screens/B25-creer-une-alerte.png"
+  },
+  {
+    "id": "B25-montant-refuse"
+  },
+  {
+    "id": "B25-non-confirmee"
+  },
+  {
+    "id": "B25-au-complet"
+  },
+  {
+    "id": "B25-mon-alerte"
+  },
+  {
+    "id": "B25-en-pause"
+  },
+  {
+    "id": "B25-expiree"
+  },
+  {
+    "id": "B25-supprimer"
+  },
+  {
+    "id": "B25-supprimee"
+  },
+  {
+    "id": "B25-mes-alertes"
+  },
+  {
+    "id": "B25-aucune-alerte"
+  },
+  {
+    "id": "B25-hors-connexion"
+  },
+  {
     "id": "B30-joindre-une-preuve",
     "reference": "design/reference/screens/B30-joindre-une-preuve.png"
   },

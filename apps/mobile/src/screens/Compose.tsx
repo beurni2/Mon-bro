@@ -31,6 +31,7 @@ import {
   budgetWritten,
   conditionsOf,
   countText,
+  CURRENCY,
   isBadNumber,
   MOST_BUDGET,
   MOST_DESCRIPTION,
@@ -58,8 +59,6 @@ import { color, hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { MediaHead, ProductLines } from "./Find.tsx";
 
-/** The currency as the formatter writes it after an amount ("F CFA", T48). */
-const CURRENCY = formatAmount(0).replace(/^0\s/u, "");
 const WARRANTIES: readonly Warranty[] = ["not_needed", "preferred", "required"];
 
 /** The product as B05's photo and head draw it. */

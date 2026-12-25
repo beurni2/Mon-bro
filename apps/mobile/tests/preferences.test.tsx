@@ -39,9 +39,6 @@ afterAll(() => {
   queryClient.clear();
 });
 
-// The file's first test renders the whole app for the first time, sign-in and B03's three steps:
-// 1.5 s in the session, but past Jest's 5 s on a slow `ci` runner (run 49941726502, job node, 00:34
-// UTC on 2026-12-17, a commit touching no app file). Its own limit, three times the default.
 test("the destination survives sign-in and B03: from Moi, through B03's three steps, back to Moi", async () => {
   const router = await renderRouter(app, { initialUrl: "/moi" });
   await fireEvent.press(await screen.findByTestId("me-sign-in"));
@@ -83,7 +80,7 @@ test("the destination survives sign-in and B03: from Moi, through B03's three st
   await testRouter.back("/accueil");
   expect(router.getPathname()).toBe("/accueil");
   expect(testRouter.canGoBack()).toBe(false);
-}, 15_000);
+});
 
 test("a complete profile lands at the destination with no B03, and the guest's choices on the phone go", async () => {
   world.profile = { ...newAccount(), display_name: "Ben", locality: ouaga, zones: [gounghin], profile_complete: true };

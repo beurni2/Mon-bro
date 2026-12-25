@@ -126,7 +126,7 @@ function squeezing(node: TestInstance | null): string[] {
 }
 
 /** The states drawn as a press leaves them (src/lab/AfterPress.tsx): looked at once it's answered. */
-const AFTER_PRESS = new Set(["B22-non-confirmee"]);
+const AFTER_PRESS = new Set(["B22-non-confirmee", "B25-non-confirmee"]);
 
 async function show(id: string): Promise<RenderResult> {
   const draw = REGISTRY[id];

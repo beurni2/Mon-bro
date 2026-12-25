@@ -89,9 +89,6 @@ function reserved() {
 
 const reads = (path: string) => sent("GET", path).length;
 
-// The file's first test renders the whole app for the first time: 0.7 s in the session, but past
-// Jest's 5 s there on its first run, before Babel's cache held the app's files (as
-// tests/preferences.test.tsx's first test on a slow `ci` runner). Its own limit, three times the default.
 test("back in front after half a minute away, the list on screen is read again; going away reads nothing", async () => {
   signIn();
   const due = reserved();
@@ -103,7 +100,7 @@ test("back in front after half a minute away, the list on screen is read again; 
   expect(reads("/v1/me/reservations")).toBe(before);
   await phone("active");
   expect(reads("/v1/me/reservations")).toBe(before + 1);
-}, 15_000);
+});
 
 test("back in front within half a minute, nothing is read again", async () => {
   signIn();

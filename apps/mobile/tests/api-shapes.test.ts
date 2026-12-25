@@ -3,6 +3,7 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
+import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
@@ -80,6 +81,8 @@ import {
   isVoiceConsent,
   isVoiceTicket,
   isVoiceTranscript,
+  isPriceAlertList,
+  isPriceAlertResult,
   isPriceAnswerResult,
   isPriceInquiry,
   isPriceInquiryCount,
@@ -1516,4 +1519,67 @@ test("a price asked for is read as the contract gives it; a public price is neve
   expect(counted.length).toBeGreaterThan(0);
   for (const value of counted) expect(isPriceInquiryCount(value)).toBe(true);
   expect(isPriceInquiryCount({ ...counted[0], shops: -1 })).toBe(false);
+});
+
+test("a buyer's alerts are read as the contract gives them: a price only on one that watches, at or under its target, and never a private answer (B25, T11, T27, app/st3-alerts)", async () => {
+  const lists = examples("listMyPriceAlerts") as { items: Record<string, unknown>[] }[];
+  expect(lists.length).toBeGreaterThan(1);
+  for (const value of lists) expect(isPriceAlertList(value)).toBe(true);
+  const made = [...examples("createPriceAlert"), ...examples("updatePriceAlert")] as {
+    alert: Record<string, unknown>;
+  }[];
+  expect(made.length).toBeGreaterThan(1);
+  for (const value of made) expect(isPriceAlertResult(value)).toBe(true);
+
+  const items = lists.flatMap((one) => one.items);
+  // The contract's examples hold every state the page tells apart.
+  expect(new Set(items.map((one) => one.state))).toEqual(new Set(["active", "paused", "expired", "not_followed"]));
+  const hit = items.find((one) => one.reached !== undefined) as { reached: Record<string, unknown> } & Record<
+    string,
+    unknown
+  >;
+  const still = items.find((one) => one.state === "paused") as Record<string, unknown>;
+  const withOne = (one: Record<string, unknown>) => isPriceAlertList({ ...lists[0], items: [one] });
+  expect([withOne(hit), withOne(still)]).toEqual([true, true]);
+  const target = hit.target_xof as number;
+  const [answer] = (examples("getPriceInquiry") as { answers: Record<string, unknown>[] }[]).flatMap(
+    (one) => one.answers,
+  );
+  expect(answer).toBeTruthy();
+  const refused: Record<string, unknown>[] = [
+    { ...still, reached: hit.reached },
+    { ...hit, reached: { ...hit.reached, amount_xof: target + 1 } },
+    { ...hit, reached: { ...answer, amount_xof: target } },
+    { ...hit, state: "over" },
+    { ...hit, target_xof: 0 },
+    { ...hit, target_xof: 13_500.5 },
+    { ...hit, zones: undefined },
+    { ...hit, expires_at: "demain" },
+    { ...hit, version: 0 },
+    { ...hit, variant: undefined },
+  ];
+  for (const one of refused) expect([one, withOne(one)]).toEqual([one, false]);
+  expect(isPriceAlertList({ ...lists[0], limit: undefined })).toBe(false);
+  expect(isPriceAlertList({ ...lists[0], server_time: undefined })).toBe(false);
+  expect(isPriceAlertResult({ ...made[0], server_time: undefined })).toBe(false);
+
+  // Nothing of an alert is kept but what its page reads (T9).
+  const planted = { ...hit, buyer: "x", phone: "y" };
+  const body = { ...lists[0], items: [planted], members: 3 };
+  const { data } = await alertsQuery(() => Promise.resolve({ kind: "ok", status: 200, body, serverTime: null }))();
+  expect(Object.keys(data).sort()).toEqual(["items", "limit", "serverTime"]);
+  // An answer about another pack, or another alert, isn't this command's.
+  const [one] = made;
+  const answers = () => Promise.resolve({ kind: "ok", status: 200, body: one, serverTime: null } as const);
+  const { id, variant } = one?.alert as { id: string; variant: { id: string } };
+  const terms = { target: 13_500, zones: "zon_1" };
+  await expect(createAlert(answers, "k", { variantId: variant.id, ...terms })).resolves.toMatchObject({
+    alert: { id },
+  });
+  await expect(createAlert(answers, "k", { variantId: "var_other", ...terms })).rejects.toThrow();
+  await expect(updateAlert(answers, { id, version: 1 }, { paused: true })).resolves.toMatchObject({ alert: { id } });
+  await expect(updateAlert(answers, { id: "alr_other", version: 1 }, { paused: true })).rejects.toThrow();
+  expect(Object.keys(data.items[0] ?? {}).sort()).toEqual(
+    ["entry", "expiresAt", "id", "reached", "state", "target", "version", "zones"].sort(),
+  );
 });
