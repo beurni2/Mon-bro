@@ -620,6 +620,40 @@ test("another buyer's payment reads like one that isn't there (T7)", async () =>
   expect(shown("payment-title")).toBe(false);
 });
 
+test("two refunds: why one was decided is read with it, never under the other's line", async () => {
+  const back = { state: "confirmed" as const, confirmedAt: "2026-12-08T09:00:00.000Z" };
+  const difference = { id: "ref_1", amount: 5_000, reason: "price_difference" as const, ...back };
+  const second = { id: "ref_2", amount: 10_000, reason: "dispute" as const };
+  const decided = { ...second, ...back };
+  const order = () =>
+    screen
+      .getAllByTestId(/^payment-(amount|reason|body|final|refund-ref_1)$/u)
+      .map((one) => (one.props as { testID: string }).testID);
+  pays({ ...fan, refunds: [difference, decided] });
+  await open("/paiements/pay_ventilateur");
+  expect(screen.getByTestId("payment-amount")).toHaveTextContent(/^10\s000\sF\sCFA remboursés/u);
+  expect(screen.getByTestId("payment-reason")).toHaveTextContent(/^Décision de Mon Bro en ta faveur/u);
+  expect(order()).toEqual(["payment-amount", "payment-reason", "payment-final", "payment-refund-ref_1"]);
+  await screen.unmount();
+  // What it waits for comes after why.
+  pays({ ...fan, refunds: [difference, { ...second, state: "to_verify" }] });
+  queryClient.clear();
+  await open("/paiements/pay_ventilateur");
+  expect(order()).toEqual([
+    "payment-amount",
+    "payment-reason",
+    "payment-body",
+    "payment-final",
+    "payment-refund-ref_1",
+  ]);
+  await screen.unmount();
+  // One refund alone keeps its reason under the sums, where handoff 7 draws it (F07).
+  pays({ ...fan, refunds: [decided] });
+  queryClient.clear();
+  await open("/paiements/pay_ventilateur");
+  expect(order()).toEqual(["payment-amount", "payment-final", "payment-reason"]);
+});
+
 test("no page of a payment offers to pay (T33)", async () => {
   const states: Partial<FakePayment>[] = [
     { state: "pending" },

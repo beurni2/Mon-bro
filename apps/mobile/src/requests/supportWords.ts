@@ -100,7 +100,7 @@ export type CaseCardView = {
   id: string;
   title: Said;
   badge: string;
-  /** What it's about, and the branch; none for a case about nothing in particular. */
+  /** What it's about, the branch and, about a payment, the problem; none for a case about nothing in particular. */
   about: readonly Said[];
   opened: Said;
   /** The pickup it holds waits (spec §14). */
@@ -273,7 +273,7 @@ function consequencesOf(one: OwnCase, now: number, toCollect: boolean): CaseView
   return rows.length > 0 || lines.length > 0 ? { rows, lines } : null;
 }
 
-/** « Réservation R-3218 · Hisense… », then the branch. */
+/** « Réservation R-3218 · Hisense… », then the branch and, about a payment, the problem: it may have two cases (FQ130). */
 function aboutLinesOf({ subject, payment }: Pick<OwnCase, "subject" | "payment">): Said[] {
   const about = payment ? { type: "payment" as const, ...payment } : subject;
   if (!about) return [];
@@ -287,13 +287,16 @@ function aboutLinesOf({ subject, payment }: Pick<OwnCase, "subject" | "payment">
     const where = place({ branch: about.branch });
     lines.push({ text: where, spoken: where });
   }
+  if (payment?.problem) {
+    const problem = tb(`support.problems.${payment.problem}`);
+    lines.push({ text: problem, spoken: problem });
+  }
   return lines;
 }
 
 /** `toCollect`: whether the reservation of a lifted hold can still be collected, as last read. */
 export function caseViewOf(one: OwnCase, now: number, toCollect = true): CaseView {
   const { resolution, appeal } = one;
-  const problem = one.payment?.problem ? tb(`support.problems.${one.payment.problem}`) : null;
   return {
     simulated: one.payment?.simulated ?? false,
     title: {
@@ -301,7 +304,7 @@ export function caseViewOf(one: OwnCase, now: number, toCollect = true): CaseVie
       spoken: tb("support.title", { reference: spokenReference(one.reference) }),
     },
     badge: tb(`support.badges.${one.state}`),
-    about: [...aboutLinesOf(one), ...(problem === null ? [] : [{ text: problem, spoken: problem }])],
+    about: aboutLinesOf(one),
     status: statusOf(one, now),
     consequences: consequencesOf(one, now, toCollect),
     appeal:

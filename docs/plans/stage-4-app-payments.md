@@ -26,7 +26,7 @@ Branch `app/st4-payments`, from `main` at `0525a0f59` (PR #371, the first part o
 | `reversed` | Annulé par ton opérateur | asked | Ta participation n'est pas confirmée. |
 
 - **« Vérifier le statut »** is the page's only button, in the bar at the foot (D6), while the server says the payment can be checked. What came of a press is written over it.
-- **Several refunds** on one payment, a price difference then a decision of Mon Bro's: the title is the one that most needs following (to verify, to come, under way, confirmed; the latest of them), and each other one has a line of its own with its amount, never one sum (T38). In the list, a line gives what the server says is still owed for that payment, as the contract puts it, under the least settled state.
+- **Several refunds** on one payment, a price difference then a decision of Mon Bro's: the title is the one that most needs following (to verify, to come, under way, confirmed; the latest of them), and each other one has a line of its own with its amount, never one sum (T38). Why the title's refund goes back is then said right under its amount, before any other sentence. In the list, a line gives what the server says is still owed for that payment, as the contract puts it, under the least settled state.
 - **The sums** each have a line: what was paid once a refund is the title, « Frais » above 0, « Montant débité » when the partner took another sum than asked, « Prix final », « À payer au retrait ». No line for what isn't known (D5).
 - **Offline.** The page as last read, with its hour, and « Vérifier le statut » held.
 - **Not read yet since the app was opened,** offline or on a connection that hangs: at once, from what the phone kept, Accueil's card with the reference in place of the sum; in Mes paiements, one line for each payment being checked; on its page, the reference, « Ne paie pas une deuxième fois. » and, without a connection, « Connexion nécessaire pour vérifier ce paiement. » (ux §26).
@@ -74,3 +74,16 @@ One fresh subagent read the whole slice, with throwaway tests over the fake API 
 - **« Remboursement » is wider than the screen at the title's size and 200 % text:** the title is then a size smaller and its icon stands above it. The screenshots at 200 % are the proof.
 - **Small, fixed:** the second of two payments was out of reach offline after a restart; « Annulé par ton opérateur » says what became of the buyer's place; a failed read no longer comes and goes every 15 seconds; tests for the card's place on Accueil, the words a screen reader hears, the bolder line, the busy button, and « Différence à te rembourser » once it's back.
 - **Small, answered:** one label over a list that would mix simulated and real payments: no environment can (T44); a list of real ones alone has none, and a test says so.
+
+## What the server's own answers showed (25 December 2026)
+
+Branch `app/st4-real-answers`. The api lane saved what its server answers for payments, refunds and cases, 44 bodies made on throwaway databases with the simulated partner. Each went through the app's own checks (`src/api/shapes.ts`) and its page was drawn from it, by a throwaway test that isn't kept. All 44 pass, and two pages read badly:
+
+- **Two refunds on one payment.** After a final price, a decision for the buyer makes a second refund beside the difference. The page gives the one to follow at the top and the other a line under the sums, but the reason stood last, right under that line: « Remboursement confirmé 7 500 F CFA », then « Décision de Mon Bro en ta faveur », which is why the 139 000 F CFA came back. The reason now stands at the top with the refund it explains, as soon as there's another. A payment with one refund keeps it under the sums, where handoff 7 draws it (F07). `paymentViewOf` says which (`reasonFirst`).
+- **« Mes dossiers »,** in `docs/plans/stage-4-app-payment-help.md`: only their number and their hour told two cases about one payment apart.
+
+**One new Lab state,** `B28-deux-remboursements`: both refunds back, the page that read badly.
+
+**Known limit:** when the difference is the one at the top, because the partner's answer about it is missing, the decision's refund is a line below with no reason. Nothing false is said, and the buyer's case explains the decision. For the next handoff, if it proves to matter.
+
+No new words. Tests: `tests/payments.test.tsx` "two refunds: why one was decided is read with it, never under the other's line", `tests/payment-words.test.ts` "the reason is the top refund's own, said once beside it, whatever the others are" and the words' order, `tests/payment-help.test.tsx` "two cases about one payment are told apart by their problems, on the page and aloud (FQ130)", `tests/support-words.test.ts` for the list's lines.

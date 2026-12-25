@@ -113,6 +113,8 @@ export type PaymentView = {
   sums: PaymentRow[];
   /** Why money goes back, when the body says something else. */
   reason: string | null;
+  /** Another refund has its line in the sums: said beside the refund it explains, above them, never under the other's. */
+  reasonFirst: boolean;
   product: string;
   detail: string;
   shop: string;
@@ -162,6 +164,7 @@ export function paymentViewOf(one: TheirPayment, now: string): PaymentView {
   const body = lead ? refundBody(lead) : paymentBody(one);
   // The final price beside what was paid says the difference by itself (F06, F07).
   const why = lead && lead.reason !== "price_difference" ? reasonOf(lead.reason) : null;
+  const others = one.refunds.filter((refund) => refund !== lead);
   return {
     id: one.id,
     simulated: one.simulated,
@@ -182,13 +185,12 @@ export function paymentViewOf(one: TheirPayment, now: string): PaymentView {
         : []),
       ...(one.finalPrice === null ? [] : [row("payment-final", tb("payments.price.final"), one.finalPrice)]),
       ...(one.balance === null ? [] : [row("payment-balance", tb("payments.pickup"), one.balance)]),
-      ...one.refunds
-        .filter((refund) => refund !== lead)
-        .map((refund) =>
-          row(`payment-refund-${refund.id}`, tb(`payments.refund.${refund.state}.title`), refund.amount),
-        ),
+      ...others.map((refund) =>
+        row(`payment-refund-${refund.id}`, tb(`payments.refund.${refund.state}.title`), refund.amount),
+      ),
     ],
     reason: why === body ? null : why,
+    reasonFirst: others.length > 0,
     product: one.entry.title,
     detail: entryLine(one.entry),
     shop: placeOf(one),

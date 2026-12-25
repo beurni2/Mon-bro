@@ -13,7 +13,7 @@ Branch `app/st4-payment-help`, from `main` once slice 2 (`docs/plans/stage-4-app
 - **The case.** The payment, the shop and the problem under its title, then everything B30 has: what's under way, the history, a precision, the decision, one appeal. « Voir le paiement » leads back.
 - **A decision for the buyer:** « Décision de Mon Bro en ta faveur », what Mon Bro wrote, then « Payé en ligne », « Payé au comptoir » and « Remboursement décidé ». When the shop had already been paid: « Il partira quand la boutique aura rendu l'argent. »
 - **A decision for the shop, or a case closed on the partner's word:** what Mon Bro wrote, and no sum.
-- **Mes dossiers** lists it with the others.
+- **Mes dossiers** lists it with the others, by its payment, its shop and its problem: since FQ130 one payment may have two cases, and only their number and their hour told them apart (`app/st4-real-answers`, found in the server's own answers of 25 December 2026).
 
 | The server says | Words |
 |---|---|

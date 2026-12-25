@@ -275,13 +275,15 @@ describe("a case about a payment (Stage 4, slice 3)", () => {
     );
   });
 
-  test("Moi's list names the payment and its shop, and says once that the money is simulated", () => {
+  test("Moi's list names the payment, its shop and the problem, and says once that the money is simulated", () => {
     const list = caseListOf(labPaymentCases.list, Date.parse(decided.serverTime));
     expect(list.simulated).toBe(true);
     expect(list.open[0]?.about.map(({ text }) => plain(text))).toEqual([
       "Paiement D9CW-3ZFA · Huile végétale · Marque du Marché · bidon de 5 L",
       "Boutique A · Gounghin",
+      "Je n’ai pas reçu mon remboursement",
     ]);
+    expect(list.open[0]?.spoken).toContain("Je n’ai pas reçu mon remboursement");
     expect(caseListOf(labSupport.list, Date.parse(labSupport.listAt)).simulated).toBe(false);
   });
 });
