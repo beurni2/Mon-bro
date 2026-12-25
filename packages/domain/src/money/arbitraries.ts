@@ -1,9 +1,7 @@
 // fast-check's generators for the money tests and the independent check: valid schedules within
 // spec §10.2's rules, and sequences of refund requests. Test code only.
 import fc from "fast-check";
-import type { PaymentModel, Principal, RefundState, Schedule } from "./index.ts";
-
-const STATES: readonly RefundState[] = ["due", "submitted", "pending", "confirmed", "exception", "resolved_unpaid"];
+import { REFUND_STATES, type PaymentModel, type Principal, type RefundState, type Schedule } from "./index.ts";
 
 /**
  * A valid schedule (T31) and a payment model for it. Capacities up to 60, mostly with several
@@ -71,7 +69,7 @@ export function arbitraryRefunds(): fc.Arbitrary<{
       requests: fc.array(
         fc.record({
           amount: fc.integer({ min: 0, max: captured + 2 }),
-          state: fc.constantFrom(...STATES),
+          state: fc.constantFrom(...REFUND_STATES),
         }),
         { maxLength: 8 },
       ),

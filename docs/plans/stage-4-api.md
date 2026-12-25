@@ -60,10 +60,12 @@ The accounts are the partner's money, seen from the buyers' and the shops' side.
 | The shop's debt comes back to the partner | Partner clearing | Merchant receivable |
 | The partner takes a payment back | Reversals to allocate | Partner clearing |
 | That reversal is taken from what the order still holds (section 8) | Customer funds pending, buyer refund payable, then the account that holds the shop's share | Reversals to allocate |
-| An approved correction says who bears the rest | Merchant receivable, or losses allocated | Reversals to allocate |
+| An approved correction says who bears the rest | The account that holds the shop's share, then merchant receivable; or losses allocated | Reversals to allocate |
 | The partner's own fee | Partner fees | Partner clearing |
 | Money out that nothing explains | Unexplained funds | Partner clearing |
 | A correction, approved | As proposed | As proposed |
+
+Whenever money becomes the buyer's again, what they already took back from the partner comes off first: that part is credited to the reversals to allocate, or to the losses it was written off to, and only the rest to the buyer refund payable (`docs/plans/stage-4-posting-rules.md` section 3).
 
 **Two orders, by hand,** at a final price of 10 000:
 
