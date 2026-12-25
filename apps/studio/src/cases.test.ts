@@ -55,6 +55,7 @@ describe("the queue", () => {
           state: "in_review",
           openedBy: "buyer",
           account: { reference: "A8HV-2NZE", suffix: "02" },
+          problem: null,
           subjectTitle: "Écranor 43EX1 · 43 pouces",
           onHold: true,
           assignee: { name: null },
@@ -70,6 +71,16 @@ describe("the queue", () => {
       serverTime: "2026-12-03T11:30:00Z",
     });
     expect(pickCasePage(example("listStudioSupportCases", "empty"))?.items).toEqual([]);
+  });
+
+  it("says what a buyer reported about a payment, never one Studio has no words for", () => {
+    const money = example("listStudioSupportCases", "money") as { items: Record<string, unknown>[] };
+    expect(pickCasePage(money)?.items.map((item) => [item.kind, item.problem])).toEqual([
+      ["payment_problem", "defective"],
+    ]);
+    const [item] = money.items;
+    expect(pickSummary({ ...item, problem: undefined })?.problem).toBeNull();
+    expect(pickSummary({ ...item, problem: "stolen" })).toBeNull();
   });
 
   it("keeps the next page's cursor, and a case about the account has no title", () => {

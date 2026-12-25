@@ -13,9 +13,11 @@ import {
   pickMoneySide,
   pickProof,
   pickShopSide,
+  PROBLEMS,
   reportsTheShop,
   type End,
   type MoneySide,
+  type Problem,
   type Proof,
   type ShopSide,
 } from "./case-money.ts";
@@ -178,6 +180,8 @@ export interface CaseSummary {
   readonly openedBy: OpenedBy;
   /** Null for a case without a buyer. */
   readonly account: CaseAccount | null;
+  /** What a buyer reported about a payment; null for any other case. */
+  readonly problem: Problem | null;
   /** What it's about: the product's title; null for a case about the account. */
   readonly subjectTitle: string | null;
   readonly onHold: boolean;
@@ -208,6 +212,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
   const waits = optional(value["waits_for_shop"], pickFlag);
   const correction = optional(value["correction_waits"], pickFlag);
   const news = optional(value["next_news_at"], (v) => (isInstant(v) ? v : null));
+  const problem = optional(value["problem"], (v) => oneOf(PROBLEMS, v));
   const title = optional(value["subject_title"], (v) => (isText(v, 500) ? shortened(v.trim()) : null));
   const assignee = optional(value["assignee"], pickOperator);
   const onHold = value["on_hold"];
@@ -222,6 +227,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
     waits === undefined ||
     correction === undefined ||
     news === undefined ||
+    problem === undefined ||
     title === undefined ||
     assignee === undefined ||
     typeof onHold !== "boolean" ||
@@ -237,6 +243,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
     state,
     openedBy,
     account,
+    problem,
     subjectTitle: title,
     onHold,
     assignee,
@@ -452,7 +459,7 @@ function pickAppeal(value: unknown): CaseAppeal | null {
 /** A case as Studio reads it (StudioSupportCase). */
 export interface SupportCase extends Omit<
   CaseSummary,
-  "subjectTitle" | "place" | "simulated" | "waitsForShop" | "correctionWaits"
+  "problem" | "subjectTitle" | "place" | "simulated" | "waitsForShop" | "correctionWaits"
 > {
   readonly subject: CaseSubject | null;
   /** « L'argent de ce dossier », and the shop's side (S07); null when it has none. */

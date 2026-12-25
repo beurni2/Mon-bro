@@ -33,7 +33,8 @@ export interface CaseEnd {
   readonly stillHeldBy: readonly HoldReason[];
 }
 
-/** Why giving the money back isn't open yet: the shop was never asked, or still has time to answer. */
+/** Why giving the money back isn't open yet: the shop has to be asked, a first time or again once a decision came
+ * before its answer; or it still has time to answer. */
 export const WAITS_FOR = ["shop_question", "shop_answer"] as const;
 export type WaitsFor = (typeof WAITS_FOR)[number];
 

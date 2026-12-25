@@ -256,10 +256,16 @@ test("S07 / Décider: a buyer who contests is answered with the first decision k
     },
   ]);
 
-  // The shop was never asked: only the first decision can be kept, and the way to the money is said.
-  await open(page, context, "web-money-case-appealed", "web-decide-appeal-early");
-  await expect(actions(page).getByRole("radio")).toHaveCount(1);
-  await expect(page.getByText(/^Pour rendre l’argent, posez d’abord une question à la boutique/u)).toBeVisible();
+  // The shop was never asked, or the decision came before its answer: only the first decision can be kept, and the way
+  // to the money is said.
+  for (const [asked, way] of [
+    ["web-money-case-appealed-unasked", /^Pour rendre l’argent, posez d’abord une question à la boutique/u],
+    ["web-money-case-appealed-unanswered", /^Pour rendre l’argent, posez de nouveau la question à la boutique/u],
+  ] as const) {
+    await open(page, context, asked, "web-decide-appeal-early");
+    await expect(actions(page).getByRole("radio")).toHaveCount(1);
+    await expect(page.getByText(way)).toBeVisible();
+  }
 });
 
 test("S07 / Décider: ten minutes on the API's clock, then the sums are asked again and the words stay (T1)", async ({

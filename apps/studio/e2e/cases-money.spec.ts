@@ -62,8 +62,8 @@ test("S07 / Dossiers: cases about money stand with the others, each by what it i
   await page.goto(LIST);
   const rows = page.getByRole("table").locator("tbody").getByRole("row");
   await expect(rows).toHaveText([
-    /^Problème sur un paiement\s*C7JY-4RTP\s*A8HV-2NZE\s*Pris en charge\s*Ben/u,
-    /^Problème sur un paiement\s*D4VS-7NKE · Ventilateur.*B3KD-5RWU\s*Boutique A · Gounghin\s*Pris en charge\s*Attend la réponse de la boutique\s*Nouvelle promise à l’acheteur\s*:\s*9\s+décembre à 16\s+h, date passée/su,
+    /^Problème sur un paiement\s*Remboursement non reçu\s*C7JY-4RTP\s*A8HV-2NZE\s*Pris en charge\s*Ben/u,
+    /^Problème sur un paiement\s*Produit défectueux\s*D4VS-7NKE · Ventilateur.*B3KD-5RWU\s*Boutique A · Gounghin\s*Pris en charge\s*Attend la réponse de la boutique\s*Nouvelle promise à l’acheteur\s*:\s*9\s+décembre à 16\s+h, date passée/su,
     /^Question d’une boutique sur un versement\s*M5GR-8XDQ\s*Boutique A · Gounghin\s*À prendre en charge\s*Personne/u,
     /^Argent à récupérer\s*V6JM-2QTS · Ventilateur.*Boutique A · Gounghin\s*Pris en charge/su,
   ]);

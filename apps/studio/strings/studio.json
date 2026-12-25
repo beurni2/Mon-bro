@@ -2441,6 +2441,7 @@
       "shopMayOwe": "Un versement à la boutique est en cours. S’il arrive, elle devra rendre {amount} ; sinon, cette somme sera retirée de son argent.",
       "waitsForPayout": "La décision s’appliquera quand le partenaire aura répondu. D’ici là, ni l’acheteur ni la boutique ne la lisent.",
       "askFirst": "Pour rendre l’argent, posez d’abord une question à la boutique, dans le dossier. Elle a deux jours pour répondre.",
+      "askAgain": "Pour rendre l’argent, posez de nouveau la question à la boutique, dans le dossier. Elle a deux jours pour répondre.",
       "waitForShop": "Pour rendre l’argent, attendez la réponse de la boutique, ou la fin de ses deux jours.",
       "waitForShopUntil": "Pour rendre l’argent, attendez la réponse de la boutique. Elle a jusqu’au {when}.",
       "product": "Où est le produit ?",
