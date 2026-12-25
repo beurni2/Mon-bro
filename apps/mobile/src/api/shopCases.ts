@@ -1,6 +1,7 @@
-// A shop's cases (Stage 4, slice 6a; M19; ux §15, §26; spec §17 to §19; T6, T7, T9, T14, T34, T42, T54; FQ71, FQ128;
-// docs/plans/stage-4-app-shop-disputes.md): why a sale's money is held, Mon Bro's question, the shop's answer, and what
-// was decided. For the branch's owner and manager, and for its finance role when it's about a payout.
+// A shop's cases (Stage 4, slices 6a and 6b; M19; ux §15, §26; spec §17 to §19; T6, T7, T9, T14, T34, T42, T54; FQ71,
+// FQ128; docs/plans/stage-4-app-shop-disputes.md, docs/plans/stage-4-app-shop-cases.md): why a sale's money is held, Mon
+// Bro's question, the shop's answer, what was decided and what the shop contests; and a case the shop opens itself. For
+// the branch's owner and manager, and for its finance role when it's about a payout.
 // - Each answer is copied field by field (T9): what the customer wrote, showed or paid with isn't in the contract, and a
 //   field or a step a later version adds stays out of the app.
 // - Its photos are the shop's own: kept as a count alone, never their signed addresses (T14).
@@ -21,7 +22,16 @@ const KINDS = ["dispute", "payment_taken_back", "sale", "payout", "restriction"]
 const PROBLEMS = ["not_supplied", "asked_more", "defective", "different"] as const;
 const OUTCOMES = ["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop", "closed"] as const;
 /** The steps with words of the shop's or to it, and those that say where the case stands. */
-const STEPS = ["opened", "question", "message", "answer", "decided", "reopened"] as const;
+const STEPS = [
+  "opened",
+  "question",
+  "message",
+  "answer",
+  "decided",
+  "reopened",
+  "appealed",
+  "appeal_answered",
+] as const;
 
 /** What it's about; null for one a later version adds, as each of the three below. */
 export type ShopCaseKind = (typeof KINDS)[number] | null;
@@ -59,6 +69,8 @@ export type ShopCase = ShopCaseSummary & {
   decision: { outcome: ShopCaseOutcome; message: string; decidedAt: string; notPaid: number | null } | null;
   /** The shop may still write, or add a photo. */
   canAdd: boolean;
+  /** The decision may be contested, once. */
+  canAppeal: boolean;
   serverTime: string;
 };
 
@@ -100,6 +112,7 @@ export const shopCase = (body: BranchCaseBody): ShopCase => ({
       }
     : null,
   canAdd: body.can_add,
+  canAppeal: body.can_appeal,
   serverTime: body.server_time,
 });
 
@@ -170,17 +183,22 @@ export const shopCaseQuery =
       : ownCase({ data: answer.data, at: answer.at }, branchId, caseId);
   };
 
-/** What the shop sends: words, a photo the server has, or both. */
-export type ShopAnswer = { text: string; photoId: string | null };
+/** The contract's longest message, appeal and first message. */
+export const LONGEST = 1000;
+
+/** What the shop writes: words, a photo the server has, or both. */
+export type Written = { text: string; photoId: string | null };
+
+const photosOf = ({ photoId }: Written) => (photoId === null ? {} : { photo_upload_ids: [photoId] });
 
 /** `POST /v1/branches/{branch_id}/support-cases/{case_id}/messages`: Mon Bro's question answered, or a precision. One key
- * for every try, so a lost answer sent again isn't sent twice (T54). */
+ * for every try, so a lost answer sent again isn't sent twice (T54), here as below. */
 export async function answerShopCase(
   send: Send,
   key: string,
   branchId: string,
   caseId: string,
-  { text, photoId }: ShopAnswer,
+  written: Written,
 ): Promise<Fetched<ShopCase>> {
   return ownCase(
     await fetched(
@@ -190,14 +208,62 @@ export async function answerShopCase(
         path: "/v1/branches/{branch_id}/support-cases/{case_id}/messages",
         params: { branch_id: branchId, case_id: caseId },
         headers: commandHeaders(key),
-        body: {
-          ...(text === "" ? {} : { text }),
-          ...(photoId === null ? {} : { photo_upload_ids: [photoId] }),
-        },
+        body: { ...(written.text === "" ? {} : { text: written.text }), ...photosOf(written) },
       },
       isBranchCase,
     ),
     branchId,
     caseId,
   );
+}
+
+/** `POST /v1/branches/{branch_id}/support-cases/{case_id}/appeal`: « Contester cette décision », once, in words alone.
+ * It moves no money (FQ128). */
+export async function contestShopCase(
+  send: Send,
+  key: string,
+  branchId: string,
+  caseId: string,
+  statement: string,
+): Promise<Fetched<ShopCase>> {
+  return ownCase(
+    await fetched(
+      send,
+      {
+        method: "POST",
+        path: "/v1/branches/{branch_id}/support-cases/{case_id}/appeal",
+        params: { branch_id: branchId, case_id: caseId },
+        headers: commandHeaders(key),
+        body: { statement },
+      },
+      isBranchCase,
+    ),
+    branchId,
+    caseId,
+  );
+}
+
+/** What a shop opens a case about: a sale of the branch's, or the restriction in force. */
+export type CaseAbout = { type: "sale"; sale_id: string } | { type: "restriction" };
+
+/** `POST /v1/branches/{branch_id}/support-cases` (M19 / Nouveau dossier). It holds no money and moves none. */
+export async function openShopCase(
+  send: Send,
+  key: string,
+  branchId: string,
+  about: CaseAbout,
+  written: Written,
+): Promise<Fetched<ShopCase>> {
+  const answer = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/branches/{branch_id}/support-cases",
+      params: { branch_id: branchId },
+      headers: commandHeaders(key),
+      body: { about, statement: written.text, ...photosOf(written) },
+    },
+    isBranchCase,
+  );
+  return ownCase(answer, branchId, answer.data.id);
 }

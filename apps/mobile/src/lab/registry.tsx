@@ -124,7 +124,7 @@ import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { todosOf } from "../pro/homeWords.ts";
 import { accountPageOf } from "../pro/accountWords.ts";
-import { caseListOf as shopCaseListOf, shopCaseViewOf } from "../pro/caseWords.ts";
+import { caseListOf as shopCaseListOf, newCaseOf, shopCaseViewOf, type NewCaseView } from "../pro/caseWords.ts";
 import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
   boardCardOf,
@@ -216,7 +216,7 @@ import {
 import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
-import { CasesPage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
+import { CasesPage, NewCasePage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
 import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
@@ -1800,6 +1800,7 @@ const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<ty
       refreshing={null}
       failed={null}
       onCase={noop}
+      onAsk={noop}
       {...more}
     />,
   );
@@ -1908,9 +1909,25 @@ const shopCasePage = (read: ShopCase | null, more: Partial<ComponentProps<typeof
       told={null}
       answering={null}
       onAdd={noop}
+      onContest={read?.canAppeal ? noop : null}
       {...more}
     />,
   );
+const newCase = (view: NewCaseView | null, more: Partial<ComponentProps<typeof NewCasePage>> = {}) =>
+  sales(
+    <NewCasePage
+      header={moneyHeader}
+      view={view}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      gone={false}
+      told={null}
+      answering={caseAnswering({ kind: "new", text: "", ready: false })}
+      {...more}
+    />,
+  );
+const askedOfSale = caseAnswering({ kind: "new", text: labShopCases.words });
 /** M04 · Accueil (slice 8d) for Maison Awa · Gounghin: its owner's, as handoff 0's F19 and handoff 2's
  * F12 draw it, and the cashier's, as handoff 3's part 2 F01 does. */
 const homeTab = (children: ReactNode) => (
@@ -3932,6 +3949,46 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M19-decision-argent-rendu": () => shopCasePage(labShopCases.returned),
   "M19-de-nouveau-examine": () => shopCasePage(labShopCases.again),
   "M19-paiement-repris": () => shopCasePage(labShopCases.takenBack),
+  "M19-recours": () =>
+    atEnd(
+      shopCasePage(labShopCases.givenBack, {
+        answering: caseAnswering({ kind: "contest", text: labShopCases.appeal, photo: null, onCancel: noop }),
+      }),
+    ),
+  "M19-recours-envoye": () => shopCasePage(labShopCases.appealed, { told: tp("cases.contest.sent") }),
+  "M19-recours-repondu": () => shopCasePage(labShopCases.appealAnswered),
+  "M19-nouveau-dossier": () => newCase(newCaseOf(labShopCases.sale)),
+  "M19-nouveau-dossier-restriction": () =>
+    shop(
+      <NewCasePage
+        header={moneyHeader}
+        view={newCaseOf(null)}
+        stale={null}
+        refreshing={null}
+        failed={null}
+        gone={false}
+        told={null}
+        answering={caseAnswering({ kind: "new", text: labShopCases.onRestriction, photo: { kind: "sent" } })}
+      />,
+    ),
+  "M19-nouveau-dossier-hors-connexion": () =>
+    newCase(newCaseOf(labShopCases.sale), { answering: { ...askedOfSale, offline: true } }),
+  "M19-nouveau-dossier-situation-changee": () =>
+    newCase(newCaseOf(labShopCases.sale), { told: tp("cases.new.moved"), answering: askedOfSale }),
+  "M19-nouveau-dossier-vente-debloquee": () => newCase(null, { gone: true }),
+  "M19-nouveau-dossier-chargement": () => newCase(null),
+  "M19-nouveau-dossier-erreur": () => newCase(null, { failed: { offline: false, onRetry: noop } }),
+  "M19-dossier-ouvert": () => shopCasePage(labShopCases.opened, { told: tp("cases.new.sent") }),
+  "M19-dossier-deja-ouvert": () =>
+    shopCasePage(labShopCases.opened, {
+      told: tp("cases.new.already"),
+      answering: caseAnswering({ kind: "add", text: labShopCases.more, onCancel: noop }),
+    }),
+  "M19-dossier-deja-ouvert-question": () =>
+    shopCasePage(labShopCases.asked, {
+      told: tp("cases.new.asked"),
+      answering: caseAnswering({ text: "", ready: false }),
+    }),
   "M19-dossier-indisponible": () => shopCasePage(null, { gone: true }),
   "M19-dossier-chargement": () => shopCasePage(null),
   "M19-dossier-erreur": () => shopCasePage(null, { failed: { offline: false, onRetry: noop } }),

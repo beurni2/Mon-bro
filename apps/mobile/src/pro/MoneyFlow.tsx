@@ -22,6 +22,7 @@ import { useProHeader } from "./header.tsx";
 import { blockedViewOf, moneyViewOf } from "./moneyWords.ts";
 import { stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { mayReadCase } from "./caseWords.ts";
+import { useOpensCases } from "./casesRead.ts";
 import { hasCapability } from "./words.ts";
 
 export const MONEY = "/pro/ventes/argent";
@@ -106,6 +107,7 @@ export function BlockedScreen() {
     enabled: allowed,
   });
   const { read, now, stops } = useMoney("blocked", query, branchId, allowed);
+  const opens = useOpensCases(context.active);
   const gate = useGate(context, "blocked-gate");
   if (gate) return gate;
   if (!allowed) return <Denied context={context} what="money" />;
@@ -119,6 +121,13 @@ export function BlockedScreen() {
         context.active && mayReadCase("sale", context.active.capabilities)
           ? (id) => {
               router.push({ pathname: "/pro/ventes/dossier", params: { id } });
+            }
+          : null
+      }
+      onAsk={
+        opens
+          ? (id) => {
+              router.push({ pathname: "/pro/ventes/nouveau-dossier", params: { id } });
             }
           : null
       }

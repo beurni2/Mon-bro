@@ -2790,7 +2790,7 @@ export const labAccount = {
   typed: { network: "net_b", phone: "70000017", holder: "owner" as const },
   codeSuffix: "27",
 };
-/** Slice 6a (M19): the same shop's cases, as handoff 7's F11 and F12 draw them and as the contract's examples go on
+/** Slices 6a and 6b (M19): the same shop's cases, as handoff 7's F11 and F12 draw them and as the contract's examples go on
  * (FQ128). `answeredAt` and the rest are the server's times. */
 const caseHead = {
   id: "cas_shop_ventilateur",
@@ -2818,6 +2818,7 @@ const askedCase = {
   ],
   decision: null,
   canAdd: true,
+  canAppeal: false,
   serverTime: moneyReadAt,
 };
 const answeredCase = {
@@ -2840,6 +2841,8 @@ const caseEnds = (
   history: [...answeredCase.history, { kind: "decided" as const, at: caseDecidedAt, text: message, photos: 0 }],
   decision: { outcome, message, decidedAt: caseDecidedAt, notPaid },
   canAdd: false,
+  // Only a decision against the shop (FQ128).
+  canAppeal: outcome !== "supplied_as_agreed",
   serverTime: "2026-12-10T12:00:00.000Z",
 });
 const caseDebt = { reference: "R6YB-2KVN", amount: 10_000, returnedAt: null as string | null };
@@ -2869,6 +2872,23 @@ const payoutCase = {
   held: null,
   question: null,
 };
+const givenBackCase = {
+  ...answeredCase,
+  ...caseEnds("given_back", "L’article a été remis avec une grille cassée.", 10_000),
+};
+/** Slice 6b: the shop contests that decision, and Mon Bro answers it (FQ128). */
+const caseAppeal = "La grille était entière quand le client est parti.";
+const appealedCase = {
+  ...givenBackCase,
+  state: "appealed" as const,
+  history: [
+    ...givenBackCase.history,
+    { kind: "appealed" as const, at: "2026-12-10T12:00:00.000Z", text: caseAppeal, photos: 0 },
+  ],
+  canAdd: true,
+  canAppeal: false,
+};
+const caseOpened = "Le client a bien payé 10 000 F CFA. Pourquoi cette vente est-elle bloquée ?";
 export const labShopCases = {
   now: moneyReadAt,
   answer: caseAnswer,
@@ -2876,9 +2896,40 @@ export const labShopCases = {
   /** An hour past the time to answer: still possible, until it's decided. */
   late: { ...askedCase, serverTime: "2026-12-09T10:00:00.000Z" },
   answered: answeredCase,
-  givenBack: {
-    ...answeredCase,
-    ...caseEnds("given_back", "L’article a été remis avec une grille cassée.", 10_000),
+  givenBack: givenBackCase,
+  appeal: caseAppeal,
+  appealed: appealedCase,
+  appealAnswered: {
+    ...appealedCase,
+    state: "resolved" as const,
+    history: [
+      ...appealedCase.history,
+      {
+        kind: "appeal_answered" as const,
+        at: "2026-12-11T09:00:00.000Z",
+        text: "Nous avons relu vos réponses et la photo : la décision est maintenue.",
+        photos: 0,
+      },
+    ],
+    canAdd: false,
+    serverTime: "2026-12-11T09:00:00.000Z",
+  },
+  /** A sale of « Bloqué », what the owner asks about it, and the case it opens. */
+  sale: { title: secondFan.title, reference: secondFan.reference, simulated: true },
+  words: caseOpened,
+  more: "Le client peut confirmer qu’il a tout payé.",
+  onRestriction: "Nous avons renvoyé le document demandé. La restriction est-elle toujours en place ?",
+  opened: {
+    ...askedCase,
+    id: "cas_shop_sale",
+    reference: "P2WL-6TKC",
+    kind: "sale" as const,
+    state: "open" as const,
+    problem: null,
+    sale: { reference: secondFan.reference, title: secondFan.title },
+    held: null,
+    question: null,
+    history: [{ kind: "opened" as const, at: moneyReadAt, text: caseOpened, photos: 0 }],
   },
   agreed: agreedCase,
   owes: owingCase,
@@ -2915,6 +2966,7 @@ export const labShopCases = {
     history: [{ kind: "opened" as const, at: "2026-12-05T08:00:00.000Z", text: null, photos: 0 }],
     decision: null,
     canAdd: true,
+    canAppeal: false,
     serverTime: "2026-12-05T10:00:00.000Z",
   },
   list: [

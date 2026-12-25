@@ -1615,6 +1615,7 @@
       "open": "Mon Bro va examiner ce dossier.",
       "in_review": "Mon Bro examine ce dossier.",
       "again": "Mon Bro examine de nouveau ce dossier.",
+      "appealed": "Mon Bro relit votre recours.",
       "resolved": "Terminé"
     },
     "answerBy": "Répondez avant le {date}.",
@@ -1625,7 +1626,9 @@
       "question": "Question de Mon Bro · {date}",
       "message": "Message de Mon Bro · {date}",
       "answer": "Votre réponse · {date}",
-      "decided": "Réponse précédente de Mon Bro · {date}"
+      "decided": "Réponse précédente de Mon Bro · {date}",
+      "appealed": "Votre recours · {date}",
+      "appeal_answered": "Réponse à votre recours · {date}"
     },
     "photosOne": "{count} photo jointe",
     "photos": "{count} photos jointes",
@@ -1642,6 +1645,28 @@
       "sending": "Envoi de votre précision…",
       "sent": "Votre précision est envoyée.",
       "cancel": "Annuler"
+    },
+    "contest": {
+      "open": "Contester cette décision",
+      "note": "Vous pouvez contester cette décision une seule fois.",
+      "label": "Pourquoi contestez-vous cette décision ?",
+      "send": "Envoyer mon recours",
+      "sending": "Envoi de votre recours…",
+      "sent": "Votre recours est envoyé.",
+      "meanwhile": "La décision s’applique en attendant."
+    },
+    "new": {
+      "title": "Contacter l’assistance",
+      "note": "Vous lirez la réponse dans Boutique, sous « Assistance ».",
+      "label": "Votre message",
+      "send": "Envoyer mon message",
+      "sending": "Envoi de votre message…",
+      "sent": "Votre message est envoyé.",
+      "already": "Votre message n’est pas parti : un dossier est déjà ouvert. Envoyez-le ici.",
+      "asked": "Votre message n’est pas parti : répondez d’abord à la question de Mon Bro.",
+      "moved": "Rien n’a été envoyé : la situation a changé entre-temps.",
+      "gone": "Cette vente n’est plus bloquée.",
+      "failed": "Impossible d’afficher cette vente"
     },
     "photo": {
       "sending": "Envoi de la photo…",

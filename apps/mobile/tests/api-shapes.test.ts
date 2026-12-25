@@ -1806,7 +1806,7 @@ test("a shop's cases are read as the contract gives them: what Mon Bro asks and 
   const read = examples("getBranchCase") as Body[];
   expect([lists.length > 2, read.length > 10]).toEqual([true, true]);
   for (const value of lists) expect(isBranchCasePage(value)).toBe(true);
-  for (const value of [...read, ...(examples("addBranchCaseMessage") as Body[])])
+  for (const value of ["addBranchCaseMessage", "appealBranchCase"].flatMap((op) => examples(op) as Body[]).concat(read))
     expect(isBranchCase(value)).toBe(true);
   const [asked] = read;
   const decided = read.find((one) => one.state === "resolved");

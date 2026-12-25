@@ -4353,8 +4353,8 @@ function moneyAnswer(method: string, path: string, query: URLSearchParams): Resp
   return json(200, { ...paged(items, query), server_time });
 }
 
-// Stage 4, slice 6a (M19): a branch's own cases, as the contract describes them (`listBranchCases`, `getBranchCase`,
-// `addBranchCaseMessage`): a payout's for whoever follows the money, any other for whoever manages the branch; the ones
+// Stage 4, slices 6a and 6b (M19): a branch's own cases, as the contract describes them (`listBranchCases`, `getBranchCase`,
+// `addBranchCaseMessage`, `appealBranchCase`, `createBranchCase`): a payout's for whoever follows the money, any other for whoever manages the branch; the ones
 // whose question waits first; one that isn't the caller's to read, NOT_FOUND (T7).
 export type FakeShopStep = { kind: string; at: string; text?: string; photos?: number };
 export type FakeShopCase = {
@@ -4377,6 +4377,7 @@ export type FakeShopCase = {
   decision?: Record<string, unknown>;
   can_add: boolean;
   can_appeal: boolean;
+  appeal?: { statement: string; sent_at: string };
 };
 /** What a shop's case never says, planted beside each one: the customer's own words, photo, phone and refund, and what
  * Studio notes for itself. The signed address of the shop's own photo is `EVIDENCE_SENTINEL`'s. */
@@ -4399,13 +4400,87 @@ const late = (one: FakeShopCase) =>
     : {};
 
 function shopCasesAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
-  const route = /^\/v1\/branches\/([^/]+)\/support-cases(?:\/([^/]+)(\/messages)?)?$/u.exec(path);
+  const route = /^\/v1\/branches\/([^/]+)\/support-cases(?:\/([^/]+)(\/messages|\/appeal)?)?$/u.exec(path);
   if (!route) return null;
   const access = accessAt(route[1] ?? "");
   if (!access) return refusal(404, "NOT_FOUND");
   if (!readsShopCases(access.capabilities)) return refusal(403, "FORBIDDEN");
   const mine = shopCasesOf(access.branch.id, access.capabilities);
   const server_time = world.intentTime;
+  const photosIn = (photos: readonly string[]): Response | null => {
+    for (const id of photos) {
+      const upload = world.uploads.get(id);
+      if (!upload) return refusal(404, "NOT_FOUND", { param: "photo_upload_ids" });
+      if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY");
+    }
+    return null;
+  };
+  const served = (one: FakeShopCase) => ({
+    ...one,
+    ...late(one),
+    branch: access.branch,
+    evidence: one.evidence.map((id) => ({
+      id,
+      url: `https://${STORAGE}/object/sign/private/${id}?token=${EVIDENCE_SENTINEL}`,
+      url_expires_at: new Date(Date.parse(server_time) + 3_600_000).toISOString(),
+    })),
+    ...SHOP_CASE_SENTINELS,
+    server_time,
+  });
+  if (route[2] === undefined && method === "POST") {
+    const {
+      about,
+      statement,
+      photo_upload_ids: photos = [],
+    } = body as {
+      about: { type: string; sale_id?: string };
+      statement?: string;
+      photo_upload_ids?: string[];
+    };
+    if (!statement?.trim()) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    if (!access.capabilities.includes(about.type === "payout" ? "view_settlements" : "manage_branches"))
+      return refusal(403, "FORBIDDEN");
+    const sale = world.money.get(access.branch.id)?.sales?.find((one) => one.id === about.sale_id);
+    if (about.type === "sale" && !sale) return refusal(404, "NOT_FOUND", { param: "about" });
+    const all = world.shopCases.get(access.branch.id) ?? [];
+    const same = (one: FakeShopCase) =>
+      about.type === "sale" ? one.sale?.sale_id === about.sale_id : one.kind === about.type;
+    const verification = world.merchants.get(access.branch.merchant_id)?.verification.status;
+    if (all.some((one) => one.state !== "resolved" && same(one))) return refusal(409, "STATE_CONFLICT");
+    if (about.type === "restriction" && verification !== "restricted") return refusal(409, "STATE_CONFLICT");
+    const lacking = photosIn(photos);
+    if (lacking) return lacking;
+    const made: FakeShopCase = {
+      id: `cas_new_${String(all.length + 1)}`,
+      reference: "P2WL-6TKC",
+      kind: about.type,
+      state: "open",
+      simulated: true,
+      ...(sale
+        ? {
+            sale: {
+              sale_id: sale.id,
+              reference: sale.reference,
+              product_title: sale.title,
+              condition: "new",
+              share_xof: sale.amount,
+            },
+          }
+        : {}),
+      opened_at: server_time,
+      updated_at: server_time,
+      statement,
+      evidence: photos,
+      history: [
+        { kind: "opened", at: server_time, text: statement, ...(photos.length > 0 ? { photos: photos.length } : {}) },
+      ],
+      can_add: true,
+      can_appeal: false,
+    };
+    world.shopCases.set(access.branch.id, [...all, made]);
+    if (sale) sale.caseId = made.id;
+    return json(201, served(made));
+  }
   if (route[2] === undefined) {
     if (method !== "GET") return null;
     const items = [...mine]
@@ -4421,27 +4496,27 @@ function shopCasesAnswer(method: string, path: string, query: URLSearchParams, b
   }
   const one = mine.find((it) => it.id === route[2]);
   if (!one) return refusal(404, "NOT_FOUND");
-  const served = () => ({
-    ...one,
-    ...late(one),
-    branch: access.branch,
-    evidence: one.evidence.map((id) => ({
-      id,
-      url: `https://${STORAGE}/object/sign/private/${id}?token=${EVIDENCE_SENTINEL}`,
-      url_expires_at: new Date(Date.parse(server_time) + 3_600_000).toISOString(),
-    })),
-    ...SHOP_CASE_SENTINELS,
-    server_time,
-  });
-  if (method === "GET" && route[3] === undefined) return json(200, served());
+  if (method === "GET" && route[3] === undefined) return json(200, served(one));
   if (method !== "POST" || route[3] === undefined) return null;
+  if (route[3] === "/appeal") {
+    const { statement } = body as { statement?: string };
+    if (!statement?.trim()) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    if (!one.can_appeal) return refusal(409, "STATE_CONFLICT");
+    // It moves no money, and what was decided stands (FQ128).
+    Object.assign(one, {
+      state: "appealed",
+      can_appeal: false,
+      can_add: true,
+      appeal: { statement, sent_at: server_time },
+      history: [...one.history, { kind: "appealed", at: server_time, text: statement }],
+      updated_at: server_time,
+    });
+    return json(201, served(one));
+  }
   const { text, photo_upload_ids: photos = [] } = body as { text?: string; photo_upload_ids?: string[] };
   if (text === undefined && photos.length === 0) return refusal(422, "INVALID_REQUEST", { param: "text" });
-  for (const id of photos) {
-    const upload = world.uploads.get(id);
-    if (!upload) return refusal(404, "NOT_FOUND", { param: "photo_upload_ids" });
-    if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY");
-  }
+  const lacking = photosIn(photos);
+  if (lacking) return lacking;
   if (!one.can_add) return refusal(409, "STATE_CONFLICT");
   if (one.question?.waits) one.question = { ...one.question, waits: false, answered_at: server_time };
   one.evidence = [...one.evidence, ...photos];
@@ -4455,7 +4530,7 @@ function shopCasesAnswer(method: string, path: string, query: URLSearchParams, b
     },
   ];
   one.updated_at = server_time;
-  return json(201, served());
+  return json(201, served(one));
 }
 
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them

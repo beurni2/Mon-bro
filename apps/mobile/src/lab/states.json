@@ -2317,6 +2317,45 @@
     "id": "M19-paiement-repris"
   },
   {
+    "id": "M19-recours"
+  },
+  {
+    "id": "M19-recours-envoye"
+  },
+  {
+    "id": "M19-recours-repondu"
+  },
+  {
+    "id": "M19-nouveau-dossier"
+  },
+  {
+    "id": "M19-nouveau-dossier-restriction"
+  },
+  {
+    "id": "M19-nouveau-dossier-hors-connexion"
+  },
+  {
+    "id": "M19-nouveau-dossier-situation-changee"
+  },
+  {
+    "id": "M19-nouveau-dossier-vente-debloquee"
+  },
+  {
+    "id": "M19-nouveau-dossier-chargement"
+  },
+  {
+    "id": "M19-nouveau-dossier-erreur"
+  },
+  {
+    "id": "M19-dossier-ouvert"
+  },
+  {
+    "id": "M19-dossier-deja-ouvert"
+  },
+  {
+    "id": "M19-dossier-deja-ouvert-question"
+  },
+  {
     "id": "M19-dossier-indisponible"
   },
   {
