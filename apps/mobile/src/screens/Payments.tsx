@@ -20,7 +20,7 @@ import { Link } from "../ui/Link.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 
 /** T44: over the simulated partner's amounts. */
@@ -89,7 +89,10 @@ export function PaymentsPage({ onBack, items, kept, simulated, stopped, stale, o
               <Txt variant="sub" tone="ink">
                 {one.paid.text}
               </Txt>
-              <Txt variant={one.stands ? "strong" : "sub"}>{one.state.text}</Txt>
+              <Txt variant={one.stands ? "strong" : "sub"}>
+                {one.state.text}
+                <Room />
+              </Txt>
             </RowLink>
           ))}
         </View>
@@ -171,6 +174,7 @@ function Body({ view }: { view: PaymentView }) {
           testID="payment-amount"
         >
           {view.amount.text}
+          <Room />
         </Txt>
         {view.when ? (
           <Txt variant="sub" accessibilityLabel={view.when.spoken} testID="payment-when">
@@ -183,10 +187,14 @@ function Body({ view }: { view: PaymentView }) {
       {view.reason ? (
         <Txt variant="strong" testID="payment-reason">
           {view.reason}
+          <Room />
         </Txt>
       ) : null}
       <View style={styles.about} testID="payment-about">
-        <Txt variant="strong">{view.product}</Txt>
+        <Txt variant="strong">
+          {view.product}
+          <Room />
+        </Txt>
         {view.detail === "" ? null : <Txt variant="sub">{view.detail}</Txt>}
         <Txt variant="sub">{view.shop}</Txt>
         {view.kind ? <Txt testID="payment-kind">{view.kind}</Txt> : null}
@@ -261,6 +269,7 @@ export function PaymentCard({ card, onAll, onOpen }: PaymentCardProps) {
         <Txt variant="section">{tb("payments.states.checking")}</Txt>
         <Txt variant="strong" accessibilityLabel={card.line.spoken}>
           {card.line.text}
+          <Room />
         </Txt>
         <Txt variant="sub">{tb("payments.once")}</Txt>
         <Link

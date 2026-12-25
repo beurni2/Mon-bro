@@ -109,6 +109,7 @@ const pending = { ...without(riz, "check"), state: "pending", simulated: false }
 /** Its answers say two things, the second with a sum: which is right is for the partner to say (T35). */
 const disagree = {
   ...riz,
+  case: { id: "cas_debby_riz", reference: "C7JY-4RTP", resolved: false },
   state: "to_verify",
   check: { trouble: "answers_disagree", since: "2026-12-05T09:58:00Z", waits_for: "operator" },
   partner: { status: "confirmed", heard_at: "2026-12-05T09:58:00Z" },
@@ -151,6 +152,7 @@ const twiceTakenBack = {
   state: "reversed",
   check: { trouble: "taken_back", since: "2026-12-02T16:40:00Z", waits_for: "operator" },
   partner: { status: "reversed", heard_at: "2026-12-02T16:40:00Z" },
+  case: { id: "cas_kit", reference: "C2MW-8HQV", resolved: true },
   taken_back_xof: 1_000,
   reversed_at: "2026-12-02T16:40:00Z",
   refunds: [],

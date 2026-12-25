@@ -14,6 +14,7 @@ import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices, storefrontPricesUntil } 
 import { SHOP_MONEY_EXAMPLES } from "./shop-money.ts";
 import { STUDIO_CASE_EXAMPLES } from "./studio-cases.ts";
 import { STUDIO_PAYMENT_EXAMPLES } from "./studio-payments.ts";
+import { STUDIO_SETTLEMENT_EXAMPLES } from "./studio-settlements.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
@@ -849,7 +850,14 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         active_branches: 7,
         queues: [],
         environment: "dev",
-        finance: { payments_to_check: 3, refunds_to_check: 2, simulated: true },
+        finance: {
+          payments_to_check: 3,
+          refunds_to_check: 2,
+          payouts_to_send: 2,
+          payouts_to_check: 0,
+          differences_to_examine: 3,
+          simulated: true,
+        },
         server_time: SERVER_TIME,
       },
     },
@@ -1193,6 +1201,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...STUDIO_PAYMENT_EXAMPLES,
   ...SHOP_MONEY_EXAMPLES,
   ...STUDIO_CASE_EXAMPLES,
+  ...STUDIO_SETTLEMENT_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {

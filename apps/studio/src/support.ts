@@ -6,19 +6,26 @@
 // reference, random and never a secret (the contract's StudioAccountMatch), and its number by the
 // last two digits the API answers (T13); no answer here carries a budget (T8). src/support.test.ts
 // tests it.
-import type { AccountSearchResultBody, AccountViewBody } from "./api.ts";
+import type { AccountSearchResultBody, AccountViewBody, SupportCasePageBody } from "./api.ts";
 import { t } from "./strings.ts";
 
-export type CaseKind = AccountSearchResultBody["items"][number]["cases"][number]["kind"];
+/** Every kind of case Studio's queue holds: an account's, a payment's, and a shop's own (the contract's
+ * StudioCaseKind). An account's page names whichever of them the API gives. */
+export type CaseKind = SupportCasePageBody["items"][number]["kind"];
 export type CaseState = AccountSearchResultBody["items"][number]["cases"][number]["state"];
 export type AccountState = AccountViewBody["account"]["state"];
 export type ActionKind = AccountViewBody["allowed_actions"][number];
 /** The kinds of case Studio opens for an account (the contract's StudioSupportCaseCreate). */
 export type NewCaseKind = "account_recovery" | "deletion_request" | "other";
 
-const CASE_KINDS: readonly CaseKind[] = [
+export const CASE_KINDS: readonly CaseKind[] = [
   "pickup_problem",
   "purchase_problem",
+  "payment_problem",
+  "money_recovery",
+  "shop_sale",
+  "shop_payout",
+  "shop_restriction",
   "account_recovery",
   "deletion_request",
   "other",

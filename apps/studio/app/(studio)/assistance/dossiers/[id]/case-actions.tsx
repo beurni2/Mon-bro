@@ -5,10 +5,12 @@
 // keyboard and a screen reader.
 // - "Prendre en charge", while no one has; then each other action on a line, closed until it's
 //   chosen, one open at a time: "Ajouter une note interne", which says the buyer never reads it;
-//   "Écrire à l'acheteur", which says they will, only on a case its buyer opened (src/cases.ts
-//   openedByStudio); and for an admin "Résoudre le dossier" with the outcomes the case's hold
-//   allows, or "Répondre au recours". Support sees whose the decision is instead (T6: the API
-//   decides anyway).
+//   "Écrire à l'acheteur", which says they will, only on a case its buyer opened; about a payment (S07),
+//   "Écrire à la boutique", a question it has two days to answer or a message, and "Donner une date à
+//   l'acheteur"; and for an admin "Résoudre le dossier" with the outcomes the case's hold
+//   allows, "Répondre au recours", or the answer to a shop that contests its decision. Support sees whose the
+//   decision is instead (T6: the API decides anyway). What a shop supplied isn't simply closed: « Décider » leads to
+//   its own page (FQ128; ./decider).
 // - A decision is checked before it's sent (../../../decision-review.tsx): what it does, to what,
 //   what the buyer will read and the internal reason, then the button that names it. The page shows
 //   the check and gives the words back by itself (./check.ts); only what's confirmed is sent. A check
@@ -21,11 +23,23 @@
 // do, so no form is offered again until the page is read again. A case gone takes the record with it
 // (T7). That answer settles its own step's key; another step still in doubt is said there, since
 // reading the page again starts every step afresh.
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { REASON_MAX } from "../../../../../src/command.ts";
 import { decisionStepOf } from "../../../../../src/decision.ts";
-import { TEXT_MAX, type Allowed, type CaseAction, type Missing, type Outcome } from "../../../../../src/cases.ts";
+import {
+  offers,
+  TEXT_MAX,
+  type Allowed,
+  type CaseAction,
+  type Missing,
+  type Outcome,
+  type Reader,
+  type Typed,
+} from "../../../../../src/cases.ts";
+import type { Look, LookChoice } from "../../../../../src/refunds.ts";
+import type { StudioOperation } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
@@ -37,29 +51,53 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { caseStep } from "./actions.ts";
-import { review } from "./check.ts";
+import { isDecided, review, type Decided } from "./check.ts";
 import type { CaseActionState, Result } from "./steps.ts";
+import { TextField } from "./text-field.tsx";
 import { Doing } from "../../../../interrupted.tsx";
 
 const DONE: Readonly<Record<CaseAction, StringKey>> = {
   take: "cases.actions.doneTake",
   note: "cases.actions.doneNote",
   message: "cases.actions.doneMessage",
+  shop: "cases.actions.doneShop",
+  news: "cases.actions.doneNews",
   resolve: "cases.actions.doneResolve",
   answer_appeal: "cases.actions.doneAnswer",
+  answer_shop: "cases.actions.doneAnswerShop",
 };
 
-const DECISIONS: readonly CaseAction[] = ["resolve", "answer_appeal"];
+/** What a decision's words are asked as, by who reads them. */
+const READS: Readonly<Record<Reader, { readonly label: StringKey; readonly missing: StringKey }>> = {
+  buyer: { label: "cases.actions.buyerMessageLabel", missing: "cases.actions.missingMessage" },
+  shop: { label: "cases.actions.shopMessageLabel", missing: "cases.actions.missingShopMessage" },
+  team: { label: "cases.actions.studioMessageLabel", missing: "cases.actions.missingStudioMessage" },
+};
+
+/** The operation an action sends, for a refusal of the operator's roles. */
+const OPERATION: Readonly<Record<CaseAction, StudioOperation>> = {
+  take: "updateStudioSupportCase",
+  note: "updateStudioSupportCase",
+  message: "updateStudioSupportCase",
+  shop: "writeToStudioCaseShop",
+  news: "promiseStudioCaseNews",
+  resolve: "resolveStudioSupportCase",
+  answer_appeal: "resolveStudioSupportCase",
+  answer_shop: "answerStudioShopAppeal",
+};
 
 /** How the last step ended; nothing for a step refused for a missing field (said beside the field) or
  * a decision being checked, but that an earlier send is still in doubt, which every ending says. */
 function ResultPanel({
   action,
   result,
+  offered,
   doubt,
 }: {
   readonly action: CaseAction;
   readonly result: Exclude<Result, { readonly kind: "gone" | "forbidden" }>;
+  /** Whether the case, as it stands now, still offers the step: its words are then kept in its form. */
+  readonly offered: boolean;
   /** An earlier send of the page still in doubt: a refusal then says it may have been made, never that
    * nothing changed. */
   readonly doubt: boolean;
@@ -84,11 +122,15 @@ function ResultPanel({
     case "unknown":
       return panel("cases.actions.unknownTitle", "cases.actions.unknown");
     case "changed":
-      return panel("cases.actions.changedTitle", "cases.actions.changed");
+      return offered
+        ? panel("cases.actions.changedTitle", "cases.actions.changed")
+        : panel("cases.actions.stateTitle", "cases.actions.state");
     case "state":
       return panel("cases.actions.stateTitle", "cases.actions.state");
     case "outcome":
       return panel("cases.actions.stateTitle", "cases.actions.outcomeRefused");
+    case "past":
+      return panel("cases.actions.failedTitle", "refunds.follow.past");
     case "refused":
       return (
         <StatusPanel
@@ -106,57 +148,37 @@ function ResultPanel({
   }
 }
 
-/** A text the operator writes: its label, which says who reads it, and what it lacks once sent. */
-function TextField({
-  id,
-  name,
-  label,
-  missing,
-  value,
-  onChange,
-}: {
-  readonly id: string;
-  readonly name: string;
-  readonly label: string;
-  /** What it lacks, after a send without it; null otherwise. */
-  readonly missing: string | null;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  return (
-    <>
-      <label htmlFor={id} className="card-lead">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        name={name}
-        rows={4}
-        maxLength={TEXT_MAX}
-        className={missing === null ? "reason-field" : "reason-field invalid"}
-        aria-invalid={missing !== null}
-        aria-describedby={`${id}-error`}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-      />
-      <p id={`${id}-error`} className="field-error" role="alert">
-        {missing}
-      </p>
-    </>
-  );
+/** What an admin types for a decision. */
+interface Words {
+  readonly reply: string;
+  readonly reason: string;
+}
+const NO_WORDS: Words = { reply: "", reason: "" };
+
+/** The fields' own names in the page, since two decisions may stand on it: the buyer's appeal, and the shop's. */
+const fieldsOf = (action: Decided) =>
+  action === "answer_shop"
+    ? { form: "shop-appeal", reply: "field-shop-appeal-reply", reason: "field-shop-appeal-reason" }
+    : { form: undefined, reply: "field-reply", reason: "field-reason" };
+
+/** The decision being checked, and the version of the case it's checked at. */
+interface Checked {
+  readonly action: Decided;
+  readonly version: number;
 }
 
-/** The version of the case a decision is checked at, after a decision's step: shown for it, the page's
- * own; sent and not settled, the one it was checked at, so that sending it again is the same words
- * (T54); any other ending, none. */
-const checkedAt = (last: NonNullable<CaseActionState["last"]>, version: number, before: number | null) =>
-  last.result.kind === "review"
-    ? version
-    : last.result.kind === "unknown" || last.result.kind === "refused"
-      ? (before ?? version)
-      : null;
+/** What's checked after a decision's step: shown for it, at the page's own version; sent and not settled, at the one
+ * it was checked at, so that sending it again is the same words (T54); any other ending, none. */
+function checkedAt(
+  { action, result }: NonNullable<CaseActionState["last"]>,
+  version: number,
+  before: Checked | null,
+): Checked | null {
+  if (!isDecided(action)) return before;
+  if (result.kind === "review") return { action, version };
+  if (result.kind !== "unknown" && result.kind !== "refused") return null;
+  return { action, version: before?.action === action ? before.version : version };
+}
 
 /** The action whose form is open after a step: the one that didn't go through. */
 const stillOpen = (last: NonNullable<CaseActionState["last"]>) => (last.result.kind === "done" ? null : last.action);
@@ -171,7 +193,11 @@ export function CaseFlow({
   version,
   readAt,
   allowed,
-  studioCase,
+  reader,
+  withShop,
+  warnShop,
+  looks,
+  decideHref,
   initial,
 }: {
   readonly head: ReactNode;
@@ -187,8 +213,16 @@ export function CaseFlow({
   /** The API's time of the page's read (its `server_time`). */
   readonly readAt: string;
   readonly allowed: Allowed;
-  /** Whether Studio opened the case: its buyer never reads it. */
-  readonly studioCase: boolean;
+  /** Who reads what a decision says. */
+  readonly reader: Reader;
+  /** Whether a shop reads a side of the case too. */
+  readonly withShop: boolean;
+  /** Whether a buyer is behind the case, whom the shop must read nothing of (T9). */
+  readonly warnShop: boolean;
+  /** The dates a buyer's next news may be given for, counted from the page's read. */
+  readonly looks: readonly LookChoice[];
+  /** The page that decides about what the shop supplied. */
+  readonly decideHref: string;
   readonly initial: CaseActionState;
 }) {
   const [answered, act, pending] = useStep(caseStep, initial);
@@ -202,18 +236,26 @@ export function CaseFlow({
     state.last?.action === action && state.last.result.kind !== "done" ? state.last.typed : null;
   const [note, setNote] = useState(() => typedFor("note")?.text ?? "");
   const [message, setMessage] = useState(() => typedFor("message")?.text ?? "");
-  const decided = typedFor("resolve") ?? typedFor("answer_appeal");
+  const [toShop, setToShop] = useState(() => typedFor("shop")?.text ?? "");
+  const [asks, setAsks] = useState(() => typedFor("shop")?.question ?? true);
+  const [look, setLook] = useState<Look | null>(() => typedFor("news")?.look ?? null);
   const [outcome, setOutcome] = useState<Outcome | null>(() => typedFor("resolve")?.outcome ?? null);
-  const [reply, setReply] = useState(() => decided?.message ?? "");
-  const [reason, setReason] = useState(() => decided?.reason ?? "");
+  const wordsFor = (action: Decided): Words => {
+    const typed = typedFor(action);
+    return typed === null ? NO_WORDS : { reply: typed.message, reason: typed.reason };
+  };
+  const [words, setWords] = useState<Readonly<Record<Decided, Words>>>(() => ({
+    resolve: wordsFor("resolve"),
+    answer_appeal: wordsFor("answer_appeal"),
+    answer_shop: wordsFor("answer_shop"),
+  }));
   const [open, setOpen] = useState<CaseAction | null>(() =>
     state.last === undefined || state.last.action === "take" ? null : stillOpen(state.last),
   );
-  const [check, setCheck] = useState<number | null>(() =>
-    state.last !== undefined && DECISIONS.includes(state.last.action) ? checkedAt(state.last, version, null) : null,
+  const [check, setCheck] = useState<Checked | null>(() =>
+    state.last === undefined ? null : checkedAt(state.last, version, null),
   );
 
-  const decision = allowed.resolve.length > 0 ? "resolve" : allowed.answerAppeal ? "answer_appeal" : null;
   // The only outcome a case allows isn't a choice: it's said, not asked.
   const [only, ...others] = allowed.resolve;
   const chosen =
@@ -228,10 +270,17 @@ export function CaseFlow({
     const send = sendWith(act);
     return (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => {
       const step = decisionStepOf(new FormData(event.currentTarget, event.nativeEvent.submitter).get("step"));
-      if ((action === "resolve" || action === "answer_appeal") && step !== "confirm") {
+      if (isDecided(action) && step !== "confirm") {
         event.preventDefault();
-        const typed = { text: "", message: reply, reason, outcome: action === "resolve" ? chosen : null };
-        setOwn({ over: answered, state: review(answered, action, typed, step) });
+        const typed: Typed = {
+          text: "",
+          message: words[action].reply,
+          reason: words[action].reason,
+          outcome: action === "resolve" ? chosen : null,
+          question: false,
+          look: null,
+        };
+        setOwn({ over: answered, state: review(answered, action, typed, step, readAt) });
         return;
       }
       setPressed(action);
@@ -249,14 +298,18 @@ export function CaseFlow({
     const last = state.last;
     if (last !== undefined) {
       if (last.action !== "take") setOpen(stillOpen(last));
-      if (DECISIONS.includes(last.action)) setCheck(checkedAt(last, version, check));
+      setCheck(checkedAt(last, version, check));
       if (last.result.kind === "done") {
         if (last.action === "note") setNote("");
         if (last.action === "message") setMessage("");
-        if (DECISIONS.includes(last.action)) {
+        if (last.action === "shop") {
+          setToShop("");
+          setAsks(true);
+        }
+        if (last.action === "news") setLook(null);
+        if (isDecided(last.action)) {
           setOutcome(null);
-          setReply("");
-          setReason("");
+          setWords({ ...words, [last.action]: NO_WORDS });
         }
       }
     }
@@ -267,8 +320,10 @@ export function CaseFlow({
     const before = shown.current;
     shown.current = state;
     if (before === null || state.last === undefined) return;
-    const result = state.last.result;
-    const first = document.getElementById("outcome-legend") === null ? "field-reply" : "outcome-legend";
+    const { action, result } = state.last;
+    const fields = fieldsOf(isDecided(action) ? action : "resolve");
+    const first =
+      action === "resolve" && document.getElementById("outcome-legend") !== null ? "outcome-legend" : fields.reply;
     const target =
       result.kind === "review"
         ? "check-title"
@@ -277,12 +332,14 @@ export function CaseFlow({
           : result.kind !== "missing"
             ? "result-title"
             : result.fields.includes("text")
-              ? `field-${state.last.action}`
-              : result.fields.includes("outcome")
-                ? "outcome-legend"
-                : result.fields.includes("message")
-                  ? "field-reply"
-                  : "field-reason";
+              ? `field-${action}`
+              : result.fields.includes("look")
+                ? "field-look"
+                : result.fields.includes("outcome")
+                  ? "outcome-legend"
+                  : result.fields.includes("message")
+                    ? fields.reply
+                    : fields.reason;
     document.getElementById(target)?.focus();
   }, [state]);
 
@@ -310,7 +367,6 @@ export function CaseFlow({
   }
   // A refusal of the role ends the steps (the header says why).
   const refusal = last?.result.kind === "forbidden" ? last.result : null;
-  const forBuyer = studioCase ? t("cases.actions.studioMessageLabel") : t("cases.actions.buyerMessageLabel");
   const hidden = (action: CaseAction) => (
     <>
       <input type="hidden" name="action" value={action} />
@@ -342,6 +398,138 @@ export function CaseFlow({
     </>
   );
 
+  /** A decision's row: its words, then its check in their place. */
+  const decision = (action: Decided, title: StringKey) => {
+    const { reply, reason } = words[action];
+    const ids = fieldsOf(action);
+    // A shop's appeal is answered to the shop; the others, to whoever reads the case.
+    const to = action === "answer_shop" ? "shop" : reader;
+    const forReader = t(READS[to].label);
+    const help = action === "answer_shop" ? "cases.actions.shopAppealHelp" : "cases.actions.appealHelp";
+    const never =
+      to === "shop" && warnShop
+        ? t("cases.actions.shopHelp")
+        : to === "buyer" && withShop
+          ? t("cases.actions.buyerHelp")
+          : null;
+    const type = (next: Partial<Words>) => {
+      setWords({ ...words, [action]: { ...words[action], ...next } });
+    };
+    const ready = action !== "resolve" || chosen !== null;
+    return row(
+      action,
+      title,
+      check?.action === action && check.version === version && ready ? (
+        <>
+          <input type="hidden" name="outcome" value={action === "resolve" ? (chosen ?? "") : ""} />
+          <input type="hidden" name="message" value={reply} />
+          <input type="hidden" name="reason" value={reason} />
+          <DecisionReview
+            facts={[
+              {
+                label: t("cases.actions.outcomeLabel"),
+                value:
+                  action === "resolve" ? (
+                    chosen === null ? null : (
+                      effect(chosen)
+                    )
+                  ) : (
+                    <>
+                      <span className="strong block">{t(title)}</span>
+                      <span className="secondary block">{t(help)}</span>
+                    </>
+                  ),
+              },
+              ...concerns,
+              { label: forReader, value: <span className="kept-text">{reply.trim()}</span> },
+              { label: t("cases.actions.reasonLabel"), value: <span className="kept-text">{reason.trim()}</span> },
+            ]}
+            confirm={
+              action !== "resolve" || chosen === null
+                ? t("cases.actions.appealConfirm")
+                : t(`cases.actions.${chosen}Confirm`)
+            }
+            disabled={pending}
+            sending={sending(action)}
+            asked={shownHere}
+          />
+        </>
+      ) : (
+        <>
+          {action !== "resolve" ? (
+            <p className="secondary">{t(help)}</p>
+          ) : others.length === 0 ? (
+            <p>
+              <input type="hidden" name="outcome" value={only} />
+              {only === undefined ? null : effect(only)}
+            </p>
+          ) : (
+            <fieldset className="choices" aria-invalid={missing("resolve", "outcome")}>
+              <legend id="outcome-legend" tabIndex={-1} className="card-lead">
+                {t("cases.actions.outcomeLabel")}
+              </legend>
+              {allowed.resolve.map((choice) => (
+                <label key={choice} className="choice helped">
+                  <input
+                    type="radio"
+                    name="outcome"
+                    value={choice}
+                    checked={outcome === choice}
+                    onChange={() => {
+                      setOutcome(choice);
+                    }}
+                  />
+                  <span>{effect(choice)}</span>
+                </label>
+              ))}
+              <p className="field-error" role="alert">
+                {missing("resolve", "outcome") ? t("cases.actions.missingOutcome") : null}
+              </p>
+            </fieldset>
+          )}
+          <TextField
+            id={ids.reply}
+            name="message"
+            label={forReader}
+            help={never}
+            missing={
+              !missing(action, "message")
+                ? null
+                : tooLong(reply, TEXT_MAX)
+                  ? t("cases.actions.tooLong", { max: TEXT_MAX })
+                  : t(READS[to].missing)
+            }
+            value={reply}
+            onChange={(next) => {
+              type({ reply: next });
+            }}
+          />
+          <ReasonField
+            {...(ids.form === undefined ? {} : { form: ids.form })}
+            label={t("cases.actions.reasonLabel")}
+            help={t(withShop ? "cases.actions.reasonHelpBoth" : "cases.actions.reasonHelp")}
+            missing={
+              tooLong(reason, REASON_MAX)
+                ? t("cases.actions.tooLong", { max: REASON_MAX })
+                : t("cases.actions.missingReason")
+            }
+            placeholder=""
+            value={reason}
+            required
+            invalid={missing(action, "reason")}
+            onChange={(next) => {
+              type({ reason: next });
+            }}
+            onBlur={() => undefined}
+          />
+          <button type="submit" name="step" value="review" className="primary" disabled={pending}>
+            {t("review.open")}
+          </button>
+        </>
+      ),
+    );
+  };
+
   return (
     <>
       {head}
@@ -351,15 +539,16 @@ export function CaseFlow({
           <h2 id="actions-title">{t("cases.actions.title")}</h2>
           {refusal === null ? (
             last === undefined || last.result.kind === "forbidden" ? null : (
-              <ResultPanel action={last.action} result={last.result} doubt={doubt} />
+              <ResultPanel
+                action={last.action}
+                result={last.result}
+                offered={offers(allowed, last.action)}
+                doubt={doubt}
+              />
             )
           ) : (
             <Refused
-              operation={
-                last !== undefined && DECISIONS.includes(last.action)
-                  ? "resolveStudioSupportCase"
-                  : "updateStudioSupportCase"
-              }
+              operation={last === undefined ? "updateStudioSupportCase" : OPERATION[last.action]}
               scope="action"
               roles={refusal.roles}
               reference={refusal.reference}
@@ -383,6 +572,18 @@ export function CaseFlow({
               <p className="secondary">{t("cases.actions.takeHelp")}</p>
             </form>
           )}
+          {refusal !== null || !allowed.decide ? null : (
+            <div className="stack">
+              <Link
+                className={allowed.take || open !== null ? "secondary-button" : "primary"}
+                href={decideHref}
+                prefetch={false}
+              >
+                {t("cases.actions.decide")}
+              </Link>
+              <p className="secondary">{t("cases.actions.decideHelp")}</p>
+            </div>
+          )}
           {refusal !== null ? null : (
             <div className="action-rows">
               {row(
@@ -392,7 +593,7 @@ export function CaseFlow({
                   <TextField
                     id="field-note"
                     name="text"
-                    label={t("cases.actions.noteLabel")}
+                    label={t(withShop ? "cases.actions.noteLabelBoth" : "cases.actions.noteLabel")}
                     missing={textMissing("note", note)}
                     value={note}
                     onChange={setNote}
@@ -413,6 +614,7 @@ export function CaseFlow({
                         id="field-message"
                         name="text"
                         label={t("cases.actions.messageLabel")}
+                        help={withShop ? t("cases.actions.buyerHelp") : null}
                         missing={textMissing("message", message)}
                         value={message}
                         onChange={setMessage}
@@ -425,123 +627,86 @@ export function CaseFlow({
                     </>,
                   )
                 : null}
-              {decision === null
-                ? null
-                : row(
-                    decision,
-                    decision === "resolve" ? "cases.actions.resolveOpen" : "cases.actions.appealOpen",
-                    check === version && (decision === "answer_appeal" || chosen !== null) ? (
-                      <>
-                        <input type="hidden" name="outcome" value={decision === "resolve" ? (chosen ?? "") : ""} />
-                        <input type="hidden" name="message" value={reply} />
-                        <input type="hidden" name="reason" value={reason} />
-                        <DecisionReview
-                          facts={[
-                            {
-                              label: t("cases.actions.outcomeLabel"),
-                              value:
-                                decision === "resolve" ? (
-                                  chosen === null ? null : (
-                                    effect(chosen)
-                                  )
-                                ) : (
-                                  <>
-                                    <span className="strong block">{t("cases.actions.appealOpen")}</span>
-                                    <span className="secondary block">{t("cases.actions.appealHelp")}</span>
-                                  </>
-                                ),
-                            },
-                            ...concerns,
-                            { label: forBuyer, value: <span className="kept-text">{reply.trim()}</span> },
-                            {
-                              label: t("cases.actions.reasonLabel"),
-                              value: <span className="kept-text">{reason.trim()}</span>,
-                            },
-                          ]}
-                          confirm={
-                            decision === "answer_appeal" || chosen === null
-                              ? t("cases.actions.appealConfirm")
-                              : t(`cases.actions.${chosen}Confirm`)
-                          }
-                          disabled={pending}
-                          sending={sending(decision)}
-                          asked={shownHere}
+              {allowed.shop
+                ? row(
+                    "shop",
+                    "cases.actions.shopOpen",
+                    <>
+                      <TextField
+                        id="field-shop"
+                        name="text"
+                        label={t("cases.actions.shopLabel")}
+                        help={warnShop ? t("cases.actions.shopHelp") : null}
+                        missing={textMissing("shop", toShop)}
+                        value={toShop}
+                        onChange={setToShop}
+                      />
+                      <label className="choice">
+                        <input
+                          type="checkbox"
+                          name="question"
+                          value="yes"
+                          checked={asks}
+                          onChange={(event) => {
+                            setAsks(event.target.checked);
+                          }}
                         />
-                      </>
-                    ) : (
-                      <>
-                        {decision === "answer_appeal" ? (
-                          <p className="secondary">{t("cases.actions.appealHelp")}</p>
-                        ) : others.length === 0 ? (
-                          <p>
-                            <input type="hidden" name="outcome" value={only} />
-                            {only === undefined ? null : effect(only)}
-                          </p>
-                        ) : (
-                          <fieldset className="choices" aria-invalid={missing("resolve", "outcome")}>
-                            <legend id="outcome-legend" tabIndex={-1} className="card-lead">
-                              {t("cases.actions.outcomeLabel")}
-                            </legend>
-                            {allowed.resolve.map((choice) => (
-                              <label key={choice} className="choice helped">
-                                <input
-                                  type="radio"
-                                  name="outcome"
-                                  value={choice}
-                                  checked={outcome === choice}
-                                  onChange={() => {
-                                    setOutcome(choice);
-                                  }}
-                                />
-                                <span>{effect(choice)}</span>
-                              </label>
-                            ))}
-                            <p className="field-error" role="alert">
-                              {missing("resolve", "outcome") ? t("cases.actions.missingOutcome") : null}
-                            </p>
-                          </fieldset>
-                        )}
-                        <TextField
-                          id="field-reply"
-                          name="message"
-                          label={forBuyer}
-                          missing={
-                            !missing(decision, "message")
-                              ? null
-                              : tooLong(reply, TEXT_MAX)
-                                ? t("cases.actions.tooLong", { max: TEXT_MAX })
-                                : studioCase
-                                  ? t("cases.actions.missingStudioMessage")
-                                  : t("cases.actions.missingMessage")
-                          }
-                          value={reply}
-                          onChange={setReply}
-                        />
-                        <ReasonField
-                          label={t("cases.actions.reasonLabel")}
-                          help={t("cases.actions.reasonHelp")}
-                          missing={
-                            tooLong(reason, REASON_MAX)
-                              ? t("cases.actions.tooLong", { max: REASON_MAX })
-                              : t("cases.actions.missingReason")
-                          }
-                          placeholder=""
-                          value={reason}
-                          required
-                          invalid={missing(decision, "reason")}
-                          onChange={setReason}
-                          onBlur={() => undefined}
-                        />
-                        <button type="submit" name="step" value="review" className="primary" disabled={pending}>
-                          {t("review.open")}
-                        </button>
-                      </>
-                    ),
-                  )}
+                        <span>{t("cases.actions.shopAsks")}</span>
+                      </label>
+                      <button type="submit" className="primary" disabled={pending}>
+                        <Doing pending={sending("shop")} busy={t("cases.actions.sending")}>
+                          {t("cases.actions.shopSubmit")}
+                        </Doing>
+                      </button>
+                    </>,
+                  )
+                : null}
+              {allowed.news
+                ? row(
+                    "news",
+                    "cases.actions.newsOpen",
+                    <>
+                      <p className="secondary">{t("cases.actions.newsHelp")}</p>
+                      <fieldset className="choices" aria-describedby="news-look-error">
+                        <legend className="card-lead">{t("cases.actions.newsLabel")}</legend>
+                        {looks.map((choice, index) => (
+                          <label key={choice.look} className="choice helped">
+                            <input
+                              type="radio"
+                              name="look"
+                              {...(index === 0 ? { id: "field-look" } : {})}
+                              value={choice.look}
+                              checked={look === choice.look}
+                              onChange={() => {
+                                setLook(choice.look);
+                              }}
+                            />
+                            <span>
+                              <span className="strong block">{choice.label}</span>
+                              <span className="secondary block">{choice.when}</span>
+                            </span>
+                          </label>
+                        ))}
+                        <p id="news-look-error" className="field-error" role="alert">
+                          {missing("news", "look") ? t("refunds.follow.missing") : null}
+                        </p>
+                      </fieldset>
+                      <button type="submit" className="primary" disabled={pending}>
+                        <Doing pending={sending("news")} busy={t("cases.actions.sending")}>
+                          {t("cases.actions.newsSubmit")}
+                        </Doing>
+                      </button>
+                    </>,
+                  )
+                : null}
+              {allowed.resolve.length > 0 ? decision("resolve", "cases.actions.resolveOpen") : null}
+              {allowed.answerAppeal ? decision("answer_appeal", "cases.actions.appealOpen") : null}
+              {allowed.answerShop ? decision("answer_shop", "cases.actions.shopAppealOpen") : null}
             </div>
           )}
+          {refusal === null && allowed.endsAlone ? <p>{t("cases.actions.endsAlone")}</p> : null}
           {refusal === null && allowed.decisionForAdmin ? <p>{t("cases.actions.adminOnly")}</p> : null}
-          {refusal === null && studioCase ? <p className="secondary">{t("cases.actions.studioCase")}</p> : null}
+          {refusal === null && reader === "team" ? <p className="secondary">{t("cases.actions.studioCase")}</p> : null}
         </section>
         <div className="record-history">{history}</div>
       </div>

@@ -1865,7 +1865,7 @@ const pricesAt = "2026-12-02T09:10:00.000Z";
  * what it promised, three requests without an answer, an offer to reconfirm); nothing at all, read at
  * 08:40 as handoff 2's F12 draws it. The cashier's purchase to hand over is `labCounter`'s. */
 export const labDashboard = {
-  owner: ["answer_requests", "adjust_stock", "confirm_pickups", "confirm_prices"],
+  owner: ["manage_branches", "answer_requests", "adjust_stock", "confirm_pickups", "confirm_prices"],
   drawn: {
     pickups: 2,
     held: 0,
@@ -1874,6 +1874,7 @@ export const labDashboard = {
     offers: 0,
     prices: 0,
     asked: 0,
+    questions: 0,
     serverTime: "2026-12-02T15:00:00.000Z",
   },
   some: {
@@ -1884,6 +1885,7 @@ export const labDashboard = {
     offers: 1,
     prices: 2,
     asked: 1,
+    questions: 1,
     serverTime: "2026-12-02T15:00:00.000Z",
   },
   nothing: {
@@ -1894,10 +1896,33 @@ export const labDashboard = {
     offers: 0,
     prices: 0,
     asked: 0,
+    questions: 0,
     serverTime: "2026-12-02T08:40:00.000Z",
   },
   /** Handoff 6's F13, Alimentation Wend · Pissy: Le Prix du Jour's two lines under the others. */
-  prices: { pickups: 2, held: 0, stock: 1, leads: 3, offers: 0, prices: 2, asked: 1, serverTime: pricesAt },
+  prices: {
+    pickups: 2,
+    held: 0,
+    stock: 1,
+    leads: 3,
+    offers: 0,
+    prices: 2,
+    asked: 1,
+    questions: 0,
+    serverTime: pricesAt,
+  },
+  /** For the finance role: the counts of the others aren't sent to it, and Mon Bro asks about a payout. */
+  payoutQuestion: {
+    pickups: null,
+    held: null,
+    stock: null,
+    leads: null,
+    offers: null,
+    prices: null,
+    asked: null,
+    questions: 1,
+    serverTime: "2026-12-08T10:00:00.000Z",
+  },
   keptAt: "2026-12-02T14:30:00.000Z",
 };
 
@@ -2670,6 +2695,7 @@ const firstFan = {
   title: "Ventilateur sur pied 16\u00A0pouces",
   amount: 10_000,
   collectedAt: "2026-12-05T11:00:00.000Z",
+  caseId: null as string | null,
 };
 const secondFan = {
   ...firstFan,
@@ -2709,7 +2735,7 @@ export const labMoney = {
   blocked: {
     sums: shopSums,
     sales: [
-      { ...firstFan, reasons: ["dispute" as const] },
+      { ...firstFan, reasons: ["dispute" as const], caseId: "cas_shop_ventilateur" },
       { ...secondFan, reasons: ["partner_difference" as const] },
     ],
     serverTime: moneyReadAt,
@@ -2724,4 +2750,229 @@ export const labMoney = {
     serverTime: moneyReadAt,
   },
   blockedNone: { sums: { ...shopSums, blocked: 0 }, sales: [], serverTime: moneyReadAt },
+};
+/** Slice 5 (M18 / Compte de versement): the account of the same shop, on the same Tuesday, as handoff 7's F10 draws it
+ * and as the contract's examples change it (FQ129). */
+const accountA = {
+  network: "Réseau A",
+  suffix: "42",
+  state: "verified" as const,
+  givenAt: "2026-11-20T09:00:00.000Z",
+  waitsUntil: null,
+};
+const accountRest = {
+  networks: [
+    { id: "net_a", name: "Réseau A" },
+    { id: "net_b", name: "Réseau B" },
+  ],
+  holders: ["owner" as const, "shop" as const],
+  simulated: true,
+  serverTime: moneyReadAt,
+};
+const accountB = {
+  ...accountA,
+  network: "Réseau B",
+  suffix: "17",
+  givenAt: moneyReadAt,
+  waitsUntil: "2026-12-11T10:00:00.000Z",
+};
+export const labAccount = {
+  now: moneyReadAt,
+  verified: { ...accountRest, account: accountA },
+  none: { ...accountRest, account: null },
+  checking: { ...accountRest, account: { ...accountB, state: "checking" as const } },
+  /** Checked by the partner, within the 72 hours. */
+  waiting: { ...accountRest, account: accountB },
+  refused: { ...accountRest, account: { ...accountB, state: "refused" as const } },
+  networks: accountRest.networks,
+  holders: accountRest.holders,
+  /** What an owner types: a number nobody has. */
+  typed: { network: "net_b", phone: "70000017", holder: "owner" as const },
+  codeSuffix: "27",
+};
+/** Slices 6a and 6b (M19): the same shop's cases, as handoff 7's F11 and F12 draw them and as the contract's examples go on
+ * (FQ128). `answeredAt` and the rest are the server's times. */
+const caseHead = {
+  id: "cas_shop_ventilateur",
+  reference: "W4RT-6MHC",
+  kind: "dispute" as const,
+  state: "in_review" as const,
+  simulated: true,
+  problem: "defective" as const,
+  sale: { reference: firstFan.reference, title: firstFan.title },
+  payout: null,
+  held: 10_000 as number | null,
+  debt: null,
+  question: {
+    text: "Avez-vous vérifié l’article avec le client avant la remise\u00A0?",
+    answerBy: "2026-12-09T09:00:00.000Z",
+    waits: true,
+  },
+};
+const caseAnswer = "Oui, nous l’avons branché ensemble au comptoir.";
+const askedCase = {
+  ...caseHead,
+  history: [
+    { kind: "opened" as const, at: "2026-12-07T08:30:00.000Z", text: null, photos: 0 },
+    { kind: "question" as const, at: "2026-12-07T09:00:00.000Z", text: caseHead.question.text, photos: 0 },
+  ],
+  decision: null,
+  canAdd: true,
+  canAppeal: false,
+  serverTime: moneyReadAt,
+};
+const answeredCase = {
+  ...askedCase,
+  question: { ...caseHead.question, waits: false },
+  history: [
+    ...askedCase.history,
+    { kind: "answer" as const, at: "2026-12-08T10:05:00.000Z", text: caseAnswer, photos: 1 },
+  ],
+  serverTime: "2026-12-08T10:05:00.000Z",
+};
+const caseDecidedAt = "2026-12-10T11:00:00.000Z";
+const caseEnds = (
+  outcome: "given_back" | "supplied_as_agreed" | "loss_to_shop",
+  message: string,
+  notPaid: number | null = null,
+) => ({
+  state: "resolved" as const,
+  held: null,
+  history: [...answeredCase.history, { kind: "decided" as const, at: caseDecidedAt, text: message, photos: 0 }],
+  decision: { outcome, message, decidedAt: caseDecidedAt, notPaid },
+  canAdd: false,
+  // Only a decision against the shop (FQ128).
+  canAppeal: outcome !== "supplied_as_agreed",
+  serverTime: "2026-12-10T12:00:00.000Z",
+});
+const caseDebt = { reference: "R6YB-2KVN", amount: 10_000, returnedAt: null as string | null };
+const agreedCase = { ...answeredCase, ...caseEnds("supplied_as_agreed", "La remise était conforme.") };
+const owingCase = {
+  ...answeredCase,
+  ...caseEnds(
+    "given_back",
+    "L’article a été remis avec une grille cassée. La somme déjà versée est à rendre au prestataire.",
+  ),
+  id: "cas_shop_ventilateur_2",
+  reference: "F3QC-7ZTM",
+  sale: { reference: secondFan.reference, title: secondFan.title },
+  debt: caseDebt,
+  // Until that money is back.
+  canAdd: true,
+};
+const payoutCase = {
+  ...caseHead,
+  id: "cas_shop_payout",
+  reference: "M5GR-8XDQ",
+  kind: "payout" as const,
+  state: "open" as const,
+  problem: null,
+  sale: null,
+  payout: { reference: "T7HK-3WPB", amount: 25_000 },
+  held: null,
+  question: null,
+};
+const givenBackCase = {
+  ...answeredCase,
+  ...caseEnds("given_back", "L’article a été remis avec une grille cassée.", 10_000),
+};
+/** Slice 6b: the shop contests that decision, and Mon Bro answers it (FQ128). */
+const caseAppeal = "La grille était entière quand le client est parti.";
+const appealedCase = {
+  ...givenBackCase,
+  state: "appealed" as const,
+  history: [
+    ...givenBackCase.history,
+    { kind: "appealed" as const, at: "2026-12-10T12:00:00.000Z", text: caseAppeal, photos: 0 },
+  ],
+  canAdd: true,
+  canAppeal: false,
+};
+const caseOpened = "Le client a bien payé 10 000 F CFA. Pourquoi cette vente est-elle bloquée ?";
+export const labShopCases = {
+  now: moneyReadAt,
+  answer: caseAnswer,
+  asked: askedCase,
+  /** An hour past the time to answer: still possible, until it's decided. */
+  late: { ...askedCase, serverTime: "2026-12-09T10:00:00.000Z" },
+  answered: answeredCase,
+  givenBack: givenBackCase,
+  appeal: caseAppeal,
+  appealed: appealedCase,
+  appealAnswered: {
+    ...appealedCase,
+    state: "resolved" as const,
+    history: [
+      ...appealedCase.history,
+      {
+        kind: "appeal_answered" as const,
+        at: "2026-12-11T09:00:00.000Z",
+        text: "Nous avons relu vos réponses et la photo : la décision est maintenue.",
+        photos: 0,
+      },
+    ],
+    canAdd: false,
+    serverTime: "2026-12-11T09:00:00.000Z",
+  },
+  /** A sale of « Bloqué », what the owner asks about it, and the case it opens. */
+  sale: { title: secondFan.title, reference: secondFan.reference, simulated: true },
+  words: caseOpened,
+  more: "Le client peut confirmer qu’il a tout payé.",
+  onRestriction: "Nous avons renvoyé le document demandé. La restriction est-elle toujours en place ?",
+  opened: {
+    ...askedCase,
+    id: "cas_shop_sale",
+    reference: "P2WL-6TKC",
+    kind: "sale" as const,
+    state: "open" as const,
+    problem: null,
+    sale: { reference: secondFan.reference, title: secondFan.title },
+    held: null,
+    question: null,
+    history: [{ kind: "opened" as const, at: moneyReadAt, text: caseOpened, photos: 0 }],
+  },
+  agreed: agreedCase,
+  owes: owingCase,
+  returned: {
+    ...owingCase,
+    debt: { ...caseDebt, returnedAt: "2026-12-11T15:00:00.000Z" },
+    canAdd: false,
+    serverTime: "2026-12-11T16:00:00.000Z",
+  },
+  /** The customer contested the decision: its money is blocked again. */
+  again: {
+    ...agreedCase,
+    state: "in_review" as const,
+    held: 10_000,
+    decision: null,
+    history: [
+      ...agreedCase.history,
+      { kind: "reopened" as const, at: "2026-12-10T15:00:00.000Z", text: null, photos: 0 },
+    ],
+    canAdd: true,
+    serverTime: "2026-12-10T15:00:00.000Z",
+  },
+  /** The partner took a payment back once the polo was handed over. */
+  takenBack: {
+    ...caseHead,
+    id: "cas_shop_polo",
+    reference: "K9TX-6LWG",
+    kind: "payment_taken_back" as const,
+    state: "open" as const,
+    problem: null,
+    sale: { reference: "S3YN-5HGQ", title: "Polo homme · Taille M" },
+    held: null,
+    question: null,
+    history: [{ kind: "opened" as const, at: "2026-12-05T08:00:00.000Z", text: null, photos: 0 }],
+    decision: null,
+    canAdd: true,
+    canAppeal: false,
+    serverTime: "2026-12-05T10:00:00.000Z",
+  },
+  list: [
+    caseHead,
+    payoutCase,
+    { ...owingCase, question: null },
+    { ...caseHead, ...caseEnds("supplied_as_agreed", "La remise était conforme."), id: "cas_shop_3", question: null },
+  ],
 };

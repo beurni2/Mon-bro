@@ -1,12 +1,12 @@
 // S02 / Photothèque on Studio's server and in its pages (cat §4.1, §4.2; ADR-046; T9, T14, T15, T71):
 // the fields the library and an image show, picked from the contract's answers
 // (listStudioCatalogImages, getStudioCatalogImage, decideCatalogImage), each checked, so a field the
-// contract adds later never reaches a page unread (T9); the upload's ticket and an original's read
-// URL, kept only when they point under the project's storage origin (src/config.ts storageOrigin),
-// the one the CSP names; the file checks the upload hints before anything is sent (the worker
-// decides, cat §4.2); the filters an address carries; the words; and the decision's body.
+// contract adds later never reaches a page unread (T9); an original's read URL, kept only under the
+// project's storage origin (./storage.ts); the filters an address carries; the words; and the
+// decision's body. The file an upload sends is ./upload.ts's.
 // src/photos.test.ts tests it.
 import { cleanReason, clip } from "./command.ts";
+import { PUBLIC_PATH, READ_PATH, underStorage } from "./storage.ts";
 import { t, type StringKey } from "./strings.ts";
 import { foldPhrase } from "./term-form.ts";
 
@@ -32,8 +32,6 @@ export const KINDS: readonly PhotoKind[] = ["exact", "representative"];
 export const RIGHTS: readonly Rights[] = ["owned", "licensed", "permission"];
 const REFUSALS: readonly Refusal[] = ["type", "size", "dimensions", "unreadable"];
 export const CONTENT_TYPES: readonly ContentType[] = ["image/jpeg", "image/png", "image/webp"];
-/** The contract's limit on a file: 10 MB. */
-export const MAX_BYTES = 10_000_000;
 /** The contract's limits on what an approval records. */
 export const SOURCE_MAX = 200;
 export const ALT_MAX = 160;
@@ -71,28 +69,6 @@ function cut(text: string, shown: number): string {
   return letters.length <= shown ? text : `${letters.slice(0, shown - 1).join("")}…`;
 }
 const shortened = (name: string): string => cut(name.trim(), NAME_SHOWN);
-
-/**
- * A URL kept only when it's under the storage origin and the path the contract gives it: the public
- * derivatives under `/storage/v1/object/public/`, an original's read under `/storage/v1/object/sign/`,
- * an upload under `/storage/v1/object/upload/sign/`. Anything else, or no storage origin, is none:
- * the CSP would refuse it, and Studio sends nothing elsewhere (T14, T15).
- */
-export function underStorage(value: unknown, storage: string | null, path: string): string | null {
-  if (storage === null || typeof value !== "string") return null;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.origin !== storage || url.username !== "" || url.password !== "") return null;
-  return url.pathname.startsWith(path) ? url.href : null;
-}
-
-export const PUBLIC_PATH = "/storage/v1/object/public/";
-export const READ_PATH = "/storage/v1/object/sign/";
-export const UPLOAD_PATH = "/storage/v1/object/upload/sign/";
 
 /** An entry, as an image names it (StudioCatalogEntryRef). */
 export interface PhotoEntry {
@@ -263,40 +239,6 @@ export function pickPhotoPage(value: unknown, storage: string | null): PhotoPage
   }
   const next = optional(value["next_cursor"], (v) => (isText(v, CURSOR_MAX) ? v : null));
   return next === undefined ? null : { items, next };
-}
-
-/** Where the browser puts the file (UploadTicket): the URL, its headers exactly, and until when. */
-export interface Ticket {
-  readonly imageId: string;
-  readonly url: string;
-  readonly headers: readonly { readonly name: string; readonly value: string }[];
-  readonly expiresAt: string;
-  readonly serverTime: string;
-}
-
-const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/u;
-
-/** The upload's answer (CatalogImageUpload), kept only with a URL under the storage origin's upload
- * path and plain headers; null otherwise, and nothing is sent (T15). */
-export function pickTicket(value: unknown, storage: string | null): Ticket | null {
-  if (!isRecord(value) || !isId(value["image_id"]) || !isRecord(value["upload"])) return null;
-  const upload = value["upload"];
-  const url = underStorage(upload["upload_url"], storage, UPLOAD_PATH);
-  if (url === null || !isInstant(upload["expires_at"]) || !isInstant(upload["server_time"])) return null;
-  if (!Array.isArray(upload["headers"])) return null;
-  const headers: { name: string; value: string }[] = [];
-  for (const header of upload["headers"] as readonly unknown[]) {
-    if (!isRecord(header) || typeof header["name"] !== "string" || typeof header["value"] !== "string") return null;
-    if (!HEADER_NAME.test(header["name"]) || /[\r\n]/u.test(header["value"])) return null;
-    headers.push({ name: header["name"], value: header["value"] });
-  }
-  return {
-    imageId: value["image_id"],
-    url,
-    headers,
-    expiresAt: upload["expires_at"],
-    serverTime: upload["server_time"],
-  };
 }
 
 /** An original's short-lived read (ImageReadUrl), under the storage origin's signed path only. */
@@ -524,19 +466,6 @@ export function matchingChoices(
   return choices.filter(
     (choice) => choice.id === chosen || foldPhrase(`${choice.id} ${choice.entry ?? ""}`).includes(wanted),
   );
-}
-
-// The upload's file check, a hint before anything is sent: the worker decides (cat §4.2).
-
-export type FileProblem = "none" | "type" | "size" | "empty";
-
-/** What's wrong with a file before it's sent, by its declared type and size. */
-export function fileProblem(file: { readonly type: string; readonly size: number } | null): FileProblem | null {
-  if (file === null) return "none";
-  if (oneOf(CONTENT_TYPES, file.type) === null) return "type";
-  if (file.size < 1) return "empty";
-  if (file.size > MAX_BYTES) return "size";
-  return null;
 }
 
 // The decision's body (CatalogImageDecision).

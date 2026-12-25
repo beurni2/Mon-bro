@@ -10,7 +10,12 @@ import type { StringKey } from "./strings.ts";
 
 type Finance = NonNullable<OverviewBody["finance"]>;
 /** The queues that come in the overview's `finance`: finance's own counts, one a list. */
-const FINANCE_QUEUES = ["payments_to_check", "refunds_to_check"] as const satisfies readonly (keyof Finance)[];
+const FINANCE_QUEUES = [
+  "payments_to_check",
+  "refunds_to_check",
+  "payouts_to_send",
+  "payouts_to_check",
+] as const satisfies readonly (keyof Finance)[];
 type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
@@ -58,6 +63,16 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioRefunds",
   },
+  payouts_to_send: {
+    href: "/finances/versements",
+    action: "overview.examine",
+    operation: "listStudioPayouts",
+  },
+  payouts_to_check: {
+    href: "/finances/versements?etat=a-verifier",
+    action: "overview.examine",
+    operation: "listStudioPayouts",
+  },
 };
 
 const GROUPS = [
@@ -90,7 +105,10 @@ export function workGroups(
   finance?: Finance,
 ): readonly QueueGroup[] {
   const counts = new Map(queues.map(({ queue, open }) => [queue, open]));
-  if (finance !== undefined) for (const queue of FINANCE_QUEUES) counts.set(queue, finance[queue]);
+  for (const queue of FINANCE_QUEUES) {
+    const waiting = finance?.[queue];
+    if (waiting !== undefined) counts.set(queue, waiting);
+  }
   return GROUPS.flatMap(({ key, queues: names }) => {
     const rows = names.flatMap((queue): QueueRow[] => {
       const waiting = counts.get(queue);

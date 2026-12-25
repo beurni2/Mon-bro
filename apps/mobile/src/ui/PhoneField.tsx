@@ -21,6 +21,8 @@ type Props = {
   error?: string | undefined;
   /** False when an earlier field of the form is invalid too: only the first takes the focus (ux §03). */
   focusOnError?: boolean | undefined;
+  /** The form's count of submits: the first refused field takes the focus on each, drawn again included. */
+  attempt?: number | undefined;
   hint?: string | undefined;
   autoFocus?: boolean;
   /** Off while what was typed is being sent. */
@@ -39,6 +41,7 @@ export function PhoneField({
   onSubmit,
   error,
   focusOnError,
+  attempt,
   hint,
   autoFocus,
   editable = true,
@@ -49,7 +52,7 @@ export function PhoneField({
   const own = useRef<ComponentRef<typeof TextInput>>(null);
   const input = inputRef ?? own;
   const labelId = useId();
-  useFocusOnError(error, input, focusOnError !== false);
+  useFocusOnError(error, input, focusOnError !== false, attempt);
   return (
     <View style={styles.stack}>
       <Txt variant="strong" nativeID={labelId}>

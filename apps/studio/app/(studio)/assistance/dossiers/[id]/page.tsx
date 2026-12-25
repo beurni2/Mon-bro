@@ -9,6 +9,8 @@
 // (src/cases.ts allowedFor). Last, the history, oldest first, each step with who and when, an
 // internal note set apart from what the buyer reads; a text the page already shows above isn't
 // repeated in it. Only the fields shown reach the page (src/cases.ts pickCase).
+// A case about a payment (S07) adds its money, its shop's side and the proofs the team attached
+// (./money.tsx); one without a buyer, a shop's own question or money to get back, names its shop instead.
 // The way back above the title keeps the list's filters and page (../../../wayfinding.tsx).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state; a case the API doesn't show, or an id Studio wouldn't send, is missing (T7).
@@ -18,31 +20,43 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCaseBody } from "../../../../../src/api.ts";
+import type { CaseSale } from "../../../../../src/case-money.ts";
 import {
+  aboutMoney,
   allowedFor,
-  eventWords,
-  openedByStudio,
+  appealChanged,
+  newsDue,
   outcomeWords,
   pickCase,
   purchaseWords,
+  readerOf,
+  shopAnswer,
+  simulatedCase,
   reservationWords,
-  type CaseEvent,
-  type EventKind,
+  waitingDecision,
+  type Reader,
   type SupportCase,
 } from "../../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { t } from "../../../../../src/strings.ts";
+import { isPast } from "../../../../../src/instant.ts";
+import { payoutHref, payoutWords } from "../../../../../src/payouts.ts";
+import { lookChoices } from "../../../../../src/refunds.ts";
+import { allows } from "../../../../../src/roles.ts";
+import { t, type StringKey } from "../../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { Icon } from "../../../../icons.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Facts, type Fact } from "../../../facts.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
-import { caseHref, cursorOf, filterOf } from "../filter.ts";
+import { Simulation } from "../../../finances/simulation.tsx";
+import { caseHref, cursorOf, decideHref, filterOf, proofHref } from "../filter.ts";
 import { CaseFlow } from "./case-actions.tsx";
+import { History } from "./history.tsx";
+import { MoneySection, ProofsSection, ShopSection, shopSays } from "./money.tsx";
+import { Appeal, Statement } from "./said.tsx";
 import { caseIdOf, UNSENT } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("cases.case.pageTitle") };
@@ -112,14 +126,22 @@ export default async function CasePage({
 
   const now = c.serverTime;
   const when = (at: string) => formatDateTime(at, { now });
-  const studioCase = openedByStudio(c);
+  const reader = readerOf(c);
+  const filter = filterOf(query);
+  const cursor = cursorOf(query);
+  const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
+  const canAttach = aboutMoney(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
       caseId={c.id}
       version={c.version}
       readAt={c.serverTime}
       allowed={allowedFor(c, roles)}
-      studioCase={studioCase}
+      reader={reader}
+      withShop={c.shop !== null}
+      warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
+      looks={lookChoices(c.serverTime)}
+      decideHref={decideHref(c.id, filter, cursor)}
       concerns={concerned(c)}
       initial={UNSENT}
       head={
@@ -128,6 +150,7 @@ export default async function CasePage({
             <p className="reference">{t("cases.case.title", { reference: c.reference })}</p>
             <p className="badge">{caseStateWords(c.state)}</p>
             {c.onHold ? <p className="badge">{t("cases.queue.onHold")}</p> : null}
+            <Simulation on={simulatedCase(c)} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(now) })}</p>
         </PageHead>
@@ -139,13 +162,54 @@ export default async function CasePage({
       }
       record={
         <>
-          <Concerns c={c} when={when} />
-          <Statement c={c} when={when} />
-          {c.resolution === null ? null : <Decision c={c} studioCase={studioCase} when={when} />}
-          {c.appeal === null ? null : <Appeal c={c} when={when} />}
+          <Concerns
+            c={c}
+            accounts={roles === null || allows(roles, "searchStudioAccounts")}
+            payouts={roles === null || allows(roles, "getStudioPayout")}
+            when={when}
+          />
+          {c.statement === null ? null : <Statement c={c} statement={c.statement} when={when} />}
+          {c.shop === null || !shopSays(c.shop) ? null : <ShopSection shop={c.shop} answer={answer} when={when} />}
+          {c.money === null ? null : (
+            <MoneySection
+              money={c.money}
+              payments={roles === null || allows(roles, "getStudioPayment")}
+              caseLink={(other) => caseHref(other, filter, cursor)}
+              when={when}
+            />
+          )}
+          {c.proofs.length === 0 && !canAttach ? null : (
+            <ProofsSection
+              proofs={c.proofs}
+              attachHref={canAttach ? proofHref(c.id, filter, cursor) : null}
+              when={when}
+            />
+          )}
+          {c.resolution === null ? null : <Decision c={c} reader={reader} when={when} />}
+          {waitingDecision(c) === null ? null : <DecisionWaiting />}
+          {c.appeal === null ? null : (
+            <Appeal
+              title={t("cases.case.appealTitle")}
+              id="appeal-title"
+              appeal={c.appeal}
+              changed={appealChanged(c)}
+              answered={waitingDecision(c) !== null}
+              when={when}
+            />
+          )}
+          {c.shop === null || c.shop.appeal === null ? null : (
+            <Appeal
+              title={t("cases.shop.appeal")}
+              id="shop-appeal-title"
+              appeal={c.shop.appeal}
+              changed={false}
+              answered={false}
+              when={when}
+            />
+          )}
         </>
       }
-      history={<History c={c} studioCase={studioCase} when={when} />}
+      history={<History c={c} answer={answer} reader={reader} when={when} />}
     />
   );
 }
@@ -155,7 +219,15 @@ type When = (at: string) => string;
 /** What a decision is about, said again in its check: the reservation or the purchase, and what's
  * left to pay for it; the case itself when it's about neither. */
 function concerned(c: SupportCase): readonly Fact[] {
-  const subject = c.subject;
+  const { subject, money } = c;
+  if (money !== null) {
+    return [
+      {
+        label: t("cases.money.payment"),
+        value: money.sale === null ? money.paymentReference : `${money.paymentReference} · ${money.sale.product}`,
+      },
+    ];
+  }
   if (subject === null || subject.reference === null) {
     return [{ label: t("cases.queue.colCase"), value: c.reference }];
   }
@@ -167,8 +239,25 @@ function concerned(c: SupportCase): readonly Fact[] {
   ];
 }
 
-function Concerns({ c, when }: { readonly c: SupportCase; readonly when: When }) {
-  const subject = c.subject;
+function Concerns({
+  c,
+  accounts,
+  payouts,
+  when,
+}: {
+  readonly c: SupportCase;
+  /** Whether the operator reads the accounts' pages: finance doesn't. */
+  readonly accounts: boolean;
+  /** Whether the operator reads the payouts' pages: support doesn't. */
+  readonly payouts: boolean;
+  readonly when: When;
+}) {
+  const { subject, money, account, shop } = c;
+  const news = newsDue(c);
+  const place = shop?.place ?? money?.sale?.place ?? null;
+  const sale = money?.sale ?? null;
+  const sold = shop?.sale ?? null;
+  const product = sale?.product ?? sold?.product ?? null;
   const states = {
     reservation: subject?.reservationState == null ? null : reservationWords(subject.reservationState),
     purchase: subject?.purchaseState == null ? null : purchaseWords(subject.purchaseState),
@@ -181,23 +270,79 @@ function Concerns({ c, when }: { readonly c: SupportCase; readonly when: When })
       <h2 id="subject-title">{t("cases.case.subjectTitle")}</h2>
       <Facts
         facts={[
-          {
-            label: t("cases.case.accountTitle"),
-            value: (
-              <>
-                <span className="reference">{c.account.reference}</span> · <MaskedPhone suffix={c.account.suffix} />
-                <span className="fact-actions">
-                  <CopyButton reference={c.account.reference} />
-                  <Link className="link-button" href="/assistance/comptes" prefetch={false}>
-                    {t("cases.case.openAccount")}
-                  </Link>
-                </span>
-              </>
-            ),
-          },
+          money === null || money.problem === null
+            ? null
+            : {
+                label: t("cases.money.problem"),
+                value: <span className="strong">{t(`cases.problem.${money.problem}`)}</span>,
+              },
+          account === null
+            ? null
+            : {
+                label: t("cases.case.accountTitle"),
+                value: (
+                  <>
+                    <span className="reference">{account.reference}</span> · <MaskedPhone suffix={account.suffix} />
+                    <span className="fact-actions">
+                      <CopyButton reference={account.reference} />
+                      {accounts ? (
+                        <Link className="link-button" href="/assistance/comptes" prefetch={false}>
+                          {t("cases.case.openAccount")}
+                        </Link>
+                      ) : null}
+                    </span>
+                  </>
+                ),
+              },
           c.assignee === null
             ? null
             : { label: t("cases.queue.colAssignee"), value: c.assignee.name ?? t("cases.queue.team") },
+          news === null
+            ? null
+            : {
+                label: t("cases.case.nextNews"),
+                value: isPast(news, c.serverTime) ? t("cases.case.newsPast", { when: when(news) }) : when(news),
+              },
+          product === null ? null : { label: t("payments.page.product"), value: product },
+          place === null ? null : { label: t("payments.page.shop"), value: `${place.shop} · ${place.zone}` },
+          // The shop quotes its own reference, never the buyer's case's (T9).
+          shop === null || shop.reference === c.reference
+            ? null
+            : { label: t("cases.shop.reference"), value: <span className="reference">{shop.reference}</span> },
+          ...(sold === null ? [] : saleFacts(sold, when)),
+          shop === null || shop.payout === null
+            ? null
+            : {
+                label: t("cases.shop.payout"),
+                value: (
+                  <>
+                    <span className="reference">{shop.payout.reference}</span> · {formatAmount(shop.payout.amountXof)} ·{" "}
+                    {payoutWords(shop.payout.state)}
+                    {payouts ? (
+                      <span className="fact-actions">
+                        <Link className="link-button" href={payoutHref(shop.payout.id)} prefetch={false}>
+                          {t("payouts.page.open")}
+                        </Link>
+                      </span>
+                    ) : null}
+                  </>
+                ),
+              },
+          ...(sale === null
+            ? []
+            : [
+                {
+                  label: t("payments.page.sale"),
+                  value: (
+                    <>
+                      <span className="reference">{sale.reference}</span> · {t(`payments.order.${sale.state}`)}
+                    </>
+                  ),
+                },
+                sale.collectedAt === null
+                  ? null
+                  : { label: t("payments.page.collected"), value: when(sale.collectedAt) },
+              ]),
           ...(subject === null
             ? []
             : [
@@ -240,58 +385,53 @@ function Concerns({ c, when }: { readonly c: SupportCase; readonly when: When })
               ]),
         ]}
       />
-      {subject === null ? <p>{t("cases.case.subjectAccount")}</p> : null}
+      {subject === null && !aboutMoney(c) ? <p>{t("cases.case.subjectAccount")}</p> : null}
     </section>
   );
 }
 
-function Statement({ c, when }: { readonly c: SupportCase; readonly when: When }) {
+/** The sale a shop asks about, as it sold it. */
+function saleFacts(sold: CaseSale, when: When): readonly (Fact | null)[] {
+  const sum = (label: StringKey, xof: number | null) =>
+    xof === null ? null : { label: t(label), value: formatAmount(xof), figure: true };
+  return [
+    { label: t("cases.shop.sale"), value: <span className="reference">{sold.reference}</span> },
+    sold.collectedAt === null ? null : { label: t("payments.page.collected"), value: when(sold.collectedAt) },
+    sum("payments.page.price.final", sold.finalXof),
+    sum("payments.page.share", sold.shareXof),
+    sum("cases.money.counter", sold.atCounterXof),
+  ];
+}
+
+/** What a decision's words are headed with, by who reads them. */
+const READS: Readonly<Record<Reader, StringKey>> = {
+  buyer: "cases.case.message",
+  shop: "cases.case.shopMessage",
+  team: "cases.case.studioMessage",
+};
+
+/** Decided for the buyer while the shop's payout is on its way: neither of them reads it yet (ADR-077). */
+function DecisionWaiting() {
   return (
-    <section className="card stack" aria-labelledby="statement-title">
-      <h2 id="statement-title">{t("cases.case.statementTitle")}</h2>
-      <p className="kept-text">{c.statement}</p>
-      {c.evidence.length === 0 ? (
-        <p className="secondary">{t("cases.case.evidenceNone")}</p>
-      ) : (
-        <ul className="evidence">
-          {c.evidence.map((photo, index) => (
-            <li key={photo.id}>
-              {/* A link signed for this operator (T14): opened apart, with no referrer. */}
-              <a
-                className="link-button"
-                href={photo.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t("cases.case.evidenceLabel", { number: index + 1 })}
-              >
-                <Icon name="photo" />
-                {t("cases.case.evidenceLink", { number: index + 1 })}
-              </a>
-              <span className="secondary">{t("cases.case.evidenceUntil", { time: when(photo.expiresAt) })}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="card stack" aria-labelledby="waiting-title">
+      <h2 id="waiting-title">{t("cases.case.waitingTitle")}</h2>
+      <p className="strong">{t("cases.end.given_back")}</p>
+      <p>{t("cases.case.decisionWaits")}</p>
     </section>
   );
 }
 
-function Decision({
-  c,
-  studioCase,
-  when,
-}: {
-  readonly c: SupportCase;
-  readonly studioCase: boolean;
-  readonly when: When;
-}) {
+function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reader: Reader; readonly when: When }) {
   const resolution = c.resolution;
   if (resolution === null) return null;
-  const { money, newDeadline } = resolution;
+  const { newDeadline, shopMessage } = resolution;
+  // About a payment, its sums are in « L'argent de ce dossier », as they stand now.
+  const money = c.money === null ? resolution.money : null;
+  const end = resolution.decision;
   return (
     <section className="card stack" aria-labelledby="resolution-title">
       <h2 id="resolution-title">{t("cases.case.resolutionTitle")}</h2>
-      <p className="strong">{outcomeWords(resolution.outcome)}</p>
+      <p className="strong">{end === null ? outcomeWords(resolution.outcome) : t(`cases.end.${end}`)}</p>
       <p className="secondary">
         {resolution.by.name === null
           ? t("cases.case.decidedByTeam", { time: when(resolution.decidedAt) })
@@ -300,6 +440,9 @@ function Decision({
       <Facts
         facts={[
           newDeadline === null ? null : { label: t("cases.case.newDeadline"), value: when(newDeadline) },
+          resolution.product === null
+            ? null
+            : { label: t("cases.case.handed"), value: t(`cases.handed.${resolution.product}`) },
           ...(money === null
             ? []
             : [
@@ -308,123 +451,24 @@ function Decision({
                 { label: t("cases.case.refundDue"), value: formatAmount(money.refundDueXof), figure: true },
               ]),
           {
-            label: studioCase ? t("cases.case.studioMessage") : t("cases.case.message"),
+            label: t(READS[reader]),
             value: <span className="kept-text">{resolution.message}</span>,
             long: true,
           },
+          shopMessage === null
+            ? null
+            : {
+                label: t("cases.case.shopMessage"),
+                value: <span className="kept-text">{shopMessage}</span>,
+                long: true,
+              },
           {
-            label: t("cases.case.reason"),
+            label: t(c.shop === null ? "cases.case.reason" : "cases.case.reasonBoth"),
             value: <span className="kept-text">{resolution.reason}</span>,
             long: true,
           },
         ]}
       />
-    </section>
-  );
-}
-
-function Appeal({ c, when }: { readonly c: SupportCase; readonly when: When }) {
-  const appeal = c.appeal;
-  if (appeal === null) return null;
-  return (
-    <section className="card stack" aria-labelledby="appeal-title">
-      <h2 id="appeal-title">{t("cases.case.appealTitle")}</h2>
-      <p className="kept-text">{appeal.statement}</p>
-      <p className="secondary">{t("cases.case.appealSent", { time: when(appeal.sentAt) })}</p>
-      {appeal.answer === null ? (
-        <p className="strong">{t("cases.case.appealWaiting")}</p>
-      ) : (
-        <>
-          <h3>{t("cases.case.appealAnswer")}</h3>
-          <p className="kept-text">{appeal.answer}</p>
-          {appeal.answeredAt === null ? null : (
-            <p className="secondary">{t("cases.case.appealAnswered", { time: when(appeal.answeredAt) })}</p>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-/** The steps a buyer takes on a case they opened: with no operator named, they're the buyer's. */
-const BUYER_STEPS: ReadonlySet<EventKind> = new Set(["opened", "evidence_added", "buyer_message", "appealed"]);
-
-/** Who took a step: the operator the API names; with none, the buyer for the buyer's own steps on a
- * case the buyer opened (`opened_by`), and someone at Mon Bro for every other, never the buyer for a
- * step only Studio takes or on a case Studio opened, which its buyer never reads. */
-function eventWho(event: CaseEvent, c: Pick<SupportCase, "openedBy">): string {
-  if (event.by !== null) {
-    return event.by.name === null ? t("cases.case.byTeam") : t("cases.case.by", { name: event.by.name });
-  }
-  return !openedByStudio(c) && BUYER_STEPS.has(event.kind) ? t("cases.case.byBuyer") : t("cases.case.byTeam");
-}
-
-/** The steps whose words are written to the buyer, on a case its buyer reads (`openedByStudio`). */
-const TO_BUYER: ReadonlySet<EventKind> = new Set(["support_message", "resolved", "appeal_answered"]);
-
-/** A step's own words, unless the page shows them already: the statement, the decision's message and
- * the appeal stand above the history. */
-function eventText(event: CaseEvent, c: SupportCase): string | null {
-  const text = event.text === null || event.text.trim() === "" ? null : event.text;
-  const above =
-    event.kind === "opened"
-      ? c.statement
-      : event.kind === "resolved"
-        ? c.resolution?.message
-        : event.kind === "appealed"
-          ? c.appeal?.statement
-          : event.kind === "appeal_answered"
-            ? c.appeal?.answer
-            : null;
-  return text === above ? null : text;
-}
-
-function History({
-  c,
-  studioCase,
-  when,
-}: {
-  readonly c: SupportCase;
-  readonly studioCase: boolean;
-  readonly when: When;
-}) {
-  return (
-    <section className="card stack" aria-labelledby="history-title">
-      <h2 id="history-title">{t("cases.case.historyTitle")}</h2>
-      <ol className="history">
-        {c.history.map((event, index) => {
-          const text = eventText(event, c);
-          const reader =
-            event.kind === "note"
-              ? t("cases.case.internal")
-              : text !== null && !studioCase && TO_BUYER.has(event.kind)
-                ? t("cases.case.toBuyer")
-                : null;
-          return (
-            // The history is the API's, oldest first, never reordered: its order is the key.
-            <li key={index} className={event.kind === "note" ? "note" : undefined}>
-              <div className="history-head">
-                <h3>
-                  {event.kind === "note" ? <Icon name="lock" /> : null}
-                  <span>
-                    {eventWords(event.kind)}
-                    {reader === null ? null : <span className="reader"> · {reader}</span>}
-                  </span>
-                </h3>
-                <p className="secondary">
-                  {t("cases.case.eventLine", { who: eventWho(event, c), when: when(event.at) })}
-                </p>
-              </div>
-              {text === null ? null : <p className="kept-text">{text}</p>}
-              {event.photos === null ? null : (
-                <p>
-                  {event.photos === 1 ? t("cases.case.photosOne") : t("cases.case.photosMany", { count: event.photos })}
-                </p>
-              )}
-            </li>
-          );
-        })}
-      </ol>
     </section>
   );
 }

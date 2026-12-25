@@ -2,20 +2,39 @@
 // T14): the fields the queue and a case show, picked from the contract's answers
 // (listStudioSupportCases, getStudioSupportCase, updateStudioSupportCase, resolveStudioSupportCase),
 // each checked, so a field the contract adds later never reaches a page unread (T9); what a case and
-// an operator's roles allow; and each action's body. An account shows by its reference and the
+// an operator's roles allow; and each action's body. A case about a payment (S07) carries its money and
+// the shop's side too (src/case-money.ts), and may have no buyer: a shop's own question, or money to get
+// back. An account shows by its reference and the
 // number's last two digits (T13); evidence only as an https link the API signed for this operator
 // (T14); no Studio answer carries a budget (T8). src/cases.test.ts tests it.
+import {
+  ENDS,
+  FILES_MAX,
+  pickMoneySide,
+  pickProof,
+  pickShopSide,
+  reportsTheShop,
+  type End,
+  type MoneySide,
+  type Proof,
+  type ShopSide,
+} from "./case-money.ts";
+import { pickPlace, type Place } from "./payments.ts";
+import { each, whole } from "./reading.ts";
+import { lookAt, type Look } from "./refunds.ts";
 import type { StudioRole } from "./roles.ts";
 import { t } from "./strings.ts";
-import type { CaseKind, CaseState } from "./support.ts";
+import { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
-export type { CaseKind, CaseState } from "./support.ts";
+export { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
 /** How a case resolves (the contract's SupportOutcome). */
 export type Outcome = "hold_lifted" | "reservation_cancelled" | "closed";
-/** The steps support and admin take (StudioSupportCaseAction), and the admin's decisions
- * (StudioSupportCaseDecision). */
-export type CaseAction = "take" | "note" | "message" | "resolve" | "answer_appeal";
+/** The steps taken on a case (StudioSupportCaseAction): with a payment's, what's written to its shop
+ * (StudioCaseShopWriting) and a date for the buyer's news (StudioCaseNews); and an admin's decisions
+ * (StudioSupportCaseDecision), with the answer to a shop's appeal (StudioShopAppealAnswer). What a shop supplied is
+ * decided on a page of its own (src/case-decision.ts). */
+export type CaseAction = "take" | "note" | "message" | "shop" | "news" | "resolve" | "answer_appeal" | "answer_shop";
 export type ReservationState = "reserved" | "collected" | "cancelled" | "expired" | "resolved";
 export type PurchaseState = "ready" | "collected" | "cancelled";
 export type EventKind =
@@ -28,21 +47,31 @@ export type EventKind =
   | "appealed"
   | "appeal_answered"
   | "note"
-  | "account_action";
+  | "account_action"
+  | "shop_asked"
+  | "shop_message"
+  | "shop_answered"
+  | "shop_appealed"
+  | "shop_appeal_answered"
+  | "news_promised"
+  | "decision_recorded"
+  | "money_returned";
 
-export const CASE_KINDS: readonly CaseKind[] = [
-  "pickup_problem",
-  "purchase_problem",
-  "account_recovery",
-  "deletion_request",
-  "other",
-];
 export const CASE_STATES: readonly CaseState[] = ["open", "in_review", "appealed", "resolved"];
 export const OUTCOMES: readonly Outcome[] = ["hold_lifted", "reservation_cancelled", "closed"];
-export const CASE_ACTIONS: readonly CaseAction[] = ["take", "note", "message", "resolve", "answer_appeal"];
+export const CASE_ACTIONS: readonly CaseAction[] = [
+  "take",
+  "note",
+  "message",
+  "shop",
+  "news",
+  "resolve",
+  "answer_appeal",
+  "answer_shop",
+];
 const RESERVATION_STATES: readonly ReservationState[] = ["reserved", "collected", "cancelled", "expired", "resolved"];
 const PURCHASE_STATES: readonly PurchaseState[] = ["ready", "collected", "cancelled"];
-const EVENT_KINDS: readonly EventKind[] = [
+export const EVENT_KINDS: readonly EventKind[] = [
   "opened",
   "evidence_added",
   "buyer_message",
@@ -53,6 +82,14 @@ const EVENT_KINDS: readonly EventKind[] = [
   "appeal_answered",
   "note",
   "account_action",
+  "shop_asked",
+  "shop_message",
+  "shop_answered",
+  "shop_appealed",
+  "shop_appeal_answered",
+  "news_promised",
+  "decision_recorded",
+  "money_returned",
 ];
 
 /** The contract's texts: a note, a message and what the buyer reads take 1 to 1,000 characters, a
@@ -90,6 +127,8 @@ function optional<T>(value: unknown, pick: (value: unknown) => T | null): T | nu
   return picked === null ? undefined : picked;
 }
 
+const pickFlag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
 const NAME_SHOWN = 100;
 const LETTERS = new Intl.Segmenter("fr", { granularity: "grapheme" });
 
@@ -125,7 +164,7 @@ function pickAccount(value: unknown): CaseAccount | null {
   return typeof suffix === "string" && SUFFIX.test(suffix) ? { reference: value["reference"], suffix } : null;
 }
 
-export const OPENERS = ["buyer", "studio"] as const;
+export const OPENERS = ["buyer", "studio", "shop"] as const;
 export type OpenedBy = (typeof OPENERS)[number];
 
 /** A case in the queue (StudioSupportCaseSummary). */
@@ -134,16 +173,25 @@ export interface CaseSummary {
   readonly reference: string;
   readonly kind: CaseKind;
   readonly state: CaseState;
-  /** Who opened it: its buyer, or Studio for the account, which its buyer never lists or reads
-   * (StudioSupportCaseSummary.opened_by). */
+  /** Who opened it: its buyer; Studio, for the account or for money to get back, which no buyer lists or
+   * reads; or a shop (StudioSupportCaseSummary.opened_by). */
   readonly openedBy: OpenedBy;
-  readonly account: CaseAccount;
+  /** Null for a case without a buyer. */
+  readonly account: CaseAccount | null;
   /** What it's about: the product's title; null for a case about the account. */
   readonly subjectTitle: string | null;
   readonly onHold: boolean;
   /** Who took it; null when no one has. */
   readonly assignee: Operator | null;
   readonly openedAt: string;
+  /** The shop a case about money concerns. */
+  readonly place: Place | null;
+  /** The simulated partner's money (T44). */
+  readonly simulated: boolean;
+  /** A question to the shop waits for its answer. */
+  readonly waitsForShop: boolean;
+  /** When the buyer was told they'd have news. */
+  readonly nextNewsAt: string | null;
 }
 
 /** A case of the queue's answer, or null. */
@@ -152,7 +200,11 @@ export function pickSummary(value: unknown): CaseSummary | null {
   const kind = oneOf(CASE_KINDS, value["kind"]);
   const state = oneOf(CASE_STATES, value["state"]);
   const openedBy = oneOf(OPENERS, value["opened_by"]);
-  const account = pickAccount(value["account"]);
+  const account = optional(value["account"], pickAccount);
+  const place = optional(value["branch"], (v) => whole(() => pickPlace(v)));
+  const simulated = optional(value["simulated"], pickFlag);
+  const waits = optional(value["waits_for_shop"], pickFlag);
+  const news = optional(value["next_news_at"], (v) => (isInstant(v) ? v : null));
   const title = optional(value["subject_title"], (v) => (isText(v, 500) ? shortened(v.trim()) : null));
   const assignee = optional(value["assignee"], pickOperator);
   const onHold = value["on_hold"];
@@ -160,7 +212,12 @@ export function pickSummary(value: unknown): CaseSummary | null {
     kind === null ||
     state === null ||
     openedBy === null ||
-    account === null ||
+    account === undefined ||
+    (account === null && openedBy === "buyer") ||
+    place === undefined ||
+    simulated === undefined ||
+    waits === undefined ||
+    news === undefined ||
     title === undefined ||
     assignee === undefined ||
     typeof onHold !== "boolean" ||
@@ -180,6 +237,10 @@ export function pickSummary(value: unknown): CaseSummary | null {
     onHold,
     assignee,
     openedAt: value["opened_at"],
+    place,
+    simulated: simulated === true,
+    waitsForShop: waits === true,
+    nextNewsAt: news,
   };
 }
 
@@ -278,7 +339,11 @@ export interface CaseEvent {
   readonly at: string;
   readonly text: string | null;
   readonly photos: number | null;
-  /** The operator who acted; null for the buyer's own steps. */
+  /** With a note: the proofs it attached. */
+  readonly proofs: number | null;
+  /** With news_promised: the date given to the buyer. */
+  readonly nextNewsAt: string | null;
+  /** The operator who acted; null for the buyer's and the shop's own steps, and the server's. */
   readonly by: Operator | null;
 }
 
@@ -287,10 +352,17 @@ function pickEvent(value: unknown): CaseEvent | null {
   const kind = oneOf(EVENT_KINDS, value["kind"]);
   const text = optional(value["text"], (v) => (typeof v === "string" && v.length <= LONG_TEXT ? v : null));
   const photos = optional(value["photos"], (v) => (isCount(v) ? v : null));
+  const proofs = optional(value["proofs"], (v) => (isCount(v) ? v : null));
+  const news = optional(value["next_news_at"], (v) => (isInstant(v) ? v : null));
   const by = optional(value["by"], pickOperator);
-  if (kind === null || text === undefined || photos === undefined || by === undefined) return null;
-  return { kind, at: value["at"], text, photos, by };
+  if (kind === null || text === undefined || photos === undefined || proofs === undefined) return null;
+  if (news === undefined || by === undefined) return null;
+  return { kind, at: value["at"], text, photos, proofs, nextNewsAt: news, by };
 }
+
+/** What became of a product handed over (StudioCaseProduct). */
+export const PRODUCT_ENDS = ["returned", "never_received"] as const;
+export type ProductEnd = (typeof PRODUCT_ENDS)[number];
 
 /** The three amounts of a resolution (SupportMoney). */
 export interface CaseMoney {
@@ -302,13 +374,20 @@ export interface CaseMoney {
 /** A resolution as Studio recorded it (StudioSupportResolution). */
 export interface CaseResolution {
   readonly outcome: Outcome;
-  /** What the buyer reads. */
+  /** What it decided about the shop (FQ128), or who bears a payment taken back (FQ127); null when it's neither. The
+   * payment's own last decision may be a later case's. */
+  readonly decision: End | null;
+  /** What the buyer reads; on a case without a buyer, what the shop reads. */
   readonly message: string;
-  /** The internal reason, never the buyer's. */
+  /** What the shop reads, with a decision about its money. */
+  readonly shopMessage: string | null;
+  /** The internal reason, never the buyer's or the shop's. */
   readonly reason: string;
   readonly by: Operator;
   readonly decidedAt: string;
   readonly newDeadline: string | null;
+  /** What became of a product already handed over, when its money goes back (FQ128). */
+  readonly product: ProductEnd | null;
   readonly money: CaseMoney | null;
 }
 
@@ -330,14 +409,21 @@ function pickResolution(value: unknown): CaseResolution | null {
   const by = pickOperator(value["by"]);
   const deadline = optional(value["new_deadline"], (v) => (isInstant(v) ? v : null));
   const money = optional(value["money"], pickMoney);
+  const shopMessage = optional(value["shop_message"], (v) => (isText(v) ? v : null));
   if (outcome === null || by === null || deadline === undefined || money === undefined) return null;
+  const product = optional(value["product"], (v) => oneOf(PRODUCT_ENDS, v));
+  const decision = optional(value["decision"], (v) => oneOf(ENDS, v));
+  if (shopMessage === undefined || product === undefined || decision === undefined) return null;
   return {
     outcome,
+    decision,
     message: value["message"],
+    shopMessage,
     reason: value["reason"],
     by,
     decidedAt: value["decided_at"],
     newDeadline: deadline,
+    product,
     money,
   };
 }
@@ -358,11 +444,22 @@ function pickAppeal(value: unknown): CaseAppeal | null {
   return { statement: value["statement"], sentAt: value["sent_at"], answer, answeredAt };
 }
 
-/** A case as support and admin read it (StudioSupportCase). */
-export interface SupportCase extends Omit<CaseSummary, "subjectTitle"> {
+/** A case as Studio reads it (StudioSupportCase). */
+export interface SupportCase extends Omit<CaseSummary, "subjectTitle" | "place" | "simulated" | "waitsForShop"> {
   readonly subject: CaseSubject | null;
-  readonly statement: string;
+  /** « L'argent de ce dossier », and the shop's side (S07); null when it has none. */
+  readonly money: MoneySide | null;
+  readonly shop: ShopSide | null;
+  /** Whether its shop may be written to now, as the API says it. */
+  readonly canAskShop: boolean;
+  /** Whether a decision about the shop's money is open, whoever may make it (FQ128). */
+  readonly canDecide: boolean;
+  /** What whoever opened it wrote; null for money to get back, which the server opens. */
+  readonly statement: string | null;
+  /** The buyer's photos: a shop's are on its side. */
   readonly evidence: readonly Evidence[];
+  /** What operators attached, the oldest first. */
+  readonly proofs: readonly Proof[];
   /** Oldest first. */
   readonly history: readonly CaseEvent[];
   readonly resolution: CaseResolution | null;
@@ -375,8 +472,14 @@ export interface SupportCase extends Omit<CaseSummary, "subjectTitle"> {
  * answer, or null. */
 export function pickCase(value: unknown): SupportCase | null {
   if (!isRecord(value)) return null;
-  const summary = pickSummary({ ...value, subject_title: undefined });
+  const summary = pickSummary({ ...value, subject_title: undefined, branch: undefined });
   const subject = optional(value["subject"], pickSubject);
+  const money = optional(value["money"], (v) => whole(() => pickMoneySide(v)));
+  const shop = optional(value["shop"], (v) => whole(() => pickShopSide(v)));
+  const canAskShop = optional(value["can_ask_shop"], pickFlag);
+  const canDecide = optional(value["can_decide"], pickFlag);
+  const statement = optional(value["statement"], (v) => (isText(v) ? v : null));
+  const proofs = optional(value["proofs"], (v) => whole(() => each(v, pickProof, FILES_MAX)));
   const evidence = value["evidence"];
   const history = value["history"];
   const resolution = optional(value["resolution"], pickResolution);
@@ -384,9 +487,15 @@ export function pickCase(value: unknown): SupportCase | null {
   if (
     summary === null ||
     subject === undefined ||
-    !isText(value["statement"]) ||
+    money === undefined ||
+    shop === undefined ||
+    canAskShop === undefined ||
+    canDecide === undefined ||
+    statement === undefined ||
+    (statement === null && summary.openedBy !== "studio") ||
+    proofs === undefined ||
     !Array.isArray(evidence) ||
-    evidence.length > 20 ||
+    evidence.length > FILES_MAX ||
     !Array.isArray(history) ||
     history.length > 500 ||
     resolution === undefined ||
@@ -409,9 +518,15 @@ export function pickCase(value: unknown): SupportCase | null {
     onHold: summary.onHold,
     assignee: summary.assignee,
     openedAt: summary.openedAt,
+    nextNewsAt: summary.nextNewsAt,
     subject,
-    statement: value["statement"],
+    money,
+    shop,
+    canAskShop: canAskShop === true,
+    canDecide: canDecide === true,
+    statement,
     evidence: photos,
+    proofs: proofs ?? [],
     history: events,
     resolution,
     appeal,
@@ -420,11 +535,23 @@ export function pickCase(value: unknown): SupportCase | null {
   };
 }
 
-/** Whether Studio opened the case for the account (createStudioSupportCase), as the API says
- * (`opened_by`): its buyer never lists or reads it, so nothing is written to them (STATE_CONFLICT). */
-export function openedByStudio(c: Pick<SupportCase, "openedBy">): boolean {
-  return c.openedBy === "studio";
-}
+/** Who reads what a case's decision says (the contract's StudioSupportCaseDecision): its buyer, when they
+ * opened it; without a buyer, its shop; no one, for a case Studio opened for an account, which its buyer
+ * never lists or reads. */
+export type Reader = "buyer" | "shop" | "team";
+export const readerOf = (c: Pick<SupportCase, "openedBy" | "shop">): Reader =>
+  c.openedBy === "buyer" ? "buyer" : c.shop === null ? "team" : "shop";
+
+/** The kinds about a payment, a payout or money to get back: a shop may be written to about them, and
+ * proofs attached (S07). */
+const MONEY_KINDS: ReadonlySet<CaseKind> = new Set([
+  "payment_problem",
+  "money_recovery",
+  "shop_sale",
+  "shop_payout",
+  "shop_restriction",
+]);
+export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => MONEY_KINDS.has(c.kind);
 
 /** The outcomes a case may resolve with (StudioCaseResolve): with hold_lifted or
  * reservation_cancelled while it holds a purchase, with closed when it holds nothing. */
@@ -440,27 +567,107 @@ export interface Allowed {
   readonly take: boolean;
   readonly note: boolean;
   readonly message: boolean;
+  /** Writing to the shop, a question or a message: while the API says it may be. */
+  readonly shop: boolean;
+  /** A date for the buyer's next news. */
+  readonly news: boolean;
   /** The outcomes "Résoudre le dossier" offers; none when it isn't offered. */
   readonly resolve: readonly Outcome[];
   readonly answerAppeal: boolean;
-  /** Whether a decision would be the case's next step, but not this operator's to take. */
+  /** Answering the shop that contests a decision: it moves no money (FQ128). */
+  readonly answerShop: boolean;
+  /** Deciding about what the shop supplied (FQ128), on its own page. */
+  readonly decide: boolean;
+  /** Whether a decision, or the answer to an appeal, would be the case's next step, but not this operator's to
+   * take. */
   readonly decisionForAdmin: boolean;
+  /** Whether the case ends by itself: nobody closes one about money to get back. */
+  readonly endsAlone: boolean;
 }
 
+/** Whether what the shop supplied is decided in this case (FQ128): the one its buyer opened about that. The
+ * payment's other cases, and the money to get back, name the same decision, and it isn't theirs. */
+const decides = ({ kind, money }: Pick<SupportCase, "kind" | "money">): boolean =>
+  kind === "payment_problem" && reportsTheShop(money);
+
+/** Whether its money is the simulated partner's (T44): the payment's, or, for a shop's own question, the shop's. */
+export const simulatedCase = ({ money, shop }: Pick<SupportCase, "money" | "shop">): boolean =>
+  money?.simulated === true || shop?.simulated === true;
+
+/** The date given to the buyer for their next news, until their case is resolved. */
+export const newsDue = ({ state, nextNewsAt }: Pick<CaseSummary, "state" | "nextNewsAt">): string | null =>
+  state === "resolved" ? null : nextNewsAt;
+
+/** The decision that waits for a payout's answer, in the case it was made in (ADR-077): that case keeps the
+ * state it had, so one already resolved waits for nothing. */
+export const waitingDecision = (c: Pick<SupportCase, "kind" | "state" | "money">): "given_back" | null =>
+  c.money?.decisionWaits === true && c.state !== "resolved" && decides(c) ? "given_back" : null;
+
+/** The shop's answer to the last question, for its side to show it whole: the step at the very time the
+ * question was answered, never an earlier question's nor what the shop adds later. */
+export function shopAnswer(shop: ShopSide, history: readonly CaseEvent[]): CaseEvent | null {
+  const at = shop.question?.answeredAt ?? null;
+  return at === null ? null : (history.find((e) => e.kind === "shop_answered" && sameInstant(e.at, at)) ?? null);
+}
+
+/** Whether the buyer's appeal changed the decision: made again once they contested it, in the answer's own
+ * words (FQ128). An appeal answered any other way leaves it as it was (FQ72). */
+export const appealChanged = ({ appeal, resolution }: Pick<SupportCase, "appeal" | "resolution">): boolean =>
+  appeal !== null &&
+  resolution !== null &&
+  appeal.answer === resolution.message &&
+  Date.parse(resolution.decidedAt) >= Date.parse(appeal.sentAt);
+
 export function allowedFor(
-  c: Pick<SupportCase, "state" | "onHold" | "openedBy">,
+  c: Pick<
+    SupportCase,
+    "kind" | "state" | "onHold" | "openedBy" | "money" | "shop" | "appeal" | "canAskShop" | "canDecide"
+  >,
   roles: readonly StudioRole[] | null,
 ): Allowed {
   const admin = roles === null || roles.includes("admin");
-  const decidable = c.state === "open" || c.state === "in_review" || c.state === "appealed";
+  const decided = c.state === "resolved";
+  const unresolved = c.state === "open" || c.state === "in_review";
+  // A case its shop alone contests is resolved for its buyer.
+  const shopWaits = c.state === "appealed" && c.shop?.appeal?.answer === null;
+  const shopAlone = shopWaits && (c.appeal === null || c.appeal.answer !== null);
+  const buyers = unresolved || (c.state === "appealed" && !shopAlone);
+  // Money to get back ends by itself, and what a shop supplied is decided (FQ128): neither is closed here.
+  const closable = unresolved && c.kind !== "money_recovery" && !decides(c);
+  // Answering a buyer who contests « Remis comme convenu » keeps it, and lets the shop's money go: it's one of the
+  // choices of the decision's page, never offered here alone.
+  const answerable = c.state === "appealed" && buyers && !c.canDecide && waitingDecision(c) === null;
   return {
     take: c.state === "open" || c.state === "appealed",
     note: true,
-    message: c.state !== "resolved" && !openedByStudio(c),
-    resolve: admin && (c.state === "open" || c.state === "in_review") ? outcomesFor(c.onHold) : [],
-    answerAppeal: admin && c.state === "appealed",
-    decisionForAdmin: !admin && decidable,
+    message: buyers && c.openedBy === "buyer",
+    shop: !decided && c.shop !== null && c.canAskShop,
+    news: buyers && c.kind === "payment_problem" && c.openedBy === "buyer",
+    resolve: admin && closable ? outcomesFor(c.onHold) : [],
+    answerAppeal: admin && answerable,
+    answerShop: admin && shopWaits,
+    decide: admin && c.canDecide,
+    decisionForAdmin: !admin && (closable || answerable || c.canDecide || shopWaits),
+    endsAlone: unresolved && c.kind === "money_recovery",
   };
+}
+
+/** Whether a case still offers an action. */
+export function offers(allowed: Allowed, action: CaseAction): boolean {
+  switch (action) {
+    case "take":
+    case "note":
+    case "message":
+    case "shop":
+    case "news":
+      return allowed[action];
+    case "resolve":
+      return allowed.resolve.length > 0;
+    case "answer_appeal":
+      return allowed.answerAppeal;
+    case "answer_shop":
+      return allowed.answerShop;
+  }
 }
 
 /** A text as Studio sends it, trimmed, or null when there's none or it's longer than `max`. */
@@ -469,13 +676,22 @@ export function textOf(typed: string, max = TEXT_MAX): string | null {
   return text.length === 0 || text.length > max ? null : text;
 }
 
-/** What an action sends: its operation and body (the contract's StudioSupportCaseAction or
- * StudioSupportCaseDecision). */
+/** What an action sends: its operation and body (the contract's StudioSupportCaseAction,
+ * StudioCaseShopWriting, StudioCaseNews, StudioShopAppealAnswer or StudioSupportCaseDecision). */
 export type ActionBody =
   | { readonly operation: "updateStudioSupportCase"; readonly body: { readonly action: "take" } }
   | {
       readonly operation: "updateStudioSupportCase";
       readonly body: { readonly action: "note" | "message"; readonly text: string };
+    }
+  | {
+      readonly operation: "writeToStudioCaseShop";
+      readonly body: { readonly text: string; readonly question: boolean };
+    }
+  | { readonly operation: "promiseStudioCaseNews"; readonly body: { readonly next_news_at: string } }
+  | {
+      readonly operation: "answerStudioShopAppeal";
+      readonly body: { readonly message: string; readonly reason: string };
     }
   | {
       readonly operation: "resolveStudioSupportCase";
@@ -498,15 +714,21 @@ export interface Typed {
   readonly message: string;
   readonly reason: string;
   readonly outcome: Outcome | null;
+  /** Whether what's written to the shop asks for an answer. */
+  readonly question: boolean;
+  /** When the buyer will have news. */
+  readonly look: Look | null;
 }
 
-export type Missing = "text" | "message" | "reason" | "outcome";
+export type Missing = "text" | "message" | "reason" | "outcome" | "look";
 
-/** An action's body from what was typed, or what it lacks (each refused before anything is sent). */
+/** An action's body from what was typed, or what it lacks (each refused before anything is sent). `readAt`,
+ * the API's time of the page's read, is what a date for news is counted from (T1). */
 export function actionBody(
   action: CaseAction,
   typed: Typed,
   reasonMax: number,
+  readAt: string,
 ): { readonly ok: true; readonly value: ActionBody } | { readonly ok: false; readonly missing: readonly Missing[] } {
   if (action === "take") return { ok: true, value: { operation: "updateStudioSupportCase", body: { action } } };
   if (action === "note" || action === "message") {
@@ -515,6 +737,20 @@ export function actionBody(
       ? { ok: false, missing: ["text"] }
       : { ok: true, value: { operation: "updateStudioSupportCase", body: { action, text } } };
   }
+  if (action === "shop") {
+    const text = textOf(typed.text);
+    return text === null
+      ? { ok: false, missing: ["text"] }
+      : { ok: true, value: { operation: "writeToStudioCaseShop", body: { text, question: typed.question } } };
+  }
+  if (action === "news") {
+    return typed.look === null
+      ? { ok: false, missing: ["look"] }
+      : {
+          ok: true,
+          value: { operation: "promiseStudioCaseNews", body: { next_news_at: lookAt(typed.look, readAt) } },
+        };
+  }
   const message = textOf(typed.message);
   const reason = textOf(typed.reason, reasonMax);
   const missing: Missing[] = [];
@@ -522,6 +758,8 @@ export function actionBody(
   if (message === null) missing.push("message");
   if (reason === null) missing.push("reason");
   if (missing.length > 0 || message === null || reason === null) return { ok: false, missing };
+  if (action === "answer_shop")
+    return { ok: true, value: { operation: "answerStudioShopAppeal", body: { message, reason } } };
   if (action === "answer_appeal") {
     return { ok: true, value: { operation: "resolveStudioSupportCase", body: { action, message, reason } } };
   }
@@ -536,14 +774,30 @@ export function actionBody(
       };
 }
 
+const sameInstant = (a: string | null, b: string) => a !== null && Date.parse(a) === Date.parse(b);
+
 /**
  * Whether a case read again already shows an action sent since the page read it (`since`, the API's
  * time of that read): a note or a message with these words, the case taken, resolved with this
- * outcome and these words, or its appeal answered with them, each at or after `since`. A command in
+ * outcome and these words, or its appeal, the buyer's or the shop's, answered with them, each at or after `since`. A command in
  * doubt the case shows was made, so it's said done and never sent again under a new version.
  */
 export function shows(c: SupportCase, sent: ActionBody, since: string): boolean {
   const after = (at: string | null) => at !== null && Date.parse(at) >= Date.parse(since);
+  if (sent.operation === "writeToStudioCaseShop") {
+    const kind = sent.body.question ? "shop_asked" : "shop_message";
+    return c.history.some((event) => event.kind === kind && event.text === sent.body.text && after(event.at));
+  }
+  if (sent.operation === "promiseStudioCaseNews") {
+    return c.history.some(
+      (event) =>
+        event.kind === "news_promised" && sameInstant(event.nextNewsAt, sent.body.next_news_at) && after(event.at),
+    );
+  }
+  if (sent.operation === "answerStudioShopAppeal") {
+    const appeal = c.shop?.appeal ?? null;
+    return appeal !== null && appeal.answer === sent.body.message && after(appeal.answeredAt);
+  }
   const body = sent.body;
   switch (body.action) {
     case "take":

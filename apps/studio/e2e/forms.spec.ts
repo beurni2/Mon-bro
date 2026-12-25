@@ -514,6 +514,17 @@ test.describe("before the page's scripts run", () => {
       to: "/resolution",
     },
     {
+      path: "/assistance/dossiers/cas_ben_ventilateur/decider",
+      fill: async (page: Page) => {
+        await page.getByRole("radio", { name: /^Remis comme convenu/u }).check();
+        await page.getByRole("textbox", { name: "Ce que lira l’acheteur" }).fill("L’article était conforme.");
+        await page.getByRole("textbox", { name: "Ce que lira la boutique" }).fill("La vente est maintenue.");
+        await page.getByRole("textbox", { name: "Motif interne" }).fill("Essayé au comptoir.");
+      },
+      confirm: "Confirmer\u00a0: remis comme convenu",
+      to: "/decision",
+    },
+    {
       path: "/assistance/signalements/avis/rpt_rev_awa_b",
       fill: async (page: Page) => {
         await page.getByRole("radio", { name: /^Masquer l’avis/u }).check();
@@ -549,6 +560,24 @@ test.describe("before the page's scripts run", () => {
       },
       send: "Enregistrer la note interne",
       to: "/actions",
+    },
+    {
+      path: "/assistance/dossiers/cas_ben_ventilateur",
+      fill: async (page: Page) => {
+        const form = await open(page, "Écrire à la boutique");
+        await form.getByRole("textbox", { name: /^Message/u }).fill("Avez-vous vérifié l’article ?");
+      },
+      send: "Envoyer à la boutique",
+      to: "/shop-messages",
+    },
+    {
+      path: "/assistance/dossiers/cas_ben_ventilateur",
+      fill: async (page: Page) => {
+        const form = await open(page, "Donner une date à l’acheteur");
+        await form.getByRole("radio", { name: /^Demain/u }).check();
+      },
+      send: "Donner cette date",
+      to: "/next-news",
     },
     { path: "/assistance/dossiers/cas_ben_recovery", fill: null, send: "Prendre en charge", to: "/actions" },
     {

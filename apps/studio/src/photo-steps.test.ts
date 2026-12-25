@@ -16,16 +16,11 @@ import {
   type DecisionState,
   type Result,
 } from "../app/(studio)/catalogue/photos/[id]/steps.ts";
-import {
-  askTicket,
-  factsOf,
-  uploadStateOf,
-  type FileFacts,
-  type TicketOutcome,
-  type UploadState,
-} from "../app/(studio)/catalogue/photos/nouvelle/steps.ts";
+import { PHOTO_DOOR } from "../app/(studio)/catalogue/photos/nouvelle/steps.ts";
+import { askTicket, uploadStateOf, type TicketOutcome, type UploadState } from "../app/(studio)/upload-steps.ts";
 import { call, type ApiResult } from "./api.ts";
-import type { DecisionTyped } from "./photos.ts";
+import { CONTENT_TYPES, type DecisionTyped } from "./photos.ts";
+import { factsOf, type FileFacts } from "./upload.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
 vi.mock("./viewer.ts", () => ({ viewerRoles: vi.fn(() => Promise.resolve(["support"])) }));
@@ -71,7 +66,7 @@ describe("the upload's ticket", () => {
     },
   });
   const ask = (from: UploadState, facts = JPEG, storage: string | null = STORAGE): Promise<TicketOutcome> =>
-    askTicket(from, facts, "tok", undefined, storage);
+    askTicket(PHOTO_DOOR, from, facts, "tok", undefined, storage);
   const stateIn = (outcome: TicketOutcome): UploadState => {
     if (outcome.kind === "ended") throw new Error("the session ended");
     return outcome.state;
@@ -90,8 +85,8 @@ describe("the upload's ticket", () => {
     expect(sentWith()?.idempotencyKey).toMatch(UUID);
     expect(outcome).toMatchObject({
       kind: "ticket",
-      state: { image: "img_new", command: { key: sentWith()?.idempotencyKey } },
-      ticket: { imageId: "img_new", url: UPLOAD_URL },
+      state: { made: "img_new", command: { key: sentWith()?.idempotencyKey } },
+      ticket: { id: "img_new", url: UPLOAD_URL },
     });
   });
 
@@ -152,9 +147,9 @@ describe("the upload's ticket", () => {
   it("goes to the image once its file arrived (STATE_CONFLICT on the same key)", async () => {
     called.mockResolvedValueOnce(ok(ticket())).mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
     const first = stateIn(await ask({}));
-    expect(await ask(first)).toMatchObject({ kind: "arrived", image: "img_new" });
+    expect(await ask(first)).toMatchObject({ kind: "arrived", made: "img_new" });
     called.mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
-    expect(await ask({})).toMatchObject({ kind: "arrived", image: null });
+    expect(await ask({})).toMatchObject({ kind: "arrived", made: null });
   });
 
   it("asks nothing without the storage origin", async () => {
@@ -165,12 +160,12 @@ describe("the upload's ticket", () => {
   it("sends nothing to a URL elsewhere, or one declaring another type (T15)", async () => {
     called.mockResolvedValueOnce(ok(ticket("image/jpeg", "https://storage.example.invalid/upload/sign/x?token=mock")));
     // The image was made: the page names it, and says nothing was sent rather than a missing setting.
-    expect(await ask({})).toMatchObject({ kind: "mismatch", image: "img_new" });
+    expect(await ask({})).toMatchObject({ kind: "mismatch", made: "img_new" });
     called.mockResolvedValueOnce(ok(ticket("image/png")));
     const outcome = await ask({});
-    expect(outcome).toMatchObject({ kind: "mismatch", image: "img_new" });
+    expect(outcome).toMatchObject({ kind: "mismatch", made: "img_new" });
     // The image made is known, so a retry under the same key names it.
-    expect(stateIn(outcome).image).toBe("img_new");
+    expect(stateIn(outcome).made).toBe("img_new");
   });
 
   it("says the API's refusal of the file at the file, and each other refusal", async () => {
@@ -198,7 +193,7 @@ describe("the upload's ticket", () => {
   });
 
   it("reads the file's facts and the state the browser sent back, refusing what it wouldn't send", () => {
-    expect(factsOf({ type: "image/webp", size: 10, sha256: "f".repeat(64) })).toEqual({
+    expect(factsOf({ type: "image/webp", size: 10, sha256: "f".repeat(64) }, CONTENT_TYPES)).toEqual({
       type: "image/webp",
       size: 10,
       sha256: "f".repeat(64),
@@ -211,12 +206,12 @@ describe("the upload's ticket", () => {
       { type: "image/png", size: 10, sha256: "F".repeat(64) },
       null,
     ]) {
-      expect(factsOf(value)).toBeNull();
+      expect(factsOf(value, CONTENT_TYPES)).toBeNull();
     }
     const command = { key: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", sentFor: null };
-    expect(uploadStateOf({ command, image: "img_new" })).toEqual({ command, image: "img_new" });
-    expect(uploadStateOf({ command, image: "../x" })).toEqual({ command });
-    expect(uploadStateOf({ command: { key: "x" }, image: "img_new" })).toEqual({});
+    expect(uploadStateOf({ command, made: "img_new" })).toEqual({ command, made: "img_new" });
+    expect(uploadStateOf({ command, made: "../x" })).toEqual({ command });
+    expect(uploadStateOf({ command: { key: "x" }, made: "img_new" })).toEqual({});
     expect(uploadStateOf("x")).toEqual({});
     expect(uploadStateOf({ command, unanswered: command.key })).toEqual({ command, unanswered: command.key });
     expect(uploadStateOf({ command, unanswered: "*" })).toEqual({ command, unanswered: "*" });

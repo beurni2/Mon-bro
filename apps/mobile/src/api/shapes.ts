@@ -6,6 +6,8 @@ import type { Static } from "typebox";
 import type {
   Branch,
   BranchBlockedSalePage,
+  BranchCase,
+  BranchCasePage,
   BranchFinances,
   BranchOffer,
   BranchOfferPage,
@@ -71,6 +73,9 @@ import type {
   Payment,
   PaymentCheck,
   PaymentPage,
+  PayoutAccountChange,
+  PayoutAccountCode,
+  PayoutAccountView,
   PickupCode,
   PickupCodeReissue,
   PriceAnswerCreate,
@@ -252,6 +257,17 @@ export type PaymentCheckBody = Static<typeof PaymentCheck>;
 export type BranchFinancesBody = Static<typeof BranchFinances>;
 export type BranchBlockedSalePageBody = Static<typeof BranchBlockedSalePage>;
 export type BranchPayoutPageBody = Static<typeof BranchPayoutPage>;
+/** Slice 5 (M18 / Compte de versement): the account that receives a shop's payouts, the code that changes it, and the
+ * change itself. */
+export type PayoutAccountViewBody = Static<typeof PayoutAccountView>;
+export type PayoutAccountCodeBody = Static<typeof PayoutAccountCode>;
+export type PayoutAccountChangeBody = Static<typeof PayoutAccountChange>;
+/** Slice 6a (M19): a shop's cases, one of them, and what the shop writes in it. */
+export type BranchCaseBody = Static<typeof BranchCase>;
+export type BranchCasePageBody = Static<typeof BranchCasePage>;
+export type BranchCaseSummaryBody = BranchCasePageBody["items"][number];
+export const PAYOUT_ACCOUNT_STATES = ["checking", "verified", "refused"] as const;
+export const PAYOUT_HOLDERS = ["owner", "shop"] as const;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -484,7 +500,7 @@ export function isUpload(value: unknown): value is UploadBody {
   return (
     isObject(value) &&
     isText(value.id) &&
-    oneOf("verification_document", "branch_photo", "catalog_photo", "offer_photo")(value.purpose) &&
+    oneOf("verification_document", "branch_photo", "catalog_photo", "offer_photo", "case_evidence")(value.purpose) &&
     oneOf(...UPLOAD_TYPES)(value.content_type) &&
     oneOf("pending", "processing", "ready", "rejected")(value.status) &&
     isOptional(value.rejection, oneOf("type", "size", "unreadable")) &&
@@ -1798,6 +1814,8 @@ export const isBranchDashboard = (value: unknown): value is BranchDashboardBody 
     value.unanswered_leads,
     value.offers_to_reconfirm,
     value.prices_to_confirm,
+    value.price_inquiries,
+    value.case_questions,
   ].every((count) => isOptional(count, (one) => isWhole(one, 0))) &&
   isInstant(value.server_time);
 
@@ -2211,10 +2229,86 @@ export const isBranchBlockedSalePage = (value: unknown): value is BranchBlockedS
       isOptional(one.collected_at, isInstant) &&
       isListOf(one.reasons, isText) &&
       (one.reasons as unknown[]).length > 0 &&
+      isOptional(one.case_id, isText) &&
       isInstant(one.blocked_since),
   ) &&
   isObject(value) &&
   isInstant(value.server_time);
+
+const isMoneyReference = (value: unknown) => typeof value === "string" && RESERVATION_REFERENCE.test(value);
+
+const isBranchCaseSale = (value: unknown) =>
+  isObject(value) && isText(value.sale_id) && isMoneyReference(value.reference) && isText(value.product_title);
+
+const isBranchCasePayout = (value: unknown) =>
+  isObject(value) && isText(value.payout_id) && isMoneyReference(value.reference) && isWhole(value.amount_xof, 1);
+
+const isBranchCaseDebt = (value: unknown) =>
+  isObject(value) &&
+  isMoneyReference(value.reference) &&
+  isMoneyReference(value.sale_reference) &&
+  isWhole(value.owed_xof, 1) &&
+  isOptional(value.returned_at, isInstant);
+
+const isBranchCaseQuestion = (value: unknown) =>
+  isObject(value) &&
+  isText(value.text) &&
+  isInstant(value.asked_at) &&
+  isInstant(value.answer_by) &&
+  typeof value.waits === "boolean" &&
+  typeof value.late === "boolean" &&
+  isOptional(value.answered_at, isInstant);
+
+/** What the list and the page of a shop's case share. A kind, a problem or a step this version doesn't know is kept
+ * out by src/api/shopCases.ts; a state it doesn't know can't be shown for another. */
+const isBranchCaseHead = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) &&
+  isText(value.id) &&
+  isMoneyReference(value.reference) &&
+  isText(value.kind) &&
+  oneOf("open", "in_review", "resolved", "appealed")(value.state) &&
+  isBranchRef(value.branch) &&
+  typeof value.simulated === "boolean" &&
+  isOptional(value.problem, isText) &&
+  isOptional(value.sale, isBranchCaseSale) &&
+  isOptional(value.payout, isBranchCasePayout) &&
+  isOptional(value.held_xof, (one) => isWhole(one, 1)) &&
+  isOptional(value.debt, isBranchCaseDebt) &&
+  isOptional(value.question, isBranchCaseQuestion) &&
+  isInstant(value.opened_at) &&
+  isInstant(value.updated_at);
+
+const isBranchCaseStep = (value: unknown) =>
+  isObject(value) &&
+  isText(value.kind) &&
+  isInstant(value.at) &&
+  isOptional(value.text, (one) => typeof one === "string") &&
+  isOptional(value.photos, (one) => isWhole(one, 0));
+
+const isBranchCaseDecision = (value: unknown) =>
+  isObject(value) &&
+  isText(value.outcome) &&
+  typeof value.message === "string" &&
+  isInstant(value.decided_at) &&
+  isOptional(value.not_paid_xof, (one) => isWhole(one, 1));
+
+/** `GET /v1/branches/{branch_id}/support-cases/{case_id}`, and every write's answer (M19): a case that's decided, or
+ * contested, says what was decided. */
+export const isBranchCase = (value: unknown): value is BranchCaseBody =>
+  isBranchCaseHead(value) &&
+  isOptional(value.statement, (one) => typeof one === "string") &&
+  Array.isArray(value.evidence) &&
+  isListOf(value.history, isBranchCaseStep) &&
+  (value.state === "resolved" || value.state === "appealed"
+    ? isBranchCaseDecision(value.decision)
+    : value.decision === undefined) &&
+  typeof value.can_add === "boolean" &&
+  typeof value.can_appeal === "boolean" &&
+  isInstant(value.server_time);
+
+/** `GET /v1/branches/{branch_id}/support-cases`: those whose question waits first (the server's order). */
+export const isBranchCasePage = (value: unknown): value is BranchCasePageBody =>
+  isPageOf(value, isBranchCaseHead) && isObject(value) && isInstant(value.server_time);
 
 /** `GET /v1/branches/{branch_id}/payouts` (M18): one `paid` has the partner's own time (T34). */
 export const isBranchPayoutPage = (value: unknown): value is BranchPayoutPageBody =>
@@ -2231,6 +2325,38 @@ export const isBranchPayoutPage = (value: unknown): value is BranchPayoutPageBod
       (one.state === "paid" ? isInstant(one.paid_at) : one.paid_at === undefined),
   ) &&
   isObject(value) &&
+  isInstant(value.server_time);
+
+/** A number as it's shown: its last two digits, nothing more of it (T13). */
+const isTwoDigits = (value: unknown): value is string => typeof value === "string" && /^[0-9]{2}$/.test(value);
+
+/** `GET /v1/merchants/{merchant_id}/payout-account` (M18), and what a change answers: a `verified` account has the
+ * partner's own time. */
+export const isPayoutAccountView = (value: unknown): value is PayoutAccountViewBody =>
+  isObject(value) &&
+  isOptional(
+    value.account,
+    (one) =>
+      isObject(one) &&
+      isText(one.network) &&
+      isTwoDigits(one.number_suffix) &&
+      isText(one.state) &&
+      isInstant(one.changed_at) &&
+      (one.state === "verified" ? isInstant(one.verified_at) : one.verified_at === undefined) &&
+      isOptional(one.payouts_wait_until, isInstant),
+  ) &&
+  isListOf(value.networks, (one) => isObject(one) && isText(one.id) && isText(one.name)) &&
+  isListOf(value.holders, isText) &&
+  typeof value.simulated === "boolean" &&
+  isInstant(value.server_time);
+
+/** `POST /v1/merchants/{merchant_id}/payout-account/codes`: a code is on its way. */
+export const isPayoutAccountCode = (value: unknown): value is PayoutAccountCodeBody =>
+  isObject(value) &&
+  isText(value.challenge_id) &&
+  isTwoDigits(value.phone_suffix) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.resend_available_at) &&
   isInstant(value.server_time);
 
 /** The branch's own answer to one buyer (M09). */

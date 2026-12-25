@@ -150,7 +150,10 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["fiche-typed", "manage_branches"],
   // Slice 8d: Accueil's counts (M04; the contract's getBranchDashboard), each for one of these rights:
   // they go once none is held, and Accueil shows none without its own (src/pro/homeWords.ts).
-  ["dashboard", ["confirm_pickups", "adjust_stock", "answer_requests", "confirm_prices"]],
+  [
+    "dashboard",
+    ["confirm_pickups", "adjust_stock", "answer_requests", "confirm_prices", "manage_branches", "view_settlements"],
+  ],
   // Stage 3, slice 3: the branch's price list (M08; the contract's listBranchPrices).
   ["prices", "confirm_prices"],
   // Slice 6: the prices asked of the branch, and one pack's (M09; the contract's listBranchPriceInquiries).
@@ -158,6 +161,13 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // Stage 4, slice 4: the branch's money and what blocks it (M18; the contract's getBranchFinances).
   ["money", "view_settlements"],
   ["blocked", "view_settlements"],
+  ["account", "view_settlements"],
+  // Slice 6a: the shop's cases (M19; the contract's listBranchCases): a sale's for whoever manages the branch, a
+  // payout's for whoever follows its money. Which of them shows is decided again at each look (src/pro/caseWords.ts).
+  ["cases", ["manage_branches", "view_settlements"]],
+  ["case", ["manage_branches", "view_settlements"]],
+  ["case-draft", ["manage_branches", "view_settlements"]],
+  ["case-news", ["manage_branches", "view_settlements"]],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

@@ -91,10 +91,21 @@ export const StudioAiSpendingLine = named(
 
 export const StudioFinanceWork = named(
   "StudioFinanceWork",
-  "À traiter's « Finances » (S01; spec §19, §33): what waits for someone with the finance or administration role. Payouts and differences join with the contract's part 3.",
+  "À traiter's « Finances » (S01; spec §19, §33): what waits for someone with the finance or administration role.",
   Type.Object({
     payments_to_check: count("The payments `listStudioPaymentsToCheck` says wait for an operator (S09)."),
     refunds_to_check: count("The refunds with a `trouble`: `listStudioRefunds` with `to_check=true` (S10)."),
+    payouts_to_send: opt(
+      count("The payouts `preparing`: `listStudioPayouts` with that state (S11). Absent until `api/st4-settlements`."),
+    ),
+    payouts_to_check: opt(
+      count("The payouts `to_verify`: each one's `trouble` says why (S11). Absent until `api/st4-settlements`."),
+    ),
+    differences_to_examine: opt(
+      count(
+        "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent until `api/st4-reconciliation`.",
+      ),
+    ),
     money_cases: opt(
       count(
         "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them, and until `api/st4-disputes`.",

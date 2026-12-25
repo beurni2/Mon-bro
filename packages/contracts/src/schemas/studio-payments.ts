@@ -30,20 +30,20 @@ const providerReference = (description: string) =>
     description: `${description} The partner's own: never in a buyer's or a shop's answer (T9).`,
   });
 
-const aboutCase = () =>
+/** A case or a difference followed on its own page, by the reference to quote, and whether it's over. */
+export const about = (description: string) =>
   opt(
     Type.Object(
       {
         id: id(),
-        reference: moneyReference("The case's reference."),
+        reference: moneyReference("Its reference."),
         resolved: Type.Boolean(),
       },
-      {
-        description:
-          "The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none.",
-      },
+      { description },
     ),
   );
+const buyersCase = () =>
+  about("The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none.");
 
 const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
@@ -51,7 +51,7 @@ const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 export const PartnerStatus = named(
   "PartnerStatus",
-  "Where the partner says a payment or a refund stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's again, the same one (T41), but never a payment's, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
+  "Where the partner says a payment, a refund or a payout stands, in our words for its own codes: pending; confirmed; failed, for good, with no money moved; reversed, it took a payment back; not_received, it never had the instruction: the server sends a refund's or a payout's again, the same one (T41), so neither ends as failed for it, but never a payment's, whose buyer may have left (it ends as `failed`, and a debit that came after all is given back; T35); unknown, a code nobody mapped, so a person looks (spec §15).",
   Type.Enum(["pending", "confirmed", "failed", "reversed", "not_received", "unknown"]),
 );
 
@@ -67,7 +67,7 @@ export const PartnerWord = named(
 
 export const MoneyEventKind = named(
   "MoneyEventKind",
-  "One step in the history of a payment or a refund: created; sent; heard, a message the partner sent by itself; asked, we asked it; answered, what it then said; no_answer, it said nothing in time; confirmed; failed; reversed; cancelled; followed, someone follows it; relaunched, another refund took its place.",
+  "One step in the history of a payment, a refund or a payout: created; sent; heard, a message the partner sent by itself; asked, we asked it; answered, what it then said; no_answer, it said nothing in time; confirmed; failed; reversed; cancelled; followed, someone follows it; relaunched, another refund took its place.",
   Type.Enum([
     "created",
     "sent",
@@ -219,7 +219,10 @@ export const StudioRefund = named(
     still_refundable_xof: amountXof(
       "What could go back beyond all that: `received_xof` less the four sums above it, the final price apart, so the fees never go back by this count. Never below 0 (T39; spec §17).",
     ),
-    case: aboutCase(),
+    case: buyersCase(),
+    difference: about(
+      "The difference with the partner about it (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
+    ),
     sent_at: opt(instant("When the partner was first asked.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
@@ -325,7 +328,13 @@ export const StudioPayment = named(
     }),
     repeats: opt(id("With a second debit for one instruction: the payment it repeats.")),
     order: opt(StudioPaidOrder),
-    case: aboutCase(),
+    case: buyersCase(),
+    recovery_case: about(
+      "The money_recovery case about it (S07): the one not resolved, else the last. Absent when the server opened none.",
+    ),
+    difference: about(
+      "The difference with the partner about it or about its refund (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
+    ),
     refunds: Type.Array(StudioRefundSummary, { description: "The oldest first." }),
     confirmed_back_xof: amountXof("What went back, on the partner's word."),
     refund_owed_xof: amountXof("What's still to give back."),

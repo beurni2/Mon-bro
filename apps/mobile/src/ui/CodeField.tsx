@@ -29,10 +29,22 @@ type Props = {
   hint?: string | undefined;
   progressLabel: (count: number) => string;
   autoFocus?: boolean;
+  /** Off while what was typed is being sent, or has to stay as it was sent. */
+  editable?: boolean;
   testID?: string;
 };
 
-export function CodeField({ label, value, onChange, error, hint, progressLabel, autoFocus, testID }: Props) {
+export function CodeField({
+  label,
+  value,
+  onChange,
+  error,
+  hint,
+  progressLabel,
+  autoFocus,
+  editable = true,
+  testID,
+}: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(Boolean(autoFocus));
   useFocusOnError(error, input);
@@ -74,6 +86,7 @@ export function CodeField({ label, value, onChange, error, hint, progressLabel, 
             setFocused(false);
           }}
           autoFocus={autoFocus}
+          editable={editable}
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="sms-otp"

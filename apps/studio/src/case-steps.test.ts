@@ -51,6 +51,8 @@ const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
 const inReview = contractExample("getStudioSupportCase", "in_review");
 const noted = contractExample("updateStudioSupportCase", "noted");
 const resolvedCase = contractExample("resolveStudioSupportCase", "resolved");
+const askedCase = contractExample("writeToStudioCaseShop", "asked");
+const promisedCase = contractExample("promiseStudioCaseNews", "promised");
 
 const typed = (fields: Partial<Typed>): Typed => ({ ...NOTHING_TYPED, ...fields });
 const run = (
@@ -119,6 +121,58 @@ describe("a step on the case", () => {
       ifMatch: 5,
     });
     expect(resultIn(outcome)).toEqual({ kind: "done", version: 6 });
+  });
+
+  it("writes to a case's shop, a question or a message, by its own operation (S07)", async () => {
+    called.mockResolvedValueOnce(ok(askedCase));
+    const outcome = await run(UNSENT, "shop", { text: "  Avez-vous le bon ?  ", question: true });
+    expect(called.mock.calls[0]?.[0]).toBe("writeToStudioCaseShop");
+    expect(sentWith()).toMatchObject({
+      method: "post",
+      path: "/v1/studio/support-cases/cas_debby_a/shop-messages",
+      body: { text: "Avez-vous le bon ?", question: true },
+      ifMatch: 5,
+    });
+    expect(sentWith()?.idempotencyKey).toMatch(UUID);
+    expect(outcome).toMatchObject({ reread: true });
+    expect(resultIn(outcome)).toEqual({ kind: "done", version: 3 });
+    called.mockResolvedValueOnce(ok(askedCase));
+    await run(UNSENT, "shop", { text: "Merci.", question: false });
+    expect(sentWith(1)?.body).toEqual({ text: "Merci.", question: false });
+  });
+
+  it("gives the buyer a date counted from the page's read, and says when it has passed", async () => {
+    expect(resultIn(await run(UNSENT, "news", {}))).toEqual({ kind: "missing", fields: ["look"] });
+    expect(called).not.toHaveBeenCalled();
+    called.mockResolvedValueOnce(ok(promisedCase));
+    const outcome = await run(UNSENT, "news", { look: "tomorrow" });
+    expect(called.mock.calls[0]?.[0]).toBe("promiseStudioCaseNews");
+    expect(sentWith()).toMatchObject({
+      path: "/v1/studio/support-cases/cas_debby_a/next-news",
+      body: { next_news_at: "2026-12-04T09:00:00.000Z" },
+      ifMatch: 5,
+    });
+    expect(resultIn(outcome)).toEqual({ kind: "done", version: 4 });
+    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "next_news_at"));
+    const past = await run(UNSENT, "news", { look: "hours" });
+    expect(resultIn(past)).toEqual({ kind: "past" });
+    expect(past).toMatchObject({ reread: true });
+  });
+
+  it("asks the shop once: a lost question the case shows is said done, never sent again", async () => {
+    const question = { text: "Avez-vous vérifié l’article avec le client avant la remise ?", question: true };
+    called.mockResolvedValueOnce(unreachable);
+    const lost = stateIn(await run(UNSENT, "shop", question, 2, "2026-12-07T08:50:00Z"));
+    expect(lost.unanswered.shop).toBeDefined();
+    // The page read the case again: another version. The case is read before anything is sent.
+    called.mockResolvedValueOnce(ok(askedCase));
+    const again = await run(lost, "shop", question, 3, "2026-12-07T09:01:00Z");
+    expect(called.mock.calls.map(([operation]) => operation)).toEqual([
+      "writeToStudioCaseShop",
+      "getStudioSupportCase",
+    ]);
+    expect(resultIn(again)).toEqual({ kind: "done", version: 3 });
+    expect(stateIn(again).unanswered).toEqual({});
   });
 
   it("answers an appeal with no outcome, and asks what a decision lacks", async () => {
@@ -332,11 +386,15 @@ describe("what the browser sends back", () => {
     expect(instantOf("hier")).toBeNull();
     expect(actionOf("answer_appeal")).toBe("answer_appeal");
     expect(actionOf("delete")).toBeNull();
-    expect(typedOf({ text: "x".repeat(2000), message: 3, reason: "r", outcome: "refund" })).toEqual({
+    expect(
+      typedOf({ text: "x".repeat(2000), message: 3, reason: "r", outcome: "refund", question: "yes", look: "soon" }),
+    ).toEqual({
       text: "x".repeat(1100),
       message: "",
       reason: "r",
       outcome: null,
+      question: true,
+      look: null,
     });
   });
 });
@@ -354,26 +412,26 @@ describe("a decision's check, before it's sent", () => {
   };
 
   it("shows the words, says what they lack, or gives them back, and sends nothing", () => {
-    expect(review(UNSENT, "resolve", decision, "review").last).toEqual({
+    expect(review(UNSENT, "resolve", decision, "review", READ).last).toEqual({
       action: "resolve",
       typed: decision,
       result: { kind: "review" },
     });
-    expect(review(UNSENT, "resolve", typed({ message: " " }), "review").last?.result).toEqual({
+    expect(review(UNSENT, "resolve", typed({ message: " " }), "review", READ).last?.result).toEqual({
       kind: "missing",
       fields: ["outcome", "message", "reason"],
     });
-    expect(review(UNSENT, "answer_appeal", typed({ message: "Maintenue." }), "review").last?.result).toEqual({
+    expect(review(UNSENT, "answer_appeal", typed({ message: "Maintenue." }), "review", READ).last?.result).toEqual({
       kind: "missing",
       fields: ["reason"],
     });
     // Its words again, whatever they lack.
-    expect(review(UNSENT, "resolve", NOTHING_TYPED, "edit").last?.result).toEqual({ kind: "edit" });
+    expect(review(UNSENT, "resolve", NOTHING_TYPED, "edit", READ).last?.result).toEqual({ kind: "edit" });
     expect(called).not.toHaveBeenCalled();
   });
 
   it("keeps an attempt in doubt, and its key", () => {
-    expect(review(doubtful, "resolve", decision, "review")).toMatchObject(doubtful);
-    expect(review(doubtful, "resolve", decision, "edit")).toMatchObject(doubtful);
+    expect(review(doubtful, "resolve", decision, "review", READ)).toMatchObject(doubtful);
+    expect(review(doubtful, "resolve", decision, "edit", READ)).toMatchObject(doubtful);
   });
 });

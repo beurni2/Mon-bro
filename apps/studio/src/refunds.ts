@@ -8,6 +8,7 @@ import { formatDateTime } from "@monbro/domain/format";
 import { clip, REASON_MAX } from "./command.ts";
 import {
   PARTNER_STATUSES,
+  pickCaseAbout,
   pickPlace,
   pickStep,
   pickWord,
@@ -16,6 +17,7 @@ import {
   REFUND_STATES,
   REPLIES,
   stepWords,
+  type CaseAbout,
   type PartnerStatus,
   type Place,
   type RefundReason,
@@ -129,6 +131,7 @@ export interface Refund extends RefundRow {
   /** The refund it took the place of, and the one that took its place. */
   readonly replaces: string | null;
   readonly replacedBy: string | null;
+  readonly case: CaseAbout | null;
   readonly canCheck: boolean;
   readonly canResend: boolean;
   readonly version: number;
@@ -157,6 +160,7 @@ function pickWhole(value: unknown): Refund {
     history: each(refund["history"], pickStep),
     replaces: may(refund["replaces"], idOf),
     replacedBy: may(refund["replaced_by"], idOf),
+    case: may(refund["case"], pickCaseAbout),
     canCheck,
     // The contract never allows both. Should an answer say so, the partner is asked first (T41).
     canResend: must(refund["can_resend"], flag) && !canCheck,

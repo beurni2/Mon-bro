@@ -22,7 +22,7 @@ import { HANG, Room, Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
 import { ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 
-type Stops = {
+export type Stops = {
   header: ReactNode;
   stale: ProStale | null;
   /** When what's shown was read, while it's read again. */
@@ -31,7 +31,13 @@ type Stops = {
 };
 
 /** The page's title, then why it can't be read, or the wait. */
-function Unread({ stale, failed, waiting, id }: Pick<Stops, "stale" | "failed"> & { waiting: boolean; id: string }) {
+export function Unread({
+  stale,
+  failed,
+  waiting,
+  id,
+  title = tp("money.failed"),
+}: Pick<Stops, "stale" | "failed"> & { waiting: boolean; id: string; title?: string }) {
   if (stale) return <ProStalePanel stale={stale} id={id} />;
   if (!waiting) return null;
   if (!failed)
@@ -44,7 +50,7 @@ function Unread({ stale, failed, waiting, id }: Pick<Stops, "stale" | "failed"> 
     <FailurePanel
       tone="stopped"
       icon={failed.offline ? "offline" : "warning"}
-      title={tp("money.failed")}
+      title={title}
       retry={{ label: tp("stopped.retry"), onPress: failed.onRetry, testID: `${id}-retry` }}
       testID={`${id}-failed`}
     >
@@ -71,6 +77,7 @@ function Sum({ amount, testID }: { amount: Said; testID?: string }) {
       testID={testID}
     >
       {amount.text}
+      <Room />
     </Txt>
   );
 }
@@ -126,10 +133,12 @@ function Owes({ owes }: { owes: NonNullable<MoneyView["owes"]> }) {
           {debt.amount ? (
             <Txt variant="strong" accessibilityLabel={debt.amount.spoken}>
               {debt.amount.text}
+              <Room />
             </Txt>
           ) : null}
           <Txt variant="strong" accessibilityLabel={debt.reference.spoken}>
             {debt.reference.text}
+            <Room />
           </Txt>
         </View>
       ))}
@@ -137,10 +146,10 @@ function Owes({ owes }: { owes: NonNullable<MoneyView["owes"]> }) {
   );
 }
 
-export type MoneyPageProps = Stops & { view: MoneyView | null; onBlocked: () => void };
+export type MoneyPageProps = Stops & { view: MoneyView | null; onBlocked: () => void; onAccount: () => void };
 
 /** M18 · « Argent de la boutique ». */
-export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked }: MoneyPageProps) {
+export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked, onAccount }: MoneyPageProps) {
   const [drawn, setDrawn] = useState(PAYOUTS);
   return (
     <Screen testID={view ? "money" : "money-waiting"} tabbed header={header}>
@@ -187,15 +196,22 @@ export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked }
           {view.apart.length > 0 ? <Rows bare plain rows={view.apart} testID="money-apart" /> : null}
         </>
       ) : null}
+      {view ? <Link label={tp("account.title")} chevron onPress={onAccount} testID="money-account" /> : null}
       <Refreshing since={refreshing} id="money" />
     </Screen>
   );
 }
 
-export type BlockedPageProps = Stops & { view: BlockedView | null };
+/** `onCase`, `onAsk`: the sale's case, or the way to open one about it; null for whoever opens none. A sale held only by
+ * what holds them all, said once over them, has no way of its own: its answer isn't about that sale. */
+export type BlockedPageProps = Stops & {
+  view: BlockedView | null;
+  onCase: ((id: string) => void) | null;
+  onAsk: ((saleId: string) => void) | null;
+};
 
 /** M18 · « Bloqué ». */
-export function BlockedPage({ header, stale, refreshing, failed, view }: BlockedPageProps) {
+export function BlockedPage({ header, stale, refreshing, failed, view, onCase, onAsk }: BlockedPageProps) {
   return (
     <Screen testID={view ? "blocked" : "blocked-waiting"} tabbed header={header}>
       {view?.simulated ? <Simulated /> : null}
@@ -212,9 +228,13 @@ export function BlockedPage({ header, stale, refreshing, failed, view }: Blocked
           ))}
           {view.sales.map((sale) => (
             <View key={sale.id} style={styles.sale} testID={`blocked-${sale.id}`}>
-              <Txt variant="strong">{sale.title}</Txt>
+              <Txt variant="strong">
+                {sale.title}
+                <Room />
+              </Txt>
               <Txt variant="section" accessibilityRole="text" accessibilityLabel={sale.amount.spoken}>
                 {sale.amount.text}
+                <Room />
               </Txt>
               <Txt variant="sub" accessibilityLabel={sale.collected.spoken}>
                 {sale.collected.text}
@@ -225,6 +245,27 @@ export function BlockedPage({ header, stale, refreshing, failed, view }: Blocked
               {sale.reasons.map((reason) => (
                 <Txt key={reason}>{reason}</Txt>
               ))}
+              {onCase && sale.caseId !== null ? (
+                <Link
+                  label={tp("cases.see")}
+                  accessibilityLabel={`${tp("cases.see")}, ${sale.reference.spoken}`}
+                  chevron
+                  onPress={() => {
+                    onCase(sale.caseId ?? "");
+                  }}
+                  testID={`blocked-case-${sale.id}`}
+                />
+              ) : onAsk && sale.reasons.length > 0 ? (
+                <Link
+                  label={tp("cases.new.title")}
+                  accessibilityLabel={`${tp("cases.new.title")}, ${sale.reference.spoken}`}
+                  chevron
+                  onPress={() => {
+                    onAsk(sale.id);
+                  }}
+                  testID={`blocked-ask-${sale.id}`}
+                />
+              ) : null}
             </View>
           ))}
         </>

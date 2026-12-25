@@ -8,8 +8,8 @@
 //   Ventes at its filter, the stock, Demandes, Offres, the price list;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
-// - a role with neither finds the branch's money there when it may read it (Finance), or reads that nothing waits;
-//   nothing is asked of the server.
+// - for someone who only follows the branch's money (Finance), the way to it, under Mon Bro's question when one waits;
+// - a role with none of these reads that nothing waits, and nothing is asked of the server.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -20,13 +20,13 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
+import { CASES } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useShopPurchases } from "./CounterFlow.tsx";
 import { boardOf } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
-import { readsMoney } from "./MoneyFlow.tsx";
 import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
 
@@ -66,7 +66,8 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   const client = useQueryClient();
   const online = useOnline();
   const branchId = active.branch.id;
-  const reads = homeViewOf(active.capabilities) !== "none";
+  const home = homeViewOf(active.capabilities);
+  const reads = home !== "none";
   const counts = useQuery({
     queryKey: keys.branch(branchId, "dashboard"),
     queryFn: branchDashboardQuery(send, branchId),
@@ -99,6 +100,10 @@ function BranchHome({ context, active, onBack }: HomeProps) {
     pickups: () => {
       readAgain("purchases");
       router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+    },
+    questions: () => {
+      readAgain("cases");
+      router.navigate(CASES, { withAnchor: true });
     },
     held: () => {
       readAgain("purchases");
@@ -138,7 +143,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
         open[kind]();
       }}
       onMoney={
-        !reads && readsMoney(context)
+        home === "money"
           ? () => {
               router.navigate(SALES);
             }

@@ -313,13 +313,14 @@ test("a manager with nothing waiting isn't told of pickups they'll never see", a
   expect(screen.queryByText(tp("empty.homeBody"))).toBeNull();
 });
 
-test("Finance finds the branch's money there, and Accueil asks the server nothing for it (M04 / Finance)", async () => {
+test("Finance finds the branch's money there, and Accueil reads its own count alone (M04 / Finance, T20)", async () => {
   awa(FINANCE);
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-money")).toBeTruthy();
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
-  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/"))).toEqual([]);
+  expect(screen.queryByTestId("pro-home-todos")).toBeNull();
+  expect(world.calls.map((call) => call.path).filter((path) => path.startsWith("/v1/branches/"))).toEqual([DASHBOARD]);
   await press("sales-money");
   expect(screen).toHavePathname("/pro/ventes");
   expect(await screen.findByTestId("money")).toBeTruthy();

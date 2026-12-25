@@ -1,0 +1,236 @@
+// A paid order (ADR-076; spec §13, §27; T32, T35, T36, T38, T39, T59; docs/plans/stage-4-journal.md): what a buyer pays
+// for online, its life, and what each step does to the money that pays for it. In Stage 4 the script `money` makes one
+// and plays its steps; in Stage 6 a participation makes one and the campaign's close, a cancellation and the counter
+// call the same functions.
+//
+// - Each step belongs to a command, whose caller locks the order first (`lockOrder`), reads the clock after its last
+//   lock (T1), then says the step. A step the order isn't in a state for changes nothing and answers false.
+// - Money moves only from what the partner says it took (`recordDebit`): never from an order's state.
+// - The buyer's refund is owed in the journal here. Slice 6 writes the refund itself beside it.
+
+import type postgres from "postgres";
+import { newId } from "../ids.ts";
+import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
+import type { ServerNow } from "../time/clock.ts";
+import { pgInstant } from "../time/instants.ts";
+import { post } from "./journal.ts";
+
+type Tx = postgres.TransactionSql;
+
+/** The contract's PaidOrderState. */
+export type PaidOrderState = "open" | "successful" | "failed" | "cancelled";
+/**
+ * Why an order ended without a sale, in the words of the contract's RefundReason. `no_place`: nobody paid it in time.
+ * A payment that comes after is then owed back, and so it has to be said, or that payment would still pay for it (T35).
+ */
+export type EndedBecause = "minimum_not_met" | "seller_cancelled" | "buyer_cancelled" | "no_place" | "not_supplied";
+
+/** What the buyer accepted (T59): one unit, at one branch. */
+export interface OrderTerms {
+  readonly source: "simulation";
+  readonly buyerId: string;
+  readonly branchId: string;
+  readonly variantId: string;
+  readonly catalogVersion: number;
+  readonly condition: "new" | "used";
+  /** `full`: the highest price paid in advance; `deposit`: a part of it, the rest paid at pickup (T32). */
+  readonly paymentModel: "deposit" | "full";
+  readonly maximumXof: number;
+  readonly dueNowXof: number;
+  readonly buyerFeesXof: number;
+}
+
+/** An order as its lock found it. */
+export interface PaidOrder {
+  readonly id: string;
+  readonly state: PaidOrderState;
+  readonly dueNowXof: number;
+  readonly buyerFeesXof: number;
+  readonly finalPriceXof: number | null;
+  /** The debit that pays for it. */
+  readonly paidBy: string | null;
+  readonly handedOver: boolean;
+  readonly version: number;
+}
+
+/** Makes an order, open, under a reference of its own, with its branch as it's named now; its id. */
+export async function openOrder(tx: Tx, terms: OrderTerms, now: ServerNow): Promise<string> {
+  const id = newId("ord");
+  const at = pgInstant(now.epochMicroseconds);
+  for (let draw = 0; draw < REFERENCE_DRAWS; draw += 1) {
+    const made = await tx`
+      INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name, variant_id,
+                                  catalog_version, condition, payment_model, maximum_xof, due_now_xof, buyer_fees_xof,
+                                  currency, opened_at, state, version, updated_at)
+      SELECT ${id}, ${drawReference()}, ${terms.source}, ${terms.buyerId}, b.id, b.name, z.id, z.name,
+             ${terms.variantId}, ${terms.catalogVersion}, ${terms.condition}, ${terms.paymentModel},
+             ${terms.maximumXof}, ${terms.dueNowXof}, ${terms.buyerFeesXof}, 'XOF', ${at}, 'open', 1, ${at}
+      FROM app.branch b JOIN app.zone z ON z.id = b.zone_id
+      WHERE b.id = ${terms.branchId}
+      ON CONFLICT (reference) DO NOTHING
+      RETURNING 1
+    `;
+    if (made.length > 0) return id;
+  }
+  throw new Error("paid-orders: no such branch, or no free reference after every draw");
+}
+
+/** Locks the order (ADR-077), so everything about its money waits for this command. */
+export async function lockOrder(tx: Tx, orderId: string): Promise<PaidOrder> {
+  const [row] = await tx<
+    {
+      state: PaidOrderState;
+      due_now_xof: string;
+      buyer_fees_xof: string;
+      final_price_xof: string | null;
+      paid_by: string | null;
+      handed_over: boolean;
+      version: number;
+    }[]
+  >`
+    SELECT state, due_now_xof, buyer_fees_xof, final_price_xof, paid_by, handed_over_at IS NOT NULL AS handed_over,
+           version
+    FROM app.paid_order WHERE id = ${orderId} FOR UPDATE
+  `;
+  if (row === undefined) throw new Error("paid-orders: no such order");
+  return {
+    id: orderId,
+    state: row.state,
+    dueNowXof: Number(row.due_now_xof),
+    buyerFeesXof: Number(row.buyer_fees_xof),
+    finalPriceXof: row.final_price_xof === null ? null : Number(row.final_price_xof),
+    paidBy: row.paid_by,
+    handedOver: row.handed_over,
+    version: row.version,
+  };
+}
+
+/** What a step changes, on the order as its lock found it: one that moved since is a bug, and throws. */
+async function change(tx: Tx, order: PaidOrder, now: ServerNow, columns: Record<string, string | number>) {
+  const moved = await tx`
+    UPDATE app.paid_order
+    SET ${tx({ ...columns, version: order.version + 1, updated_at: pgInstant(now.epochMicroseconds) })}
+    WHERE id = ${order.id} AND version = ${order.version}
+  `;
+  if (moved.count !== 1) throw new Error("paid-orders: the order moved since it was read");
+}
+
+/** What the partner says it took from a buyer, once its evidence was checked (T34). */
+export interface Taken {
+  readonly provider: string;
+  readonly environment: string;
+  readonly simulated: boolean;
+  readonly providerReference: string;
+  /** Fees included. */
+  readonly amountXof: number;
+  /** When it says it took it. */
+  readonly takenAt: bigint;
+}
+
+/**
+ * What came of it: it `pays` its order; it's `owed_back`, whole, fees included, since its order no longer waits for a
+ * payment or already has one (T35); or it's `unexplained`, another sum than asked or one nobody asked for, and someone
+ * looks into it (F13). Already recorded, nothing changes: it's `known`, or it `contradicts` what was recorded by its
+ * sum or its order, and the partner's record is asked (T56).
+ */
+export type DebitOutcome = "pays" | "owed_back" | "unexplained" | "known" | "contradicts";
+
+/**
+ * Records a debit the partner made, and posts it, once. `order` is the one it was asked for, locked; null for a debit
+ * nobody asked for, which no order can be paid by later: it only ever goes back.
+ */
+export async function recordDebit(
+  tx: Tx,
+  order: PaidOrder | null,
+  taken: Taken,
+  now: ServerNow,
+): Promise<{ readonly debitId: string; readonly outcome: DebitOutcome }> {
+  const debitId = newId("deb");
+  const recorded = await tx`
+    INSERT INTO app.debit ${tx({
+      id: debitId,
+      provider: taken.provider,
+      environment: taken.environment,
+      provider_reference: taken.providerReference,
+      simulated: taken.simulated,
+      order_id: order?.id ?? null,
+      taken_xof: taken.amountXof,
+      currency: "XOF",
+      taken_at: pgInstant(taken.takenAt),
+      recorded_at: pgInstant(now.epochMicroseconds),
+    })}
+    ON CONFLICT (provider, environment, provider_reference) DO NOTHING
+    RETURNING 1
+  `;
+  if (recorded.length === 0) {
+    const [before] = await tx<{ id: string; same: boolean }[]>`
+      SELECT id, taken_xof = ${taken.amountXof} AND order_id IS NOT DISTINCT FROM ${order?.id ?? null} AS same
+      FROM app.debit
+      WHERE provider = ${taken.provider} AND environment = ${taken.environment}
+        AND provider_reference = ${taken.providerReference}
+    `;
+    if (before === undefined) throw new Error("paid-orders: the debit already recorded went missing");
+    return { debitId: before.id, outcome: before.same ? "known" : "contradicts" };
+  }
+  const source = { id: debitId, happenedAt: taken.takenAt };
+  if (order === null || taken.amountXof !== order.dueNowXof + order.buyerFeesXof) {
+    await post(tx, debitId, { kind: "payment_unexplained", taken: taken.amountXof }, source, now);
+    return { debitId, outcome: "unexplained" };
+  }
+  if (order.state === "open" && order.paidBy === null) {
+    const { dueNowXof: principal, buyerFeesXof: buyerFees } = order;
+    await post(tx, debitId, { kind: "payment_confirmed", principal, buyerFees }, source, now);
+    await change(tx, order, now, { paid_by: debitId });
+    return { debitId, outcome: "pays" };
+  }
+  // It pays for nothing, so none of it is a fee.
+  await post(tx, debitId, { kind: "payment_confirmed", principal: taken.amountXof, buyerFees: 0 }, source, now);
+  await post(tx, debitId, { kind: "pending_owed_back" }, { id: debitId, happenedAt: now.epochMicroseconds }, now);
+  return { debitId, outcome: "owed_back" };
+}
+
+/**
+ * Gives a paid order its one final price (T36), and says whose its money then is: the shop's share, and what goes back
+ * to the buyer (T39). False for one that isn't open or that nobody paid.
+ */
+export async function setFinalPrice(tx: Tx, order: PaidOrder, priceXof: number, now: ServerNow): Promise<boolean> {
+  if (order.state !== "open" || order.paidBy === null) return false;
+  await change(tx, order, now, {
+    state: "successful",
+    final_price_xof: priceXof,
+    priced_at: pgInstant(now.epochMicroseconds),
+  });
+  await post(tx, order.paidBy, { kind: "order_succeeded", finalPrice: priceXof }, ownStep(order, now), now);
+  return true;
+}
+
+/**
+ * Ends an order without a sale, and owes its buyer all that's left of the principal they paid (T39), its fees apart as
+ * they're posted (T38; none in the simulation): while it's open, because
+ * the minimum wasn't met, someone cancelled, or nobody paid it in time; once it's successful, because the shop can't
+ * supply, unless it was handed over. False when the order is past that, or paid while nobody is said to have.
+ */
+export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, now: ServerNow): Promise<boolean> {
+  const priced = because === "not_supplied";
+  if (order.state !== (priced ? "successful" : "open") || order.handedOver) return false;
+  if (because === "no_place" && order.paidBy !== null) return false;
+  await change(tx, order, now, {
+    state: because === "minimum_not_met" ? "failed" : "cancelled",
+    ended_because: because,
+    ended_at: pgInstant(now.epochMicroseconds),
+  });
+  if (order.paidBy !== null) {
+    await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, ownStep(order, now), now);
+  }
+  return true;
+}
+
+/** The product was handed over, once. The shop's share stays where it is until it's payable (T42, slice 8b). */
+export async function handOver(tx: Tx, order: PaidOrder, now: ServerNow): Promise<boolean> {
+  if (order.state !== "successful" || order.handedOver) return false;
+  await change(tx, order, now, { handed_over_at: pgInstant(now.epochMicroseconds) });
+  return true;
+}
+
+/** A step of the order's own, now. */
+const ownStep = (order: PaidOrder, now: ServerNow) => ({ id: order.id, happenedAt: now.epochMicroseconds });

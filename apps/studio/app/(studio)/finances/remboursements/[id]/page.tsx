@@ -30,6 +30,7 @@ import { Facts } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { CaseAboutIt } from "../../case-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { RefundRecord } from "./flow.tsx";
@@ -129,6 +130,7 @@ export default async function RefundPage({
             <Simulation on={refund.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(refund.serverTime) })}</p>
+          <CaseAboutIt about={refund.case} roles={roles} />
         </PageHead>
       }
       record={

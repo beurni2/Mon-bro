@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "./Icon.tsx";
 import { color, hairline, touch } from "./theme.ts";
-import { Txt } from "./Txt.tsx";
+import { Room, Txt } from "./Txt.tsx";
 
 export function RowLink({
   title,
@@ -42,11 +42,15 @@ export function RowLink({
       style={({ pressed }) => [styles.row, action ? styles.beside : styles.rule, pressed && styles.pressed]}
     >
       <View style={styles.words}>
-        <Txt variant="strong">{title}</Txt>
+        <Txt variant="strong">
+          {title}
+          <Room />
+        </Txt>
         {[detail, line, more].map((one, index) =>
           one ? (
             <Txt key={index} variant="sub">
               {one}
+              <Room />
             </Txt>
           ) : null,
         )}

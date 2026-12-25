@@ -34,6 +34,7 @@ import type {
   StudioIndexingJob,
   StudioIndexingJobPage,
   StudioReindex,
+  StudioCaseDecisionPreview,
   StudioCatalogMeasures,
   StudioUnmetSearchPage,
   StudioLocalityList,
@@ -67,6 +68,12 @@ import type {
   StudioRefund,
   StudioRefundCheck,
   StudioRefundPage,
+  StudioHeldSalePage,
+  StudioPayout,
+  StudioPayoutCheck,
+  StudioPayoutPage,
+  StudioPayoutSending,
+  StudioPayoutSendingPreview,
   StudioReviewReport,
   StudioReviewReportPage,
   StudioIntent,
@@ -82,6 +89,7 @@ import type {
   Variant,
   VariantMerge,
   VariantMergePreview,
+  UploadTicket,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -135,6 +143,7 @@ export type DailyPackStopPreviewBody = Answer<typeof DailyPackStopPreview>;
 export type DailyPackChangeBody = Answer<typeof DailyPackChange>;
 export type AccountSearchResultBody = Answer<typeof StudioAccountSearchResult>;
 export type SupportCaseBody = Answer<typeof StudioSupportCase>;
+export type CaseDecisionPreviewBody = Answer<typeof StudioCaseDecisionPreview>;
 export type SupportCasePageBody = Answer<typeof StudioSupportCasePage>;
 export type ReviewReportBody = Answer<typeof StudioReviewReport>;
 export type ReviewReportPageBody = Answer<typeof StudioReviewReportPage>;
@@ -153,9 +162,16 @@ export type PaymentCheckBody = Answer<typeof StudioPaymentCheck>;
 export type RefundPageBody = Answer<typeof StudioRefundPage>;
 export type RefundBody = Answer<typeof StudioRefund>;
 export type RefundCheckBody = Answer<typeof StudioRefundCheck>;
+export type PayoutPageBody = Answer<typeof StudioPayoutPage>;
+export type PayoutBody = Answer<typeof StudioPayout>;
+export type PayoutCheckBody = Answer<typeof StudioPayoutCheck>;
+export type PayoutPreviewBody = Answer<typeof StudioPayoutSendingPreview>;
+export type PayoutSendingBody = Answer<typeof StudioPayoutSending>;
+export type HeldSalePageBody = Answer<typeof StudioHeldSalePage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
+export type UploadTicketBody = Answer<typeof UploadTicket>;
 export type ImageReadUrlBody = Answer<typeof ImageReadUrl>;
 export type CatalogImageRevocationBody = Answer<typeof CatalogImageRevocation>;
 export type AccountViewBody = Answer<typeof StudioAccountView>;
@@ -239,6 +255,14 @@ export type OperationId =
   | "getStudioSupportCase"
   | "updateStudioSupportCase"
   | "resolveStudioSupportCase"
+  | "writeToStudioCaseShop"
+  | "promiseStudioCaseNews"
+  | "previewStudioCaseDecision"
+  | "decideStudioCase"
+  | "answerStudioShopAppeal"
+  | "createStudioProofUpload"
+  | "getStudioProofUpload"
+  | "addStudioCaseProofs"
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"
@@ -262,6 +286,12 @@ export type OperationId =
   | "reconcileStudioRefund"
   | "relaunchStudioRefund"
   | "followStudioRefund"
+  | "listStudioPayouts"
+  | "getStudioPayout"
+  | "reconcileStudioPayout"
+  | "previewStudioPayouts"
+  | "sendStudioPayouts"
+  | "listStudioHeldSales"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

@@ -424,6 +424,10 @@ test("S10 / Remboursement: refused, but its payment is to be looked at first; wa
   await expect(
     section(page, "Refusé par le partenaire").getByRole("link", { name: "Ouvrir le paiement" }),
   ).toHaveAttribute("href", "/finances/paiements/pay_ben_kit");
+  await expect(page.getByRole("link", { name: /^Dossier de l’acheteur en cours\s: C7JY-4RTP$/u })).toHaveAttribute(
+    "href",
+    "/assistance/dossiers/cas_ben_kit",
+  );
   await expect(button(page, "Vérifier la décision")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S10-remboursement-refuse-bloque", ["390"]);

@@ -143,7 +143,9 @@ describe("who reads what (T9, T13)", () => {
         "checkStudioPayment",
         "followStudioRefund",
         "getStudioPayment",
+        "getStudioPayout",
         "getStudioRefund",
+        "reconcileStudioPayout",
         "reconcileStudioRefund",
         "relaunchStudioRefund",
       ].sort(),
@@ -341,10 +343,12 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
     }
   });
 
-  it("in À traiter's count for finance: what its two lists hold for someone here (S01)", () => {
+  it("in À traiter's counts for finance: what each page's list holds for someone here (S01)", () => {
     const finance = values("getStudioOverview").filter(({ value }) => value.finance !== undefined);
     const [checks] = values("listStudioPaymentsToCheck");
     const [refunds] = values("listStudioRefunds");
+    const [payouts] = values("listStudioPayouts");
+    const [differences] = values("listStudioDifferences");
     const waiting = (checks?.value.items as JsonObject[]).filter((item) => item.waits_for === "operator");
     expect(finance.map(({ value }) => [value.viewer_roles, value.finance])).toEqual([
       [
@@ -352,6 +356,9 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
         {
           payments_to_check: waiting.length,
           refunds_to_check: (refunds?.value.items as unknown[]).length,
+          payouts_to_send: (payouts?.value.items as unknown[]).length,
+          payouts_to_check: 0,
+          differences_to_examine: (differences?.value.items as unknown[]).length,
           simulated: true,
         },
       ],

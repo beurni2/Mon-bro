@@ -301,6 +301,55 @@ const SENDS: readonly Send[] = [
     operation: "updateStudioSupportCase",
   },
   {
+    name: "a question to a case's shop",
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    answers: { getStudioSupportCase: "example=web-money-case" },
+    fill: async (page) => {
+      await row(page, "Écrire à la boutique").click();
+      await text(page, "Message · Visible par la boutique").fill("Avez-vous vérifié l’article avant la remise ?");
+    },
+    send: "Envoyer à la boutique",
+    operation: "writeToStudioCaseShop",
+  },
+  {
+    name: "a date given to a case's buyer",
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    answers: { getStudioSupportCase: "example=web-money-case" },
+    fill: async (page) => {
+      await row(page, "Donner une date à l’acheteur").click();
+      await page.getByRole("radio", { name: /^Demain/u }).check();
+    },
+    send: "Donner cette date",
+    operation: "promiseStudioCaseNews",
+  },
+  {
+    name: "a decision about a shop's sale",
+    path: "/assistance/dossiers/cas_ben_ventilateur/decider",
+    answers: { getStudioSupportCase: "example=web-decide-case", previewStudioCaseDecision: "example=web-decide" },
+    fill: async (page) => {
+      await page.getByRole("radio", { name: /^Remis comme convenu/u }).check();
+      await text(page, "Ce que lira l’acheteur").fill("L’article était conforme au retrait.");
+      await text(page, "Ce que lira la boutique").fill("L’article a été remis comme convenu.");
+      await text(page, "Motif interne").fill("Essayé ensemble au comptoir.");
+      await check(page);
+    },
+    send: "Confirmer\u00a0: remis comme convenu",
+    operation: "decideStudioCase",
+  },
+  {
+    name: "a shop's appeal answered",
+    path: "/assistance/dossiers/cas_ben_ventilateur",
+    answers: { getStudioSupportCase: "example=web-money-case-shop-appealed" },
+    fill: async (page) => {
+      await row(page, "Répondre à la boutique qui conteste").click();
+      await text(page, "Ce que lira la boutique").and(page.locator(":visible")).fill("La décision est maintenue.");
+      await text(page, "Motif interne").and(page.locator(":visible")).fill("Aucun élément nouveau.");
+      await check(page);
+    },
+    send: "Confirmer et envoyer la réponse",
+    operation: "answerStudioShopAppeal",
+  },
+  {
     name: "a reported review hidden",
     path: "/assistance/signalements/avis/rpt_rev_awa_b",
     answers: { getStudioReviewReport: "example=open" },
@@ -379,6 +428,14 @@ const SENDS: readonly Send[] = [
     send: "Enregistrer le suivi",
     operation: "followStudioRefund",
     record: null,
+  },
+  {
+    name: "the payouts sent",
+    path: "/finances/versements/envoi",
+    answers: { listStudioPayouts: "example=to_send", previewStudioPayouts: "example=two" },
+    fill: () => Promise.resolve(),
+    send: "Envoyer ces 2 versements",
+    operation: "sendStudioPayouts",
   },
 ];
 

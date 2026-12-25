@@ -52,6 +52,10 @@ export function partnerSuite(name: string, prepare: () => Promise<PartnerBench>)
       return movement;
     }
 
+    it("says its money is made up, whoever it is, unless it's in `live` (T44)", () => {
+      expect(adapter.simulated).toBe(adapter.environment !== "live");
+    });
+
     it("debits a buyer, and says so only once it's done", async () => {
       const began = bench.now();
       const reference = newReference();

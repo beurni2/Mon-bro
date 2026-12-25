@@ -9,13 +9,14 @@ import {
   actionBody,
   allowedFor,
   eventWords,
-  openedByStudio,
+  newsDue,
   outcomesFor,
   outcomeWords,
   pickCase,
   pickCasePage,
   pickSummary,
   purchaseWords,
+  readerOf,
   reservationWords,
   shows,
   textOf,
@@ -26,7 +27,8 @@ import {
 import { contractExample as example } from "./contract-examples.ts";
 
 const SENTINEL = "SENTINEL_NE_DOIT_PAS_PARAITRE";
-const TYPED: Typed = { text: "", message: "", reason: "", outcome: null };
+const TYPED: Typed = { text: "", message: "", reason: "", outcome: null, question: true, look: null };
+const READ = "2026-12-03T11:30:00Z";
 
 const inReview = () => example("getStudioSupportCase", "in_review");
 const resolved = () => example("resolveStudioSupportCase", "resolved");
@@ -52,6 +54,10 @@ describe("the queue", () => {
           onHold: true,
           assignee: { name: null },
           openedAt: "2026-12-03T11:10:00Z",
+          place: null,
+          simulated: false,
+          waitsForShop: false,
+          nextNewsAt: null,
         },
       ],
       next: null,
@@ -90,16 +96,26 @@ describe("the queue", () => {
     expect(text).not.toContain("150000");
   });
 
+  it("keeps the date promised to a buyer until their case is resolved", () => {
+    const nextNewsAt = "2026-12-09T16:00:00.000Z";
+    for (const state of ["open", "in_review", "appealed"] as const)
+      expect(newsDue({ state, nextNewsAt })).toBe(nextNewsAt);
+    expect(newsDue({ state: "resolved", nextNewsAt })).toBeNull();
+  });
+
   it("refuses a queue with a case it can't read, rather than leave one out", () => {
     const queue = example("listStudioSupportCases", "queue");
     const item = (queue["items"] as Record<string, unknown>[])[0] ?? {};
     for (const broken of [
       { ...item, kind: "refund" },
+      { ...item, account: undefined },
       { ...item, state: "closed" },
       { ...item, account: { ...(item["account"] as object), phone_suffix: "4527" } },
       { ...item, on_hold: "yes" },
       { ...item, opened_by: undefined },
-      { ...item, opened_by: "shop" },
+      { ...item, opened_by: "seller" },
+      { ...item, waits_for_shop: "yes" },
+      { ...item, next_news_at: "bientôt" },
       { ...item, assignee: { display_name: 5 } },
       { ...item, opened_at: "hier" },
       { ...item, reference: "c2xl-9pdf" },
@@ -198,18 +214,18 @@ describe("one case", () => {
   it("tells a case Studio opened from one the buyer opened, as the API says", () => {
     const c = picked(inReview());
     expect(c.openedBy).toBe("buyer");
-    expect(openedByStudio(c)).toBe(false);
+    expect(readerOf(c)).toBe("buyer");
     const recovery = picked({ ...inReview(), kind: "account_recovery", opened_by: "studio" });
-    expect(openedByStudio(recovery)).toBe(true);
+    expect(readerOf(recovery)).toBe("team");
     // The API's word, never a guess from the kind or the steps.
-    expect(openedByStudio(picked({ ...inReview(), opened_by: "studio" }))).toBe(true);
-    expect(openedByStudio(picked({ ...inReview(), kind: "account_recovery", opened_by: "buyer" }))).toBe(false);
+    expect(readerOf(picked({ ...inReview(), opened_by: "studio" }))).toBe("team");
+    expect(readerOf(picked({ ...inReview(), kind: "account_recovery", opened_by: "buyer" }))).toBe("buyer");
     const history = (inReview() as { history: Record<string, unknown>[] }).history;
     const operatorOpened = history.map((event) =>
       event["kind"] === "opened" ? { ...event, by: { user_id: "usr_founder", display_name: "Ben" } } : event,
     );
     expect(history.some((event) => event["kind"] === "opened")).toBe(true);
-    expect(openedByStudio(picked({ ...inReview(), history: operatorOpened, opened_by: "buyer" }))).toBe(false);
+    expect(readerOf(picked({ ...inReview(), history: operatorOpened, opened_by: "buyer" }))).toBe("buyer");
     expect(pickCase({ ...inReview(), opened_by: undefined })).toBeNull();
   });
 });
@@ -221,9 +237,14 @@ describe("what a case and a role allow", () => {
       take: true,
       note: true,
       message: true,
+      shop: false,
+      news: false,
       resolve: [],
       answerAppeal: false,
+      answerShop: false,
+      decide: false,
       decisionForAdmin: true,
+      endsAlone: false,
     });
   });
 
@@ -261,9 +282,14 @@ describe("what a case and a role allow", () => {
       take: false,
       note: true,
       message: false,
+      shop: false,
+      news: false,
       resolve: [],
       answerAppeal: false,
+      answerShop: false,
+      decide: false,
       decisionForAdmin: false,
+      endsAlone: false,
     });
     expect(allowedFor(c, ["support"]).decisionForAdmin).toBe(false);
   });
@@ -277,25 +303,25 @@ describe("what a case and a role allow", () => {
 
 describe("an action's body", () => {
   it("takes with nothing else, and a note or a message with the text trimmed", () => {
-    expect(actionBody("take", TYPED, 500)).toEqual({
+    expect(actionBody("take", TYPED, 500, READ)).toEqual({
       ok: true,
       value: { operation: "updateStudioSupportCase", body: { action: "take" } },
     });
-    expect(actionBody("note", { ...TYPED, text: "  Boutique appelée.  " }, 500)).toEqual({
+    expect(actionBody("note", { ...TYPED, text: "  Boutique appelée.  " }, 500, READ)).toEqual({
       ok: true,
       value: { operation: "updateStudioSupportCase", body: { action: "note", text: "Boutique appelée." } },
     });
-    expect(actionBody("message", { ...TYPED, text: " " }, 500)).toEqual({ ok: false, missing: ["text"] });
-    expect(actionBody("note", { ...TYPED, text: "x".repeat(TEXT_MAX + 1) }, 500)).toEqual({
+    expect(actionBody("message", { ...TYPED, text: " " }, 500, READ)).toEqual({ ok: false, missing: ["text"] });
+    expect(actionBody("note", { ...TYPED, text: "x".repeat(TEXT_MAX + 1) }, 500, READ)).toEqual({
       ok: false,
       missing: ["text"],
     });
   });
 
   it("resolves with the outcome, what the buyer reads and the internal reason, each required", () => {
-    expect(actionBody("resolve", TYPED, 500)).toEqual({ ok: false, missing: ["outcome", "message", "reason"] });
+    expect(actionBody("resolve", TYPED, 500, READ)).toEqual({ ok: false, missing: ["outcome", "message", "reason"] });
     expect(
-      actionBody("resolve", { ...TYPED, outcome: "closed", message: " Réponse. ", reason: " Motif. " }, 500),
+      actionBody("resolve", { ...TYPED, outcome: "closed", message: " Réponse. ", reason: " Motif. " }, 500, READ),
     ).toEqual({
       ok: true,
       value: {
@@ -303,7 +329,9 @@ describe("an action's body", () => {
         body: { action: "resolve", outcome: "closed", message: "Réponse.", reason: "Motif." },
       },
     });
-    expect(actionBody("resolve", { ...TYPED, outcome: "closed", message: "R", reason: "x".repeat(501) }, 500)).toEqual({
+    expect(
+      actionBody("resolve", { ...TYPED, outcome: "closed", message: "R", reason: "x".repeat(501) }, 500, READ),
+    ).toEqual({
       ok: false,
       missing: ["reason"],
     });
@@ -311,7 +339,7 @@ describe("an action's body", () => {
 
   it("answers an appeal with what the buyer reads and the reason, no outcome", () => {
     expect(
-      actionBody("answer_appeal", { ...TYPED, outcome: "closed", message: "Maintenue.", reason: "Revu." }, 500),
+      actionBody("answer_appeal", { ...TYPED, outcome: "closed", message: "Maintenue.", reason: "Revu." }, 500, READ),
     ).toEqual({
       ok: true,
       value: {
@@ -319,7 +347,7 @@ describe("an action's body", () => {
         body: { action: "answer_appeal", message: "Maintenue.", reason: "Revu." },
       },
     });
-    expect(actionBody("answer_appeal", TYPED, 500)).toEqual({ ok: false, missing: ["message", "reason"] });
+    expect(actionBody("answer_appeal", TYPED, 500, READ)).toEqual({ ok: false, missing: ["message", "reason"] });
   });
 
   it("trims a text, refusing an empty one or one too long", () => {

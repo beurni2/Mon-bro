@@ -1,5 +1,6 @@
 // The catalog's and a shop's rows Le Prix du Jour's tables rest on, written as the database takes them, for the
-// tests of 0050 and 0051 (./prices.test.ts, ./price-inquiries.test.ts), each in a transaction rolled back.
+// tests of 0050 and 0051 (./prices.test.ts, ./price-inquiries.test.ts) and of paid orders (../money/orders.ts): most
+// in a transaction rolled back, a few kept, under random ids.
 import type { TransactionSql } from "postgres";
 import { randomId as id } from "../random.ts";
 

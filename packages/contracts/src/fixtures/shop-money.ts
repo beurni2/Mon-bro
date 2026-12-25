@@ -1,5 +1,5 @@
 // A shop's money and its cases as the mock serves them (M18, M19; design handoff 7's brief); Studio reads the
-// same cases in ./studio-cases.ts (S07). Boutique A · Gounghin on Tuesday 8 December 2026 at 10:00: 180 000 still
+// same cases in ./studio-cases.ts (S07), and the same payouts in ./studio-settlements.ts (S11). Boutique A · Gounghin on Tuesday 8 December 2026 at 10:00: 180 000 still
 // at the partner, 165 000 paid out in two payouts. Two fans are blocked, both handed over on 5 December:
 // - Ben's, `J5RX-9KTC`: he reported a broken grille on the 7th at 8:40, before the 48 hours ended (FQ125).
 //   Mon Bro asks the shop, which has until the 9th; on the 10th it's decided for Ben, and the money never
@@ -84,14 +84,14 @@ const otherSum = {
   blocked_since: "2026-12-08T06:00:00Z",
 };
 
-const payout = (
+const payout = <T extends object>(
   id: string,
   reference: string,
   state: string,
   amount: number,
   sales: number,
   preparedAt: string,
-  more: object = {},
+  more: T,
 ) => ({
   id,
   reference,
@@ -113,7 +113,7 @@ const paid24 = payout("pyo_a_1124", "T9CD-3WXK", "paid", 45_000, 1, "2026-11-24T
   sent_at: "2026-11-24T09:00:00Z",
   paid_at: "2026-11-24T09:04:00Z",
 });
-const preparing = payout("pyo_a_1208", "G7VM-5RPS", "preparing", 40_000, 1, "2026-12-08T06:00:00Z");
+const preparing = payout("pyo_a_1208", "G7VM-5RPS", "preparing", 40_000, 1, "2026-12-08T06:00:00Z", {});
 const noWord = payout("pyo_a_1209", "Z3HK-9QLD", "to_verify", 40_000, 1, "2026-12-08T06:00:00Z", {
   sent_at: "2026-12-08T09:00:00Z",
 });
@@ -586,4 +586,8 @@ export const SHOP_STORY = {
   appealAnswer: APPEAL_ANSWER,
   appealAnswered: APPEAL_ANSWERED,
   payoutCase: payoutCasePage,
+  finances,
+  blocked: { disputed, otherSum },
+  payouts: { preparing, noWord, refused: refusedPayout, paid: paid7Page, before: paid24 },
+  loss: { text: LOSS, at: LOSS_AT },
 };

@@ -167,6 +167,8 @@ export type RoleProps = {
   onStock?: (() => void) | undefined;
   /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
   onPrices?: (() => void) | undefined;
+  /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
+  onCases?: (() => void) | undefined;
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;
   /** M20's further branch, for the business's owner (slice 7a). */
@@ -191,6 +193,7 @@ export function ActiveRole({
   onProducts,
   onStock,
   onPrices,
+  onCases,
   onFiche,
   onAddBranch,
   onTeam,
@@ -232,6 +235,7 @@ export function ActiveRole({
       {onProducts ? <Link label={tp("products.entry")} onPress={onProducts} chevron testID="role-products" /> : null}
       {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
       {onPrices ? <Link label={tp("prices.entry")} onPress={onPrices} chevron testID="role-prices" /> : null}
+      {onCases ? <Link label={tp("cases.title")} onPress={onCases} chevron testID="role-cases" /> : null}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );
@@ -240,8 +244,8 @@ export function ActiveRole({
 export type DeniedProps = {
   header: ReactNode;
   /** What's refused: the stock (F11), the requests, the branch's offers (M06), its fiche (M20), its
-   * team (M21), its sales (M12, M16), its price list (M08) or its money (M18). */
-  what: "stock" | "requests" | "offers" | "storefront" | "staff" | "sales" | "prices" | "money";
+   * team (M21), its sales (M12, M16), its price list (M08), its money (M18) or its cases (M19). */
+  what: "stock" | "requests" | "offers" | "storefront" | "staff" | "sales" | "prices" | "money" | "cases";
   onBack: () => void;
 };
 

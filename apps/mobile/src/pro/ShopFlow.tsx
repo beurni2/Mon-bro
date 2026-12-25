@@ -37,6 +37,7 @@ import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
 import { Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
+import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
@@ -140,6 +141,7 @@ export function ShopHome() {
   };
   const waiting = useInvitations(context);
   const { merchant: ref, active, owner, draft: kept, dropDraft } = context;
+  const { list: onCases, restriction } = useWaysToCases(active);
   /** The owner reads the merchant; with no branch listed, its answer says whether this is its owner. */
   const merchant = useMerchant(context, owner || (ref !== null && active === null));
   const draft = merchant.data?.data.verification.status === "draft";
@@ -298,7 +300,9 @@ export function ShopHome() {
         router.push("/pro/boutique/dossier");
       }}
       onSupport={() => {
-        openSite("aide");
+        // A restriction is asked about in a case, answered in « Assistance »; the rest has the site's help.
+        if (status === "restricted" && restriction) restriction();
+        else openSite("aide");
       }}
       onOpenPro={() => {
         router.navigate("/pro/accueil");
@@ -316,6 +320,7 @@ export function ShopHome() {
             }
           : undefined
       }
+      onCases={onCases}
       onFiche={
         mayManage(active)
           ? () => {
@@ -343,6 +348,7 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
   const router = useRouter();
   const online = useOnline();
   const waiting = useInvitations(context);
+  const { list: onCases } = useWaysToCases(active);
   return (
     <ActiveRole
       header={header}
@@ -367,6 +373,7 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
             }
           : undefined
       }
+      onCases={onCases}
       onFiche={
         mayManage(active)
           ? () => {
