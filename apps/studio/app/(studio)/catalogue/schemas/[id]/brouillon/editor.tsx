@@ -235,8 +235,14 @@ export function SchemaEditor({ category }: { readonly category: EditedCategory }
       ) : null}
       {state.problem === undefined ? null : <ProblemPanel problem={state.problem} doubt={state.unanswered === true} />}
       {invalidCount > 0 ? (
-        <StatusPanel tone="critical" title={t("catalog.schemas.unsavedTitle")} role="alert" titleId="invalid-title">
-          <p>{t("catalog.schemas.fixFields")}</p>
+        <StatusPanel
+          tone="critical"
+          title={t(state.unanswered === true ? "review.notTakenTitle" : "catalog.schemas.unsavedTitle")}
+          role="alert"
+          titleId="invalid-title"
+        >
+          <p>{t(state.unanswered === true ? "common.fixFields" : "catalog.schemas.fixFields")}</p>
+          {state.unanswered === true ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
           {invalid["form"] === undefined ? null : <p>{invalidWords(invalid["form"], "form")}</p>}
         </StatusPanel>
       ) : null}
@@ -401,13 +407,16 @@ function ProblemPanel({ problem, doubt }: { readonly problem: SaveProblem; reado
         : panel(t("catalog.schemas.unsavedTitle"), <p>{t("common.unchanged")}</p>);
     case "refused":
       return panel(
-        t("catalog.schemas.unsavedTitle"),
+        t(doubt ? "review.notTakenTitle" : "catalog.schemas.unsavedTitle"),
         <>
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? (
+            <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p>
+          ) : (
+            <p>{t("common.unchangedRefused")}</p>
+          )}
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
-          {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnSave")}</p> : null}
         </>,
       );
     case "schemaRefused":

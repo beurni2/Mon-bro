@@ -282,6 +282,24 @@ test("refusals show beside their fields and take the focus; a form Studio refuse
   expect(await sent(TV_API, "PATCH")).toEqual([]);
 });
 
+test("a field refused after a save with no answer never says nothing was saved (T54)", async ({ page, context }) => {
+  await signIn(context, { updateShopType: "code=502" });
+  await page.goto(EDIT);
+  await nameField(page).fill("Télévision et son");
+  await reason(page).fill("Renommer le type.");
+  await save(page).click();
+  await expect(page.getByRole("alert", { name: "Réponse non reçue" })).toBeVisible();
+  await nameField(page).fill(" ");
+  await save(page).click();
+  await expect(page.getByText("Indiquez le nom du type.")).toBeVisible();
+  await expect(page.getByText("Corrigez les champs signalés.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/rien n’a été enregistré/u)).toHaveCount(0);
+  expect(await sent(TV_API, "PATCH")).toHaveLength(1);
+});
+
 test("a save or a creation Studio may not make says so, and takes the focus the button had", async ({
   page,
   context,

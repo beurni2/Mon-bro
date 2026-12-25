@@ -26,13 +26,15 @@ export function ProblemPanel({
   const publishing = step === "publish" || problem.kind === "stale" || problem.kind === "checks";
   const title = unknown
     ? "catalog.entries.problem.unknownTitle"
-    : publishing
-      ? "catalog.entries.problem.publishTitle"
-      : step === "save"
-        ? "catalog.entries.edit.invalidTitle"
-        : step === "discard"
-          ? "catalog.entries.problem.discardTitle"
-          : "catalog.entries.problem.previewTitle";
+    : doubt && step !== "preview"
+      ? "review.notTakenTitle"
+      : publishing
+        ? "catalog.entries.problem.publishTitle"
+        : step === "save"
+          ? "catalog.entries.edit.invalidTitle"
+          : step === "discard"
+            ? "catalog.entries.problem.discardTitle"
+            : "catalog.entries.problem.previewTitle";
   return (
     <StatusPanel
       tone={unknown ? "neutral" : "critical"}
@@ -62,7 +64,12 @@ function words(problem: Problem, step: "preview" | "publish" | "discard" | "save
         </>
       );
     case "gone":
-      return <p>{t("catalog.entries.problem.gone")}</p>;
+      return (
+        <>
+          <p>{t("catalog.entries.problem.gone")}</p>
+          {doubt ? earlier : null}
+        </>
+      );
     case "stale":
       return (
         <>
@@ -73,7 +80,11 @@ function words(problem: Problem, step: "preview" | "publish" | "discard" | "save
     case "checks":
       return (
         <>
-          <p>{t("catalog.entries.problem.checksFailed")}</p>
+          <p>
+            {t("catalog.entries.problem.checksFailed")}
+            {doubt ? null : ` ${t("catalog.entries.problem.checksNothing")}`}
+          </p>
+          {doubt ? earlier : null}
           {problem.checks.length === 0 ? null : (
             <p>
               {t("catalog.entries.problem.checksNamed", { checks: problem.checks.map(checkWords).join("\u00A0· ") })}
@@ -85,8 +96,7 @@ function words(problem: Problem, step: "preview" | "publish" | "discard" | "save
     case "refused":
       return (
         <>
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {doubt ? earlier : null}
+          {doubt ? earlier : <p>{t("common.unchangedRefused")}</p>}
           {problem.reference === null ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}

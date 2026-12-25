@@ -14,7 +14,7 @@ import {
   fact,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -572,6 +572,34 @@ test("duplicates refused though each was named, with none new: the checks say a 
   expect(await sent(PUBLICATIONS)).toHaveLength(1);
 });
 
+test("a publication in doubt stays said when the checks can't be read again after another is refused (T54)", async ({
+  page,
+  context,
+}) => {
+  const earlier = "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.";
+  const answers = { getStudioCatalogEntry: "example=web-entry-telesahel" };
+  await openEntry(page, context, {
+    previewCatalogPublish: "example=web-preview-duplicate-only",
+    publishCatalogEntry: "code=502",
+  });
+  await check(page);
+  await page.getByRole("checkbox", { name: /^Vérifié\s: ce n’est pas le même produit/u }).check();
+  const publish = page.getByRole("button", { name: "Publier la version 2" });
+  await publish.click();
+  await expect(page.getByRole("alert", { name: "Réponse non reçue" })).toBeVisible();
+  // The reason typed, a new key: refused for its duplicates, whose checks don't come back.
+  await mock(context, {
+    ...answers,
+    publishCatalogEntry: "example=web-publish-duplicates-refused",
+    previewCatalogPublish: "code=502",
+  });
+  await page.getByRole("textbox", { name: "Motif" }).fill("Fiches comparées.");
+  await publish.click();
+  await expect(title(page)).toHaveText(NAME);
+  await notTaken(page, earlier);
+  await expect(page.getByText("En échec\u00a0: Aucun doublon probable")).toBeVisible();
+});
+
 test("a draft no longer there shows the product read again, and nothing is sent again", async ({ page, context }) => {
   await openEntry(page, context, { publishCatalogEntry: "example=web-publish-no-draft" });
   await check(page);
@@ -755,12 +783,20 @@ test("a publication refused after one that got no answer says the first may have
   });
   await page.getByRole("textbox", { name: "Motif" }).fill("Wi-Fi vérifié.");
   await publish.click();
-  const problem = page.getByRole("alert", { name: "Publication non enregistrée" });
-  await expect(problem.getByRole("heading")).toBeFocused();
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const keys = (await sent(PUBLICATIONS)).map((r) => r.idempotencyKey);
   expect(keys).toHaveLength(2);
   expect(keys[1]).not.toBe(keys[0]);
+  // A check the API names failed for this one says nothing of the first either.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel",
+    publishCatalogEntry: "example=web-publish-checks-failed",
+  });
+  await page.getByRole("textbox", { name: "Motif" }).fill("Wi-Fi et image vérifiés.");
+  await publish.click();
+  await expect(page.getByText("En échec\u00a0: Image approuvée et autorisée pour ce produit")).toBeVisible();
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await expect(page.getByText("Rien n’a été publié.")).toHaveCount(0);
 });
 
 test("a discard refused after one that got no answer says the first may have gone through, never that nothing changed", async ({
@@ -777,9 +813,7 @@ test("a discard refused after one that got no answer says the first may have gon
     discardCatalogDraft: "code=409, example=IDEMPOTENCY_MISMATCH",
   });
   await actions(page).getByRole("button", { name: "Abandonner le brouillon" }).click();
-  const problem = page.getByRole("alert", { name: "Abandon non enregistré" });
-  await expect(problem.getByRole("heading")).toBeFocused();
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const [first, second] = await sent(DISCARDS);
   expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
 });

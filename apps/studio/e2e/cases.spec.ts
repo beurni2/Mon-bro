@@ -15,7 +15,7 @@ import {
   BASE,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -999,8 +999,7 @@ test("S04 / Dossier: a refusal after an action that got no answer says it may ha
   });
   await message.fill(`${MESSAGE} Merci.`);
   await pressAndWait(page, "Envoyer à l’acheteur");
-  await expect(result(page)).toHaveText("Action non faite");
-  await refusedInDoubt(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
+  await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   const tries = await sent(`${DEBBY}/actions`, "POST");
   expect(tries).toHaveLength(2);
   expect(tries[1]?.idempotencyKey).not.toBe(tries[0]?.idempotencyKey);

@@ -12,7 +12,7 @@ import {
   fact,
   mock,
   plant,
-  refusedInDoubt,
+  notTaken,
   resetSeen,
   seenByApi,
   shoot,
@@ -452,9 +452,7 @@ test("a merge refused after one that got no answer says the first may have been 
   await mock(context, { getVariant: "example=web-tv-pair", mergeVariants: "code=422, example=INVALID_REQUEST" });
   await reason.fill("Même téléviseur, même boîte.");
   await merge.click();
-  const problem = page.getByRole("alert").filter({ hasText: "Fusion non faite" });
-  await expect(problem.getByRole("heading")).toBeFocused();
-  await refusedInDoubt(
+  await notTaken(
     page,
     "Un envoi précédent est resté sans réponse\u00a0: la fusion a peut-être été faite. Vérifiez le doublon avant de recommencer.",
   );

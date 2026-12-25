@@ -234,16 +234,19 @@ function ProblemPanel({
       return (
         <StatusPanel
           tone="critical"
-          title={t("catalog.schemas.publishFailedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "catalog.schemas.publishFailedTitle")}
           role="alert"
           titleId="problem-title"
           level={3}
         >
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
+          {doubt ? (
+            <p className="strong">{t("catalog.schemas.maybeOwnPublish")}</p>
+          ) : (
+            <p>{t("common.unchangedRefused")}</p>
+          )}
           {problem.reference === "" ? null : (
             <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
           )}
-          {doubt ? <p className="strong">{t("catalog.schemas.maybeOwnPublish")}</p> : null}
         </StatusPanel>
       );
     case "changed":

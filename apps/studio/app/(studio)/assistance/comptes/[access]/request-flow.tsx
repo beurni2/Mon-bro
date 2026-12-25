@@ -255,13 +255,12 @@ function ProblemPanel({ problem, doubt }: { readonly problem: RequestProblem; re
       return (
         <StatusPanel
           tone="critical"
-          title={t("support.request.failedTitle")}
+          title={t(doubt ? "review.notTakenTitle" : "support.request.failedTitle")}
           role="alert"
           titleId="result-title"
           level={3}
         >
-          <p>{t(doubt ? "common.notTaken" : "common.unchangedRefused")}</p>
-          {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
+          {doubt ? <p className="strong">{t("common.earlier")}</p> : <p>{t("common.unchangedRefused")}</p>}
           <p className="secondary">{t("common.reference", { reference: problem.reference })}</p>
         </StatusPanel>
       );

@@ -352,7 +352,11 @@ function ProblemPanel({
     );
   }
   const titleKey: StringKey =
-    step === "preview" ? "moderation.remove.previewFailedTitle" : `moderation.${step}.failedTitle`;
+    step === "preview"
+      ? "moderation.remove.previewFailedTitle"
+      : inDoubt
+        ? "review.notTakenTitle"
+        : `moderation.${step}.failedTitle`;
   return (
     <StatusPanel tone="critical" role="alert" titleId="result-title" level={3} title={t(titleKey)}>
       {inDoubt ? (
