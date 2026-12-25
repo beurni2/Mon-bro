@@ -1,5 +1,5 @@
-// The case about a payment or a refund, the buyer's, or about a payout, the shop's (S07), under the head of its page
-// (S09, S10, S11): whoever reads those pages opens it.
+// The case about a payment or a refund, the buyer's, about a payout, the shop's, or about money to get back, the server's
+// own (S07), under the head of its page (S09, S10, S11): whoever reads those pages opens it.
 import Link from "next/link";
 
 import type { CaseAbout } from "../../../src/payments.ts";
@@ -10,6 +10,7 @@ import { WithReferences } from "../assistance/masked.tsx";
 const WORDS = {
   buyer: { open: "payments.page.caseOpen", over: "payments.page.caseOver" },
   shop: { open: "payouts.page.caseOpen", over: "payouts.page.caseOver" },
+  server: { open: "payments.page.recoveryOpen", over: "payments.page.recoveryOver" },
 } as const;
 
 export function CaseAboutIt({

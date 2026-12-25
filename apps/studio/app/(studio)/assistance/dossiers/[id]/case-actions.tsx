@@ -222,6 +222,7 @@ export function CaseFlow({
   readAt,
   allowed,
   reader,
+  unread,
   withShop,
   warnShop,
   looks,
@@ -243,6 +244,8 @@ export function CaseFlow({
   readonly allowed: Allowed;
   /** Who reads what a decision says. */
   readonly reader: Reader;
+  /** What says that no buyer reads the case, for one its buyer didn't open. */
+  readonly unread: StringKey | null;
   /** Whether a shop reads a side of the case too. */
   readonly withShop: boolean;
   /** Whether a buyer is behind the case, whom the shop must read nothing of (T9). */
@@ -751,7 +754,7 @@ export function CaseFlow({
           )}
           {refusal === null && allowed.endsAlone ? <p>{t("cases.actions.endsAlone")}</p> : null}
           {refusal === null && allowed.decisionForAdmin ? <p>{t("cases.actions.adminOnly")}</p> : null}
-          {refusal === null && reader === "team" ? <p className="secondary">{t("cases.actions.studioCase")}</p> : null}
+          {refusal === null && unread !== null ? <p className="secondary">{t(unread)}</p> : null}
         </section>
         <div className="record-history">{history}</div>
       </div>

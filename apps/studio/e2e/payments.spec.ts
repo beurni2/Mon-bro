@@ -307,6 +307,14 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   await expect(fact(section(page, "Achat"), "Argent de la boutique")).toHaveText(
     /^1\s+000\s+F\s+CFA · Bloqué\s*Le partenaire a repris un paiement de cet achat\.$/u,
   );
+  // The case the server opened for that money, one press away; the buyer has none.
+  await expect(page.getByRole("link", { name: /^Dossier/u })).toHaveText([
+    /^Dossier «\sArgent à récupérer\s» en cours\s: E9TB-4LXN$/u,
+  ]);
+  await expect(page.getByRole("link", { name: /^Dossier/u })).toHaveAttribute(
+    "href",
+    "/assistance/dossiers/cas_recovery_polo",
+  );
   await accessible(page);
   await shoot(page, "S09-paiement-repris", ["390", "1280"]);
 
@@ -363,6 +371,11 @@ test("S09 / Paiement / Ce qui s’est passé: a sum and a time are said once, an
     /^Confirmation du partenaire reçue\s*2\s+décembre à 16:21$/u,
     /^Message du partenaire\s:\srepris\s*5\s+décembre à 8\s+h\s*1\s+000\s+F\s+CFA\s*Selon le partenaire\s:\s5\s+décembre à 07:58$/u,
     /^Paiement repris par le partenaire\s*5\s+décembre à 8\s+h$/u,
+  ]);
+  // Its buyer's case, and the server's own for the money taken back.
+  await expect(page.getByRole("link", { name: /^Dossier/u })).toHaveText([
+    /^Dossier de l’acheteur résolu\s: C2MW-8HQV$/u,
+    /^Dossier «\sArgent à récupérer\s» en cours\s: E9TB-4LXN$/u,
   ]);
   await accessible(page);
   await shoot(page, "S09-paiement-histoire", ["390", "1280"]);

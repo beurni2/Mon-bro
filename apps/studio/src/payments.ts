@@ -345,7 +345,7 @@ export function pickStep(value: unknown): Step {
   };
 }
 
-/** The buyer's case about a payment or a refund (S07): the one not resolved, else the last. */
+/** A case about a payment or a refund (S07): the one not resolved, else the last. */
 export interface CaseAbout {
   readonly id: string;
   readonly reference: string;
@@ -388,6 +388,8 @@ export interface Payment {
   readonly owedBackXof: number;
   readonly check: Check | null;
   readonly case: CaseAbout | null;
+  /** The case the server opened by itself, for money to get back: a payment taken back, or what a shop owes. */
+  readonly recovery: CaseAbout | null;
   /** The difference with the partner about it (S12): the one not settled, else the last. */
   readonly difference: CaseAbout | null;
   readonly history: readonly Step[];
@@ -422,6 +424,7 @@ export const pickPayment = (value: unknown): Payment | null =>
       owedBackXof: must(payment["refund_owed_xof"], amount),
       check: payment["check"] === undefined ? null : pickTrouble(record(payment["check"])),
       case: may(payment["case"], pickCaseAbout),
+      recovery: may(payment["recovery_case"], pickCaseAbout),
       difference: may(payment["difference"], pickCaseAbout),
       history: each(payment["history"], pickStep),
       canCheck: must(payment["can_check"], flag),

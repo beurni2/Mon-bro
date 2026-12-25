@@ -480,7 +480,8 @@ test("S07 / Dossier: a refund that never came has no shop's side, and its proof 
   await expect(fact(money(page), "Reste à rendre à l’acheteur")).toHaveText(/^6\s000\sF\sCFA\s*À vérifier$/u);
   const proofs = section(page, "Preuves");
   await expect(proofs).toContainText("Pour l’équipe Mon Bro seulement.");
-  await expect(proofs.getByRole("link", { name: "Document 1, s’ouvre dans un nouvel onglet" })).toHaveAttribute(
+  // A PDF is saved, never shown in a page (FQ37).
+  await expect(proofs.getByRole("link", { name: "Document 1, un PDF à enregistrer" })).toHaveAttribute(
     "href",
     /^https:/u,
   );
@@ -493,8 +494,20 @@ test("S07 / Dossier: a refund that never came has no shop's side, and its proof 
     "Donner une date à l’acheteur",
     "Résoudre le dossier",
   ]);
+  await expect(
+    proofs.getByText(/^Lien valable jusqu’au 5\s+décembre à 12\s+h\. Ensuite, rechargez la page\.$/u),
+  ).toBeVisible();
   await accessible(page);
   await shoot(page, "S07-dossier-remboursement");
+
+  // Two of them: until when their links work is said once.
+  await open(page, context, "web-money-case-two-proofs");
+  await expect(proofs.getByRole("listitem")).toHaveText([/^Document 1\s*Par Ben · /u, /^Photo 2\s*Par Ben · /u]);
+  await expect(
+    proofs.getByText(/^Liens valables jusqu’au 5\s+décembre à 12\s+h\. Ensuite, rechargez la page\.$/u),
+  ).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-dossier-preuves", ["390", "1280"]);
 
   // Support reads that the proof is there, never the file (T14).
   await open(page, context, "web-money-proof-closed", { getStudioOverview: "example=support" });
@@ -636,7 +649,29 @@ test("S07 / Dossier: a payment the partner took back after the handover", async 
     /^Argent de la boutique\s*1\s000\sF\sCFA · Bloqué/u,
   ]);
   await expect(row(page, "Résoudre le dossier")).toHaveCount(0);
+  // The sale's buyer reads nothing of it, and nobody on the team opened it.
+  await expect(actions(page).getByText("L’acheteur ne lit pas ce dossier.", { exact: true })).toBeVisible();
   await shoot(page, "S07-paiement-repris");
+
+  // A second debit, already given back: it paid for no sale, so there's no shop to write to.
+  await open(page, context, "web-money-taken-back-second");
+  await expect(section(page, "La boutique")).toHaveCount(0);
+  await expect(fact(money(page), "Remboursé à l’acheteur")).toHaveText(/^1\s000\sF\sCFA$/u);
+  await expect(fact(money(page), "Argent de la boutique")).toHaveText(
+    /^1\s000\sF\sCFA · En attente\s*À verser à partir du 6\s+décembre à 17:30, si rien ne bloque d’ici là$/u,
+  );
+  await expect(offered(page)).toHaveText(["Ajouter une note interne"]);
+  await expect(actions(page).getByText(/ouvert par l’équipe/u)).toHaveCount(0);
+  await expect(actions(page).getByText("L’acheteur ne lit pas ce dossier.", { exact: true })).toBeVisible();
+
+  // Covered by what the sale still held: it ended by itself, and nobody decided anything.
+  await open(page, context, "web-money-taken-back-covered");
+  await expect(page.locator(".page-head .badge")).toHaveText(["Résolu", SIMULATION]);
+  await expect(history(page).last()).toHaveText(/^Dossier résolu\s*Fermé automatiquement par Mon Bro · /u);
+  await expect(offered(page)).toHaveText(["Ajouter une note interne"]);
+  await expect(actions(page).getByText(/^Vous n’avez pas à fermer ce dossier/u)).toHaveCount(0);
+  await accessible(page);
+  await shoot(page, "S07-paiement-repris-couvert", ["390", "1280"]);
 });
 
 test("S07 / Dossier: a shop's own question names no buyer, and its answer is the shop's to read", async ({
