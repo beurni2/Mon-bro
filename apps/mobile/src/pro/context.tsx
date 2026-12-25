@@ -146,6 +146,8 @@ export type ProContextState = {
   owner: boolean;
   /** The context couldn't be read and none was kept: why, and the way to try again. */
   failed: unknown;
+  /** The last read's failure, an answer kept or not. */
+  error: unknown;
   retry: () => void;
   /** The notes kept on the phone are still being read. */
   reading: boolean;
@@ -182,6 +184,7 @@ export function useProContext(): ProContextState {
     merchant,
     owner: active?.roles.includes("owner") ?? false,
     failed: pro ? null : query.error,
+    error: query.error,
     retry: () => {
       void query.refetch();
     },

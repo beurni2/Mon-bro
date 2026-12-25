@@ -27,7 +27,7 @@ import { boardOf } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
-import { stopKind, stopOf, useLost } from "./ProductsFlow.tsx";
+import { stopKind, staleOf, stopOf, useLost } from "./ProductsFlow.tsx";
 import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
@@ -90,7 +90,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   const lines = kept ? todosOf(kept.data, active.capabilities) : [];
   const known =
     !kept || (unread && lines.length === 0 && (counts.isError || counts.fetchStatus !== "idle")) ? null : kept;
-  const stale = known && (!online || counts.isError) ? { refreshedAt: known.at, onRetry: retry } : null;
+  const stale = known && staleOf(known.at, online, [counts], retry);
 
   // The list a line opens is read again with it, so it's never from before the count beside it.
   const readAgain = (what: string) => {
@@ -161,13 +161,13 @@ function CounterHome({ context, onBack }: HomeProps) {
   const online = useOnline();
   const { list, kept, now, retry } = useShopPurchases(context);
   const ready = kept ? boardOf(kept.data.items, now, "ready").cards : null;
-  const stopped = kept !== undefined && (!online || list.isError);
+  const stale = kept ? staleOf(kept.at, online, [list], retry) : null;
   return (
     <CounterDashboard
       header={header}
       cards={ready ? ready.slice(0, NEXT) : null}
-      stale={stopped ? { refreshedAt: kept.at, onRetry: retry } : null}
-      refreshing={kept && !stopped && list.isFetching ? kept.at : null}
+      stale={stale}
+      refreshing={kept && !stale && list.isFetching ? kept.at : null}
       failed={kept ? null : stopOf(list, retry)}
       onOpen={(card) => {
         router.push({ pathname: HANDOVER, params: { id: card.id } }, { withAnchor: true });

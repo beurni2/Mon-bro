@@ -39,7 +39,7 @@ import {
   reportable,
 } from "./leadWords.ts";
 import { AnswerForm, type HeldLead } from "./OffersFlow.tsx";
-import { HOME as PRODUCTS, mayRegister, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { HOME as PRODUCTS, mayRegister, staleOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { useReportSend } from "./reporting.ts";
 import { hasCapability, mayConfirmPrices } from "./words.ts";
 
@@ -102,11 +102,7 @@ export function LeadsHome() {
       items={items ? items.map((lead) => leadCardOf(lead, now)) : null}
       loading={(items === null && !stopped) || (items?.length === 0 && asked.rows === null && !askedStop && online)}
       stopped={stopped}
-      stale={
-        seen && (!online || leads.isError || (asked.query.isError && asked.rows !== null))
-          ? { refreshedAt: seen.at, onRetry: retry }
-          : null
-      }
+      stale={seen ? staleOf(seen.at, online, asked.rows === null ? [leads] : [leads, asked.query], retry) : null}
       onOpen={(id) => {
         router.push({ pathname: LEAD, params: { id } });
       }}

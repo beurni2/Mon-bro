@@ -28,7 +28,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { branchQuery, updateBranch, type BranchChange, type OwnBranch } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
-import { FailureError, type Fetched } from "../api/query.ts";
+import { FailureError } from "../api/query.ts";
 import { previewKey, previewQuery } from "../api/storefront.ts";
 import { tp } from "../copy/index.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
@@ -48,6 +48,7 @@ import {
   type HoursErrors,
   type Slot,
 } from "./hours.ts";
+import { staleOf } from "./ProductsFlow.tsx";
 import { mayManage, oneLine } from "./words.ts";
 
 export const failureOf = (error: unknown): Failure =>
@@ -102,11 +103,9 @@ function useBranch(branchId: string) {
   return branch;
 }
 
-/** The time of the copy shown, offline (T52). */
-function useStale(answer: Fetched<OwnBranch> | undefined, retry: () => void) {
-  const online = useOnline();
-  return online ? null : { refreshedAt: answer?.at ?? null, onRetry: retry };
-}
+/** What stands over the form while the branch it starts from can't be read again (T52). */
+const useStale = (branch: ReturnType<typeof useBranch>) =>
+  staleOf(branch.data?.at ?? null, useOnline(), [branch], () => void branch.refetch());
 
 /** What the form starts from: the branch once read afresh, or offline the phone's copy. Frozen once
  * set, so a later read doesn't move what the person is changing under them; but a newer copy whose
@@ -247,7 +246,7 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   const router = useRouter();
   const online = useOnline();
   const branch = useBranch(branchId);
-  const stale = useStale(branch.data, () => void branch.refetch());
+  const stale = useStale(branch);
   const [start, setStart] = useStart(branch, (a, b) => a.name === b.name && a.address === b.address);
   const [typed] = useState(() => client.getQueryData<Typed>(typedKey(branchId)));
   const [name, setName] = useState<string | null>(typed?.name ?? null);
@@ -381,7 +380,7 @@ function Hours({ context, active }: { context: ProContextState; active: BranchAc
   const router = useRouter();
   const online = useOnline();
   const branch = useBranch(branchId);
-  const stale = useStale(branch.data, () => void branch.refetch());
+  const stale = useStale(branch);
   const [start, setStart] = useStart(branch, (a, b) => sameWeek(a.hours, b.hours));
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [errors, setErrors] = useState<HoursErrors>({});
@@ -502,16 +501,7 @@ function Preview({ context, active }: { context: ProContextState; active: Branch
   return (
     <StorefrontPreview
       header={header}
-      stale={
-        !online || preview.isError
-          ? {
-              refreshedAt: read.at,
-              onRetry: () => {
-                void preview.refetch();
-              },
-            }
-          : null
-      }
+      stale={staleOf(read.at, online, [preview], () => void preview.refetch())}
       published={read.data.published}
       name={front.name}
       zone={front.zone.name}

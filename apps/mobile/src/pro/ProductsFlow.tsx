@@ -53,7 +53,7 @@ import { tp } from "../copy/index.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
 import { useVoice } from "../requests/dictation.ts";
 import { ProGuidedSearch, proVoiceFrame, type ProGuidedStatus } from "../screens/ProGuided.tsx";
-import { ProWaiting } from "../screens/Pro.tsx";
+import { ProWaiting, type ProStale } from "../screens/Pro.tsx";
 import {
   LONG,
   ProductChanges,
@@ -125,6 +125,19 @@ export function stopOf(query: { error: unknown; fetchStatus: string }, retry: ()
   if (query.error) return { kind: stopKind(query.error), retry };
   if (query.fetchStatus === "paused") return { kind: "offline", retry };
   return null;
+}
+
+/** What stands over a page shown as last read: the phone is offline, or the connection is there and the
+ * server didn't answer. Null while its reads are fine (T52). */
+export function staleOf(
+  refreshedAt: string | null,
+  online: boolean,
+  reads: readonly { error: unknown }[],
+  onRetry: () => void,
+): ProStale | null {
+  const errors = reads.flatMap((read) => (read.error ? [read.error] : []));
+  if (online && errors.length === 0) return null;
+  return { refreshedAt, onRetry, failed: online && errors.every((error) => stopKind(error) === "unavailable") };
 }
 
 /** The value once it has stopped changing for `ms`; at once when `ms` is 0. */
@@ -388,7 +401,7 @@ export function ProductsHome() {
       header={header}
       items={items}
       none={all.every((one) => one.state === "removed")}
-      stale={!online || products.isError ? { refreshedAt: read.at, onRetry: () => void products.refetch() } : null}
+      stale={staleOf(read.at, online, [products], () => void products.refetch())}
       filter={
         long
           ? {

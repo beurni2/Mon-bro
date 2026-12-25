@@ -28,7 +28,7 @@ import type { Stopped } from "../screens/Register.tsx";
 import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
 import { useProHeader } from "./header.tsx";
 import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
-import { failureOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { failureOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { kindOf } from "./leadWords.ts";
 import { useReportSend } from "./reporting.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "./threadWords.ts";
@@ -242,7 +242,17 @@ export function ProThreadFlow() {
       }
       followEnd={page?.items.at(-1)?.id ?? null}
       stopped={shown}
-      stale={page && !online ? { refreshedAt: thread.data?.pages[0]?.at ?? null, onRetry: retryReads } : null}
+      stale={
+        page
+          ? staleOf(
+              thread.data?.pages[0]?.at ?? null,
+              online,
+              // Older messages that didn't come leave what's here as it is.
+              thread.isFetchNextPageError ? [] : [thread],
+              retryReads,
+            )
+          : null
+      }
       proStopped={stopped ? { kind: stopped, retry: () => void sendMessage() } : null}
       refusal={refusal}
       offline={!online ? tp("stopped.offlineReason") : null}

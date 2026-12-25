@@ -41,6 +41,7 @@ import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
+import { staleOf } from "./ProductsFlow.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
 import {
@@ -216,10 +217,7 @@ export function ShopHome() {
         onBack={toMoi}
       />
     );
-  const stale =
-    !online || (merchant.isError && kindOf(merchant.error) === "offline")
-      ? { refreshedAt: read.at, onRetry: () => void merchant.refetch() }
-      : null;
+  const stale = staleOf(read.at, online, [merchant], () => void merchant.refetch());
   const status = read.data.verification.status;
   if (status === "draft") {
     const shown = branch.data;
@@ -247,7 +245,12 @@ export function ShopHome() {
         now={nowOf(read.at, shown.at)}
         {...rows}
         notSent={submission?.unsent}
-        stale={stale}
+        stale={staleOf(
+          read.at,
+          online,
+          [merchant, branch],
+          () => void Promise.all([merchant.refetch(), branch.refetch()]),
+        )}
         onComplete={
           canComplete
             ? () => {
@@ -352,7 +355,7 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
   return (
     <ActiveRole
       header={header}
-      stale={online ? null : { refreshedAt: context.answer?.at ?? null, onRetry: context.retry }}
+      stale={staleOf(context.answer?.at ?? null, online, [context], context.retry)}
       role={rolesLine(active.roles)}
       owner={active.roles.includes("owner")}
       capabilities={capabilityWords(active.capabilities)}
@@ -516,7 +519,12 @@ export function FileView() {
     );
   }
   const file = fileOf(merchant.data.data, branch.data.data, missingOf(branch.data.data, undefined));
-  const stale = online ? null : { refreshedAt: merchant.data.at, onRetry: () => void merchant.refetch() };
+  const stale = staleOf(
+    merchant.data.at,
+    online,
+    [merchant, branch],
+    () => void Promise.all([merchant.refetch(), branch.refetch()]),
+  );
   return (
     <File
       header={header}

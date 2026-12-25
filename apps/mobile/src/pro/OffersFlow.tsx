@@ -80,7 +80,7 @@ import {
   serverNowOf,
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
-import { failureOf, placeOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { RESERVATIONS } from "./ReservationsFlow.tsx";
 import { hasCapability } from "./words.ts";
 
@@ -1070,9 +1070,7 @@ export function OffersHome() {
       header={header}
       items={read ? read.data.items.map((one) => offerListCardOf(one, now)) : null}
       stopped={read ? null : stopOf(offers, () => void offers.refetch())}
-      stale={
-        read && (!online || offers.isError) ? { refreshedAt: read.at, onRetry: () => void offers.refetch() } : null
-      }
+      stale={read ? staleOf(read.at, online, [offers], () => void offers.refetch()) : null}
       onOpen={(offerId) => {
         router.push({ pathname: OFFER, params: { id: offerId } });
       }}
