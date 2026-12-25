@@ -22,12 +22,13 @@ A buyer can't pay in the app in this stage: paying belongs to Les bons plans. An
 
 ## 3. The order across lanes
 
-The app and web lanes build on the contract's mock, from the api lane's two contract slices, so nothing waits for a route. A flow moves to `dev` once the api slice that serves it has merged and deployed; the api lane tells the coordinator each time.
+The app and web lanes build on the contract's mock, from the api lane's three contract slices, so nothing waits for a route. A flow moves to `dev` once the api slice that serves it has merged and deployed; the api lane tells the coordinator each time.
 
 | api slice (in order) | On `dev` it serves | App screens | Web screens |
 |---|---|---|---|
 | 2a. Contract, part 1 | (the mock) payments, refunds, a payment's case | B28, B30 | S09, S10 |
-| 2b. Contract, part 2 | (the mock) finances, disputes, payouts, statements | M18, M19 | S07, S11, S12, the measures |
+| 2b. Contract, part 2 | (the mock) the shop's finances, payouts, account and cases; Studio's disputes | M18, M19 | S07 |
+| 2c. Contract, part 3 | (the mock) Studio's payouts, statements and measures | | S11, S12, the measures |
 | 3, 4a, 4b. The partner, the rules, the journal | Nothing to see | | |
 | 5, 5b. Payments, then the script `money` | A simulated payment, in each of its outcomes | B28 | S09 |
 | 6. Refunds | A full and a partial refund, one that times out | B28 | S10 |

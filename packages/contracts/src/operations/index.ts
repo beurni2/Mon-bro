@@ -1,4 +1,4 @@
-// Every operation of the contract, in the order the document lists them: Stage 0's, Stage 1's, Stage 2's, Stage 2A's, then Stage 3's.
+// Every operation of the contract, in the order the document lists them: Stage 0's, Stage 1's, Stage 2's, Stage 2A's, Stage 3's, then Stage 4's.
 import type { Operation } from "../operation.ts";
 import { AI_OPERATIONS } from "./ai.ts";
 import { CATALOG_OPERATIONS, CATALOG_V2_OPERATIONS } from "./catalog.ts";
@@ -11,6 +11,7 @@ import { PRICE_INQUIRY_OPERATIONS } from "./price-inquiries.ts";
 import { PRICE_OPERATIONS } from "./prices.ts";
 import { PRO_OPERATIONS } from "./pro.ts";
 import { SAVED_OPERATIONS } from "./saved.ts";
+import { SHOP_MONEY_OPERATIONS } from "./shop-money.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
 import { STUDIO_PAYMENT_OPERATIONS } from "./studio-payments.ts";
 import { STUDIO_PRICE_OPERATIONS } from "./studio-prices.ts";
@@ -36,4 +37,5 @@ export const OPERATIONS: readonly Operation[] = [
   ...PAYMENT_OPERATIONS,
   ...PROVIDER_OPERATIONS,
   ...STUDIO_PAYMENT_OPERATIONS,
+  ...SHOP_MONEY_OPERATIONS,
 ];

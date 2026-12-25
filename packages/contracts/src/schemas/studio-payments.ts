@@ -30,6 +30,21 @@ const providerReference = (description: string) =>
     description: `${description} The partner's own: never in a buyer's or a shop's answer (T9).`,
   });
 
+const aboutCase = () =>
+  opt(
+    Type.Object(
+      {
+        id: id(),
+        reference: moneyReference("The case's reference."),
+        resolved: Type.Boolean(),
+      },
+      {
+        description:
+          "The buyer's case about it (S07): the one not resolved, else the last. Absent when they opened none.",
+      },
+    ),
+  );
+
 const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 // What the partner said.
@@ -182,7 +197,7 @@ export const StudioRefundSummary = named(
 
 export const StudioRefundPage = timedPage(
   "StudioRefundPage",
-  "Studio's refunds: the oldest owed first, then id.",
+  "Studio's refunds: the oldest owed first, then id; with only finished states asked (`confirmed`, `cancelled`), the last changed first, then id.",
   StudioRefundSummary,
 );
 
@@ -204,6 +219,7 @@ export const StudioRefund = named(
     still_refundable_xof: amountXof(
       "What could go back beyond all that: `received_xof` less the four sums above it, the final price apart, so the fees never go back by this count. Never below 0 (T39; spec §17).",
     ),
+    case: aboutCase(),
     sent_at: opt(instant("When the partner was first asked.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
@@ -309,6 +325,7 @@ export const StudioPayment = named(
     }),
     repeats: opt(id("With a second debit for one instruction: the payment it repeats.")),
     order: opt(StudioPaidOrder),
+    case: aboutCase(),
     refunds: Type.Array(StudioRefundSummary, { description: "The oldest first." }),
     confirmed_back_xof: amountXof("What went back, on the partner's word."),
     refund_owed_xof: amountXof("What's still to give back."),
@@ -338,7 +355,7 @@ export const StudioPaymentCheck = named(
 
 export const StudioPaymentSearch = named(
   "StudioPaymentSearch",
-  "Find payments by one whole reference (S09): the payment's, a refund's, the partner's for either, the order's as its shop reads it, or the buyer's account's. Never a part of one, a number or a name (T13), nor a shop's: its page and its payouts lead there. Sent in this body, never in a path or a query string.",
+  "Find payments by one whole reference (S09): the payment's, a refund's, the partner's for either, the order's as its shop reads it, or the buyer's account's. Ours are found in any letter case, with or without the hyphen; the partner's, exactly as given; a text that could be either is looked for as both. Never a part of one, a number or a name (T13), nor a shop's: its page and its payouts lead there. Sent in this body, never in a path or a query string.",
   input({
     reference: Type.String({ minLength: 4, maxLength: 128, pattern: "^\\S(?:.*\\S)?$", description: "As pasted." }),
   }),

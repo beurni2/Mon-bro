@@ -12,6 +12,7 @@ import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import * as s from "../schemas/support.ts";
+import { UploadTicket } from "../schemas/uploads.ts";
 
 const reportQuery = Type.Object({ state: opt(s.StudioReportState), ...pageQuery });
 
@@ -64,7 +65,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/support-cases/{case_id}/appeal",
     summary: "Contest a support case's resolution",
     description:
-      "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). A retry with the same key answers the appeal it sent.",
+      "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
     idempotent: true,
     body: s.SupportCaseAppeal,
     ok: { status: 201, json: s.SupportCase },
@@ -148,9 +149,10 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     method: "get",
     path: "/v1/studio/support-cases",
     summary: "Review support cases",
-    description: "S04's queue of cases, each with its account masked (T13). Finance's money cases come with Stage 4.",
+    description:
+      "S04's queue of cases, a buyer's, a shop's and Studio's own, each with its account masked (T13): `state=appealed` gives those with an appeal that waits, a buyer's or a shop's. Finance joins with `api/st4-disputes`, for the cases about money (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`): without a filter it reads those alone, and another kind asked for gives an empty list (FQ71).",
     studioRoles: ["support", "admin"],
-    query: Type.Object({ state: opt(s.SupportCaseState), kind: opt(s.StudioSupportCaseKind), ...pageQuery }),
+    query: Type.Object({ state: opt(s.SupportCaseState), kind: opt(s.StudioCaseKind), ...pageQuery }),
     ok: { status: 200, json: s.StudioSupportCasePage },
   },
   {
@@ -159,7 +161,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}",
     summary: "Read a support case",
     description:
-      "S04: one case, its account masked, its subject's state and amounts, its evidence through URLs signed for this operator (T14) and audited, every step with who acted.",
+      "S04: one case, its account masked, its subject's state and amounts, its evidence through URLs signed for this operator (T14) and audited, every step with who acted. About a payment (S07): its money, and the shop's side with its answers and photos.",
     studioRoles: ["support", "admin"],
     ok: { status: 200, json: s.StudioSupportCase },
   },
@@ -169,7 +171,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/actions",
     summary: "Act on a support case",
     description:
-      "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it.",
+      "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved for them, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it.",
     studioRoles: ["support", "admin"],
     idempotent: true,
     versioned: true,
@@ -183,13 +185,117 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/resolution",
     summary: "Resolve a support case or answer its appeal",
     description:
-      "S04 (spec §14, §17, §19; FQ71): an admin resolves an open or in-review case, or answers an appealed one, with `If-Match`, what the buyer reads and the internal reason. Resolving a held case releases its hold once, in the same transaction: hold_lifted lets the handover go ahead by a new deadline (FQ73); reservation_cancelled releases the reservation once (it reads `resolved`, its units free, its code invalid, its purchase cancelled; T23). A held case resolves only with one of those two, and a case holding nothing only with closed (INVALID_REQUEST naming `outcome`). Answering an appeal undoes nothing (FQ72). A decision the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that decision left it.",
+      "S04 (spec §14, §17, §19; FQ71): an admin resolves an open or in-review case, or answers an appealed one, with `If-Match`, what the buyer reads and the internal reason. Resolving a held case releases its hold once, in the same transaction: hold_lifted lets the handover go ahead by a new deadline (FQ73); reservation_cancelled releases the reservation once (it reads `resolved`, its units free, its code invalid, its purchase cancelled; T23). A held case resolves only with one of those two, and a case holding nothing only with closed (INVALID_REQUEST naming `outcome`). A payment_problem about the shop isn't resolved here but decided, as previewed (`decideStudioCase`), whether it holds money or not, and a money_recovery ends by itself: STATE_CONFLICT for both. Answering an appeal here undoes nothing (FQ72), and answers STATE_CONFLICT while a decision to give back waits (`decision_waiting`). A decision the case's state doesn't allow answers STATE_CONFLICT. A retry with the same key answers the case as that decision left it.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,
     body: s.StudioSupportCaseDecision,
     ok: { status: 201, json: s.StudioSupportCase },
     errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "writeToStudioCaseShop",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/shop-messages",
+    summary: "Write to the shop about a case",
+    description:
+      "S07 (spec §17): a message to the shop, or a question it has two days to answer (FQ128), on any case with a shop's side (`shop`), a shop's own included, while `can_ask_shop` says so: the case isn't resolved, the shop can answer in its own, and no question waits, else STATE_CONFLICT. The shop reads it in its own case, and the buyer never does. About money to get back, the shop reads it in the case that decided it. A case of another kind answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
+    studioRoles: ["support", "finance", "admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioCaseShopWriting,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "promiseStudioCaseNews",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/next-news",
+    summary: "Give the buyer a date for news",
+    description:
+      "S07 / « Prochaine nouvelle à l’acheteur le… » (spec §19): the date its buyer reads in their case, on a case they opened about a payment and not resolved for them, else STATE_CONFLICT; a case of another kind answers NOT_FOUND to finance (FQ71). A date outside the next 30 days answers INVALID_REQUEST naming `next_news_at`. A retry with the same key answers the case as it left it.",
+    studioRoles: ["support", "finance", "admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioCaseNews,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "addStudioCaseProofs",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/proofs",
+    summary: "Attach proofs to a case",
+    description:
+      "S07 (spec §17): the partner's written answer, or another proof, with a note, on a case about money (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`), in any state. An upload that isn't the operator's own answers NOT_FOUND naming `proof_upload_ids`; one not ready, MEDIA_NOT_READY. A case of another kind answers STATE_CONFLICT, and NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
+    studioRoles: ["support", "finance", "admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioCaseProofs,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT", "MEDIA_NOT_READY"],
+  },
+  {
+    id: "previewStudioCaseDecision",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/decision-previews",
+    summary: "Preview a decision about a shop's money",
+    description:
+      "S07 (FQ128): what each decision open now would move, in the server's sums, owned by the administrator who made it, for 10 minutes. given_back is there only once the shop has answered the last question asked, or had its two days. A case about none of the four problems with a shop, or with nothing left to decide, a decision that waits included, answers STATE_CONFLICT. Changes nothing.",
+    studioRoles: ["admin"],
+    ok: { status: 200, json: s.StudioCaseDecisionPreview },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "decideStudioCase",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/decision",
+    summary: "Decide a case about a shop's money",
+    description:
+      "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back while a payout with this sale is on its way leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, or whose sums moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41).",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioCaseDecision,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT", "PREVIEW_STALE"],
+  },
+  {
+    id: "answerStudioShopAppeal",
+    method: "post",
+    path: "/v1/studio/support-cases/{case_id}/shop-appeal-answers",
+    summary: "Answer a shop's appeal",
+    description:
+      "S07 (spec §17; FQ71, FQ128): an administrator's answer to the shop that contested a decision. It moves no money, and the case goes back to the state it had before the appeal. A case whose shop has no appeal waiting answers STATE_CONFLICT. A retry with the same key answers the case as it left it.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    versioned: true,
+    body: s.StudioShopAppealAnswer,
+    ok: { status: 201, json: s.StudioSupportCase },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "createStudioProofUpload",
+    method: "post",
+    path: "/v1/studio/proof-uploads",
+    summary: "Upload a proof",
+    description:
+      "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, STATE_CONFLICT.",
+    studioRoles: ["support", "finance", "admin"],
+    idempotent: true,
+    body: s.StudioProofUploadCreate,
+    ok: { status: 201, json: UploadTicket },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "getStudioProofUpload",
+    method: "get",
+    path: "/v1/studio/proof-uploads/{upload_id}",
+    summary: "Read a proof's upload",
+    description:
+      "Whether a proof can be attached yet, for the operator who uploaded it. Another's answers NOT_FOUND (T7).",
+    studioRoles: ["support", "finance", "admin"],
+    ok: { status: 200, json: s.StudioProofUpload },
   },
   {
     id: "listStudioIntentReports",

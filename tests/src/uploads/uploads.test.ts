@@ -211,6 +211,25 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     expect(hidden.statusCode).toBe(404);
   });
 
+  it("refuses a photo for one of the shop's cases until its cases are served, to everyone alike, and writes nothing (Stage 4)", async () => {
+    const uploads = async () => {
+      const [row] = await kit.sql<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM app.upload WHERE merchant_id = ${boutique.merchantId}`;
+      return row?.count;
+    };
+    const before = await uploads();
+    const evidence = photo(boutique.merchantId, { purpose: "case_evidence" });
+    const answers = [];
+    for (const token of [boutique.owner.access, manager.access, rival.owner.access])
+      for (const key of [randomUUID(), null]) answers.push(await ask(token, evidence, key));
+    for (const answer of answers) {
+      expect(answer.statusCode).toBe(422);
+      expect(answer.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "purpose" });
+    }
+    expect((await ask(undefined, evidence)).statusCode).toBe(401);
+    expect(await uploads()).toBe(before);
+  });
+
   it("refuses a file larger than 10 MB or of another type, as the contract does", async () => {
     expect((await ask(boutique.owner.access, photo(boutique.merchantId, { byte_size: 10_000_001 }))).statusCode).toBe(
       422,
