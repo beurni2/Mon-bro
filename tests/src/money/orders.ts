@@ -1,0 +1,170 @@
+// A paid order for the money tests, and the check of our books that follows each of them (docs/plans/stage-4-api.md
+// section 11; docs/plans/stage-4-journal.md section 4).
+import {
+  heldOf,
+  lockOrder,
+  openOrder,
+  recordDebit,
+  type OrderTerms,
+  type PaidOrder,
+  type ServerNow,
+  type Taken,
+} from "@monbro/api/testing";
+import { balances, type Account, type Line } from "@monbro/domain/money";
+import type { Sql, TransactionSql } from "postgres";
+import { AT, branch, variant } from "../db/pack-rows.ts";
+import { randomId } from "../random.ts";
+
+/** The time a test's clock starts at. */
+export const OPENED = "2027-01-04T08:00:00Z";
+
+/** What a buyer accepted: the spec's fan, 15 000 F at most, with a deposit of 3 000 or paid in full (spec §13). */
+export async function terms(tx: TransactionSql, over: Partial<OrderTerms> = {}): Promise<OrderTerms> {
+  const buyerId = randomId("usr");
+  await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyerId}, 1, ${AT}, ${AT})`;
+  const paymentModel = over.paymentModel ?? "full";
+  return {
+    source: "simulation",
+    buyerId,
+    branchId: (await branch(tx)).id,
+    variantId: await variant(tx),
+    catalogVersion: 1,
+    condition: "new",
+    paymentModel,
+    maximumXof: 15_000,
+    dueNowXof: paymentModel === "full" ? 15_000 : 3_000,
+    buyerFeesXof: 0,
+    ...over,
+  };
+}
+
+/** What the partner says it took, a minute before `now` unless `over` says otherwise. */
+export const taken = (now: ServerNow, amountXof: number, over: Partial<Taken> = {}): Taken => ({
+  provider: "simulated",
+  environment: "simulation",
+  simulated: true,
+  providerReference: `SIM-COL-${randomId("").slice(1).toUpperCase()}`,
+  amountXof,
+  takenAt: now.epochMicroseconds - 60_000_000n,
+  ...over,
+});
+
+/** An order paid as it was asked, locked, with the debit that pays for it. */
+export async function paidOrder(
+  tx: TransactionSql,
+  now: ServerNow,
+  over: Partial<OrderTerms> = {},
+): Promise<{ readonly order: PaidOrder; readonly debit: string }> {
+  const id = await openOrder(tx, await terms(tx, over), now);
+  const order = await lockOrder(tx, id);
+  const paid = await recordDebit(tx, order, taken(now, order.dueNowXof + order.buyerFeesXof), now);
+  if (paid.outcome !== "pays") throw new Error("the payment as asked didn't pay the order");
+  return { order: await lockOrder(tx, id), debit: paid.debitId };
+}
+
+/** What a debit's money is now, account by account, those that hold nothing left out. */
+export async function holds(tx: TransactionSql, debit: string): Promise<Partial<Record<Account, number>>> {
+  return Object.fromEntries(Object.entries(await heldOf(tx, debit)).filter(([, amount]) => amount !== 0));
+}
+
+/** The journal of a debit as an accountant reads it: what happened, then each account and its sum, by side. */
+export async function entriesOf(tx: TransactionSql, debit: string) {
+  const rows = await tx<{ kind: string; account: Account; side: Line["side"]; amount_xof: string }[]>`
+    SELECT j.kind, l.account, l.side, l.amount_xof
+    FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
+    WHERE j.debit_id = ${debit} ORDER BY j.seq, l.side DESC, l.account COLLATE "C"
+  `;
+  const entries: { kind: string; debit: Record<string, number>; credit: Record<string, number> }[] = [];
+  for (const { kind, account, side, amount_xof } of rows) {
+    const last = entries.at(-1);
+    const entry = last?.kind === kind ? last : { kind, debit: {}, credit: {} };
+    if (entry !== last) entries.push(entry);
+    entry[side][account] = Number(amount_xof);
+  }
+  return entries;
+}
+
+/** Checks now what the database checks at the commit, for a test that rolls back. */
+export const commitChecks = (tx: TransactionSql) => tx`SET CONSTRAINTS ALL IMMEDIATE`;
+
+/**
+ * What's wrong in the whole database's books: nothing, after every money test. It reads them on its own, by the
+ * domain's sums and the orders' terms, and trusts neither the server's code nor the database's refusals.
+ */
+export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[]> {
+  const wrong: string[] = [];
+  const lines = await tx<
+    {
+      entry: string;
+      kind: string;
+      source: string;
+      debit: string | null;
+      moved: string;
+      account: Account;
+      side: Line["side"];
+      amount: string;
+    }[]
+  >`
+    SELECT j.id AS entry, j.kind, j.source_id AS source, j.debit_id AS debit, j.amount_xof AS moved, l.account, l.side,
+           l.amount_xof AS amount
+    FROM app.journal_entry j LEFT JOIN app.journal_line l ON l.entry_id = j.id`;
+  const line = (row: (typeof lines)[number]): Line => ({
+    account: row.account,
+    side: row.side,
+    amount: Number(row.amount),
+  });
+  for (const [entry, own] of Map.groupBy(lines, (row) => row.entry)) {
+    for (const side of ["debit", "credit"] as const) {
+      const sum = own.reduce((total, row) => (row.side === side ? total + Number(row.amount) : total), 0);
+      if (sum !== Number(own[0]?.moved)) wrong.push(`${entry}: its ${side}s don't add up to what it moves`);
+    }
+  }
+  const byDebit = Map.groupBy(lines, (row) => row.debit);
+  const kinds = (debit: string) => new Set(byDebit.get(debit)?.map((row) => row.kind));
+  const pays = new Set(
+    (await tx<{ id: string }[]>`SELECT paid_by AS id FROM app.paid_order WHERE paid_by IS NOT NULL`).map(
+      ({ id }) => id,
+    ),
+  );
+  const debits = await tx<{ id: string; taken: string }[]>`SELECT id, taken_xof AS taken FROM app.debit`;
+  for (const { id, taken: amount } of debits) {
+    const own = byDebit.get(id) ?? [];
+    for (const [account, held] of Object.entries(balances(own.map(line)))) {
+      if (held < 0 && account !== "partner_clearing") wrong.push(`${id}: ${account} holds ${String(held)}`);
+    }
+    const first = own.find((row) => row.kind === "payment_confirmed" || row.kind === "payment_unexplained");
+    if (Number(first?.moved) !== Number(amount)) wrong.push(`${id}: what the partner took isn't posted`);
+    const settled = ["refund_confirmed", "taken_back_covered"];
+    const owed = own.filter((row) => row.account === "buyer_refund_payable" && !settled.includes(row.kind));
+    const back = balances(owed.map(line)).buyer_refund_payable ?? 0;
+    if (back > Number(amount)) wrong.push(`${id}: more is owed back than was taken`);
+    const debits = (account: string) => own.filter((row) => row.account === account && row.side === "debit");
+    const sum = (rows: typeof own) => rows.reduce((all, row) => all + Number(row.amount), 0);
+    const paidOut = sum(debits("merchant_eligible").filter((row) => row.kind === "payout_confirmed"));
+    if (sum(debits("merchant_receivable")) > paidOut) wrong.push(`${id}: the shop owes more than it was paid`);
+    const pending = balances(own.map(line)).customer_funds_pending ?? 0;
+    if (pending > 0 && !pays.has(id)) wrong.push(`${id}: it pays no order, and isn't owed back`);
+  }
+  const orders = await tx<
+    { id: string; state: string; due: string; final: string | null; paid_by: string | null; because: string | null }[]
+  >`SELECT id, state, due_now_xof AS due, final_price_xof AS final, paid_by, ended_because AS because FROM app.paid_order`;
+  for (const order of orders) {
+    if (order.paid_by === null) {
+      if (lines.some((row) => row.source === order.id)) wrong.push(`${order.id}: nobody paid, and money moved`);
+      continue;
+    }
+    const own = byDebit.get(order.paid_by) ?? [];
+    const did = kinds(order.paid_by);
+    if (!did.has("payment_confirmed") && !did.has("unexplained_matched")) wrong.push(`${order.id}: paid by nothing`);
+    if (did.has("order_succeeded") !== (order.final !== null)) wrong.push(`${order.id}: its price isn't posted`);
+    const share = own.find((row) => row.kind === "order_succeeded" && row.account === "conditional_merchant_payable");
+    if (order.final !== null && Number(share?.amount) !== Math.min(Number(order.due), Number(order.final))) {
+      wrong.push(`${order.id}: the shop's share isn't what was paid of the final price`);
+    }
+    const ended = order.because === "not_supplied" ? "share_owed_back" : "pending_owed_back";
+    if (order.because !== null && !did.has(ended)) wrong.push(`${order.id}: it ended, and its money isn't owed back`);
+    if (order.state === "open" && own.some((row) => row.source === order.id))
+      wrong.push(`${order.id}: open, and its money moved`);
+  }
+  return wrong;
+}

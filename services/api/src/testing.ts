@@ -28,6 +28,20 @@ export {
   type SimulatedPartner,
   type SimulatedPlays,
 } from "./money/simulated-partner.ts";
+export type { ServerNow } from "./time/clock.ts";
+export { heldOf, post, type DebitEvent, type Source } from "./money/journal.ts";
+export {
+  endOrder,
+  handOver,
+  lockOrder,
+  openOrder,
+  recordDebit,
+  setFinalPrice,
+  type EndedBecause,
+  type OrderTerms,
+  type PaidOrder,
+  type Taken,
+} from "./money/paid-orders.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";
