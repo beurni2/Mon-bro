@@ -22,15 +22,16 @@ import {
   type Payment,
   type Sale,
 } from "../../../../../src/payments.ts";
+import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
-import { CopyButton } from "../../../assistance/copy-button.tsx";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { Facts, Lines } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { PaymentRecord } from "./check.tsx";
 
@@ -127,8 +128,15 @@ export default async function PaymentPage({
       }
       history={
         <>
-          <History payment={payment} when={when} />
-          <References payment={payment} />
+          <MoneyHistory steps={payment.history} words={stepWords} when={when} />
+          <MoneyReferences
+            references={[
+              { label: t("payments.page.ours"), reference: payment.reference },
+              { label: t("payments.page.partners"), reference: payment.partnerReference },
+              { label: t("payments.page.sale"), reference: payment.sale?.reference ?? null },
+              { label: t("payments.page.account"), reference: payment.accountReference },
+            ]}
+          />
         </>
       }
     />
@@ -323,9 +331,14 @@ function Refunds({ payment, when }: { readonly payment: Payment; readonly when: 
         </thead>
         <tbody>
           {payment.refunds.map((refund) => (
-            <tr key={refund.reference}>
+            <tr key={refund.id}>
               <th scope="row">
-                <span className="strong reference">{refund.reference}</span>
+                <Link className="link-button" href={refundHref(refund.id)} prefetch={false}>
+                  <span>
+                    <span className="visually-hidden">{t("payments.page.openRefund")} </span>
+                    <span className="reference">{refund.reference}</span>
+                  </span>
+                </Link>
               </th>
               <td data-label={t("payments.page.colReason")}>{t(`payments.refundReason.${refund.reason}`)}</td>
               <td className="figure" data-label={t("payments.page.colAmount")}>
@@ -343,62 +356,6 @@ function Refunds({ payment, when }: { readonly payment: Payment; readonly when: 
           ))}
         </tbody>
       </table>
-    </section>
-  );
-}
-
-function History({ payment, when }: { readonly payment: Payment; readonly when: When }) {
-  return (
-    <section className="card stack" aria-labelledby="history-title">
-      <h2 id="history-title">{t("payments.page.historyTitle")}</h2>
-      <ol className="history">
-        {payment.history.map((step, index) => (
-          // Two steps may be recorded at one instant: their order is the key.
-          <li key={index}>
-            <div className="history-head">
-              <h3>{stepWords(step)}</h3>
-              <p className="secondary">
-                {step.by === null
-                  ? when(step.at)
-                  : `${step.by === "" ? t("payments.page.byTeam") : t("payments.page.by", { name: step.by })} · ${when(step.at)}`}
-              </p>
-            </div>
-            {step.amountXof === null ? null : <p className="figure">{formatAmount(step.amountXof)}</p>}
-            {step.effectiveAt === null || step.effectiveAt === step.at ? null : (
-              <p className="secondary">{t("payments.page.effective", { when: when(step.effectiveAt) })}</p>
-            )}
-            {step.note === null ? null : <p className="kept-text note">{step.note}</p>}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-function References({ payment }: { readonly payment: Payment }) {
-  const copied = (label: string, reference: string | null) =>
-    reference === null
-      ? null
-      : {
-          label,
-          value: (
-            <>
-              <span className="reference">{reference}</span>
-              <CopyButton reference={reference} />
-            </>
-          ),
-        };
-  return (
-    <section className="card stack" aria-labelledby="references-title">
-      <h2 id="references-title">{t("payments.page.referencesTitle")}</h2>
-      <Facts
-        facts={[
-          copied(t("payments.page.ours"), payment.reference),
-          copied(t("payments.page.partners"), payment.partnerReference),
-          copied(t("payments.page.sale"), payment.sale?.reference ?? null),
-          copied(t("payments.page.account"), payment.accountReference),
-        ]}
-      />
     </section>
   );
 }

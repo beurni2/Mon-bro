@@ -101,8 +101,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #358, merged at 02:22 UTC on 2026-12-25 (`41adf2ede`): the checks of the day's prices in Studio (S05).
     - PR #365, merged at 03:28 UTC on 2026-12-25 (`3b4ed7a73`): the switch of Le Prix du Jour's guidance in Studio, off on `dev`, and a refused send's title while an earlier one is in doubt. Every slice of the web lane's Stage 3 plan is on `main`.
     - PR #369, merged on 2026-12-25 (`adfc9c65f`): the web lane's Stage 4 plan.
-- **In progress:** `web/st4-payments`: Finances and Paiements in Studio (S09), on the simulated partner; built and reviewed, PR #375, waiting for its approval.
-- **Next:** this branch's PR, then `web/st4-refunds` (S10) on the same contract; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
+    - PR #375, merged on 2026-12-25 (`a487209cb`): Finances and Paiements in Studio (S09).
+- **In progress:** `web/st4-refunds`: Remboursements in Studio (S10), on the simulated partner; built and reviewed, PR #378, waiting for its approval.
+- **Next:** this branch's PR, then `web/st4-disputes` (S07) on the contract's part 2; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
     - **api**, with no hurry: `listStudioCatalog`'s `state=draft` leaves out a draft marked for review before ADR-073, though Studio now shows it as a draft; it should answer both (`docs/plans/studio-plain-words.md`, section 3).

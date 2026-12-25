@@ -233,6 +233,19 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioPayment: "example=no_answer" },
   },
+  // Its filter, in the page twice (below).
+  {
+    path: "/finances/remboursements",
+    heading: "Remboursements",
+    forms: 2,
+    choices: { listStudioRefunds: "example=web-refunds-first-page" },
+  },
+  {
+    path: "/finances/remboursements/ref_debby_huile",
+    heading: "Remboursement K6RM-2XBT",
+    forms: 2,
+    choices: { getStudioRefund: "example=late" },
+  },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },

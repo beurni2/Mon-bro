@@ -105,6 +105,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/finances": null,
   "/finances/paiements": "finance/payments",
   "/finances/paiements/x": "finance/payments",
+  "/finances/remboursements": "finance/refunds",
+  "/finances/remboursements/x": "finance/refunds",
   "/reglages": null,
   "/reglages/equipe": "settings/team",
   "/reglages/fonctions": "settings/switches",
@@ -142,7 +144,7 @@ describe("Studio's areas", () => {
       "Recherches",
     ]);
     expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes", "Activité du marché"]);
-    expect(labels("finance", ["admin"])).toEqual(["Paiements"]);
+    expect(labels("finance", ["admin"])).toEqual(["Paiements", "Remboursements"]);
     expect(labels("settings", ["admin"])).toEqual(["Localités et zones", "Équipe et accès", "Fonctions", "Technique"]);
     expect(groupPages(SEARCH_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
       "Mots des acheteurs",

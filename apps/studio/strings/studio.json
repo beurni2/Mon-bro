@@ -35,6 +35,7 @@
     "market": "Activité du marché",
     "priceChecks": "Contrôle des prix",
     "payments": "Paiements",
+    "refunds": "Remboursements",
     "reported": {
       "label": "Type de signalement",
       "requests": "Demandes",
@@ -63,7 +64,8 @@
     "photo": "Photo",
     "word": "Mot",
     "account": "Compte",
-    "payment": "Paiement"
+    "payment": "Paiement",
+    "refund": "Remboursement"
   },
   "signin": {
     "title": "Connexion à Founder Studio",
@@ -160,7 +162,8 @@
       "intent_reports": "Demandes signalées",
       "review_reports": "Avis signalés",
       "message_reports": "Messages signalés",
-      "payments_to_check": "Paiements à vérifier"
+      "payments_to_check": "Paiements à vérifier",
+      "refunds_to_check": "Remboursements à vérifier"
     },
     "waiting": "{count} à traiter",
     "nothing": "Aucun dossier à traiter",
@@ -3559,7 +3562,8 @@
       "referencesTitle": "Références",
       "ours": "Paiement",
       "partners": "Chez le partenaire",
-      "account": "Compte de l’acheteur"
+      "account": "Compte de l’acheteur",
+      "openRefund": "Ouvrir le remboursement"
     },
     "check": {
       "title": "Vérifier auprès du partenaire",
@@ -3577,5 +3581,158 @@
       "failedTitle": "Vérification non aboutie",
       "failed": "Le service ne répond pas. On ne sait pas encore où en est ce paiement."
     }
+  },
+  "refunds": {
+    "title": "Remboursements",
+    "loading": "Chargement des remboursements…",
+    "about": "L’argent que Mon Bro doit rendre à des acheteurs.",
+    "list": {
+      "state": "État",
+      "to_check": "À vérifier",
+      "open": "En cours",
+      "over": "Terminés",
+      "captionToCheck": "Remboursements à vérifier",
+      "captionOpen": "Remboursements en cours",
+      "captionOver": "Remboursements terminés",
+      "colState": "État",
+      "colTrouble": "Ce qui ne va pas",
+      "colRefund": "Remboursement",
+      "colShop": "Boutique",
+      "colAmount": "Montant",
+      "colSince": "À rendre depuis",
+      "colEnded": "Terminé",
+      "colFollow": "Suivi",
+      "colAction": "Action",
+      "view": "Ouvrir",
+      "viewFor": "le remboursement {reference}",
+      "noShop": "Aucune",
+      "noOne": "Personne",
+      "team": "L’équipe Mon Bro",
+      "look": "À revoir : {when}",
+      "emptyToCheckTitle": "Aucun remboursement à vérifier",
+      "emptyToCheck": "Un remboursement refusé, ou sans confirmation après 24 heures, apparaît ici.",
+      "emptyOpenTitle": "Aucun remboursement en cours",
+      "emptyOpen": "Un remboursement à envoyer, ou déjà demandé au partenaire, apparaît ici.",
+      "emptyOverTitle": "Aucun remboursement terminé",
+      "emptyOver": "Un remboursement terminé ou fermé apparaît ici.",
+      "unavailableTitle": "Remboursements indisponibles"
+    },
+    "trouble": {
+      "late": "Pas de confirmation après 24 heures",
+      "refused": "Refusé par le partenaire",
+      "unknown_status": "Réponse du partenaire incomprise",
+      "mismatch": "Réponse qui ne correspond pas à la demande"
+    },
+    "meaning": {
+      "late": "L’acheteur a peut-être déjà reçu son argent.",
+      "refused": "L’acheteur n’a rien reçu de ce remboursement.",
+      "unknown_status": "L’acheteur a peut-être reçu son argent. Mon Bro doit demander au partenaire ce que sa réponse veut dire.",
+      "mismatch": "Le montant, la monnaie ou la référence n’est pas celle de la demande. L’acheteur a peut-être reçu son argent. Mon Bro doit voir avec le partenaire d’où vient la différence."
+    },
+    "step": {
+      "created": "Remboursement créé",
+      "failed": "Remboursement refusé par le partenaire",
+      "reversed": "Remboursement repris par le partenaire",
+      "cancelled": "Fermé, rien n’a été rendu",
+      "relaunched": "Remplacé par un autre remboursement"
+    },
+    "page": {
+      "pageTitle": "Remboursement",
+      "title": "Remboursement {reference}",
+      "loading": "Chargement du remboursement…",
+      "notFoundTitle": "Remboursement introuvable",
+      "notFound": "Ce remboursement n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Remboursement indisponible",
+      "unsentTitle": "Pas encore envoyé après 24 heures",
+      "unsent": "L’acheteur attend toujours son argent. L’envoi au partenaire est automatique et ne se lance pas d’ici.",
+      "notReceived": "Le partenaire dit n’avoir jamais reçu la demande. Mon Bro la lui renvoie.",
+      "awaitingTitle": "Pas encore parti",
+      "awaiting": "La boutique a déjà reçu l’argent de cette vente. Le remboursement part dès que le partenaire l’a récupéré.",
+      "takenBackTitle": "Plus rien à rendre",
+      "closedTakenBack": "Le partenaire a déjà repris ce paiement : Mon Bro ne doit plus cet argent.",
+      "replacedTitle": "Remplacé par un autre remboursement",
+      "replacedBy": "Ouvrir le nouveau remboursement",
+      "replaces": "Ouvrir le remboursement qu’il remplace",
+      "notNow": "On ne peut pas le relancer pour le moment. Regardez d’abord le paiement.",
+      "refundTitle": "Ce remboursement",
+      "amount": "Montant",
+      "reason": "Raison",
+      "product": "Produit",
+      "shop": "Boutique",
+      "since": "À rendre depuis",
+      "received": "Reçu par l’acheteur",
+      "lastWord": "Dernière réponse du partenaire",
+      "paymentTitle": "Le paiement d’origine",
+      "payment": "Paiement",
+      "openPayment": "Ouvrir le paiement",
+      "paid": "Payé par l’acheteur, frais compris",
+      "fees": "Dont frais",
+      "price": {
+        "final": "Prix final"
+      },
+      "refund": {
+        "confirmed": "Déjà remboursé"
+      },
+      "owed": "Reste à rendre",
+      "takenBack": "Repris par le partenaire",
+      "ours": "Remboursement"
+    },
+    "reason": {
+      "label": "Motif",
+      "help": "Gardé dans l’historique, avec votre nom.",
+      "missing": "Indiquez le motif, en 500 caractères au plus."
+    },
+    "check": {
+      "title": "Vérifier auprès du partenaire",
+      "about": "Mon Bro lui demande où en est ce remboursement. Cette question ne déplace aucun argent.",
+      "submit": "Vérifier le statut",
+      "asking": "Vérification en cours…",
+      "nothingToAskBody": "Le résultat de ce remboursement est déjà connu, ou il n’a pas encore été envoyé au partenaire.",
+      "failed": "Le service ne répond pas. On ne sait pas encore où en est ce remboursement.",
+      "sentAgain": "Mon Bro lui renvoie la même demande."
+    },
+    "relaunch": {
+      "title": "Relancer le remboursement",
+      "about": "Un nouveau remboursement part vers le même acheteur, pour le même montant.",
+      "what": "Ce qui va se passer",
+      "effect": "Un nouveau remboursement part vers le même acheteur.",
+      "closes": "Le remboursement refusé est fermé : il n’a rien rendu.",
+      "confirm": "Relancer le remboursement",
+      "doneTitle": "Nouveau remboursement créé",
+      "done": "Sa référence : {reference}.",
+      "unknownTitle": "Remboursement peut-être relancé",
+      "unknown": "Le service n’a pas répondu : le nouveau remboursement existe peut-être déjà. Confirmez à nouveau sans rien modifier : il ne sera créé qu’une fois.",
+      "stateTitle": "Relance non envoyée",
+      "state": "Aucun autre remboursement n’a été créé par cet envoi.",
+      "earlier": "Un envoi précédent est resté sans réponse : un nouveau remboursement existe peut-être déjà."
+    },
+    "follow": {
+      "title": "Suivi",
+      "start": "Suivre ce remboursement",
+      "change": "Changer le suivi",
+      "by": "Suivi par",
+      "look": "À revoir",
+      "about": "Votre nom s’affiche ici, avec la date que vous choisissez.",
+      "when": "Quand le revoir",
+      "hours": "Dans 4 heures",
+      "tomorrow": "Demain",
+      "two_days": "Dans 2 jours",
+      "week": "Dans une semaine",
+      "missing": "Choisissez une date.",
+      "note": "Note (facultative)",
+      "noteHelp": "Pour l’équipe Mon Bro seulement.",
+      "submit": "Enregistrer le suivi",
+      "sending": "Envoi…",
+      "doneTitle": "Suivi enregistré",
+      "unknownTitle": "Suivi peut-être enregistré",
+      "unknown": "Le service n’a pas répondu : le suivi a peut-être été enregistré. Enregistrez-le à nouveau.",
+      "maybeYours": "Votre envoi précédent a peut-être été enregistré. Relisez la page avant de continuer.",
+      "notTitle": "Suivi non enregistré",
+      "past": "Cette date est déjà passée. Choisissez de nouveau.",
+      "state": "Ce remboursement est terminé ou fermé.",
+      "earlier": "Un envoi précédent est resté sans réponse : votre suivi a peut-être été enregistré."
+    },
+    "changedTitle": "Ce remboursement a changé",
+    "changed": "Cet envoi n’a rien changé. Relisez la page avant de continuer."
   }
 }
