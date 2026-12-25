@@ -71,7 +71,7 @@ Only the partner's own word that it failed for good, with no money moved, lets f
 
 ## 6. A payment taken back
 
-The partner gives the buyer all their money, so nothing more is owed (T39):
+The partner gives the buyer all their money, so nothing more is owed (T39). A case follows what's left to bear, and ends by itself once nothing is (`stage-4-disputes.md` section 9):
 - **A refund not sent, refused, or that the partner never had, is cancelled,** and what it would have given covers the taking back.
 - **One on its way, or refused with something heard since, is followed to its end first.** Confirmed: the buyer has that sum twice, and it waits, with the payment's `taken_back`, for who bears it (slices 7 and 9). Ended without paying: it's cancelled then, and its sum covers the taking back; if nothing is left to bear, the payment's `taken_back` goes.
 

@@ -4396,6 +4396,47 @@ function shopsMoney(which: MoneyCaseOf, kind: "current" | "stale" | "unmatched" 
     };
   };
 }
+/** The cell's caller's proof to upload (createStudioProofUpload; S07; T54), `replay` and `mismatch` after their own first. */
+function proofUploadRequest(kind: "fresh" | "replay" | "mismatch" | "keyless") {
+  return async ({ role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const body = { content_type: "application/pdf", byte_size: 120000 };
+    const { key, headers } = keyed(kind === "keyless");
+    if ((kind === "replay" || kind === "mismatch") && role.startsWith("studio.") && credentials) {
+      const answer = await inject({
+        method: "POST",
+        url: "/v1/studio/proof-uploads",
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: kind === "replay" ? body : { ...body, byte_size: 120001 },
+        as: { role, audience: "studio" },
+      });
+      if (answer.statusCode !== 201) throw new Error(`privacy: ${role}'s upload answered ${answer.body}`);
+    }
+    return { body, headers };
+  };
+}
+/**
+ * What the cell's Studio caller attaches to a case (addStudioCaseProofs; S07): a proof of their own, `ready` or `waiting`
+ * for its check, with a note, Studio's alone. At the case's version now, unless `kind` says.
+ */
+function caseProofs(
+  which: MoneyCaseOf | "reviewed",
+  proof: "ready" | "waiting" = "ready",
+  kind: "current" | "stale" | "unmatched" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.caseVersion(which === "reviewed" ? w.cases.reviewed : w.moneyCases[which].id);
+    const note = caseWords(`the note ${role} writes with ${proof} proof on the ${which} case (${kind})`, []);
+    const me = role === "studio.support" || role === "studio.admin" ? role : "studio.finance";
+    const id = w.proofs[proof === "ready" ? "spare" : proof][me];
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return {
+      body: { proof_upload_ids: [id], note: note.name },
+      headers: { ...keyed(kind === "keyless").headers, ...ifMatch },
+      sentinels: [note],
+    };
+  };
+}
 /** « Contester cette décision » by the cell's caller, for the shop (appealBranchCase; M19). */
 function shopsAppeal(keyless = false) {
   return ({ role }: CellContext): Promise<Prepared> => {
@@ -4644,7 +4685,7 @@ const paymentAt = (which: PaymentOf | "unknown") => (world: World) => ({
 /** The payments S09 reads one by one: but `sold`, like `others`. */
 const PAYMENTS_READ = [
   ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const),
-  ...(["returned", "judged", "agreed"] as const),
+  ...(["returned", "judged", "agreed", "lost", "undone"] as const),
 ];
 const FINANCE_CELLS = (cell: Cell) => studioCells({ admin: cell, finance: cell, support: FORBIDDEN_STUDIO });
 /** A search of S09's, by a whole reference: a planted payment's, its order's, its buyer's account's or the partner's. */
@@ -4798,7 +4839,9 @@ export const MATRIX: readonly Row[] = [
     // (T7), and so is a debit nobody asked for, to everyone.
     operationId: "getPaymentAttempt",
     states: [
-      ...(["paid", "second", "waiting", "wrong", "reversed", "returned", "judged", "agreed"] as const).map((which) => ({
+      ...(
+        ["paid", "second", "waiting", "wrong", "reversed", "returned", "judged", "agreed", "lost", "undone"] as const
+      ).map((which) => ({
         name: `the owning buyer's payment: ${which}`,
         database: "answers" as const,
         params: paymentAt(which),
@@ -14841,7 +14884,7 @@ export const MATRIX: readonly Row[] = [
     // One of them (M19; T7, T9, T14): its shop's own words and photos, and what Mon Bro wrote to it.
     operationId: "getBranchCase",
     states: [
-      ...(["dispute", "sale", "decided", "reopened", "unknown"] as const).map((which) => ({
+      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered", "unknown"] as const).map((which) => ({
         name: which === "unknown" ? "an unknown case" : `the first branch's: ${which}`,
         database: "answers" as const,
         params: branchCaseAt(which),
@@ -15135,7 +15178,7 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: CASE_CELLS(studio(200)),
       },
-      ...(["dispute", "sale", "decided", "reopened"] as const).map((which) => ({
+      ...(["dispute", "sale", "decided", "reopened", "recovering", "recovered"] as const).map((which) => ({
         name: `the case about a sale: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
@@ -15248,6 +15291,14 @@ export const MATRIX: readonly Row[] = [
         cells: MONEY_CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
+        // Its buyer never reads that it's there (0064).
+        name: "words to a buyer on the case of the payment taken back",
+        database: "answers",
+        params: moneyCaseAt("recovering"),
+        request: moneyCaseStep("recovering", "words to nobody"),
+        cells: MONEY_CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
@@ -15280,6 +15331,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: moneyCaseAt("dispute"),
         request: moneyCaseStep("dispute", "shop"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
+        name: "the case of the payment taken back",
+        database: "answers",
+        params: moneyCaseAt("recovering"),
+        request: moneyCaseStep("recovering", "shop"),
         cells: MONEY_CASE_CELLS(studio(201)),
       },
       {
@@ -15340,6 +15398,100 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // A proof to upload (S07; T14, T15, T54): each operator's own; the receipt keeps its id, never the signed URL.
+    operationId: "createStudioProofUpload",
+    states: [
+      ...(["fresh", "replay"] as const).map((kind) => ({
+        name: kind === "fresh" ? "a PDF" : "the same key and body again, before the file arrived",
+        database: "answers" as const,
+        request: proofUploadRequest(kind),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      })),
+      {
+        name: "the same key with another size",
+        database: "answers",
+        request: proofUploadRequest("mismatch"),
+        cells: MONEY_CASE_CELLS(studio(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: proofUploadRequest("keyless"),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Whether it can be attached (S07; T7): its operator's alone; another operator's, and any other upload, missing.
+    operationId: "getStudioProofUpload",
+    states: [
+      ...(["studio.support", "studio.finance", "studio.admin"] as const).flatMap((role) =>
+        (["spare", "waiting"] as const).map((which) => ({
+          name: `${role}'s, ${which}`,
+          database: "answers" as const,
+          params: (world: World) => ({ upload_id: planted(world).proofs[which][role] }),
+          cells: { ...MONEY_CASE_CELLS(studio(404, "NOT_FOUND")), [role]: studio(200) },
+        })),
+      ),
+      {
+        name: "a buyer's photo of evidence",
+        database: "answers",
+        params: (world) => ({ upload_id: planted(world).cases.spare }),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown upload",
+        database: "answers",
+        params: () => ({ upload_id: unknownId("upl") }),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Attaching them to a case about money (S07; FQ71; T9, T14, T54): all three's, the files for finance and administration
+    // alone, and neither side's to read (getBranchCase's row above, getSupportCase's after). Another operator's proof, or
+    // one on a case already, answers NOT_FOUND naming proof_upload_ids: the database suite proves it
+    // (tests/src/support/proofs.test.ts).
+    operationId: "addStudioCaseProofs",
+    states: [
+      ...(["keyless", "stale", "unmatched"] as const).map((kind) => ({
+        name: `the case of the payment taken back, ${kind}`,
+        database: "answers" as const,
+        params: moneyCaseAt("recovering"),
+        request: caseProofs("recovering", "ready", kind),
+        cells: MONEY_CASE_CELLS(kind === "stale" ? studio(409, "VERSION_CONFLICT") : studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "a proof not checked yet",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: caseProofs("dispute", "waiting"),
+        cells: MONEY_CASE_CELLS(studio(409, "MEDIA_NOT_READY")),
+      },
+      {
+        name: "a case about something else, missing to finance",
+        database: "answers",
+        params: caseAt("reviewed"),
+        request: caseProofs("reviewed"),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: caseProofs("dispute"),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the owning buyer's case about what they paid",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: caseProofs("dispute"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+    ],
+  },
+  {
     // What a decision about a shop's money would move (S07; FQ128; T32): an admin's alone; support and finance FORBIDDEN
     // before anything is looked up.
     operationId: "previewStudioCaseDecision",
@@ -15354,6 +15506,12 @@ export const MATRIX: readonly Row[] = [
         name: "the case decided",
         database: "answers",
         params: moneyCaseAt("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the case of the payment taken back, which nobody decides",
+        database: "answers",
+        params: moneyCaseAt("recovering"),
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
       {
@@ -15618,12 +15776,12 @@ export const MATRIX: readonly Row[] = [
         params: moneyCaseAt(which),
         cells: buyerCells(self(200)),
       })),
-      {
-        name: "the shop's own case about a sale",
-        database: "answers",
-        params: moneyCaseAt("sale"),
+      ...(["sale", "recovering", "recovered"] as const).map((which) => ({
+        name: which === "sale" ? "the shop's own case about a sale" : `the owning buyer's payment taken back: ${which}`,
+        database: "answers" as const,
+        params: moneyCaseAt(which),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
-      },
+      })),
       {
         name: "an unknown case",
         database: "answers",

@@ -3,7 +3,7 @@
 // suspendu" while it holds a purchase. Then what it concerns, in one list: the account masked, the
 // product and the shop, the reservation or the purchase with its state, its amounts and its
 // deadline, said to wait while the case holds it. The statement with its photos, as links signed for
-// this operator, each with when it stops working (T14: Studio's CSP shows no image from another
+// this operator, with when they stop working (T14: Studio's CSP shows no image from another
 // origin, so a link is all the page holds). The decision and the appeal. What can be done, and how a
 // step ended, are ./case-actions.tsx's, offered as the case's state and the operator's roles allow
 // (src/cases.ts allowedFor). Last, the history, oldest first, each step with who and when, an
@@ -142,6 +142,10 @@ export default async function CasePage({
       readAt={c.serverTime}
       allowed={allowedFor(c, roles)}
       reader={reader}
+      // The server's own case too, when its shop reads it: the sale's buyer never does (T9).
+      unread={
+        c.kind === "money_recovery" ? "cases.actions.serverCase" : reader === "team" ? "cases.actions.studioCase" : null
+      }
       withShop={c.shop !== null}
       warnShop={c.kind !== "shop_payout" && c.kind !== "shop_restriction"}
       looks={lookChoices(c.serverTime)}

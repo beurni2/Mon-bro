@@ -33,6 +33,10 @@ const end = (world: PaymentWorld, orderId: string, because: EndedBecause) =>
   world.sql.begin(async (tx) => endOrder(tx, await lockOrder(tx, orderId), because, world.now()));
 const price = (world: PaymentWorld, orderId: string, xof: number) =>
   world.sql.begin(async (tx) => setFinalPrice(tx, await lockOrder(tx, orderId), xof, world.now()));
+const orderAt = async (world: PaymentWorld, orderId: string) => {
+  const [row] = await world.sql`SELECT state, ended_because AS because FROM app.paid_order WHERE id = ${orderId}`;
+  return row;
+};
 
 describe("every way the partner can answer, to its end", () => {
   type End = readonly [state: string, trouble?: string];
@@ -501,21 +505,21 @@ describe("a payment the partner takes back (spec §17; T39; F10)", () => {
     return { order, payment, back: () => world.plays.takeBack(payment.theirs ?? "") };
   }
   it(
-    "gives the buyer their money again, and its order can still end",
+    "gives the buyer their money again, and ends its order",
     trial(async (world) => {
       const { order, payment, back } = await paid(world);
       await back();
       await world.pass(MINUTE);
       expect(await world.payment(order)).toMatchObject({ state: "reversed", trouble: null });
       expect(await world.money(payment)).toEqual({});
+      expect(await orderAt(world, order)).toEqual({ state: "cancelled", because: "payment_taken_back" });
       expect(await price(world, order, 10_000)).toBe(false);
-      expect(await end(world, order, "seller_cancelled")).toBe(true);
-      expect(await world.money(payment)).toEqual({});
+      expect(await end(world, order, "seller_cancelled")).toBe(false);
       expect((await world.steps(payment.id)).slice(-2)).toEqual(["heard reversed", "reversed"]);
     }),
   );
   it(
-    "takes the shop's share while nothing was handed over, and the shop can still say it can't supply",
+    "takes the shop's share while nothing was handed over, and ends its order, which nobody collects any more",
     trial(async (world) => {
       const { order, payment, back } = await paid(world);
       expect(await price(world, order, 10_000)).toBe(true);
@@ -526,7 +530,8 @@ describe("a payment the partner takes back (spec §17; T39; F10)", () => {
       // Its buyer has their money again, so the shop doesn't give the product for nothing.
       const hand = world.sql.begin(async (tx) => handOver(tx, await lockOrder(tx, order), world.now()));
       expect(await hand).toBe(false);
-      expect(await end(world, order, "not_supplied")).toBe(true);
+      expect(await orderAt(world, order)).toEqual({ state: "cancelled", because: "payment_taken_back" });
+      expect(await end(world, order, "not_supplied")).toBe(false);
     }),
   );
   it(

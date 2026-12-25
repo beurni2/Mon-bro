@@ -11,7 +11,7 @@ import { t } from "../../../../../src/strings.ts";
 import { Icon } from "../../../../icons.tsx";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { shareFact } from "../../../finances/share.tsx";
-import { FileLink, PhotoLinks } from "./files.tsx";
+import { FileLink, LinksUntil, PhotoLinks } from "./files.tsx";
 
 type When = (at: string) => string;
 
@@ -224,7 +224,6 @@ export function ProofsSection({
                 <FileLink
                   file={proof.file}
                   label={t(proof.pdf ? "cases.proofs.pdfLabel" : "cases.proofs.photoLabel", { number: index + 1 })}
-                  until={when(proof.file.expiresAt)}
                 >
                   {name(proof, index)}
                 </FileLink>
@@ -239,6 +238,7 @@ export function ProofsSection({
           ))}
         </ul>
       )}
+      <LinksUntil files={proofs.flatMap(({ file }) => (file === null ? [] : [file]))} when={when} />
       {attachHref === null ? null : (
         <Link className="secondary-button" href={attachHref} prefetch={false}>
           {t("cases.proofs.pageTitle")}

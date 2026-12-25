@@ -80,7 +80,7 @@
 // (`PriceGuidance`), each id for its buyer alone, with their recordings (`PriceVoice`), and the platform's
 // `ai_price_guidance` on.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import { runStaffCommand, type Clock } from "@monbro/api";
+import { runStaffCommand, type Clock, type ServerNow } from "@monbro/api";
 import {
   FAKE_TRANSCRIPT,
   MONTHLY_LIMIT_USD_MICROS,
@@ -98,6 +98,7 @@ import {
   askPartner,
   askRefund,
   attachEvidence,
+  attachProofs,
   bumpCase,
   decideSide,
   equivalenceKey,
@@ -299,9 +300,11 @@ export type PaymentOf =
   | "unasked"
   | "returned"
   | "judged"
-  | "agreed";
+  | "agreed"
+  | "lost"
+  | "undone";
 /** Which planted case about a sale (`PlantedWorld["moneyCases"]`). */
-export type MoneyCaseOf = "dispute" | "sale" | "decided" | "undecided" | "reopened";
+export type MoneyCaseOf = "dispute" | "sale" | "decided" | "undecided" | "reopened" | "recovering" | "recovered";
 /** The readings a case adds to its payment's values, and to its sale's: the order and its final price. */
 interface CaseReadings {
   readonly payment?: readonly Reading[];
@@ -746,8 +749,8 @@ export interface PlantedWorld extends World {
   /**
    * Payments at the first branch (`plantPayments`; B28, S09; 0059): the owning buyer's, one `paid` whose order succeeded
    * for less, so a part is owed back, with the `second` debit the partner made of it; one `waiting` for its answer; one
-   * `wrong`, of which it took another sum; and one `reversed`, taken back. Then the `others` buyer's, paid, and another beside
-   * it, `sold`; and an `unasked` debit, which is no buyer's.
+   * `wrong`, of which it took another sum; one `reversed` before it paid for anything; `lost`, taken back once a part of
+   * it was refunded, and `undone`, taken back whole. Then the `others` buyer's, paid, and another beside it, `sold`; and an `unasked` debit, no buyer's.
    */
   readonly payments: Readonly<Record<PaymentOf, PlantedPayment>>;
   /**
@@ -760,9 +763,15 @@ export interface PlantedWorld extends World {
    * owning buyer's about `paid`, whose shop has a question to answer; `sale`, the shop's own about the `others` buyer's;
    * `decided`, the owning buyer's about `returned`, whose money went back to them, which its shop contested and had its
    * answer; `undecided`, theirs about `judged`, which the shop answered: decideStudioCase's row decides it; and
-   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested.
+   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested. And two nobody wrote (0064), which
+   * their buyer never reads: `recovering`, of `lost`, whose money isn't all back; and `recovered`, of `undone`, over at once.
    */
   readonly moneyCases: Readonly<Record<MoneyCaseOf, { readonly id: string; readonly side: string }>>;
+  /** Proofs of Studio's (S07; 0064), each its operator's until it's on a case: `spare`, ready; `waiting`, not checked yet. */
+  readonly proofs: {
+    readonly spare: Readonly<Record<StudioWorldRole, string>>;
+    readonly waiting: Readonly<Record<StudioWorldRole, string>>;
+  };
   /** The sale a payment is of, by the id its shop knows it by. */
   saleOf(payment: PaymentOf): Promise<string>;
   /** A refund's version now. */
@@ -1278,6 +1287,7 @@ const ONE_MONEY_CASE_READS: readonly string[] = [
   "resolveStudioSupportCase",
   "decideStudioCase",
   "answerStudioShopAppeal",
+  "addStudioCaseProofs",
 ];
 export const ONE_MONEY_CASE: Reading = {
   roles: ["studio.support", "studio.finance", "studio.admin"],
@@ -2560,6 +2570,12 @@ export async function plantWorld(
   const { payments, refunds } = await plantPayments();
   const cases = await plantCases();
   const moneyCases = await plantMoneyCases();
+  const proofsOf = async (type: "application/pdf" | "image/jpeg", ready: boolean) => ({
+    "studio.support": await plantProof("studio.support", type, ready),
+    "studio.finance": await plantProof("studio.finance", type, ready),
+    "studio.admin": await plantProof("studio.admin", type, ready),
+  });
+  const proofs = { spare: await proofsOf("application/pdf", true), waiting: await proofsOf("image/jpeg", false) };
   const accounts = await plantAccesses();
   const following = {
     fresh: await plantFollowable(),
@@ -5920,6 +5936,28 @@ export async function plantWorld(
       startCollection: () => Promise.resolve({ movements, declined: null, raw }),
       requestRefund: () => Promise.resolve({ movements, declined: null, raw }),
     });
+    /** The partner's own message about the collection `reference`, kept, then applied as the worker does. */
+    const tell = async (reference: string, movementAt: (now: ServerNow) => Movement) => {
+      const [job] = await sql.begin(async (tx) => {
+        const now = await clock.sample(tx);
+        const about = { kind: "collection", reference } as const;
+        const event = { id: `evt-${letters(16)}`, movement: movementAt(now), about, raw } as const;
+        await keepMessage(tx, adapter, event, Buffer.from(raw), now);
+        return tx<{ id: string; subject_id: string }[]>`
+          UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
+          FROM app.partner_message m
+          WHERE m.id = j.subject_id AND j.kind = 'partner.message' AND m.about_reference = ${reference}
+          RETURNING j.id, j.subject_id`;
+      });
+      if (job === undefined) throw new Error("privacy: no job for the partner's message");
+      await applyMessage(
+        { sql, clock, storage, embedding: fakeEmbedding() },
+        {
+          ...{ id: job.id, kind: "partner.message", subjectId: job.subject_id },
+          ...{ claim: 1, attempt: 1, crashes: 0 },
+        },
+      );
+    };
     const read =
       (roles: readonly Role[], onlyIn: readonly string[], ...alsoTo: readonly Reading[]) =>
       (sentinel: Sentinel) =>
@@ -6093,6 +6131,26 @@ export async function plantWorld(
       refused: await refund("the owning buyer's refused refund", "buyer.owner", second.id, "failed"),
       others: await refund("the other buyer's refused refund", "buyer.other", others.id, "failed"),
     };
+    // Two taken back after they paid, each in a case of Studio's and its shop's, which its buyer never reads (0064): `lost`
+    // once its difference was refunded, so that much is missing; `undone` whole, so nothing is.
+    const followedUp: CaseReadings = { ...asked, payment: [ONE_MONEY_CASE] };
+    const takenBack = async (label: string, before: (payment: typeof paid) => Promise<void>) => {
+      let paying: Movement | undefined;
+      const payment = await pays(label, "buyer.owner", (movement) => [(paying = movement)], followedUp);
+      await before(payment);
+      if (paying === undefined) throw new Error(`privacy: ${label} was never told of`);
+      const { effectiveAt } = paying;
+      const back: Movement = { ...paying, status: "reversed", code: "TAKEN_BACK", reversedAt: effectiveAt };
+      await tell(payment.reference, () => back);
+      return payment;
+    };
+    let gone: { readonly id: string } | undefined;
+    const lost = await takenBack("the owning buyer's payment taken back after a refund", async (payment) => {
+      await price("the owning buyer paid, then had taken back", "buyer.owner", payment, followedUp);
+      const label = "the refund before the taking back";
+      gone = await refund(label, "buyer.owner", payment.id, "confirmed", ONE_MONEY_CASE);
+    });
+    const undone = await takenBack("the owning buyer's payment taken back whole", () => Promise.resolve());
     // Asked about by both, each with their reason, in the refund's history alone.
     for (const role of ["studio.finance", "studio.admin"] as const) {
       const why = nameSentinel(`why ${role} asked about a refund`, []);
@@ -6106,43 +6164,60 @@ export async function plantWorld(
     const nobodys = priceSentinel("the sum of the debit nobody asked for", []);
     sentinels.push({ ...nobodys, alsoTo: PAYMENTS });
     const about = referenceSentinel("a reference of ours that names nothing", []);
-    const [job] = await sql.begin(async (tx) => {
-      const now = await clock.sample(tx);
-      const movement: Movement = {
-        ...{ kind: "collection", providerReference: loose, reference: about.reference, status: "confirmed" },
-        ...{ code: "DONE", amount: nobodys.amount, currency: "XOF", merchant: null, network: null },
-        ...{ effectiveAt: now.epochMicroseconds, reversedAt: null },
-      };
-      const event = {
-        id: `evt-${letters(16)}`,
-        movement,
-        about: { kind: "collection", reference: about.reference },
-        raw,
-      } as const;
-      await keepMessage(tx, adapter, event, Buffer.from(raw), now);
-      return tx<{ id: string; subject_id: string }[]>`
-        UPDATE app.job j SET state = 'running', claims = claims + 1, lease_until = '9999-12-31T00:00:00Z'
-        FROM app.partner_message m
-        WHERE m.id = j.subject_id AND j.kind = 'partner.message' AND m.about_reference = ${about.reference}
-        RETURNING j.id, j.subject_id`;
-    });
-    if (job === undefined) throw new Error("privacy: no job for the partner's message");
-    await applyMessage(
-      { sql, clock, storage, embedding: fakeEmbedding() },
-      {
-        ...{ id: job.id, kind: "partner.message", subjectId: job.subject_id },
-        ...{ claim: 1, attempt: 1, crashes: 0 },
-      },
-    );
+    await tell(about.reference, (now) => ({
+      ...{ kind: "collection", providerReference: loose, reference: about.reference, status: "confirmed" },
+      ...{ code: "DONE", amount: nobodys.amount, currency: "XOF", merchant: null, network: null },
+      ...{ effectiveAt: now.epochMicroseconds, reversedAt: null },
+    }));
     const unasked = await known("the debit nobody asked for", sql`p.provider_reference = ${loose}`, [], loose);
     // Nothing asks about them again: no worker runs here with a partner.
-    const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed];
-    const followed = [...made, ...Object.values(refunds)].map(({ id }) => id);
+    const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed, lost, undone];
+    const followed = [...made, ...Object.values(refunds), ...(gone === undefined ? [] : [gone])].map(({ id }) => id);
     await sql`DELETE FROM app.job WHERE kind IN ('payment.follow', 'refund.follow') AND subject_id = ANY(${followed})`;
     return {
-      payments: { paid, second, waiting, wrong, reversed, others, sold, unasked, returned, judged, agreed },
+      payments: {
+        paid,
+        second,
+        waiting,
+        wrong,
+        reversed,
+        others,
+        sold,
+        unasked,
+        returned,
+        judged,
+        agreed,
+        lost,
+        undone,
+      },
       refunds,
     };
+  }
+
+  /** A proof `role` uploaded (S07; 0064), its own to ask about; one checked is Studio's three to read, once attached. */
+  async function plantProof(
+    role: StudioWorldRole,
+    type: "application/pdf" | "image/jpeg",
+    ready: boolean,
+  ): Promise<string> {
+    const id = random("upl");
+    const photo = ready && type === "image/jpeg";
+    const label = `a proof of ${role} (${type}, ${ready ? "ready" : "waiting"})`;
+    const its: Reading = { roles: [role], onlyIn: ["getStudioProofUpload"] };
+    sentinels.push({ ...shopSentinel(label, [id], []), alsoTo: ready ? [its, ONE_MONEY_CASE] : [its] });
+    await sql`
+      INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
+                              width, height, url_expires_at, created_at, ready_at, updated_at)
+      VALUES (${id}, NULL, ${studioUsers[role]}, 'studio_proof', ${type}, 120000, ${ready ? "ready" : "pending"},
+              ${ready ? 54321 : null}, ${photo ? 1200 : null}, ${photo ? 900 : null}, ${AT}, ${DAY_BEFORE},
+              ${ready ? AT : null}, ${AT})`;
+    if (ready)
+      storage.objects.set(`monbro-private/checked/${id}`, {
+        bytes: new Uint8Array([1, 2, 3]),
+        contentType: type,
+        cacheControl: "no-store",
+      });
+    return id;
   }
 
   /**
@@ -6340,6 +6415,30 @@ export async function plantWorld(
       };
       await openSide(tx, side, requestId, now);
     });
+    /** The case the taking back of a payment opened (0064): Studio's, and in its own words the shop's; never the buyer's. */
+    const recovery = async (label: string, payment: PlantedPayment) => {
+      const [its] = await sql<{ id: string }[]>`
+        SELECT id FROM app.support_case WHERE payment_id = ${payment.id} AND kind = 'money_recovery'`;
+      if (its === undefined) throw new Error(`privacy: ${label} wasn't opened`);
+      return known(label, its.id, ONE_PAYMENT);
+    };
+    const recovering = await recovery("the case about the money that's missing", payments.lost);
+    const recovered = await recovery("the case about the payment taken back whole", payments.undone);
+    // The partner's written answer and a picture of it, which finance and an administrator attached with what they show.
+    for (const [role, type] of [
+      ["studio.finance", "application/pdf"],
+      ["studio.admin", "image/jpeg"],
+    ] as const) {
+      const proof = await plantProof(role, type, true);
+      await sql.begin(async (tx) => {
+        const { now } = await at(tx);
+        const words = { text: said(`what the proof of ${role} shows`), photos: 0, proofs: 1 };
+        const step = { kind: "note", ...words, operatorId: studioUsers[role] } as const;
+        const eventPosition = await addEvent(tx, recovering.id, step, now);
+        await attachProofs(tx, recovering.id, [proof], { eventPosition, operatorId: studioUsers[role] }, now);
+        await bumpCase(tx, recovering.id, now);
+      });
+    }
     const owners = (label: string, id: string) =>
       known(
         label,
@@ -6356,6 +6455,8 @@ export async function plantWorld(
       undecided: await owners("the owning buyer's case that waits for a decision", undecided.id),
       reopened: await owners("the owning buyer's case whose decision they contested", reopened.id),
       sale: await known("the shop's case about its sale", sale),
+      recovering,
+      recovered,
     };
   }
 
@@ -6894,6 +6995,7 @@ export async function plantWorld(
     payments,
     refunds,
     moneyCases,
+    proofs,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,

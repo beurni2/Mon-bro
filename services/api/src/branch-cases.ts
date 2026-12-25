@@ -49,7 +49,7 @@ const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
 const ABOUT_NOTHING: Refused = { refusal: "NOT_FOUND", facts: { param: "about" } };
 
 /** The kinds a side has now. Those about a payout, which finance reads, come with the payouts. */
-const KINDS: readonly SideKind[] = ["dispute", "sale", "restriction"];
+const KINDS: readonly SideKind[] = ["dispute", "sale", "restriction", "payment_taken_back"];
 const EVERY_KIND: readonly BranchCaseKind[] = [...KINDS, "payout"];
 
 interface AtBranch {

@@ -35,7 +35,8 @@ export type JobKind =
   | "price_checks.draw"
   | "payment.follow"
   | "partner.message"
-  | "refund.follow";
+  | "refund.follow"
+  | "money_recovery.end";
 
 /** What the worker's handlers use: the database, the clock, Storage and the models' adapters. */
 export type WorkerDeps = Pick<Deps, "sql" | "clock" | "storage"> & {

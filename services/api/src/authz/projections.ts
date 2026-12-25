@@ -2101,6 +2101,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "shop:StudioCaseShop",
       "statement",
       "evidence:PrivatePhoto[]",
+      "proofs:StudioProof[]",
       "next_news_at",
       "can_ask_shop",
       "can_decide",
@@ -2167,7 +2168,10 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     BranchCaseSale: BRANCH_CASE_SALE,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
-    StudioSupportEvent: ["kind", "at", "text", "photos", "next_news_at", "by:Operator"],
+    StudioSupportEvent: ["kind", "at", "text", "photos", "proofs", "next_news_at", "by:Operator"],
+    // The file for finance and administration alone (../studio-support.ts): it may name the payer (S07; T14).
+    StudioProof: ["id", "content_type", "url", "url_expires_at", "added_at", "by:Operator"],
+    StudioProofUpload: ["id", "content_type", "status", "rejection", "created_at", "ready_at"],
     StudioSupportResolution: [
       "outcome",
       "decision",
@@ -2271,6 +2275,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // reference; never a name, a number, or a message as it came.
     StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
     "StudioPayment.case": ["id", "reference", "resolved"],
+    "StudioPayment.recovery_case": ["id", "reference", "resolved"],
     "StudioRefund.case": ["id", "reference", "resolved"],
     StudioPaymentToCheckPage: ["items:StudioPaymentToCheck[]", "next_cursor", "server_time"],
     StudioPaymentToCheck: [
@@ -2325,6 +2330,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "taken_back_xof",
       "check:StudioPayment.check",
       "case:StudioPayment.case",
+      "recovery_case:StudioPayment.recovery_case",
       "history:MoneyEvent[]",
       "can_check",
       "started_at",

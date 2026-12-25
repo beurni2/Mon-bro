@@ -68,6 +68,10 @@ const payment = (order: string | null, r: Row = {}) => ({
   ...r,
 });
 const insert = (tx: TransactionSql, row: Row) => tx`INSERT INTO app.payment ${tx(row)}`;
+/** The case the server opens about a payment taken back (./recovery.test.ts). */
+const recovering = (tx: TransactionSql, payment: string) => tx`
+  INSERT INTO app.support_case (id, reference, kind, opened_by, payment_id, state, version, opened_at, updated_at)
+  VALUES (${id("cas")}, ${reference()}, 'money_recovery', 'studio', ${payment}, 'open', 1, ${OPENED}, ${OPENED})`;
 const settled = { settled_at: OPENED };
 const trouble = (name: string) => ({ state: "to_verify", trouble: name, trouble_since: OPENED });
 
@@ -96,6 +100,8 @@ describe("a payment", () => {
       for (const row of good) {
         const said = await rolledBackIn(tx, async (sp) => {
           await insert(sp, row);
+          // Nobody bears what was taken back of it: a case says so (0064).
+          if (row["state"] === "reversed") await recovering(sp, row["id"] as string);
           await sp`SET CONSTRAINTS ALL IMMEDIATE`;
         });
         expect([row["state"], said]).toEqual([row["state"], "none"]);

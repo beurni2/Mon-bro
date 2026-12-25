@@ -57,26 +57,30 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
-  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment or a refund (S09, S10) but the sale a case is about (S07)", () => {
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment or a refund (S09, S10) but the sale a case is about (S07), and a proof's file", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
     const FINANCES = ["ai_spending", "finance"];
     const OF_PAYMENTS = [
       ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
       ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
       ...["MoneyEvent", "StudioRefundPage", "StudioRefundSummary", "StudioRefund", "StudioRefundCheck"],
-      ...["StudioPayment.case", "StudioRefund.case"],
+      ...["StudioPayment.case", "StudioPayment.recovery_case", "StudioRefund.case"],
     ];
+    const OF_PROOFS = ["url", "url_expires_at"];
     expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());
     for (const [schema, fields] of Object.entries(studio)) {
       expect(support[schema], schema).toEqual(
         schema === "StudioOverview"
           ? fields.filter((field) => !FINANCES.includes(field))
-          : OF_PAYMENTS.includes(schema)
-            ? []
-            : fields,
+          : schema === "StudioProof"
+            ? fields.filter((field) => !OF_PROOFS.includes(field))
+            : OF_PAYMENTS.includes(schema)
+              ? []
+              : fields,
       );
     }
     expect(studio["StudioOverview"]).toEqual(expect.arrayContaining(FINANCES));
+    expect(studio["StudioProof"]).toEqual(expect.arrayContaining(OF_PROOFS));
     for (const schema of OF_PAYMENTS) expect(studio[schema], schema).not.toEqual([]);
   });
 
@@ -548,6 +552,39 @@ describe("the leak scanner", () => {
         ),
       ),
     ).toHaveLength(4);
+  });
+
+  it("lets a proof's file through at its place, a PDF as a document, and never to support (S07; T14; FQ37)", () => {
+    const op = documentOperations().find((each) => each.id === "getStudioSupportCase");
+    if (!op) throw new Error("no getStudioSupportCase in the document");
+    const read = (id: string) =>
+      `https://storage.invalid/storage/v1/object/sign/monbro-private/checked/${id}?token=abc`;
+    const found = (role: "studio.support" | "studio.finance" | "studio.admin", type: string, url: string) => {
+      const proofs = [{ id: "upl_proof", content_type: type, url, added_at: "2026-12-02T08:40:00.000Z" }];
+      const headers = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" };
+      const answer = { where: "a case", role, status: 200, headers, body: JSON.stringify({ proofs }) };
+      const audience = role === "studio.support" ? "studio.support" : "studio";
+      return [
+        ...details(scanAnswer(answer, op, "studio", []), "storage"),
+        ...details(scanAnswer(answer, op, audience, []), "whitelist"),
+      ];
+    };
+    const pdf = `${read("upl_proof")}&download=upl_proof.pdf`;
+    for (const role of ["studio.finance", "studio.admin"] as const) {
+      expect(found(role, "application/pdf", pdf), role).toEqual([]);
+      expect(found(role, "image/jpeg", read("upl_proof")), role).toEqual([]);
+    }
+    expect(found("studio.support", "application/pdf", pdf)).toEqual([
+      "$.proofs[0].url isn't on studio.support's whitelist for StudioProof",
+    ]);
+    // A PDF shown in a page, a photo saved as a document, or another proof's file.
+    expect(found("studio.admin", "application/pdf", read("upl_proof"))).toContain(
+      "$.proofs[0].url isn't a signed document URL",
+    );
+    expect(found("studio.admin", "image/jpeg", pdf)).toContain("$.proofs[0].url isn't a signed read URL");
+    expect(found("studio.admin", "image/jpeg", read("upl_other"))).toContain(
+      "$.proofs[0].url is a signed read URL of another object than its own",
+    );
   });
 
   it("lets a public square through only in an image's sizes, of its own image, at its own side (ADR-046)", () => {

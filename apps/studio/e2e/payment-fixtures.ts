@@ -126,6 +126,7 @@ const disagree = {
  * the partner's, at the same instant, with the same sum and the same time. */
 const takenBackAsKept = {
   ...payment("taken_back"),
+  case: { id: "cas_ben_polo", reference: "C2MW-8HQV", resolved: true },
   history: [
     { kind: "created", at: "2026-12-02T16:20:00.120Z" },
     { kind: "sent", at: "2026-12-02T16:20:00.310Z" },

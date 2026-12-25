@@ -99,6 +99,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     ...(row.state === "reversed" ? { taken_back_xof: row.taken_back_xof } : {}),
     ...(check === null ? {} : { check }),
     ...caseShown(row.about_for_studio),
+    ...(row.recovery === null ? {} : { recovery_case: row.recovery }),
     history: await historyOf(tx, "payment", row.id),
     can_check: canCheck(row),
     ...confirmedAt(row),
