@@ -64,13 +64,15 @@ def clean_env(home):
     return env
 
 
-def shipped_imports(code, packages):
-    """The imports in `code` that ship something of `packages` (a pattern of names): every import,
-    export or require of one but `import type` and `export type`, which leave nothing in the build."""
-    name = rf"""["'](?:{packages.pattern})(?:/[^"']*)?["']"""
-    found = [f"{m.group(1)} … {m.group(3)}" for m in re.finditer(
-        rf"^\s*(import|export)\b(\s+type\b(?!\s*(?:,|from\b)))?[^;\"']*?({name})", code, flags=re.M) if not m.group(2)]
-    return found + [m.group(0) for m in re.finditer(rf"\b(?:require|import)\s*\(\s*{name}", code)]
+TYPES_ALONE = re.compile(r"""\b(?:import|export)\s+type\s+(?!from\b|,)[^"'`;]*?\bfrom\s*(?:"[^"\n]*"|'[^'\n]*')""")
+
+
+def ships(code, package):
+    """What `code` takes from `package` (a folder of packages/), by its own name or by its path, once
+    `import type … from` and `export type … from` are taken out: those leave nothing in the build,
+    and any other import, export, `import()` or `require` may."""
+    return re.findall(rf"""\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*["'`]([^"'`\n]*(?:@monbro|packages)/{re.escape(package)}(?:/[^"'`\n]*)?)["'`]""",
+                      TYPES_ALONE.sub("", code))
 
 
 class Scratch(unittest.TestCase):
@@ -126,50 +128,55 @@ class Workflows(unittest.TestCase):
                         app_steps.TRIGGERS.index("!design/reference/INVENTORY.md"))
         self.assertIn("    branches-ignore:\n      - evidence\n", text)
 
-    # ADR-075: a change to a shared package starts `app` only when the app ships that package, so the
-    # app may ship no other: anywhere but in its tests, one that isn't in TRIGGERS gives it types alone,
-    # which the build erases.
+    # ADR-075: a change to a shared package starts `app` only when the app ships that package. So the app
+    # and the packages it ships take nothing but types, which the build erases, from any other.
     def test_the_app_ships_only_packages_that_start_its_run(self):
         def manifest(folder):
             with open(os.path.join(ROOT, folder, "package.json"), encoding="utf-8") as f:
                 return json.load(f)
-        folders = {manifest(f"packages/{name}")["name"]: f"packages/{name}"
-                   for name in os.listdir(os.path.join(ROOT, "packages"))}
+        packages = sorted(os.listdir(os.path.join(ROOT, "packages")))
+        self.assertEqual([manifest(f"packages/{name}")["name"] for name in packages], [f"@monbro/{name}" for name in packages])
         shipped, left = set(), [app_steps.APP]
         while left:  # the app's own dependencies, and theirs
             for name in manifest(left.pop()).get("dependencies", {}):
-                if name in folders and name not in shipped:
-                    shipped.add(name)
-                    left.append(folders[name])
-        self.assertEqual({f"{folders[name]}/**" for name in shipped},
+                package = name.removeprefix("@monbro/")
+                if package in packages and package not in shipped:
+                    shipped.add(package)
+                    left.append(f"packages/{package}")
+        self.assertEqual({f"packages/{package}/**" for package in shipped},
                          {path for path in app_steps.TRIGGERS if path.startswith("packages/")})
-        self.assertIn("@monbro/contracts", set(folders) - shipped)  # what the rule is about
-        read, other = 0, re.compile("|".join(re.escape(name) for name in sorted(set(folders) - shipped)))
-        for folder, inner, files in os.walk(os.path.join(ROOT, app_steps.APP)):
-            inner[:] = [name for name in inner if name not in ("node_modules", "tests", "android", "ios", "dist", ".expo")]
-            for name in files:
-                if not name.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")):
-                    continue
-                with open(os.path.join(folder, name), encoding="utf-8") as f:
-                    code = f.read()
-                read += 1
-                for kind in shipped_imports(code, other):
-                    self.fail(f"{os.path.join(folder, name)}: {kind}: add that package to the app's dependencies "
-                              "and to TRIGGERS and app.yml's paths, or import only its types")
-        self.assertGreater(read, 100)
+        others = [package for package in packages if package not in shipped]
+        self.assertIn("contracts", others)  # what the rule is about
+        for root in (app_steps.APP, *sorted(f"packages/{package}" for package in shipped)):
+            read = 0
+            for folder, inner, files in os.walk(os.path.join(ROOT, root)):
+                inner[:] = [name for name in inner if name not in ("node_modules", "tests", "android", "ios", "dist", ".expo")]
+                for name in files:
+                    if not re.search(r"\.[cm]?[jt]sx?$", name) or ".test." in name:
+                        continue
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        code = f.read()
+                    read += 1
+                    for package in others:
+                        self.assertEqual(ships(code, package), [], f"{os.path.join(folder, name)}: import only its types, or "
+                                         f"add packages/{package} to the app's dependencies, to TRIGGERS and to app.yml's paths")
+            self.assertGreater(read, 0, root)
 
     def test_what_counts_as_shipping_a_package(self):
-        other = re.compile(re.escape("@monbro/contracts"))
         for code in ('import type { A } from "@monbro/contracts";', "import type {\n  A,\n  B,\n} from '@monbro/contracts';",
                      'export type { A } from "@monbro/contracts";', 'import type * as c from "@monbro/contracts";',
-                     '// see @monbro/contracts', 'import { a } from "@monbro/domain";'):
-            self.assertEqual(shipped_imports(code, other), [], code)
+                     'import type A from "../../../packages/contracts/src/index.ts";',
+                     "// the contract's own (`packages/contracts/src/common.ts`)", 'import { a } from "@monbro/domain";',
+                     'import { a } from "@monbro/contracts-kit";'):
+            self.assertEqual(ships(code, "contracts"), [], code)
         for code in ('import { a } from "@monbro/contracts";', 'import { type A, b } from "@monbro/contracts";',
                      'import type { A } from "x";\nimport { b } from "@monbro/contracts/src/fixtures";',
-                     'import "@monbro/contracts";', 'export { a } from "@monbro/contracts";',
-                     'export * from "@monbro/contracts";', 'const a = require("@monbro/contracts");',
-                     'const a = await import("@monbro/contracts/openapi.json");'):
-            self.assertEqual(len(shipped_imports(code, other)), 1, code)
+                     'import {\n  // the client\'s own; see below\n  a,\n} from "@monbro/contracts";',
+                     'import type, { b } from "@monbro/contracts";', 'import type from "@monbro/contracts";',
+                     'import "@monbro/contracts";', 'export { a } from "@monbro/contracts";', "export * from '@monbro/contracts';",
+                     'import { a } from "../../../packages/contracts/src/index.ts";', "await import(`@monbro/contracts`);",
+                     'require("@monbro/contracts");', 'require.resolve("@monbro/contracts/openapi.json");'):
+            self.assertEqual(len(ships(code, "contracts")), 1, code)
 
     def test_the_emulator_step_has_time_for_the_largest_lab(self):
         text = self.read("app.yml")
@@ -247,11 +254,11 @@ class Workflows(unittest.TestCase):
             self.assertNotIn("\n    if:", jobs[job], job)
         self.assertIn("run: python3 tools/ci/app_steps.py gate", jobs["gate"])
         built, shots, sheets = jobs["build"], jobs["shots"], jobs["sheets"]
-        # One build, its APK handed to every emulator: uploaded alone, for a day, and downloaded to the
-        # path `shoot` installs from.
+        # One build, its APK handed to every emulator: uploaded alone, for as long as the screenshots so
+        # that one job can run again, and downloaded to the path `shoot` installs from.
         self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror', built)
         self.assertIn("name: app-apk\n          path: ${{ runner.temp }}/app/app.apk\n"
-                      "          if-no-files-found: error\n          retention-days: 1", built)
+                      "          if-no-files-found: error\n          retention-days: 7", built)
         self.assertLess(built.index("app_steps.py build"), built.index("name: app-apk"))
         order = [shots.index(step) for step in (
             "app_steps.py kvm", "app_steps.py maestro",
@@ -704,8 +711,10 @@ class Shoot(Scratch):
         shots, sheet_names, beside = app_steps.check(folder)
         self.assertEqual(sorted(shots), sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
         self.assertEqual(sorted(sheet_names), sorted(f"contact-B01-{v}.jpg" for v in app_steps.VARIANTS))
-        # Without one job's part, its sheet can't be made (the step fails: `main` reports an OSError as
-        # a line), and the publish job's check refuses what there is.
+        # Without one part at every display, or one job's, a sheet can't be made (the step fails: `main`
+        # reports an OSError as a line), and the publish job's check refuses one job's gap too.
+        with self.assertRaises(FileNotFoundError):
+            app_steps.sheets(merged("one-part", [job for job in every if job[1] != app_steps.PARTS]), run=montage)
         folder = merged("one-short", [job for job in every if job != ("320", app_steps.PARTS)])
         with self.assertRaises(FileNotFoundError) as stopped:
             app_steps.sheets(folder, run=montage)

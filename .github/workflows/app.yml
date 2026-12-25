@@ -4,7 +4,7 @@
 # - gate, read-only: whether the branch has the app. Without it, the rest is skipped while neither
 #   main nor this branch has ever had it, and the gate fails once either has (T58).
 # - build, read-only: one standalone Android build (expo prebuild and Gradle) for the emulators'
-#   x86_64 alone, handed to them as an artifact kept for a day (ADR-075).
+#   x86_64 alone, handed to them as an artifact (ADR-075).
 # - shots, read-only, one job for each half of the Lab at each display (390 and 320 points, 390
 #   with 200 % text), in parallel: Android's emulator with hardware acceleration, and Maestro
 #   opening each of those states by its link at that display; uploaded as an artifact. On a failure,
@@ -92,8 +92,8 @@ jobs:
       - run: python3 tools/ci/ci_steps.py setup-pnpm
       - run: python3 tools/ci/ci_steps.py install
       # --retry-mirror: a second try from Google's copy of Maven Central, for this screenshot APK
-      # alone, which goes to this run's emulators and which no phone can install: its code is for
-      # x86_64 only (ADR-034, ADR-075; app-release's builds read Central only).
+      # alone, which goes to this run's emulators and which a phone won't install, its native code
+      # being for x86_64 only (ADR-034, ADR-075; app-release's builds read Central only).
       - name: the standalone Android build
         timeout-minutes: 45
         run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror
@@ -102,7 +102,7 @@ jobs:
           name: app-apk
           path: ${{ runner.temp }}/app/app.apk
           if-no-files-found: error
-          retention-days: 1  # for this run's emulators
+          retention-days: 7  # as long as the screenshots: one emulator's job can run again
 
   shots:
     name: shots (${{ matrix.display }}, ${{ matrix.part }})

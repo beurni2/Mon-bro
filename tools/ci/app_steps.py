@@ -24,7 +24,7 @@ or the scripts it runs, TRIGGERS, and by hand):
 - `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
 - `build` runs `expo prebuild --platform android` and a Gradle release build of the same code, a
   standalone APK (signed with the debug key that prebuild's template gives release builds; for
-  the emulator's ABI only: no phone can install it). app.yml's `build` job makes it once and hands
+  the emulator's ABI only, so a phone refuses it). app.yml's `build` job makes it once and hands
   it to the emulators' jobs (ADR-075). With `--retry-mirror`, which that job alone passes, a
   build that failed to download something is tried once more from Google's copy of Maven Central
   (`gradle`; ADR-034). Every other build reads Central itself, once: app-release's APK among them
@@ -376,8 +376,8 @@ def gradle(run, cwd, env, *, retry_mirror=False, command=GRADLE, timeout=GRADLE_
            wait=time.sleep):
     """Gradle's release build (`command`), its output printed when it ends. One attempt, reading
     Maven Central itself, unless `retry_mirror` is asked for, which only the emulator's screenshot
-    APK does (app.yml's `shots` job, `build --retry-mirror`; ADR-034): a build that is signed,
-    uploaded or installed on a phone never reads Google's copy. With it, a build that failed to
+    APK does (app.yml's `build` job, `build --retry-mirror`; ADR-034, ADR-075): a build signed for a
+    store, sent to one or installed on a phone never reads Google's copy. With it, a build that failed to
     download a plugin or a dependency is tried once more, after RETRY_WAIT seconds, with what it
     did download kept and Maven Central read from Google's copy (MIRROR): Central refuses GitHub's
     shared runner addresses for a while when they ask too much (runs 47919056266 and 47941210265),
@@ -900,7 +900,7 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
     states = len({SHOT.fullmatch(s).group(1) for s in shots})
     lines = [f"# {branch} at {sha[:7]}: the app's screenshots", "",
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
-             "(`expo prebuild` and Gradle) on Android's emulator, one for each display, where Maestro "
+             "(`expo prebuild` and Gradle) on Android's emulator, two for each display, where Maestro "
              "opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and "
              "at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
              "when it couldn't be.", "",
