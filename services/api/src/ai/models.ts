@@ -81,7 +81,7 @@ export const LANGUAGE_CANDIDATES = [
 
 /**
  * What `dev`'s evaluation reads, and nothing else (FQ59, FQ93; docs/plans/stage-2a-live.md): the language model
- * chosen, alone, so all 750 cases and the recordings. The embedding's and the speech model's prices, from the
+ * chosen, alone, so all 825 cases and the recordings. The embedding's and the speech model's prices, from the
  * same page on 22 December 2026: US$0.0017 a million tokens, rounded up to whole micro-dollars a thousand, and
  * US$0.000513 a minute of audio, rounded up to whole micro-dollars a second.
  */

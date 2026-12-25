@@ -8,7 +8,8 @@
 // into design/reference/claude-design/ by `app/st2a-handoff-4-export`), and handoff 4's part 3's
 // three proposals, which the founder approved on 20 December 2026: refresh and message from its
 // proposed-icons/ (design/reference/claude-design/handoff-4/part-3/proposed-icons/), sort from its
-// F25 and F26 (ux §02: "a consistent outline").
+// F25 and F26 (ux §02: "a consistent outline"), and handoff 6's heart (its proposed-icons/), which the founder
+// approved on 24 December 2026: outlined, or filled once something is kept (B26).
 // Decorative: the words beside each icon carry the meaning (T49).
 import Svg, { Path } from "react-native-svg";
 
@@ -40,17 +41,29 @@ export const ICONS = {
   message: "M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1Z",
   // The order of the offers (part 3's F25, F26).
   sort: "M8 4v16l-3-3 M16 20V4l3 3",
+  // A favourite (handoff 6's F03, F11).
+  heart: "M12 20.4 4.5 13C.8 9.2 3 4.5 6.8 4.5c2.1 0 3.9 1.2 5.2 3 1.3-1.8 3.1-3 5.2-3 3.8 0 6 4.7 2.3 8.5Z",
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color: string }) {
+export function Icon({
+  name,
+  size = 22,
+  color,
+  filled = false,
+}: {
+  name: IconName;
+  size?: number;
+  color: string;
+  filled?: boolean;
+}) {
   return (
     <Svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? color : "none"}
       stroke={color}
       strokeWidth={1.8}
       strokeLinecap="round"

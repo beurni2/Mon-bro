@@ -828,6 +828,9 @@
     "id": "B11-lecture-impossible"
   },
   {
+    "id": "B11-ajoute-aux-favoris"
+  },
+  {
     "id": "B12-envoyee",
     "reference": "design/reference/screens/B12-envoyee.png"
   },
@@ -1073,6 +1076,35 @@
     "id": "B25-hors-connexion"
   },
   {
+    "id": "B26-enregistre",
+    "reference": "design/reference/screens/B26-enregistre.png"
+  },
+  {
+    "id": "B26-retire"
+  },
+  {
+    "id": "B26-expire"
+  },
+  {
+    "id": "B26-boutique-indisponible"
+  },
+  {
+    "id": "B26-aucun-favori"
+  },
+  {
+    "id": "B26-hors-connexion"
+  },
+  {
+    "id": "B27-achat-termine",
+    "reference": "design/reference/screens/B27-achat-termine.png"
+  },
+  {
+    "id": "B27-sans-reference"
+  },
+  {
+    "id": "B27-aucun-achat"
+  },
+  {
     "id": "B30-joindre-une-preuve",
     "reference": "design/reference/screens/B30-joindre-une-preuve.png"
   },
@@ -1283,6 +1315,9 @@
   {
     "id": "B29-moi",
     "reference": "design/reference/screens/B29-moi.png"
+  },
+  {
+    "id": "B29-favoris-et-economies"
   },
   {
     "id": "B29-moi-invite",

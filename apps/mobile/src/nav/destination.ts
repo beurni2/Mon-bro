@@ -7,7 +7,8 @@
 // draft carried into the account (src/requests/draft.ts). Stage 3's is asking for a price: back on the
 // same pack of Le Prix du Jour, whose page anyone can open; and reserving at one of its prices, back on the
 // review of that shop's price, which holds nothing until « Réserver » is pressed there; and watching a pack's
-// price, back on its form, which makes no alert by itself.
+// price, back on its form, which makes no alert by itself; and keeping a pack or a shop, back on its page,
+// where nothing is kept until the heart is pressed again.
 export const DESTINATIONS = [
   "/accueil",
   "/recherches",
@@ -16,7 +17,7 @@ export const DESTINATIONS = [
   "/pro/accueil",
   "/trouve-moi-ca/apercu",
 ] as const;
-export type Destination = (typeof DESTINATIONS)[number] | `/prix-du-jour/${string}`;
+export type Destination = (typeof DESTINATIONS)[number] | `/prix-du-jour/${string}` | `/boutique/${string}`;
 
 /** A pack's page in Le Prix du Jour, by an id like the catalog's: letters, digits, « _ » and « - » alone. */
 const PACK = /^\/prix-du-jour\/(?!zones$|demandes$|alertes$)[A-Za-z0-9_-]{1,80}$/u;
@@ -28,6 +29,10 @@ const ALERT = /^\/prix-du-jour\/(?!zones\/|demandes\/|alertes\/)[A-Za-z0-9_-]{1,
 const isPack = (value: unknown): value is `/prix-du-jour/${string}` =>
   typeof value === "string" && (PACK.test(value) || PRICE.test(value) || ALERT.test(value));
 
+/** A shop's public page, by its public id. */
+const SHOP = /^\/boutique\/[A-Za-z0-9_-]{1,80}$/u;
+const isShop = (value: unknown): value is `/boutique/${string}` => typeof value === "string" && SHOP.test(value);
+
 export const priceReview = (variantId: string, priceId: string) =>
   `/prix-du-jour/${variantId}/reserver?prix=${priceId}` as const;
 
@@ -38,6 +43,6 @@ export const HOME: Destination = "/accueil";
 /** The place a `next` parameter names, if it's one of the app's; Accueil otherwise. */
 export function destinationOf(next: unknown): Destination {
   const value = Array.isArray(next) ? (next as unknown[])[0] : next;
-  if (isPack(value)) return value;
+  if (isPack(value) || isShop(value)) return value;
   return (DESTINATIONS as readonly unknown[]).includes(value) ? (value as Destination) : HOME;
 }

@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { EVALUATED_MODELS, LANGUAGE_CANDIDATES as languages } from "../models.ts";
 import type { EvalCase } from "./case.ts";
+import { CASES } from "./cases.ts";
 import { comparisonOf, percent, publishedScores, publishedSpoken, reportOf, type Reported } from "./report.ts";
 import type { CaseScore } from "./score.ts";
 import { SPOKEN, type SpokenScore } from "./spoken.ts";
@@ -101,6 +102,21 @@ describe("reportOf", () => {
     const scores = [score({ unsaid: 2 }), score({ unsaid: 1 })];
     expect(reportOf(run({ scores }))).toContain("3 facts were left out, never held");
     expect(missed).toContain("| Fabricated values held at once | 1 | 0 | **no** |");
+  });
+
+  it("says when Le Prix du Jour's cases were left out, in a run that ended alone", () => {
+    const [priced] = CASES.filter((each) => each.mode === "daily_price_search");
+    if (priced === undefined) throw new Error("no case");
+    const cases = [CASE, priced];
+    const said = "**1 of Le Prix du Jour's cases weren't read: its switch, `ai_price_guidance`, was off";
+    expect(reportOf(run({ cases }))).toContain(said);
+    // Some families read and not others: no target met, or missed.
+    const category = (report: string) => report.split("\n").find((line) => line.startsWith("| Category |"));
+    expect(category(reportOf(run({ cases })))).toBe("| Category | 100.0 % (1 of 1) | at least 97 % | - |");
+    expect(category(reportOf(run()))).toBe("| Category | 100.0 % (1 of 1) | at least 97 % | yes |");
+    expect(reportOf(run({ cases, scores: [score(), score({ id: priced.id })] }))).not.toContain("weren't read");
+    expect(reportOf(run({ cases, stopped: "asked again" }))).not.toContain("weren't read");
+    expect(reportOf(run({ cases, endedAt: null }))).not.toContain("weren't read");
   });
 
   it("says a run that stopped, its failed calls by code, and the cases the catalog couldn't answer", () => {
@@ -259,6 +275,18 @@ describe("comparisonOf", () => {
       ...more,
     });
   const lineOf = (report: string, name: string) => report.split("\n").find((line) => line.startsWith(`| ${name} |`));
+
+  it("says which model didn't read Le Prix du Jour's cases, and holds it to no target", () => {
+    const [priced] = CASES.filter((each) => each.mode === "daily_price_search");
+    if (priced === undefined) throw new Error("no case");
+    const cases = [CASE, priced];
+    const wrong = score({ category: false });
+    const report = comparisonOf([of(0, [wrong], { cases }), of(1, [wrong, score({ id: priced.id })], { cases })]);
+    const said = "didn't read 1 of the 2 sentences, Le Prix du Jour's, so its column can't be compared with the others";
+    expect(report.split(said)).toHaveLength(2);
+    expect(report).toContain(`**\`@cf/ibm-granite/granite-4.0-h-micro\` ${said}: its switch`);
+    expect(lineOf(report, "Category")).toBe("| Category | at least 97 % | 0.0 % (0 of 1) | **50.0 % (1 of 2)** |");
+  });
 
   it("puts each model's figures in its own column, what misses its target in bold", () => {
     const report = comparisonOf([

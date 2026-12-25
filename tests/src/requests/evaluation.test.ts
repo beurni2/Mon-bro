@@ -52,6 +52,8 @@ interface Given {
   readonly categories: readonly { readonly id: string; readonly name: string; readonly parent_id?: string }[];
   readonly schemas: readonly { readonly category_id: string; readonly attributes: readonly Attribute[] }[];
   readonly brands?: readonly string[];
+  /** Le Prix du Jour's: the packs' names, by their families. */
+  readonly names?: readonly string[];
   readonly products: readonly {
     readonly entry_id: string;
     readonly version: number;
@@ -128,8 +130,59 @@ const UNKNOWN = [
   "égal",
 ];
 
+/**
+ * What a right reading of `each` answers in Le Prix du Jour: what the product is called, and what tells its packs apart.
+ * `apart` reads it as the instructions' examples do: a bare name, its category beside it, a detail as a value.
+ */
+function rightPrice({ labels }: EvalCase, given: Given, apart = false): string {
+  const { words } = given;
+  const { name, detail, category, brand, size, may, unknown = [] } = labels;
+  const id = typeof category === "string" ? category : apart ? may?.category?.[0] : undefined;
+  const schema = given.schemas.find((known) => known.category_id === id);
+  const by = (...names: readonly string[]) => quoteOf(words, (run) => carries(run, names));
+  const say =
+    id === undefined ? [] : [given.categories.find((known) => known.id === id)?.name ?? "", ...(SAYING[id] ?? [])];
+  const kind = say.find((each) => carries(words, [each]));
+  const valued = (key: string, value: string | number | boolean) => {
+    const attribute = schema?.attributes.find((each) => each.key === key);
+    if (attribute === undefined) return [];
+    const choice = attribute.choices?.find((each) => each.value === value)?.label;
+    const said = typeof value === "number" ? numberQuote(words, value) : by(choice ?? attribute.label, key);
+    return [factOf(said, key, value)];
+  };
+  const details = apart
+    ? Object.entries(may?.requirements ?? {}).flatMap(([key, [value]]) =>
+        value === undefined ? [] : valued(key, value),
+      )
+    : [];
+  // The catalog's own name for it when the words hold it whole, the longest first; else what they call it.
+  const told = [name, detail].filter((each) => each !== undefined);
+  const whole = quoteOf(words, (run) => told.every((each) => carries(run, [each])));
+  const [known] = (given.names ?? [])
+    .filter((each) => carries(words, [each]) && told.every((one) => carries(each, [one])))
+    .sort((a, b) => b.length - a.length);
+  const said = name === undefined ? kind : apart && details.length > 0 ? name : whole;
+  const called = apart ? said : (known ?? said);
+  const placed = id !== undefined && (kind !== undefined || typeof category === "string" || name !== undefined);
+  return answerOf(
+    ...(called === undefined ? [] : [factOf(by(called), "NAME", called)]),
+    ...(placed ? [factOf(kind === undefined && name !== undefined ? by(name) : by(...say), "CATEGORY", id)] : []),
+    ...(brand === undefined ? [] : [factOf(by(brand), "BRAND", brand)]),
+    ...(size === undefined ? [] : [factOf(sizeQuote(words), "PACK", null)]),
+    ...details,
+    ...Object.entries(labels.requirements ?? {}).flatMap(([key, value]) => valued(key, value)),
+    ...unknown.map((key) => factOf(by(...UNKNOWN), key, null, "unknown")),
+  );
+}
+/** What says a pack's size: its number, in figures or in letters, with its unit. */
+const sizeQuote = (words: string) =>
+  /(?:\d[\d ]*|vingt-cinq |cinquante |cinq )(?:kg|kilos|litres|ml|g|l)(?!\p{L})/iu.exec(words)?.[0] ?? words;
+
+const priced = ({ mode }: EvalCase) => mode === "daily_price_search";
+
 /** What a right reading of `each` answers, as far as the context lets it: a value needs its category's schema. */
 function rightAnswer(each: EvalCase, given: Given): string {
+  if (each.mode === "daily_price_search") return rightPrice(each, given);
   const { chosen } = each;
   const { words } = given;
   // Without a question, one of the ways the labels hold a thing.
@@ -277,7 +330,10 @@ async function run(
     const within: EvalDeps["within"] = (body) => body(tx);
     const scores: CaseScore[] = [];
     for (const each of cases) {
-      const ran = await evaluated({ clock, language: language(each), embedding: fakeEmbedding(), within }, each);
+      const ran = await evaluated(
+        { clock, language: language(each), embedding: fakeEmbedding(), within, undone: within },
+        each,
+      );
       seen(each, ran);
       scores.push(scoreOf(each, ran));
     }
@@ -375,18 +431,44 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     // What waits for the buyer's tap (docs/plans/stage-2a-guidance-shape.md section 4).
     expect(waits).toEqual({ category: 23, asked: 282, ofAmount: 200, ofProduct: 53 });
     const figures = figuresOf(scores);
-    expect(figures).toMatchObject({ cases: 750, unpublished: 0, unavailable: 0, invented: 0, proposed: 0 });
+    expect(figures).toMatchObject({ cases: 825, unpublished: 0, unavailable: 0, invented: 0, proposed: 0 });
     // Each figure has cases to count.
     for (const share of Object.values(figures.shares)) expect(share.of).toBeGreaterThan(150);
     // What a report says beside the first candidate's figure.
-    expect(figures.shares.first).toEqual(BY_ITSELF.firstOfARightReading);
+    const daily = (score: CaseScore) => score.family === "price_variants";
+    expect(figuresOf(scores.filter((score) => !daily(score))).shares.first).toEqual(BY_ITSELF.firstOfARightReading);
+    // « cinquante kilos », « cinq litres »: a size in letters waits for a tap, and until then the name alone finds.
+    expect(scores.filter((score) => daily(score) && score.first === false).map(({ id }) => id)).toEqual([
+      "price_variants-007",
+      "price_variants-025",
+    ]);
+    expect(figuresOf(scores.filter(daily)).shares).toMatchObject({
+      recall: BY_ITSELF.recallOfTheName,
+      first: BY_ITSELF.firstOfARightPrice,
+    });
+  }, 60_000);
+
+  it("a reading as the instructions' examples answer is as right: a bare name, its category, a detail as a value", async () => {
+    const scores = await run(CASES.filter(priced), (each) => reader((given) => rightPrice(each, given, true)));
+    expect(missedOf(scores)).toEqual({
+      // The one scented rice followed is in Alimentation, which has no such value: only its name finds it.
+      "price_variants-003": ["recall"],
+      "price_variants-008": ["recall"],
+      // « huile d'olive », which nobody follows: its category waits for a tap in the name's place.
+      "price_variants-032": ["mandatory"],
+    });
+    expect(figuresOf(scores)).toMatchObject({ invented: 0, proposed: 0 });
   }, 60_000);
 
   // How a model may quote for each fact: more than its words, or a number without its unit.
-  const between = Object.fromEntries(
-    // « frigo ou ventilateur »: with the same words for both, the server can't tell which says which.
-    ["ambiguities-011", "ambiguities-027", "ambiguities-032"].map((id) => [id, ["question"]] as const),
-  );
+  const between = {
+    ...Object.fromEntries(
+      // « frigo ou ventilateur »: with the same words for both, the server can't tell which says which.
+      ["ambiguities-011", "ambiguities-027", "ambiguities-032"].map((id) => [id, ["question"]] as const),
+    ),
+    // Two products, each with its size: with the same words for both, neither size is the first's.
+    "price_variants-071": ["mandatory"],
+  };
   it.each([
     ["the whole message", (_said: string, words: string) => words, between],
     ["a number's figures alone", (said: string) => /\d+(?:[ .,]\d+)*/u.exec(said)?.[0] ?? said, {}],
@@ -406,7 +488,7 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
   );
 
   it("the right category alone finds nearly everything in so small a catalog, as each report says", async () => {
-    const found = CASES.filter((each) => each.labels.finds !== undefined && each.labels.finds.length > 0);
+    const found = CASES.filter(({ mode, labels: { finds = [] } }) => mode !== "daily_price_search" && finds.length > 0);
     const scores = await run(found, (each) =>
       reader(({ words }) => {
         const [category] = categoriesOf(each.labels);
@@ -415,6 +497,23 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
     );
     const { recall, first } = figuresOf(scores).shares;
     expect({ recall, first }).toEqual({ recall: BY_ITSELF.recallOfTheCategory, first: BY_ITSELF.firstOfTheCategory });
+    // In Le Prix du Jour, what the product is called, or its brand where the words give no name.
+    const packs = CASES.filter((each) => priced(each) && each.labels.finds?.length !== 0);
+    const named = await run(packs, (each) =>
+      reader((given) => {
+        const { facts } = JSON.parse(rightPrice(each, given, true)) as { readonly facts: readonly Fact[] };
+        const [name] = [
+          ...facts.filter(({ what }) => what === "NAME"),
+          ...facts.filter(({ what }) => what === "BRAND"),
+        ];
+        return answerOf(...(name === undefined ? [] : [name]));
+      }),
+    );
+    const { shares } = figuresOf(named);
+    expect({ recall: shares.recall, first: shares.first }).toEqual({
+      recall: BY_ITSELF.recallOfTheName,
+      first: BY_ITSELF.firstOfTheName,
+    });
   }, 60_000);
 
   it("an answer outside the contract is refused twice and leaves the manual form, in both modes", async () => {
@@ -471,7 +570,8 @@ describe("the evaluation's cases, on db/seed/'s catalog", () => {
   it("the test adapter's answers are always valid; its other figures say nothing of a real model", async () => {
     const fake = fakeLanguage();
     const scores = await run(CASES, () => fake);
-    expect(figuresOf(scores).shares.valid).toEqual({ right: 750, of: 750 });
+    expect(missedOf(scores.filter((score) => score.valid !== true))).toEqual({});
+    expect(figuresOf(scores).shares.valid).toEqual({ right: 825, of: 825 });
   }, 60_000);
 
   it("a plural finds its singular, and a three-letter word only a category that begins with it or its plural", async () => {

@@ -7,15 +7,21 @@
 // never moved, and one found wrong is corrected in place, with its report's date saying which wording ran.
 
 import type { AiMode } from "../models.ts";
-import type { Importance, Wanted } from "../sessions.ts";
+import type { Importance, PackSize, Wanted } from "../sessions.ts";
 import type { Reason } from "../validate.ts";
 
-/** ai §18.1's families that Trouve-moi ça and Mes produits need; the others come with their features' stages. */
+/** ai §18.1's families that Trouve-moi ça, Mes produits and Le Prix du Jour need; the others come with their features' stages. */
 export type Family =
-  "ordinary_search" | "local_vocabulary" | "ambiguities" | "numerical" | "registrations" | "adversarial";
+  | "ordinary_search"
+  | "local_vocabulary"
+  | "ambiguities"
+  | "numerical"
+  | "registrations"
+  | "adversarial"
+  | "price_variants";
 
 /** The modes a case may be in: the private offer's isn't in ai §18.1's list. */
-export type EvalMode = Extract<AiMode, "individual_search" | "merchant_product_selection">;
+export type EvalMode = Extract<AiMode, "individual_search" | "merchant_product_selection" | "daily_price_search">;
 
 /** Attribute values by key, as the category's schema types them. */
 export type Values = Readonly<Record<string, string | number | boolean>>;
@@ -38,8 +44,17 @@ export interface Labels {
   readonly preferred?: Values;
   /** The keys the user says they don't know. */
   readonly unknown?: readonly string[];
-  /** Mes produits' brand, as the catalog spells it. */
+  /** Mes produits' or Le Prix du Jour's brand, as the catalog spells it. */
   readonly brand?: string;
+  /** Le Prix du Jour's: the words the product is called by, each of which the name held says (« riz »). */
+  readonly name?: string;
+  /**
+   * Le Prix du Jour's: the word that tells it from others of its name (« parfumé »), said by the name held, or held as a
+   * value `may` allows.
+   */
+  readonly detail?: string;
+  /** Le Prix du Jour's: what one unit of the pack weighs or holds. */
+  readonly size?: PackSize;
   readonly condition?: Wanted;
   readonly quantity?: number;
   /** The budget; `null` when the words hold a number that could pass for one and isn't. */
@@ -51,7 +66,10 @@ export interface Labels {
    * question, the ways one thing the words require may be held ("riz parfumé"), any one of them.
    */
   readonly orHolds?: readonly Settled[];
-  /** Published entries, one of which a right reading finds; absent when the catalog holds none. */
+  /**
+   * Published entries, one of which a right reading finds; absent when the catalog holds none. In Le Prix du Jour,
+   * empty when no pack followed is what the words ask for, so a pack found is one nobody asked for.
+   */
   readonly finds?: readonly string[];
   /** What a right reading may also hold, and loses nothing by leaving out ("télé connectée" and the Wi-Fi). */
   readonly may?: May;
@@ -68,6 +86,8 @@ export interface Settled {
 }
 
 export interface May {
+  /** Le Prix du Jour's: what the catalog calls it, when the words say it otherwise (« frigo »). */
+  readonly name?: readonly string[];
   readonly category?: readonly string[];
   readonly requirements?: Readonly<Record<string, readonly (string | number | boolean)[]>>;
   readonly condition?: Wanted;

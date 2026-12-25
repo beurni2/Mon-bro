@@ -91,13 +91,13 @@ interface Given {
   readonly usage: () => Promise<{ readonly role: string; readonly calls: number }[]>;
 }
 
-/** `body` on the seeded catalog, both guidances on and no other job due, everything rolled back after. */
+/** `body` on the seeded catalog, the three guidances on and no other job due, everything rolled back after. */
 async function given<T>(body: (given: Given) => Promise<T>): Promise<T> {
   return rolledBack(sql, async (tx) => {
     for (const seed of await readSeeds(join(ROOT, "db", "seed"))) await applySeed(tx, seed);
     // A switch's history is asked for at commit, which never comes; the seeds had it asked at once.
     await tx`SET CONSTRAINTS ALL DEFERRED`;
-    for (const key of GUIDANCE) await put(tx, key, true);
+    for (const key of [...GUIDANCE, "ai_price_guidance"]) await put(tx, key, true);
     for (const key of ["ai_embeddings", "ai_voice"]) await put(tx, key, false);
     await tx`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state IN ('queued', 'running')`;
     await tx`UPDATE app.ai_evaluation SET state = 'done', ended_at = asked_at WHERE state = 'running'`;
@@ -859,22 +859,125 @@ describe("a run of the evaluation", () => {
     });
   });
 
+  /** `sql`, and how each transaction asked of it began. */
+  function watching(sql: Sql) {
+    const begun: string[] = [];
+    const watched = new Proxy(sql, {
+      get: (target, name): unknown =>
+        name === "begin"
+          ? (...asked: unknown[]) => {
+              begun.push(typeof asked[0] === "string" ? asked[0] : "write");
+              return (target.begin as (...asked: unknown[]) => unknown)(...asked);
+            }
+          : Reflect.get(target, name),
+    });
+    return { begun, watched };
+  }
+
   it("writes nothing else: each case is read in read-only transactions", async () => {
     await given(async ({ deps, work }) => {
-      const begun: string[] = [];
-      const watched = new Proxy(deps.sql, {
-        get: (target, name): unknown =>
-          name === "begin"
-            ? (...asked: unknown[]) => {
-                begun.push(typeof asked[0] === "string" ? asked[0] : "write");
-                return (target.begin as (...asked: unknown[]) => unknown)(...asked);
-              }
-            : Reflect.get(target, name),
-      });
+      const { begun, watched } = watching(deps.sql);
       await askEvaluation(deps, mine(deps));
       expect(await work(0, { ...deps, sql: watched })).toBe("more");
       // The claim, the case's choice; its labels, the switch, the context, the merge; the score; the wait.
       expect(begun).toEqual(["write", "write", "read only", "read only", "read only", "read only", "write", "write"]);
+    });
+  });
+
+  const PRICED = CASES.filter((each) => each.mode === "daily_price_search");
+
+  it("follows Le Prix du Jour's packs while it reads a case, and keeps none of it: the founder's stay as they were", async () => {
+    await given(async ({ tx, pool, deps, work }) => {
+      // One of the cases' packs, which the founder follows already.
+      await tx`
+        WITH started AS (
+          INSERT INTO app.daily_pack_change (id, variant_id, number, change, reason, operator_id, changed_at)
+          VALUES ('dpc_eval_test', 'var_seed_riz_brise_25kg', 1, 'followed', 'Suivi au marché', 'usr_founder', ${AT})
+          RETURNING id, variant_id, changed_at)
+        INSERT INTO app.daily_pack (variant_id, change_id, followed_since) SELECT variant_id, id, changed_at FROM started`;
+      const followed = () => tx`SELECT * FROM app.daily_pack ORDER BY variant_id COLLATE "C"`;
+      const changes = () => tx`SELECT * FROM app.daily_pack_change ORDER BY id COLLATE "C"`;
+      const before = [[...(await followed())], [...(await changes())]];
+      const [first] = PRICED;
+      if (first === undefined) throw new Error("no case");
+      const id = await askEvaluation(deps, mine(deps, [first]));
+      const { begun, watched } = watching(deps.sql);
+      expect(await work(0, { ...deps, sql: watched }, [first])).toBe("more");
+      // The claim, the case's choice; its labels alone in a read-only one; the context and the merge, undone; the
+      // score; the wait.
+      expect(begun).toEqual(["write", "write", "read only", "write", "write", "write", "write"]);
+      expect([[...(await followed())], [...(await changes())]]).toEqual(before);
+      expect((await evaluationAt(pool, id))?.scores).toMatchObject([
+        { id: first.id, family: "price_variants", outcome: "read", recall: true },
+      ]);
+    });
+  });
+
+  it("counts no other pack the founder follows, for a case or against it", async () => {
+    await given(async ({ tx, pool, deps, work }) => {
+      // Another rice, of the size the case asks for, beside the seeds'.
+      const copied = {
+        entry_id: "var_eval_other_rice",
+        title: "Riz brisé · 25 kg",
+        state: "draft",
+        published_at: null,
+      };
+      await tx`
+        INSERT INTO app.catalog_entry
+        SELECT (jsonb_populate_record(e, '{"id":"var_eval_other_rice"}')).*
+        FROM app.catalog_entry e WHERE e.id = 'var_seed_riz_brise_25kg'`;
+      await tx`
+        INSERT INTO app.variant
+        SELECT (jsonb_populate_record(v, '{"id":"var_eval_other_rice","label":"Riz brisé · 25 kg","equivalence_key":"another rice"}')).*
+        FROM app.variant v WHERE v.id = 'var_seed_riz_brise_25kg'`;
+      await tx`
+        INSERT INTO app.catalog_version
+        SELECT (jsonb_populate_record(v, ${tx.json({ ...copied, published_by: null })})).*
+        FROM app.catalog_version v WHERE v.entry_id = 'var_seed_riz_brise_25kg' ORDER BY v.number DESC LIMIT 1`;
+      await tx`
+        UPDATE app.catalog_version SET state = 'published', published_at = saved_at, published_by = 'usr_founder'
+        WHERE entry_id = 'var_eval_other_rice'`;
+      await tx`
+        WITH started AS (
+          INSERT INTO app.daily_pack_change (id, variant_id, number, change, reason, operator_id, changed_at)
+          VALUES ('dpc_eval_other', 'var_eval_other_rice', 1, 'followed', 'Suivi au marché', 'usr_founder', ${AT})
+          RETURNING id, variant_id, changed_at)
+        INSERT INTO app.daily_pack (variant_id, change_id, followed_since) SELECT variant_id, id, changed_at FROM started`;
+      // Its publication's own jobs, which another test reads.
+      await tx`UPDATE app.job SET state = 'done', lease_until = NULL WHERE state = 'queued'`;
+      const [first] = PRICED;
+      if (first === undefined) throw new Error("no case");
+      // Found first by its title, so it would take the first place if it counted.
+      const id = await askEvaluation(deps, mine(deps, [first]));
+      expect(await work(60_000, deps, [first])).toBe("done");
+      expect((await evaluationAt(pool, id))?.scores).toMatchObject([{ id: first.id, recall: true, first: true }]);
+    });
+  });
+
+  it("leaves Le Prix du Jour's cases out while its switch is off, and reads the others (T69)", async () => {
+    await given(async ({ tx, pool, deps, work }) => {
+      await put(tx, "ai_price_guidance", false);
+      const [other] = SOME;
+      const [first] = PRICED;
+      if (other === undefined || first === undefined) throw new Error("no case");
+      const id = await askEvaluation(deps, mine(deps, [first, other]));
+      expect(await work(60_000, deps, [first, other])).toBe("done");
+      const run = await evaluationAt(pool, id);
+      expect(run).toMatchObject({ state: "done", stoppedFor: null });
+      expect(run?.scores.map((score) => score.id)).toEqual([other.id]);
+    });
+  });
+
+  it("goes on without Le Prix du Jour's cases once its switch is turned off among them (T69)", async () => {
+    await given(async ({ tx, pool, deps, work }) => {
+      const cases = [...PRICED.slice(0, 2), ...SOME.slice(0, 1)];
+      const id = await askEvaluation(deps, mine(deps, cases));
+      expect(await work(0, deps, cases)).toBe("more");
+      await put(tx, "ai_price_guidance", false);
+      expect(await work(60_000, deps, cases)).toBe("done");
+      const [first, , other] = cases;
+      const read = (await evaluationAt(pool, id))?.scores.map((score) => score.id);
+      expect(new Set(read)).toEqual(new Set([first?.id, other?.id]));
     });
   });
 });
@@ -899,10 +1002,10 @@ describe("ops ai-eval", () => {
           say: (line) => said.push(line),
         });
         expect(said.at(-1)).toMatch(
-          /^@cf\/mistralai\/mistral-small-3\.1-24b-instruct: 750 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
+          /^@cf\/mistralai\/mistral-small-3\.1-24b-instruct: 825 cases read, 0 not in dev's catalog; 60 recordings done; the report is in /u,
         );
         const report = await readFile(join(folder, "ai", "report.md"), "utf8");
-        expect(report).toContain("750 of 750 cases done");
+        expect(report).toContain("825 of 825 cases done");
         expect(report).toContain("- language: `@cf/mistralai/mistral-small-3.1-24b-instruct` (cloudflare_workers_ai).");
         expect(report).toContain("- embedding: `@cf/google/embeddinggemma-2` (cloudflare_workers_ai).");
         expect(report).toContain("- speech: `@cf/openai/whisper-large-v3-turbo` (cloudflare_workers_ai).");
@@ -992,7 +1095,7 @@ describe("ops ai-eval", () => {
         );
         expect(
           said.filter((line) => line.startsWith("run aev_")).map((line) => line.replace(/^run aev_[^,]+, /u, "")),
-        ).toEqual([GRANITE, GEMMA, MISTRAL].map(({ model }) => `${model}: 75 cases`));
+        ).toEqual([GRANITE, GEMMA, MISTRAL].map(({ model }) => `${model}: 82 cases`));
         // The same words, in the same order, to each; and no recording to the speech model.
         const [granite, gemma, mistral] = [GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model) ?? []);
         expect(new Set(granite).size).toBeGreaterThan(70);
@@ -1004,12 +1107,12 @@ describe("ops ai-eval", () => {
         );
         const report = await readFile(join(folder, "report.md"), "utf8");
         expect(report).toMatch(
-          /^# AI evaluation\n\nThe same 75 sentences for each language model, one after another\./u,
+          /^# AI evaluation\n\nThe same 82 sentences for each language model, one after another\./u,
         );
         expect(report).toContain(
-          "**`@cf/google/gemma-4-26b-a4b-it` read 10 of the 75 sentences before its run stopped",
+          "**`@cf/google/gemma-4-26b-a4b-it` read 10 of the 82 sentences before its run stopped",
         );
-        expect(report).toContain("| Sentences answered in time | all | 75 of 75 | 0 of 10 | 75 of 75 |");
+        expect(report).toContain("| Sentences answered in time | all | 82 of 82 | 0 of 10 | 82 of 82 |");
         expect(report).toContain("\n## `@cf/mistralai/mistral-small-3.1-24b-instruct`\n");
         // The publishing job reads the first run's id, time and scores; the others are beside them.
         const file = JSON.parse(await readFile(join(folder, "scores.json"), "utf8")) as {
@@ -1034,7 +1137,7 @@ describe("ops ai-eval", () => {
         const again = { sql: pool, models: COMPARED, out: folder, say: () => undefined };
         await aiEval({ ...again, run: file.id, sleep: read });
         const whole = await readFile(join(folder, "report.md"), "utf8");
-        expect(whole).toContain("| Sentences answered in time | all | 75 of 75 | 75 of 75 | 75 of 75 |");
+        expect(whole).toContain("| Sentences answered in time | all | 82 of 82 | 82 of 82 | 82 of 82 |");
         expect(whole).not.toContain("before its run stopped");
         expect([GRANITE, GEMMA, MISTRAL].map(({ model }) => asked.get(model)?.length)).toEqual([
           granite?.length,
@@ -1125,7 +1228,7 @@ describe("ops ai-eval", () => {
           say: (line) => said.push(line),
         });
         await expect(asking).rejects.toThrow(
-          /60 minutes are over and @cf\/google\/gemma-4-26b-a4b-it's run hasn't ended \(0 of its 75 cases read\); /u,
+          /60 minutes are over and @cf\/google\/gemma-4-26b-a4b-it's run hasn't ended \(0 of its 82 cases read\); /u,
         );
         expect(waited).toBe(3_600_000);
         const ids = said.flatMap((line) => /^run (aev_[^,]+),/u.exec(line)?.slice(1) ?? []);

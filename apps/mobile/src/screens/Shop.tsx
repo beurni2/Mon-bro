@@ -17,6 +17,7 @@ import { Link } from "../ui/Link.tsx";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
+import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 
 export type ShopReviewsProps =
   | { kind: "loading" }
@@ -36,6 +37,8 @@ export type ShopPageProps = {
     | null;
   /** The page as last read, offline or after a failed read: when it was read (T49). */
   stale: { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void } | null;
+  /** Keeps the shop in Favoris (Stage 3, slice 9; B26); null until it's known whether it's kept. */
+  heart: HeartProps | null;
   /** Reached from another branch of the same shop (F57). */
   changed: boolean;
   /** « Électronique · Maison », once the catalog's names are read. */
@@ -212,6 +215,7 @@ export function ShopPage(props: ShopPageProps) {
       title={tb("shop.pageTitle")}
       onBack={props.onBack}
       backLabel={tb("shop.pageTitle")}
+      action={view && props.heart ? <PageHeart heart={props.heart} /> : undefined}
       testID={view ? "shop" : "shop-waiting"}
     >
       {stale ? (
@@ -227,6 +231,7 @@ export function ShopPage(props: ShopPageProps) {
           {tb("receipt.staleBody")}
         </FailurePanel>
       ) : null}
+      <KeptLine heart={props.heart} />
       {stopped?.kind === "loading" ? (
         <Txt variant="sub" accessibilityLiveRegion="polite" testID="shop-loading">
           {tb("shop.loading")}

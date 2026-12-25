@@ -1,0 +1,64 @@
+# Stage 3, api slice 11, third part: Le Prix du Jour's 75 sentences
+
+`api/st3-price-evaluation`, after `api/st3-price-guidance` (`docs/plans/stage-3-price-guidance.md` section 4). No migration and no change to the contract. Its sources: ai §18.1 (« Standardized price variants, 75 »), §18.2; T34's spirit applied to a model (a figure is measured, never assumed), T62, T66, T68, T69; FQ22, FQ59, FQ93; ADR-061, ADR-063; `docs/plans/stage-2a-evaluation.md`, whose runner, scorer and report these cases join.
+
+## 1. What it answers
+
+Before a real buyer's sentence reaches a model in Le Prix du Jour, the founder sees how often the model reads one right: the product, its brand, its size, and the pack found. The evaluation had 750 sentences for Trouve-moi ça and Mes produits; it has 825.
+
+## 2. The sentences
+
+All synthetic, on `db/seed/`'s invented products (FQ93), in `services/api/src/ai/eval/cases/prices.ts`:
+
+| What the words ask for | Sentences |
+|---|---|
+| Rice | 20 |
+| Oil | 12 |
+| Cement | 6 |
+| Televisions | 12 |
+| Telephones | 7 |
+| Refrigerators | 5 |
+| Other products, three of them followed by nobody | 7 |
+| Beside the search: two products, a place, an order, a price put in the shops' mouth | 6 |
+
+- **A case labels** the name the product is called by (« riz »), the word that tells it from others of that name (« parfumé »), its brand, one unit's size, a category with its values where the pack is told apart by them, and the packs a right reading finds.
+- **A name is right** when it says the label's words in the sentence's own words or the catalog's. « Riz brisé » held for a sentence that says « riz » alone counts as fabricated.
+- **A detail is right in the name or as a value** (« riz parfumé », or « riz » with the type « Parfumé »): the instructions let a model do either.
+- **A category held beside the name** is no mistake when the followed packs of that name are in it. Fifteen sentences need theirs, since a screen's size or a refrigerator's freezer is a value of the category; it's scored there.
+- **A size is labelled only where the words are sure of it.** « riz de 5 à 10 kg », « 25 ou 50 kg », « plus de 25 kg » and « 1 litre et demi » label none, and a size held for one of them counts as fabricated.
+- **Seven sentences ask for a pack nobody follows** (« huile d'olive 5 litres », « téléviseur 55 pouces »). They find nothing, and a pack shown for one counts as fabricated, unless a value still waits for the buyer's tap.
+
+## 3. The run
+
+- **Each case follows its own packs, for one transaction.** `dev` follows the few packs the founder chose, too few to tell a right reading from a wrong one. So the runner follows the cases' packs inside the transaction that reads them, then rolls it back (`services/api/src/ai/eval/run.ts` `following`, `services/api/src/ai-evaluation.ts` `undoing`). No pack is followed, no shop is asked to confirm one, and no buyer sees one for it.
+- **No transaction is open while the model answers** (T24): the context is read in one, the answer merged in another, each following the packs and undoing it.
+- **Following the packs is in those two times** in the report: about five milliseconds each, measured on the test database.
+- **What the founder follows besides counts neither way:** the packs found are read among the cases' own.
+- **It locks what following a pack locks:** each pack's variant, in the ids' order (T24), for the time of one context or one merge. The founder following the same pack in Studio at that instant waits for its end. If theirs is written first, the case fails, and is read again at the job's next try.
+- **The switch decides** (T69). While `ai_price_guidance` is off, these cases are left out and the others read, as recordings are without `ai_voice`. The month's budget stops every mode at once: spent among the other cases, the run stops; spent among these, it ends without the rest. The report says how many were left out, and holds no figure to its target then.
+- **The prompts of each mode the cases are in are in the run's fingerprint,** so a run never goes on across a change of them.
+- **The report** gains the family. It says what the small catalog gives by itself: here, the name or the brand alone already finds the pack among the first five in 68 of 68, and first in 52. So for this family « Mandatory requirements » and the first candidate tell more than the recall.
+- **A run's overall figures now cover 825 sentences.** Compared with a run of 750, they're read family by family, and the report says so.
+
+## 4. What a perfect reader gets
+
+Two readers answer from the labels:
+
+- **One names the product as the words do** (« riz brisé »): all 75 are right, the pack is found in 68 of 68 and comes first in 66. « le riz de cinquante kilos » and « un bidon d'huile de cinq litres » say the size in letters, so it waits for the buyer's tap, and until then the name alone finds.
+- **One answers as the instructions' own examples do** (« riz », its category, the type « Brisé »): nothing is fabricated, and three sentences miss something. The one scented rice followed is in Alimentation, whose schema has no type, so « riz parfumé » read as a value finds none (2). « huile d'olive » gives way to its category, which waits for a tap (1).
+
+Writing the sentences found two faults, corrected here:
+
+- **A quote of the figures alone** (« 25 » of « 25 kg ») lost the size, though the evaluation tries that way of quoting on every sentence. The unit right after the figures quoted is now read with them, and never another's: « 5 sacs de riz et 5 litres d'huile » says no size of rice (`services/api/src/ai/validate.ts` `packSizeSaid`).
+- **The test adapter** joined words that weren't side by side (« riz … cinquante » as one name). It quotes one run of words now (`services/api/src/ai/language.ts` `firstRun`). It answers in tests and in the local server alone.
+
+## 5. Tests
+
+- **The labels** (`services/api/src/ai/eval/cases.test.ts`): the counts; each name, brand and size in its own words, both ways; each pack to find among those the run follows.
+- **The scorer** (`score.test.ts`): a right reading gets every part, one thing wrong costs that part; a detail in the name or as a value; a stray pack and a name nobody gave count as fabricated.
+- **On the seeds** (`tests/src/requests/evaluation.test.ts`): both perfect readers; the model quoting the whole message, or the figures alone; the name alone; the test adapter.
+- **The run** (`tests/src/requests/evaluation-run.test.ts`): nothing kept of what a case follows; what else is followed counts neither way; the cases left out while the switch is off, or once it's turned off among them; `ops ai-eval`'s report over all 825.
+
+## 6. On `dev`, after the merge
+
+The founder opens `ai_price_guidance` in Studio's Fonctions, once the web lane's second part shows it there. Outside the evaluation the test adapter answers every buyer (FQ22, FQ93), so opening it sends nobody's words to a model. Then `ops ai-eval` runs all 825 sentences and the recordings, during a merge pause the coordinator calls: under half an hour and US$1, going by the 750 (`docs/plans/stage-2a-pack-sizes.md`: 25 minutes, US$0.60). The figures go to the founder with the report.

@@ -739,7 +739,7 @@ async function mergeWords(
 }
 
 /** Le Prix du Jour's mode, as the pipeline reads it. */
-const DAILY_WORDS: MessageMode<DailyFilters, Kept, DailyInterpretation, Heard> = {
+export const DAILY_WORDS: MessageMode<DailyFilters, Kept, DailyInterpretation, Heard> = {
   mode: MODE,
   operationId: "sendDailyPriceGuidanceMessage",
   switchKey: SWITCH,

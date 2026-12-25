@@ -4,8 +4,12 @@
 // to count is absent, never a perfect score.
 
 import type { ValueInput } from "../../catalog-entry-rules.ts";
+import { baseSize, fold } from "../../catalog-text.ts";
+import { says } from "../daily.ts";
+import { LINKS } from "../facts.ts";
 import { costOf } from "../models.ts";
 import type { Sourced, Step } from "../sessions.ts";
+import { singular } from "../vocabulary.ts";
 import { categoriesOf, importanceOf, type EvalCase, type Family, type Question, type Settled } from "./case.ts";
 import { BRANDED, DESCRIBED } from "./cases/catalog.ts";
 import { inputsOf, type Ran, type Reading } from "./run.ts";
@@ -24,7 +28,8 @@ export interface CaseScore {
   readonly category?: boolean;
   /**
    * Required values, Mes produits' brand, the condition and the quantity: held with their value. A product the
-   * buyer names by its brand or model: held, since nothing else keeps the brand.
+   * buyer names by its brand or model: held, since nothing else keeps the brand. Le Prix du Jour's name, brand and
+   * size too.
    */
   readonly mandatory: Share;
   readonly budget?: boolean;
@@ -87,19 +92,30 @@ function heldBy(reading: Reading): Held[] {
   const common = [
     ...terms.unknown_keys.map((key) => ({ name: notKnown(key), value: "true", waits: false })),
     ...(terms.category === undefined ? [] : [held("category", terms.category.id, terms.category)]),
-    ...(terms.condition === undefined ? [] : [held("condition", terms.condition.value, terms.condition)]),
   ];
-  if (reading.mode === "merchant_product_selection") {
+  if (reading.mode !== "individual_search") {
     const { brand, attributes } = reading.terms;
-    return [
+    const filters = [
       ...common,
       ...(brand === undefined ? [] : [held("brand", brand.value, brand)]),
       ...attributes.map((each) => held(each.key, each.value, each)),
     ];
+    if (reading.mode === "merchant_product_selection") {
+      const { condition } = reading.terms;
+      return [...filters, ...(condition === undefined ? [] : [held("condition", condition.value, condition)])];
+    }
+    const { name, grade, size } = reading.terms;
+    return [
+      ...filters,
+      ...(name === undefined ? [] : [held("name", name.value, name)]),
+      ...(grade === undefined ? [] : [held("grade", grade.value, grade)]),
+      ...(size === undefined ? [] : [held("size", baseSize(size.value), size)]),
+    ];
   }
-  const { product, requirements, quantity, max_total_xof: max } = reading.terms;
+  const { condition, product, requirements, quantity, max_total_xof: max } = reading.terms;
   return [
     ...common,
+    ...(condition === undefined ? [] : [held("condition", condition.value, condition)]),
     ...(product === undefined ? [] : [held("product", product.entry_id, product)]),
     ...requirements.map((each) => held(each.key, each.value, each)),
     ...(quantity.source === "default" ? [] : [held("quantity", quantity.value, quantity)]),
@@ -131,6 +147,7 @@ function labelled({ labels, chosen, words }: EvalCase): Map<string, Set<string>>
   for (const question of asks) if ("among" in question) add("category", ...question.among);
   add("condition", labels.condition, chosen?.condition, may?.condition);
   add("brand", labels.brand);
+  add("size", labels.size === undefined ? undefined : baseSize(labels.size));
   add("quantity", labels.quantity, chosen?.quantity, may?.quantity);
   add("budget", labels.max, may?.max);
   all(inputsOf({ ...labels.requirements, ...labels.preferred }));
@@ -151,6 +168,18 @@ function labelled({ labels, chosen, words }: EvalCase): Map<string, Set<string>>
     if (valued && by.every((each) => each.test(words))) add("product", product);
   }
   return given;
+}
+
+/** Whether each word of `name` is one of `texts`', or one of theirs begins the other (« télé », « téléviseur »). */
+function toldBy(texts: readonly string[], name = ""): boolean {
+  const of = (text: string) =>
+    fold(text)
+      .split(" ")
+      .filter((word) => !LINKS.has(word))
+      .map(singular);
+  const told = texts.flatMap(of);
+  const begins = (one: string, other: string) => other.length >= 4 && one.startsWith(other);
+  return of(name).every((word) => told.some((each) => each === word || begins(each, word) || begins(word, each)));
 }
 
 /** Whether `step` asks `question`: its reason, about what the question is about. */
@@ -222,9 +251,17 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
   const first = reading?.found.slice(0, RECALL_AT) ?? [];
   const named = each.mode === "individual_search" && branded(finds);
   const required = inputsOf(labels.requirements ?? {});
+  const name = reading?.mode === "daily_price_search" ? reading.terms.name?.value : undefined;
+  const called = (by: string) => name !== undefined && says(name, by);
+  const detailed = (by: string) =>
+    called(by) ||
+    Object.entries(labels.may?.requirements ?? {}).some(([key, of]) => of.some((one) => holding(key, one)));
   const mandatory = [
     ...required.map((value) => holding(value.key, value.value) && importance(value.key) === "required"),
     ...(labels.brand === undefined ? [] : [holding("brand", labels.brand)]),
+    ...(labels.name === undefined ? [] : [called(labels.name)]),
+    ...(labels.detail === undefined ? [] : [detailed(labels.detail)]),
+    ...(labels.size === undefined ? [] : [holding("size", baseSize(labels.size))]),
     ...(labels.condition === undefined ? [] : [holding("condition", labels.condition)]),
     ...(labels.quantity === undefined ? [] : [holding("quantity", labels.quantity)]),
     ...(named ? [finds.some((id) => holding("product", id))] : []),
@@ -243,7 +280,16 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
         unknown(labels.unknown ?? []);
 
   const given = labelled(each);
-  const beyond = holds.filter((term) => given.get(term.name)?.has(term.value) !== true);
+  // A name is right when it calls the product what the labels do, in words the case says or the catalog's own.
+  const mine =
+    (labels.name === undefined || called(labels.name)) && toldBy([each.words, ...(labels.may?.name ?? [])], name);
+  const beyond = holds.filter((term) =>
+    term.name === "name" ? !mine : given.get(term.name)?.has(term.value) !== true,
+  );
+  // A pack shown for a product nobody follows, unless a value waits for a tap: the page then asks before it answers.
+  const answered =
+    reading?.mode === "daily_price_search" && reading.found.length > 0 && !holds.some(({ waits }) => waits);
+  const strays = answered && labels.finds?.length === 0 ? ["pack"] : [];
   // A wish made a requirement hides what would do: a requirement nobody gave.
   const wishes =
     reading?.mode === "individual_search"
@@ -272,6 +318,7 @@ export function scoreOf(each: EvalCase, ran: Ran): CaseScore {
     invented: [
       ...beyond.filter((term) => !term.waits).map((term) => term.name),
       ...wishes.map((wish) => `${wish.key}, only a wish`),
+      ...strays,
     ],
     proposed: beyond.filter((term) => term.waits).map((term) => term.name),
   };

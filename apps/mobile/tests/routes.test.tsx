@@ -70,8 +70,12 @@ beforeEach(() => {
     // The buyer's tabs and sign-in read the profile for B03 (src/prefs/gate.tsx): a complete one
     // here, kept out of `fetched`, which holds what each test's own steps send. B03's own flows are
     // in preferences.test.tsx.
-    if ((init?.method ?? "GET") === "GET" && new URL(urlOf(input)).pathname === "/v1/me")
-      return Promise.resolve(json(200, ben));
+    // So do Moi's two lines ask whether there's something in them (src/saved/SavedFlow.tsx): nothing kept or bought
+    // here. Their own flows are in saved.test.tsx.
+    const read = (init?.method ?? "GET") === "GET" ? new URL(urlOf(input)).pathname : null;
+    if (read === "/v1/me") return Promise.resolve(json(200, ben));
+    if (read === "/v1/me/favourites" || read === "/v1/me/savings")
+      return Promise.resolve(json(200, { items: [], total_xof: 0, server_time: "2026-12-08T09:00:00.000Z" }));
     fetched.push({ url: urlOf(input), headers: init?.headers, body: init?.body });
     const next = answers.shift() ?? new Response(null, { status: 204 });
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);

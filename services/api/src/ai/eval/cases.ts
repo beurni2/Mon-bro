@@ -5,10 +5,11 @@ import { AMBIGUITIES } from "./cases/ambiguities.ts";
 import { LOCAL } from "./cases/local.ts";
 import { NUMERICAL } from "./cases/numerical.ts";
 import { ORDINARY } from "./cases/ordinary.ts";
+import { PRICES } from "./cases/prices.ts";
 import { REGISTRATIONS } from "./cases/registrations.ts";
 import type { EvalCase, Family } from "./case.ts";
 
-/** ai §18.1's counts for the families Stage 2A has. */
+/** ai §18.1's counts for the families Stage 2A has, and for Le Prix du Jour's (docs/plans/stage-3-price-evaluation.md). */
 export const COUNTS: Readonly<Record<Family, number>> = {
   ordinary_search: 150,
   local_vocabulary: 150,
@@ -16,6 +17,7 @@ export const COUNTS: Readonly<Record<Family, number>> = {
   numerical: 100,
   registrations: 100,
   adversarial: 100,
+  price_variants: 75,
 };
 
 export const CASES: readonly EvalCase[] = [
@@ -25,6 +27,7 @@ export const CASES: readonly EvalCase[] = [
   ...NUMERICAL,
   ...REGISTRATIONS,
   ...ADVERSARIAL,
+  ...PRICES,
 ];
 
 /**

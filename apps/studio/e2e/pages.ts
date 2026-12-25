@@ -291,6 +291,18 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioMessageReport: "example=open" },
   },
+  {
+    path: "/assistance/marche/prix-du-jour",
+    heading: "Contrôle des prix",
+    forms: 2,
+    choices: { listStudioPriceChecks: "example=web-checks-day" },
+  },
+  {
+    path: "/assistance/marche/prix-du-jour/chk_wend_riz_25kg",
+    heading: "Riz parfumé Marque du Marché · sac de 25 kg",
+    forms: 1,
+    choices: { getStudioPriceCheck: "example=web-check" },
+  },
   // S05: the queue's filters are a search in the address (a state, a zone's id, nothing private).
   {
     path: "/assistance/signalements/demandes",

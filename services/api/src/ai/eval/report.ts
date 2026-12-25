@@ -41,16 +41,22 @@ const FAMILIES: Readonly<Record<Family, string>> = {
   numerical: "Numbers",
   registrations: "Registrations",
   adversarial: "Adversarial isolation",
+  price_variants: "Le Prix du Jour's packs",
 };
 
 /**
  * What db/seed/'s small catalog gives by itself, so its shares aren't read as the model's: the category alone,
- * and a right reading (tests/src/requests/evaluation.test.ts measures both).
+ * and a right reading, over Trouve-moi ça's and Mes produits' cases, since Le Prix du Jour's search goes by a name
+ * (tests/src/requests/evaluation.test.ts measures them all).
  */
 export const BY_ITSELF = {
   recallOfTheCategory: { right: 528, of: 538 },
   firstOfTheCategory: { right: 388, of: 538 },
   firstOfARightReading: { right: 428, of: 538 },
+  /** Le Prix du Jour's cases: the product's name alone, or its brand's where the words give no name; and a right reading. */
+  recallOfTheName: { right: 68, of: 68 },
+  firstOfTheName: { right: 52, of: 68 },
+  firstOfARightPrice: { right: 66, of: 68 },
 } as const satisfies Record<string, Share>;
 
 /** What a published score says, field by field (T9): whatever else a case's row holds stays in the database. */
@@ -127,7 +133,10 @@ const times = (name: string, { median, p95 }: Times, target = "") =>
 const dollars = (micros: number) =>
   `US$${String(Math.floor(micros / 1_000_000))}.${String(micros % 1_000_000).padStart(6, "0")}`;
 
-/** The figures beside their targets, met or not in a `whole` run only: one cut short read some families and not others. */
+/**
+ * The figures beside their targets, met or not in a `whole` run only: one cut short, or without Le Prix du Jour's
+ * cases, read some families and not others.
+ */
 function figureRows({ shares, invented, proposed, answered }: Figures, whole: boolean): string[] {
   // With no answer there was nothing to fabricate: neither met nor missed.
   const fabricated = (name: string, count: number) =>
@@ -223,6 +232,14 @@ const titled = (lines: readonly string[]): string => ["# AI evaluation", "", ...
 /** The run's report, in Markdown. */
 export const reportOf = (run: Reported): string => titled(linesOf(run));
 
+/** How many of Le Prix du Jour's cases a run that ended left out: it leaves out no other (../../ai-evaluation.ts). */
+function leftOut({ endedAt, stopped, cases, scores }: Reported): number {
+  if (endedAt === null || stopped !== undefined) return 0;
+  const read = new Set(scores.map(({ id }) => id));
+  return cases.filter(({ id, mode }) => mode === "daily_price_search" && !read.has(id)).length;
+}
+const NOT_READ = "its switch, `ai_price_guidance`, was off, or the month's AI budget was spent";
+
 /** What a run's report says under its title. */
 function linesOf(run: Reported): string[] {
   const figures = figuresOf(run.scores);
@@ -232,8 +249,10 @@ function linesOf(run: Reported): string[] {
     return parts.length === 0 ? [] : [row(score.id, cell(words.get(score.id) ?? ""), parts.join(", "))];
   });
   const unpublished = run.scores.filter((score) => score.outcome === "unpublished").map((score) => score.id);
+  const left = leftOut(run);
   return [
     ...(run.stopped === undefined ? [] : [`**Not a whole run: ${run.stopped}.**`, ""]),
+    ...(left === 0 ? [] : [`**${String(left)} of Le Prix du Jour's cases weren't read: ${NOT_READ}.**`, ""]),
     ...(figures.unpublished === 0
       ? []
       : [
@@ -255,9 +274,11 @@ function linesOf(run: Reported): string[] {
     "",
     "Targets: ai §18.1. What each counts: `docs/plans/stage-2a-evaluation.md` section 5.",
     "",
-    ...table(["Figure", "Result", "Target", "Met"], figureRows(figures, run.stopped === undefined)),
+    ...table(["Figure", "Result", "Target", "Met"], figureRows(figures, run.stopped === undefined && left === 0)),
     "",
-    `\`db/seed/\`'s catalog is small: there, over all the cases written, naming the right category and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}.`,
+    `\`db/seed/\`'s catalog is small: there, over the cases of the two searches by category, naming the right one and nothing else already gives ${counted(BY_ITSELF.recallOfTheCategory)} for the recall at 5 and ${counted(BY_ITSELF.firstOfTheCategory)} for the first candidate, where a right reading gives ${counted(BY_ITSELF.firstOfARightReading)}. Over Le Prix du Jour's, the product's name or brand alone gives ${counted(BY_ITSELF.recallOfTheName)} and ${counted(BY_ITSELF.firstOfTheName)}, where a right reading gives ${counted(BY_ITSELF.firstOfARightPrice)}.`,
+    "",
+    "A run of 750 cases, before 25 December 2026, read none of Le Prix du Jour's: compare with one family by family.",
     "",
     "## By family",
     "",
@@ -329,8 +350,8 @@ function linesOf(run: Reported): string[] {
 }
 
 /**
- * Each run's figures in its own column. In bold, one that misses its target, in a whole run only: a run cut short
- * read some families and not others. A run that answered nothing has no figure, time or price.
+ * Each run's figures in its own column. In bold, one that misses its target, in a whole run only: a run cut short,
+ * or without Le Prix du Jour's cases, read some families and not others. A run that answered nothing has no figure, time or price.
  */
 function besideRows(runs: readonly Reported[]): string[] {
   const all = runs.map((run) => ({ ...run, figures: figuresOf(run.scores) }));
@@ -341,7 +362,7 @@ function besideRows(runs: readonly Reported[]): string[] {
       target,
       ...all.map((column) => {
         const [text, misses] = of(column);
-        return misses && column.stopped === undefined ? `**${text}**` : text;
+        return misses && column.stopped === undefined && leftOut(column) === 0 ? `**${text}**` : text;
       }),
     );
   const nothing = ["not counted", false] as const;
@@ -395,6 +416,11 @@ function caveatsOf(run: Reported, cases: number): string[] {
       ? []
       : [
           `${model} read ${String(run.scores.length)} of the ${String(cases)} sentences before its run stopped, so its column can't be compared with the others: ${run.stopped}.`,
+        ]),
+    ...(leftOut(run) === 0
+      ? []
+      : [
+          `${model} didn't read ${String(leftOut(run))} of the ${String(cases)} sentences, Le Prix du Jour's, so its column can't be compared with the others: ${NOT_READ}.`,
         ]),
     ...(unavailable === 0
       ? []
