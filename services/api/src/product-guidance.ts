@@ -175,7 +175,7 @@ function placeOf(deps: Deps, request: FastifyRequest): { sessionId: string; poli
  * The filters as `app.meets_requirements` reads them: each value that doesn't wait for a tap, a number
  * with its schema's comparison (ai §5.2: no uncertainty becomes a filter).
  */
-function predicateTerms(attributes: readonly FilterValue[], schema: readonly Attribute[]): postgres.JSONValue {
+export function predicateTerms(attributes: readonly FilterValue[], schema: readonly Attribute[]): postgres.JSONValue {
   return attributes.flatMap((value) => {
     if (value.confirmation_required) return [];
     const attribute = schema.find((each) => each.key === value.key);
@@ -255,10 +255,30 @@ async function spelledBrand(tx: postgres.TransactionSql, brand: string): Promise
 
 // ---- The answer.
 
-const sourcedOf = (value: { readonly source: string; readonly confirmation_required: boolean }) => ({
+export const sourcedOf = (value: { readonly source: string; readonly confirmation_required: boolean }) => ({
   source: value.source,
   confirmation_required: value.confirmation_required,
 });
+
+/** The filters' values by the schema's words, each with its source (the contract's ProductSelectionFilters.attributes). */
+export const attributesOf = (values: readonly FilterValue[], schema: readonly Attribute[]) =>
+  values.flatMap((value) => {
+    const attribute = schema.find((each) => each.key === value.key);
+    if (attribute?.type !== value.type) return [];
+    return [
+      {
+        value: {
+          type: value.type,
+          key: value.key,
+          label: attribute.label,
+          display: valueDisplay(attribute, value),
+          on_card: attribute.on_card,
+          value: value.value,
+        },
+        ...sourcedOf(value),
+      },
+    ];
+  });
 
 /**
  * The contract's ProductSelectionGuidance, for its maker alone (T9): the branch; the filters by the
@@ -305,7 +325,6 @@ async function sessionOf(
           matches: cards.map((card) => ({ entryId: card.id, attributes: card.published.attributes })),
         })
       : row.step;
-  const byKey = new Map(schema.map((attribute) => [attribute.key, attribute]));
   const status = statusAt(row, now);
   const open = !(ENDED as readonly string[]).includes(status);
   const reading = open && (await understandingNow(tx, row.id, now));
@@ -336,23 +355,7 @@ async function sessionOf(
             },
           }),
       ...(filters.brand === undefined ? {} : { brand: { value: filters.brand.value, ...sourcedOf(filters.brand) } }),
-      attributes: filters.attributes.flatMap((value) => {
-        const attribute = byKey.get(value.key);
-        if (attribute?.type !== value.type) return [];
-        return [
-          {
-            value: {
-              type: value.type,
-              key: value.key,
-              label: attribute.label,
-              display: valueDisplay(attribute, value),
-              on_card: attribute.on_card,
-              value: value.value,
-            },
-            ...sourcedOf(value),
-          },
-        ];
-      }),
+      attributes: attributesOf(filters.attributes, schema),
       unknown_keys: [...filters.unknown_keys],
       ...(filters.condition === undefined
         ? {}

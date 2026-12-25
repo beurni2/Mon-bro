@@ -44,6 +44,12 @@ export interface Terms {
   readonly max_total_xof?: { readonly value: number } & Sourced;
 }
 
+/** What one unit of a pack holds (the contract's PackSize). */
+export interface PackSize {
+  readonly value: number;
+  readonly unit: "g" | "kg" | "ml" | "l";
+}
+
 /** The step to draw (the contract's GuidanceStep), as the session keeps and answers it. */
 export interface Step {
   readonly component: string;
@@ -51,6 +57,9 @@ export interface Step {
   readonly reason?: string;
   readonly attribute_key?: string;
   readonly option_values?: readonly string[];
+  /** Le Prix du Jour's: the brands or the grades of the packs found, or their sizes, to choose among. */
+  readonly names?: readonly string[];
+  readonly sizes?: readonly PackSize[];
   readonly category_ids?: readonly string[];
   readonly entry_ids?: readonly string[];
   /** The private offer's: the branch's registrations the lead matches, to choose among. */

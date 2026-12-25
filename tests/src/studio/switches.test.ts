@@ -40,7 +40,7 @@ afterAll(async () => {
   await prod.close();
 });
 
-type AiKey = "ai_request_guidance" | "ai_merchant_guidance" | "ai_voice" | "ai_embeddings";
+type AiKey = "ai_request_guidance" | "ai_merchant_guidance" | "ai_price_guidance" | "ai_voice" | "ai_embeddings";
 type Key = "requests" | "daily_prices" | "buying_plans" | "offer_plans" | "paid_joins" | AiKey;
 type Scope = "locality" | "zone" | "merchant" | "branch" | "platform";
 const KEYS: readonly Key[] = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"];

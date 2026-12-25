@@ -16,7 +16,7 @@
 // public page and its lifting shows again (FQ89; ./branch-photo-jobs.ts `photosMoved`). Nothing is
 // deleted: a switch is undone by another change.
 //
-// Since Stage 2A (ai §17; T69; migration 0036), the four AI workflows switch at the platform's own
+// Since Stage 2A (ai §17; T69; migrations 0036, 0057), the five AI workflows switch at the platform's own
 // scope, Mon Bro as a whole (its id `platform`), and nowhere else; no commerce feature switches there,
 // so either answers INVALID_REQUEST naming `scope`. With no switch a workflow is off, as a locality's
 // features are. A platform switch counts nobody: no AI workflow closes a branch, a buyer's zones or a
@@ -39,7 +39,13 @@ import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
 /** The AI workflows' switches (the contract's FeatureKey, from `ai_request_guidance`). */
-export const AI_FEATURE_KEYS = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
+export const AI_FEATURE_KEYS = [
+  "ai_request_guidance",
+  "ai_merchant_guidance",
+  "ai_price_guidance",
+  "ai_voice",
+  "ai_embeddings",
+] as const;
 /** The contract's features, in its order (FeatureKey), which the list follows. */
 export const FEATURE_KEYS = [
   "requests",

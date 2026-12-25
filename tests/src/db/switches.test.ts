@@ -25,7 +25,13 @@ const CHECK = "23514";
 const REFUSED = "23000";
 const FOREIGN = "23503";
 const KEYS = ["requests", "daily_prices", "buying_plans", "offer_plans", "paid_joins"] as const;
-const AI_KEYS = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"] as const;
+const AI_KEYS = [
+  "ai_request_guidance",
+  "ai_merchant_guidance",
+  "ai_price_guidance",
+  "ai_voice",
+  "ai_embeddings",
+] as const;
 type Key = (typeof KEYS)[number] | (typeof AI_KEYS)[number];
 type AiKey = (typeof AI_KEYS)[number];
 type Scope = "locality" | "zone" | "merchant" | "branch" | "platform";

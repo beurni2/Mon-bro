@@ -417,7 +417,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     6. write, with the outbox events in the same transaction;
     7. store the receipt and commit.
 
-    The same key with the same body returns the original answer; the same key with a changed body answers 409. One exception: a retry of asking a pack's price (`createPriceInquiry`) answers with the same question as it reads now, so a private price its shop took back since isn't shown again. (spec §28, §31)
+    The same key with the same body returns the original answer; the same key with a changed body answers 409. Two exceptions, whose receipts keep no answer: a retry of asking a pack's price (`createPriceInquiry`) answers with the same question as it reads now, so a private price its shop took back since isn't shown again; and a retry in Le Prix du Jour's search in words (its start, a message, a tap or its end) answers with the search as it reads now, so an old price isn't shown as today's and the buyer's words aren't kept. (spec §28, §31)
 - **T55. Jobs are idempotent and never decide access.**
     - Each event carries `event_id`, type, aggregate id and version, `occurred_at`, correlation id and schema version.
     - Consumers record processed ids in the same transaction as their work. Jobs are claimed with leases and retried safely, and lag is measured.
@@ -504,7 +504,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Every output is a proposal:**
         - it's validated against the mode's allowlist, the category schema, types and ranges before it's merged, and every id it names must be in the set the server gave it for this actor and mode, through the authorization module (T6): an id outside that set is an invalid output, answered exactly like an unknown one, never looked up;
         - it's rendered only through approved native components and French templates, never as free text, links or commercial prose;
-        - an invalid output gets one controlled repair, then the manual form. In Trouve-moi ça and Mes produits, after that repair, what stands of the fuller of the two answers is used instead: each fact checked on its own and against the person's own words, the rest left out, and the person asked what they meant, unless all that was left out is what a pack weighs or holds, under a key its category doesn't have. The manual form stays for an answer with nothing that stands, and for the private offer (ADR-069).
+        - an invalid output gets one controlled repair, then the manual form. In Trouve-moi ça, Mes produits and Le Prix du Jour's search, after that repair, what stands of the fuller of the two answers is used instead: each fact checked on its own and against the person's own words, the rest left out, and the person asked what they meant, unless all that was left out is what a pack weighs or holds, under a key its category doesn't have. The manual form stays for an answer with nothing that stands, and for the private offer (ADR-069).
     - **No silent changes.** A confirmed value is never silently overwritten, and an inferred one stays unconfirmed until the person confirms it. A stale session version is refused, and a response that arrives after the person navigated away is discarded.
     - **Computed, never inferred:** taps, sorting, prices, stock, memberships, counts, tiers and payments.
     - **No bypass.** No prompt, model setting, prompt editor or Studio role can bypass a feature, eligibility or payment rule (ai §16.2, §17).

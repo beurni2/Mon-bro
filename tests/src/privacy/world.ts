@@ -75,6 +75,10 @@
 // Private offers' guidance (Stage 2A slice 5, part 2; docs/plans/stage-2a-merchant.md section 4): sessions on
 // the world's leads (`OfferSessions`), by the sales clerks of the branches that read them, in each state a
 // command meets, each id and draft for its maker alone, never another shop's (T10).
+// Le Prix du Jour's search in the buyer's words (Stage 3; docs/plans/stage-3-price-guidance.md): both buyers'
+// sessions over the packs followed, in the zones of the planted prices, in each state a command meets
+// (`PriceGuidance`), each id for its buyer alone, with their recordings (`PriceVoice`), and the platform's
+// `ai_price_guidance` on.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { runStaffCommand, type Clock } from "@monbro/api";
 import {
@@ -414,6 +418,9 @@ export interface PlantedWorld extends World {
   readonly shopGuidance: ShopGuidance;
   /** Their recordings (`ShopVoice`). */
   readonly shopVoice: ShopVoice;
+  /** The buyers' searches in Le Prix du Jour (`PriceGuidance`; Stage 3), and their recordings (`PriceVoice`). */
+  readonly priceGuidance: PriceGuidance;
+  readonly priceVoice: PriceVoice;
   /** Private offers' guidance sessions (`OfferSessions`; Stage 2A slice 5, part 2). */
   readonly offerSessions: OfferSessions;
   /** The owning buyer's support cases (`Cases`; slice 8). */
@@ -599,13 +606,14 @@ export interface PlantedWorld extends World {
    * category requires, so it can't be followed; `following`'s, each exact enough to be, its entry at version 1;
    * `shown`, the catalog's variant the world's branches have registered, followed from the start, so every
    * read of it is scanned with its reason planted; `counted`, the one whose price at the requests place counts,
-   * and `countedAmount`, that price (`plantPrices`); and a new one the world's admin follows (`followed`). Each reason is Studio's admin's alone.
+   * `countedAmount`, that price (`plantPrices`), and `countedWord`, a word of that pack's title alone; and a new one the world's admin follows (`followed`). Each reason is Studio's admin's alone.
    */
   readonly dailyPacks: {
     readonly lacking: string;
     readonly shown: string;
     readonly counted: string;
     readonly countedAmount: number;
+    readonly countedWord: string;
     readonly following: Readonly<Record<"fresh" | "replay" | "mismatch" | "refused", string>>;
     followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
     /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
@@ -834,6 +842,39 @@ export type Voice = Readonly<
     string
   >
 >;
+
+/**
+ * The buyers' searches in Le Prix du Jour (Stage 3; db/migrations/0057), each in the requests place's zone, where a
+ * price counts, and the world's first, where none does, after the priced pack's word, both packs followed found, its id for
+ * its buyer alone: the owning buyer's `read` (read, and refused with a stale or no `If-Match`), `answering` and
+ * `replayed` (taps), `messaging` and `messageReplay` (words), `discarding` and `discardReplay` (discards), `discarded`
+ * and `expired` (its last change two days ago); and the other buyer's `other` (read), `otherAnswering`,
+ * `otherMessaging` and `otherDiscarding`.
+ */
+export type PriceGuidance = Readonly<
+  Record<
+    | "read"
+    | "answering"
+    | "replayed"
+    | "messaging"
+    | "messageReplay"
+    | "discarding"
+    | "discardReplay"
+    | "discarded"
+    | "expired"
+    | "other"
+    | "otherAnswering"
+    | "otherMessaging"
+    | "otherDiscarding",
+    string
+  >
+>;
+
+/**
+ * Recordings of those searches, by state: the owning buyer's in its `read` session, `ready` and `replay` (a clear file
+ * there) and `unsent` (no file yet), and `elsewhere`, in its `answering` session; and the other buyer's `other`.
+ */
+export type PriceVoice = Readonly<Record<"ready" | "replay" | "unsent" | "elsewhere" | "other", string>>;
 
 /**
  * Mes produits' search sessions (Stage 2A slice 5; db/migrations/0042), each within the catalog's variant's
@@ -1474,6 +1515,20 @@ const DUE_AT_THE_COUNTER = {
 
 /** Anyone signed in to the app, in the answer to keeping the requests place's shop: its name, as its page says it (T16). */
 const KEEPING_SHOP = { roles: PERSON_ROLES, onlyIn: ["saveFavourite"] } as const satisfies Sentinel["alsoTo"];
+
+/**
+ * Both buyers, in their own searches in Le Prix du Jour, which show the price that counts and its shop as the public
+ * list does (B10; T2, T11): the session read, and the answers to its words, its taps and its discard.
+ */
+const FOUND_IN_SEARCH = {
+  roles: ["buyer.owner", "buyer.other"],
+  onlyIn: [
+    "getDailyPriceGuidance",
+    "sendDailyPriceGuidanceMessage",
+    "answerDailyPriceGuidance",
+    "discardDailyPriceGuidance",
+  ],
+} as const satisfies Sentinel["alsoTo"];
 
 /** The operations a buyer's alerts are read in, by that buyer alone (B25; T7, T8). */
 export const ALERT_READS: readonly string[] = ["listMyPriceAlerts", "createPriceAlert", "updatePriceAlert"];
@@ -2300,6 +2355,13 @@ export async function plantWorld(
   const shown = await plantFollowed(catalog.variant);
   sentinels.push(shown.sentinel);
   const { counted, countedAmount, prices } = await plantPrices();
+  const priceSwitched = await sql.begin((tx) => platformSwitch(tx, "ai_price_guidance", true));
+  const [countedTitle] = await sql<{ title: string }[]>`
+    SELECT title FROM app.catalog_search WHERE entry_id = ${counted}`;
+  // « Doublon », then its own word (`plantPair`).
+  const countedWord = countedTitle?.title.split(" ")[1];
+  if (countedWord === undefined) throw new Error("privacy: the priced pack has no word of its own");
+  const { sessions: priceGuidance, recordings: priceVoice } = await plantPriceGuidance(counted, countedWord);
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
   const alerts = await plantAlerts(counted, prices.counted);
@@ -2426,6 +2488,7 @@ export async function plantWorld(
                 alsoTo: [
                   PUBLIC_STOREFRONT,
                   PRICED_BRANCH,
+                  FOUND_IN_SEARCH,
                   ANSWERED_TO,
                   RESERVED_AT_PRICE,
                   REACHED_THEM,
@@ -3747,7 +3810,7 @@ export async function plantWorld(
    */
   async function platformSwitch(
     tx: TransactionSql,
-    key: "ai_request_guidance" | "ai_merchant_guidance" | "ai_embeddings" | "ai_voice",
+    key: "ai_request_guidance" | "ai_merchant_guidance" | "ai_price_guidance" | "ai_embeddings" | "ai_voice",
     enabled: boolean,
   ): Promise<boolean> {
     await tx`SELECT pg_catalog.pg_advisory_xact_lock(4026002)`;
@@ -3899,7 +3962,7 @@ export async function plantWorld(
         label: "the fake speech model's transcript",
         forms: [FAKE_TRANSCRIPT],
         visibleTo: ["buyer.owner", "buyer.other"],
-        onlyIn: ["transcribeIntentGuidanceRecording"],
+        onlyIn: ["transcribeIntentGuidanceRecording", "transcribeDailyPriceGuidanceRecording"],
         alsoTo: {
           roles: ["seller.eligible_branch", "seller.competing_branch"],
           onlyIn: ["transcribeProductSelectionRecording"],
@@ -4047,6 +4110,92 @@ export async function plantWorld(
       if (bytes === undefined) continue;
       storage.objects.set(`${PRIVATE_BUCKET.id}/${recordingPath(recordings[which])}`, {
         bytes,
+        contentType: "audio/mp4",
+        cacheControl: "no-store",
+      });
+    }
+    return { sessions: ids, recordings };
+  }
+
+  /**
+   * The buyers' searches in Le Prix du Jour (`PriceGuidance`), as createDailyPriceGuidance and one message write them
+   * (db/migrations/0057), and their recordings (`PriceVoice`), each file in the fake Storage where its state has one.
+   */
+  async function plantPriceGuidance(
+    counted: string,
+    word: string,
+  ): Promise<{ readonly sessions: PriceGuidance; readonly recordings: PriceVoice }> {
+    const ids: Record<keyof PriceGuidance, string> = {
+      read: random("aig"),
+      answering: random("aig"),
+      replayed: random("aig"),
+      messaging: random("aig"),
+      messageReplay: random("aig"),
+      discarding: random("aig"),
+      discardReplay: random("aig"),
+      discarded: random("aig"),
+      expired: random("aig"),
+      other: random("aig"),
+      otherAnswering: random("aig"),
+      otherMessaging: random("aig"),
+      otherDiscarding: random("aig"),
+    };
+    const recordings: Record<keyof PriceVoice, string> = {
+      ready: random("rec"),
+      replay: random("rec"),
+      unsent: random("rec"),
+      elsewhere: random("rec"),
+      other: random("rec"),
+    };
+    const sessionOf: Record<keyof PriceVoice, keyof PriceGuidance> = {
+      ready: "read",
+      replay: "read",
+      unsent: "read",
+      elsewhere: "answering",
+      other: "other",
+    };
+    const theirs = (which: string): "buyer.owner" | "buyer.other" =>
+      which.startsWith("other") ? "buyer.other" : "buyer.owner";
+    const packs = [counted, catalog.variant];
+    const file = plainM4a({ ms: 3000 });
+    await sql.begin(async (tx) => {
+      for (const which of Object.keys(ids) as (keyof PriceGuidance)[]) {
+        const role = theirs(which);
+        sentinels.push(shopSentinel(`${role}'s search in Le Prix du Jour (${which})'s id`, [ids[which]], [role]));
+        const terms = {
+          name: { value: word, source: "explicit", confirmation_required: false },
+          attributes: [],
+          unknown_keys: [],
+          skipped: [],
+        };
+        const step = { component: "choose_product", question: "choose_product", entry_ids: packs, skippable: false };
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() - ${which === "expired" ? tx`interval '2 days'` : tx`interval '0'`}
+                            AS at)
+          INSERT INTO app.ai_session (id, user_id, mode, status, version, terms, step, candidates, extra_zone_ids,
+                                      price_zone_ids, messages_left, prompt_version, response_version, created_at, updated_at,
+                                      expires_at)
+          SELECT ${ids[which]}, ${role === "buyer.owner" ? owner : other}, 'daily_price_search',
+                 ${which === "discarded" ? "discarded" : "ready_for_review"}, 1, ${tx.json(terms)}, ${tx.json(step)},
+                 ${tx.json(packs.map((id) => ({ entry_id: id })))}, '{}'::text[], ${[requests.zone, zone]}::text[], 30, 1, 1, t.at, t.at,
+                 t.at + interval '24 hours'
+          FROM t`;
+      }
+      for (const which of Object.keys(recordings) as (keyof PriceVoice)[]) {
+        const role = theirs(which);
+        sentinels.push(shopSentinel(`${role}'s Prix du Jour recording (${which})'s id`, [recordings[which]], [role]));
+        await tx`
+          WITH t AS (SELECT pg_catalog.clock_timestamp() AS at)
+          INSERT INTO app.voice_recording (id, user_id, session_id, content_type, byte_size, duration_ms, state,
+                                           url_expires_at, created_at, updated_at)
+          SELECT ${recordings[which]}, ${role === "buyer.owner" ? owner : other}, ${ids[sessionOf[which]]}, 'audio/mp4',
+                 ${file.length}, 3000, 'pending', t.at + interval '118 minutes', t.at, t.at
+          FROM t`;
+      }
+    });
+    for (const which of ["ready", "replay", "elsewhere", "other"] as const) {
+      storage.objects.set(`${PRIVATE_BUCKET.id}/${recordingPath(recordings[which])}`, {
+        bytes: file,
         contentType: "audio/mp4",
         cacheControl: "no-store",
       });
@@ -5002,7 +5151,8 @@ export async function plantWorld(
    * a buyer's to read only while it counts. So each other one's amount, its time and its end are for those who
    * hold `confirm_prices` at its branch alone, and its id for no one; the one that counts is also everyone's,
    * with its id, in the public reads of prices, and the owning buyer's in the question they asked about that
-   * pack (`plantInquiries`), and in the alerts it reaches (`plantAlerts`); and nowhere else but in what's reserved at it: any person's own reservations at the
+   * pack (`plantInquiries`), in the alerts it reaches (`plantAlerts`) and in both buyers' searches
+   * (`plantPriceGuidance`); and nowhere else but in what's reserved at it: any person's own reservations at the
    * one that counts, whose place holds units of that pack for them, and the owning buyer's at the first branch's
    * (`plantPriced`), which its counter collects and Studio reads in their case about it; and Studio's in the checks of
    * those drawn (`plantChecks`). Who confirmed one is for no one.
@@ -5077,7 +5227,7 @@ export async function plantWorld(
       const counts = shown !== undefined && shown !== "reserved";
       // One drawn to be checked is Studio's to read too, by its amount and its times, never its id (`plantChecks`).
       const checked = drawn === true ? [PRICE_CHECKS] : [];
-      const alsoTo = counts ? [shown, PRICE_ASKED_FOR, REACHED_THEM, REACHED_AT_ONCE] : [];
+      const alsoTo = counts ? [shown, FOUND_IN_SEARCH, PRICE_ASKED_FOR, REACHED_THEM, REACHED_AT_ONCE] : [];
       const endAlsoTo = counts ? [...alsoTo, PRICE_ASKED_FOR_UNTIL] : [];
       const amount = priceSentinel(`${label}'s amount`, readers);
       // What's reserved at a price keeps its amount, never its time or its id.
@@ -6069,6 +6219,7 @@ export async function plantWorld(
       lacking,
       counted,
       countedAmount,
+      countedWord,
       shown: shown.variant,
       following,
       async followed() {
@@ -6145,6 +6296,8 @@ export async function plantWorld(
     voice,
     shopGuidance,
     shopVoice,
+    priceGuidance,
+    priceVoice,
     offerSessions,
     async guidanceVersion(sessionId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.ai_session WHERE id = ${sessionId}`;
@@ -6238,6 +6391,7 @@ export async function plantWorld(
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));
       if (voiceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_voice", false));
       if (shopSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_merchant_guidance", false));
+      if (priceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_price_guidance", false));
       if (spending !== null) {
         await sql.begin(async (tx) => {
           await tx`ALTER TABLE app.ai_budget_month DISABLE TRIGGER ai_budget_month_kept`;

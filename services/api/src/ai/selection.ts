@@ -25,6 +25,7 @@ import {
   sameValue,
   TAPPED,
   tapped,
+  type CandidateFacts,
   type Found,
   type Refused,
   type Sourced,
@@ -192,6 +193,21 @@ const conditionStep = (reason?: string): Step => ({
   skippable: true,
 });
 
+/** The first attribute the matches differ on that isn't filtered or answered "Je ne sais pas", or null. */
+export function tellingApart(
+  filters: Pick<Filters, "attributes" | "unknown_keys">,
+  schema: readonly Attribute[],
+  matches: readonly CandidateFacts[],
+): Step | null {
+  const stated = new Set(filters.attributes.map((value) => value.key));
+  for (const attribute of schema) {
+    if (stated.has(attribute.key) || filters.unknown_keys.includes(attribute.key)) continue;
+    const values = differing(attribute, matches);
+    if (values !== null && values.length <= MAX_OPTIONS) return asking(attribute, false, values);
+  }
+  return null;
+}
+
 /**
  * The step the app draws next (docs/plans/stage-2a-merchant.md section 3), the first that applies: a value
  * waiting for a tap; with no category and no brand, the words box; none matching; one, the review; the
@@ -207,13 +223,9 @@ export function nextSelectionStep(filters: Filters, schema: readonly Attribute[]
   if (found.ids.length === 0) return NO_MATCH;
   if (found.matches.length === 1) return { component: "review", question: "review_selection", skippable: false };
   if (filters.condition === undefined && filters.condition_unknown !== true) return conditionStep();
-  if (found.matches.length > CHOOSE_AT_ONCE && schema !== null) {
-    const stated = new Set(filters.attributes.map((value) => value.key));
-    for (const attribute of schema) {
-      if (stated.has(attribute.key) || filters.unknown_keys.includes(attribute.key)) continue;
-      const values = differing(attribute, found.matches);
-      if (values !== null && values.length <= MAX_OPTIONS) return asking(attribute, false, values);
-    }
+  if (found.matches.length > CHOOSE_AT_ONCE) {
+    const step = tellingApart(filters, schema ?? [], found.matches);
+    if (step !== null) return step;
   }
   return { component: "choose_product", question: "choose_product", entry_ids: [...found.ids], skippable: false };
 }
@@ -306,25 +318,24 @@ export function interpretedSelection(
 }
 
 /**
- * The step after the shop's words, the first that applies: a chosen value the words contradict
+ * What the words' reading asks, or null when it asks nothing: a chosen value the words contradict
  * (`conflicting_values`); Studio's clarify term the words hold, between its categories (`ambiguous_term`,
- * ai §5.2), when nothing settled it and the shop chose no category; the model's question, if the filters
- * still have what it names; the manual form when nothing usable was understood and neither a
- * category nor a brand is known; otherwise `nextSelectionStep`, as after a tap.
+ * ai §5.2), when nothing settled it and nobody chose a category; the model's question, if the filters still have
+ * what it names; the manual form when nothing usable was understood and the filters look for nothing (`idle`).
  */
-export function stepAfterSelectionWords(
-  merged: MergedSelection,
-  said: SelectionInterpretation,
+export function askedByWords(
+  { filters, conflict }: MergedSelection,
+  said: Pick<SelectionInterpretation, "clarification">,
   understood: boolean,
   schema: readonly Attribute[] | null,
-  found: Found,
+  matches: readonly CandidateFacts[],
+  idle: boolean,
   clarify?: readonly string[],
-): Step {
-  const { filters, conflict } = merged;
+): Step | null {
   const onKey = (key: string, reason: string): Step | null => {
     const attribute = schema?.find((each) => each.key === key);
     if (attribute === undefined) return null;
-    return { ...askingWhy(attribute, reason, false, found.matches), skippable: true };
+    return { ...askingWhy(attribute, reason, false, matches), skippable: true };
   };
   if (conflict !== undefined) {
     if (conflict.field === "category") {
@@ -361,8 +372,23 @@ export function stepAfterSelectionWords(
       if (step !== null) return step;
     } else if (clarification.field === "condition") return conditionStep(reason);
   }
-  if (!understood && filters.category === undefined && filters.brand === undefined) {
-    return { component: "manual", question: "manual_form", skippable: false };
-  }
-  return nextSelectionStep(filters, schema, found);
+  if (!understood && idle) return { component: "manual", question: "manual_form", skippable: false };
+  return null;
+}
+
+/** The step after the shop's words: what they ask (`askedByWords`), else `nextSelectionStep`, as after a tap. */
+export function stepAfterSelectionWords(
+  merged: MergedSelection,
+  said: SelectionInterpretation,
+  understood: boolean,
+  schema: readonly Attribute[] | null,
+  found: Found,
+  clarify?: readonly string[],
+): Step {
+  const { filters } = merged;
+  const idle = filters.category === undefined && filters.brand === undefined;
+  return (
+    askedByWords(merged, said, understood, schema, found.matches, idle, clarify) ??
+    nextSelectionStep(filters, schema, found)
+  );
 }

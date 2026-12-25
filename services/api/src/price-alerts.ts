@@ -159,7 +159,7 @@ export async function listMyPriceAlerts(
 // ---- Making, changing and deleting.
 
 /** Whether every zone named is open: ZONE_NOT_ACTIVE naming `zone_ids` otherwise, as for one that isn't there. */
-async function zonesOpen(tx: Tx, zoneIds: readonly string[]): Promise<Refused | undefined> {
+export async function zonesOpen(tx: Tx, zoneIds: readonly string[]): Promise<Refused | undefined> {
   const [row] = await tx<{ open: number }[]>`
     SELECT pg_catalog.count(*)::int4 AS open FROM app.zone z JOIN app.locality l ON l.id = z.locality_id
     WHERE z.id = ANY(${zoneIds as string[]}) AND z.active AND l.active

@@ -471,8 +471,9 @@ describe("the packs compared (listDailyProducts; B10, B04)", () => {
         { variant: await cardOf(unpriced), shops: 0 },
         { variant: await cardOf(eau), shops: 0 },
       ],
-      words_served: false,
-      voice_served: false,
+      // The platform's own, whatever another file turned on (price-guidance.test.ts).
+      words_served: expect.any(Boolean) as boolean,
+      voice_served: expect.any(Boolean) as boolean,
       server_time: instant(),
     });
     // The same price as the comparison's own first (FQ51).
@@ -516,6 +517,26 @@ describe("the packs compared (listDailyProducts; B10, B04)", () => {
     const second = await read("", [zone.id], { category_id: category, limit: 1, cursor: first["next_cursor"] });
     expect([...idsOf(first), ...idsOf(second)]).toEqual(twins);
     expect(second).not.toHaveProperty("next_cursor");
+  });
+
+  it("finds a pack by its family's words too, which its title needn't hold, and by both together", async () => {
+    const category = await catalog.category(`Rayon ${word("r")}`);
+    const [tag, other] = [word("tele"), word("poste")];
+    const screens = idOf(await catalog.family(category, `Grand écran ${tag}`));
+    const follow = async (family: string, title: string) => {
+      const id = idOf(await catalog.variant(family, title));
+      await daily.follow(id);
+      return id;
+    };
+    const [hisense, samsung] = [await follow(screens, `Hisense ${tag}`), await follow(screens, "Samsung 43 pouces")];
+    const radio = await follow(idOf(await catalog.family(category, `Radio ${other}`)), "Hisense de salon");
+    const zone = (await counter.area()).id;
+    const found = async (q: string) => idsOf(await read("", [zone], { q, category_id: category }));
+    expect(await found(`écran ${tag}`)).toEqual([hisense, samsung]);
+    // A word of the family's with one of the title's; and another family's stays out.
+    expect(await found("ecran samsung")).toEqual([samsung]);
+    expect(await found("hisense")).toEqual([radio, hisense]);
+    expect(await found(`radio ${other} hisense`)).toEqual([radio]);
   });
 
   it("finds by words and by category as the catalog's search does, and hides a category no longer offered", async () => {
