@@ -581,6 +581,43 @@ test.describe("before the page's scripts run", () => {
     },
     { path: "/assistance/dossiers/cas_ben_recovery", fill: null, send: "Prendre en charge", to: "/actions" },
     {
+      path: "/finances/differences/dif_ventilateur/corriger",
+      fill: async (page: Page) => {
+        await page.getByRole("radio", { name: /^Frais gardés par le partenaire/u }).check();
+        await page.getByRole("textbox", { name: "Motif" }).fill("Frais écrits par le partenaire.");
+      },
+      send: "Proposer la correction",
+      to: "/corrections",
+    },
+    {
+      path: "/finances/differences/dif_ventilateur/corriger",
+      heading: "Correction à approuver",
+      choices: { getStudioDifference: "example=to_decide" },
+      fill: async (page: Page) => {
+        await page.getByRole("textbox", { name: "Votre motif" }).fill("Vu avec le relevé.");
+      },
+      send: "Approuver la correction",
+      to: "/decision",
+    },
+    {
+      path: "/finances/differences/dif_sans_demande/rendre",
+      fill: async (page: Page) => {
+        await page.getByRole("textbox", { name: "Motif" }).fill("Reçu sans demande.");
+      },
+      send: "Rendre 4\u202f000\u00a0F\u00a0CFA",
+      to: "/returns",
+    },
+    {
+      path: "/assistance/dossiers/cas_recovery_polo/corriger",
+      fill: async (page: Page) => {
+        await page.getByRole("radio", { name: /^À la charge de la boutique/u }).check();
+        await page.getByRole("textbox", { name: "Ce que lira la boutique" }).fill("Cette somme est à votre charge.");
+        await page.getByRole("textbox", { name: "Motif" }).fill("Polo remis.");
+      },
+      send: "Proposer la correction",
+      to: "/corrections",
+    },
+    {
       path: "/assistance/comptes/acs_ben_1/recuperation",
       fill: async (page: Page) => {
         const form = await open(page, "Révoquer les anciennes sessions");
@@ -622,7 +659,7 @@ test.describe("before the page's scripts run", () => {
       page,
       context,
     }) => {
-      const shown = PAGES.find((one) => one.path === sending.path);
+      const shown = "heading" in sending ? sending : PAGES.find((one) => one.path === sending.path);
       await signIn(context, shown?.choices);
       await page.goto(sending.path);
       await expect(title(page)).toHaveText(shown?.heading ?? "");

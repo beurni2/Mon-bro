@@ -107,8 +107,9 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #386, merged on 2026-12-25 (`2f97ebc3f`): « Décider », a case about money decided in Studio (S07).
     - PR #387, merged on 2026-12-25 (`75df4021f`): « Joindre une preuve » in a case about money (S07).
     - PR #388, merged on 2026-12-25 (`971e6da70`): « Versements aux boutiques » (S11).
-- **In progress:** `web/st4-statements`: the partner's statements and the differences (S12's first part), on the mock; built and reviewed, PR #390, waiting for its approval.
-- **Next:** this branch's PR, then `web/st4-corrections` (S12), then Gate B's web part; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
+    - PR #390, merged on 2026-12-25 (`8e1ef00a0`): the partner's statements and the differences (S12's reading).
+- **In progress:** `web/st4-corrections`: correcting a difference, giving money back and who bears a payment taken back (S12's second part, S07), on the mock; built and reviewed, PR #393, waiting for its approval.
+- **Next:** this branch's PR, then `web/st4-measures` (spec §33's measures on the money pages), then `web/st4-gate-b`, Gate B's web part on `dev`; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
     - **api**, with no hurry: `listStudioCatalog`'s `state=draft` leaves out a draft marked for review before ADR-073, though Studio now shows it as a draft; it should answer both (`docs/plans/studio-plain-words.md`, section 3).

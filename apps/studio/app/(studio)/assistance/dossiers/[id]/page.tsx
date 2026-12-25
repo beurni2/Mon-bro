@@ -51,8 +51,9 @@ import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
+import { CorrectLinks, Corrections } from "../../../finances/correct/corrections.tsx";
 import { Simulation } from "../../../finances/simulation.tsx";
-import { caseHref, cursorOf, decideHref, filterOf, proofHref } from "../filter.ts";
+import { caseHref, correctHref, cursorOf, decideHref, filterOf, proofHref } from "../filter.ts";
 import { CaseFlow } from "./case-actions.tsx";
 import { History } from "./history.tsx";
 import { MoneySection, ProofsSection, ShopSection, shopSays } from "./money.tsx";
@@ -130,6 +131,7 @@ export default async function CasePage({
   const filter = filterOf(query);
   const cursor = cursorOf(query);
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
+  const correcting = c.money?.correcting ?? null;
   const canAttach = aboutMoney(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
@@ -177,6 +179,17 @@ export default async function CasePage({
               caseLink={(other) => caseHref(other, filter, cursor)}
               when={when}
             />
+          )}
+          {correcting === null ? null : (
+            <>
+              <CorrectLinks
+                about="case"
+                correcting={correcting}
+                href={correctHref(c.id, filter, cursor)}
+                giveBackHref={null}
+              />
+              <Corrections corrections={correcting.corrections} when={when} />
+            </>
           )}
           {c.proofs.length === 0 && !canAttach ? null : (
             <ProofsSection
@@ -462,11 +475,14 @@ function Decision({ c, reader, when }: { readonly c: SupportCase; readonly reade
                 value: <span className="kept-text">{shopMessage}</span>,
                 long: true,
               },
-          {
-            label: t(c.shop === null ? "cases.case.reason" : "cases.case.reasonBoth"),
-            value: <span className="kept-text">{resolution.reason}</span>,
-            long: true,
-          },
+          // Ended by a correction, a case has its reference for a reason: its own words are finance's.
+          c.kind === "money_recovery"
+            ? { label: t("cases.case.byCorrection"), value: <span className="reference">{resolution.reason}</span> }
+            : {
+                label: t(c.shop === null ? "cases.case.reason" : "cases.case.reasonBoth"),
+                value: <span className="kept-text">{resolution.reason}</span>,
+                long: true,
+              },
         ]}
       />
     </section>

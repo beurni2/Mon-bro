@@ -288,6 +288,13 @@ export const PAGES: readonly Shown[] = [
   { path: "/finances/differences", heading: "Différences avec le partenaire", forms: 2 },
   { path: "/finances/differences/dif_ventilateur", heading: "Différence K2DP-8XHT", forms: 2 },
   { path: "/finances/differences/dif_ventilateur/preuve", heading: "Joindre une preuve", forms: 1 },
+  { path: "/finances/differences/dif_ventilateur/corriger", heading: "Corriger nos comptes", forms: 1 },
+  {
+    path: "/finances/differences/dif_sans_demande/rendre",
+    heading: "Rendre cet argent",
+    forms: 1,
+    choices: { getStudioDifference: "example=not_asked" },
+  },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },
@@ -345,6 +352,12 @@ export const PAGES: readonly Shown[] = [
     heading: "Joindre une preuve",
     forms: 1,
     choices: { getStudioSupportCase: "example=web-proof-case" },
+  },
+  {
+    path: "/assistance/dossiers/cas_recovery_polo/corriger",
+    heading: "Décider qui paie",
+    forms: 1,
+    choices: { getStudioSupportCase: "example=web-correct-case" },
   },
   {
     path: "/assistance/dossiers/cas_ben_recovery",

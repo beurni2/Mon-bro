@@ -185,6 +185,9 @@ export default async function CaseQueuePage({
                   {item.waitsForShop ? (
                     <span className="cell-line secondary">{t("cases.queue.waitsForShop")}</span>
                   ) : null}
+                  {item.correctionWaits ? (
+                    <span className="cell-line strong">{t("corrections.decide.pageTitle")}</span>
+                  ) : null}
                   <News at={newsDue(item)} now={now} />
                 </td>
                 <td data-label={t("cases.queue.colAssignee")}>{assigneeWords(item.assignee)}</td>

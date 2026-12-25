@@ -4,6 +4,7 @@
 // - Every sum is the API's, never worked out here (T38). By our references alone: the partner's are on the
 //   payment's own page (S09).
 // - The shop's side stands apart from the buyer's, since neither reads the other's (T9).
+import { pickCorrection, pickOption, pickWait, type Correcting } from "./corrections.ts";
 import {
   PAYMENT_STATES,
   pickPlace,
@@ -80,6 +81,9 @@ export interface MoneySide {
    * anything of it until the partner says what became of that payout (ADR-077). */
   readonly decisionWaits: boolean;
   readonly debt: Debt | null;
+  /** Who may be made to bear a payment the partner took back, and the corrections proposed (FQ127); null on any other
+   * case, and for support. */
+  readonly correcting: Correcting | null;
 }
 
 const settled = ({ state }: CaseRefund) => state === "confirmed" || state === "cancelled";
@@ -123,6 +127,14 @@ export function pickMoneySide(value: unknown): MoneySide {
     sale: may(money["order"], pickSale),
     decisionWaits: may(money["decision_waiting"], oneOf(["given_back"])) !== null,
     debt: may(money["debt"], pickDebt),
+    correcting:
+      money["correction_options"] === undefined && money["corrections"] === undefined
+        ? null
+        : {
+            options: each(money["correction_options"] ?? [], pickOption),
+            waitsFor: may(money["options_wait_for"], pickWait),
+            corrections: each(money["corrections"] ?? [], pickCorrection),
+          },
   };
 }
 

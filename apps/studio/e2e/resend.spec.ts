@@ -18,6 +18,8 @@ interface Send {
   /** To the button that sends it, its form filled. */
   readonly fill: (page: Page) => Promise<void>;
   readonly send: string;
+  /** Its button after a send that got no answer, for a form then held as it was sent: only that same press is left. */
+  readonly held?: string;
   readonly operation: string;
   /** How many commands one press makes, one when left out: then what the first made stands in the form. */
   readonly commands?: number;
@@ -437,6 +439,53 @@ const SENDS: readonly Send[] = [
     send: "Envoyer ces 2 versements",
     operation: "sendStudioPayouts",
   },
+  {
+    name: "a correction of our accounts",
+    path: "/finances/differences/dif_ventilateur/corriger",
+    answers: { getStudioDifference: "example=amount" },
+    fill: async (page) => {
+      await page.getByRole("radio", { name: /^Frais gardés par le partenaire/u }).check();
+      await text(page, "Motif").fill("Frais écrits par le partenaire.");
+    },
+    send: "Proposer la correction",
+    held: "Réessayer",
+    operation: "proposeStudioDifferenceCorrection",
+  },
+  {
+    name: "a correction approved",
+    path: "/finances/differences/dif_ventilateur/corriger",
+    answers: { getStudioDifference: "example=to_decide" },
+    fill: async (page) => {
+      await text(page, "Votre motif").fill("Vu avec le relevé.");
+    },
+    send: "Approuver la correction",
+    held: "Réessayer",
+    operation: "decideStudioCorrection",
+  },
+  {
+    name: "money given back to whoever paid it",
+    path: "/finances/differences/dif_sans_demande/rendre",
+    answers: { getStudioDifference: "example=not_asked" },
+    fill: async (page) => {
+      await text(page, "Motif").fill("Reçu sans demande.");
+    },
+    send: "Rendre 4\u202f000\u00a0F\u00a0CFA",
+    held: "Réessayer",
+    operation: "giveBackStudioDifference",
+  },
+  {
+    name: "who bears a payment taken back",
+    path: "/assistance/dossiers/cas_recovery_polo/corriger",
+    answers: { getStudioSupportCase: "example=web-correct-case" },
+    fill: async (page) => {
+      await page.getByRole("radio", { name: /^À la charge de la boutique/u }).check();
+      await text(page, "Ce que lira la boutique").fill("Cette somme est à votre charge.");
+      await text(page, "Motif").fill("Polo remis.");
+    },
+    send: "Proposer la correction",
+    held: "Réessayer",
+    operation: "proposeStudioCaseCorrection",
+  },
 ];
 
 /** The form filled and sent, and what Studio answered lost on its way. */
@@ -501,11 +550,16 @@ for (const form of SENDS) {
     await expect(cut(page)).toHaveCount(0);
     await expect(page.getByRole("alert").filter({ hasText: "peut-être" }).first()).toBeVisible();
     await expect(page.getByRole("main")).not.toContainText(NOTHING_DONE);
-    if (form.commands === undefined) expect(await typed(page)).toEqual(words);
+    if (form.held !== undefined) {
+      // Its choice is read, no longer picked; its words stand as they were typed.
+      const left = await typed(page);
+      expect(left.length).toBeGreaterThan(0);
+      expect(words).toEqual(expect.arrayContaining(left));
+    } else if (form.commands === undefined) expect(await typed(page)).toEqual(words);
     await sameTwice(form);
     // Pressed again and refused without settling the first: only this send is said not to have gone.
     await mock(context, { ...form.answers, [form.operation]: "code=429, example=RATE_LIMITED" });
-    await button(page, form.send).click();
+    await button(page, form.held ?? form.send).click();
     await expect(page.getByRole("alert", { name: "Cet envoi n’a pas abouti" })).toBeVisible();
     await expect(page.getByRole("main")).toContainText(/Un envoi précédent (?:est )?resté sans réponse/u);
     await expect(page.getByRole("main")).not.toContainText(NOTHING_DONE);

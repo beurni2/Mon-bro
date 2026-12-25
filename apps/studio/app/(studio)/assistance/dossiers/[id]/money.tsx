@@ -75,7 +75,7 @@ export function MoneySection({
                 ),
               },
           counterFact(money),
-          sale === null ? null : shareFact(sale, when),
+          sale === null ? null : shareFact(sale, when, money.takenBackXof !== null),
           ...(debt === null ? [] : debtFacts(debt, caseLink, when)),
         ]}
       />

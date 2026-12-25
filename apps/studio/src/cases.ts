@@ -190,6 +190,8 @@ export interface CaseSummary {
   readonly simulated: boolean;
   /** A question to the shop waits for its answer. */
   readonly waitsForShop: boolean;
+  /** A correction of its money waits for somebody else's approval (FQ127); finance and administration read it. */
+  readonly correctionWaits: boolean;
   /** When the buyer was told they'd have news. */
   readonly nextNewsAt: string | null;
 }
@@ -204,6 +206,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
   const place = optional(value["branch"], (v) => whole(() => pickPlace(v)));
   const simulated = optional(value["simulated"], pickFlag);
   const waits = optional(value["waits_for_shop"], pickFlag);
+  const correction = optional(value["correction_waits"], pickFlag);
   const news = optional(value["next_news_at"], (v) => (isInstant(v) ? v : null));
   const title = optional(value["subject_title"], (v) => (isText(v, 500) ? shortened(v.trim()) : null));
   const assignee = optional(value["assignee"], pickOperator);
@@ -217,6 +220,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
     place === undefined ||
     simulated === undefined ||
     waits === undefined ||
+    correction === undefined ||
     news === undefined ||
     title === undefined ||
     assignee === undefined ||
@@ -240,6 +244,7 @@ export function pickSummary(value: unknown): CaseSummary | null {
     place,
     simulated: simulated === true,
     waitsForShop: waits === true,
+    correctionWaits: correction === true,
     nextNewsAt: news,
   };
 }
@@ -445,7 +450,10 @@ function pickAppeal(value: unknown): CaseAppeal | null {
 }
 
 /** A case as Studio reads it (StudioSupportCase). */
-export interface SupportCase extends Omit<CaseSummary, "subjectTitle" | "place" | "simulated" | "waitsForShop"> {
+export interface SupportCase extends Omit<
+  CaseSummary,
+  "subjectTitle" | "place" | "simulated" | "waitsForShop" | "correctionWaits"
+> {
   readonly subject: CaseSubject | null;
   /** « L'argent de ce dossier », and the shop's side (S07); null when it has none. */
   readonly money: MoneySide | null;

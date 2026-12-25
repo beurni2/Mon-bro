@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { pickCasePage } from "./cases.ts";
 import { contractExample as example, contractExamples } from "./contract-examples.ts";
-import { OPERATOR_FIELDS, withoutOperatorIds } from "./operators.ts";
+import { OPERATOR_FIELDS, ownDecision, withoutOperatorIds } from "./operators.ts";
 import { pickPhoto, pickPhotoPage } from "./photos.ts";
 import { pickReportPage } from "./review-reports.ts";
 import { OPERATION_ROLES } from "./roles.ts";
@@ -21,6 +21,26 @@ describe("an operator in an answer", () => {
         [field]: { display_name: "Ben" },
       });
       expect(withoutOperatorIds({ [field]: { user_id: "usr_founder" } })).toEqual({ [field]: {} });
+    }
+  });
+
+  it("says that one person proposed and decided a change, without saying who (FQ127)", () => {
+    const by = { user_id: "usr_a", display_name: "Ben" };
+    const other = { user_id: "usr_b", display_name: "Ben" };
+    const own = withoutOperatorIds({ corrections: [{ by, decided_by: by }] });
+    expect(own).toEqual({
+      corrections: [{ by: { display_name: "Ben" }, decided_by: { display_name: "Ben", proposer: true } }],
+    });
+    expect(ownDecision({ display_name: "Ben", proposer: true })).toBe(true);
+    // One name isn't one person, and two the API doesn't name aren't known to be.
+    for (const [one, two] of [
+      [by, other],
+      [{}, {}],
+      [by, undefined],
+      ["studio", "studio"],
+    ]) {
+      const { decided_by: decidedBy } = withoutOperatorIds({ by: one, decided_by: two }) as { decided_by: unknown };
+      expect(ownDecision(decidedBy)).toBe(false);
     }
   });
 

@@ -41,6 +41,10 @@ export const caseHref = (id: string, filter: QueueFilter, cursor: string | null)
 export const decideHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
   withQuery(`${QUEUE}/${encodeURIComponent(id)}/decider`, filter, cursor);
 
+/** The page that says who bears a payment the partner took back (S07), from the same place. */
+export const correctHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}/corriger`, filter, cursor);
+
 /** The page that attaches a proof to a case about money (S07), from the same place. */
 export const proofHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
   withQuery(`${QUEUE}/${encodeURIComponent(id)}/preuve`, filter, cursor);

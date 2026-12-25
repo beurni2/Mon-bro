@@ -326,12 +326,17 @@ describe("the queue's line", () => {
       place: { shop: "Boutique A", zone: "Gounghin" },
       simulated: true,
       waitsForShop: false,
+      correctionWaits: false,
       nextNewsAt: null,
     });
     const account = asked()["account"];
     expect(
       pickSummary({ ...base, opened_by: "buyer", account, waits_for_shop: true, next_news_at: READ }),
     ).toMatchObject({ waitsForShop: true, nextNewsAt: READ });
+    expect(pickSummary({ ...base, opened_by: "studio", correction_waits: true })).toMatchObject({
+      waitsForShop: false,
+      correctionWaits: true,
+    });
     expect(pickSummary({ ...base, opened_by: "buyer" })).toBeNull();
   });
 });
