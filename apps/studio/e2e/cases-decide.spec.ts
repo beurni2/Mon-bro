@@ -218,7 +218,7 @@ test("S07 / Décider: the money goes back only once the shop was heard", async (
   await expect(choice(page, "Pas fourni comme convenu")).toHaveCount(0);
   await expect(
     page.getByText(
-      /^Pour rendre l’argent, attendez la réponse de la boutique\. Elle a jusqu’au 9\s+décembre à 9\s+h\.$/u,
+      /^Pour décider «\sPas fourni comme convenu\s», attendez la réponse de la boutique\. Elle a jusqu’au 9\s+décembre à 9\s+h\.$/u,
     ),
   ).toBeVisible();
   await accessible(page);
@@ -259,8 +259,14 @@ test("S07 / Décider: a buyer who contests is answered with the first decision k
   // The shop was never asked, or the decision came before its answer: only the first decision can be kept, and the way
   // to the money is said.
   for (const [asked, way] of [
-    ["web-money-case-appealed-unasked", /^Pour rendre l’argent, posez d’abord une question à la boutique/u],
-    ["web-money-case-appealed-unanswered", /^Pour rendre l’argent, posez de nouveau la question à la boutique/u],
+    [
+      "web-money-case-appealed-unasked",
+      /^Pour décider «\sPas fourni comme convenu\s», posez d’abord une question à la boutique/u,
+    ],
+    [
+      "web-money-case-appealed-unanswered",
+      /^Pour décider «\sPas fourni comme convenu\s», posez de nouveau la question à la boutique/u,
+    ],
   ] as const) {
     await open(page, context, asked, "web-decide-appeal-early");
     await expect(actions(page).getByRole("radio")).toHaveCount(1);

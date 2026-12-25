@@ -121,6 +121,7 @@ export default async function PaymentPage({
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payment.serverTime) })}</p>
           <CaseAboutIt about={payment.case} />
+          <CaseAboutIt about={payment.recovery} opener="server" />
           <DifferenceAboutIt about={payment.difference} />
         </PageHead>
       }

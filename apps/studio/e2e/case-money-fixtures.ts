@@ -355,6 +355,51 @@ const polo: Case = {
   updated_at: takenBack["updated_at"],
   server_time: takenBack["server_time"],
 };
+/** A second debit, given back and then taken back: it paid for no sale, so no shop has a side of it, and the sale's own
+ * money is as the first payment left it. */
+const secondTakenBack: Case = {
+  ...without(polo, "shop", "can_ask_shop"),
+  money: {
+    ...without(polo["money"] as Case, "at_counter_xof"),
+    payment_id: "pay_ben_polo_2",
+    payment_reference: "T8NC-4WQH",
+    confirmed_back_xof: 1_000,
+    refunds: [
+      {
+        id: "ref_ben_polo_2",
+        reference: "M4QS-7YKD",
+        amount_xof: 1_000,
+        reason: "no_place",
+        late: false,
+        awaiting_recovery: false,
+        state: "confirmed",
+        owed_since: "2026-12-04T10:00:00Z",
+        sent_at: "2026-12-04T10:05:00Z",
+        confirmed_at: "2026-12-04T10:20:00Z",
+      },
+    ],
+    order: {
+      ...((polo["money"] as Case)["order"] as Case),
+      share: { amount_xof: 1_000, state: "waiting", reasons: [], payable_from: "2026-12-06T17:30:00Z" },
+    },
+  },
+};
+/** Ended by itself: what the sale still held covered all of it. */
+const covered: Case = {
+  ...polo,
+  state: "resolved",
+  can_ask_shop: false,
+  money: {
+    ...without(polo["money"] as Case, "at_counter_xof"),
+    order: {
+      ...without((polo["money"] as Case)["order"] as Case, "final_price_xof", "collected_at"),
+      state: "cancelled",
+      share: { amount_xof: 0, state: "none", reasons: [] },
+    },
+  },
+  history: [...steps(polo), { kind: "resolved", at: takenBack["opened_at"] }],
+  version: 2,
+};
 /** The same payment: who bears it, by the contract's own correction of it (FQ127). */
 const poloProposed = example("proposeStudioCaseCorrection", "proposed");
 const poloMoney = poloProposed["money"] as Case;
@@ -456,6 +501,21 @@ const poloSettled: Case = {
   version: Number(poloProposed["version"]) + 1,
   server_time: poloApproved["decided_at"],
 };
+/** A photo beside the partner's written answer, attached with it. */
+const [writtenAnswer] = attached["proofs"] as readonly [Case];
+const twoProofs: Case = {
+  ...attached,
+  proofs: [
+    writtenAnswer,
+    {
+      ...writtenAnswer,
+      id: "upl_proof_2",
+      content_type: "image/jpeg",
+      url: "https://storage.example.invalid/object/sign/private/proofs/upl_proof_2?token=mock",
+    },
+  ],
+  history: steps(attached).map((step) => (step["proofs"] === 1 ? { ...step, proofs: 2 } : step)),
+};
 /** The same proof as support reads it: that it's there, never the file (T14). */
 const closed: Case = {
   ...attached,
@@ -530,6 +590,7 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-case-contested": { ...read, body: contested },
   "web-money-case-owing": { ...read, body: owing },
   "web-money-case-refund": { ...read, body: attached },
+  "web-money-case-two-proofs": { ...read, body: twoProofs },
   // Joining a proof: the case before it, where to put the file, its check, then the proof.
   "web-proof-case": { ...read, body: toProve },
   "web-proof-case-newer": { ...read, body: { ...toProve, version: Number(toProve["version"]) + 1 } },
@@ -555,6 +616,8 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-recovery": { ...read, body: recovery },
   "web-money-recovered": { ...read, body: recovered },
   "web-money-taken-back": { ...read, body: polo },
+  "web-money-taken-back-second": { ...read, body: secondTakenBack },
+  "web-money-taken-back-covered": { ...read, body: covered },
   // Its line in the queue, while a correction waits for somebody else.
   "web-correct-cases": {
     ...list,

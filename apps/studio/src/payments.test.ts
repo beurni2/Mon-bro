@@ -246,6 +246,12 @@ describe("one payment", () => {
     expect(pickPayment({ ...read, case: { ...about, account: "usr_debby" } })?.case).toEqual(about);
   });
 
+  it("leads to the server's own case beside it, for a payment the partner took back", () => {
+    const own = { id: "cas_recovery_polo", reference: "E9TB-4LXN", resolved: false };
+    expect(pickPayment(example("getStudioPayment", "confirmed"))?.recovery).toBeNull();
+    expect(pickPayment(example("getStudioPayment", "taken_back"))).toMatchObject({ case: null, recovery: own });
+  });
+
   it("is refused whole when a field isn't one Studio reads", () => {
     for (const [path, to] of [
       ["state", "paid"],
@@ -259,6 +265,7 @@ describe("one payment", () => {
       ["can_check", "yes"],
       ["case", { id: "../x", reference: "C7JY-4RTP", resolved: false }],
       ["case", { id: "cas_x", reference: "C7JY-4RTP" }],
+      ["recovery_case", { id: "cas_x", reference: "7YC", resolved: false }],
     ] as const) {
       expect(pickPayment(changed(example("getStudioPayment", "confirmed"), path, to)), path).toBeNull();
     }
