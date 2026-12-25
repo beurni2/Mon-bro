@@ -1594,6 +1594,7 @@
     "interrupted": "L’enregistrement a été interrompu et supprimé.",
     "failed": "La transcription n’a pas pu aboutir. Vous pouvez réessayer ou écrire.",
     "failedAgain": "La transcription n’a pas pu aboutir. Vous pouvez recommencer ou écrire.",
+    "notStarted": "L’enregistrement n’a pas pu commencer. Vous pouvez réessayer ou écrire.",
     "consentUnread": "Votre accord n’a pas pu être lu. Vous pouvez réessayer ou écrire.",
     "a11y": {
       "starting": "L’enregistrement va commencer. Parlez après ce message.",

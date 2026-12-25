@@ -87,8 +87,6 @@ export const Variant = named(
   }),
 );
 
-export const VariantPage = page("VariantPage", "A page of variants, best match first, then by label.", Variant);
-
 // Catalog v2, Studio's catalog as everyone reads it (cat §2, §3, §4; ADR-044; T64, T71). Only
 // published versions are read here: a draft, a version in review, an operator, a rights record or
 // an alias never reaches these schemas (cat §13.1). An entry is a family (a generic need, "Smart TV

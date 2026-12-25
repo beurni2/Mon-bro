@@ -647,6 +647,110 @@ describe("Studio's catalog (listStudioCatalog)", () => {
     const bad = await list({ cursor: `prd_${randomUUID().slice(0, 8)}` });
     expect([bad.statusCode, paramOf(bad)]).toEqual([422, "cursor"]);
   });
+
+  it("finds a pack by its container, its size in either unit and its characteristics, whatever its title says", async () => {
+    const memory = {
+      type: "number",
+      key: "memoire",
+      label: "Mémoire",
+      required: false,
+      on_card: true,
+      comparison: "at_least",
+      unit: "Go",
+    };
+    const battery = { ...memory, key: "batterie", label: "Batterie", unit: "mAh" };
+    const casing = {
+      ...RESOLUTION,
+      key: "coque",
+      label: "Coque",
+      choices: [
+        { value: "true", label: "Pliante" },
+        { value: "false", label: "Rigide" },
+      ],
+    };
+    const cat = await category([SCREEN, WIFI, RESOLUTION, memory, battery, casing]);
+    const parent = await family({ category_id: cat, title: `Gamme ${tag}`, attributes: [], aliases: [] });
+    const make = async (title: string, more: Json) => {
+      const made = await variant(parent["id"] as string, {
+        title: `${title} ${tag}`,
+        model: title,
+        aliases: [],
+        attributes: [size(43)],
+        conditions: ["new"],
+        ...more,
+      });
+      return made["id"] as string;
+    };
+    const pack = (value: number, unit: string, container?: string) => ({
+      count: 1,
+      size: { value, unit },
+      ...(container === undefined ? {} : { container }),
+    });
+    const bag = await make("Aube", { pack: pack(25, "kg", "sac") });
+    const quarter = await make("Brume", { pack: pack(250, "g", "boîte") });
+    const small = await make("Cime", { pack: pack(0.5, "l", "bouteille") });
+    const large = await make("Dune", { pack: pack(5, "l", "bidon") });
+    const phone = await make("Étoile", {
+      pack: { count: 1 },
+      attributes: [
+        size(6.5),
+        wifi(true),
+        fullHd,
+        { type: "number", key: "memoire", value: 128 },
+        { type: "number", key: "batterie", value: 10_000 },
+        { type: "choice", key: "coque", value: "false" },
+      ],
+    });
+    const plain = await make("Falaise", { pack: { count: 1 }, attributes: [size(43), wifi(false)] });
+    const crate = await make("Givre", { pack: { ...pack(1.5, "l", "carton"), count: 12 } });
+    const heavy = await make("Houle", { pack: pack(1000, "g", "paquet") });
+    // Its pack said by its title alone.
+    const titled = await make("Iris 13 · 40 kg", { pack: { count: 1 } });
+    const found = async (q: string) => {
+      const page = await list({ category_id: cat, kind: "variant", q });
+      expect(page.statusCode, q).toBe(200);
+      return page.json<{ items: Json[] }>().items.map((item) => item["id"]);
+    };
+    // Its container, and its size: the unit apart or joined, in its other unit, with a word of the title.
+    expect(await found("SAC")).toEqual([bag]);
+    expect(await found("sac 25 kg")).toEqual([bag]);
+    expect(await found("25kg aube")).toEqual([bag]);
+    expect(await found("25000 g")).toEqual([bag]);
+    expect(await found("boite 250g")).toEqual([quarter]);
+    expect(await found("0,25 kg")).toEqual([quarter]);
+    expect(await found("0.25kg")).toEqual([quarter]);
+    expect(await found("500 ml")).toEqual([small]);
+    expect(await found("5000ml")).toEqual([large]);
+    for (const q of ["1 kg", "1000 g", "1 000 g", "1\u202f000\u00a0g", "paquet 1 000g"])
+      expect(await found(q), q).toEqual([heavy]);
+    for (const q of ["40 kg", "40kg", "iris 13 40 kg"]) expect(await found(q), q).toEqual([titled]);
+    // Its pack as Studio writes it.
+    expect(await found("Sac de 25 kg")).toEqual([bag]);
+    expect(await found("carton de 12 × 1,5 L")).toEqual([crate]);
+    expect(await found("lot de 12")).toEqual([crate]);
+    // A size is that size, never its number with another unit: 5 L isn't 0,5 L, nor 5 kg a bag of 25 kg.
+    expect(await found("5 l")).toEqual([large]);
+    expect(await found("5l")).toEqual([large]);
+    expect(await found("0,5 L")).toEqual([small]);
+    for (const q of ["5 kg", "25 g", "25g", "5 ml", "500 l", "1000 kg", "40 g"]) expect(await found(q), q).toEqual([]);
+    // Its number alone finds it, a whole one.
+    expect(await found("25")).toEqual([bag]);
+    expect(await found("2")).toEqual([]);
+    // Its characteristics by name and by value as the schema writes them; a yes or no, only when it's yes.
+    expect(await found("full hd")).toEqual([phone]);
+    expect(await found("mémoire 128 go")).toEqual([phone]);
+    expect(await found("128go")).toEqual([phone]);
+    for (const q of ["10 000 mAh", "10000 mah", "10000mAh"]) expect(await found(q), q).toEqual([phone]);
+    expect(await found("6,5 pouces")).toEqual([phone]);
+    expect(await found("wi-fi")).toEqual([phone]);
+    expect(await found("coque rigide")).toEqual([phone]);
+    expect(await found("full_hd")).toEqual([phone]);
+    expect(await found("ecran 43 falaise")).toEqual([plain]);
+    expect(await found("true")).toEqual([]);
+    expect(await found("memoire 43")).toEqual([]);
+    // Each word on its own or another: every one must be there.
+    expect(await found("sac bidon")).toEqual([]);
+  });
 });
 
 describe("the public read (getCatalogEntry)", () => {

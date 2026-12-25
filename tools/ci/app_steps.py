@@ -7,15 +7,15 @@ and each branch as an EAS Update, with its Expo Go link.
   python3 tools/ci/app_steps.py kvm
   python3 tools/ci/app_steps.py maestro --dest DIR
   python3 tools/ci/app_steps.py build --out DIR [--retry-mirror]
-  python3 tools/ci/app_steps.py shoot --apk FILE --out DIR --display {390,320,390-200}
+  python3 tools/ci/app_steps.py shoot --apk FILE --out DIR --display {390,320,390-200} --part {1,2}
   python3 tools/ci/app_steps.py sheets --folder DIR
   python3 tools/ci/app_steps.py publish --source DIR
   python3 tools/ci/app_steps.py eas-cli --dest DIR
   python3 tools/ci/app_steps.py preview --eas DIR --out DIR
   python3 tools/ci/app_steps.py publish-preview --source DIR
 
-`app` (pushes that change the app, `packages/`, `design/reference/`, the workspace's root files or
-the scripts it runs, and by hand):
+`app` (pushes that change the app, the packages it ships, its references, the workspace's root files
+or the scripts it runs, TRIGGERS, and by hand):
 - `gate` says whether the branch has the app (apps/mobile/package.json). Without it, the other
   jobs are skipped while neither `main` nor this branch has ever had it, and the gate fails once
   either has (T58).
@@ -24,16 +24,19 @@ the scripts it runs, and by hand):
 - `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
 - `build` runs `expo prebuild --platform android` and a Gradle release build of the same code, a
   standalone APK (signed with the debug key that prebuild's template gives release builds; for
-  the emulator's ABI only). With `--retry-mirror`, which app.yml's `shots` job alone passes, a
+  the emulator's ABI only, so a phone refuses it). app.yml's `build` job makes it once and hands
+  it to the emulators' jobs (ADR-075). With `--retry-mirror`, which that job alone passes, a
   build that failed to download something is tried once more from Google's copy of Maven Central
   (`gradle`; ADR-034). Every other build reads Central itself, once: app-release's APK among them
   (tools/ci/app_release_steps.py), which calls `gradle` without it.
 - `shoot`, inside the emulator: installs the APK, asks the app for its Lab's states (the mobile
   package's `lab:states` script, which prints a JSON list of `{"id": ..., "reference": ...}`), and
-  at the display `--display` names (one of VARIANTS: 390 points, 320 points, 390 with 200 % text;
-  app.yml gives each display a job and an emulator of its own) has Maestro open each state at `<scheme>://lab/<id>`, wait for the element whose testID is `lab-ready-<id>`, and take
-  a screenshot, `shots/<id>-<variant>.png`, kept only when whole (`whole_png`); when Maestro
-  stops at a display with states unshot, one more flow of those alone, then others of what is
+  at the display `--display` names (one of VARIANTS: 390 points, 320 points, 390 with 200 % text)
+  has Maestro open each state of the Lab's part `--part` names (PARTS of them, `part_of`; app.yml
+  gives each part of each display a job and an emulator of its own) at `<scheme>://lab/<id>`, wait
+  for the element whose testID is `lab-ready-<id>`, and take a screenshot,
+  `shots/<id>-<variant>.png`, kept only when whole (`whole_png`); when Maestro stops at a display
+  with states unshot, one more flow of those alone, then others of what is
   still unshot while each gets further, at most MORE_FLOWS after the first, in the time the
   display left unused (`again`). The status bar is in Android's demo mode (DEMO), its clock alone
   showing, set once SystemUI's first-start clear of its settings is over
@@ -86,10 +89,16 @@ from xml.etree import ElementTree
 import web_evidence as evidence
 
 APP = "apps/mobile"
-# A change under these paths can change the app's screenshots; app.yml's trigger lists them.
-# What the app's build reads: its folder, the shared packages and references, the workspace's
-# root files and lockfile, and the scripts the workflow runs (as web.yml lists its own).
-TRIGGERS = (f"{APP}/**", "packages/**", "design/reference/**", "package.json", "pnpm-lock.yaml",
+# A change under these paths can change the app's screenshots; app.yml's trigger lists them, in this
+# order (GitHub reads a "!" path after the one it narrows).
+# What the app's build reads: its folder, the shared packages it ships, the references its
+# screenshots go beside, the workspace's root files and lockfile, and the scripts the workflow runs
+# (as web.yml lists its own). Not packages/contracts, which the app reads for its types and its tests
+# alone (`test_the_app_ships_only_packages_that_start_its_run`), nor the inventory's text: of the 60
+# runs on `main` from 23 to 25 December 2026, those two started 33 that could change no screenshot,
+# three machines for 35 minutes each (ADR-075).
+TRIGGERS = (f"{APP}/**", "packages/design-tokens/**", "packages/domain/**", "design/reference/**",
+            "!design/reference/INVENTORY.md", "package.json", "pnpm-lock.yaml",
             "pnpm-workspace.yaml", "tsconfig.base.json", ".nvmrc", ".github/workflows/app.yml",
             "tools/ci/app_steps.py", "tools/ci/gradle-mirror.init.gradle", "tools/ci/web_evidence.py",
             "tools/ci/ci_steps.py", "tools/ci/toolchain.py")
@@ -134,15 +143,16 @@ RUNTIME = re.compile(r"exposdk:[0-9]+\.0\.0")
 # 390 points), so a new measure takes every comparable run. Taken again on 2026-12-24 (40 runs, 120
 # displays of 488 to 492 states; docs/LIMITATIONS.md), it holds: 1.5 to 2.4 s a state in one flow,
 # 2.6 with the flows after a dropout, and the slowest display used two thirds of its time. Each
-# display has a job and an emulator of its own (app.yml's `shots`, one per display, since 360 states
-# no longer fitted three displays in one job): MAX_STATES, about the most 60 minutes hold, keeps
-# `settle` and one display inside the emulator step's timeout
+# display's states are cut into PARTS, each with a job and an emulator of its own (app.yml's
+# `shots`; one job a display until 580 states filled its hour, ADR-075): MAX_STATES, about the most
+# the emulator step's timeout holds at PARTS, keeps `settle` and one part inside it
 # (`test_the_emulator_step_has_time_for_the_largest_lab`), and MORE_FLOWS's flows of 70 states
-# cover it. A screenshot is 85 to 260 KB (169 KB on average): 580 states make 1 740 of them, about
-# 290 MB, but a state that didn't change since an earlier run can make the same file (DEMO), which
-# `evidence` holds once, when nothing else on the screen moves
+# cover a part. A screenshot is 85 to 260 KB (169 KB on average): 1 000 states make 3 000 of them,
+# about 500 MB, but a state that didn't change since an earlier run can make the same file (DEMO),
+# which `evidence` holds once, when nothing else on the screen moves
 # (docs/LIMITATIONS.md, 2026-12-11: scroll bars and the emulator's anti-aliasing still do).
-MAX_STATES = 580
+MAX_STATES = 1000
+PARTS = 2
 DISPLAY_START, PER_STATE = 90, 3.85
 ADB_TIMEOUT, INSTALL_TIMEOUT, TOOL_TIMEOUT, DIAGNOSE_TIMEOUT = 30, 180, 120, 30
 GRADLE_TIMEOUT = 40 * 60
@@ -266,6 +276,14 @@ def parse_states(text, root="."):
     return states
 
 
+def part_of(states, part, parts=PARTS):
+    """Part `part` (from 1) of the Lab's states cut into `parts` runs of neighbours, as even as they
+    go: every state in one part and one alone."""
+    if not 1 <= part <= parts:
+        raise StepError(f"no part {part} of {parts}")
+    return states[(part - 1) * len(states) // parts:part * len(states) // parts]
+
+
 def lab_states(run=subprocess.run):
     result = run(["pnpm", "--dir", APP, "run", "--silent", "lab:states"], capture_output=True, text=True,
                  timeout=TOOL_TIMEOUT)
@@ -358,8 +376,8 @@ def gradle(run, cwd, env, *, retry_mirror=False, command=GRADLE, timeout=GRADLE_
            wait=time.sleep):
     """Gradle's release build (`command`), its output printed when it ends. One attempt, reading
     Maven Central itself, unless `retry_mirror` is asked for, which only the emulator's screenshot
-    APK does (app.yml's `shots` job, `build --retry-mirror`; ADR-034): a build that is signed,
-    uploaded or installed on a phone never reads Google's copy. With it, a build that failed to
+    APK does (app.yml's `build` job, `build --retry-mirror`; ADR-034, ADR-075): a build signed for a
+    store, sent to one or installed on a phone never reads Google's copy. With it, a build that failed to
     download a plugin or a dependency is tried once more, after RETRY_WAIT seconds, with what it
     did download kept and Maven Central read from Google's copy (MIRROR): Central refuses GitHub's
     shared runner addresses for a while when they ask too much (runs 47919056266 and 47941210265),
@@ -607,8 +625,8 @@ def diagnose(run, folder, variant, lines=150):
 # that got nothing, not even a cut picture, ends them: its first state never got ready, which no
 # further flow mends; so does one that ran out of time. Eight after the first: dropouts came as
 # close as 72 states apart (`app` run 51420579200; 98 dropouts over the 120 displays measured on
-# 2026-12-24, three flows after the first at most), so nine flows of 70 (630 states) cover a
-# display of MAX_STATES; each still runs only in the time left.
+# 2026-12-24, three flows after the first at most), so nine flows of 70 (630 states) cover the
+# largest part; each still runs only in the time left.
 AGAIN_EXTRA = ADB_TIMEOUT + 4 * DIAGNOSE_TIMEOUT
 MORE_FLOWS = 8
 ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth")  # one for each of MORE_FLOWS
@@ -638,10 +656,14 @@ def display_worst(variant, states):
 
 
 def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=time.monotonic,
-          variants=tuple(VARIANTS)):
-    """The Lab's states at each of `variants`: the workflow gives each display a job of its own."""
+          variants=tuple(VARIANTS), part=None):
+    """The Lab's states at each of `variants`, or `part` of them (`part_of`): the workflow gives each
+    part of each display a job of its own. states.json lists the whole Lab either way: `sheets`
+    then misses any part that never came."""
     if not variants or any(variant not in VARIANTS for variant in variants):
         raise StepError(f"not displays to shoot: {list(variants)!r}; each is one of {', '.join(VARIANTS)}")
+    if part is not None:
+        part_of([], part)  # refused before anything runs
     config = app_config(run)
     package, scheme = android_facts(config)
     name = app_name(config)
@@ -650,6 +672,11 @@ def shoot(apk, out, run=subprocess.run, maestro="maestro", wait=time.sleep, now=
     os.makedirs(shots, exist_ok=True)
     with open(os.path.join(out, "states.json"), "w", encoding="utf-8") as f:
         json.dump(states, f)
+    if part is not None:
+        whole, states = len(states), part_of(states, part)
+        say(f"part {part} of {PARTS}: {len(states)} of the Lab's {whole} states")
+        if not states:  # a Lab of fewer states than PARTS
+            return
     settle(run, wait)
     run(PREPARE, check=True, timeout=ADB_TIMEOUT)
     run(["adb", "install", "-r", apk], check=True, timeout=INSTALL_TIMEOUT)
@@ -873,7 +900,7 @@ def readme(branch, sha, run_url, shots, sheet_names, beside):
     states = len({SHOT.fullmatch(s).group(1) for s in shots})
     lines = [f"# {branch} at {sha[:7]}: the app's screenshots", "",
              f"Taken by the `app` workflow ({run_url}) at commit `{sha}`: a standalone Android build "
-             "(`expo prebuild` and Gradle) on Android's emulator, one for each display, where Maestro "
+             "(`expo prebuild` and Gradle) on Android's emulator, two for each display, where Maestro "
              "opened each of the Lab's states by its link. Each state at 390 points, at 320 points, and "
              "at 390 with 200 % text. The status bar is set in Android's demo mode (8:40, and no other icon); the log says "
              "when it couldn't be.", "",
@@ -1067,7 +1094,9 @@ def main(argv, env=None):
     shoot_args.add_argument("--apk", required=True)
     shoot_args.add_argument("--out", required=True)
     shoot_args.add_argument("--display", required=True, choices=list(VARIANTS),
-                            help="the one display this job shoots: each has a job of its own")
+                            help="the one display this job shoots")
+    shoot_args.add_argument("--part", required=True, type=int, choices=range(1, PARTS + 1),
+                            help="the part of the Lab's states this job shoots: each has a job of its own")
     sub.add_parser("sheets").add_argument("--folder", required=True)
     sub.add_parser("publish").add_argument("--source", required=True)
     sub.add_parser("eas-cli").add_argument("--dest", required=True)
@@ -1097,7 +1126,7 @@ def main(argv, env=None):
         elif args.command == "build":
             build(args.out, retry_mirror=args.retry_mirror)
         elif args.command == "shoot":
-            shoot(args.apk, args.out, variants=(args.display,))
+            shoot(args.apk, args.out, variants=(args.display,), part=args.part)
         elif args.command == "sheets":
             sheets(args.folder)
         elif args.command == "publish":

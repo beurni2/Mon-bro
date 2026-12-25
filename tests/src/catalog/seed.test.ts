@@ -1,6 +1,6 @@
 // dev's catalog seed (db/seed/products.sql; docs/plans/stage-1-catalog.md, "dev"; T60): it applies
 // after geography.sql as `ops seed` applies them, twice without change, and holds the contract's six
-// fixture variants (searchVariants' example "all") by their ids, labels, products and categories, so
+// fixture variants (getVariant's examples) by their ids, labels, products and categories, so
 // the app's fixtures and `dev` name the same products. The forms the database compares (name_key,
 // equivalence_key, search_text) are the API's own (services/api/src/catalog-text.ts), or a search or
 // a proposal on `dev` would miss them. Applied in a transaction rolled back, so it leaves nothing.
@@ -79,15 +79,14 @@ function fixtures(): Variant[] {
     {
       get: {
         responses: {
-          200: { content: { "application/json": { examples: Record<string, { value: { items: Variant[] } }> } } };
+          200: { content: { "application/json": { examples: Record<string, { value: Variant }> } } };
         };
       };
     }
   >;
-  const items =
-    paths["/v1/catalog/variants"]?.get.responses[200].content["application/json"].examples["all"]?.value.items;
-  if (!items) throw new Error("seed: openapi.json has no example all at /v1/catalog/variants");
-  return items;
+  const examples = paths["/v1/catalog/variants/{variant_id}"]?.get.responses[200].content["application/json"].examples;
+  if (!examples) throw new Error("seed: openapi.json has no example at /v1/catalog/variants/{variant_id}");
+  return Object.values(examples).map((example) => example.value);
 }
 
 /** A seeded row as the contract's Variant has it (the shape catalog.ts variantOf answers). */

@@ -867,8 +867,9 @@ function proposalRequest(
     // shop's consent (cat §6.1, §6.2), each for the branch's staff and Studio's admin.
     const model = nameSentinel(`a proposed product's model (${kind})`, at.readers);
     // Its barcode in digits 1 to 5, so neither a planted sign-in code (`plantedCode`: 6 to 9 first) nor a
-    // planted number (`phoneSentinel`: 00 in each of its forms) sits inside it by chance.
-    const barcode = Array.from(randomBytes(13), (byte) => String(1 + (byte % 5))).join("");
+    // planted number (`phoneSentinel`: 00 in each of its forms) sits inside it by chance, and a 9 in its
+    // middle, so no run of eight is a planted price (`priceSentinel`) or budget either.
+    const barcode = Array.from(randomBytes(13), (byte, at) => (at === 6 ? "9" : String(1 + (byte % 5)))).join("");
     const gtin: Sentinel = { label: `a proposed product's barcode (${kind})`, forms: [barcode], visibleTo: at.readers };
     if (kind === "described") sentinels.push(model, gtin);
     const body = {
@@ -6437,34 +6438,7 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // The shared catalog (spec §6, §26; T19): public, about no one, after S02's accept made a variant
-    // of a proposal (whose fields name nothing private, world.ts).
-    operationId: "searchVariants",
-    states: [
-      { name: "the catalog", database: "answers", cells: everyRole(everyone(200)) },
-      {
-        name: "a search in the world's category",
-        database: "answers",
-        request: ({ world }) =>
-          Promise.resolve({ query: { q: planted(world).catalog.word, category_id: world.ids.category } }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "a page of one",
-        database: "answers",
-        request: queried({ limit: "1" }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "a cursor that isn't one of the catalog's",
-        database: "answers",
-        request: () => Promise.resolve({ query: { cursor: random("var") } }),
-        cells: everyRole(everyone(422, "INVALID_REQUEST")),
-      },
-    ],
-  },
-  {
-    // Any variant, merged or archived too (spec §6): public.
+    // Any variant of the shared catalog, merged or archived too (spec §6, §26; T19): public, about no one.
     operationId: "getVariant",
     states: [
       {

@@ -326,10 +326,7 @@ describe("deciding (decideCatalogProposal)", () => {
       status: "active",
       version: 1,
     });
-    // The catalog finds it.
-    const found = await kit.app.inject({ method: "GET", url: "/v1/catalog/variants", query: { q: `savon ${own}` } });
-    expect(found.json<{ items: Json[] }>().items.map((item) => item["id"])).toEqual([variant.id]);
-    // And it joins the catalog at once, a published variant of its product's family (ADR-044): generic
+    // It joins the catalog at once, a published variant of its product's family (ADR-044): generic
     // without a brand, new, with no image.
     const entry = (await kit.app.inject({ method: "GET", url: `/v1/catalog/entries/${variant.id}` })).json<Json>();
     expect(entry).toMatchObject({

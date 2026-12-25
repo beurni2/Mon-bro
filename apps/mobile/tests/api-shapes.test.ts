@@ -76,6 +76,7 @@ import {
   isDailyProductPage,
   isBranchPurchasePage,
   isBranchPurchase,
+  isDailyPriceGuidance,
   isIntentGuidance,
   isProductSelectionGuidance,
   isOfferGuidance,
@@ -1251,6 +1252,84 @@ test("the branch's purchases, one at the counter and its handover are read as th
   expect(isBranchPurchase({ ...handed, handed_over_by: "manager" })).toBe(false);
   expect(isBranchPurchase({ ...handed, handed_over_by: undefined })).toBe(true);
   expect(isBranchPurchase({ ...handed, something_new: 1 })).toBe(true);
+});
+
+test("a search in Le Prix du Jour is read as the contract gives it, in its own mode alone; one missing what B10 shows is refused (app/st3-price-guidance)", () => {
+  const sessions = [
+    "createDailyPriceGuidance",
+    "getDailyPriceGuidance",
+    "sendDailyPriceGuidanceMessage",
+    "answerDailyPriceGuidance",
+    "discardDailyPriceGuidance",
+  ].flatMap((operation) => {
+    const found = examples(operation);
+    expect([operation, found.length > 0]).toEqual([operation, true]);
+    return found;
+  }) as (Record<string, unknown> & { step: Record<string, unknown>; filters: Record<string, unknown> })[];
+  for (const value of sessions) expect(isDailyPriceGuidance(value)).toBe(true);
+  const asked = (question: string) => {
+    const found = sessions.find((one) => one.step.question === question);
+    if (!found) throw new Error(`no example that asks ${question}`);
+    return found;
+  };
+  const session = asked("choose_size");
+  // What B10 draws and sends, each one required.
+  for (const field of [
+    "id",
+    "version",
+    "status",
+    "step",
+    "filters",
+    "candidates",
+    "zones",
+    "messages_left",
+    "server_time",
+  ])
+    expect([field, isDailyPriceGuidance({ ...session, [field]: undefined })]).toEqual([field, false]);
+  // Another feature's session is never this one, nor this one another's (T66).
+  for (const mode of ["individual_search", "merchant_product_selection"])
+    expect(isDailyPriceGuidance({ ...session, mode })).toBe(false);
+  expect(isIntentGuidance(session)).toBe(false);
+  expect(isProductSelectionGuidance(session)).toBe(false);
+  expect(isDailyPriceGuidance({ ...session, status: "paused" })).toBe(false);
+  expect(isDailyPriceGuidance({ ...session, messages_left: 31 })).toBe(false);
+  const { step } = session;
+  for (const wrong of [
+    { component: "chat" },
+    { question: "free_text" },
+    { sizes: [{ value: 5, unit: "sacs" }] },
+    { sizes: "5 kg" },
+    { names: [5] },
+  ])
+    expect([wrong, isDailyPriceGuidance({ ...session, step: { ...step, ...wrong } })]).toEqual([wrong, false]);
+  // Every value says where it came from (ai §5.1).
+  const { filters } = asked("confirm_values");
+  const { name, size } = filters as Record<"name" | "size", Record<string, unknown>>;
+  const withFilters = (fields: Record<string, unknown>) =>
+    isDailyPriceGuidance({ ...session, filters: { ...filters, ...fields } });
+  expect(withFilters({})).toBe(true);
+  for (const fields of [
+    { name: { ...name, source: "guessed" } },
+    { name: { ...name, confirmation_required: undefined } },
+    { size: { ...size, value: { value: "25", unit: "kg" } } },
+    { brand: { ...name, value: undefined } },
+    { category: { ...name } },
+    { unknown_keys: undefined },
+    { attributes: undefined },
+  ])
+    expect([fields, withFilters(fields)]).toEqual([fields, false]);
+  // Its packs are B10's own, a price whole or the session is no answer (T2).
+  const [candidate] = session.candidates as Record<string, unknown>[];
+  expect(isDailyPriceGuidance({ ...session, candidates: [{ ...candidate, shops: undefined }] })).toBe(false);
+});
+
+test("B10's list says whether words and the microphone are served, each time (T69)", () => {
+  const pages = examples("listDailyProducts") as Record<string, unknown>[];
+  for (const page of pages) {
+    expect(isDailyProductPage(page)).toBe(true);
+    for (const field of ["words_served", "voice_served"])
+      expect([field, isDailyProductPage({ ...page, [field]: undefined })]).toEqual([field, false]);
+  }
 });
 
 test("a guided session is read as the contract gives it, in Trouve-moi ça's mode alone; one missing what B05 shows is refused (app/st2a-guidance)", () => {

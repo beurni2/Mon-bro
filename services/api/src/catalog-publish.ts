@@ -4,7 +4,7 @@
 // section 3).
 //
 // A publication checks the draft (./catalog-checks.ts) and publishes it as saved. At an entry's first
-// publication it also makes the entry's Stage 1 row under the entry's own id, so Stage 1's search,
+// publication it also makes the entry's Stage 1 row under the entry's own id, so Stage 1's
 // stock, merges and proposals reach it at once (cat §3.2: exact lookup before any index job): a
 // family's `app.product` (its title as the name, cut to Stage 1's 80 characters), a variant's
 // `app.variant` (its title as the label; its brand, grade, pack, stated attributes as specs, and the

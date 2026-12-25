@@ -32,7 +32,7 @@ Seven operations:
 
 **Differences from the plan's section 4:** its `previewDailyPack` is `previewDailyPackStop`, because following needs no preview: the entry already says what it lacks. A public catalog entry doesn't say whether it's followed: no page asks for it.
 
-`searchVariants` stays until Studio's merge page no longer calls it (the web lane's `web/st3-followed-packs`).
+`searchVariants` stays until Studio's merge page no longer calls it (the web lane's `web/st3-followed-packs`); it then goes in `api/st3-studio-search` (`docs/plans/stage-3-studio-search.md`).
 
 ## 2. Part 2, `api/st3-contract-inquiries`
 

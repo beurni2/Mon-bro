@@ -233,6 +233,16 @@ describe("merging (mergeVariants)", () => {
     const [kept] = await kit.sql<{ version: number; archived: boolean }[]>`
       SELECT version, archived_at IS NOT NULL AS archived FROM app.catalog_entry WHERE id = ${duplicate.id}`;
     expect(kept).toEqual({ version: 2, archived: true });
+    // And it leaves the catalog's search, where the target stays.
+    const searched = await call(
+      kit,
+      "GET",
+      `/v1/catalog/entries?kind=variant&category_id=${category}&limit=100`,
+      undefined,
+    );
+    const listed = searched.json<{ items: Json[] }>().items.map((item) => item["id"]);
+    expect(listed).toContain(target.id);
+    expect(listed).not.toContain(duplicate.id);
     await plantVariant(
       kit,
       category,

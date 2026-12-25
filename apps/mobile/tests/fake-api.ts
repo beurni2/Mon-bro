@@ -317,6 +317,10 @@ export const world: {
    * turns it on (AI_UNAVAILABLE, so Stage 2's tests see M07's search as before), the shop's session,
    * the answers lined up for the next messages (`selectionFoundTurn` when none) and the next taps. */
   selection: { on: boolean; session: FakeSelection | null; next: SelectionTurn[]; afterTaps: SelectionTurn[] };
+  /** Stage 3 slice 10 (B10): Le Prix du Jour's search in the buyer's own words, as `selection` is M07's: off
+   * unless a test turns it on (`words_served`), the buyer's session, and the answers lined up for the next
+   * messages and the next taps. */
+  dayGuide: { on: boolean; session: FakeDayGuide | null; next: DayTurn[]; afterTaps: DayTurn[] };
   /** Stage 2A slice 6 (M06): a shop's guided offer on one lead, as `selection` is M07's: off unless a
    * test turns it on (AI_UNAVAILABLE, so Stage 2's tests see M06's form as before), the shop's session,
    * and the answers lined up for the next messages (`offerDraftedTurn` when none). */
@@ -403,6 +407,7 @@ export const world: {
   cases: [],
   guidance: { on: false, session: null, next: [], afterTaps: [] },
   selection: { on: false, session: null, next: [], afterTaps: [] },
+  dayGuide: { on: false, session: null, next: [], afterTaps: [] },
   offerGuide: { on: false, session: null, next: [] },
   voice: newVoice(),
 };
@@ -3566,6 +3571,13 @@ function dayPricesOf(pack: FakePack, zones: readonly string[]) {
     : [];
 }
 
+export const dayProductOf = (pack: FakePack, prices: ReturnType<typeof dayPricesOf>) => ({
+  variant: cardOfEntry(pack.entry),
+  shops: prices.length,
+  ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((one) => one.expires_at)) } : {}),
+  ...planted,
+});
+
 function dayAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const route = /^\/v1\/daily-prices(?:\/([^/]+))?$/.exec(path);
   if (method !== "GET" || !route) return null;
@@ -3580,13 +3592,13 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
           Number(b.prices.length > 0) - Number(a.prices.length > 0) ||
           a.pack.entry.title.localeCompare(b.pack.entry.title, "fr"),
       )
-      .map(({ pack, prices }) => ({
-        variant: cardOfEntry(pack.entry),
-        shops: prices.length,
-        ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((one) => one.expires_at)) } : {}),
-        ...planted,
-      }));
-    return json(200, { ...paged(items, query), server_time: world.priceTime });
+      .map(({ pack, prices }) => dayProductOf(pack, prices));
+    return json(200, {
+      ...paged(items, query),
+      server_time: world.priceTime,
+      words_served: world.dayGuide.on,
+      voice_served: world.dayGuide.on && world.voice.on,
+    });
   }
   const pack = world.packs.find((one) => one.entry.id === decodeURIComponent(route[1] ?? ""));
   if (!pack) return refusal(404, "NOT_FOUND");
@@ -4576,19 +4588,23 @@ function voiceAnswer(method: string, path: string, body: unknown): Response | nu
       world.voice.consent = { ...world.voice.consent, state: "withdrawn", withdrawn_at: SERVER_TIME };
     return json(201, consentBody());
   }
-  // B05's recordings, or M07's on the shop's session (slice 5): the same rules on each session's paths.
+  // B05's recordings, M07's on the shop's session (slice 5), or B10's: the same rules on each session's paths.
   const intent = /^\/v1\/intent-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(path);
   const shop = /^\/v1\/branches\/([^/]+)\/product-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(
     path,
   );
-  if ((!intent && !shop) || method !== "POST") return null;
-  const id = intent ? intent[1] : shop?.[2];
-  const recordingId = intent ? intent[2] : shop?.[3];
+  const day = /^\/v1\/daily-price-guidance\/([^/]+)\/recordings(?:\/([^/]+)\/transcription)?$/.exec(path);
+  const buyers = intent ?? day;
+  if ((!buyers && !shop) || method !== "POST") return null;
+  const id = buyers ? buyers[1] : shop?.[2];
+  const recordingId = buyers ? buyers[2] : shop?.[3];
   const session = intent
     ? world.guidance.session
-    : world.selection.session?.branch.id === shop?.[1]
-      ? world.selection.session
-      : null;
+    : day
+      ? world.dayGuide.session
+      : world.selection.session?.branch.id === shop?.[1]
+        ? world.selection.session
+        : null;
   if (!session || session.id !== id) return refusal(404, "NOT_FOUND");
   if (!world.voice.on) return refusal(409, "AI_UNAVAILABLE");
   if (!consentBody().current) return refusal(409, "VOICE_CONSENT_REQUIRED");
@@ -4837,6 +4853,111 @@ function selectionAnswer(method: string, path: string, ifMatch: string | undefin
   return json(201, session);
 }
 
+// Stage 3, slice 10 (B10): a buyer's search in Le Prix du Jour, as the contract describes it
+// (packages/contracts/src/schemas/ai.ts `DailyPriceGuidance`): one session at a time, for the zones it was
+// started with, `If-Match` checked, a message or a tap answered by the turn a test lined up.
+export type DayFilters = {
+  category?: { category: { id: string; name: string; parent_id?: string } } & Sourced;
+  name?: { value: string } & Sourced;
+  brand?: { value: string } & Sourced;
+  grade?: { value: string } & Sourced;
+  size?: { value: { value: number; unit: string } } & Sourced;
+  attributes: ({ value: Record<string, unknown> & { key: string } } & Sourced)[];
+  unknown_keys: string[];
+};
+export type DayTurn = {
+  status?: string;
+  step: GuidanceStep & { names?: string[]; sizes?: { value: number; unit: string }[] };
+  filters?: Partial<DayFilters>;
+  /** Among the packs a test follows. */
+  packs?: FakePack[];
+};
+export type FakeDayGuide = {
+  id: string;
+  mode: "daily_price_search";
+  version: number;
+  status: string;
+  step: DayTurn["step"];
+  filters: DayFilters;
+  zones: Place[];
+  candidates: Record<string, unknown>[];
+  voice_available: boolean;
+  messages_left: number;
+  created_at: string;
+  expires_at: string;
+  server_time: string;
+};
+
+function dayGuideAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const route = /^\/v1\/daily-price-guidance(?:\/([^/]+)(?:\/(messages|answers|discard))?)?$/.exec(path);
+  if (!route) return null;
+  const [, id, sub] = route;
+  const guide = world.dayGuide;
+  if (id === undefined) {
+    if (method !== "POST") return null;
+    if (!guide.on) return refusal(409, "AI_UNAVAILABLE");
+    const zones = (body as { zone_ids: string[] }).zone_ids.map(
+      (zone) => world.openZones.find((one) => one.id === zone) as Place,
+    );
+    const now = guidanceNow();
+    guide.session = {
+      id: `aig_day_${String(world.calls.filter((call) => call.method === "POST" && call.path === path).length)}`,
+      mode: "daily_price_search",
+      version: 1,
+      status: "created",
+      step: guidanceStep("describe", "describe_product"),
+      filters: { attributes: [], unknown_keys: [] },
+      zones: zones.map((zone) => ({ id: zone.id, name: zone.name })),
+      candidates: [],
+      voice_available: world.voice.on,
+      messages_left: 30,
+      created_at: now,
+      expires_at: new Date(Date.parse(now) + GUIDANCE_DAY).toISOString(),
+      server_time: world.priceTime,
+    };
+    return json(201, guide.session);
+  }
+  const { session } = guide;
+  if (session?.id !== id) return refusal(404, "NOT_FOUND");
+  // Its prices are read with each answer (T2).
+  session.server_time = world.priceTime;
+  if (method === "GET" && sub === undefined) return json(200, session);
+  if (method !== "POST" || sub === undefined) return null;
+  if (sub === "discard") {
+    Object.assign(session, { status: "discarded", version: session.version + 1 });
+    return json(201, session);
+  }
+  if (ifMatch !== `"${String(session.version)}"`)
+    return refusal(409, "VERSION_CONFLICT", { current_version: session.version });
+  if (session.status === "expired") return refusal(409, "SESSION_EXPIRED");
+  if (["discarded", "failed"].includes(session.status)) return refusal(409, "STATE_CONFLICT");
+  if (sub === "messages") {
+    if (!guide.on) {
+      session.status = "failed";
+      return refusal(409, "AI_UNAVAILABLE");
+    }
+    if (session.messages_left === 0) return refusal(409, "STATE_CONFLICT");
+    const { recording_id: recording } = body as { recording_id?: unknown };
+    if (recording !== undefined && (typeof recording !== "string" || !world.voice.recordings.has(recording)))
+      return refusal(404, "NOT_FOUND", { param: "recording_id" });
+  }
+  // Nothing lined up: nothing followed matches.
+  const turn: DayTurn = (sub === "messages" ? guide.next : guide.afterTaps).shift() ?? {
+    step: guidanceStep("no_match", "no_match"),
+    packs: [],
+  };
+  const zones = session.zones.map((zone) => zone.id);
+  Object.assign(session, {
+    status: turn.status ?? "awaiting_clarification",
+    step: turn.step,
+    filters: turn.filters ? { attributes: [], unknown_keys: [], ...structuredClone(turn.filters) } : session.filters,
+    candidates: turn.packs?.map((pack) => dayProductOf(pack, dayPricesOf(pack, zones))) ?? session.candidates,
+    version: session.version + 1,
+    messages_left: session.messages_left - (sub === "messages" ? 1 : 0),
+  });
+  return json(201, session);
+}
+
 /** What a message answers on M06's session: its status, step and draft after it. */
 export type OfferGuideTurn = { status?: string; step: GuidanceStep; draft?: Record<string, unknown> };
 export type FakeOfferGuide = {
@@ -4997,6 +5118,7 @@ export function answer(
     shopAnswer(method, path) ??
     guidanceAnswer(method, path, ifMatch, body) ??
     selectionAnswer(method, path, ifMatch, body) ??
+    dayGuideAnswer(method, path, ifMatch, body) ??
     offerGuideAnswer(method, path, ifMatch, body) ??
     buyerAnswer(method, path, body);
   if (pro) return pro;
@@ -5122,6 +5244,7 @@ export async function installFakeApi(): Promise<void> {
   world.cases = [];
   world.guidance = { on: false, session: null, next: [], afterTaps: [] };
   world.selection = { on: false, session: null, next: [], afterTaps: [] };
+  world.dayGuide = { on: false, session: null, next: [], afterTaps: [] };
   world.offerGuide = { on: false, session: null, next: [] };
   world.voice = newVoice();
   sentCount = 0;

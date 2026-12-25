@@ -158,7 +158,6 @@ const AUDIENCES: Readonly<
     CategoryList: ["items"],
     Category: ["id", "name", "parent_id"],
     // The shared catalog (spec §6, §26): what a variant is, about no one.
-    VariantPage: ["items", "next_cursor"],
     Variant: [
       "id",
       "label",

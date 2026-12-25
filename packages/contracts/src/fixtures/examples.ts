@@ -667,12 +667,14 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       value: { items: Object.values(categories) },
     },
   },
-  searchVariants: {
-    all: { summary: "The specs' products", value: { items: Object.values(variants) } },
-    rice: { summary: '"riz 25 kg"', value: { items: [variants.riz] } },
-    nothing: { summary: "No match", value: { items: [] } },
+  getVariant: {
+    rice: { summary: "Riz parfumé · Marque du Marché · sac de 25 kg", value: variants.riz },
+    oil: { summary: "Huile végétale · 5 L", value: variants.huile },
+    fan: { summary: "Ventilateur sur pied", value: variants.ventilateur },
+    television: { summary: "Smart TV 43 pouces", value: variants.tv },
+    solar_kit: { summary: "Kit solaire", value: variants.kitSolaire },
+    polo: { summary: "Polo en coton · taille M", value: variants.polo },
   },
-  getVariant: { rice: { summary: "Riz parfumé · Marque du Marché · sac de 25 kg", value: variants.riz } },
   proposeVariant: {
     submitted: { summary: "A missing product proposed by Alimentation Wend · Pissy", value: proposal },
   },

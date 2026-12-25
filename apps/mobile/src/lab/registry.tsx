@@ -63,6 +63,7 @@ import type { PriceAlert } from "../api/alerts.ts";
 import { AlertPage, AlertsPage, type AlertPageProps, type AlertsPageProps } from "../screens/Alerts.tsx";
 import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
+import type { DayHelp } from "../screens/DayGuided.tsx";
 import type { DayComparison } from "../api/daily.ts";
 import type { AskedDetail } from "../api/inquiries.ts";
 import { alertsLine, alertViewOf, lowestLine } from "../daily/alertWords.ts";
@@ -1937,10 +1938,14 @@ const dayList = (typed = "", more: Partial<DayListProps> = {}) => {
       zones={labDay.zones}
       words={typed}
       onWords={noop}
+      onSubmit={noop}
       packs={found.packs.map((one) => packViewOf(one, Date.parse(labDay.now)))}
       otherFormats={found.otherFormats}
       capped={null}
       followed
+      missing={found.packs.length === 0 ? tb("daily.noMatchBody") : null}
+      help={null}
+      mic={{ onMic: noop, line: null, onSettings: noop }}
       stopped={null}
       stale={null}
       onOpen={noop}
@@ -1950,6 +1955,13 @@ const dayList = (typed = "", more: Partial<DayListProps> = {}) => {
     />
   );
 };
+/** B10 in the buyer's own words (slice 10): `typed` as they wrote it, `list` the packs it found. */
+const dayHelp = (typed: string, help: DayHelp, list = "") =>
+  dayList(typed, {
+    packs: list === "" ? [] : findPacks(labDay.packs, list).packs.map((one) => packViewOf(one, Date.parse(labDay.now))),
+    missing: null,
+    help,
+  });
 const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProps> = {}) => (
   <DayPrices
     onBack={noop}
@@ -3290,6 +3302,35 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // Built from components: another format of the product, nothing found, and no zone chosen.
   "B10-format-non-suivi": () => dayList("riz 5 kg"),
   "B10-aucun-produit": () => dayList("attiéké"),
+  "B10-recherche": () => dayHelp("le prix du riz", { kind: "ask", hint: null, onAsk: noop }),
+  "B10-recherche-non-lue": () => dayHelp("le prix du riz", { kind: "ask", hint: tb("daily.onlyName"), onAsk: noop }),
+  "B10-choix-fait": () => dayHelp("le prix du riz", { kind: "chosen", onChange: noop }, "riz 25"),
+  "B10-analyse-en-cours": () => dayHelp("le prix du riz", { kind: "waiting", onCancel: noop }),
+  "B10-a-confirmer": () =>
+    dayHelp("le riz en sac de vingt-cinq kilos", {
+      kind: "confirm",
+      values: labDay.said.map((label) => ({ id: label, label, answer: { kind: "clear", field: "size" } })),
+      busy: false,
+      onConfirm: noop,
+      onAnswer: noop,
+    }),
+  "B10-marque-a-preciser": () =>
+    dayHelp(
+      "le prix du riz",
+      {
+        kind: "question",
+        question: {
+          title: tb("daily.whichBrand"),
+          choices: labDay.brands.map((brand) => ({ id: brand, label: brand, answer: { kind: "brand", brand } })),
+          number: null,
+          skip: { kind: "clear", field: "brand" },
+        },
+        busy: false,
+        onAnswer: noop,
+        onChange: null,
+      },
+      "riz",
+    ),
   "B10-sans-zone": () =>
     dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
   "B11-plusieurs-prix": () => dayPrices(labDay.several),
