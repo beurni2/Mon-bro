@@ -61,14 +61,13 @@ One branch and one pull request each, from `main`, through the usual loop. A sli
 
 | # | Branch | What | Needs | Done when |
 |---|---|---|---|---|
-| 1 | `app/st4-plan` | This plan, handoff 7's brief (`docs/design/handoff-7/brief.md`), the app's inventory rows | | The founder's approval; the brief with the founder |
+| 1 | `app/st4-plan` | This plan, handoff 7's brief and its delivery, checked and brought in (`docs/design/handoff-7/`, ADR-021), the app's inventory rows | | The founder's approval; every frame named, every state `received 7` |
 | 2 | `app/st4-payments` | **B28 and Accueil's card.** Mes paiements and its line in Moi; the payment's page in each state: being checked, confirmed (deposit or full), failed, confirmed with no place, refund due, in progress, confirmed, to be verified, reversed; offline; not found | Contract part 1: the buyer's payments, listed, read and checked | B28's states and B04 / Paiement en attente. Tests: each state's words and no other's (T34, T41); no way to pay again (T33); the label with and without `simulated`; another buyer's payment reads as missing; the phone keeps an unsettled payment's reference and nothing else, and drops it at sign-out |
 | 3 | `app/st4-payment-help` | **B30 from a payment.** The form with the payment's reference; the case with what was paid online, paid at the counter and still owed; « Suivre mon dossier » when one is open; a refund decided that waits for the shop's money (`awaiting_recovery`) | Contract part 1: a case on a payment | B30's four states. Tests: one case per payment; a refund that waits is never said to be under way |
 | 4 | `app/st4-shop-money` | **M18.** The two totals and their lines, the payouts, what is blocked and why (five reasons, two of which stop everything); Ventes' line; a finance role's Accueil | Contract part 2: the shop's finances and payouts | M18's states and M04 / Finance. Tests: the app adds nothing (figures that don't add up are shown as sent); T20 for each of the five roles; a change of branch never shows the last one's money; a finance role reads why a sale is blocked but has no way into its case |
 | 5 | `app/st4-payout-account` | **M18 / Compte de versement.** Its state; the owner's change with the SMS code | Contract part 2: the payout account | Its states: none yet, being checked (payouts wait), checked, refused; the code's waits. Tests: only the owner changes it; the number is never shown again whole |
 | 6a | `app/st4-shop-disputes` | **M19, answering.** « 1 question de Mon Bro » on Accueil; the shop's list of cases; the question, its deadline, the answer with a photo; the decision | Contract part 2: a shop's cases, and their count for Accueil | M19 / Preuves and Décision, the list, an answer sent, a deadline passed. Tests: nothing of the customer's words or photos in any answer the app accepts; an answer sent again after a lost reply isn't sent twice (T54) |
 | 6b | `app/st4-shop-cases` | **M19, asking.** A case opened from a sale, a blocked sum or a restriction; the appeal | The same | M19 / Nouveau dossier and Recours. Tests: who may open which |
-| 7 | `app/st4-handoff-7` | The export checked against the brief and brought in (ADR-021), whenever it comes. If it comes before slice 2 starts, each page is built from its frame the first time; a page already merged by then is corrected to its frame in this slice | The founder's export | Every frame named, every state `received 7` or built |
 
 Then **Gate B:** the app's pages of Stages 3 and 4 on contact sheets, their measured times, and one short try for the founder on `dev`, handed to the api lane, which assembles the report.
 
@@ -100,12 +99,12 @@ None from the app. The api lane asks the six that also shape these pages, each w
 
 ## 9. Design handoff 7
 
-`docs/design/handoff-7/brief.md`: 12 frames in one block, 7 for buyers and 5 for Espace Pro. The other states are built from these pages and the components.
+`docs/design/handoff-7/brief.md`: 12 frames in one block, 7 for buyers and 5 for Espace Pro. The other states are built from these pages and the components. The founder attached the export at 04:21 UTC on 25 December 2026, before anything was built, so each page is built from its frame the first time. `docs/design/handoff-7/check.md` has the check (every frame, word and amount asked for is there) and nine small differences for the build.
 
 ## 10. What's needed from the founder
 
 1. The approval of this plan, with its defaults or other answers.
-2. Handoff 7 pasted into Claude Design with its picture, and the export attached in the app thread.
+2. Done on 25 December 2026: handoff 7 pasted into Claude Design, its export attached in the app thread.
 3. Later, on `dev`: a yes to the script that makes sample orders for their test account.
 
 ## 11. Review

@@ -1,0 +1,114 @@
+{
+  "title": "Mon Bro · Paiements · Handoff 7",
+  "reference": "aujourd-hui (1).webp",
+  "frames": [
+    {
+      "title": "B04 / Paiement en attente",
+      "slug": "B04-paiement-en-attente",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B04-paiement-en-attente.png",
+      "svg": "svg/frames/B04-paiement-en-attente.svg"
+    },
+    {
+      "title": "B28 / Mes paiements",
+      "slug": "B28-mes-paiements",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-mes-paiements.png",
+      "svg": "svg/frames/B28-mes-paiements.svg"
+    },
+    {
+      "title": "B28 / En attente",
+      "slug": "B28-en-attente",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-en-attente.png",
+      "svg": "svg/frames/B28-en-attente.svg"
+    },
+    {
+      "title": "B28 / Confirmé",
+      "slug": "B28-confirme",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-confirme.png",
+      "svg": "svg/frames/B28-confirme.svg"
+    },
+    {
+      "title": "B28 / Remboursement partiel",
+      "slug": "B28-remboursement-partiel",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-remboursement-partiel.png",
+      "svg": "svg/frames/B28-remboursement-partiel.svg"
+    },
+    {
+      "title": "B28 / Remboursement confirmé",
+      "slug": "B28-remboursement-confirme",
+      "date": "Samedi 5 décembre 2026 · 14:30",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-remboursement-confirme.png",
+      "svg": "svg/frames/B28-remboursement-confirme.svg"
+    },
+    {
+      "title": "B28 / Contre-passé ou en retard",
+      "slug": "B28-contre-passe-ou-en-retard",
+      "date": "Samedi 5 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/B28-contre-passe-ou-en-retard.png",
+      "svg": "svg/frames/B28-contre-passe-ou-en-retard.svg"
+    },
+    {
+      "title": "M18 / Vue d'ensemble",
+      "slug": "M18-vue-d-ensemble",
+      "date": "Mardi 8 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M18-vue-d-ensemble.png",
+      "svg": "svg/frames/M18-vue-d-ensemble.svg"
+    },
+    {
+      "title": "M18 / Bloqué",
+      "slug": "M18-bloque",
+      "date": "Mardi 8 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M18-bloque.png",
+      "svg": "svg/frames/M18-bloque.svg"
+    },
+    {
+      "title": "M18 / Compte de versement",
+      "slug": "M18-compte-de-versement",
+      "date": "Mardi 8 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M18-compte-de-versement.png",
+      "svg": "svg/frames/M18-compte-de-versement.svg"
+    },
+    {
+      "title": "M19 / Preuves",
+      "slug": "M19-preuves",
+      "date": "Mardi 8 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M19-preuves.png",
+      "svg": "svg/frames/M19-preuves.svg"
+    },
+    {
+      "title": "M19 / Décision",
+      "slug": "M19-decision",
+      "date": "Jeudi 10 décembre 2026 · 11:30",
+      "width_pt": 390,
+      "height_pt": 844,
+      "png": "png/frames/M19-decision.png",
+      "svg": "svg/frames/M19-decision.svg"
+    }
+  ]
+}
