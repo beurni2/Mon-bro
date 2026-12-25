@@ -2208,6 +2208,53 @@ export const labAsk = {
   },
 };
 
+/** « Mes alertes » (Stage 3, slice 8), as handoff 6's F09 and F10 draw them: on 2 December at 10 h Debby wants
+ * the rice at 13 500 F CFA; on the 4th at 09:30 Boutique A has it at that price, and the oil is still watched. */
+const alertEnd = "2027-01-01T10:00:00.000Z";
+const riceAlert = {
+  id: "alr_riz",
+  version: 1,
+  entry: dayRice,
+  target: 13_500,
+  zones: askedZones,
+  state: "active" as const,
+  expiresAt: alertEnd,
+  reached: null,
+};
+const oilAlert = { ...riceAlert, id: "alr_huile", entry: dayEntry(oil5.id, oil5.title), target: 5_000 };
+export const labAlerts = {
+  now: "2026-12-02T10:00:00.000Z",
+  later: "2026-12-04T09:30:00.000Z",
+  zones: [gounghin.name, pissy.name],
+  otherZones: [pissy.name, patteDoie.name],
+  rice: riceAlert,
+  lowest: wendPrice,
+  reached: [
+    {
+      ...riceAlert,
+      reached: {
+        ...dayPrice("a", "Boutique A", gounghin, 13_500),
+        confirmedAt: "2026-12-04T09:00:00.000Z",
+        expiresAt: "2026-12-05T09:00:00.000Z",
+      },
+    },
+    oilAlert,
+  ],
+  /** In pause, over, and on a pack Le Prix du Jour follows no more. */
+  still: [
+    { ...riceAlert, state: "paused" as const },
+    { ...oilAlert, state: "expired" as const, expiresAt: "2026-12-03T10:00:00.000Z" },
+    {
+      ...riceAlert,
+      id: "alr_farine",
+      entry: dayEntry("var_farine_50kg", "Farine de blé · Marque du Marché · sac de 50\u00a0kg"),
+      target: 24_000,
+      state: "not_followed" as const,
+    },
+  ],
+  limit: 10,
+};
+
 /** B22 at a price of the day (Stage 3, slice 7): Ben reserves Maison Awa's rice on 2 December at 09:10, to
  * collect at Gounghin before the next day at the same hour. No frame draws it: F37's page, with B06's
  * quantity. */

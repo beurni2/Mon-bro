@@ -7,6 +7,7 @@ import { holdsContactAddress, holdsPhoneNumber } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { BackHandler } from "react-native";
 
@@ -16,6 +17,11 @@ import { resetFiles } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 export const app = join(__dirname, "../app");
+// The pages, read here before any test's clock starts. The router reads them all at its first render: with no
+// Jest cache yet, that alone takes longer than the 5 seconds a test has. So a test file's `jest.mock` factory
+// runs before that file's own constants are set: what it returns may read one, the factory itself may not.
+for (const file of readdirSync(app, { recursive: true, encoding: "utf8" }))
+  if (/\.tsx?$/.test(file)) jest.requireActual(join(app, file));
 export const session = {
   access_token: "access-sentinel-7f3a",
   access_expires_at: "2099-12-08T09:00:00.000Z",
@@ -238,6 +244,9 @@ export const world: {
   packs: FakePack[];
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
+  /** Slice 8 (B25): the price alerts, another buyer's among them, and how many one may keep (FQ113). */
+  alerts: FakeAlert[];
+  alertLimit: number;
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
@@ -356,6 +365,8 @@ export const world: {
   priceTime: SERVER_TIME,
   packs: [],
   inquiries: [],
+  alerts: [],
+  alertLimit: 10,
   askers: new Map(),
   families: [],
   counts: {},
@@ -3729,6 +3740,99 @@ function askedAnswer(method: string, path: string, query: URLSearchParams, body:
   return json(201, askedDetailOf(open ?? askedFor(pack, { zones })));
 }
 
+// Stage 3, slice 8 (B25): a buyer's price alerts, as the contract describes them (`listMyPriceAlerts`,
+// `createPriceAlert`, `updatePriceAlert`, `deletePriceAlert`): one a pack, each judged at the server's time,
+// reached by the lowest price that counts in its zones at or under its target (T2).
+export type FakeAlert = {
+  id: string;
+  /** Someone else's: never told from one that isn't there (T7). */
+  other?: boolean;
+  pack: FakePack;
+  target: number;
+  zones: Place[];
+  paused: boolean;
+  until: string;
+  version: number;
+};
+/** 30 days from an instant (FQ113). */
+export const monthAfter = (instant: string) => new Date(Date.parse(instant) + 30 * DAY_MS).toISOString();
+/** An alert, as a test sets it up: Ben's unless `other`. */
+export function watch(pack: FakePack, target: number, more: Partial<FakeAlert> = {}): FakeAlert {
+  const one: FakeAlert = {
+    id: `alr_${slug(pack.entry.id)}`,
+    pack,
+    target,
+    zones: [gounghin, pissy],
+    paused: false,
+    until: monthAfter(world.priceTime),
+    version: 1,
+    ...more,
+  };
+  world.alerts.unshift(one);
+  return one;
+}
+function alertBody(one: FakeAlert) {
+  const state = !one.pack.followed
+    ? "not_followed"
+    : Date.parse(world.priceTime) >= Date.parse(one.until)
+      ? "expired"
+      : one.paused
+        ? "paused"
+        : "active";
+  const [lowest] = dayPricesOf(
+    one.pack,
+    one.zones.map((zone) => zone.id),
+  );
+  return {
+    id: one.id,
+    version: one.version,
+    variant: cardOfEntry(one.pack.entry),
+    target_xof: one.target,
+    zones: one.zones,
+    state,
+    expires_at: one.until,
+    ...(state === "active" && lowest && lowest.amount_xof <= one.target ? { reached: lowest } : {}),
+    ...planted,
+  };
+}
+function alertsAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const route = /^\/v1\/me\/price-alerts(?:\/([^/]+))?$/.exec(path);
+  if (!route) return null;
+  const mine = world.alerts.filter((one) => !one.other);
+  const placesOf = (ids: readonly string[]) =>
+    [ouaga2000, patteDoie, gounghin, pissy].filter((zone) => ids.includes(zone.id));
+  if (route[1] === undefined && method === "GET") {
+    const items = mine.map(alertBody).sort((a, b) => Number("reached" in b) - Number("reached" in a));
+    return json(200, { items, limit: world.alertLimit, server_time: world.priceTime });
+  }
+  if (route[1] === undefined) {
+    const asked = body as { variant_id: string; target_xof: number; zone_ids: string[] };
+    const pack = world.packs.find((one) => one.entry.id === asked.variant_id);
+    if (!pack?.followed) return refusal(409, "NOT_FOLLOWED");
+    if (mine.length >= world.alertLimit || mine.some((one) => one.pack === pack)) return refusal(409, "STATE_CONFLICT");
+    const made = watch(pack, asked.target_xof, { zones: placesOf(asked.zone_ids) });
+    return json(201, { alert: alertBody(made), server_time: world.priceTime });
+  }
+  const one = mine.find((alert) => alert.id === route[1]);
+  if (!one) return refusal(404, "NOT_FOUND");
+  if (method === "DELETE") {
+    world.alerts = world.alerts.filter((alert) => alert !== one);
+    return new Response(null, { status: 204 });
+  }
+  if (ifMatch !== `"${String(one.version)}"`) return refusal(409, "VERSION_CONFLICT", { current_version: one.version });
+  const change = body as { target_xof?: number; zone_ids?: string[]; paused?: boolean; renew?: true };
+  if ((change.renew || change.paused === false) && !one.pack.followed) return refusal(409, "NOT_FOLLOWED");
+  if (change.target_xof !== undefined) one.target = change.target_xof;
+  if (change.zone_ids) one.zones = placesOf(change.zone_ids);
+  if (change.paused !== undefined) one.paused = change.paused;
+  if (change.renew) {
+    one.paused = false;
+    one.until = monthAfter(world.priceTime);
+  }
+  one.version += 1;
+  return json(200, { alert: alertBody(one), server_time: world.priceTime });
+}
+
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
 // (`listBranchPriceInquiries`, `answerPriceInquiry`, `withdrawPriceAnswer`): a row a pack, those who wait
 // first, the first asked first; an answer for one buyer alone, at the version read, that publishes nothing.
@@ -4772,6 +4876,7 @@ export function answer(
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
     askedAnswer(method, path, query, body) ??
+    alertsAnswer(method, path, ifMatch, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -4866,6 +4971,8 @@ export async function installFakeApi(): Promise<void> {
   world.hiddenPrices = new Map();
   world.packs = [];
   world.inquiries = [];
+  world.alerts = [];
+  world.alertLimit = 10;
   world.askers = new Map();
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));

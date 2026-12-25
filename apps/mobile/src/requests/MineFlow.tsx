@@ -21,6 +21,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { BackHandler, type Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { useAlertsLine } from "../daily/AlertFlow.tsx";
 import { useAskedLine } from "../daily/AskFlow.tsx";
 import { intentQuery, myIntentsQuery, stateNow } from "../api/intents.ts";
 import type { NewsKept } from "../api/news.ts";
@@ -72,6 +73,7 @@ export function MineScreen() {
   });
   const { draft } = useFindDraft();
   const asked = useAskedLine();
+  const alerts = useAlertsLine();
   // Shown again (its tab pressed, or back from a request): read again if the copy is old.
   const focused = useIsFocused();
   useEffect(() => {
@@ -133,6 +135,7 @@ export function MineScreen() {
       }}
       onCreate={openFind}
       asked={asked}
+      alerts={alerts}
       drafts={
         scope.signedIn
           ? {

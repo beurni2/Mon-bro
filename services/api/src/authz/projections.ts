@@ -187,7 +187,7 @@ const GUIDANCE_STEP: readonly string[] = [
   "skippable",
 ];
 
-/** A shop's session's step: the buyer's fields, and the private offer's registrations to choose among (its own). */
+/** A shop's session's step: the shared fields, and the private offer's registrations to choose among (its own). */
 const SHOP_GUIDANCE_STEP: readonly string[] = [...GUIDANCE_STEP, "registration_ids[]"];
 
 /** What an approval or a match registered (slice 2d), the same for the shop and for Studio. */
@@ -724,6 +724,43 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     "IntentGuidanceTerms.max_total_xof": ["value", "source", "confirmation_required"],
     GuidanceRequirement: ["value:AttributeValue", "importance", "source", "confirmation_required"],
     GuidanceCandidate: ["entry:CatalogEntry", "registrations"],
+    // The buyer's own search in Le Prix du Jour (B10; ai §8.1; T2, T66 to T68): its step; the filters by the
+    // catalog's words, each with its source; the zones it was started with; and the packs found, each with the prices
+    // everyone reads (`DailyProduct`). Never a transcript, a prompt, a model's output, another person, or a shop but
+    // by its public page.
+    DailyPriceGuidance: [
+      "id",
+      "version",
+      "status",
+      "step:DailyPriceStep",
+      "voice_available",
+      "messages_left",
+      "created_at",
+      "expires_at",
+      "server_time",
+      "mode",
+      "filters:DailyPriceFilters",
+      "zones:ZoneRef[]",
+      "candidates:DailyProduct[]",
+    ],
+    // And the brands, grades and sizes to choose among, the catalog's own words.
+    DailyPriceStep: [...GUIDANCE_STEP, "names[]", "sizes:PackSize[]"],
+    DailyProduct: ["variant:CatalogVariantSummary", "shops", "lowest:DailyPrice", "counted_until"],
+    DailyPriceFilters: [
+      "name:DailyPriceFilters.name",
+      "category:DailyPriceFilters.category",
+      "brand:DailyPriceFilters.brand",
+      "grade:DailyPriceFilters.grade",
+      "size:DailyPriceFilters.size",
+      "attributes:DailyPriceFilters.attributes[]",
+      "unknown_keys[]",
+    ],
+    "DailyPriceFilters.name": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.category": ["category:Category", "source", "confirmation_required"],
+    "DailyPriceFilters.brand": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.grade": ["value", "source", "confirmation_required"],
+    "DailyPriceFilters.size": ["value:PackSize", "source", "confirmation_required"],
+    "DailyPriceFilters.attributes": ["value:AttributeValue", "source", "confirmation_required"],
     // The account's own consent to cloud transcription (ai §11.1; FQ96), its recording's signed URL for its
     // one `PUT`, never stored (the receipt keeps the id; T14, T15), and the transcript, to its owner alone
     // (T70). Never the audio, its length as measured or why a recording failed beyond the answer's code.

@@ -305,6 +305,7 @@ function sayCondition(tokens: readonly string[], say: Say): void {
 export function fakeAnswer(call: LanguageCall): string {
   if (call.mode === "merchant_product_selection") return fakeSelectionAnswer(call);
   if (call.mode === "merchant_private_offer") return fakeOfferAnswer(call);
+  if (call.mode === "daily_price_search") return fakeDailyAnswer(call);
   const context = JSON.parse(call.context) as Context;
   const text = folded(context.words);
   const tokens = text.split(" ").filter(Boolean);
@@ -333,6 +334,58 @@ export function fakeAnswer(call: LanguageCall): string {
 interface SelectionContext extends Pick<Context, "categories" | "products" | "schemas" | "vocabulary" | "words"> {
   readonly brands: readonly string[];
   readonly filters: { readonly category_id?: string; readonly brand?: string };
+}
+
+/** Words of a question about a price, which name no product. */
+const PRICE_ASKED = new Set([
+  "combien",
+  "prix",
+  "coute",
+  "coutent",
+  "aujourd",
+  "hui",
+  "jour",
+  "les",
+  "des",
+  "une",
+  "est",
+  "sac",
+]);
+const PACK_SAID = /(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?|g|grammes?|ml|cl|litres?|l)\b/giu;
+
+/**
+ * The fake's answer in Le Prix du Jour's mode (docs/plans/stage-3-price-guidance.md section 3): the brand and the
+ * grade of a pack followed, as its context spells them; the words left that a followed product's name holds, else those
+ * worth looking for; a size; the category and its values, as in the other modes.
+ */
+function fakeDailyAnswer(call: LanguageCall): string {
+  const context = JSON.parse(call.context) as Omit<Context, "products" | "terms"> & {
+    readonly names: readonly string[];
+    readonly brands: readonly string[];
+    readonly grades: readonly string[];
+    readonly filters: { readonly category_id?: string };
+  };
+  const tokens = folded(context.words).split(" ").filter(Boolean);
+  return factsBy((say) => {
+    const left = new Set(
+      tokens.filter((token) => /^\p{L}{3,}$/u.test(token) && !STOP.has(token) && !PRICE_ASKED.has(token)),
+    );
+    for (const [what, list] of [
+      ["BRAND", context.brands],
+      ["GRADE", context.grades],
+    ] as const) {
+      const said = list.find((name) => placeOf(tokens, name) >= 0);
+      if (said === undefined) continue;
+      say(folded(said), what, said);
+      for (const word of folded(said).split(" ")) left.delete(word);
+    }
+    const known = [...left].filter((token) => context.names.some((name) => startsAWord(name, token)));
+    const category = sayCategory({ ...context, products: [] }, looked(tokens), context.filters.category_id, say);
+    const named = known.length > 0 || category !== undefined ? known : [...left];
+    if (named.length > 0) say(named.join(" "), "NAME", named.join(" "));
+    for (const [said] of context.words.matchAll(PACK_SAID)) say(said, "PACK", null);
+    sayValues(context, category, tokens, say);
+  });
 }
 
 /**

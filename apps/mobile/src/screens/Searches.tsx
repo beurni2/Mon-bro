@@ -64,6 +64,8 @@ export type SearchesProps = {
   drafts?: Drafts | null | undefined;
   /** « Mes prix demandés » (Stage 3, slice 5), once the buyer asked for one: how many answers hold. */
   asked?: { line: string | null; onOpen: () => void } | null | undefined;
+  /** « Mes alertes » (slice 8), once the buyer made one: how many, or how many prices reached a target. */
+  alerts?: { line: string; onOpen: () => void } | null | undefined;
 };
 
 export type Drafts = {
@@ -225,10 +227,18 @@ export function Searches({
   onCreate,
   drafts,
   asked,
+  alerts,
 }: SearchesProps) {
   const prices =
-    asked && tab === "current" ? (
-      <RowLink title={tb("ask.mine")} line={asked.line} onPress={asked.onOpen} testID="searches-asked" />
+    (asked || alerts) && tab === "current" ? (
+      <View>
+        {asked ? (
+          <RowLink title={tb("ask.mine")} line={asked.line} onPress={asked.onOpen} testID="searches-asked" />
+        ) : null}
+        {alerts ? (
+          <RowLink title={tb("alerts.title")} line={alerts.line} onPress={alerts.onOpen} testID="searches-alerts" />
+        ) : null}
+      </View>
     ) : null;
   const create = onCreate ? (
     <Button kind="secondary" label={tb("searches.create")} onPress={onCreate} testID="searches-create" />

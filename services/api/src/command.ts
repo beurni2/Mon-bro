@@ -3,7 +3,7 @@
 //   1. the receipt, for an operation that takes an `Idempotency-Key`: reserved first, under the
 //      caller's account, the operation and the key, with the SHA-256 of the request's method, path
 //      and canonical body. A key already stored with the same hash answers the stored answer, byte
-//      for byte; with another hash, IDEMPOTENCY_MISMATCH; either only once the policy lets the
+//      for byte, or what its ids read as now (`reread`); with another hash, IDEMPOTENCY_MISMATCH; either only once the policy lets the
 //      caller act now on what the request names, else its refusal (T6, T7). A second request with
 //      the same key waits on the first's uncommitted row, then reads what it committed;
 //   2. the version (`If-Match`), read under the record's lock;
@@ -78,6 +78,8 @@ export type Outcome =
         readonly value: Readonly<Record<string, unknown>>;
         /** The clock the body sampled after its locks: the receipt's time. */
         readonly now: ServerNow;
+        /** What the receipt stores in place of the answer: ids, for a command whose receipt has a `reread`. */
+        readonly kept?: Readonly<Record<string, string>>;
       };
     }
   | { readonly refusal: ErrorCodeName; readonly facts?: ErrorFacts };
@@ -87,7 +89,7 @@ export type Refusing = { readonly refusal: ErrorCodeName; readonly facts?: Error
 
 /**
  * A command's receipt, for an operation that takes an `Idempotency-Key`. Its stored answer is the
- * projected answer as first sent, kept for the caller's retries: a command whose answer carries a
+ * projected answer as first sent, kept for the caller's retries (or its ids alone: `reread`): a command whose answer carries a
  * restricted value (a pickup code, a signed URL; T13) must not store it here as it is: a signed URL
  * is added after the commit, by `runCommand`'s `finish`.
  */
@@ -104,6 +106,11 @@ export interface Receipt {
    * answers as that object does (T6, T7).
    */
   readonly mayReplay: (tx: postgres.TransactionSql, answer: string) => Promise<Refusing>;
+  /**
+   * For a command whose receipt keeps ids and never its answer (`Outcome`'s `kept`): what a replay answers, read
+   * again from `kept`, the receipt's text, once `mayReplay` lets it. T54 names the commands that have one.
+   */
+  readonly reread?: (tx: postgres.TransactionSql, kept: string) => Promise<Outcome>;
 }
 
 class Refused extends Error {
@@ -159,6 +166,26 @@ export async function receiptKept(
   return rows.length > 0;
 }
 
+/** What a replay sends of a stored receipt: its answer, or what its ids read as now (`reread`). */
+async function replayed(
+  tx: postgres.TransactionSql,
+  receipt: Receipt,
+  { status, answer }: { readonly status: number; readonly answer: string },
+): Promise<Answered> {
+  if (receipt.reread === undefined) return { status, text: answer };
+  const outcome = await receipt.reread(tx, answer);
+  if ("refusal" in outcome) return { refusal: outcome.refusal, facts: outcome.facts ?? {} };
+  const { audience, schema, value } = outcome.ok;
+  return { status, text: JSON.stringify(project(audience, schema, value)) };
+}
+
+/** `replayed`, where a refusal rolls the transaction back. */
+async function replayedOrRefused(...asked: Parameters<typeof replayed>): Promise<{ status: number; text: string }> {
+  const answered = await replayed(...asked);
+  if ("refusal" in answered) throw new Refused(answered.refusal, answered.facts);
+  return answered;
+}
+
 function sendText(reply: FastifyReply, status: number, text: string): FastifyReply {
   return reply.code(status).header("cache-control", NO_STORE).type(JSON_TYPE).send(text);
 }
@@ -191,17 +218,17 @@ export async function runCommand(
           const refused = await receipt.mayReplay(tx, reserved.answer);
           if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
           if (reserved.kind === "mismatch") throw new Refused("IDEMPOTENCY_MISMATCH", {});
-          return { status: reserved.status, text: reserved.answer };
+          return replayedOrRefused(tx, receipt, reserved);
         }
       }
       const outcome = await body(tx);
       if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
-      const { status, audience, schema, value, now } = outcome.ok;
+      const { status, audience, schema, value, now, kept } = outcome.ok;
       const text = JSON.stringify(project(audience, schema, value));
       if (receipt) {
         await tx`
           UPDATE app.idempotency_record
-          SET status = ${status}, answer = ${text}, stored_at = ${pgInstant(now.epochMicroseconds)}
+          SET status = ${status}, answer = ${kept === undefined ? text : JSON.stringify(kept)}, stored_at = ${pgInstant(now.epochMicroseconds)}
           WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
             AND idempotency_key = ${receipt.key}
         `;
@@ -243,7 +270,7 @@ export async function storedReceipt(tx: postgres.TransactionSql, receipt: Receip
   const refused = await receipt.mayReplay(tx, stored.answer);
   if (refused) return { refusal: refused.refusal, facts: refused.facts ?? {} };
   if (!stored.request_sha256.equals(receipt.hash)) return { refusal: "IDEMPOTENCY_MISMATCH", facts: {} };
-  return { status: stored.status, text: stored.answer };
+  return replayed(tx, receipt, stored);
 }
 
 /**
@@ -264,15 +291,15 @@ export async function commandWithin(
         const refused = await receipt.mayReplay(sp, reserved.answer);
         if (refused) throw new Refused(refused.refusal, refused.facts ?? {});
         if (reserved.kind === "mismatch") throw new Refused("IDEMPOTENCY_MISMATCH", {});
-        return { status: reserved.status, text: reserved.answer };
+        return replayedOrRefused(sp, receipt, reserved);
       }
       const outcome = await body(sp);
       if ("refusal" in outcome) throw new Refused(outcome.refusal, outcome.facts ?? {});
-      const { status, audience, schema, value, now } = outcome.ok;
+      const { status, audience, schema, value, now, kept } = outcome.ok;
       const text = JSON.stringify(project(audience, schema, value));
       await sp`
         UPDATE app.idempotency_record
-        SET status = ${status}, answer = ${text}, stored_at = ${pgInstant(now.epochMicroseconds)}
+        SET status = ${status}, answer = ${kept === undefined ? text : JSON.stringify(kept)}, stored_at = ${pgInstant(now.epochMicroseconds)}
         WHERE caller_id = ${receipt.callerId} AND operation_id = ${receipt.operationId}
           AND idempotency_key = ${receipt.key}
       `;

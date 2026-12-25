@@ -1,4 +1,4 @@
-// What a language model answers for Trouve-moi ça and Mes produits (response version 4; ADR-069; T67; ai
+// What a language model answers for Trouve-moi ça, Mes produits and Le Prix du Jour (response version 4; ADR-069; T67; ai
 // §12.2; docs/plans/stage-2a-guidance-shape.md): one list of facts, each a thing the words say, with the
 // exact words that say it. Nothing in it names what the words leave out, so there is no empty field to fill.
 // Here an answer is read into its facts, whatever the mode: its shape, then the user's words each fact quotes. A
@@ -17,11 +17,13 @@ export type How = (typeof HOWS)[number];
 /**
  * What a fact may be about beside an attribute's key, in capitals, as no key ever is (`^[a-z][a-z0-9_]*$`). The two
  * last are what nothing else in the context holds (`isDetail`): `PACK`, what a sack, a can or a box of it weighs or
- * holds (« 5 litres » of an oil whose schema has no size), and `OTHER`, anything else.
+ * holds (« 5 litres » of an oil whose schema has no size), and `OTHER`, anything else. Le Prix du Jour alone reads a
+ * `PACK`'s size, as its packs differ by it (./validate.ts `packSizeSaid`).
  */
 export const ABOUT = {
   individual_search: ["CATEGORY", "PRODUCT", "CONDITION", "QUANTITY", "BUDGET", "PACK", "OTHER"],
   merchant_product_selection: ["CATEGORY", "BRAND", "CONDITION", "PACK", "OTHER"],
+  daily_price_search: ["NAME", "CATEGORY", "BRAND", "GRADE", "PACK", "OTHER"],
 } as const;
 
 /**
@@ -91,6 +93,24 @@ export function wordsOf(text: string): readonly Word[] {
     }
   }
   return words;
+}
+
+/**
+ * What `text` says from the first of `at` to the last, as it's written there: its own letters, accents and spaces,
+ * of the words `wordsOf` made of it. Two of them written as one (« 128go ») are taken together.
+ */
+export function writtenAt(text: string, at: readonly number[]): string {
+  const [first, last] = [Math.min(...at), Math.max(...at)];
+  let place = 0;
+  let from = 0;
+  let to = 0;
+  for (const run of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    const next = place + tokensOf(run[0]).length;
+    if (place <= first) from = run.index;
+    if (place <= last) to = run.index + run[0].length;
+    place = next;
+  }
+  return text.slice(from, to).replaceAll(/\s+/gu, " ");
 }
 
 /** Whether one letter apart, left out, added or another: « televizeur ». */

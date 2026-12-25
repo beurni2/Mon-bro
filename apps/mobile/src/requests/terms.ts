@@ -95,6 +95,8 @@ export type RequirementInput =
 export const MOST_DESCRIPTION = 1000;
 export const MOST_QUANTITY = 1000;
 export const MOST_BUDGET = 1_000_000_000;
+/** The currency as the formatter writes it after an amount ("F CFA", T48). */
+export const CURRENCY = formatAmount(0).replace(/^0\s/u, "");
 /** Figures a count or an amount may hold as typed, a decimal part included (refused, not joined). */
 const QUANTITY_DIGITS = 4;
 const BUDGET_DIGITS = 10;
