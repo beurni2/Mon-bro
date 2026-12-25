@@ -670,8 +670,12 @@ test("S11 / Argent bloqué: every reason with where it's settled, and nothing th
   await expect(rows(page, "Achats dont l’argent est bloqué")).toHaveText([
     /^Polo.*Le partenaire a repris un paiement de cet achat\.\s*Ouvrir le dossier [A-Z0-9]{4}-[A-Z0-9]{4}.*Ouvrir le paiement/su,
     /^Ventilateur.*Un dossier est ouvert sur cet achat\.\s*Ouvrir le dossier [A-Z0-9]{4}-[A-Z0-9]{4}/su,
-    /^Ventilateur.*Nos comptes et ceux du partenaire diffèrent\.\s*Différence K2DP-8XHT/su,
+    /^Ventilateur.*Nos comptes et ceux du partenaire diffèrent\.\s*Ouvrir la différence K2DP-8XHT/su,
   ]);
+  await expect(link(page, "Ouvrir la différence K2DP-8XHT")).toHaveAttribute(
+    "href",
+    "/finances/differences/dif_ventilateur",
+  );
   await expect(page.locator("main form:visible button")).toHaveText(["Afficher"]);
   await nothingUnshown(page);
   await accessible(page);
@@ -719,7 +723,7 @@ test("S11 / Argent bloqué / one shop's: what the partner holds for it, until wh
   await expect(page.locator("main")).not.toContainText("n’est pas vérifié");
   // Two reasons and more on one sale, never the first alone (T42).
   await expect(rows(page, "Achats dont l’argent est bloqué").nth(1)).toHaveText(
-    /à partir du 11\s+décembre à 15\s+h\..*Un dossier est ouvert sur cet achat\.\s*Ouvrir le dossier H3TM-6WRD.*partenaire diffèrent\.\s*Différence D5GP-3YKW/su,
+    /à partir du 11\s+décembre à 15\s+h\..*Un dossier est ouvert sur cet achat\.\s*Ouvrir le dossier H3TM-6WRD.*partenaire diffèrent\.\s*Ouvrir la différence D5GP-3YKW/su,
   );
   await accessible(page);
   await shoot(page, "S11-argent-bloque-boutique", ["390", "1280"]);

@@ -82,7 +82,8 @@ export default async function ProofPage({
       <AttachProof
         // The same place as below: a proof just joined is still said, whatever the case's new read gives.
         key={caseId}
-        caseId={caseId}
+        to="case"
+        recordId={caseId}
         version={1}
         opens={opens}
         back={back}
@@ -115,7 +116,8 @@ export default async function ProofPage({
     <AttachProof
       // Another case's page starts anew: the state of one never stands on another.
       key={caseId}
-      caseId={c.id}
+      to="case"
+      recordId={c.id}
       version={c.version}
       opens={opens}
       back={back}

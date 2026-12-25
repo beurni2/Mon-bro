@@ -32,6 +32,7 @@ import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CaseAboutIt } from "../../case-about.tsx";
+import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { shareFact } from "../../share.tsx";
 import { Simulation } from "../../simulation.tsx";
@@ -120,6 +121,7 @@ export default async function PaymentPage({
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payment.serverTime) })}</p>
           <CaseAboutIt about={payment.case} roles={roles} />
+          <DifferenceAboutIt about={payment.difference} />
         </PageHead>
       }
       record={

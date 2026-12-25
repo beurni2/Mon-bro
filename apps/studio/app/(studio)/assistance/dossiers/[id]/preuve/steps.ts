@@ -1,11 +1,12 @@
-// S07 / Joindre une preuve, on Studio's server (spec §17; T6, T7, T14, T54): what the page (./attach.tsx) asks of the
-// API for one file and its note. The file's own upload is ../../../../upload-steps.ts's, through PROOF_DOOR.
+// Joindre une preuve, to a case about money (S07) or to a difference with the partner (S12), on Studio's server (spec §16,
+// §17; T6, T7, T14, T54): what the page (./attach.tsx) asks of the API for one file and its note. The file's own upload
+// is ../../../../upload-steps.ts's, through PROOF_DOOR.
 // - Whether the file can be attached yet: the worker checks it once it has arrived (getStudioProofUpload).
-// - Then the proof itself (addStudioCaseProofs), at the version the page read (`If-Match`), under one Idempotency-Key
-//   while the case, its version, the file and the note are the same (src/command.ts keyFor): a double press, or a
-//   retry after a lost answer, attaches it once. With no answer the page says that it may be attached, and stays in
+// - Then the proof itself (addStudioCaseProofs, addStudioDifferenceProofs), at the version the page read (`If-Match`),
+//   under one Idempotency-Key while the record, its version, the file and the note are the same (src/command.ts
+//   keyFor): a double press, or a retry after a lost answer, attaches it once. With no answer the page says that it may be attached, and stays in
 //   doubt until that key is answered (`unanswered`).
-import { call, type SupportCaseBody, type UploadTicketBody } from "../../../../../../src/api.ts";
+import { call, type UploadTicketBody } from "../../../../../../src/api.ts";
 import { pickCase, textOf } from "../../../../../../src/cases.ts";
 import {
   answerOf,
@@ -17,10 +18,29 @@ import {
   unansweredAfter,
   unansweredOf,
 } from "../../../../../../src/command.ts";
+import { pickDifference } from "../../../../../../src/differences.ts";
 import { pickProofUpload, type Rejection } from "../../../../../../src/proof.ts";
 import type { StudioOperation, StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
 import type { UploadDoor } from "../../../../upload-steps.ts";
+
+/** What a proof is attached to: a case about money, or a difference with the partner. */
+export const RECORDS = {
+  case: {
+    operation: "addStudioCaseProofs",
+    path: "/v1/studio/support-cases",
+    /** The id of the record a receipt is; null for anything else. */
+    idOf: (answer: unknown) => pickCase(answer)?.id ?? null,
+  },
+  difference: {
+    operation: "addStudioDifferenceProofs",
+    path: "/v1/studio/differences",
+    idOf: (answer: unknown) => pickDifference(answer)?.id ?? null,
+  },
+} as const;
+export type RecordKind = keyof typeof RECORDS;
+export const recordKindOf = (value: unknown): RecordKind | null =>
+  value === "case" || value === "difference" ? value : null;
 
 export const PROOF_DOOR: UploadDoor<UploadTicketBody> = {
   operation: "createStudioProofUpload",
@@ -109,7 +129,7 @@ export type AttachOutcome =
       | { readonly kind: "waiting" }
       /** The file isn't there any more: it's sent again. */
       | { readonly kind: "lost" }
-      /** The case changed since the page read it (VERSION_CONFLICT). */
+      /** The record changed since the page read it (VERSION_CONFLICT). */
       | { readonly kind: "changed" }
       | { readonly kind: "gone" }
       | { readonly kind: "refused"; readonly reference: string }
@@ -118,34 +138,36 @@ export type AttachOutcome =
   | { readonly kind: "ended" };
 
 export interface Proof {
-  readonly caseId: string;
+  readonly to: RecordKind;
+  /** The case's id, or the difference's. */
+  readonly recordId: string;
   readonly version: number;
   readonly uploadId: string;
   readonly note: string;
 }
 
-/** Attaches the file to the case with its note, once. */
+/** Attaches the file to its record with its note, once. */
 export async function attachProof(
   from: AttachState,
-  { caseId, version, uploadId, note }: Proof,
+  { to, recordId, version, uploadId, note }: Proof,
   { token, mock }: Auth,
 ): Promise<AttachOutcome> {
   const text = textOf(note);
   if (text === null) return { kind: "note", state: from };
-  const operation = "addStudioCaseProofs";
+  const { operation, path, idOf } = RECORDS[to];
   const body = { proof_upload_ids: [uploadId], note: text };
-  const command = await keyFor(from.command, await digestOf({ caseId, version, body }), pressOf(null));
-  const result = await call<SupportCaseBody>(operation, {
+  const command = await keyFor(from.command, await digestOf({ to, recordId, version, body }), pressOf(null));
+  const result = await call<unknown>(operation, {
     method: "post",
-    path: `/v1/studio/support-cases/${encodeURIComponent(caseId)}/proofs`,
+    path: `${path}/${encodeURIComponent(recordId)}/proofs`,
     body,
     token,
     idempotencyKey: command.key,
     ifMatch: version,
     mock,
   });
-  // A receipt that isn't this case settles nothing.
-  const received = result.ok && pickCase(result.data)?.id === caseId;
+  // A receipt that isn't this record settles nothing.
+  const received = result.ok && idOf(result.data) === recordId;
   const doubt = unansweredOf(
     unansweredAfter(from.unanswered, command.key, result.ok ? received : answerOf(result), pressOf(null)),
   );

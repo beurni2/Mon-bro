@@ -277,6 +277,17 @@ export const PAGES: readonly Shown[] = [
     forms: 2,
     choices: { listStudioHeldSales: "example=held" },
   },
+  { path: "/finances/releves", heading: "Relevés du partenaire", forms: 0 },
+  {
+    path: "/finances/releves/stm_1207",
+    heading: "Relevé du 7 décembre 2026",
+    forms: 0,
+    choices: { listStudioDifferences: "example=web-differences-of-day" },
+  },
+  // Its filter, in the page twice.
+  { path: "/finances/differences", heading: "Différences avec le partenaire", forms: 2 },
+  { path: "/finances/differences/dif_ventilateur", heading: "Différence K2DP-8XHT", forms: 2 },
+  { path: "/finances/differences/dif_ventilateur/preuve", heading: "Joindre une preuve", forms: 1 },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },

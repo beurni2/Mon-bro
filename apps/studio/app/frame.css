@@ -566,6 +566,13 @@ html:has(.drawer[open]) {
   align-content: start;
 }
 
+/* A button that ends a section stays off the next one's rule. */
+@media (min-width: 1024px) {
+  .record-history > .card > .secondary-button:last-child {
+    margin-bottom: var(--mon_bro-space-4);
+  }
+}
+
 /* A record's facts: the label, then its value beside it, or under it once the line is too short. */
 .facts {
   display: grid;

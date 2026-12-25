@@ -20,7 +20,7 @@ import { call, type ApiResult } from "./api.ts";
 import { pressOf } from "./command.ts";
 import { contractExample } from "./contract-examples.ts";
 import { mockCookie, sessionState } from "./cookies.ts";
-import { NOTHING_TYPED, type Typed } from "./refunds.ts";
+import { NOTHING_TYPED, type Typed } from "./follow.ts";
 import { endSession } from "./sign-out.ts";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));

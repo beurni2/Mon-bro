@@ -15,7 +15,7 @@
 // API holds. NOT_FOUND and FORBIDDEN take the refund off the page (T6, T7); 401 ends the session.
 import { randomUUID } from "node:crypto";
 
-import { call, type ApiResult, type RefundBody, type RefundCheckBody } from "../../../../../src/api.ts";
+import { call, type RefundBody, type RefundCheckBody } from "../../../../../src/api.ts";
 import {
   answerOf,
   cleanReason,
@@ -28,17 +28,10 @@ import {
   unansweredAfter,
   unansweredOf,
 } from "../../../../../src/command.ts";
-import {
-  followBody,
-  pickAskedRefund,
-  pickRefund,
-  type AskedRefund,
-  type Missing,
-  type Typed,
-} from "../../../../../src/refunds.ts";
+import type { Typed } from "../../../../../src/follow.ts";
 import { idOf } from "../../../../../src/reading.ts";
-import type { StudioRole } from "../../../../../src/roles.ts";
-import { viewerRoles } from "../../../../../src/viewer.ts";
+import { pickAskedRefund, pickRefund, type AskedRefund } from "../../../../../src/refunds.ts";
+import { followRecord, refusalOf, refusedField, type FollowEnding } from "../../follow-step.ts";
 
 export const ACTIONS = ["check", "relaunch", "follow"] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -48,23 +41,10 @@ export const actionOf = (value: unknown): Action | null => ACTIONS.find((action)
 export type Ending =
   | ({ readonly kind: "asked" } & AskedRefund)
   | { readonly kind: "relaunched"; readonly id: string; readonly reference: string }
-  | { readonly kind: "followed" }
-  | { readonly kind: "missing"; readonly fields: readonly Missing[] }
   /** The new refund to check before it's sent, or its reason taken up again: nothing was sent. */
   | { readonly kind: "review" }
   | { readonly kind: "edit" }
-  /** No answer, or not in words Studio reads: it may have been done. */
-  | { readonly kind: "noAnswer" }
-  /** The refund changed since the page read it (VERSION_CONFLICT); `mine`, maybe by a follow-up of the
-   * operator's that got no answer, which the page read again then shows. */
-  | { readonly kind: "changed"; readonly mine?: true }
-  /** Where it stands no longer allows this (STATE_CONFLICT). */
-  | { readonly kind: "state" }
-  /** The date to look again is past by the API's clock. */
-  | { readonly kind: "past" }
-  | { readonly kind: "gone" }
-  | { readonly kind: "refused"; readonly reference: string }
-  | { readonly kind: "forbidden"; readonly roles: readonly StudioRole[] | null; readonly reference: string };
+  | FollowEnding;
 
 export interface RefundState {
   /** The refund the key is for: a state from another refund's page sends nothing under its key. */
@@ -121,26 +101,6 @@ const ended =
     reread,
   });
 
-/** The endings every step shares; null for a refusal of its own. */
-async function common(result: Extract<ApiResult<unknown>, { ok: false }>): Promise<Ending | "over" | null> {
-  if (result.kind === "unreachable") return { kind: "noAnswer" };
-  const { code, param, request_id: reference } = result.error;
-  switch (code) {
-    case "UNAUTHENTICATED":
-      return "over";
-    case "FORBIDDEN":
-      return { kind: "forbidden", roles: await viewerRoles(), reference };
-    case "NOT_FOUND":
-      return { kind: "gone" };
-    case "VERSION_CONFLICT":
-      return { kind: "changed" };
-    case "STATE_CONFLICT":
-      return { kind: "state" };
-    default:
-      return code === "INVALID_REQUEST" && param !== undefined ? null : { kind: "refused", reference };
-  }
-}
-
 /** « Vérifier le statut »: asks the partner where the refund stands. */
 export async function check(from: RefundState, pressed: Pressed, { token, mock }: With): Promise<Outcome> {
   const { refund, typed } = pressed;
@@ -158,10 +118,10 @@ export async function check(from: RefundState, pressed: Pressed, { token, mock }
     const asked = pickAskedRefund(result.data);
     return end(from, asked === null ? { kind: "noAnswer" } : { kind: "asked", ...asked }, true);
   }
-  const ending = await common(result);
+  const ending = await refusalOf(result);
   if (ending === "over") return { ended: true };
   if (ending !== null) return end(from, ending);
-  return refusedField(end, from, result, { reason: "reason" });
+  return end(from, refusedField(result, { reason: "reason" }));
 }
 
 /** The new refund as it's shown for a check: its key is already this reason's, so two quick presses of the
@@ -217,59 +177,23 @@ export async function relaunch(
       ? end(state, { kind: "noAnswer" })
       : end(state, { kind: "relaunched", id: made.id, reference: made.reference }, true);
   }
-  const ending = await common(result);
+  const ending = await refusalOf(result);
   if (ending === "over") return { ended: true };
   if (ending !== null) return end(state, ending, ending.kind === "changed" || ending.kind === "state");
-  return refusedField(end, state, result, { reason: "reason" });
+  return end(state, refusedField(result, { reason: "reason" }));
 }
 
 /** « Suivi »: the operator follows the refund, and says when to look again. */
-export async function follow(from: RefundState, pressed: Pressed, { token, mock, press }: With): Promise<Outcome> {
-  const { refund, version, readAt, typed } = pressed;
-  const end = ended("follow", typed);
-  const checked = followBody(typed, readAt);
-  if ("missing" in checked) return end(from, { kind: "missing", fields: checked.missing });
-  const result = await call<RefundBody>("followStudioRefund", {
-    method: "post",
-    path: pathOf(refund, "follow-ups"),
-    body: checked.body,
-    token,
-    ifMatch: version,
-    mock,
-  });
+export async function follow(from: RefundState, pressed: Pressed, auth: With): Promise<Outcome> {
   const { followDoubt, ...settled } = from;
-  if (result.ok) return end(settled, { kind: "followed" }, true);
-  // Sent again by the browser itself, the first may have been recorded (app/use-step.ts).
-  const inDoubt = followDoubt === true || press?.again === true;
-  const doubt = inDoubt ? ({ followDoubt: true } as const) : {};
-  const ending = await common(result);
-  if (ending === "over") return { ended: true };
-  if (ending === null) {
-    return result.kind === "error" && result.error.param === "next_check_at"
-      ? end({ ...settled, ...doubt }, { kind: "past" }, true)
-      : refusedField(end, { ...settled, ...doubt }, result, { note: "note" });
-  }
-  if (ending.kind === "noAnswer") return end({ ...settled, followDoubt: true }, ending);
-  // Read again, the refund shows who follows it, unless it's finished: nothing is left in doubt. One refused for
-  // its state had the version read, which an earlier follow-up recorded would have moved.
-  if (ending.kind === "changed") return end(settled, inDoubt ? { kind: "changed", mine: true } : ending, true);
-  if (ending.kind === "state") return end(settled, ending, true);
-  return end({ ...settled, ...doubt }, ending);
-}
-
-/** A refusal of what was typed: said at its field, or as a refusal when Studio has no such field. */
-function refusedField(
-  end: ReturnType<typeof ended>,
-  state: RefundState,
-  result: Extract<ApiResult<unknown>, { ok: false }>,
-  fields: Readonly<Record<string, Missing>>,
-): Outcome {
-  if (result.kind !== "error") return end(state, { kind: "noAnswer" });
-  const field = fields[result.error.param ?? ""];
-  return end(
-    state,
-    field === undefined
-      ? { kind: "refused", reference: result.error.request_id }
-      : { kind: "missing", fields: [field] },
+  const followed = await followRecord(
+    "followStudioRefund",
+    pathOf(pressed.refund, "follow-ups"),
+    pressed,
+    auth,
+    followDoubt === true,
   );
+  if (followed.ended) return followed;
+  const state: RefundState = { ...settled, ...(followed.doubt ? { followDoubt: true } : {}) };
+  return ended("follow", pressed.typed)(state, followed.ending, followed.reread);
 }

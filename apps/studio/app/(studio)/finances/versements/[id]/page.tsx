@@ -34,6 +34,7 @@ import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { CaseAboutIt } from "../../case-about.tsx";
+import { DifferenceAboutIt } from "../../difference-about.tsx";
 import { MoneyHistory, MoneyReferences } from "../../history.tsx";
 import { Simulation } from "../../simulation.tsx";
 import { ShopMoney } from "../shop-money.tsx";
@@ -131,15 +132,7 @@ export default async function PayoutPage({
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payout.serverTime) })}</p>
           <CaseAboutIt about={payout.case} opener="shop" roles={roles} />
-          {difference === null ? null : (
-            <p>
-              <WithReferences
-                text={t(difference.resolved ? "payouts.page.differenceOver" : "payouts.page.differenceOpen", {
-                  reference: difference.reference,
-                })}
-              />
-            </p>
-          )}
+          <DifferenceAboutIt about={difference} />
         </PageHead>
       }
       record={

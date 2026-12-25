@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 
 import { call, type HeldSalePageBody } from "../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
+import { differenceHref } from "../../../../../src/differences.ts";
 import { paymentHref } from "../../../../../src/payments.ts";
 import {
   HELD_STATES,
@@ -286,8 +287,11 @@ function Followed({
           {t("payouts.held.openRefund", { reference })}
         </Link>
       );
-    // The differences' own pages come with the statements (S12).
     default:
-      return <span className="secondary">{t("payouts.held.difference", { reference })}</span>;
+      return (
+        <Link className="link-button" href={differenceHref(id)} prefetch={false}>
+          {t("payouts.held.openDifference", { reference })}
+        </Link>
+      );
   }
 }

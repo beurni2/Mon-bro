@@ -213,7 +213,8 @@ export function ProofsSection({
       {proofs.length === 0 ? null : (
         <ul className="evidence">
           {proofs.map((proof, index) => (
-            <li key={proof.id}>
+            // The order never changes, and the page needs no id of a file.
+            <li key={index}>
               {proof.file === null ? (
                 <span className="strong">{name(proof, index)}</span>
               ) : (

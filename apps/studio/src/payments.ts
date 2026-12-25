@@ -386,6 +386,8 @@ export interface Payment {
   readonly owedBackXof: number;
   readonly check: Check | null;
   readonly case: CaseAbout | null;
+  /** The difference with the partner about it (S12): the one not settled, else the last. */
+  readonly difference: CaseAbout | null;
   readonly history: readonly Step[];
   readonly canCheck: boolean;
   readonly serverTime: string;
@@ -418,6 +420,7 @@ export const pickPayment = (value: unknown): Payment | null =>
       owedBackXof: must(payment["refund_owed_xof"], amount),
       check: payment["check"] === undefined ? null : pickTrouble(record(payment["check"])),
       case: may(payment["case"], pickCaseAbout),
+      difference: may(payment["difference"], pickCaseAbout),
       history: each(payment["history"], pickStep),
       canCheck: must(payment["can_check"], flag),
       serverTime: must(payment["server_time"], instant),
