@@ -12,6 +12,7 @@ import {
 } from "@monbro/api/testing";
 import { balances, type Account, type Line } from "@monbro/domain/money";
 import type { Sql, TransactionSql } from "postgres";
+import { removeCategories, removeMerchants } from "../accounts.ts";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
@@ -82,6 +83,50 @@ export async function entriesOf(tx: TransactionSql, debit: string) {
     entry[side][account] = Number(amount_xof);
   }
   return entries;
+}
+
+/** What 0058 and 0059 keep: only a test takes it away, all of it at once. */
+const KEPT = [
+  "payment_event",
+  "payment",
+  "partner_message",
+  "partner_answer",
+  "journal_line",
+  "journal_entry",
+  "debit",
+  "paid_order",
+];
+
+/**
+ * Takes away every order, payment and entry of the database, with the buyers, shops and products made for them
+ * (`terms`): a test that commits leaves nothing behind for the next file, whose searches would find its products.
+ */
+export async function removeOrders(sql: Sql): Promise<void> {
+  await sql.begin(async (tx) => {
+    const made = await tx<{ buyer: string; merchant: string; locality: string; category: string }[]>`
+      SELECT o.user_id AS buyer, b.merchant_id AS merchant, b.locality_id AS locality, p.category_id AS category
+      FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
+      JOIN app.variant v ON v.id = o.variant_id JOIN app.product p ON p.id = v.product_id`;
+    const all = (one: (row: (typeof made)[number]) => string) => [...new Set(made.map(one))];
+    const tables = KEPT.map((table) => `app.${table}`);
+    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    await tx.unsafe(`TRUNCATE ${tables.join(", ")}`);
+    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+    const buyers = all(({ buyer }) => buyer);
+    await removeMerchants(
+      tx,
+      all(({ merchant }) => merchant),
+      buyers,
+    );
+    await removeCategories(
+      tx,
+      all(({ category }) => category),
+    );
+    const localities = all(({ locality }) => locality);
+    await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
+    await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
+    await tx`DELETE FROM app.app_user WHERE id = ANY(${buyers})`;
+  });
 }
 
 /** Checks now what the database checks at the commit, for a test that rolls back. */

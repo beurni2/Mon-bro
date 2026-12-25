@@ -8,6 +8,7 @@
 import { PartnerUnreachable, PartnerUnreadable, type Movement } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
+import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, SECOND, trialOn, type PaymentWorld, type Seen } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
@@ -15,6 +16,7 @@ const sql = appSql(8);
 beforeAll(() => newBooks(sql));
 afterAll(async () => {
   await sql`DELETE FROM app.job`;
+  await removeOrders(sql);
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
 });

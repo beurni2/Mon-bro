@@ -5,6 +5,7 @@ import { SIGNATURE_HEADER } from "@monbro/api/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { logText } from "../logs.ts";
+import { removeOrders } from "./orders.ts";
 import { MINUTE, paymentWorld, type PaymentWorld } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
@@ -12,6 +13,7 @@ const sql = appSql(8);
 beforeAll(() => newBooks(sql));
 afterAll(async () => {
   await sql`DELETE FROM app.job`;
+  await removeOrders(sql);
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
 });

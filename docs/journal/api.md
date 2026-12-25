@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-25 11:53 UTC, api/st4-payments
+**Updated:** 2026-12-25 12:13 UTC, api/st4-payments
 
 - **PRs:**
     - `api/st4-payments` (from `main` at `7bdb29d`), its PR next: Stage 4's slice 5a: payments, on the partner's word (`docs/plans/stage-4-payments.md`). Migration 0059. `dev` has no partner yet, so nothing starts one there.

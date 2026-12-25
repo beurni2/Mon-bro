@@ -20,13 +20,24 @@ import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { appSql, onceWaiting, rolledBack, sqlState } from "../database.ts";
 import { randomId } from "../random.ts";
-import { commitChecks, entriesOf, holds, OPENED, paidOrder, taken, terms, wrongInTheBooks } from "./orders.ts";
+import {
+  commitChecks,
+  entriesOf,
+  holds,
+  OPENED,
+  paidOrder,
+  removeOrders,
+  taken,
+  terms,
+  wrongInTheBooks,
+} from "./orders.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
 beforeAll(() => newBooks(sql));
 afterAll(async () => {
   expect(await wrongInTheBooks(sql)).toEqual([]);
+  await removeOrders(sql);
   await dropBooks(sql);
   await sql.end({ timeout: 5 });
 });
