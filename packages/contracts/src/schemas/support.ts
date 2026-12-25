@@ -62,8 +62,8 @@ export const SupportCaseKind = named(
 
 export const StudioSupportCaseKind = named(
   "StudioSupportCaseKind",
-  "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`; payment_problem joins once those pages have its words), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
-  Type.Enum(["pickup_problem", "purchase_problem", "account_recovery", "deletion_request", "other"]),
+  "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
+  Type.Enum(["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"]),
 );
 
 export const StudioCaseKind = named(
@@ -497,7 +497,7 @@ export const StudioSupportSubject = named(
 
 export const StudioSupportEvent = named(
   "StudioSupportEvent",
-  "A step in a case's history as Studio reads it: every step, internal notes and account actions included, with the operator who acted.",
+  "A step in a case's history as Studio reads it: every step, internal notes included, with the operator who acted. Account actions are for whoever may open an account (support and administration): finance's history has none.",
   Type.Object({
     kind: StudioSupportEventKind,
     at: instant("When it happened."),
@@ -751,7 +751,7 @@ export const StudioCaseAnswerAppeal = named(
 
 export const StudioSupportCaseAction = tagged(
   "StudioSupportCaseAction",
-  "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+  "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's; finance's too for a case about money.",
   "action",
   [StudioCaseTake, StudioCaseNote, StudioCaseMessage],
 );

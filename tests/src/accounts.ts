@@ -49,8 +49,8 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
 }
 
 /**
- * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with their debits and
- * refunds, the journal's entries about them, and what the partner said of them.
+ * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with the cases about
+ * them, their debits and refunds, the journal's entries about them, and what the partner said of them.
  */
 export async function removePaidOrders(
   tx: TransactionSql,
@@ -61,6 +61,11 @@ export async function removePaidOrders(
   const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
     SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
   if (orders.length === 0 && payments.length === 0) return;
+  await removeCases(
+    tx,
+    tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
+       UNION SELECT case_id FROM app.branch_case WHERE order_id = ANY(${orders})`,
+  );
   const debits = [
     ...payments.flatMap(({ debit_id: debit }) => (debit === null ? [] : [debit])),
     ...(await tx<{ id: string }[]>`SELECT id FROM app.debit WHERE order_id = ANY(${orders})`).map(({ id }) => id),
@@ -155,7 +160,11 @@ export async function removeMerchants(
   );
   // What 0032 keeps: these accounts' other cases, about the account alone, before their evidence uploads go
   // (removeIntents locked the cases' tables).
-  await removeCases(tx, tx`SELECT id FROM app.support_case WHERE user_id = ANY(${users})`);
+  await removeCases(
+    tx,
+    tx`SELECT id FROM app.support_case WHERE user_id = ANY(${users})
+       UNION SELECT case_id FROM app.branch_case WHERE merchant_id = ANY(${merchants})`,
+  );
   await tx`ALTER TABLE app.staff_grant DISABLE TRIGGER staff_grant_kept`;
   await tx`DELETE FROM app.staff_grant WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
   await tx`ALTER TABLE app.staff_grant ENABLE TRIGGER staff_grant_kept`;
@@ -714,6 +723,13 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
   await removeAccesses(tx, tx`SELECT id FROM app.account_access WHERE case_id = ANY(${ids})`);
+  // Their shops' sides, which 0062 keeps, and what each keeps of its own.
+  const sides = tx`SELECT id FROM app.branch_case WHERE case_id = ANY(${ids})`;
+  await unkept(tx, ["branch_case_photo", "branch_case_event", "branch_case"], async () => {
+    await tx`DELETE FROM app.branch_case_photo WHERE branch_case_id IN (${sides})`;
+    await tx`DELETE FROM app.branch_case_event WHERE branch_case_id IN (${sides})`;
+    await tx`DELETE FROM app.branch_case WHERE case_id = ANY(${ids})`;
+  });
   await tx`ALTER TABLE app.support_case_photo DISABLE TRIGGER support_case_photo_kept`;
   await tx`DELETE FROM app.support_case_photo WHERE case_id = ANY(${ids})`;
   await tx`ALTER TABLE app.support_case_photo ENABLE TRIGGER support_case_photo_kept`;

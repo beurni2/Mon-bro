@@ -11,15 +11,20 @@
 // buyer's alone (`decide`'s `case.own`), and one Studio opened for the account is Studio's alone (T7).
 // The buyer's history leaves out Studio's internal steps and who acted (T9).
 //
-// Locks (T24, ADR-057): the case `FOR UPDATE` first, when there is one; then, in ADR-042's order, the
+// A case about a payment (B28; T34, T42; docs/plans/stage-4-disputes.md) says what's wrong with it, among what may be
+// reported of it now (`problemsOf`). About the shop, it opens the shop's side too (./shop-side.ts), which
+// holds that sale's money: the buyer reads neither.
+//
+// Locks (T24, ADR-057, ADR-077): the case `FOR UPDATE` first, when there is one; then, in ADR-042's order, the
 // request and the reservation (`FOR NO KEY UPDATE`) a pickup problem holds, or the subject that serializes
-// two cases on it; the buyer's uploads last (./uploads.ts `lockMyUploads`); the clock after them (T1).
+// two cases on it, a payment's order among them; the buyer's uploads last (./uploads.ts `lockMyUploads`); the clock
+// after them (T1).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { decide } from "./authz/decide.ts";
 import type { Person } from "./authz/actor.ts";
+import { decide } from "./authz/decide.ts";
 import {
   idempotencyKey,
   outbox,
@@ -32,11 +37,16 @@ import {
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { drawReference, lockIntentOf, REFERENCE_DRAWS } from "./intents.ts";
+import { paymentOfCase, problemsNow } from "./money/case-money.ts";
+import type { PaymentProblem } from "./money/payment-reads.ts";
+import { us } from "./money/reads.ts";
+import { operatorOf } from "./operators.ts";
 import { PHOTO_URL_SECONDS, signPhotos } from "./photos.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { idsOf } from "./reservation-holds.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { aboutShop, nextStep, openSide, SHOP_PROBLEMS } from "./shop-side.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -45,7 +55,17 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 /** Taken off a signed URL's `url_expires_at`, for the clocks between the database and Storage. */
 const URL_MARGIN_SECONDS = 30;
 
-export type CaseKind = "pickup_problem" | "purchase_problem" | "account_recovery" | "deletion_request" | "other";
+export type CaseKind =
+  | "pickup_problem"
+  | "purchase_problem"
+  | "payment_problem"
+  | "account_recovery"
+  | "deletion_request"
+  | "other"
+  | "shop_sale"
+  | "shop_restriction";
+/** Who opened it: its buyer; Studio, for an account; or a shop (./branch-cases.ts), whose case has no account. */
+export type CaseOpener = "buyer" | "studio" | "shop";
 export type CaseState = "open" | "in_review" | "resolved" | "appealed";
 export type CaseOutcome = "hold_lifted" | "reservation_cancelled" | "closed";
 
@@ -53,13 +73,16 @@ export type CaseOutcome = "hold_lifted" | "reservation_cancelled" | "closed";
 export interface CaseRow {
   readonly id: string;
   readonly reference: string;
-  readonly user_id: string;
-  readonly opened_by: "buyer" | "studio";
+  /** Null for a shop's, with the account's two facts below. */
+  readonly user_id: string | null;
+  readonly opened_by: CaseOpener;
   readonly kind: CaseKind;
   readonly state: CaseState;
   readonly reservation_id: string | null;
   readonly purchase_id: string | null;
   readonly intent_id: string | null;
+  readonly payment_id: string | null;
+  readonly problem: PaymentProblem | null;
   readonly statement: string;
   readonly assignee_id: string | null;
   readonly assignee_name: string | null;
@@ -74,43 +97,41 @@ export interface CaseRow {
   readonly appealed_us: string | null;
   readonly appeal_answer: string | null;
   readonly answered_us: string | null;
+  readonly next_news_us: string | null;
   readonly version: number;
   readonly opened_us: string;
   readonly updated_us: string;
   /** When the buyer's history last changed (`seenAt`): what the buyer reads as the case's last change. */
   readonly seen_us: string;
-  readonly account_reference: string;
-  readonly phone_suffix: string;
+  readonly account_reference: string | null;
+  readonly phone_suffix: string | null;
   /** A pickup problem not resolved whose reservation is still held (`app.check_reservation_whole`). */
   readonly on_hold: boolean;
 }
 
-const us = (tx: postgres.TransactionSql, column: postgres.PendingQuery<postgres.Row[]>) =>
-  tx`(EXTRACT(EPOCH FROM ${column}) * 1000000)::int8::text`;
-
 /**
- * The time of the case `c`'s last step its buyer reads (`BUYER_EVENTS`): the buyer's last change, so a note
- * or another internal step moves nothing they see (T9), as `updated_at` would.
+ * The time of the case `c`'s last step its buyer reads (`BUYER_EVENTS`), or of the last date given for their news: so a
+ * note, another internal step or anything of the shop's side moves nothing they see (T9), as `updated_at` would.
  */
 const seenAt = (tx: postgres.TransactionSql) =>
   tx`(SELECT max(e.at) FROM app.support_case_event e
-      WHERE e.case_id = c.id AND e.kind = ANY(${[...BUYER_EVENTS]}))`;
+      WHERE e.case_id = c.id AND e.kind = ANY(${[...BUYER_EVENTS, "news_promised"]}))`;
 
 /** The cases `rest` selects (a fragment after `WHERE`, on the case `c`, with its order and limit). */
 export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<CaseRow[]>`
     SELECT c.id, c.reference, c.user_id, c.opened_by, c.kind, c.state, c.reservation_id, c.purchase_id, c.intent_id,
-           c.statement, c.assignee_id, au.display_name AS assignee_name, c.outcome, c.resolution_message,
+           c.payment_id, c.problem, c.statement, c.assignee_id, au.display_name AS assignee_name, c.outcome, c.resolution_message,
            c.resolution_reason, c.resolved_by, ru.display_name AS resolver_name, ${us(tx, tx`c.resolved_at`)} AS resolved_us,
            ${us(tx, tx`c.new_deadline`)} AS new_deadline_us, c.appeal_statement,
            ${us(tx, tx`c.appealed_at`)} AS appealed_us, c.appeal_answer, ${us(tx, tx`c.answered_at`)} AS answered_us,
-           c.version, ${us(tx, tx`c.opened_at`)} AS opened_us, ${us(tx, tx`c.updated_at`)} AS updated_us,
+           ${us(tx, tx`c.next_news_at`)} AS next_news_us, c.version, ${us(tx, tx`c.opened_at`)} AS opened_us, ${us(tx, tx`c.updated_at`)} AS updated_us,
            ${us(tx, seenAt(tx))} AS seen_us,
            u.reference AS account_reference, pg_catalog.right(p.phone_e164, 2) AS phone_suffix,
            (c.kind = 'pickup_problem' AND c.resolved_at IS NULL AND COALESCE(r.on_hold, false)) AS on_hold
     FROM app.support_case c
-    JOIN app.app_user u ON u.id = c.user_id
-    JOIN app.user_phone p ON p.user_id = c.user_id
+    LEFT JOIN app.app_user u ON u.id = c.user_id
+    LEFT JOIN app.user_phone p ON p.user_id = c.user_id
     LEFT JOIN app.reservation r ON r.id = c.reservation_id
     LEFT JOIN app.app_user au ON au.id = c.assignee_id
     LEFT JOIN app.app_user ru ON ru.id = c.resolved_by
@@ -124,12 +145,6 @@ export async function caseRow(tx: postgres.TransactionSql, caseId: string): Prom
 }
 
 export const instantOf = (micros: string | null) => contractInstant(fromMicros(micros) ?? 0n);
-
-/** An operator, as the contract's Operator. */
-export const operatorOf = (id: string, name: string | null) => ({
-  user_id: id,
-  ...(name === null ? {} : { display_name: name }),
-});
 
 // ---- The subject.
 
@@ -199,7 +214,7 @@ async function intentSubject(tx: postgres.TransactionSql, intentId: string): Pro
   return row;
 }
 
-/** What a case's subject is, for its buyer (`studio` false) or for Studio, at `now`; null for none. */
+/** What a case's subject is, for its buyer (`studio` false) or for Studio, at `now`; null for none. A payment isn't one (`paymentOfCase`). */
 export async function subjectOf(
   tx: postgres.TransactionSql,
   row: CaseRow,
@@ -257,6 +272,7 @@ interface EventRow {
   readonly photos: number;
   readonly operator_id: string | null;
   readonly operator_name: string | null;
+  readonly next_news_us: string | null;
 }
 
 /** The buyer's eight steps (the contract's SupportEventKind): never a note or an account action. */
@@ -271,25 +287,39 @@ const BUYER_EVENTS = new Set([
   "appeal_answered",
 ]);
 
+/** Whose history it is: its buyer's; or Studio's, with what was done through the account for whoever opens accounts. */
+type HistoryReader = "buyer" | "studio" | "studio_accounts";
+
 export async function historyOf(
   tx: postgres.TransactionSql,
   caseId: string,
-  studio: boolean,
+  reader: HistoryReader,
 ): Promise<Record<string, unknown>[]> {
+  const studio = reader !== "buyer";
+  // Its buyer's are read from their own table alone (T9); Studio's have the shop's between them, by one count of steps.
+  const shops = studio
+    ? tx`UNION ALL
+         SELECT s.position, 'shop_' || (CASE s.kind WHEN 'question' THEN 'asked' WHEN 'answer' THEN 'answered'
+                                                    ELSE s.kind END), s.at, s.text, s.photos, s.operator_id, NULL
+         FROM app.branch_case_event s JOIN app.branch_case b ON b.id = s.branch_case_id
+         WHERE b.case_id = ${caseId} AND s.kind IN ('question', 'message', 'answer')`
+    : tx``;
   const rows = await tx<EventRow[]>`
-    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.operator_id, o.display_name AS operator_name
-    FROM app.support_case_event e
+    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.operator_id, o.display_name AS operator_name,
+           ${us(tx, tx`e.next_news_at`)} AS next_news_us
+    FROM (SELECT position, kind, at, text, photos, operator_id, next_news_at FROM app.support_case_event
+          WHERE case_id = ${caseId} ${shops}) e
     LEFT JOIN app.app_user o ON o.id = e.operator_id
-    WHERE e.case_id = ${caseId}
     ORDER BY e.position
   `;
   return rows
-    .filter((row) => studio || BUYER_EVENTS.has(row.kind))
+    .filter(({ kind }) => (studio ? reader === "studio_accounts" || kind !== "account_action" : BUYER_EVENTS.has(kind)))
     .map((row) => ({
       kind: row.kind,
       at: instantOf(row.at_us),
       ...(row.text === null ? {} : { text: row.text }),
       ...(row.photos === 0 ? {} : { photos: row.photos }),
+      ...(row.next_news_us === null ? {} : { next_news_at: instantOf(row.next_news_us) }),
       ...(studio && row.operator_id !== null ? { by: operatorOf(row.operator_id, row.operator_name) } : {}),
     }));
 }
@@ -339,17 +369,20 @@ export async function buyerCase(
 ): Promise<Record<string, unknown>> {
   const row = await caseRow(tx, caseId);
   if (row === undefined) throw new Error("support-cases: a case went missing in its own transaction");
-  const { subject, money } = await subjectOf(tx, row, now, false);
+  const about = await subjectOf(tx, row, now, false);
+  const paid = await paymentOfCase(tx, row, now);
+  const money = about.money ?? paid?.money ?? null;
   return {
     id: row.id,
     reference: row.reference,
     kind: row.kind,
     state: row.state,
-    ...(subject === null ? {} : { subject }),
+    ...(about.subject === null ? {} : { subject: about.subject }),
+    ...(paid === null ? {} : { payment: paid.payment }),
     statement: row.statement,
     evidence: await evidenceOf(tx, caseId),
     on_hold: row.on_hold,
-    history: await historyOf(tx, caseId, false),
+    history: await historyOf(tx, caseId, "buyer"),
     ...(row.outcome === null || row.resolution_message === null
       ? {}
       : {
@@ -362,11 +395,15 @@ export async function buyerCase(
           },
         }),
     ...appealOf(row),
+    ...nextNewsOf(row),
     opened_at: instantOf(row.opened_us),
     updated_at: instantOf(row.seen_us),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
+
+/** The date the buyer was given for their next news, while the case goes on (spec §19). */
+export const nextNewsOf = ({ next_news_us: at }: CaseRow) => (at === null ? {} : { next_news_at: instantOf(at) });
 
 export function appealOf(row: CaseRow): Record<string, unknown> {
   if (row.appeal_statement === null) return {};
@@ -391,10 +428,10 @@ async function mayAtCase(
   request: FastifyRequest,
   caseId: string,
 ): Promise<{ readonly person: Person; readonly now: ServerNow } | Refused> {
-  const [row] = await tx<{ user_id: string; opened_by: "buyer" | "studio" }[]>`
+  const [row] = await tx<{ user_id: string | null; opened_by: CaseOpener }[]>`
     SELECT user_id, opened_by FROM app.support_case WHERE id = ${caseId}
   `;
-  if (row === undefined) {
+  if (row === undefined || row.user_id === null || row.opened_by === "shop") {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     return "refusal" in who ? who : { refusal: "NOT_FOUND" };
   }
@@ -438,7 +475,7 @@ async function evidenceRefused(
   return { ready: attachable.every((row) => row.status === "ready") };
 }
 
-/** Adds a step to the case's history at the next position; answers its position. */
+/** Adds a step to the case's history, after every step of either side (./shop-side.ts); answers its position. */
 export async function addEvent(
   tx: postgres.TransactionSql,
   caseId: string,
@@ -447,14 +484,15 @@ export async function addEvent(
     readonly text: string | null;
     readonly photos: number;
     readonly operatorId: string | null;
+    /** With `news_promised`, as the database takes it. */
+    readonly nextNewsAt?: string;
   },
   now: ServerNow,
 ): Promise<number> {
   const [row] = await tx<{ position: number }[]>`
-    INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id)
-    SELECT ${caseId}, COALESCE(MAX(position), 0) + 1, ${event.kind}, ${pgInstant(now.epochMicroseconds)},
-           ${event.text}, ${event.photos}, ${event.operatorId}
-    FROM app.support_case_event WHERE case_id = ${caseId}
+    INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id, next_news_at)
+    VALUES (${caseId}, ${nextStep(tx, caseId)}, ${event.kind}, ${pgInstant(now.epochMicroseconds)}, ${event.text},
+            ${event.photos}, ${event.operatorId}, ${event.nextNewsAt ?? null})
     RETURNING position
   `;
   if (row === undefined) throw new Error("support-cases: a step wasn't added");
@@ -462,7 +500,7 @@ export async function addEvent(
 }
 
 /** Attaches `ids` to the case, after its photos, under the step at `eventPosition`. */
-async function attachEvidence(
+export async function attachEvidence(
   tx: postgres.TransactionSql,
   caseId: string,
   ids: readonly string[],
@@ -485,7 +523,8 @@ async function attachEvidence(
 // ---- Opening a case.
 
 interface CaseCreate {
-  readonly kind: "pickup_problem" | "purchase_problem" | "deletion_request" | "other";
+  readonly kind: "pickup_problem" | "purchase_problem" | "payment_problem" | "deletion_request" | "other";
+  readonly payment?: { readonly payment_id: string; readonly problem: PaymentProblem };
   readonly subject?: { readonly type: "reservation" | "purchase" | "intent"; readonly id: string };
   readonly statement: string;
   readonly photo_upload_ids?: readonly string[];
@@ -522,6 +561,36 @@ async function findSubject(tx: postgres.TransactionSql, subject: CaseCreate["sub
   );
 }
 
+/** Locks what serializes two cases about the subject, in ADR-042's order: its request, then its reservation. */
+async function lockSubject(tx: postgres.TransactionSql, found: Found | undefined): Promise<void> {
+  if (found === undefined) return;
+  await lockIntentOf(tx, found.intentId);
+  if (found.reservationId !== null)
+    await tx`SELECT 1 FROM app.reservation WHERE id = ${found.reservationId} FOR NO KEY UPDATE`;
+}
+
+/** The payment a case is about, as the database has it, read with no lock: its order's buyer and shop. */
+interface FoundPayment {
+  readonly buyerId: string;
+  readonly orderId: string;
+  readonly branch: { readonly id: string; readonly merchantId: string };
+}
+
+async function findPayment(tx: postgres.TransactionSql, paymentId: string): Promise<FoundPayment | undefined> {
+  const [row] = await tx<{ user_id: string; order_id: string; branch_id: string; merchant_id: string }[]>`
+    SELECT o.user_id, o.id AS order_id, o.branch_id, b.merchant_id
+    FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id JOIN app.branch b ON b.id = o.branch_id
+    WHERE p.id = ${paymentId}
+  `;
+  return (
+    row && {
+      buyerId: row.user_id,
+      orderId: row.order_id,
+      branch: { id: row.branch_id, merchantId: row.merchant_id },
+    }
+  );
+}
+
 /** Whether the kind and the subject go together (the contract's SupportCaseCreate). */
 function fits(kind: CaseCreate["kind"], subject: CaseCreate["subject"]): boolean {
   switch (kind) {
@@ -529,6 +598,7 @@ function fits(kind: CaseCreate["kind"], subject: CaseCreate["subject"]): boolean
       return subject?.type === "reservation";
     case "purchase_problem":
       return subject?.type === "purchase";
+    case "payment_problem":
     case "deletion_request":
       return subject === undefined;
     case "other":
@@ -544,8 +614,8 @@ function fits(kind: CaseCreate["kind"], subject: CaseCreate["subject"]): boolean
  * policy again with the clock after them (T1). In the contract's order: an upload not the caller's own
  * evidence NOT_FOUND naming `photo_upload_ids`; a kind and a subject that don't go together INVALID_REQUEST
  * naming `subject`; a photo not ready MEDIA_NOT_READY; a pickup problem on a reservation that doesn't read
- * reserved now, a purchase problem on a purchase not handed over, or a subject with a case not resolved,
- * STATE_CONFLICT. Then the case, its first step, its photos, and for a pickup problem the hold: the
+ * reserved now, a purchase problem on a purchase not handed over, a problem the payment doesn't have now, or a
+ * subject with a case not resolved, STATE_CONFLICT. Then the case, its first step, its photos, and for a pickup problem the hold: the
  * reservation `on_hold` one version up, its request reserved with no end, and the time left kept (FQ73).
  * Events with ids only (T46).
  */
@@ -557,11 +627,6 @@ export async function createSupportCase(
   const body = request.body as CaseCreate;
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
-  // The contract already names a case about a payment; `api/st4-disputes` serves it (docs/plans/stage-4-api.md
-  // section 5). Until then nothing is looked up or written for one.
-  const asked = request.body as { readonly kind: string; readonly payment?: unknown };
-  if (asked.kind === "payment_problem") return problem(reply, "INVALID_REQUEST", { param: "kind" });
-  if (asked.payment !== undefined) return problem(reply, "INVALID_REQUEST", { param: "payment" });
   const receipt = {
     callerId: callerId(request),
     operationId: "createSupportCase",
@@ -588,11 +653,16 @@ export async function createSupportCase(
         const action = body.subject.type === "intent" ? "intent.own" : "reservation.own";
         if (!decide(first.person, { action, buyerId: found.buyerId }, first.now).allowed) return notFound;
       }
-      // The locks, in ADR-042's order: the request, then the reservation; the uploads last.
-      if (found !== undefined) await lockIntentOf(tx, found.intentId);
-      if (found?.reservationId != null) {
-        await tx`SELECT 1 FROM app.reservation WHERE id = ${found.reservationId} FOR NO KEY UPDATE`;
+      const paid = body.payment === undefined ? undefined : await findPayment(tx, body.payment.payment_id);
+      if (body.payment !== undefined) {
+        const asked = { action: "payment.own", buyerId: paid?.buyerId ?? "" } as const;
+        if (!decide(first.person, asked, first.now).allowed)
+          return { refusal: "NOT_FOUND", facts: { param: "payment" } };
       }
+      // The locks, in ADR-042's order: the request, then the reservation; the uploads last.
+      await lockSubject(tx, found);
+      // What decides about a payment's money, and so about what may be reported of it (ADR-077).
+      if (paid !== undefined) await tx`SELECT 1 FROM app.paid_order WHERE id = ${paid.orderId} FOR UPDATE`;
       await lockMyUploads(tx, first.person.userId, photoIds);
       const who = await allowed(deps, tx, request, { action: "app.call" }, false);
       if ("refusal" in who) return who;
@@ -600,9 +670,17 @@ export async function createSupportCase(
       const evidence = await evidenceRefused(tx, who, photoIds);
       if (evidence.refused) return evidence.refused;
       if (!fits(body.kind, body.subject)) return { refusal: "INVALID_REQUEST", facts: { param: "subject" } };
+      if ((body.kind === "payment_problem") !== (body.payment !== undefined))
+        return { refusal: "INVALID_REQUEST", facts: { param: "payment" } };
       if (!evidence.ready) return NOT_READY;
       const state = await subjectState(tx, body, found, now);
       if (state !== undefined) return state;
+      // Something the payment doesn't have now, or that its case not resolved leaves out (FQ130): add to that case instead.
+      if (
+        body.payment !== undefined &&
+        !(await problemsNow(tx, body.payment.payment_id, now)).includes(body.payment.problem)
+      )
+        return { refusal: "STATE_CONFLICT" };
 
       const caseId = newId("cas");
       const at = pgInstant(now.epochMicroseconds);
@@ -621,9 +699,11 @@ export async function createSupportCase(
         id: caseId,
         userId: who.person.userId,
         kind: body.kind,
+        openedBy: "buyer",
         reservationId: body.subject?.type === "reservation" ? (found?.reservationId ?? null) : null,
         purchaseId: body.subject?.type === "purchase" ? (found?.purchaseId ?? null) : null,
         intentId: body.subject?.type === "intent" ? (found?.intentId ?? null) : null,
+        ...(body.payment === undefined ? {} : { payment: body.payment }),
         statement: body.statement,
         holdLeft,
         at,
@@ -636,6 +716,11 @@ export async function createSupportCase(
       );
       await attachEvidence(tx, caseId, photoIds, opened, now);
       if (held?.reservationId != null) await startHold(tx, held.reservationId, request.id, now);
+      // A problem with the shop: its own side, in our words alone (T9), which holds that sale's money from now (T42).
+      if (paid !== undefined && body.payment !== undefined && aboutShop(body.payment.problem)) {
+        const side = { caseId, branch: paid.branch, kind: "dispute", orderId: paid.orderId } as const;
+        await openSide(tx, side, request.id, now);
+      }
       await outbox(tx, {
         type: "support_case.opened",
         aggregateType: "support_case",
@@ -700,16 +785,20 @@ export async function insertCase(
   tx: postgres.TransactionSql,
   facts: {
     readonly id: string;
-    readonly userId: string;
     readonly kind: CaseKind;
-    readonly reservationId: string | null;
-    readonly purchaseId: string | null;
-    readonly intentId: string | null;
+    readonly openedBy: CaseOpener;
+    /** The operator, or who acted at the shop; none for its buyer's. */
+    readonly openerId?: string;
+    /** None for a shop's. */
+    readonly userId?: string;
+    readonly reservationId?: string | null;
+    readonly purchaseId?: string | null;
+    readonly intentId?: string | null;
+    readonly payment?: { readonly payment_id: string; readonly problem: PaymentProblem };
     readonly statement: string;
     /** The time left on a held reservation, in whole microseconds. */
-    readonly holdLeft: string | null;
+    readonly holdLeft?: string | null;
     readonly at: string;
-    readonly openerId?: string;
   },
 ): Promise<void> {
   for (let draw = 0; draw < REFERENCE_DRAWS; draw++) {
@@ -720,11 +809,12 @@ export async function insertCase(
     if (taken?.taken === true) continue;
     await tx`
       INSERT INTO app.support_case (id, reference, user_id, opened_by, opener_id, kind, reservation_id, purchase_id,
-                                    intent_id, statement, state, hold_left, version, opened_at, updated_at)
-      VALUES (${facts.id}, ${reference}, ${facts.userId}, ${facts.openerId === undefined ? "buyer" : "studio"},
-              ${facts.openerId ?? null}, ${facts.kind}, ${facts.reservationId}, ${facts.purchaseId}, ${facts.intentId},
-              ${facts.statement}, 'open',
-              ${facts.holdLeft}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
+                                    intent_id, payment_id, problem, statement, state, hold_left, version, opened_at,
+                                    updated_at)
+      VALUES (${facts.id}, ${reference}, ${facts.userId ?? null}, ${facts.openedBy}, ${facts.openerId ?? null},
+              ${facts.kind}, ${facts.reservationId ?? null}, ${facts.purchaseId ?? null}, ${facts.intentId ?? null},
+              ${facts.payment?.payment_id ?? null}, ${facts.payment?.problem ?? null}, ${facts.statement}, 'open',
+              ${facts.holdLeft ?? null}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
     `;
     return;
   }
@@ -822,12 +912,14 @@ export async function listMySupportCases(
     const items = [];
     for (const row of shown) {
       const { subject } = await subjectOf(tx, row, who.now, false);
+      const paid = await paymentOfCase(tx, row, who.now);
       items.push({
         id: row.id,
         reference: row.reference,
         kind: row.kind,
         state: row.state,
         ...(subject === null ? {} : { subject }),
+        ...(paid === null ? {} : { payment: paid.payment }),
         on_hold: row.on_hold,
         opened_at: instantOf(row.opened_us),
         updated_at: instantOf(row.seen_us),
@@ -853,21 +945,36 @@ interface Addition {
   readonly photo_upload_ids?: readonly string[];
 }
 
-/** Locks the case `FOR UPDATE` (ADR-057) and reads its state. */
-export async function lockCase(
-  tx: postgres.TransactionSql,
-  caseId: string,
-): Promise<
-  | {
-      readonly state: CaseState;
-      readonly version: number;
-      readonly user_id: string;
-      readonly opened_by: "buyer" | "studio";
-    }
-  | undefined
-> {
-  const [row] = await tx<{ state: CaseState; version: number; user_id: string; opened_by: "buyer" | "studio" }[]>`
-    SELECT state, version, user_id, opened_by FROM app.support_case WHERE id = ${caseId} FOR UPDATE
+/** A case as its lock found it. */
+export interface LockedCase {
+  readonly state: CaseState;
+  readonly version: number;
+  readonly user_id: string | null;
+  readonly opened_by: CaseOpener;
+  readonly kind: CaseKind;
+  readonly problem: PaymentProblem | null;
+}
+
+/**
+ * As `lockCase`, then the order the case is about, if any (T24, ADR-077): what decides about its money, and whether
+ * another case may be about it. For a command that writes in the case or reads its money: the clock comes after (T1).
+ */
+export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
+  const held = await lockCase(tx, caseId);
+  await tx`
+    SELECT 1 FROM app.paid_order WHERE id = ANY (ARRAY(
+      SELECT p.order_id FROM app.support_case c JOIN app.payment p ON p.id = c.payment_id WHERE c.id = ${caseId}
+      UNION ALL
+      SELECT b.order_id FROM app.branch_case b WHERE b.case_id = ${caseId} AND b.order_id IS NOT NULL
+    )) FOR UPDATE
+  `;
+  return held;
+}
+
+/** Locks the case `FOR UPDATE` (ADR-057), with its shop's side behind it, and reads its state. */
+export async function lockCase(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
+  const [row] = await tx<LockedCase[]>`
+    SELECT state, version, user_id, opened_by, kind, problem FROM app.support_case WHERE id = ${caseId} FOR UPDATE
   `;
   return row;
 }
@@ -887,6 +994,29 @@ export async function bumpCase(
   if (row === undefined) throw new Error("support-cases: a case went missing in its own transaction");
   return row.version;
 }
+
+/** What the case `caseId` is about, unless it's a payment or nothing. */
+async function subjectAt(tx: postgres.TransactionSql, caseId: string): Promise<Found | undefined> {
+  const [row] = await tx<{ type: "reservation" | "purchase" | "intent"; id: string }[]>`
+    SELECT CASE WHEN reservation_id IS NOT NULL THEN 'reservation' WHEN purchase_id IS NOT NULL THEN 'purchase'
+                ELSE 'intent' END AS type, coalesce(reservation_id, purchase_id, intent_id) AS id
+    FROM app.support_case WHERE id = ${caseId} AND num_nonnulls(reservation_id, purchase_id, intent_id) = 1
+  `;
+  return findSubject(tx, row);
+}
+
+/**
+ * Whether another case about what `c` is about goes on, that `c` would have waited for to be opened: a pickup problem
+ * whose hold ended stands beside any other (FQ90), and a problem with a shop beside a case about something else (FQ130).
+ */
+const anotherGoesOn = (tx: postgres.TransactionSql) => {
+  const withShop = (one: "c" | "other") => tx`coalesce(${tx(one)}.problem = ANY (${[...SHOP_PROBLEMS]}), false)`;
+  return tx`EXISTS (
+    SELECT 1 FROM app.support_case other
+    WHERE other.id <> c.id AND other.state <> 'resolved' AND c.kind <> 'pickup_problem'
+      AND (other.reservation_id = c.reservation_id OR other.purchase_id = c.purchase_id OR other.intent_id = c.intent_id
+           OR (other.payment_id = c.payment_id AND ${withShop("other")} = ${withShop("c")})))`;
+};
 
 function buyerReceipt(deps: Deps, request: FastifyRequest, operationId: string, caseId: string, key: string) {
   return {
@@ -930,7 +1060,7 @@ export async function addSupportCaseMessage(
     async (tx): Promise<Outcome> => {
       const first = await mayAtCase(deps, tx, request, caseId);
       if ("refusal" in first) return first;
-      const locked = await lockCase(tx, caseId);
+      const locked = await lockCaseAndOrder(tx, caseId);
       if (locked === undefined) throw new Error("support-cases: a case went missing");
       await lockMyUploads(tx, first.person.userId, photoIds);
       const who = await mayAtCase(deps, tx, request, caseId);
@@ -967,9 +1097,9 @@ export async function addSupportCaseMessage(
 
 /**
  * Contests a resolution once (appealSupportCase; B30 / Recours; spec §17; FQ72), as one command (T54): the
- * policy holding nothing; the case `FOR UPDATE`; the policy again with the clock after it (T1); a case not
- * resolved, or appealed before, STATE_CONFLICT. The case reads appealed until an admin answers; nothing
- * done is undone.
+ * policy holding nothing; the case `FOR UPDATE`, then what it's about, as when it was opened; the policy again with the
+ * clock after them (T1); a case not resolved, or appealed before, or one whose subject has a newer case that goes on (one
+ * at a time: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done is undone.
  */
 export async function appealSupportCase(
   deps: Deps,
@@ -991,14 +1121,16 @@ export async function appealSupportCase(
     async (tx): Promise<Outcome> => {
       const first = await mayAtCase(deps, tx, request, caseId);
       if ("refusal" in first) return first;
-      if ((await lockCase(tx, caseId)) === undefined) throw new Error("support-cases: a case went missing");
+      if ((await lockCaseAndOrder(tx, caseId)) === undefined) throw new Error("support-cases: a case went missing");
+      await lockSubject(tx, await subjectAt(tx, caseId));
       const who = await mayAtCase(deps, tx, request, caseId);
       if ("refusal" in who) return who;
       const { now } = who;
-      const [row] = await tx<{ state: CaseState; appealed: boolean }[]>`
-        SELECT state, appealed_at IS NOT NULL AS appealed FROM app.support_case WHERE id = ${caseId}
+      const [row] = await tx<{ state: CaseState; appealed: boolean; another: boolean }[]>`
+        SELECT c.state, c.appealed_at IS NOT NULL AS appealed, ${anotherGoesOn(tx)} AS another
+        FROM app.support_case c WHERE c.id = ${caseId}
       `;
-      if (row?.state !== "resolved" || row.appealed) return { refusal: "STATE_CONFLICT" };
+      if (row?.state !== "resolved" || row.appealed || row.another) return { refusal: "STATE_CONFLICT" };
       await addEvent(tx, caseId, { kind: "appealed", text: body.statement, photos: 0, operatorId: null }, now);
       const version = await bumpCase(
         tx,

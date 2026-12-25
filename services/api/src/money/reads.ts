@@ -2,7 +2,7 @@
 // ../studio-refunds.ts): their instants, the partner's last word and their history, each beside what we hold (ux §19).
 
 import type postgres from "postgres";
-import { operatorOf } from "../support-cases.ts";
+import { operatorOf } from "../operators.ts";
 import { contractInstant, fromMicros } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
 
@@ -11,6 +11,26 @@ export type Sql = postgres.PendingQuery<postgres.Row[]>;
 
 export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
 export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
+
+/**
+ * The buyer's case about a payment (a column): one that goes on, the one about its shop first (FQ130), else the last;
+ * null for none.
+ */
+export const caseAbout = (tx: Tx, payment: Sql) => tx`(
+  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved', 'problem', c.problem)
+  FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
+  ORDER BY c.state = 'resolved',
+           c.state <> 'resolved' AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
+           c.opened_at DESC, c.id LIMIT 1)`;
+export interface CaseAbout {
+  readonly id: string;
+  readonly reference: string;
+  readonly resolved: boolean;
+  readonly problem: string;
+}
+/** It, for Studio's page of the payment or of one of its refunds. */
+export const caseShown = (about: CaseAbout | null) =>
+  about === null ? {} : { case: { id: about.id, reference: about.reference, resolved: about.resolved } };
 
 /** The last the partner said (the contract's PartnerWord), under the field that holds it. */
 export const wordOf = (row: {

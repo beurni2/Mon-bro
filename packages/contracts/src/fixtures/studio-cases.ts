@@ -577,8 +577,8 @@ export const STUDIO_CASE_EXAMPLES: Record<string, Examples> = {
 };
 
 /**
- * The same cases as `getStudioSupportCase` will answer them: checked against the contract
- * (../shop-money.test.ts), and served by the mock once Studio reads these kinds (`web/st4-disputes`).
+ * The same cases as `getStudioSupportCase` answers them, checked against the contract (../shop-money.test.ts). The mock
+ * serves them as the examples of the operations that change a case.
  */
 export const STUDIO_MONEY_CASES = {
   asked: benAsked,

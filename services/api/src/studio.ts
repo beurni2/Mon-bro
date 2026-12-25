@@ -9,7 +9,8 @@
 // their roles may list: another's count is left out, never given as 0 (T6, T9;
 // docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line once it crossed 50 %,
 // for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`). From Stage 4, « Finances » for the same two
-// (./studio-payments.ts `financeWork`), once the environment has a payment partner.
+// (./studio-payments.ts `financeWork`), once the environment has a payment partner: with the count of the cases about
+// money for whoever reads no other, since « Dossiers » counts them all for the others.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -20,6 +21,7 @@ import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
 import { spendingLine } from "./studio-ai.ts";
 import { financeWork } from "./studio-payments.ts";
+import { readsEveryCase } from "./studio-support.ts";
 import { contractInstant } from "./time/instants.ts";
 
 const rolesOf = (id: string) => OPERATIONS.find((op) => op.id === id)?.studioRoles ?? [];
@@ -62,6 +64,7 @@ export async function getStudioOverview(
     `;
     const [viewer] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${actor.kind === "studio" ? actor.userId : null}`;
+    const everyCase = readsEveryCase(request, now);
     return {
       viewerName: viewer?.display_name ?? undefined,
       counts: { active: counts?.active ?? 0, inactive: counts?.inactive ?? 0 },
@@ -76,9 +79,12 @@ export async function getStudioOverview(
           ["review_reports", "listStudioReviewReports", counts?.review_reports],
           ["message_reports", "listStudioMessageReports", counts?.message_reports],
         ] as const
-      ).flatMap(([queue, list, open]) => (decided(list).allowed ? [{ queue, open: open ?? 0 }] : [])),
+      ).flatMap(([queue, list, open]) =>
+        // Finance lists the cases about money alone, so its count is « Finances »'s own (`financeWork`).
+        decided(list).allowed && (queue !== "support_cases" || everyCase) ? [{ queue, open: open ?? 0 }] : [],
+      ),
       aiSpending: await spendingLine(tx, actor, now),
-      finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now) : undefined,
+      finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now, !everyCase) : undefined,
       now,
     };
   });

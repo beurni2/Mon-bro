@@ -723,3 +723,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too.
     - The other readings: no 72 hours; or Studio's approval of each change.
     - Needed by: Stage 4.
+- **FQ130. A problem with the shop, when a case about something else on the same payment is open.**
+    - FQ71 keeps one open case for each subject, and spec §17 holds a shop's money while a dispute is open. With one case for each payment, a buyer who had asked a simple question, or reported a missing refund, couldn't report that the product never came: nothing would hold the money. Raised by an independent review of `api/st4-disputes`; FQ90 answered the same question for a pickup.
+    - **Default:** a payment has one open case about the shop and one about anything else at most. A problem with the shop (`not_supplied`, `asked_more`, `defective`, `different`) can be reported beside a case about something else, and holds the money at once. The payment and Studio lead to the one about the shop. Anything else waits for the case that's open.
+    - The other readings: the open case becomes the dispute, so the buyer keeps one conversation but its subject changes; or the buyer waits, and Mon Bro holds the money by hand.
+    - Needed by: Gate B.

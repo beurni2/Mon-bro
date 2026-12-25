@@ -12,6 +12,7 @@ import {
   type Decision,
   type Request,
   type StorefrontFacts,
+  type UploadPurpose,
 } from "./decide.ts";
 
 const NOW_US = 1_796_200_800_000_000n; // 2026-12-02T08:40:00Z, the fixtures' Wednesday, in microseconds
@@ -148,14 +149,60 @@ describe("the authorization module", () => {
       }
     });
 
-    it("is missing to its own account's buyer once Studio opened it, a number perhaps in other hands", () => {
-      expect(decide(ben, { action: "case.own", buyerId: "usr_ben", openedBy: "studio" }, NOW)).toEqual(NOT_FOUND);
+    it("is missing to its own account's buyer once Studio opened it, a number perhaps in other hands; and so is a shop's", () => {
+      for (const openedBy of ["studio", "shop"] as const)
+        expect(decide(ben, { action: "case.own", buyerId: "usr_ben", openedBy }, NOW), openedBy).toEqual(NOT_FOUND);
     });
 
     it("isn't reached from a Studio session, which reads cases through Studio's own operations", () => {
       expect(decide(studio(["support"]), { action: "case.own", buyerId: "usr_staff", openedBy: "buyer" }, NOW)).toEqual(
         UNAUTHENTICATED,
       );
+    });
+  });
+
+  describe("a branch's own cases (spec §17, §18; M19; T7, T20)", () => {
+    const KINDS = ["dispute", "sale", "restriction", "payout"] as const;
+    const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
+    /** The kinds `actor` may read and open there; each other's refusal. */
+    const read = (actor: Person | StudioStaff, where = branch) =>
+      KINDS.map((kind) => decide(actor, { action: "branch.case", branch: where, kind }, NOW));
+
+    it("are its owner's; a manager's but for a payout; its finance's about a payout alone; and refused to its counter", () => {
+      expect(read(owner)).toEqual([ALLOW, ALLOW, ALLOW, ALLOW]);
+      expect(read(at("manager"))).toEqual([ALLOW, ALLOW, ALLOW, FORBIDDEN]);
+      expect(read(at("finance"))).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, ALLOW]);
+      for (const role of ["cashier", "sales_clerk"] as const)
+        expect(read(at(role)), role).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN]);
+    });
+
+    it("are missing to anyone else, its own staff elsewhere and those who left included, and to Studio's session", () => {
+      const left = at("manager", GOUNGHIN, { revokedAt: NOW_US });
+      for (const actor of [competitor, competitorStaff, ben, at("manager", PISSY), left])
+        expect(read(actor), actor.userId).toEqual([NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+      expect(read(studio(["admin"]))).toEqual(KINDS.map(() => UNAUTHENTICATED));
+    });
+  });
+
+  describe("a case in Studio, by its kind (S04, S07; spec §32; FQ71; T7)", () => {
+    const EVERY = [
+      ...["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"],
+      ...["shop_sale", "shop_restriction"],
+    ];
+    const read = (actor: Person | StudioStaff) =>
+      EVERY.filter((kind) => decide(actor, { action: "case.studio", kind }, NOW).allowed);
+
+    it("is support's and administration's, whatever it's about; finance's about money alone, and any other missing to it", () => {
+      expect(read(studio(["support"]))).toEqual(EVERY);
+      expect(read(studio(["admin"]))).toEqual(EVERY);
+      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale"]);
+      expect(read(studio(["finance", "support"]))).toEqual(EVERY);
+      for (const kind of ["pickup_problem", "a kind that doesn't exist yet"])
+        expect(decide(studio(["finance"]), { action: "case.studio", kind }, NOW), kind).toEqual(NOT_FOUND);
+    });
+
+    it("is nobody's from the app", () => {
+      expect(decide(owner, { action: "case.studio", kind: "shop_sale" }, NOW)).toEqual(FORBIDDEN);
     });
   });
 
@@ -543,7 +590,7 @@ describe("the authorization module", () => {
   });
 
   describe("uploads (createUpload, getUpload; ADR-010, T6, T7)", () => {
-    const create = (purpose: "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo"): Request => ({
+    const create = (purpose: UploadPurpose): Request => ({
       action: "upload.create",
       merchantId: BOUTIQUE,
       purpose,
@@ -581,6 +628,15 @@ describe("the authorization module", () => {
       expect(decide(ben, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
       const revoked = at("sales_clerk", GOUNGHIN, { revokedAt: NOW_US - 1n });
       expect(decide(revoked, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
+    });
+
+    it("takes a photo for one of the shop's cases from whoever may open one: its owner, a manager, its finance (M19)", () => {
+      for (const actor of [owner, at("manager", PISSY), at("finance")])
+        expect(decide(actor, create("case_evidence"), NOW), actor.userId).toEqual(ALLOW);
+      for (const role of ["sales_clerk", "cashier"] as const)
+        expect(decide(at(role), create("case_evidence"), NOW), role).toEqual(FORBIDDEN);
+      for (const actor of [competitorStaff, ben, at("finance", GOUNGHIN, { revokedAt: NOW_US })])
+        expect(decide(actor, create("case_evidence"), NOW), actor.userId).toEqual(NOT_FOUND);
     });
 
     it("counts only active grants: a revoked manager is refused as staff no longer is", () => {

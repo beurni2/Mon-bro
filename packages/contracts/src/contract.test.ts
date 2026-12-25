@@ -2325,8 +2325,8 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(find.Check({ by: "reference", reference: "B3KD-5RWU" })).toBe(true);
     expect(find.Check({ by: "reference", reference: "b3kd-5rwu" })).toBe(false);
     expect(find.Check({ by: "name", name: "Ben" })).toBe(false);
-    // Support finds, opens and works cases; finance works on the cases about a shop's money, with the shop,
-    // the date promised and the proofs, and has nothing else here; only admin decides a case and what's
+    // Support finds, opens and works cases; finance works on the cases about money alone, with the shop, the date
+    // promised and the proofs, and has nothing else here; only admin decides a case and what's
     // reported (spec §32: least privilege; FQ71).
     const studio = SUPPORT_OPERATIONS.filter((o) => o.path.startsWith("/v1/studio/"));
     expect(
@@ -2338,7 +2338,10 @@ describe("the projection rules (T9, T13, T14)", () => {
       "addStudioCaseProofs",
       "createStudioProofUpload",
       "getStudioProofUpload",
+      "getStudioSupportCase",
+      "listStudioSupportCases",
       "promiseStudioCaseNews",
+      "updateStudioSupportCase",
       "writeToStudioCaseShop",
     ]);
     const deciders = SUPPORT_OPERATIONS.filter((o) => o.studioRoles && !o.studioRoles.includes("support")).map(

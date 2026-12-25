@@ -211,23 +211,21 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     expect(hidden.statusCode).toBe(404);
   });
 
-  it("refuses a photo for one of the shop's cases until its cases are served, to everyone alike, and writes nothing (Stage 4)", async () => {
-    const uploads = async () => {
-      const [row] = await kit.sql<{ count: number }[]>`
-        SELECT count(*)::int AS count FROM app.upload WHERE merchant_id = ${boutique.merchantId}`;
-      return row?.count;
-    };
-    const before = await uploads();
+  it("takes a photo for one of the shop's cases from its managers and its finance (M19); not from a cashier, and the shop is missing to anyone else (T7)", async () => {
     const evidence = photo(boutique.merchantId, { purpose: "case_evidence" });
-    const answers = [];
-    for (const token of [boutique.owner.access, manager.access, rival.owner.access])
-      for (const key of [randomUUID(), null]) answers.push(await ask(token, evidence, key));
-    for (const answer of answers) {
-      expect(answer.statusCode).toBe(422);
-      expect(answer.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "purpose" });
-    }
-    expect((await ask(undefined, evidence)).statusCode).toBe(401);
-    expect(await uploads()).toBe(before);
+    const finance = await staff(kit, boutique.merchantId, boutique.branchId, "finance");
+    const cashier = await staff(kit, boutique.merchantId, boutique.branchId, "cashier");
+    for (const [token, status] of [
+      [boutique.owner.access, 201],
+      [manager.access, 201],
+      [finance.access, 201],
+      [cashier.access, 403],
+      [rival.owner.access, 404],
+      [undefined, 401],
+    ] as const)
+      expect((await ask(token, evidence)).statusCode).toBe(status);
+    // Finance's other photos stay refused: it sees no stock and no shop page.
+    expect((await ask(finance.access, photo(boutique.merchantId))).statusCode).toBe(403);
   });
 
   it("refuses a file larger than 10 MB or of another type, as the contract does", async () => {

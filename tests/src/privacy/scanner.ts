@@ -144,6 +144,33 @@ const SCANNED_CARD = {
   CatalogVariantRef: ["id", "title"],
 } as const;
 
+/** A shop's case, the sale it's about, and Mon Bro's question to the shop (M19): the last two the same for Studio. */
+const BRANCH_CASE_SUMMARY = [
+  "id",
+  "reference",
+  "kind",
+  "state",
+  "branch",
+  "simulated",
+  "problem",
+  "sale",
+  "held_xof",
+  "question",
+  "opened_at",
+  "updated_at",
+] as const;
+const BRANCH_CASE_SALE = [
+  "sale_id",
+  "reference",
+  "product_title",
+  "condition",
+  "final_price_xof",
+  "share_xof",
+  "at_counter_xof",
+  "collected_at",
+] as const;
+const BRANCH_CASE_QUESTION = ["text", "asked_at", "answer_by", "waits", "late", "answered_at"] as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 const AUDIENCES: Readonly<
   Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
@@ -569,6 +596,7 @@ const AUDIENCES: Readonly<
       "pickup_balance_xof",
       "refunds",
       "problems",
+      "case_id",
       "can_check",
       "server_time",
     ],
@@ -607,6 +635,8 @@ const AUDIENCES: Readonly<
       "kind",
       "state",
       "subject",
+      "payment",
+      "next_news_at",
       "statement",
       "evidence",
       "on_hold",
@@ -618,12 +648,32 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     SupportSubject: ["type", "id", "reference", "title", "branch"],
+    // The payment one is about (Stage 4): never that its shop was written to or answered, nor that its money is held.
+    SupportCasePayment: [
+      "payment_id",
+      "reference",
+      "problem",
+      "product_title",
+      "branch",
+      "simulated",
+      "awaiting_recovery",
+    ],
     SupportEvent: ["kind", "at", "text", "photos"],
     SupportResolution: ["outcome", "message", "decided_at", "new_deadline", "money"],
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
     SupportCasePage: ["items", "next_cursor", "server_time"],
-    SupportCaseSummary: ["id", "reference", "kind", "state", "subject", "on_hold", "opened_at", "updated_at"],
+    SupportCaseSummary: [
+      "id",
+      "reference",
+      "kind",
+      "state",
+      "subject",
+      "payment",
+      "on_hold",
+      "opened_at",
+      "updated_at",
+    ],
     // The buyer's own Trouve-moi ça session (B05 to B07; ai §4, §5; T8, T66 to T68): its step by ids and
     // keys; the terms, the budget here alone; the candidates' cards and counts, naming no branch (T73).
     // Never a transcript, a prompt, a model's output, another person or a branch.
@@ -967,8 +1017,28 @@ const AUDIENCES: Readonly<
       "offers_to_reconfirm",
       "prices_to_confirm",
       "price_inquiries",
+      "case_questions",
       "server_time",
     ],
+    // The shop's cases (M19; T9, T14, T20): its own sale, words and photos, and the problem in ours. Never a customer, what
+    // they wrote or sent, their payment, their case, or who acted, an operator or a colleague.
+    BranchCasePage: ["items", "next_cursor", "server_time"],
+    BranchCaseSummary: BRANCH_CASE_SUMMARY,
+    BranchCase: [
+      ...BRANCH_CASE_SUMMARY,
+      "statement",
+      "evidence",
+      "history",
+      "decision",
+      "can_add",
+      "can_appeal",
+      "server_time",
+    ],
+    BranchCaseSale: BRANCH_CASE_SALE,
+    BranchCaseQuestion: BRANCH_CASE_QUESTION,
+    BranchCaseEvent: ["kind", "at", "text", "photos"],
+    BranchCaseDecision: ["outcome", "message", "decided_at"],
+    PrivatePhoto: ["id", "url", "url_expires_at"],
     OfferProduct: ["variant", "catalog_version", "condition", "alternative"],
     // A staff member's own Mes produits search session at the branch (M07; ai §3, §19; T65 to T68): its step,
     // the filters by the catalog's words, the candidates' public cards and whether this branch registered
@@ -1675,6 +1745,10 @@ const AUDIENCES: Readonly<
       "opened_by",
       "account",
       "subject_title",
+      "branch",
+      "simulated",
+      "waits_for_shop",
+      "next_news_at",
       "on_hold",
       "assignee",
       "opened_at",
@@ -1689,6 +1763,11 @@ const AUDIENCES: Readonly<
       "opened_by",
       "account",
       "subject",
+      "money",
+      "shop",
+      "next_news_at",
+      "can_ask_shop",
+      "can_decide",
       "statement",
       "evidence",
       "on_hold",
@@ -1713,7 +1792,38 @@ const AUDIENCES: Readonly<
       "amount_due_xof",
       "deadline",
     ],
-    StudioSupportEvent: ["kind", "at", "text", "photos", "by"],
+    // About a payment (S07; T9, T34): its money by our references, support's to read too; and the shop's side beside its
+    // buyer's. Never the partner's reference, a message of its, or a fee.
+    StudioCaseMoney: [
+      "payment_id",
+      "payment_reference",
+      "payment_state",
+      "simulated",
+      "problem",
+      "received_xof",
+      "taken_back_xof",
+      "confirmed_back_xof",
+      "refund_owed_xof",
+      "refunds",
+      "at_counter_xof",
+      "order",
+    ],
+    Refund: [
+      "id",
+      "reference",
+      "amount_xof",
+      "reason",
+      "state",
+      "late",
+      "awaiting_recovery",
+      "owed_since",
+      "sent_at",
+      "confirmed_at",
+    ],
+    StudioCaseShop: ["branch", "simulated", "reference", "sale", "question", "evidence"],
+    BranchCaseSale: BRANCH_CASE_SALE,
+    BranchCaseQuestion: BRANCH_CASE_QUESTION,
+    StudioSupportEvent: ["kind", "at", "text", "photos", "next_news_at", "by"],
     StudioSupportResolution: ["outcome", "message", "reason", "by", "decided_at", "new_deadline", "money"],
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
@@ -1782,7 +1892,7 @@ const AUDIENCES: Readonly<
     // Payments, for finance and administration alone (S01, S09; T7, T13, T34, T43, T56): the partner's word and its
     // reference beside ours, each step's operator, and the shop's share with what holds it. The buyer by their account's
     // reference; never a name, a number, or a message as it came.
-    StudioFinanceWork: ["payments_to_check", "refunds_to_check", "simulated"],
+    StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
     StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
     StudioPaymentToCheck: [
       "id",
@@ -1814,6 +1924,7 @@ const AUDIENCES: Readonly<
     ],
     StudioPaymentCheck: ["reply", "payment"],
     StudioPayment: [
+      "case",
       "id",
       "reference",
       "provider_reference",
@@ -1844,6 +1955,8 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     "StudioPayment.check": ["trouble", "since", "waits_for"],
+    "StudioPayment.case": ["id", "reference", "resolved"],
+    "StudioRefund.case": ["id", "reference", "resolved"],
     // Refunds (S10; T7, T9, T41): what the partner said, who follows each and why someone asked or made another.
     StudioRefundPage: ["items", "next_cursor", "server_time"],
     StudioRefundSummary: [
@@ -1867,6 +1980,7 @@ const AUDIENCES: Readonly<
       "updated_at",
     ],
     StudioRefund: [
+      "case",
       "id",
       "reference",
       "payment_id",
@@ -2007,10 +2121,13 @@ const AUDIENCES: Readonly<
   },
 };
 
-/** What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment or a refund (FQ71). */
+/**
+ * What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment or a refund (FQ71),
+ * but for the sale and its shop's share, which support reads in a case about it (S07).
+ */
 const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioOverview: ["ai_spending", "finance"],
-  StudioFinanceWork: ["payments_to_check", "refunds_to_check", "simulated"],
+  StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
   StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
   StudioPaymentToCheck: [
     "id",
@@ -2042,6 +2159,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   ],
   StudioPaymentCheck: ["reply", "payment"],
   StudioPayment: [
+    "case",
     "id",
     "reference",
     "provider_reference",
@@ -2072,6 +2190,8 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "server_time",
   ],
   "StudioPayment.check": ["trouble", "since", "waits_for"],
+  "StudioPayment.case": ["id", "reference", "resolved"],
+  "StudioRefund.case": ["id", "reference", "resolved"],
   StudioRefundPage: ["items", "next_cursor", "server_time"],
   StudioRefundSummary: [
     "id",
@@ -2094,6 +2214,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     "updated_at",
   ],
   StudioRefund: [
+    "case",
     "id",
     "reference",
     "payment_id",
@@ -2134,9 +2255,6 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioRefundCheck: ["reply", "refund"],
   PartnerWord: ["status", "heard_at", "effective_at"],
   MoneyEvent: ["kind", "at", "said", "effective_at", "amount_xof", "by", "note"],
-  StudioPaidOrder: ["id", "reference", "state", "for", "maximum_price_xof", "final_price_xof", "collected_at", "share"],
-  PaymentProduct: ["variant", "catalog_version", "condition", "branch"],
-  ShopShare: ["amount_xof", "state", "reasons", "payable_from"],
 };
 
 export const SCANNER_WHITELISTS: Readonly<Record<ScannerAudience, Readonly<Record<string, readonly string[]>>>> = {
@@ -2265,6 +2383,12 @@ const caseEvidence = (audience: ScannerAudience): SignedPlace => ({
   kind: "read",
   object: { sibling: "id" },
 });
+/** A case's photos in Studio: its own and its shop's; and about a payment, its product at the version accepted (T72). */
+const studioCaseUrls: SignedPlace[] = [
+  caseEvidence("studio"),
+  { audience: "studio", path: ["shop", "evidence", "[]", "url"], kind: "read", object: { sibling: "id" } },
+  squares("studio", "money", "order", "for", "variant", "image"),
+];
 const offerUrls = (...at: string[]): SignedPlace[] => [
   { audience: "self", path: [...at, "photos", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("self", ...at, "product", "variant", "image"),
@@ -2411,15 +2535,20 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   getOffer: offerUrls(),
   declineOffer: offerUrls(),
   listIntentMatches: offerUrls("items", "[]"),
-  // Slice 8: a case's evidence (each the buyer's own checked copy), to its buyer, and to Studio's support
-  // and admin signed for the operator after the check (T14; spec §32).
+  // Slice 8: a case's evidence (each the buyer's own checked copy), to its buyer, and to Studio's operators signed for
+  // each after the check (T14; spec §32); and Stage 4's: a shop's own, to its shop and to Studio.
+  createBranchCase: [caseEvidence("branch")],
+  getBranchCase: [caseEvidence("branch")],
+  addBranchCaseMessage: [caseEvidence("branch")],
   createSupportCase: [caseEvidence("self")],
   getSupportCase: [caseEvidence("self")],
   addSupportCaseMessage: [caseEvidence("self")],
   appealSupportCase: [caseEvidence("self")],
-  getStudioSupportCase: [caseEvidence("studio")],
-  updateStudioSupportCase: [caseEvidence("studio")],
-  resolveStudioSupportCase: [caseEvidence("studio")],
+  getStudioSupportCase: studioCaseUrls,
+  updateStudioSupportCase: studioCaseUrls,
+  resolveStudioSupportCase: studioCaseUrls,
+  writeToStudioCaseShop: studioCaseUrls,
+  promiseStudioCaseNews: studioCaseUrls,
   // Slice 8's part 4: a reported request's photos (each its own checked copy) and its product's squares, to
   // Studio's support and admin (T14).
   getStudioIntent: [

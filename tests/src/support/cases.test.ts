@@ -291,15 +291,15 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     expect((await open(undefined, pickup(idOf(reservation)))).statusCode).toBe(401);
   });
 
-  it("refuses a case about a payment until Stage 4 serves it, a stranger first, and writes nothing", async () => {
+  it("refuses a case about a payment that isn't there, a stranger first, and one whose kind and payment don't go together; writes nothing (./payment-cases.test.ts has the rest)", async () => {
     const { awa, reservation } = await counter.world();
     const before = await untouched(awa.id, idOf(reservation));
     const payment = { payment_id: `pay_${randomUUID().replaceAll("-", "")}`, problem: "refund_missing" };
     const asked = { kind: "payment_problem", payment, statement: STATEMENT };
     expect((await open(undefined, asked)).statusCode).toBe(401);
-    for (const body of [asked, { kind: "payment_problem", statement: STATEMENT }])
-      expect((await open(awa, body)).json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "kind" });
-    expect((await open(awa, pickup(idOf(reservation), { payment }))).json<Json>()).toMatchObject({
+    for (const body of [asked, pickup(idOf(reservation), { payment })])
+      expect((await open(awa, body)).json<Json>()).toMatchObject({ code: "NOT_FOUND", param: "payment" });
+    expect((await open(awa, { kind: "payment_problem", statement: STATEMENT })).json<Json>()).toMatchObject({
       code: "INVALID_REQUEST",
       param: "payment",
     });
@@ -347,6 +347,7 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     expect(await waiting(admin)).toBe(before + 2);
     // Resolved, then appealed: an appealed case is waiting again, on the overview and for its subject.
     const closed = made(await decide(admin, idOf(asked), resolve("closed"), 1));
+    expect(codeOf(await appeal(awa, idOf(asked)))).toBe("STATE_CONFLICT");
     made(await decide(admin, idOf(held), resolve("hold_lifted"), 1));
     expect(await waiting(admin)).toBe(before);
     made(await appeal(awa, idOf(asked)));
@@ -380,6 +381,29 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     });
     expect((about["subject"] as Json)["title"]).toEqual(expect.any(String));
     expect(JSON.stringify(about)).not.toContain(String(BUDGET));
+    // Once it ended, a newer one about the same request stops its appeal: one goes on at a time (FQ72).
+    kit.clock.advance(1_000);
+    made(await decide(await operator(kit, "admin"), idOf(about), resolve("closed"), 1));
+    kit.clock.advance(1_000);
+    const again = { kind: "other", subject: { type: "intent", id: idOf(intent) }, statement: "Une autre question." };
+    made(await open(awa, again));
+    const contested = await appeal(awa, idOf(about));
+    expect([contested.statusCode, codeOf(contested)]).toEqual([409, "STATE_CONFLICT"]);
+
+    // At once, they go in turn at the request's lock: the new one first, and the appeal finds it.
+    const other = await counter.published(awa);
+    const about2 = { kind: "other", subject: { type: "intent", id: idOf(other) }, statement: "Une question." };
+    const ended = idOf(made(await open(awa, about2)));
+    made(await decide(await operator(kit, "admin"), ended, resolve("closed"), 1));
+    const [fresh, late] = await counter.inTurn(
+      async (tx) => {
+        await tx`SELECT 1 FROM app.intent WHERE id = ${idOf(other)} FOR UPDATE`;
+      },
+      () => open(awa, about2),
+      () => appeal(awa, ended),
+    );
+    expect(fresh.statusCode, fresh.body).toBe(201);
+    expect(codeOf(late)).toBe("STATE_CONFLICT");
   });
 
   it("answers a repeat with the same key as first answered; the key with another body 409; evidence attached once, signed for the buyer (T14)", async () => {
@@ -607,19 +631,18 @@ describe("addSupportCaseMessage and appealSupportCase (B30; FQ72)", () => {
 });
 
 describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () => {
-  it("lets support and admin read, take, note and write; finance and a buyer nothing; only an admin decides", async () => {
+  it("lets support and admin read, take, note and write; only an admin decides; a case that isn't about money is missing to finance, and a buyer has nothing", async () => {
     const { awa, caseId } = await heldWorld();
     const finance = await operator(kit, "finance");
     const support = await operator(kit, "support");
-    for (const answer of [
-      await queue(finance),
-      await seen(finance, caseId),
-      await step(finance, caseId, { action: "take" }, 1),
-      await decide(finance, caseId, resolve("hold_lifted"), 1),
-      await decide(support, caseId, resolve("hold_lifted"), 1),
-    ]) {
-      expect(answer.statusCode).toBe(403);
-    }
+    for (const who of [finance, support])
+      expect((await decide(who, caseId, resolve("hold_lifted"), 1)).statusCode).toBe(403);
+    for (const id of [caseId, `cas_${randomUUID().replaceAll("-", "")}`])
+      for (const answer of [await seen(finance, id), await step(finance, id, { action: "take" }, 1)])
+        expect([answer.statusCode, codeOf(answer)]).toEqual([404, "NOT_FOUND"]);
+    const listed = await queue(finance);
+    expect(listed.statusCode).toBe(200);
+    expect(listed.body).not.toContain(caseId);
     for (const answer of [await queue(awa), await seen(awa, caseId), await step(awa, caseId, { action: "take" }, 1)]) {
       expect([401, 403]).toContain(answer.statusCode);
     }

@@ -73249,9 +73249,10 @@
       "get": {
         "operationId": "listStudioSupportCases",
         "summary": "Review support cases",
-        "description": "S04's queue of cases, a buyer's, a shop's and Studio's own, each with its account masked (T13): `state=appealed` gives those with an appeal that waits, a buyer's or a shop's. Finance joins with `api/st4-disputes`, for the cases about money (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`): without a filter it reads those alone, and another kind asked for gives an empty list (FQ71). Studio roles: support, admin.",
+        "description": "S04's queue of cases, a buyer's, a shop's and Studio's own, each with its account masked (T13): `state=appealed` gives those with an appeal that waits, a buyer's or a shop's. Finance reads the cases about money alone (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`), and another kind asked for gives it an empty list (FQ71). Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
+          "finance",
           "admin"
         ],
         "parameters": [
@@ -73437,9 +73438,10 @@
       "get": {
         "operationId": "getStudioSupportCase",
         "summary": "Read a support case",
-        "description": "S04: one case, its account masked, its subject's state and amounts, its evidence through URLs signed for this operator (T14) and audited, every step with who acted. About a payment (S07): its money, and the shop's side with its answers and photos. Studio roles: support, admin.",
+        "description": "S04: one case, its account masked, its subject's state and amounts, its evidence through URLs signed for this operator (T14) and audited, every step with who acted. About a payment (S07): its money, and the shop's side with its answers and photos. A case that isn't about money answers NOT_FOUND to finance (FQ71). Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
+          "finance",
           "admin"
         ],
         "parameters": [
@@ -73667,9 +73669,10 @@
       "post": {
         "operationId": "updateStudioSupportCase",
         "summary": "Act on a support case",
-        "description": "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved for them, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A retry with the same key answers the case as that step left it. Studio roles: support, admin.",
+        "description": "S04 (spec §17, §19): take a case (open, or appealed), add an internal note (any state) or write to the buyer (not resolved for them, on a case the buyer opened), with `If-Match`. A step the case's state doesn't allow answers STATE_CONFLICT. Deciding it is `resolveStudioSupportCase`'s, an admin's. A case that isn't about money answers NOT_FOUND to finance (FQ71). A retry with the same key answers the case as that step left it. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
+          "finance",
           "admin"
         ],
         "parameters": [
@@ -78222,7 +78225,7 @@
       "post": {
         "operationId": "createSupportCase",
         "summary": "Open a support case",
-        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead; but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
+        "description": "For a signed-in buyer (B30; spec §17): a case about a reservation, a purchase, a request or a payment of their own, or their account, with the statement and evidence. In this order: a subject, a payment or an upload not the buyer's answers NOT_FOUND naming it (T7); a kind and a subject that don't go together (a pickup_problem without a reservation, a purchase_problem without a purchase, a deletion_request naming anything), INVALID_REQUEST naming `subject`, and a payment_problem without a `payment`, or a payment with another kind, naming `payment`; a photo not ready, MEDIA_NOT_READY; a reservation no longer reserved, a purchase not handed over, a problem the payment doesn't have now (its `problems`), or a subject or a payment that already has a case not resolved (open, in review or appealed), STATE_CONFLICT: add to that case instead, but for a problem with the shop, which opens beside a case about something else (FQ130); but a pickup_problem opens while no case holds the reservation, beside a case of another kind or a pickup problem under appeal (FQ90). A pickup_problem holds the purchase from that instant: no handover (PURCHASE_ON_HOLD) and the deadline waits until the case resolves (spec §14). A payment_problem about the shop holds the shop's money for that order, and nothing of the buyer's (spec §17; T42). If the buyer cancels the reservation meanwhile, the hold ends with it and the case goes on, to resolve as closed. A retry with the same key answers the case it opened.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -78883,7 +78886,7 @@
       "post": {
         "operationId": "appealSupportCase",
         "summary": "Contest a support case's resolution",
-        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
+        "description": "For the buyer who opened it, once (B30 / Recours; spec §17): the case reads appealed, its evidence kept, until an admin answers. A case not resolved, or appealed before, answers STATE_CONFLICT; so does one while another goes on that it would have waited for to be opened (`createSupportCase`): add to that one. An appeal changes nothing done: a reservation cancelled stays cancelled, and the answer records any remedy agreed (FQ72). About a paid sale found supplied as agreed, before the shop is paid, it holds the money again, and may turn the decision around (FQ128). A retry with the same key answers the appeal it sent.",
         "parameters": [
           {
             "name": "case_id",
@@ -81461,7 +81464,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The shop's share of it at the partner, as `BranchBlockedSale.amount_xof`: once handed over, with `at_counter_xof` it makes the final price. Absent before a final price. In whole F CFA."
+            "description": "The shop's share of it at the partner, as `BranchBlockedSale.amount_xof`: once handed over, with `at_counter_xof` it makes the final price. Absent before a final price, and once it went back to its buyer. In whole F CFA."
           },
           "at_counter_xof": {
             "type": "integer",
@@ -92200,12 +92203,12 @@
               "$ref": "#/components/schemas/PaymentProblem"
             },
             "uniqueItems": true,
-            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. Empty while `case_id` leads to one."
+            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130)."
           },
           "case_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "« Suivre mon dossier »: the buyer's case about this payment, while it isn't resolved, or while the refund it decided waits for the shop's money (`awaiting_recovery`)."
+            "description": "« Suivre mon dossier »: the buyer's case about this payment, while it isn't resolved, or while the refund it decided waits for the shop's money (`awaiting_recovery`). Of two, the one about the shop."
           },
           "purchase_id": {
             "type": "string",
@@ -100097,7 +100100,7 @@
           "money_cases": {
             "type": "integer",
             "minimum": 0,
-            "description": "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them, and until `api/st4-disputes`."
+            "description": "The cases finance reads (S07) that wait for someone at Mon Bro: about money, not resolved or with an appeal that waits. For whoever reads no other: absent for an administrator, whose `support_cases` counts them."
           },
           "simulated": {
             "type": "boolean",
@@ -104409,7 +104412,7 @@
         }
       },
       "StudioSupportCaseAction": {
-        "description": "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's.",
+        "description": "One step on a case (S04), with `If-Match`: take it (open or appealed); add an internal note (any state); write to the buyer (not resolved, on a case the buyer opened). A step the case's state doesn't allow answers STATE_CONFLICT. Support's and admin's; finance's too for a case about money.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/StudioCaseTake"
@@ -104481,11 +104484,12 @@
         }
       },
       "StudioSupportCaseKind": {
-        "description": "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`; payment_problem joins once those pages have its words), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
+        "description": "What an account's case is about, in its account's pages: a buyer's kinds (`SupportCaseKind`), and account_recovery, a lost or recycled number, which only Studio opens for an account (spec §32).",
         "type": "string",
         "enum": [
           "pickup_problem",
           "purchase_problem",
+          "payment_problem",
           "account_recovery",
           "deletion_request",
           "other"
@@ -104607,7 +104611,7 @@
         }
       },
       "StudioSupportEvent": {
-        "description": "A step in a case's history as Studio reads it: every step, internal notes and account actions included, with the operator who acted.",
+        "description": "A step in a case's history as Studio reads it: every step, internal notes included, with the operator who acted. Account actions are for whoever may open an account (support and administration): finance's history has none.",
         "type": "object",
         "required": [
           "kind",

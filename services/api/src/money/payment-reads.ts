@@ -13,6 +13,7 @@ import type { Deps } from "../deps.ts";
 import { allowed, type Refused } from "../pro.ts";
 import { branchOf } from "../reservations.ts";
 import { send } from "../respond.ts";
+import { aboutShop, SHOP_PROBLEMS, type ShopProblem } from "../shop-side.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "../time/instants.ts";
 import type { PartnerAdapter } from "./partner.ts";
@@ -20,8 +21,9 @@ import type { PaidOrderState } from "./paid-orders.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import { askPartner, type Asker } from "./payment-jobs.ts";
 import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTrouble } from "./payments.ts";
-import { instantOf, us, type Sql } from "./reads.ts";
+import { caseAbout, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
 import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
+import { shareOf } from "./shares.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -79,6 +81,8 @@ export interface PaymentRow {
   readonly network: string | null;
   /** Whether it's its order's payment (T35). */
   readonly has_place: boolean;
+  /** Its order rests on what it took, which nobody has given back: also while the partner's answers about it disagree. */
+  readonly pays_its_order: boolean;
   /** What the partner took, fees included, and when it says so. */
   readonly taken_xof: number | null;
   readonly taken_us: string | null;
@@ -95,6 +99,10 @@ export interface PaymentRow {
   readonly partner_effective_us: string | null;
   /** Whether asking the partner may still say more, about it or another debit of the same instruction. */
   readonly partner_asked: boolean;
+  /** What its buyer paid at the shop, once handed over. */
+  readonly at_counter_xof: number | null;
+  /** Its buyer's case about it. */
+  readonly about: CaseAbout | null;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }
@@ -113,6 +121,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            CASE WHEN ${toSettle(tx, at)} THEN ${us(tx, settlesSince(tx))} END AS since_us,
            p.repeats, ${us(tx, tx`p.started_at`)} AS started_us, p.network,
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
+           coalesce(p.state IN ('confirmed', 'to_verify') AND o.paid_by = p.debit_id, false) AS pays_its_order,
            d.taken_xof::float8 AS taken_xof, ${us(tx, tx`d.taken_at`)} AS taken_us,
            ${us(tx, tx`p.reversed_at`)} AS reversed_us,
            held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof, given.refunds,
@@ -120,6 +129,9 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            ${us(tx, tx`p.partner_effective_at`)} AS partner_effective_us, ${us(tx, tx`p.updated_at`)} AS updated_us,
            EXISTS (SELECT 1 FROM app.payment w WHERE w.order_id = p.order_id
                    AND coalesce(w.repeats, w.id) = coalesce(p.repeats, p.id) AND ${partnerIsAskedOf(tx)}) AS partner_asked,
+           CASE WHEN o.handed_over_at IS NOT NULL AND o.paid_by = p.debit_id
+                THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
+           ${caseAbout(tx, tx`p.id`)} AS about,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
@@ -154,6 +166,34 @@ export const canCheck = ({ state, partner_asked: asked }: PaymentRow): boolean =
 export const confirmedAt = ({ state, taken_us: at }: PaymentRow) =>
   (state === "confirmed" || state === "reversed") && at !== null ? { confirmed_at: instantOf(at) } : {};
 
+// ---- For Studio.
+
+/** The order a payment is for, with its shop's share (the contract's StudioPaidOrder). */
+export const studioOrder = async (tx: Tx, deps: Pick<Deps, "storage">, order: OrderRow, now: ServerNow) => ({
+  id: order.order_id,
+  reference: order.order_reference,
+  state: order.order_state,
+  for: productOf(order, deps),
+  maximum_price_xof: order.maximum_xof,
+  ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
+  ...(order.handed_over_us === null ? {} : { collected_at: instantOf(order.handed_over_us) }),
+  share: await shareOf(tx, order, now),
+});
+
+/**
+ * Holds still what each change of a payment locks first, its order or a debit without one (ADR-077), while its rows are
+ * read one after the other. False when there's no such payment.
+ */
+export async function holdStill(tx: Tx, paymentId: string): Promise<boolean> {
+  const [its] = await tx<{ order_id: string | null; debit_id: string | null }[]>`
+    SELECT order_id, debit_id FROM app.payment WHERE id = ${paymentId}
+  `;
+  if (its === undefined) return false;
+  if (its.order_id === null) await tx`SELECT 1 FROM app.debit WHERE id = ${its.debit_id} FOR SHARE`;
+  else await tx`SELECT 1 FROM app.paid_order WHERE id = ${its.order_id} FOR SHARE`;
+  return true;
+}
+
 // ---- For its buyer.
 
 /** What `listMyPayments` and `getPaymentAttempt` both say. */
@@ -182,18 +222,45 @@ function pickupBalance(row: PaymentRow, order: OrderRow): { readonly pickup_bala
   return { pickup_balance_xof: order.payment_model === "full" ? 0 : order.final_price_xof - order.due_now_xof };
 }
 
-/** One payment for its buyer (the contract's Payment). `problems` is empty until a case can be opened: `api/st4-disputes`. */
+/** The contract's PaymentProblem. */
+export type PaymentProblem = "not_confirmed" | "refund_missing" | "other" | ShopProblem;
+
+/** The payment's case that goes on, or none. */
+const openCase = ({ about }: PaymentRow) => (about === null || about.resolved ? null : about);
+
+/**
+ * What its buyer may report of a payment as it reads now, the likeliest first (the contract's Payment.problems;
+ * docs/plans/stage-4-disputes.md section 4): what its page offers, and what opening a case accepts. While a case about it
+ * goes on, nothing more, but for a problem with the shop beside a case about something else: it alone holds that sale's
+ * money (T42; FQ130).
+ */
+export function problemsOf(row: PaymentRow): PaymentProblem[] {
+  const goesOn = row.order?.order_state === "open" || row.order?.order_state === "successful";
+  const withShop = row.pays_its_order && goesOn ? SHOP_PROBLEMS : [];
+  const open = openCase(row);
+  if (open !== null) return aboutShop(open.problem) ? [] : [...withShop];
+  return [
+    ...(row.state === "to_verify" || row.state === "failed" ? (["not_confirmed"] as const) : []),
+    ...(row.owed_xof > 0 ? (["refund_missing"] as const) : []),
+    ...withShop,
+    "other",
+  ];
+}
+
+/** One payment for its buyer (the contract's Payment). */
 async function myPayment(tx: Tx, deps: Pick<Deps, "storage">, paymentId: string, now: ServerNow) {
   const [row] = await paymentRows(tx, tx`p.id = ${paymentId}`, now);
   if (row === undefined || row.order === null) throw new Error("payment-reads: a payment of an order went missing");
   const { order } = row;
+  const caseId = openCase(row)?.id;
   return {
     ...mine(row, order, deps),
     ...(row.taken_xof === null ? {} : { received_xof: row.taken_xof }),
     ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
     ...pickupBalance(row, order),
     refunds: row.refunds.map(buyersRefund),
-    problems: [],
+    problems: problemsOf(row),
+    ...(caseId === undefined ? {} : { case_id: caseId }),
     can_check: canCheck(row),
     server_time: contractInstant(now.epochMicroseconds),
   };

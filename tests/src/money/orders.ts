@@ -14,7 +14,7 @@ import {
 } from "@monbro/api/testing";
 import { balances, type Account, type Line } from "@monbro/domain/money";
 import type { Sql, TransactionSql } from "postgres";
-import { KEPT_MONEY, removeCategories, removeMerchants, unkept } from "../accounts.ts";
+import { removeCategories, removeMerchants, removePaidOrders, unkept } from "../accounts.ts";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
@@ -121,7 +121,15 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
       FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
       JOIN app.variant v ON v.id = o.variant_id JOIN app.product p ON p.id = v.product_id`;
     const all = (one: (row: (typeof made)[number]) => string) => [...new Set(made.map(one))];
-    await unkept(tx, KEPT_MONEY, () => tx.unsafe(`TRUNCATE ${KEPT_MONEY.map((table) => `app.${table}`).join(", ")}`));
+    await removePaidOrders(
+      tx,
+      tx`SELECT id FROM app.paid_order`,
+      (await tx<{ id: string }[]>`SELECT id FROM app.payment WHERE order_id IS NULL`).map(({ id }) => id),
+    );
+    await unkept(tx, ["partner_message", "partner_answer"], async () => {
+      await tx`DELETE FROM app.partner_message`;
+      await tx`DELETE FROM app.partner_answer`;
+    });
     const people = [...all(({ buyer }) => buyer), ...others];
     await removeMerchants(
       tx,
@@ -140,6 +148,7 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${people})`;
     await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${people})`;
     await tx`DELETE FROM app.idempotency_record WHERE caller_id = ANY(${people})`;
+    await tx`DELETE FROM app.user_phone WHERE user_id = ANY(${people})`;
     await tx`DELETE FROM app.app_user WHERE id = ANY(${people})`;
   });
 }

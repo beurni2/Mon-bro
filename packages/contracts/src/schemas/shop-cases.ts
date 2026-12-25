@@ -47,7 +47,7 @@ export const BranchCaseSale = named(
     final_price_xof: opt(amountXof("Its final price, once set.", 1)),
     share_xof: opt(
       amountXof(
-        "The shop's share of it at the partner, as `BranchBlockedSale.amount_xof`: once handed over, with `at_counter_xof` it makes the final price. Absent before a final price.",
+        "The shop's share of it at the partner, as `BranchBlockedSale.amount_xof`: once handed over, with `at_counter_xof` it makes the final price. Absent before a final price, and once it went back to its buyer.",
         1,
       ),
     ),

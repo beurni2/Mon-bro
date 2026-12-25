@@ -169,11 +169,11 @@ export const Payment = named(
     problems: Type.Array(PaymentProblem, {
       uniqueItems: true,
       description:
-        "What a case may be opened for now (`createSupportCase`), the likeliest first. Empty while `case_id` leads to one.",
+        "What a case may be opened for now (`createSupportCase`), the likeliest first. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130).",
     }),
     case_id: opt(
       id(
-        "« Suivre mon dossier »: the buyer's case about this payment, while it isn't resolved, or while the refund it decided waits for the shop's money (`awaiting_recovery`).",
+        "« Suivre mon dossier »: the buyer's case about this payment, while it isn't resolved, or while the refund it decided waits for the shop's money (`awaiting_recovery`). Of two, the one about the shop.",
       ),
     ),
     purchase_id: opt(id("The purchase it belongs to. Absent until Stage 6 makes one.")),

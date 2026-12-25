@@ -25,7 +25,7 @@ import type { Deps } from "./deps.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
-import { operatorOf } from "./support-cases.ts";
+import { operatorOf } from "./operators.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;

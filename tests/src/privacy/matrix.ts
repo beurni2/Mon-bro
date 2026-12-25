@@ -20,6 +20,7 @@ import {
   MERCHANT_STAFF,
   nameSentinel,
   OFFER_SELLERS,
+  ONE_MONEY_CASE,
   ONE_REFUND,
   OPEN_FOR_LEADS,
   PERSON_ROLES,
@@ -29,6 +30,7 @@ import {
   random,
   referenceSentinel,
   SECOND_BRANCH_STAFF,
+  SHOP_CASES,
   PRICE_CHECK,
   STUDIO_MODERATION,
   inS05,
@@ -40,12 +42,14 @@ import {
   type PriceGuidance,
   type PriceVoice,
   type MessageOf,
+  type MoneyCaseOf,
   type OfferShop,
   type PersonRole,
   type PaymentOf,
   type RefundOf,
   type PlantedWorld,
   type Proposals,
+  type Reading,
   type Requests,
   type OfferSessions,
   type ShopGuidance,
@@ -3389,6 +3393,10 @@ function shopTypeUpdateRequest(kind: "current" | "stale" | "unmatched") {
 const ADMIN_ONLY = (admin: Cell) => studioCells({ admin, support: FORBIDDEN_STUDIO, finance: FORBIDDEN_STUDIO });
 /** Admin's and support's (S03); finance FORBIDDEN. */
 const DOSSIER_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, finance: FORBIDDEN_STUDIO });
+/** Support's and admin's; to finance, a case that isn't about money is one that isn't there (FQ71; T7). */
+const CASE_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, finance: studio(404, "NOT_FOUND") });
+/** All three's: the cases about money, and what each may ask of the queue. */
+const MONEY_CASE_CELLS = (cell: Cell) => studioCells({ admin: cell, support: cell, finance: cell });
 
 /**
  * An invitation by the cell's caller of a fresh number to be a cashier at the world's first branch,
@@ -4258,6 +4266,97 @@ function caseDecision(
         "if-match": kind === "stale" ? another(version) : current(version),
       },
       sentinels: [message, reason],
+    };
+  };
+}
+
+/** A case about a sale of the world's (`moneyCases`), for Studio's path. */
+const moneyCaseAt = (which: MoneyCaseOf) => (world: World) => ({ case_id: planted(world).moneyCases[which].id });
+/** The branch whose cases are asked for (M19). */
+const branchCasesAt =
+  (at: "first" | "second" | "unknown") =>
+  (world: World): { branch_id: string } => {
+    const { branch, otherBranch } = planted(world).shops;
+    return { branch_id: at === "unknown" ? unknownId("brn") : at === "first" ? branch : otherBranch };
+  };
+/** The shop's side of one, or one that isn't there, at the first branch or asked for at the second (M19). */
+const branchCaseAt =
+  (which: MoneyCaseOf | "unknown", at: "first" | "second" = "first") =>
+  (world: World) => ({
+    ...branchCasesAt(at)(world),
+    case_id: which === "unknown" ? unknownId("bca") : planted(world).moneyCases[which].side,
+  });
+/**
+ * For the first branch's owner and manager; to its finance, `finance`: a case that isn't about a payout is missing (T7);
+ * its counter FORBIDDEN; anyone else NOT_FOUND.
+ */
+const branchCaseCells = (allowed: Cell, finance: Cell = NOT_FOUND_PRO) =>
+  shopCells({
+    "staff.owner": allowed,
+    "staff.manager": allowed,
+    "staff.finance": finance,
+    "seller.eligible_branch": FORBIDDEN_PRO,
+    "cashier.branch": FORBIDDEN_PRO,
+  });
+/** Words in a case about a sale: Studio's three roles read them, with whoever else `readers` names. */
+const caseWords = (label: string, roles: readonly Role[], ...readers: readonly Reading[]) => ({
+  ...nameSentinel(label, roles),
+  alsoTo: [...readers, ONE_MONEY_CASE],
+});
+/** What the cell's caller reports of a payment of the owning buyer's, or of one nobody made (createSupportCase; B28). */
+function paymentReport(which: "paid" | "waiting" | "unknown") {
+  return ({ world, role }: CellContext): Promise<Prepared> => {
+    const statement = caseWords(`the statement ${role} writes about a payment (${which})`, [role]);
+    const id = which === "unknown" ? unknownId("pay") : planted(world).payments[which].id;
+    return Promise.resolve({
+      body: { kind: "payment_problem", payment: { payment_id: id, problem: "other" }, statement: statement.name },
+      headers: keyed(false).headers,
+      sentinels: [statement],
+    });
+  };
+}
+/** The shop's own case the cell's caller opens (createBranchCase; M19): about a sale or a restriction. */
+function shopsCase(which: "sold" | "paid" | "restriction", keyless = false) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const statement = caseWords(`the statement ${role} writes for the shop (${which})`, [], SHOP_CASES);
+    const about =
+      which === "restriction" ? { type: which } : { type: "sale", sale_id: await planted(world).saleOf(which) };
+    return { body: { about, statement: statement.name }, headers: keyed(keyless).headers, sentinels: [statement] };
+  };
+}
+/** What the cell's caller answers for the shop (addBranchCaseMessage; M19). */
+function shopsAnswer(keyless = false) {
+  return ({ role }: CellContext): Promise<Prepared> => {
+    const text = caseWords(`what ${role} answers for the shop`, [], SHOP_CASES);
+    return Promise.resolve({ body: { text: text.name }, headers: keyed(keyless).headers, sentinels: [text] });
+  };
+}
+/**
+ * A step of the cell's Studio caller on a case about a sale, or on `reviewed`, which isn't (S07): an internal note; words
+ * to the buyer a shop's own case doesn't have; words to its shop; or a date for its buyer. At the case's version now, unless
+ * `kind` says.
+ */
+function moneyCaseStep(
+  which: MoneyCaseOf | "reviewed",
+  step: "note" | "words to nobody" | "shop" | "news",
+  kind: "current" | "stale" | "unmatched" | "keyless" = "current",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.caseVersion(which === "reviewed" ? w.cases.reviewed : w.moneyCases[which].id);
+    const read = step === "shop" && which !== "reviewed" ? [SHOP_CASES] : [];
+    const words = caseWords(`the ${step} ${role} writes on the ${which} case (${kind})`, [], ...read);
+    const bodies = {
+      note: { action: "note", text: words.name },
+      "words to nobody": { action: "message", text: words.name },
+      shop: { text: words.name, question: false },
+      news: { next_news_at: new Date(Date.now() + 2 * 86_400_000).toISOString() },
+    };
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return {
+      body: bodies[step],
+      headers: { ...keyed(kind === "keyless").headers, ...ifMatch },
+      sentinels: step === "news" ? [] : [words],
     };
   };
 }
@@ -14616,6 +14715,150 @@ export const MATRIX: readonly Row[] = [
         request: caseRequest("again"),
         cells: buyerCells(self(409, "STATE_CONFLICT")),
       },
+      {
+        name: "a payment nobody made",
+        database: "answers",
+        request: paymentReport("unknown"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "the owning buyer's payment that has its case",
+        database: "answers",
+        request: paymentReport("paid"),
+        cells: buyerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the owning buyer's payment that waits",
+        database: "answers",
+        request: paymentReport("waiting"),
+        cells: buyerCells(self(201)),
+      },
+    ],
+  },
+  {
+    // The branch's cases (M19; T7, T9, T20): its owner's and its managers', finance's those about a payout, of which there
+    // are none; its counter's FORBIDDEN, and the branch missing to anyone else. Never a customer's words, photos or name.
+    operationId: "listBranchCases",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: branchCaseCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "those resolved, one at a time",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: queried({ state: "resolved", limit: "1" }),
+        cells: branchCaseCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: queried({ cursor: "not a place" }),
+        cells: branchCaseCells(ofBranch(422, "INVALID_REQUEST"), ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the merchant's second branch's",
+        database: "answers",
+        params: branchCasesAt("second"),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // One of them (M19; T7, T9, T14): its shop's own words and photos, and what Mon Bro wrote to it.
+    operationId: "getBranchCase",
+    states: [
+      ...(["dispute", "sale", "unknown"] as const).map((which) => ({
+        name: which === "unknown" ? "an unknown case" : `the first branch's: ${which}`,
+        database: "answers" as const,
+        params: branchCaseAt(which),
+        cells: branchCaseCells(which === "unknown" ? NOT_FOUND_PRO : ofBranch(200)),
+      })),
+      {
+        name: "the first branch's dispute, asked for at the second",
+        database: "answers",
+        params: branchCaseAt("dispute", "second"),
+        cells: shopCells({ "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+    ],
+  },
+  {
+    // « Nouveau dossier » (M19; T7, T14, T54): about a sale of the branch's, once; about the restriction while there's one;
+    // about a payout, of which there are none. A manager opens the one about the `sold` sale, then the owner is told it's
+    // there. A sale or a payout that isn't there answers NOT_FOUND naming about, which a guessed branch's answer doesn't:
+    // the database suite proves it, and that another branch's is the same (tests/src/support/branch-cases.test.ts).
+    operationId: "createBranchCase",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: shopsCase("sold", true),
+        cells: branchCaseCells(ofBranch(422, "INVALID_REQUEST"), FORBIDDEN_PRO),
+      },
+      {
+        name: "a sale, which a manager writes about before the owner",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: shopsCase("sold"),
+        cells: {
+          ...branchCaseCells(ofBranch(201), FORBIDDEN_PRO),
+          "staff.owner": ofBranch(409, "STATE_CONFLICT"),
+        },
+      },
+      {
+        name: "a sale with a dispute",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: shopsCase("paid"),
+        cells: branchCaseCells(ofBranch(409, "STATE_CONFLICT"), FORBIDDEN_PRO),
+      },
+      {
+        name: "a restriction there isn't",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: shopsCase("restriction"),
+        cells: branchCaseCells(ofBranch(409, "STATE_CONFLICT"), FORBIDDEN_PRO),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: branchCasesAt("unknown"),
+        request: shopsCase("sold"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Envoyer ma réponse » (M19; T7, T9, T54): the shop's words, for it and Studio alone.
+    operationId: "addBranchCaseMessage",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchCaseAt("dispute"),
+        request: shopsAnswer(true),
+        cells: branchCaseCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the dispute whose question waits",
+        database: "answers",
+        params: branchCaseAt("dispute"),
+        request: shopsAnswer(),
+        cells: branchCaseCells(ofBranch(201)),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: branchCaseAt("unknown"),
+        request: shopsAnswer(),
+        cells: branchCaseCells(NOT_FOUND_PRO),
+      },
     ],
   },
   {
@@ -14726,102 +14969,115 @@ export const MATRIX: readonly Row[] = [
   },
   {
     // S04's cases (spec §17, §19; FQ71; T9, T13): support's and admin's, each with its account masked, never a
-    // statement, a note or evidence in the queue; finance FORBIDDEN until its money cases (Stage 4).
+    // statement, a note or evidence in the queue; finance's those about money alone.
     operationId: "listStudioSupportCases",
     states: [
-      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      { name: "the queue", database: "answers", cells: MONEY_CASE_CELLS(studio(200)) },
       {
         name: "the appealed cases of kind other",
         database: "answers",
         request: queried({ state: "appealed", kind: "other" }),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: MONEY_CASE_CELLS(studio(200)),
       },
       {
         name: "the pickup problems",
         database: "answers",
         request: queried({ kind: "pickup_problem" }),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: MONEY_CASE_CELLS(studio(200)),
       },
       {
         // With a next page, so with its cursor.
         name: "a page of one",
         database: "answers",
         request: queried({ limit: "1" }),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: MONEY_CASE_CELLS(studio(200)),
       },
       {
         name: "a cursor at a case that isn't there",
         database: "answers",
         request: () => Promise.resolve({ query: { cursor: `w.${random("cas")}` } }),
-        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        // A case finance doesn't read is no cursor of its own, like one that isn't there (T7).
+        name: "a cursor at a case that isn't about money",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: `w.${planted(world).cases.open}` } }),
+        cells: { ...CASE_CELLS(studio(200)), "studio.finance": studio(422, "INVALID_REQUEST") },
       },
       {
         name: "a cursor that isn't one",
         database: "answers",
         request: queried({ cursor: "not an id" }),
-        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
       },
     ],
   },
   {
     // A case in S04 (spec §17, §19; T9, T13, T14): support's and admin's, its account masked, its evidence
-    // signed for the operator and the read audited, its notes and reasons theirs alone; finance FORBIDDEN
-    // before anything is looked up.
+    // signed for the operator and the read audited, its notes and reasons theirs alone; one about money finance's
+    // too, any other missing to it.
     operationId: "getStudioSupportCase",
     states: [
       {
         name: "the open case, with a photo",
         database: "answers",
         params: caseAt("open"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the case in review, with a note",
         database: "answers",
         params: caseAt("reviewed"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the resolved case, appealed",
         database: "answers",
         params: caseAt("resolved"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the case appealed, waiting for an answer",
         database: "answers",
         params: caseAt("appealed"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the case resolved, appealed and answered",
         database: "answers",
         params: caseAt("answered"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the pickup problem holding the counter reservation",
         database: "answers",
         params: caseAt("held"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the case about the owning buyer's request",
         database: "answers",
         params: caseAt("requested"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
       {
         name: "the case Studio opened for an account",
         database: "answers",
         params: caseAt("studio"),
-        cells: DOSSIER_CELLS(studio(200)),
+        cells: CASE_CELLS(studio(200)),
       },
+      ...(["dispute", "sale"] as const).map((which) => ({
+        name: `the case about a sale: ${which}`,
+        database: "answers" as const,
+        params: moneyCaseAt(which),
+        cells: MONEY_CASE_CELLS(studio(200)),
+      })),
       {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
-        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+        cells: CASE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],
   },
@@ -14837,84 +15093,181 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: caseAt("reviewed"),
         request: caseStep("reviewed", "note", "keyless"),
-        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+        cells: CASE_CELLS(studio(422, "INVALID_REQUEST")),
       },
       {
         name: "no If-Match",
         database: "answers",
         params: caseAt("reviewed"),
         request: caseStep("reviewed", "note", "unmatched"),
-        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+        cells: CASE_CELLS(studio(422, "INVALID_REQUEST")),
       },
       {
         name: "a version the case hasn't reached",
         database: "answers",
         params: caseAt("reviewed"),
         request: caseStep("reviewed", "note", "stale"),
-        cells: DOSSIER_CELLS(studio(409, "VERSION_CONFLICT")),
+        cells: CASE_CELLS(studio(409, "VERSION_CONFLICT")),
       },
       {
         name: "a note on the case in review",
         database: "answers",
         params: caseAt("reviewed"),
         request: caseStep("reviewed", "note"),
-        cells: DOSSIER_CELLS(studio(201)),
+        cells: CASE_CELLS(studio(201)),
       },
       {
         name: "taking the case in review",
         database: "answers",
         params: caseAt("reviewed"),
         request: caseStep("reviewed", "take"),
-        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "words to the buyer on the case resolved and answered",
         database: "answers",
         params: caseAt("answered"),
         request: caseStep("answered", "message"),
-        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "taking the appealed case",
         database: "answers",
         params: caseAt("resolved"),
         request: caseStep("resolved", "take"),
-        cells: DOSSIER_CELLS(studio(201)),
+        cells: CASE_CELLS(studio(201)),
       },
       {
         name: "words to the buyer on the pickup problem",
         database: "answers",
         params: caseAt("held"),
         request: caseStep("held", "message"),
-        cells: DOSSIER_CELLS(studio(201)),
+        cells: CASE_CELLS(studio(201)),
       },
       {
         name: "a note on the case about the owning buyer's request",
         database: "answers",
         params: caseAt("requested"),
         request: caseStep("requested", "note"),
-        cells: DOSSIER_CELLS(studio(201)),
+        cells: CASE_CELLS(studio(201)),
       },
       {
         name: "a note on the case Studio opened for an account",
         database: "answers",
         params: caseAt("studio"),
         request: caseStep("studio", "note"),
-        cells: DOSSIER_CELLS(studio(201)),
+        cells: CASE_CELLS(studio(201)),
       },
       {
         name: "words to the buyer on the case Studio opened for an account",
         database: "answers",
         params: caseAt("studio"),
         request: caseStep("studio", "message"),
-        cells: DOSSIER_CELLS(studio(409, "STATE_CONFLICT")),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a note on the case about what the owning buyer paid",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "note"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
+        name: "words to a buyer on the shop's own case, which has none",
+        database: "answers",
+        params: moneyCaseAt("sale"),
+        request: moneyCaseStep("sale", "words to nobody"),
+        cells: MONEY_CASE_CELLS(studio(409, "STATE_CONFLICT")),
       },
       {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
         request: caseStep("reviewed", "note"),
-        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+        cells: CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Words to the shop (S07; FQ71; T9, T54), all three's on a case about money: the shop's and Studio's, never its buyer's.
+    // After addBranchCaseMessage's row answers the question that waited.
+    operationId: "writeToStudioCaseShop",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "shop", "keyless"),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      ...(["stale", "unmatched"] as const).map((kind) => ({
+        name: `the dispute, ${kind}`,
+        database: "answers" as const,
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "shop", kind),
+        cells: MONEY_CASE_CELLS(kind === "stale" ? studio(409, "VERSION_CONFLICT") : studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "the owning buyer's case about what they paid",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "shop"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
+        name: "a case about something else, missing to finance",
+        database: "answers",
+        params: caseAt("reviewed"),
+        request: moneyCaseStep("reviewed", "shop"),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: moneyCaseStep("dispute", "shop"),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Prochaine nouvelle à l'acheteur le… » (S07; spec §19; T54): a date its buyer reads.
+    operationId: "promiseStudioCaseNews",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "news", "keyless"),
+        cells: MONEY_CASE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      ...(["stale", "unmatched"] as const).map((kind) => ({
+        name: `the dispute, ${kind}`,
+        database: "answers" as const,
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "news", kind),
+        cells: MONEY_CASE_CELLS(kind === "stale" ? studio(409, "VERSION_CONFLICT") : studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "the owning buyer's case about what they paid",
+        database: "answers",
+        params: moneyCaseAt("dispute"),
+        request: moneyCaseStep("dispute", "news"),
+        cells: MONEY_CASE_CELLS(studio(201)),
+      },
+      {
+        name: "a case about something else, missing to finance",
+        database: "answers",
+        params: caseAt("reviewed"),
+        request: moneyCaseStep("reviewed", "news"),
+        cells: CASE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: moneyCaseStep("dispute", "news"),
+        cells: MONEY_CASE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],
   },
