@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Usage } from "../budget.ts";
+import type { DailyFilters } from "../daily.ts";
 import { modelFor } from "../models.ts";
 import { firstFilters } from "../selection.ts";
 import type { Sourced, Step, Terms } from "../sessions.ts";
@@ -494,5 +495,130 @@ describe("figuresOf", () => {
   it("takes a time that was measured", () => {
     expect(percentile([5, 1, 3], 0.5)).toBe(3);
     expect(percentile([], 0.5)).toBeUndefined();
+  });
+});
+
+describe("a case of Le Prix du Jour", () => {
+  const words = "riz brisé Zébu 25 kg, 15 000 F";
+  const PRICED: EvalCase = {
+    id: "price_variants-001",
+    family: "price_variants",
+    mode: "daily_price_search",
+    words,
+    labels: { name: "riz", brand: "Zébu", size: { value: 25, unit: "kg" }, finds: ["var_zebu"] },
+  };
+  const NONE: DailyFilters = { attributes: [], unknown_keys: [], skipped: [] };
+  const name = { value: "Riz brisé", ...SAID };
+  const brand = { value: "Zébu", ...SAID };
+  const size = { value: { value: 25_000, unit: "g" }, ...SAID } as const;
+  const HELD: DailyFilters = { ...NONE, name, brand, size };
+  const CHOOSE: Step = { component: "choose_product", question: "choose_product", skippable: false };
+  const answered = (terms: DailyFilters, found: string[] = ["var_zebu"]): Ran => ({
+    ...read(TERMS),
+    reading: { mode: "daily_price_search", terms, step: CHOOSE, found },
+  });
+  const ALL = { mandatory: { right: 3, of: 3 }, direct: true, recall: true, first: true, invented: [], proposed: [] };
+
+  it("is right with its name, however much more it says, its brand and its size in any unit", () => {
+    const score = scoreOf(PRICED, answered(HELD));
+    expect(score).toMatchObject(ALL);
+    expect([score.category, score.budget, score.question]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("costs what's missing or wrong its own part, and what nobody said as fabricated", () => {
+    const two = { right: 2, of: 3 };
+    const wrong: [DailyFilters, Record<string, unknown>][] = [
+      [
+        { ...NONE, brand, size },
+        { ...ALL, mandatory: two },
+      ],
+      [
+        { ...NONE, name, brand },
+        { ...ALL, mandatory: two },
+      ],
+      [
+        { ...HELD, name: { value: "huile", ...SAID } },
+        { ...ALL, mandatory: two, invented: ["name"] },
+      ],
+      [
+        { ...HELD, name: { value: "huile", ...WAITS } },
+        { ...ALL, mandatory: two, proposed: ["name"] },
+      ],
+      [
+        { ...HELD, size: { value: { value: 50, unit: "kg" }, ...SAID } },
+        { ...ALL, mandatory: two, invented: ["size"] },
+      ],
+      [
+        { ...HELD, brand: { value: "Kora", ...SAID } },
+        { ...ALL, mandatory: two, invented: ["brand"] },
+      ],
+      [
+        { ...HELD, grade: { value: "Super", ...SAID } },
+        { ...ALL, invented: ["grade"] },
+      ],
+      [
+        { ...HELD, category: { id: TV, ...WAITS } },
+        { ...ALL, proposed: ["category"] },
+      ],
+    ];
+    for (const [terms, score] of wrong) expect(scoreOf(PRICED, answered(terms))).toMatchObject(score);
+  });
+
+  it("takes a detail from the name or from a value, and a category or the catalog's own name beside them", () => {
+    const labels = {
+      ...PRICED.labels,
+      detail: "brisé",
+      may: { category: ["cat_riz"], requirements: { type_riz: ["brise"] }, name: ["paddy"] },
+    };
+    const four = { right: 4, of: 4 };
+    const broken = { type: "choice", key: "type_riz", value: "brise", ...SAID } as const;
+    const plain = { ...HELD, name: { value: "riz", ...SAID } };
+    const right: DailyFilters[] = [
+      HELD,
+      { ...plain, attributes: [broken] },
+      { ...HELD, category: { id: "cat_riz", ...SAID }, attributes: [broken] },
+      { ...HELD, name: { value: "riz brisé paddy", ...SAID } },
+    ];
+    for (const terms of right)
+      expect(scoreOf({ ...PRICED, labels }, answered(terms))).toMatchObject({ ...ALL, mandatory: four });
+    // The detail missed, or another one: « riz » alone finds every rice.
+    const three = { right: 3, of: 4 };
+    expect(scoreOf({ ...PRICED, labels }, answered(plain))).toMatchObject({ ...ALL, mandatory: three });
+    const scented = { ...plain, attributes: [{ ...broken, value: "parfume" }] };
+    expect(scoreOf({ ...PRICED, labels }, answered(scented))).toMatchObject({
+      mandatory: three,
+      invented: ["type_riz"],
+    });
+    // A name that says more than the words do.
+    const more = { ...HELD, name: { value: "Riz brisé parfumé", ...WAITS } };
+    expect(scoreOf({ ...PRICED, labels }, answered(more))).toMatchObject({ mandatory: four, proposed: ["name"] });
+  });
+
+  it("counts a pack shown for a product nobody follows, and a name where the words give none", () => {
+    const absent: EvalCase = { ...PRICED, words: "du mil", labels: { name: "mil", finds: [] } };
+    const mil = { ...NONE, name: { value: "mil", ...SAID } };
+    const none = scoreOf(absent, answered(mil, []));
+    expect(none).toMatchObject({ mandatory: { right: 1, of: 1 }, invented: [] });
+    expect([none.recall, none.first]).toEqual([undefined, undefined]);
+    expect(scoreOf(absent, answered(mil, ["var_zebu"])).invented).toEqual(["pack"]);
+    // While a value waits for a tap, the page asks: it says nothing is found, nor what is.
+    const asking = { ...mil, brand: { value: "Zébu", ...WAITS } };
+    expect(scoreOf(absent, answered(asking, ["var_zebu"]))).toMatchObject({ invented: [], proposed: ["brand"] });
+    const nothing: EvalCase = { ...PRICED, words: "bonjour", labels: { asks: [{ reason: "unknown_specification" }] } };
+    expect(scoreOf(nothing, answered({ ...NONE, name }, [])).invented).toEqual(["name"]);
+    // The second of two products.
+    const two: EvalCase = { ...PRICED, words: "du riz et de l'huile", labels: { name: "riz", finds: ["var_zebu"] } };
+    expect(scoreOf(two, answered({ ...NONE, name: { value: "huile", ...SAID } })).invented).toEqual(["name"]);
+    // « télé », a name the labels give by its category alone; the catalog's longer one; and another product's.
+    const screen: EvalCase = { ...PRICED, words: "télé ou tv", labels: { category: TV, finds: ["var_tv"] } };
+    const names = [
+      ["télé", []],
+      ["Téléviseur", []],
+      ["téléviseur 43 pouces", ["name"]],
+      ["riz brisé", ["name"]],
+      ["tvx", ["name"]],
+    ] as const;
+    for (const [value, invented] of names)
+      expect(scoreOf(screen, answered({ ...NONE, name: { value, ...SAID } }, ["var_tv"])).invented).toEqual(invented);
   });
 });

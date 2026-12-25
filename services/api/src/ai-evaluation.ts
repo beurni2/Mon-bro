@@ -26,6 +26,7 @@ import { newId } from "./ids.ts";
 import { SEARCH_WORDS } from "./intent-guidance.ts";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { mp4LengthMs } from "./media/mp4.ts";
+import { DAILY_WORDS } from "./price-guidance.ts";
 import { SELECTION_WORDS } from "./product-guidance.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
@@ -42,7 +43,10 @@ export const NO_ANSWER_STOPS = 10;
 /** Claims in a row that ended in a failure, or a crash, before the run stops with what it read kept. */
 export const FAILURES_STOP = 4;
 
-/** The two workflows whose switches a run needs (T69). */
+/**
+ * The two workflows whose switches a run needs (T69). Le Prix du Jour's cases need its own beside them, and are left
+ * out while it's off, as the recordings are without `ai_voice`.
+ */
 const SWITCHES = [SEARCH_WORDS.switchKey, SELECTION_WORDS.switchKey] as const;
 
 /**
@@ -73,9 +77,9 @@ export const runsOf = ({ languages, embedding, speech }: EvaluatedModels = EVALU
     ...(languages.length === 1 ? { cases: CASES, spoken: SPOKEN } : { cases: SAMPLE, spoken: [] }),
   }));
 
-/** What a run reads, as one hash: its models, the two modes' prompts, each case and which are said aloud. */
+/** What a run reads, as one hash: its models, its cases' modes' prompts, each case and which are said aloud. */
 export function fingerprintOf({ language, embedding, speech, cases, spoken }: EvaluationRun): Buffer {
-  const modes: readonly string[] = [SEARCH_WORDS.mode, SELECTION_WORDS.mode];
+  const modes = new Set<string>(cases.map(({ mode }) => mode));
   const read = {
     models: [language, embedding, speech].map(({ role, provider, model, prices }) => ({
       role,
@@ -83,7 +87,7 @@ export function fingerprintOf({ language, embedding, speech, cases, spoken }: Ev
       model,
       prices,
     })),
-    prompts: ACTIVE_PROMPTS.filter(({ mode }) => modes.includes(mode)),
+    prompts: ACTIVE_PROMPTS.filter(({ mode }) => modes.has(mode)),
     cases,
     spoken: spoken.map(({ id, said }) => [id, said.id]),
   };
@@ -241,7 +245,10 @@ async function next(
       WHERE evaluation_id = ${claimed.subjectId}`;
     const read = new Map(rows.map((row) => [row.case_id, row.outcome]));
     const unheard = <T extends { readonly id: string }>(all: readonly T[]) => all.find((each) => !read.has(each.id));
-    const left = unheard(cases) ?? ((await available(tx, "ai_voice", now)) ? unheard(spoken) : undefined);
+    const priced = await available(tx, DAILY_WORDS.switchKey, now);
+    const left =
+      unheard(priced ? cases : cases.filter(({ mode }) => mode !== DAILY_WORDS.mode)) ??
+      ((await available(tx, "ai_voice", now)) ? unheard(spoken) : undefined);
     if (left === undefined) {
       await end(tx, claimed.subjectId, null, now);
       return finish("done");
@@ -286,6 +293,26 @@ async function embedOne(deps: WorkerDeps, embedding: EmbeddingAdapter, entry: Un
   if ("failure" in made) throw new EmbeddingFailure(made.failure);
 }
 
+/** What a transaction answered, thrown to roll it back. */
+class Undone<T> extends Error {
+  readonly answer: T;
+  constructor(answer: T) {
+    super();
+    this.answer = answer;
+  }
+}
+
+/** What `body` answers in a transaction then rolled back, whatever it wrote. */
+async function undoing<T>(sql: postgres.Sql, body: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
+  const ended: unknown = await sql
+    .begin(async (tx) => {
+      throw new Undone(await body(tx));
+    })
+    .catch((error: unknown) => error);
+  if (ended instanceof Undone) return ended.answer as T;
+  throw ended;
+}
+
 /** One recording, by the step the app's own take (./voice.ts); its call is added to `usages`. */
 async function heardOne(speech: SpeechAdapter, spoken: Spoken, usages: Usage[]): Promise<SpokenScore> {
   const audio = await recordingOf(spoken.id);
@@ -300,8 +327,9 @@ async function heardOne(speech: SpeechAdapter, spoken: Spoken, usages: Usage[]):
  * `ai.evaluate`: one run's next steps, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
  * the worker's other due jobs. First, while `ai_embeddings` is on, each published text its embedding model
  * hasn't read (`unread`), so the search by meaning has them all; then its cases; then, while `ai_voice` is on,
- * the recordings. Each is read with no transaction open around its calls (T24), in read-only transactions of its
- * own, then kept once with its calls charged to the month, last (ADR-061), like a user's.
+ * the recordings. Each is read with no transaction open around its calls (T24), in transactions of its own that keep
+ * nothing: read-only, or for Le Prix du Jour's cases undone at their end, since they follow their packs in them
+ * (./ai/eval/run.ts). Then it's kept once with its calls charged to the month, last (ADR-061), like a user's.
  * A case that fails has its calls charged when the database still answers, and is read again at the job's next
  * attempt.
  */
@@ -317,6 +345,7 @@ export async function evaluateCases(
   // `begin` answers its body's own type, whatever it is.
   const within = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) =>
     deps.sql.begin("read only", body) as Promise<T>;
+  const undone = <T>(body: (tx: postgres.TransactionSql) => Promise<T>) => undoing(deps.sql, body);
   do {
     const found = await next(deps, claimed, known);
     if (typeof found === "string") return found;
@@ -336,7 +365,10 @@ export async function evaluateCases(
       const score =
         "said" in each
           ? await heardOne(models.speech, each, usages)
-          : scoreOf(each, await evaluated({ clock, language, embedding: models.embedding, within }, each, usages));
+          : scoreOf(
+              each,
+              await evaluated({ clock, language, embedding: models.embedding, within, undone }, each, usages),
+            );
       await deps.sql.begin(async (tx) => {
         const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
         // Another claim that read it too (this one's lease run out) keeps the first; both calls were made.
