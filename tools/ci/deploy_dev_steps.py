@@ -17,7 +17,8 @@ wait-ci, its check-head, its Http and its reading of ci's runs, but for this rep
 
 deploy-dev runs on every push to main. Its first job waits here for that commit's ci run, holding
 no secret but the job's read-only token (`actions: read`, for the runs); the jobs after it migrate
-dev, deploy the three apps and run the Supabase probe through ops_steps.py, as ops.yml's do.
+dev, deploy the API, then deploy Studio and the site and run the Supabase probe side by side
+(ADR-074), through ops_steps.py, as ops.yml's do.
 
 check-commit runs first in every job of ops.yml, so in deploy-dev's after the wait, before
 anything changes dev and before any secret is read, with the job's read-only token alone in its own
@@ -54,7 +55,8 @@ BRANCH = "main"
 GITHUB_API = "api.github.com"
 USER_AGENT = "deploy-dev"
 REQUEST_SECONDS = 30
-# A main ci run took about 3 minutes on 2026-12-08, and 13 to 20 on 2026-12-20. The last look
+# A main ci run took about 3 minutes on 2026-12-08 and 21 to 29 on 2026-12-24, before ADR-074 split
+# its jobs: 7.4 in the first run after, on its branch (51686001390). The last look
 # comes 39 min 40 s after the first; ci.yml's longest job limit and its `ci` job's fit in that
 # (CiFitsTheWaitTest).
 CI_POLLS, CI_POLL_SECONDS = 120, 20

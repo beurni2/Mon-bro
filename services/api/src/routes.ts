@@ -473,9 +473,17 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
 
 /**
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
- * (docs/plans/stage-3-contract.md). Until built, each answers as a path the API doesn't serve. None now.
+ * (docs/plans/stage-3-contract.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {};
+export const PLANNED: Readonly<Record<string, string>> = {
+  createDailyPriceGuidance: "3-11b",
+  getDailyPriceGuidance: "3-11b",
+  sendDailyPriceGuidanceMessage: "3-11b",
+  answerDailyPriceGuidance: "3-11b",
+  discardDailyPriceGuidance: "3-11b",
+  createDailyPriceGuidanceRecording: "3-11b",
+  transcribeDailyPriceGuidanceRecording: "3-11b",
+};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

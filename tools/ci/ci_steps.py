@@ -2,6 +2,7 @@
 """The steps of the `ci` workflow (docs/TECH-DESIGN.md section 10; docs/plans/stage-0.md, slice 2).
 
   python3 tools/ci/ci_steps.py <step>
+  python3 tools/ci/ci_steps.py <step> <package> <part>   (one part of a step in PARTS)
 
 Adapted from Tadayo's tools/ci/ci_steps.py (beurni2/tadayo at 9e4fda0, ADR-018): the same steps,
 less Swift, with Mon Bro's targets, role names and the root workspace itself as a target.
@@ -63,8 +64,9 @@ their targets:
                 still reads the real logs
   ratchet       the ratchet alone, as the guards step runs it
   verdict       the final `ci` job: fails unless every job in $NEEDS (the workflow's
-                `toJSON(needs)`) succeeded. ci_steps_test.py checks that ci.yml's `ci` job
-                needs every other job and runs `if: always()`.
+                `toJSON(needs)`) succeeded, and the parts of each step in PARTS, by their jobs'
+                outputs, ran every test once between them (below). ci_steps_test.py checks that
+                ci.yml's `ci` job needs every other job and runs `if: always()`.
 
 pnpm comes from npm as two tarballs: `pnpm`, a wrapper, and the binary for the runner's platform
 (PNPM_BINARIES: `@pnpm/exe.linux-x64` on GitHub's ubuntu-24.04, `@pnpm/exe.darwin-arm64` on its
@@ -82,6 +84,18 @@ The package steps run `pnpm -r run <script>` without --if-present, so pnpm itsel
 finds no package with the script that this file found. The database steps (db-tests, privacy)
 run one package at a time (--workspace-concurrency=1), because every package gets the same
 database.
+
+The parts (PARTS, ADR-074). ci.yml runs the two longest steps, db-tests and web-smoke, in parts, each
+in a job of its own, side by side: `web-smoke apps/studio 2` runs the second of Studio's parts, with
+the test runner's own `--shard=2/4`. PARTS is the one list of them, and a part fails when the packages
+that have the step's script aren't the ones PARTS names, so a new package's tests can't be left out.
+No test can go missing between the parts: each part writes to its job's output `part` a key for every
+test it ran (web-smoke: Playwright's own id of the test; db-tests: the test's file, since Vitest
+splits by file), read from the runner's report, and a digest of the keys of every test there is,
+which it asks the runner for without the split. A part fails on a test its runner skipped, which its
+report names as it does one that ran. `verdict` puts the parts back together, and passes
+only if every part of PARTS ran once and together they ran each test once, and no other. Without a
+package and a part, either step runs whole, as a session runs it.
 
 The database (ADR-020). ci.yml's `postgres` service on localhost:5432 is made like Supabase's:
 its superuser is `supabase_admin`, and every password here is CI's own and not a secret, since
@@ -186,6 +200,18 @@ REQUIRED_IN = {
     "web": ("apps/site", "apps/studio"),
     "web-smoke": ("apps/site", "apps/studio"),
 }
+# The steps ci.yml runs in parts, each part in a job of its own (above; ADR-074): each package that has
+# the step's script, and in how many parts its tests run. To run them in more, raise the number and add
+# the job to ci.yml, which ci_steps_test.py holds to this list.
+PARTS = {
+    "db-tests": {"tests": 2},
+    "web-smoke": {"apps/site": 1, "apps/studio": 4},
+}
+# A Vitest package's script, whose settings file its list of tests needs too.
+VITEST_SCRIPT = re.compile(r"^vitest run --config ([A-Za-z0-9_.-]+)$")
+# A test's key among the parts' outputs: enough of its name's SHA-256 to tell thousands apart, and
+# short, since every part's keys reach `verdict` in one environment variable (at most 128 KiB).
+KEY = re.compile(r"^[0-9a-f]{12}$")
 # Targets the ratchet lets go, each retired on purpose in a CI-configuration PR of its own (T58):
 # (step, package name, script) for a script, (step, "", path) for a file.
 RETIRED_TARGETS = set()
@@ -274,6 +300,27 @@ def targets_of(step):
     if not found:
         raise KeyError(f"no target for the step {step!r} in TARGETS")
     return found
+
+
+def key_of(name):
+    return hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
+def digest_of(keys):
+    """One digest for a set of tests' keys, whatever their order; a key twice changes it."""
+    return hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()
+
+
+def playwright_tests(report):
+    """The tests in Playwright's JSON report or list, by name, and whether each ran: it holds a result
+    other than `skipped`. In a list, none did."""
+    tests, suites = [], list(report["suites"])
+    while suites:
+        suite = suites.pop()
+        suites += suite.get("suites", [])
+        tests += [(f"{test['projectId']} {spec['id']}", any(r["status"] != "skipped" for r in test["results"]))
+                  for spec in suite.get("specs", []) for test in spec["tests"]]
+    return tests
 
 
 def describe(target):
@@ -497,6 +544,95 @@ class Steps:
         if one_at_a_time:
             command.append("--workspace-concurrency=1")
         return self.shell.run(command + ["run", script], env=env)
+
+    def part(self, step, package, part):
+        """One part of a step's tests, of the number PARTS gives the package; then what it ran, for
+        `verdict`, in the job's output `part`."""
+        of = PARTS[step][package]
+        (_, script, _), = targets_of(step)
+        missing = self.workspace_missing(step)
+        if missing is not None:
+            return missing
+        problem = self.pnpm_settings_problem()
+        if problem:
+            print(f"ci: {step}: {problem}")
+            return 1
+        scripts = {directory: found[script] for directory, _, found in self.manifests() if script in found}
+        if sorted(scripts) != sorted(PARTS[step]):
+            print(f"ci: {step}: `{script}` is in " + (", ".join(sorted(scripts)) or "no package")
+                  + ", and PARTS in tools/ci/ci_steps.py names " + ", ".join(sorted(PARTS[step]))
+                  + ": a package it doesn't name would never run in ci (T58)")
+            return 1
+        env = self.database_env() if step == "db-tests" else {}
+        folder = tempfile.mkdtemp(prefix="ci-part-")
+        try:
+            listed, report = (os.path.join(folder, name) for name in ("listed.json", "report.json"))
+            only = ["pnpm", "--filter", f"./{package}", "--fail-if-no-match"]
+            shard = f"--shard={part}/{of}"
+            if step == "web-smoke":
+                every = only + ["exec", "playwright", "test", "--list", "--reporter=json"]
+                run = only + ["run", script, shard, "--reporter=list,json"]
+                envs = [{**env, "PLAYWRIGHT_JSON_OUTPUT_FILE": path} for path in (listed, report)]
+            else:
+                settings = VITEST_SCRIPT.match(scripts[package])
+                if not settings:
+                    print(f"ci: {step}: {package}'s `{script}` isn't `vitest run --config <file>`, so "
+                          "its tests can't be listed to check the parts against")
+                    return 1
+                every = only + ["exec", "vitest", "list", "--filesOnly", f"--json={listed}",
+                                "--config", settings.group(1)]
+                # Vitest's own reporters, which naming one replaces, and the report.
+                on_github = ["--reporter=github-actions"] if self.environ.get("GITHUB_ACTIONS") == "true" else []
+                run = only + ["run", script, shard, "--reporter=default", *on_github, "--reporter=json",
+                              f"--outputFile.json={report}"]
+                envs = [env, env]
+            print(f"ci: {step}: part {part} of {of} of {package}'s `{script}`")
+            for command, its_env in zip((every, run), envs):
+                code = self.shell.run(command, env=its_env)
+                if code != 0:
+                    return code
+            try:
+                tests = [name for name, _ in self.part_tests(step, listed)]
+                reported = self.part_tests(step, report)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                print(f"ci: {step}: can't read which tests there are and which ran: {error!r}")
+                return 1
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        ran = [name for name, did in reported if did]
+        if len(ran) != len(reported):
+            print(f"ci: {step}: skipped, not run (T58): " + ", ".join(n for n, did in reported if not did))
+            return 1
+        for names, what in ((tests, "there are"), (ran, "ran in this part")):
+            if len({key_of(name) for name in names}) != len(names):
+                print(f"ci: {step}: two of the tests that {what} have one key")
+                return 1
+        if not ran or not set(ran) <= set(tests):
+            print(f"ci: {step}: this part ran no test, or one that isn't among {package}'s {len(tests)}")
+            return 1
+        print(f"ci: {step}: part {part} of {of} ran {len(ran)} of {package}'s {len(tests)} "
+              + ("tests" if step == "web-smoke" else "test files"))
+        output = self.environ.get("GITHUB_OUTPUT")
+        if output:
+            with open(output, "a", encoding="utf-8") as f:
+                f.write("part=" + json.dumps(
+                    {"step": step, "package": package, "part": part, "of": of, "tests": len(tests),
+                     "digest": digest_of(map(key_of, tests)), "ran": sorted(map(key_of, ran))},
+                    separators=(",", ":")) + "\n")
+        return 0
+
+    def part_tests(self, step, path):
+        """The tests a runner's JSON file holds, its list of every test or its report of a run, by name,
+        and whether each ran. Vitest's are files, by their path in the repository, and a file ran if
+        every test in it did (a list, unlike a report, is a JSON array)."""
+        with open(path, encoding="utf-8") as f:
+            document = json.load(f)
+        if step == "web-smoke":
+            return playwright_tests(document)
+        files = [(entry["file"], False) for entry in document] if isinstance(document, list) else [
+            (entry["name"], all(test["status"] == "passed" for test in entry["assertionResults"]))
+            for entry in document["testResults"]]
+        return [(os.path.relpath(file, os.path.realpath(self.root)), ran) for file, ran in files]
 
     def present_targets(self):
         """The targets of TARGETS this tree has: (step, "", path) for each file, and
@@ -934,8 +1070,50 @@ class Steps:
             print(f"ci: verdict: {job} {result}")
         if bad:
             return 1
+        problems = self.parts_problems([(info.get("outputs") or {}).get("part") for info in needs.values()])
+        for problem in problems:
+            print(f"ci: verdict: {problem}")
+        if problems:
+            return 1
         print("ci: verdict: every job succeeded: " + ", ".join(sorted(needs)))
         return 0
+
+    @staticmethod
+    def parts_problems(outputs):
+        """What keeps the jobs' `part` outputs from being every part of PARTS, each once, that together
+        ran every test once."""
+        problems, found = [], {}
+        for text in outputs:
+            if not text:
+                continue  # a job that runs no part
+            try:
+                part = json.loads(text)
+                where = (part["step"], part["package"])
+                if where[1] not in PARTS.get(where[0], {}):
+                    raise ValueError("no such part")
+                if not all(KEY.fullmatch(key) for key in part["ran"]):
+                    raise ValueError("a test's key")
+                found.setdefault(where, []).append(
+                    (part["part"], part["of"], part["tests"], part["digest"], part["ran"]))
+            except (ValueError, KeyError, TypeError) as error:
+                problems.append(f"can't read a job's part ({error!r})")
+        for step, packages in PARTS.items():
+            for package, of in packages.items():
+                parts = found.get((step, package), [])
+                name = f"{package}'s {step}"
+                if sorted((part, total) for part, total, *_ in parts) != [(n, of) for n in range(1, of + 1)]:
+                    problems.append(f"{name}: not each of its {of} part(s) once")
+                    continue
+                ran = [key for *_, keys in parts for key in keys]
+                (tests, digest), *others = {(tests, digest) for _, _, tests, digest, _ in parts}
+                if others:
+                    problems.append(f"{name}: its parts don't agree on which tests there are")
+                elif len(ran) != tests or digest_of(ran) != digest:
+                    problems.append(f"{name}: its parts ran {len(ran)} test(s) ({len(set(ran))} different) "
+                                    f"of {tests}, not each one once (T58)")
+                else:
+                    print(f"ci: verdict: {name}: {of} part(s) ran each of its {tests} once")
+        return problems
 
 
 STEPS = {
@@ -951,11 +1129,15 @@ STEPS = {
 
 
 def main(argv):
-    if len(argv) != 2 or argv[1] not in STEPS:
-        print("usage: python3 tools/ci/ci_steps.py <step>\nsteps: " + ", ".join(STEPS))
-        return 2
-    root = os.path.dirname(os.path.dirname(HERE))
-    return STEPS[argv[1]](Steps(root, Shell(root)))
+    steps = Steps(os.path.dirname(os.path.dirname(HERE)), Shell(os.path.dirname(os.path.dirname(HERE))))
+    if len(argv) == 2 and argv[1] in STEPS:
+        return STEPS[argv[1]](steps)
+    if len(argv) == 4 and argv[3] in map(str, range(1, PARTS.get(argv[1], {}).get(argv[2], 0) + 1)):
+        return steps.part(argv[1], argv[2], int(argv[3]))
+    print("usage: python3 tools/ci/ci_steps.py <step> [<package> <part>]\nsteps: " + ", ".join(STEPS)
+          + "\nin parts: " + "; ".join(f"{step} {package} 1 to {of}" for step, packages in PARTS.items()
+                                       for package, of in packages.items()))
+    return 2
 
 
 if __name__ == "__main__":

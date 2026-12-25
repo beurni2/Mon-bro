@@ -1,5 +1,6 @@
 // Stage 2A's examples (api slice 1): Ben's guided request for a 43-inch Smart TV with Wi-Fi, Boutique A's
-// Mes produits search and its guided offer on Ben's lead, the voice consent and a recording, and
+// Mes produits search and its guided offer on Ben's lead, his search in Le Prix du Jour for rice (Stage 3
+// slice 11), the voice consent and a recording, and
 // Studio's AI pages, in the specs' world (fixtures/world.ts) on 2 December. Every word, recording,
 // count and cost is synthetic (FQ22, FQ59); the URLs point nowhere (T60). Ben's budget appears only in
 // his own session's examples (T8), and no Studio example names a search's words, a transcript or a
@@ -17,7 +18,8 @@ import {
   wifiYes,
 } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
-import { branches, categories, people, SERVER_TIME } from "./world.ts";
+import { riz10Card, rizCard, rizWend } from "./prices.ts";
+import { branches, categories, people, SERVER_TIME, zones } from "./world.ts";
 
 const founder = { user_id: people.founder.id };
 const CREATED = SERVER_TIME; // 08:40
@@ -176,6 +178,113 @@ const selectionBranded = {
   step: step("review", "review_selection"),
   candidates: [{ entry: ecranorEntry, registered: true }],
   ...at("2026-12-02T08:42:00Z"),
+};
+
+// ── Ben's search in Le Prix du Jour, on B10 at 9:10: the rices followed, two brands in three sacks each ──
+const PRICES_AT = "2026-12-02T09:10:00Z";
+const daily = (variant: object) => ({ variant, shops: 0 });
+const riz5Card = {
+  ...rizCard,
+  id: "var_riz_parfume_marque_du_marche_5kg",
+  title: "Riz parfumé Marque du Marché · sac de 5 kg",
+  pack: { count: 1, size: { value: 5, unit: "kg" }, container: "sac" },
+};
+/** The same sacks under a second brand, as synthetic as the first (T60). */
+const grenier = ({ pack }: typeof rizCard) => ({
+  ...rizCard,
+  id: `var_riz_parfume_marque_du_grenier_${String(pack.size.value)}kg`,
+  title: `Riz parfumé Marque du Grenier · sac de ${String(pack.size.value)} kg`,
+  brand: "Marque du Grenier",
+  pack,
+});
+const riz25 = { variant: rizCard, shops: 1, lowest: rizWend, counted_until: rizWend.expires_at };
+const priceBase = {
+  id: "aig_ben_riz",
+  mode: "daily_price_search",
+  zones: [zones.gounghin, zones.pissy],
+  voice_available: true,
+  created_at: PRICES_AT,
+};
+const priceCreated = {
+  ...priceBase,
+  version: 1,
+  status: "created",
+  step: step("describe", "describe_product"),
+  filters: { attributes: [], unknown_keys: [] },
+  candidates: [],
+  messages_left: 30,
+  ...at(PRICES_AT),
+};
+const priceBrands = {
+  ...priceBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("choose_value", "choose_brand", { names: ["Marque du Grenier", "Marque du Marché"], skippable: true }),
+  filters: { name: { value: "riz", ...explicit }, attributes: [], unknown_keys: [] },
+  candidates: [
+    riz25,
+    ...[riz10Card, rizCard, riz5Card].map((card) => daily(grenier(card))),
+    ...[riz10Card, riz5Card].map((card) => daily(card)),
+  ],
+  messages_left: 29,
+  ...at("2026-12-02T09:11:00Z"),
+};
+const priceFound = {
+  ...priceBrands,
+  version: 3,
+  status: "ready_for_review",
+  step: step("choose_product", "choose_product", { entry_ids: [rizCard.id, riz10Card.id, riz5Card.id] }),
+  filters: { ...priceBrands.filters, brand: { value: "Marque du Marché", ...explicit } },
+  candidates: [riz25, daily(riz10Card), daily(riz5Card)],
+  ...at("2026-12-02T09:12:00Z"),
+};
+const kg = (value: number) => ({ value, unit: "kg" });
+const priceSizes = {
+  ...priceBrands,
+  version: 3,
+  step: step("choose_value", "choose_size", { sizes: [kg(5), kg(10), kg(25)], skippable: true }),
+  ...at("2026-12-02T09:12:00Z"),
+};
+const priceSized = {
+  ...priceSizes,
+  version: 4,
+  status: "ready_for_review",
+  step: step("choose_product", "choose_product", { entry_ids: [rizCard.id, grenier(rizCard).id] }),
+  filters: { ...priceSizes.filters, size: { value: kg(25), ...explicit } },
+  candidates: [riz25, daily(grenier(rizCard))],
+  ...at("2026-12-02T09:13:00Z"),
+};
+const priceNoMatch = {
+  ...priceBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("no_match", "no_match"),
+  filters: { name: { value: "sucre", ...explicit }, attributes: [], unknown_keys: [] },
+  candidates: [],
+  messages_left: 29,
+  ...at("2026-12-02T09:11:00Z"),
+};
+/** Words read through Studio's vocabulary, or spoken: the name waits for a tap (T67, T70). */
+const priceConfirm = {
+  ...priceBase,
+  version: 2,
+  status: "awaiting_clarification",
+  step: step("confirm_values", "confirm_values"),
+  filters: {
+    name: { value: "riz", source: "explicit", confirmation_required: true },
+    size: { value: kg(25), source: "explicit", confirmation_required: true },
+    attributes: [],
+    unknown_keys: [],
+  },
+  candidates: [],
+  messages_left: 29,
+  ...at("2026-12-02T09:11:00Z"),
+};
+const priceManual = {
+  ...priceNoMatch,
+  step: step("manual", "manual_form", { reason: "model_invalid" }),
+  filters: { attributes: [], unknown_keys: [] },
+  voice_available: false,
 };
 
 // ── Boutique A's guided offer on Ben's lead ──
@@ -402,6 +511,44 @@ export const AI_EXAMPLES: Record<string, Examples> = {
     transcript: {
       summary: "The transcript, for the shop to read and keep",
       value: { recording_id: "rec_boutique_a_1", text: "télé Écranor 43 pouces", server_time: "2026-12-02T08:40:20Z" },
+    },
+  },
+  createDailyPriceGuidance: { created: { summary: "Ben opens B10's search", value: priceCreated } },
+  getDailyPriceGuidance: {
+    found: { summary: "Ben comes back to B10: the packs found, with their prices as they are now", value: priceFound },
+  },
+  sendDailyPriceGuidanceMessage: {
+    brands: { summary: "« le prix du riz »: six packs of two brands, so the brand is asked", value: priceBrands },
+    found: { summary: "« riz Marque du Marché »: three sacks, one with a price", value: priceFound },
+    spoken: {
+      summary: "« le riz en sac de vingt-cinq kilos », said aloud: each value to confirm",
+      value: priceConfirm,
+    },
+    no_match: { summary: "Nothing Le Prix du Jour follows matches", value: priceNoMatch },
+    manual: { summary: "The model's answer failed twice: the words' own search", value: priceManual },
+  },
+  answerDailyPriceGuidance: {
+    found: { summary: "Ben picks the brand Marque du Marché", value: priceFound },
+    sizes: { summary: "Ben doesn't know the brand: the size is asked", value: priceSizes },
+    sized: { summary: "Ben picks 25 kg: the two brands' sacks, one with a price", value: priceSized },
+  },
+  discardDailyPriceGuidance: {
+    discarded: {
+      summary: "Ben clears B10's search",
+      value: { ...priceFound, version: 4, status: "discarded", ...at("2026-12-02T09:15:00Z") },
+    },
+  },
+  createDailyPriceGuidanceRecording: {
+    ticket: { summary: "Where Ben's recording goes", value: ticket("rec_ben_riz_1") },
+  },
+  transcribeDailyPriceGuidanceRecording: {
+    transcript: {
+      summary: "The transcript, for Ben to read and keep",
+      value: {
+        recording_id: "rec_ben_riz_1",
+        text: "le prix du riz en sac de vingt-cinq kilos",
+        server_time: PRICES_AT,
+      },
     },
   },
   createOfferGuidance: { created: { summary: "Boutique A opens M06 on Ben's lead", value: offerCreated } },

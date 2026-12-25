@@ -1,6 +1,6 @@
 // Stage 2A's operations (ai §4, §11, §13, §15 to §17; cat §11.2, §13; ADR-047 to ADR-049, ADR-060;
-// T8, T54, T66 to T70): the three guidance sessions, each on its own paths (T66), the voice consent and
-// recordings, and Studio's AI pages. Every one is declared here first, with its examples, so the app
+// T8, T54, T66 to T70): the guidance sessions, each on its own paths (T66), Le Prix du Jour's among them
+// (Stage 3; docs/plans/stage-3-price-guidance.md), the voice consent and recordings, and Studio's AI pages. Every one is declared here first, with its examples, so the app
 // and web lanes build on the mock; the API serves each from the slice `services/api/src/routes.ts`
 // `PLANNED` names (docs/plans/stage-2a-api.md section 3), and answers as a path it doesn't serve
 // until then. No AI operation publishes, registers, offers, reserves, pays or moves stock (T67).
@@ -12,16 +12,22 @@ import { opt } from "../registry.ts";
 import * as a from "../schemas/ai.ts";
 
 // What every session's messages share (ai §13.1; T54, T68; FQ98).
-const MESSAGE =
-  "The `Idempotency-Key` is the app's message id, the same for every retry of these words; `If-Match` the session's version read, so a stale one answers VERSION_CONFLICT with `current_version` (ai §13.1's SESSION_VERSION_CONFLICT) and the app reads the session again. A retry under a key already answered replays the answer, with no second model call; one sent while the first is still processed answers STATE_CONFLICT, and the app reads the session again before sending the same key once more. The words reach the model only with the mode's own instructions and what its task needs (T68): contact-like text is taken out first, and the text is never logged. The answer is validated against the mode, the schema, the catalog's ids and ranges, repaired once, and otherwise becomes the step `manual`; nothing usable understood is the step `manual` too, and nothing published matching is `no_match` (ai §12.2). Counted (FQ98): a session takes 30 messages (`messages_left`), then STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; one model call at a time per account, a second, while the first runs, answering RATE_LIMITED with the seconds to wait, before anything is sent; a retry under a key already answered is never limited. With its workflow off or inference stopped, AI_UNAVAILABLE, nothing sent, and the session reads `failed` (T69), so the same key then answers STATE_CONFLICT. A model that fails, or takes longer than 8 seconds, answers AI_UNAVAILABLE at once with the session as it was (ai §15.3), and nothing is kept under the key: the same key sent again is read afresh, a new call.";
-const ANSWER =
-  "A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer. The candidates are retrieved again only when the terms they depend on changed, by meaning where the embedding answers and by the catalog's keyword search where it doesn't, never AI_UNAVAILABLE (T69).";
+const messageAs = (retry: string) =>
+  `The \`Idempotency-Key\` is the app's message id, the same for every retry of these words; \`If-Match\` the session's version read, so a stale one answers VERSION_CONFLICT with \`current_version\` (ai §13.1's SESSION_VERSION_CONFLICT) and the app reads the session again. A retry under a key already answered ${retry}, with no second model call; one sent while the first is still processed answers STATE_CONFLICT, and the app reads the session again before sending the same key once more. The words reach the model only with the mode's own instructions and what its task needs (T68): contact-like text is taken out first, and the text is never logged. The answer is validated against the mode, the schema, the catalog's ids and ranges, repaired once, and otherwise becomes the step \`manual\`; nothing usable understood is the step \`manual\` too, and nothing published matching is \`no_match\` (ai §12.2). Counted (FQ98): a session takes 30 messages (\`messages_left\`), then STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; one model call at a time per account, a second, while the first runs, answering RATE_LIMITED with the seconds to wait, before anything is sent; a retry under a key already answered is never limited. With its workflow off or inference stopped, AI_UNAVAILABLE, nothing sent, and the session reads \`failed\` (T69), so the same key then answers STATE_CONFLICT. A model that fails, or takes longer than 8 seconds, answers AI_UNAVAILABLE at once with the session as it was (ai §15.3), and nothing is kept under the key: the same key sent again is read afresh, a new call.`;
+const MESSAGE = messageAs("replays the answer");
+const TAP =
+  "A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer.";
+const ANSWER = `${TAP} The candidates are retrieved again only when the terms they depend on changed, by meaning where the embedding answers and by the catalog's keyword search where it doesn't, never AI_UNAVAILABLE (T69).`;
 const DISCARD =
   "Its owner ends it (ai §13's discard), whatever it holds, so it takes no `If-Match`: it takes no message or answer from then on. A retry with the same key answers the discard it made; a completed session answers STATE_CONFLICT.";
 const RECORDING =
   "A recording's signed upload URL, for its session's owner with the account's consent current (VOICE_CONSENT_REQUIRED otherwise) and the voice workflow on (AI_UNAVAILABLE otherwise, before anything is issued: T69). The recording is the account's own, in its own private storage, never an upload any other operation can attach (ADR-060). A declared length past 30 seconds answers AUDIO_TOO_LONG. As `createMyUpload`, the receipt keeps the recording's id, never the URL: a replay signs a fresh URL until the file arrives, then answers STATE_CONFLICT, as it does 20 hours after the first URL. An account gets at most 30 recordings' URLs in ten minutes, across its sessions: past it, RATE_LIMITED with `retry_after_seconds`, before anything is issued; a key already answered is never limited.";
 const TRANSCRIPTION =
   "Transcribes the session's recording once it arrived (MEDIA_NOT_READY before), and answers the transcript in the same call (ai §11.1), for its owner alone (T70): it goes nowhere until the person sends it as a message. The recording's audio is deleted as the call ends, whatever its outcome (ADR-060); its transcript is kept with it for the session's life and no longer (FQ60). Longer than 30 seconds as received (its AAC frames counted as a decoder plays them, whatever its headers state), AUDIO_TOO_LONG; speech not clear enough, or a file that isn't the recording declared (another size, or not one AAC audio track in an unfragmented MPEG-4 file), AUDIO_UNCLEAR; the consent withdrawn since, VOICE_CONSENT_REQUIRED; the workflow off, or the speech model failing or taking longer than 15 seconds, AI_UNAVAILABLE (the person records again: nothing is kept for a retry); a session completed, discarded or failed, or with no message left, or a recording already transcribed under another key, STATE_CONFLICT. One model call at a time per account, as for messages. The receipt keeps the recording's id, never the text: a retry under the same key reads the transcript kept with the recording, with no second call, and once the session ended answers STATE_CONFLICT.";
+
+/** Le Prix du Jour's search keeps the session's id in its receipts, and no answer (T2, T54, T68). */
+const REREAD =
+  "A retry under a key already answered answers with the search as it reads now: no receipt keeps the buyer's words, or a price to be shown again as today's.";
 
 const SELECTION =
   "For staff of the branch holding a catalog task, as `registerBranchProducts` is (the owner, a manager, a sales clerk; FQ41; T20): others of its staff get FORBIDDEN, anyone else NOT_FOUND (T7).";
@@ -95,7 +101,7 @@ export const AI_OPERATIONS: Operation[] = [
     path: "/v1/me/voice-consent",
     summary: "Read the account's voice consent",
     description:
-      "The signed-in account's consent to cloud transcription (ai §11.1; FQ96), for both modes, with the disclosure in force: B05 / Consentement, M07 / Consentement and Moi's preferences (B29 / Transcription vocale) read it.",
+      "The signed-in account's consent to cloud transcription (ai §11.1; FQ96), for every mode that takes voice, with the disclosure in force: B05 / Consentement, M07 / Consentement, B10's microphone and Moi's preferences (B29 / Transcription vocale) read it.",
     ok: { status: 200, json: a.VoiceConsent },
   },
   {
@@ -137,6 +143,92 @@ export const AI_OPERATIONS: Operation[] = [
     path: "/v1/intent-guidance/{guidance_id}/recordings/{recording_id}/transcription",
     summary: "Transcribe a buyer's recording",
     description: `For its buyer (B05 / Transcription en cours, Transcription). ${TRANSCRIPTION}`,
+    idempotent: true,
+    ok: { status: 201, json: a.VoiceTranscript },
+    errors: [
+      "AI_UNAVAILABLE",
+      "VOICE_CONSENT_REQUIRED",
+      "MEDIA_NOT_READY",
+      "AUDIO_TOO_LONG",
+      "AUDIO_UNCLEAR",
+      "SESSION_EXPIRED",
+      "STATE_CONFLICT",
+    ],
+  },
+  // ── Le Prix du Jour's search, for the buyer (Stage 3 slice 11; B10) ──
+  {
+    id: "createDailyPriceGuidance",
+    method: "post",
+    path: "/v1/daily-price-guidance",
+    summary: "Start a buyer's search session in Le Prix du Jour",
+    description:
+      "For a signed-in buyer (B10; ai §8.1), when they send a sentence or press the microphone (typing alone needs none: `listDailyProducts`): a session in Le Prix du Jour's mode, bound to the buyer and to the zones given, never answered on another feature's route (T66). Its first step is `describe`. With its workflow switched off or inference stopped, AI_UNAVAILABLE before anything is kept, and B10 searches by words as it does today (`listDailyProducts`; T69). A zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2). Counted with the account's other sessions: 20 started in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up; a retry under a key already answered is never limited. " +
+      REREAD,
+    idempotent: true,
+    body: a.DailyPriceGuidanceCreate,
+    ok: { status: 201, json: a.DailyPriceGuidance },
+    errors: ["AI_UNAVAILABLE", "ZONE_NOT_ACTIVE"],
+  },
+  {
+    id: "getDailyPriceGuidance",
+    method: "get",
+    path: "/v1/daily-price-guidance/{guidance_id}",
+    summary: "Read a buyer's search session in Le Prix du Jour",
+    description:
+      "For its buyer alone, to resume it: the session as it stands, with its last step, and its candidates' prices as they are now (T2), with no new model call. An expired one reads `expired`, and one that ended no longer carries the product's name. Anyone else gets NOT_FOUND (T7).",
+    ok: { status: 200, json: a.DailyPriceGuidance },
+  },
+  {
+    id: "sendDailyPriceGuidanceMessage",
+    method: "post",
+    path: "/v1/daily-price-guidance/{guidance_id}/messages",
+    summary: "Send the buyer's words to their search in Le Prix du Jour",
+    description: `For its buyer: interprets the words as filters on the packs Le Prix du Jour follows (the product's name, its brand, grade and size, and its category's values), and answers those found with their prices, which come from the shops alone and never reach the model (T67, T68). When several are found it asks one thing that tells them apart, the brand, the grade, the size or a value (ai §8.1). Words that ask for a pack nobody follows end at \`no_match\`: no other feature is proposed (T66). ${messageAs("answers with the search as it reads now (no receipt keeps the buyer's words, or a price to be shown again as today's)")} The answers, in order: a stale or missing \`If-Match\` (VERSION_CONFLICT, INVALID_REQUEST), an expired session (SESSION_EXPIRED), a discarded or failed one or no message left (STATE_CONFLICT), a \`recording_id\` that isn't one of the session's own transcribed recordings (NOT_FOUND naming it), the workflow off (AI_UNAVAILABLE), then the account's call in progress (STATE_CONFLICT for the same key, RATE_LIMITED for another). Words sent with their recording's \`recording_id\` give values that each wait for a tap but the category (T70).`,
+    idempotent: true,
+    versioned: true,
+    body: a.GuidanceMessageCreate,
+    ok: { status: 201, json: a.DailyPriceGuidance },
+    errors: ["AI_UNAVAILABLE", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "answerDailyPriceGuidance",
+    method: "post",
+    path: "/v1/daily-price-guidance/{guidance_id}/answers",
+    summary: "Apply the buyer's tap to their search in Le Prix du Jour",
+    description: `For its buyer: everything that waits confirmed at once, or the product's name, a category, a brand, a grade, a size, a value or "Je ne sais pas" chosen or confirmed, or a filter removed. ${TAP} ${REREAD} The packs are found again with each tap by the catalog's own words, as \`listDailyProducts\`' \`q\` finds them, never AI_UNAVAILABLE (T69). A brand, a grade or a size no followed pack has answers INVALID_REQUEST naming \`brand\`, \`grade\` or \`size\`; but a size the step offers, or the session holds, is taken all the same, and ends at \`no_match\`, as a name that finds none does; a name that looks like contact details, naming \`name\` (T68); a value its category's schema doesn't take, naming \`value\`. An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.`,
+    idempotent: true,
+    versioned: true,
+    body: a.DailyPriceAnswer,
+    ok: { status: 201, json: a.DailyPriceGuidance },
+    errors: ["SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "discardDailyPriceGuidance",
+    method: "post",
+    path: "/v1/daily-price-guidance/{guidance_id}/discard",
+    summary: "Discard a buyer's search session in Le Prix du Jour",
+    description: `For its buyer, when B10's search is cleared or closed (ai §4.1). ${DISCARD} ${REREAD}`,
+    idempotent: true,
+    ok: { status: 201, json: a.DailyPriceGuidance },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "createDailyPriceGuidanceRecording",
+    method: "post",
+    path: "/v1/daily-price-guidance/{guidance_id}/recordings",
+    summary: "Get a signed upload URL for a recording in Le Prix du Jour",
+    description: `For its buyer, from B10's microphone. ${RECORDING} An expired session answers SESSION_EXPIRED; a discarded or failed one, or one with no message left to send a transcript as, STATE_CONFLICT.`,
+    idempotent: true,
+    body: a.VoiceRecordingCreate,
+    ok: { status: 201, json: a.VoiceRecordingTicket },
+    errors: ["AI_UNAVAILABLE", "VOICE_CONSENT_REQUIRED", "AUDIO_TOO_LONG", "SESSION_EXPIRED", "STATE_CONFLICT"],
+  },
+  {
+    id: "transcribeDailyPriceGuidanceRecording",
+    method: "post",
+    path: "/v1/daily-price-guidance/{guidance_id}/recordings/{recording_id}/transcription",
+    summary: "Transcribe a recording in Le Prix du Jour",
+    description: `For its buyer (B10). ${TRANSCRIPTION}`,
     idempotent: true,
     ok: { status: 201, json: a.VoiceTranscript },
     errors: [
