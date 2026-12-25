@@ -213,6 +213,18 @@ export function PaymentScreen() {
       }}
       view={view}
       kept={kept && !read ? { simulated: kept.simulated, reference: referenceRow(kept.reference) } : null}
+      help={
+        read
+          ? {
+              follows: read.caseId !== null,
+              onPress: () => {
+                if (read.caseId === null)
+                  router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
+                else router.push({ pathname: "/assistance/[id]", params: { id: read.caseId } });
+              },
+            }
+          : null
+      }
       gone={gone}
       stopped={gone ? null : stoppedOf(query, online, retry)}
       stale={read ? staleOf(query, read.serverTime, online, retry) : null}

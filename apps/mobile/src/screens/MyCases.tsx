@@ -11,6 +11,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { Simulated } from "./Payments.tsx";
 import { StaleNotice, Stopped, type CaseStop, type StaleCase } from "./Support.tsx";
 
 function CaseCard({ card, onOpen }: { card: CaseCardView; onOpen: (caseId: string) => void }) {
@@ -46,7 +47,7 @@ function CaseCard({ card, onOpen }: { card: CaseCardView; onOpen: (caseId: strin
 export type MyCasesProps = {
   onBack: () => void;
   /** The buyer's cases as last read; null until the first answer. */
-  list: { open: readonly CaseCardView[]; decided: readonly CaseCardView[] } | null;
+  list: { simulated: boolean; open: readonly CaseCardView[]; decided: readonly CaseCardView[] } | null;
   /** Nothing to show, and why. */
   stopped: CaseStop | null;
   stale: StaleCase | null;
@@ -71,6 +72,7 @@ export function MyCases({ onBack, list, stopped, stale, onOpen, onContact }: MyC
       testID="my-cases"
       dock={<Button label={tb("support.contactTitle")} onPress={onContact} testID="my-cases-contact" />}
     >
+      {list?.simulated ? <Simulated /> : null}
       <Txt variant="title">{tb("support.list.title")}</Txt>
       {stale ? <StaleNotice stale={stale} failed={tb("support.list.failed")} id="my-cases-stale" /> : null}
       {stopped ? (

@@ -555,6 +555,11 @@ html:has(.drawer[open]) {
   border-left: 1px solid var(--hairline);
 }
 
+/* A refund's action, then who follows it: two things, further apart than what each holds. */
+.record-actions > form + section {
+  margin-top: var(--mon_bro-space-4);
+}
+
 /* Under the record, from its top, whether or not actions stand beside it. */
 .record-history {
   grid-column: 1;

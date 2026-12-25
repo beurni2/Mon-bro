@@ -202,48 +202,62 @@ function CaseOf({ caseId, sent }: { caseId: string; sent: string | null }) {
     setOpen(next);
   };
   const intentId = theirs?.offer?.intentId ?? null;
-  const ways: CasePageProps["ways"] = !subject
-    ? []
-    : cancelled && intentId !== null
-      ? [
-          {
-            label: tb("reserve.resume"),
-            onPress: () => {
-              router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
-            },
-            testID: "case-resume",
+  const payment = one?.payment ?? null;
+  const ways: CasePageProps["ways"] = payment
+    ? [
+        {
+          label: tb("support.seePayment"),
+          onPress: () => {
+            router.dismissTo({ pathname: "/paiements/[id]", params: { id: payment.id } });
           },
-        ]
-      : subject.type === "reservation"
+          testID: "case-payment",
+        },
+      ]
+    : !subject
+      ? []
+      : cancelled && intentId !== null
         ? [
             {
-              label: tb("support.seeReservation"),
+              label: tb("reserve.resume"),
               onPress: () => {
-                router.dismissTo({ pathname: "/reservations/[id]", params: { id: subject.id } });
+                router.navigate({ pathname: "/recherches/[id]", params: { id: intentId } });
               },
-              testID: "case-reservation",
+              testID: "case-resume",
             },
           ]
-        : subject.type === "purchase"
+        : subject.type === "reservation"
           ? [
               {
-                label: tb("pickup.receipt"),
+                label: tb("support.seeReservation"),
                 onPress: () => {
-                  router.dismissTo({ pathname: "/recu/[id]", params: { id: subject.id } });
+                  router.dismissTo({ pathname: "/reservations/[id]", params: { id: subject.id } });
                 },
-                testID: "case-receipt",
+                testID: "case-reservation",
               },
             ]
-          : [
-              {
-                label: tb("edit.see"),
-                onPress: () => {
-                  // From Mes dossiers, « Mes recherches » goes beneath it, so its Back leads there.
-                  router.dismissTo({ pathname: "/recherches/[id]", params: { id: subject.id } }, { withAnchor: true });
+          : subject.type === "purchase"
+            ? [
+                {
+                  label: tb("pickup.receipt"),
+                  onPress: () => {
+                    router.dismissTo({ pathname: "/recu/[id]", params: { id: subject.id } });
+                  },
+                  testID: "case-receipt",
                 },
-                testID: "case-request",
-              },
-            ];
+              ]
+            : [
+                {
+                  label: tb("edit.see"),
+                  onPress: () => {
+                    // From Mes dossiers, « Mes recherches » goes beneath it, so its Back leads there.
+                    router.dismissTo(
+                      { pathname: "/recherches/[id]", params: { id: subject.id } },
+                      { withAnchor: true },
+                    );
+                  },
+                  testID: "case-request",
+                },
+              ];
 
   const offline = !online || read.fetchStatus === "paused";
   const unread = read.error !== null && read.fetchStatus !== "fetching";

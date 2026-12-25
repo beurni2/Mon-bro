@@ -1,8 +1,8 @@
 // « Signaler un problème » (B30 / Joindre une preuve and Envoi à reprendre, F51 and F52;
-// docs/plans/stage-2-app-support.md; src/screens/Support.tsx draws them), about the reservation or the
-// purchase its route names (`?reservation=` from « Ma réservation », `?achat=` from B24); and « Contacter
-// l’assistance » (part 10b), about a request (`?recherche=`, from B08 / Retirée) or nothing in particular
-// (no name, from Moi's « Assistance »), for a signed-in buyer.
+// docs/plans/stage-2-app-support.md; src/screens/Support.tsx draws them), about the reservation, the
+// purchase or the payment its route names (`?reservation=` from « Ma réservation », `?achat=` from B24,
+// `?paiement=` from B28); and « Contacter l’assistance » (part 10b), about a request (`?recherche=`, from
+// B08 / Retirée) or nothing in particular (no name, from Moi's « Assistance »), for a signed-in buyer.
 // What it's about is read again when it opens, and the buyer's cases with it: one that stands already
 // leads there (« Suivre mon dossier »), and a reservation that ended says so. Neither is said while an
 // answer is unknown: the case that stands may be the one that try opened.
@@ -16,12 +16,15 @@
 // the reservation again, and the screen says which it was. About nothing in particular, no case that
 // stands stops a second one: the try is kept in memory from the moment it goes until its answer, so the
 // form opened again holds it still, under its own key, and the case is opened once.
+// About a payment (docs/plans/stage-4-app-payment-help.md), the server says what may be wrong with it now
+// and which case it leads to, one a payment. The buyer chooses first, unless there's one thing to say; a
+// problem the server no longer takes is chosen again, what was written kept.
 // What was written, and the photo the server has, stay in memory until it's sent (F51's « garder le
 // brouillon »), never on the phone's storage.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler } from "react-native";
+import { AccessibilityInfo, BackHandler } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -29,10 +32,19 @@ import type { Failure } from "../api/failures.ts";
 import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { paymentQuery, type PaymentProblem } from "../api/payments.ts";
 import { retryable } from "../api/query.ts";
 import { purchaseQuery } from "../api/receipt.ts";
 import { reservationQuery } from "../api/reservations.ts";
-import { addToCase, myCasesQuery, openCase, standingCase, type CaseAbout, type OwnCase } from "../api/support.ts";
+import {
+  addToCase,
+  myCasesQuery,
+  openCase,
+  standingCase,
+  type CaseAbout,
+  type CaseReport,
+  type OwnCase,
+} from "../api/support.ts";
 import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import type { PhotoState } from "../screens/Compose.tsx";
@@ -44,18 +56,29 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { useEvidence } from "./evidence.ts";
 import { stateAt } from "./reservationWords.ts";
-import { caseViewOf, intentAbout, openedOnOf, purchaseAbout, reservationAbout } from "./supportWords.ts";
-
-/** A case as it was sent. */
-type Try = { statement: string; photoId: string | null };
+import {
+  caseViewOf,
+  intentAbout,
+  openedOnOf,
+  paymentAbout,
+  problemChoices,
+  purchaseAbout,
+  reservationAbout,
+} from "./supportWords.ts";
 
 /** What was written about one subject, or none, and not sent (keys.ts `caseDraft`); `tried` once a
  * try's answer was lost: a case that stands then holds these words already. `unanswered`: about nothing in
  * particular, the try that went and whose answer isn't known, with its key. */
-type Draft = { text: string; uploadId: string | null; tried: boolean; unanswered?: (Try & { key: string }) | null };
+type Draft = {
+  text: string;
+  uploadId: string | null;
+  tried: boolean;
+  problem?: PaymentProblem | null;
+  unanswered?: (CaseReport & { key: string }) | null;
+};
 
 /** What a try's key goes with (T54). */
-const bodyOf = ({ statement, photoId }: Try) => JSON.stringify([statement, photoId]);
+const bodyOf = ({ problem, statement, photoId }: CaseReport) => JSON.stringify([problem, statement, photoId]);
 
 /** What the case's page is told by its route (`?envoye=`): the case is open; its photo has joined it since;
  * or the buyer left before its photo was there. */
@@ -93,20 +116,23 @@ export function noticeOf(error: unknown, held: boolean): SendNotice {
 }
 
 export function CaseFormScreen() {
-  const { reservation, achat, recherche } = useLocalSearchParams<{
+  const { reservation, achat, paiement, recherche } = useLocalSearchParams<{
     reservation?: string;
     achat?: string;
+    paiement?: string;
     recherche?: string;
   }>();
   const { session } = useSession();
   const about: CaseAbout =
     typeof achat === "string"
       ? { type: "purchase", id: achat }
-      : typeof recherche === "string"
-        ? { type: "intent", id: recherche }
-        : typeof reservation === "string"
-          ? { type: "reservation", id: reservation }
-          : { type: "none", id: "" };
+      : typeof paiement === "string"
+        ? { type: "payment", id: paiement }
+        : typeof recherche === "string"
+          ? { type: "intent", id: recherche }
+          : typeof reservation === "string"
+            ? { type: "reservation", id: reservation }
+            : { type: "none", id: "" };
   // A case is a signed-in buyer's: a guest who follows a link here goes to Moi, whatever it's about.
   if (session.status !== "signedIn") return session.status === "loading" ? null : <Redirect href="/moi" />;
   return <CaseFormOf key={`${about.type} ${about.id}`} about={about} />;
@@ -118,6 +144,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
   const client = useQueryClient();
   const online = useOnline();
   const isPickup = about.type === "reservation";
+  const isPayment = about.type === "payment";
   const reservation = useQuery({
     queryKey: keys.reservation(about.id),
     queryFn: reservationQuery(send, about.id),
@@ -130,6 +157,12 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     enabled: about.type === "purchase" && about.id !== "",
     refetchOnMount: "always",
   });
+  const payment = useQuery({
+    queryKey: keys.payment(about.id),
+    queryFn: paymentQuery(send, about.id),
+    enabled: isPayment && about.id !== "",
+    refetchOnMount: "always",
+  });
   const request = useQuery({
     queryKey: keys.intent(about.id),
     queryFn: intentQuery(send, about.id),
@@ -137,27 +170,29 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     refetchOnMount: "always",
   });
   const cases = useQuery({ queryKey: keys.supportCases(), queryFn: myCasesQuery(send), refetchOnMount: "always" });
-  const read = isPickup ? reservation : about.type === "purchase" ? purchase : request;
+  const read = isPickup ? reservation : about.type === "purchase" ? purchase : isPayment ? payment : request;
   const theirs = reservation.data?.data ?? null;
   const bought = purchase.data?.data ?? null;
+  const paid = payment.data?.data ?? null;
   const asked = request.data?.data ?? null;
 
   const draft = client.getQueryData<Draft>(keys.caseDraft(about.id));
   /** An earlier visit's try with no answer: held again, under the same notice and the same key. */
   const [kept] = useState(() => draft?.unanswered ?? null);
   const [text, setText] = useState(draft?.text ?? "");
+  const [chosen, setChosen] = useState(draft?.problem ?? null);
   const [notice, setNotice] = useState<SendNotice | null>(
     kept ? { text: tb("support.unconfirmed"), wait: true } : null,
   );
   const [tries, setTries] = useState(0);
   /** A try's answer is unknown: what it sent is held, and sent again as it was. */
-  const [held, setHeld] = useState<Try | null>(kept);
+  const [held, setHeld] = useState<CaseReport | null>(kept);
   const [busy, setBusy] = useState(false);
   /** The case, open, while its photo isn't there yet (F52), and when its answer came. */
   const [opened, setOpened] = useState<OwnCase | null>(null);
   const [openedAt, setOpenedAt] = useState(0);
   // The server's time as what it's about says it, or, about nothing in particular, the case's own answer.
-  const asRead = (theirs ?? bought)?.serverTime ?? asked?.server_time;
+  const asRead = (theirs ?? bought ?? paid)?.serverTime ?? asked?.server_time;
   const now = useServerNow(
     asRead ?? opened?.serverTime,
     asRead === undefined ? openedAt : read.dataUpdatedAt,
@@ -202,18 +237,25 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     void client.invalidateQueries({ queryKey: keys.supportCases() });
   };
 
+  // What was sent stays among them until its answer is known. One thing to say isn't a choice.
+  const sentAs = held?.problem ?? null;
+  const taken = paid?.problems ?? [];
+  const problems = sentAs === null || taken.includes(sentAs) ? taken : [sentAs, ...taken];
+  const problem =
+    held?.problem ?? (problems.length === 1 ? (problems[0] ?? null) : (problems.find((one) => one === chosen) ?? null));
+
   async function sendCase() {
-    const statement = held?.statement ?? text.trim();
-    const photoId = held ? held.photoId : evidence.uploadId;
-    if (flying.current || !online || opened || statement === "") return;
+    const report: CaseReport = held ?? { problem, statement: text.trim(), photoId: evidence.uploadId };
+    const { photoId } = report;
+    if (flying.current || !online || opened || report.statement === "") return;
     flying.current = true;
     setBusy(true);
     setNotice(null);
     const still = here();
-    const key = command.key(bodyOf({ statement, photoId }));
-    if (about.type === "none") keepDraft({ text: statement, unanswered: { key, statement, photoId } });
+    const key = command.key(bodyOf(report));
+    if (about.type === "none") keepDraft({ text: report.statement, unanswered: { key, ...report } });
     try {
-      const answer = await openCase(send, key, about, statement, photoId);
+      const answer = await openCase(send, key, about, report);
       command.settle();
       keep(answer, still());
       client.removeQueries({ queryKey: keys.caseDraft(about.id), exact: true });
@@ -222,6 +264,8 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
         void client.invalidateQueries({ queryKey: keys.reservation(about.id) });
         void client.invalidateQueries({ queryKey: keys.myReservations() });
       } else if (about.type === "purchase") void client.invalidateQueries({ queryKey: keys.purchase(about.id) });
+      // The payment leads to its case from now.
+      else if (isPayment) void client.invalidateQueries({ queryKey: keys.payment(about.id) });
       if (!still()) return;
       // The photo as it is now: gone with the case, or still to add to it (F52).
       const { photo, uploadId } = latest.current.evidence;
@@ -242,7 +286,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
         // Nor is it held for the form opened again.
         amendDraft((was) => (was.unanswered?.key === key ? { unanswered: null } : {}));
       } else if (retryable(error)) {
-        setHeld({ statement, photoId });
+        setHeld(report);
         if (still()) keepDraft({ tried: true });
       }
       if (photoRefused(failure)) {
@@ -251,10 +295,21 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
       } else if (about.type !== "none" && (failure.kind === "stateConflict" || failure.kind === "missing")) {
         // A case stands already, or the reservation ended meanwhile: read again, the screen says which.
         const [again, list] = await Promise.all([read.refetch(), cases.refetch()]);
-        const stands = list.data !== undefined && standingCase(list.data.data, about.id) !== null;
         const one = again.data?.data ?? null;
+        const stands =
+          one !== null && "caseId" in one
+            ? one.caseId !== null
+            : list.data !== undefined && standingCase(list.data.data, about.id) !== null;
         const ends = one !== null && "deadline" in one && stateAt(one, now) !== "reserved";
-        if (one !== null && !stands && !ends) setNotice(noticeOf(error, held !== null));
+        // The payment moved on, and with it what may be said of it: the words are kept, to be sent as things are now.
+        const left = one !== null && "problems" in one ? one.problems : null;
+        const passed = left?.some((it) => it === report.problem) === false;
+        if (one !== null && !stands && !ends)
+          setNotice(
+            passed
+              ? { text: tb(left.length > 1 ? "support.chooseAgain" : "support.paymentMoved"), wait: false }
+              : noticeOf(error, held !== null),
+          );
       } else setNotice(noticeOf(error, held !== null));
     } finally {
       flying.current = false;
@@ -296,19 +351,21 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     if (caseId !== null && toJoin !== null) void join.current(caseId, toJoin);
   }, [caseId, toJoin]);
 
-  const mine = theirs ?? bought ?? asked;
+  const mine = theirs ?? bought ?? paid ?? asked;
   const card = theirs
     ? reservationAbout(theirs)
     : bought
       ? purchaseAbout(bought)
-      : asked
-        ? intentAbout({ reference: asked.reference, title: asked.product.title })
-        : null;
+      : paid
+        ? paymentAbout(paid)
+        : asked
+          ? intentAbout({ reference: asked.reference, title: asked.product.title })
+          : null;
   const ended = theirs !== null && stateAt(theirs, now) !== "reserved";
   const standing = cases.data ? standingCase(cases.data.data, about.id) : null;
   // A pickup problem opens beside a case that doesn't hold the reservation (FQ90); a purchase or a request
   // has one.
-  const stands = standing !== null && (!isPickup || standing.onHold) ? standing : null;
+  const stands = paid ? paid.caseId : standing !== null && (!isPickup || standing.onHold) ? standing.id : null;
 
   // F52's photo isn't in the case yet: its page says so, for as long as that's true.
   const back = () => {
@@ -317,6 +374,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     else if (isPickup && about.id !== "") router.replace({ pathname: "/reservations/[id]", params: { id: about.id } });
     else if (about.type === "purchase" && about.id !== "")
       router.replace({ pathname: "/recu/[id]", params: { id: about.id } });
+    else if (isPayment && about.id !== "") router.replace({ pathname: "/paiements/[id]", params: { id: about.id } });
     else if (about.type === "intent" && about.id !== "")
       router.replace({ pathname: "/recherches/[id]", params: { id: about.id } }, { withAnchor: true });
     else router.replace("/moi/dossiers", { withAnchor: true });
@@ -358,6 +416,7 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
     return (
       <PhotoPending
         onBack={back}
+        simulated={view.simulated}
         title={view.title}
         about={view.about}
         opened={openedOnOf(opened, now)}
@@ -372,7 +431,9 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
 
   const offline = !online || read.fetchStatus === "paused";
   const general = about.type === "none";
-  const gone = !general && (about.id === "" || (read.data !== undefined && mine === null));
+  // A payment that isn't there answers with a failure; the others, with nothing.
+  const missing = mine === null && read.error !== null && failureOf(read.error).kind === "missing";
+  const gone = !general && (about.id === "" || (read.data !== undefined && mine === null) || missing);
   const again = () => {
     void read.refetch();
     void cases.refetch();
@@ -380,9 +441,22 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
   return (
     <CaseForm
       onBack={back}
+      type={about.type}
       about={gone ? null : card}
-      contact={about.type === "intent" || general}
-      holds={isPickup}
+      problem={
+        problems.length > 1
+          ? {
+              choices: problemChoices(problems),
+              chosen: problem,
+              onChoose: (one) => {
+                if (problem === null && text === "") AccessibilityInfo.announceForAccessibility(tb("support.what"));
+                setChosen(one);
+                setNotice(null);
+                keepDraft({ problem: one, tried: false });
+              },
+            }
+          : null
+      }
       stopped={
         gone
           ? { kind: "gone" }
@@ -414,12 +488,12 @@ function CaseFormOf({ about }: { about: CaseAbout }) {
       refused={
         busy || held !== null
           ? null
-          : stands && about.type !== "none"
+          : stands !== null && about.type !== "none"
             ? {
                 title: tb(`support.already.${about.type}`),
                 body: text.trim() === "" || draft?.tried ? null : tb("support.alreadyBody"),
                 onFollow: () => {
-                  see(stands.id, null);
+                  see(stands, null);
                 },
               }
             : ended

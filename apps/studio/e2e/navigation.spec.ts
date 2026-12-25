@@ -103,13 +103,12 @@ test("an area's own address opens its first page", async ({ page, context }) => 
     ["/assistance", "/assistance/dossiers", "Assistance", "Dossiers"],
     ["/assistance/signalements", "/assistance/signalements/demandes", "Assistance", "Signalements"],
     ["/assistance/marche", "/assistance/marche/prix-du-jour", "Assistance", "Activité du marché"],
-    ["/finances", "/finances/paiements", "Finances", null],
+    ["/finances", "/finances/paiements", "Finances", "Paiements"],
     ["/reglages", "/reglages/localites", "Réglages", "Localités et zones"],
   ] as const) {
     await page.goto(asked);
     await expect(page).toHaveURL(`${BASE}${opened}`);
-    // An area with one page shows no pages above its title.
-    await standsIn(page, area, tab === null ? null : { tab });
+    await standsIn(page, area, { tab });
   }
 });
 
@@ -194,6 +193,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     getStudioIntent: "example=web-intent",
     getStudioPriceCheck: "example=web-check",
     getStudioPayment: "example=no_answer",
+    getStudioRefund: "example=late",
   });
   for (const [path, heading, offered] of [
     ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
@@ -206,6 +206,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
       "Vérifier avant d’enregistrer",
     ],
     ["/finances/paiements/pay_debby_riz", "Paiement P7QM-4TXD", "Vérifier le statut"],
+    ["/finances/remboursements/ref_debby_huile", "Remboursement K6RM-2XBT", "Vérifier le statut"],
   ] as const) {
     await page.goto(path);
     await expect(title(page)).toHaveText(heading);

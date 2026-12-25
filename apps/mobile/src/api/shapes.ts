@@ -1666,7 +1666,7 @@ export const isPurchase = (value: unknown): value is PurchaseBody =>
 
 // Stage 2, slice 10: the buyer's support cases (B30; spec §14, §17; T7, T9, T13, T14).
 
-const isCaseKind = oneOf("pickup_problem", "purchase_problem", "deletion_request", "other");
+const isCaseKind = oneOf("pickup_problem", "purchase_problem", "payment_problem", "deletion_request", "other");
 const isCaseState = oneOf("open", "in_review", "resolved", "appealed");
 
 /** What a case is about: its type, the reference the buyer holds, the product's title, the branch. */
@@ -1677,6 +1677,20 @@ const isCaseSubject = (value: unknown) =>
   isOptional(value.reference, (one) => typeof one === "string" && RESERVATION_REFERENCE.test(one)) &&
   typeof value.title === "string" &&
   isOptional(value.branch, isBranchRef);
+
+/** The payment a payment_problem is about (Stage 4, slice 3). A problem or a decision this version doesn't know
+ * says nothing (src/api/support.ts). */
+const isCasePayment = (value: unknown) =>
+  isObject(value) &&
+  isText(value.payment_id) &&
+  typeof value.reference === "string" &&
+  RESERVATION_REFERENCE.test(value.reference) &&
+  isText(value.problem) &&
+  isText(value.product_title) &&
+  isBranchRef(value.branch) &&
+  typeof value.simulated === "boolean" &&
+  isOptional(value.decision, isText) &&
+  typeof value.awaiting_recovery === "boolean";
 
 /** One step of the history the buyer reads; Studio's internal steps are refused, never shown. */
 const isCaseStep = (value: unknown) =>
@@ -1724,6 +1738,7 @@ const isCaseHead = (value: unknown): value is Record<string, unknown> =>
   isCaseKind(value.kind) &&
   isCaseState(value.state) &&
   isOptional(value.subject, isCaseSubject) &&
+  (value.kind === "payment_problem" ? isCasePayment(value.payment) : isOptional(value.payment, isCasePayment)) &&
   typeof value.on_hold === "boolean" &&
   isInstant(value.opened_at) &&
   isInstant(value.updated_at);
@@ -2070,6 +2085,17 @@ export const REFUND_REASONS = [
   "dispute",
 ] as const;
 
+/** What a case may be opened for (B30). */
+export const PAYMENT_PROBLEMS = [
+  "not_confirmed",
+  "refund_missing",
+  "not_supplied",
+  "asked_more",
+  "defective",
+  "different",
+  "other",
+] as const;
+
 /** The partner's own time: there in the `timed` states, and in no other the app knows. */
 const isTimed = (value: Fields, timed: readonly string[], known: readonly string[]) => {
   const state = value.state as string;
@@ -2125,6 +2151,8 @@ export const isPayment = (value: unknown): value is PaymentBody =>
   isOptional(value.final_price_xof, (one) => isWhole(one, 1)) &&
   isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0)) &&
   isListOf(value.refunds, isPaymentRefund) &&
+  isListOf(value.problems, isText) &&
+  isOptional(value.case_id, isText) &&
   typeof value.can_check === "boolean" &&
   isInstant(value.server_time);
 

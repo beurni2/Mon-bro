@@ -1455,6 +1455,7 @@ const benCase = {
     title: hisenseModel.title,
     branch: { name: wendPissy.name, zone: wendPissy.zone } as { name: string; zone: string } | null,
   },
+  payment: null,
   statement: benStatement,
   photos: 0,
   onHold: true,
@@ -1540,6 +1541,7 @@ export const labSupport = {
       kind: benCase.kind,
       state: "in_review" as const,
       subject: benCase.subject,
+      payment: null,
       onHold: true,
       openedAt: benCase.openedAt,
     },
@@ -1555,6 +1557,7 @@ export const labSupport = {
         title: labMine.intent.product.title,
         branch: null,
       },
+      payment: null,
       onHold: false,
       openedAt: "2026-12-02T16:20:00.000Z",
     },
@@ -1570,6 +1573,7 @@ export const labSupport = {
         title: "Ventilateur sur pied",
         branch: { name: wendPissy.name, zone: wendPissy.zone },
       },
+      payment: null,
       onHold: false,
       openedAt: "2026-11-30T17:05:00.000Z",
     },
@@ -1579,6 +1583,7 @@ export const labSupport = {
       kind: "other" as const,
       state: "resolved" as const,
       subject: null,
+      payment: null,
       onHold: false,
       openedAt: "2026-11-24T09:40:00.000Z",
     },
@@ -2385,12 +2390,15 @@ const oilPaid = {
   startedAt: "2026-12-01T11:05:00.000Z",
 };
 const paidAt = "2026-12-05T10:00:00.000Z";
+const aboutShop = ["not_supplied", "asked_more", "defective", "different", "other"] as const;
 const paidPage = {
   network: "Réseau A",
   taken: null,
   finalPrice: null,
   balance: null,
   refunds: [],
+  problems: [...aboutShop],
+  caseId: null,
   canCheck: false,
   serverTime: paidAt,
 };
@@ -2403,9 +2411,22 @@ const fanBack = {
   waits: false,
   confirmedAt: null,
 };
-const fanPage = { ...paidPage, ...fanPaid, taken: 15_000, finalPrice: 10_000, balance: 0, refunds: [fanBack] };
+const fanPage = {
+  ...paidPage,
+  ...fanPaid,
+  taken: 15_000,
+  finalPrice: 10_000,
+  balance: 0,
+  refunds: [fanBack],
+  problems: ["refund_missing" as const, ...aboutShop],
+};
 const poloPage = { ...paidPage, ...poloPaid, taken: 1_000, finalPrice: 2_500, balance: 1_500 };
-const ricePage = { ...paidPage, ...ricePaid, canCheck: true };
+const ricePage = {
+  ...paidPage,
+  ...ricePaid,
+  problems: ["not_confirmed" as const, "other" as const],
+  canCheck: true,
+};
 const riceTaken = { ...ricePage, state: "confirmed" as const, taken: 3_000, canCheck: false };
 const fanGiven = { ...fanBack, state: "confirmed" as const, confirmedAt: "2026-12-05T14:30:00.000Z" };
 const afternoon = "2026-12-05T14:31:00.000Z";
@@ -2427,6 +2448,7 @@ export const labPayments = {
   noPlace: {
     ...riceTaken,
     refunds: [{ ...fanBack, id: "ref_riz", amount: 3_000, reason: "no_place" as const, state: "due" as const }],
+    problems: ["refund_missing" as const, "other" as const],
   },
   /** The final price is known; the difference isn't sent yet. */
   due: { ...fanPage, refunds: [{ ...fanBack, state: "due" as const }] },
@@ -2446,6 +2468,7 @@ export const labPayments = {
         late: true,
       },
     ],
+    caseId: "cas_huile",
   },
   reversed: { ...poloPage, state: "reversed" as const, balance: null, hasPlace: false },
   /** Decided for the buyer after the shop was paid: a second refund, that waits for the shop's money. */
@@ -2463,10 +2486,78 @@ export const labPayments = {
         waits: true,
       },
     ],
+    caseId: "cas_ventilateur",
     serverTime: "2026-12-10T11:30:00.000Z",
   },
   /** The partner took another sum than asked, fees included. */
   otherSum: { ...ricePage, fees: 100, taken: 2_500 },
+};
+
+/** B30 about a payment (Stage 4, slice 3), as the contract's two cases have it: Debby reports the oil's late refund;
+ * and, the fan handed over broken, Mon Bro decided for her after the shop was paid. No frame draws them. */
+const debbyCase = {
+  ...benCase,
+  kind: "payment_problem" as const,
+  subject: null,
+  onHold: false,
+};
+const oilWords = "Je n’ai toujours pas reçu mes 6\u202f000\u00a0F.";
+const oilCase = {
+  ...debbyCase,
+  id: "cas_huile",
+  reference: "C7JY-4RTP",
+  payment: {
+    id: oilPaid.id,
+    reference: oilPaid.reference,
+    problem: "refund_missing" as const,
+    title: oilPaid.entry.title,
+    branch: { name: oilPaid.shop, zone: oilPaid.zone },
+    simulated: true,
+    givenBack: false,
+    waits: false,
+  },
+  statement: oilWords,
+  history: [{ kind: "opened" as const, at: "2026-12-05T09:20:00.000Z", text: oilWords, photos: 0 }],
+  openedAt: "2026-12-05T09:20:00.000Z",
+  serverTime: paidAt,
+};
+const fanWords = "La grille du ventilateur est cassée.";
+const fanDecision = "L’article a été remis avec une grille cassée : tu es remboursé de ce que tu as payé en ligne.";
+const fanCase = {
+  ...debbyCase,
+  id: "cas_ventilateur",
+  reference: "R2WM-8QXF",
+  state: "resolved" as const,
+  payment: {
+    ...oilCase.payment,
+    id: fanPaid.id,
+    reference: fanPaid.reference,
+    problem: "defective" as const,
+    title: fanPaid.entry.title,
+    givenBack: true,
+    waits: true,
+  },
+  statement: fanWords,
+  history: [
+    { kind: "opened" as const, at: "2026-12-07T09:00:00.000Z", text: fanWords, photos: 0 },
+    { kind: "taken" as const, at: "2026-12-07T09:30:00.000Z", text: null, photos: 0 },
+    { kind: "resolved" as const, at: "2026-12-10T11:00:00.000Z", text: fanDecision, photos: 0 },
+  ],
+  resolution: {
+    outcome: "closed" as const,
+    message: fanDecision,
+    decidedAt: "2026-12-10T11:00:00.000Z",
+    newDeadline: null,
+    money: { paidOnline: 15_000, paidAtCounter: 0, refundDue: 10_000 },
+  },
+  openedAt: "2026-12-07T09:00:00.000Z",
+  serverTime: "2026-12-10T11:30:00.000Z",
+};
+export const labPaymentCases = {
+  words: "Le remboursement du ventilateur n’est pas arrivé.",
+  open: oilCase,
+  decided: fanCase,
+  list: [oilCase, fanCase],
 };
 
 /** B22 at a price of the day (Stage 3, slice 7): Ben reserves Maison Awa's rice on 2 December at 09:10, to

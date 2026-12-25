@@ -10,19 +10,24 @@
 import { Fragment, type ComponentRef, type RefObject } from "react";
 import { StyleSheet, View, type Pressable } from "react-native";
 
+import type { PaymentProblem } from "../api/payments.ts";
+import type { CaseAbout } from "../api/support.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { AboutView, CaseView, MoneyRow } from "../requests/supportWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, StatusCard, useStacked } from "../ui/Card.tsx";
+import { RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { News } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Timeline } from "../ui/Timeline.tsx";
 import { Room, Txt } from "../ui/Txt.tsx";
 import type { PhotoState } from "./Compose.tsx";
+import { Simulated } from "./Payments.tsx";
 
 /** The contract's longest statement, precision and appeal. */
 const LONGEST = 1000;
@@ -247,14 +252,27 @@ export function StaleNotice({ stale, failed, id }: { stale: StaleCase; failed: s
   );
 }
 
+/** What the form says while what it's about can't be shown. */
+const formWords = (type: CaseAbout["type"]) =>
+  type === "payment"
+    ? { loading: tb("payments.loadingOne"), failed: tb("payments.failedOne"), gone: tb("payments.gone") }
+    : type === "intent" || type === "none"
+      ? { loading: tb("edit.loading"), failed: tb("mine.failedTitle"), gone: tb("support.requestGone") }
+      : { loading: tb("support.loading"), failed: tb("support.failed"), gone: tb("support.formGone") };
+
 export type CaseFormProps = {
   onBack: () => void;
+  /** What it's about. A request or nothing in particular isn't a problem to report: « Contacter
+   * l’assistance », and where the answer will be. A pickup's case stops its handover: said before
+   * « Envoyer mon dossier ». */
+  type: CaseAbout["type"];
   about: AboutView | null;
-  /** « Contacter l’assistance » about a request or nothing in particular, not a problem to report: its own
-   * title, and where the answer will be. */
-  contact: boolean;
-  /** A pickup's case stops its handover: said before « Envoyer mon dossier ». */
-  holds: boolean;
+  /** About a payment that several things may be wrong with: which one, asked first and alone. */
+  problem: {
+    choices: readonly { value: PaymentProblem; label: string }[];
+    chosen: PaymentProblem | null;
+    onChoose: (problem: PaymentProblem) => void;
+  } | null;
   stopped: CaseStop | null;
   text: string;
   onText: (text: string) => void;
@@ -269,10 +287,14 @@ export type CaseFormProps = {
   refused: { title: string; body: string | null; onFollow: (() => void) | null } | null;
 };
 
-/** B30 / Joindre une preuve (F51), and B30 / Contacter l’assistance, on its components. */
+/** B30 / Joindre une preuve (F51), and on its components B30 / Paiement and B30 / Contacter l’assistance. */
 export function CaseForm(props: CaseFormProps) {
-  const { onBack, about, contact, stopped, refused, text, busy, held, offline } = props;
+  const { onBack, type, about, problem, stopped, refused, text, busy, held, offline } = props;
+  const contact = type === "intent" || type === "none";
   const shown = stopped === null;
+  const unsaid = problem !== null && problem.chosen === null;
+  // The problem first, then what happened. What's written stays in sight, whatever becomes of the choice above it.
+  const later = text === "" && (unsaid || refused !== null);
   const follow = refused?.onFollow ?? null;
   return (
     <Screen
@@ -291,23 +313,16 @@ export function CaseForm(props: CaseFormProps) {
             onPress={props.onSend}
             busy={busy}
             busyLabel={tb("support.sending")}
-            disabled={offline || text.trim() === ""}
+            disabled={offline || unsaid || text.trim() === ""}
             testID="support-send"
           />
         )
       }
     >
-      {stopped ? (
-        <Stopped
-          stopped={stopped}
-          loading={contact ? tb("edit.loading") : tb("support.loading")}
-          failed={contact ? tb("mine.failedTitle") : tb("support.failed")}
-          gone={contact ? tb("support.requestGone") : tb("support.formGone")}
-          id="support-form"
-        />
-      ) : null}
+      {stopped ? <Stopped stopped={stopped} {...formWords(type)} id="support-form" /> : null}
       {shown ? (
         <>
+          {about?.simulated ? <Simulated /> : null}
           <Txt variant="title">{contact ? tb("support.contactTitle") : tb("support.formTitle")}</Txt>
           {contact ? <Txt testID="support-contact-note">{tb("support.contactNote")}</Txt> : null}
           {about ? (
@@ -329,21 +344,46 @@ export function CaseForm(props: CaseFormProps) {
               {refused.body ? <Txt>{refused.body}</Txt> : null}
             </StatusCard>
           ) : null}
-          <TextField
-            label={contact ? tb("support.message") : tb("support.what")}
-            value={text}
-            onChange={props.onText}
-            multiline
-            maxLength={LONGEST}
-            autoCapitalize="sentences"
-            editable={!busy}
-            held={held || refused !== null}
-            testID="support-text"
-          />
+          {problem ? (
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel={tb("support.whichProblem")}
+              testID="support-problem"
+            >
+              <Txt variant="section" accessibilityRole="header">
+                {tb("support.whichProblem")}
+              </Txt>
+              {problem.choices.map(({ value, label }) => (
+                <RadioRow
+                  key={value}
+                  label={label}
+                  checked={problem.chosen === value}
+                  onPress={() => {
+                    problem.onChoose(value);
+                  }}
+                  disabled={busy || held}
+                  testID={`support-problem-${value}`}
+                />
+              ))}
+            </View>
+          ) : null}
+          <News said={later ? null : tb("support.what")}>
+            <TextField
+              label={contact ? tb("support.message") : tb("support.what")}
+              value={text}
+              onChange={props.onText}
+              multiline
+              maxLength={LONGEST}
+              autoCapitalize="sentences"
+              editable={!busy}
+              held={held || refused !== null}
+              testID="support-text"
+            />
+          </News>
           {refused ? null : (
             <>
-              <Evidence evidence={props.evidence} />
-              {props.holds ? (
+              {later ? null : <Evidence evidence={props.evidence} />}
+              {type === "reservation" ? (
                 <Txt variant="sub" testID="support-holds">
                   {tb("support.holds")}
                 </Txt>
@@ -359,6 +399,7 @@ export function CaseForm(props: CaseFormProps) {
 
 export type PhotoPendingProps = {
   onBack: () => void;
+  simulated: boolean;
   title: Said;
   about: readonly Said[];
   opened: Said;
@@ -380,6 +421,7 @@ export function PhotoPending(props: PhotoPendingProps) {
       backLabel={tb("support.pageTitle")}
       testID="support-photo-pending"
     >
+      {props.simulated ? <Simulated /> : null}
       <Txt variant="title" accessibilityLabel={props.title.spoken}>
         {props.title.text}
       </Txt>
@@ -505,6 +547,7 @@ export function CasePage(props: CasePageProps) {
       {stopped ? <Stopped stopped={stopped} id="case" /> : null}
       {view ? (
         <>
+          {view.simulated ? <Simulated /> : null}
           <Txt variant="title" accessibilityLabel={view.title.spoken} testID="case-title">
             {view.title.text}
           </Txt>

@@ -2788,6 +2788,7 @@ export type FakeCase = {
   kind: string;
   state: "open" | "in_review" | "resolved" | "appealed";
   subject?: { type: string; id: string; reference: string; title: string; branch?: unknown };
+  payment?: Record<string, unknown> & { payment_id: string; awaiting_recovery: boolean };
   statement: string;
   evidence: string[];
   on_hold: boolean;
@@ -2848,6 +2849,30 @@ export function supportCase(about: FakeReservation | FakeIntent | null, more: Pa
   return one;
 }
 
+/** A case about one of the buyer's payments, as the server would have opened it (Stage 4, slice 3). */
+export function paymentCase(about: FakePayment, problem: string, more: Partial<FakeCase> = {}): FakeCase {
+  const { variant, branch } = paymentBody(about).for;
+  return supportCase(null, {
+    kind: "payment_problem",
+    payment: {
+      payment_id: about.id,
+      reference: about.reference,
+      problem,
+      product_title: variant.title,
+      branch,
+      simulated: about.simulated,
+      awaiting_recovery: false,
+      ...PAYMENT_SENTINELS,
+    },
+    ...more,
+  });
+}
+/** The case a payment leads to: one that isn't resolved, or whose refund waits for the shop's money. */
+const caseOfPayment = (paymentId: string) =>
+  world.cases.find(
+    ({ payment, state }) => payment?.payment_id === paymentId && (state !== "resolved" || payment.awaiting_recovery),
+  );
+
 /** An evidence upload the case may take: the buyer's own, for a case, ready, in no other case. */
 function evidenceRefusal(ids: readonly string[]): Response | null {
   const param = "photo_upload_ids";
@@ -2871,12 +2896,13 @@ function casesAnswer(method: string, path: string, query: URLSearchParams, body:
           Date.parse(b.updated_at) - Date.parse(a.updated_at),
       )
       .slice(0, Number(query.get("limit") ?? 20))
-      .map(({ id, reference, kind, state, subject, on_hold, opened_at, updated_at }) => ({
+      .map(({ id, reference, kind, state, subject, payment, on_hold, opened_at, updated_at }) => ({
         id,
         reference,
         kind,
         state,
         ...(subject ? { subject } : {}),
+        ...(payment ? { payment } : {}),
         on_hold,
         opened_at,
         updated_at,
@@ -2890,6 +2916,26 @@ function casesAnswer(method: string, path: string, query: URLSearchParams, body:
   if (method === "POST" && path === "/v1/support-cases") {
     const { kind, subject } = sent as { kind: string; subject?: { type: string; id: string } };
     if (!words(sent.statement)) return refusal(422, "INVALID_REQUEST", { param: "statement" });
+    // Stage 4, slice 3: about a payment of theirs, and one of what may be wrong with it now.
+    if (kind === "payment_problem") {
+      const { payment } = sent as { payment?: { payment_id: string; problem: string } };
+      if (!payment || subject) return refusal(422, "INVALID_REQUEST", { param: "payment" });
+      const paid = world.payments.find((one) => one.id === payment.payment_id && !one.other);
+      if (!paid) return refusal(404, "NOT_FOUND", { param: "payment" });
+      const refused = evidenceRefusal(photos);
+      if (refused) return refused;
+      if (!problemsOf(paid).includes(payment.problem)) return refusal(409, "STATE_CONFLICT");
+      const statement = sent.statement as string;
+      const history = [
+        {
+          kind: "opened",
+          at: world.intentTime,
+          text: statement,
+          ...(photos.length > 0 ? { photos: photos.length } : {}),
+        },
+      ];
+      return json(201, servedCase(paymentCase(paid, payment.problem, { statement, evidence: photos, history })));
+    }
     // Slice 10b: a case about a request of theirs, or about nothing in particular.
     if (subject === undefined || subject.type === "intent") {
       const asked = subject ? world.intents.find((one) => one.id === subject.id) : null;
@@ -4038,7 +4084,19 @@ function paymentBody(one: FakePayment) {
     ...planted,
   };
 }
+const ABOUT_SHOP = ["not_supplied", "asked_more", "defective", "different", "other"];
+/** What a case may be opened for now, the likeliest first: nothing while one stands. */
+function problemsOf(one: FakePayment): string[] {
+  if (caseOfPayment(one.id)) return [];
+  if (one.state === "to_verify" || one.state === "failed") return ["not_confirmed", "other"];
+  const owed = one.refunds?.some(({ state }) => state !== "confirmed" && state !== "cancelled");
+  return [
+    ...(owed ? ["refund_missing"] : []),
+    ...(one.state === "confirmed" && (one.hasPlace ?? true) ? ABOUT_SHOP : ["other"]),
+  ];
+}
 function paymentPage(one: FakePayment) {
+  const theirs = caseOfPayment(one.id);
   return {
     ...paymentBody(one),
     ...(one.taken === undefined ? {} : { received_xof: one.taken }),
@@ -4056,7 +4114,8 @@ function paymentPage(one: FakePayment) {
       ...(refund.confirmedAt ? { confirmed_at: refund.confirmedAt } : {}),
       ...PAYMENT_SENTINELS,
     })),
-    problems: ["other"],
+    problems: problemsOf(one),
+    ...(theirs ? { case_id: theirs.id } : {}),
     can_check: one.state === "pending" || one.state === "to_verify",
     server_time: world.priceTime,
   };

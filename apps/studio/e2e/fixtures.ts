@@ -20,6 +20,7 @@ import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
+import { REFUND_FIXTURES } from "./refund-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
 import { SHOP_TYPE_FIXTURES } from "./shop-type-fixtures.ts";
 import { SUBMISSION_FIXTURES } from "./submission-fixtures.ts";
@@ -2334,6 +2335,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
   ...PAYMENT_FIXTURES,
+  ...REFUND_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).

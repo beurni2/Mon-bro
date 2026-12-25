@@ -5,7 +5,26 @@
 // page unread (T9). Every amount is one the API gave: nothing here adds or subtracts (T38). The words of
 // each state come from the contract's closed lists: only the partner's confirmation reads « Confirmé », and
 // only a refund it confirmed « Remboursé » (T34). src/payments.test.ts tests it.
-import { isInstant } from "./instant.ts";
+import {
+  amount,
+  each,
+  flag,
+  idOf,
+  instant,
+  LIST_MAX,
+  may,
+  mayText,
+  must,
+  oneOf,
+  operatorOf,
+  ours,
+  pickPage,
+  record,
+  REFERENCE_MAX,
+  text,
+  theirs,
+  whole,
+} from "./reading.ts";
 import { t } from "./strings.ts";
 
 // ---- The contract's closed lists ----
@@ -87,79 +106,17 @@ export type Reply = (typeof REPLIES)[number];
 
 // ---- Reading an answer ----
 
-const ID = /^[A-Za-z0-9_-]{1,64}$/u;
-/** Our references: "Q7MX-3KDP". */
-const REFERENCE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/u;
-/** The contract's cursor: 1 to 512 characters. */
-const CURSOR_MAX = 512;
-/** The contract's longest reference of the partner's. */
-export const REFERENCE_MAX = 128;
 const REFERENCE_MIN = 4;
-const LONG_TEXT = 5000;
-const LIST_MAX = 100;
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const isId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
-const text = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() !== "" && value.length <= LONG_TEXT ? value : null;
-const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
-/** An amount in whole francs (T38), as the API gave it. */
-const amount = (value: unknown): number | null =>
-  Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
-const instant = (value: unknown): string | null => (isInstant(value) ? value : null);
-const ours = (value: unknown): string | null => (typeof value === "string" && REFERENCE.test(value) ? value : null);
-const theirs = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() !== "" && value.length <= REFERENCE_MAX ? value : null;
-const oneOf =
-  <T extends string>(choices: readonly T[]) =>
-  (value: unknown): T | null =>
-    choices.find((choice) => choice === value) ?? null;
-
-/** An answer Studio can't read whole: the page says it couldn't be read, rather than show a part. */
-class Unread extends Error {}
-
-/** A field that must be there. */
-function must<T>(value: unknown, pick: (value: unknown) => T | null): T {
-  const picked = pick(value);
-  if (picked === null) throw new Unread();
-  return picked;
-}
-/** A field that may be absent, null then; present, it must read. */
-const may = <T>(value: unknown, pick: (value: unknown) => T | null): T | null =>
-  value === undefined ? null : must(value, pick);
-/** A text to show that may be absent. The contract gives it no shortest length: a blank one is absent too, rather
- * than hide the whole page. */
-const mayText = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() === "" ? null : may(value, text);
-/** A list, each of whose items must read. */
-function each<T>(value: unknown, pick: (value: unknown) => T, max = Infinity): readonly T[] {
-  if (!Array.isArray(value) || value.length > max) throw new Unread();
-  return value.map((item: unknown) => pick(item));
-}
-function record(value: unknown): Readonly<Record<string, unknown>> {
-  if (!isRecord(value)) throw new Unread();
-  return value;
-}
-/** What `read` makes of an answer, or null when a field isn't one Studio reads. */
-function whole<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof Unread) return null;
-    throw error;
-  }
-}
 
 /** A payment's id as the contract writes them ("pay_debby_riz"), or null. */
-export const paymentIdOf = (value: unknown): string | null => (isId(value) ? value : null);
+export const paymentIdOf = idOf;
 
 /** The shop's branch and its zone. */
 export interface Place {
   readonly shop: string;
   readonly zone: string;
 }
-function pickPlace(value: unknown): Place {
+export function pickPlace(value: unknown): Place {
   const branch = record(value);
   return { shop: must(branch["name"], text), zone: must(record(branch["zone"])["name"], text) };
 }
@@ -169,7 +126,7 @@ export interface Word {
   readonly status: PartnerStatus;
   readonly at: string;
 }
-function pickWord(value: unknown): Word {
+export function pickWord(value: unknown): Word {
   const word = record(value);
   const heard = must(word["heard_at"], instant);
   return { status: must(word["status"], oneOf(PARTNER_STATUSES)), at: may(word["effective_at"], instant) ?? heard };
@@ -221,17 +178,7 @@ function pickRow(value: unknown): ToCheck {
 }
 
 /** The payments to check (StudioPaymentToCheckPage), or null when something in it isn't what Studio reads. */
-export const pickToCheck = (value: unknown): ToCheckPage | null =>
-  whole(() => {
-    const page = record(value);
-    return {
-      items: each(page["items"], pickRow, LIST_MAX),
-      next: may(page["next_cursor"], (v) =>
-        typeof v === "string" && v.length >= 1 && v.length <= CURSOR_MAX ? v : null,
-      ),
-      serverTime: must(page["server_time"], instant),
-    };
-  });
+export const pickToCheck = (value: unknown): ToCheckPage | null => pickPage(value, pickRow);
 
 // ---- The search ----
 
@@ -301,6 +248,7 @@ export const pickFoundPayments = (value: unknown): FoundPayments | null =>
 
 /** One refund of a payment, as the payment's page shows it. */
 export interface RefundLine {
+  readonly id: string;
   readonly reference: string;
   readonly amountXof: number;
   readonly reason: RefundReason;
@@ -316,6 +264,7 @@ function pickRefund(value: unknown): RefundLine {
   const state = must(refund["state"], oneOf(REFUND_STATES));
   const partner = may(refund["partner"], pickWord);
   return {
+    id: must(refund["id"], idOf),
     reference: must(refund["reference"], ours),
     amountXof: must(refund["amount_xof"], amount),
     reason: must(refund["reason"], oneOf(REFUND_REASONS)),
@@ -381,7 +330,7 @@ export interface Step {
   readonly by: string | null;
   readonly note: string | null;
 }
-function pickStep(value: unknown): Step {
+export function pickStep(value: unknown): Step {
   const step = record(value);
   return {
     kind: must(step["kind"], oneOf(EVENT_KINDS)),
@@ -389,7 +338,7 @@ function pickStep(value: unknown): Step {
     said: may(step["said"], oneOf(PARTNER_STATUSES)),
     effectiveAt: may(step["effective_at"], instant),
     amountXof: may(step["amount_xof"], amount),
-    by: may(step["by"], (v) => (isRecord(v) ? (text(v["display_name"]) ?? "") : null)),
+    by: may(step["by"], operatorOf),
     note: mayText(step["note"]),
   };
 }

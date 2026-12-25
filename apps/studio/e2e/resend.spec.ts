@@ -21,8 +21,9 @@ interface Send {
   readonly operation: string;
   /** How many commands one press makes, one when left out: then what the first made stands in the form. */
   readonly commands?: number;
-  /** For a change with no key, the record it reads before it's sent again. */
-  readonly record?: string;
+  /** For a change with no key, the record it reads before it's sent again; null for one that reads none, whose
+   * refusal by version says that the first may have been recorded (S10's « Suivi », refunds.spec.ts). */
+  readonly record?: string | null;
 }
 
 const text = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
@@ -356,6 +357,29 @@ const SENDS: readonly Send[] = [
     send: "Confirmer le classement",
     operation: "dismissStudioIntentReports",
   },
+  {
+    name: "another refund for the same sum",
+    path: "/finances/remboursements/ref_ben_kit",
+    answers: { getStudioRefund: "example=refused" },
+    fill: async (page) => {
+      await text(page, "Motif").fill("Refusé par le partenaire.");
+      await check(page);
+    },
+    send: "Relancer le remboursement",
+    operation: "relaunchStudioRefund",
+  },
+  {
+    name: "a refund followed",
+    path: "/finances/remboursements/ref_ben_kit",
+    answers: { getStudioRefund: "example=refused" },
+    fill: async (page) => {
+      await page.getByText("Suivre ce remboursement").click();
+      await page.getByRole("radio", { name: /^Demain/u }).check();
+    },
+    send: "Enregistrer le suivi",
+    operation: "followStudioRefund",
+    record: null,
+  },
 ];
 
 /** The form filled and sent, and what Studio answered lost on its way. */
@@ -393,6 +417,7 @@ async function sameTwice({ commands = 1, record }: Send): Promise<void> {
     expect(sent.map((one) => one.idempotencyKey)).not.toContain(null);
     return;
   }
+  if (record === null) return;
   const between = seen.slice(seen.findIndex(isCommand) + 1, seen.findLastIndex(isCommand));
   expect(between.map((one) => `${one.method} ${one.path.split("?")[0] ?? ""}`)).toContain(`GET ${record}`);
 }

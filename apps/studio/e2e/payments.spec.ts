@@ -52,7 +52,7 @@ async function find(page: Page, typed: string): Promise<void> {
 /** The ids the pages don't need never reach their HTML or their payload (T9, T13). */
 async function nothingUnshown(page: Page): Promise<void> {
   const html = await page.content();
-  for (const id of ["br_", "zone_", "ord_", "usr_", "ref_", "var_"]) expect(html, id).not.toContain(`"${id}`);
+  for (const id of ["br_", "zone_", "ord_", "usr_", "var_"]) expect(html, id).not.toContain(`"${id}`);
   expect(html).not.toMatch(/\+226|Debby/u);
 }
 
@@ -64,7 +64,7 @@ test("S09 / À vérifier: what's wrong with each payment, who acts next, both su
   await page.goto("/finances");
   await expect(page).toHaveURL(`${BASE}${LIST}`);
   await expect(title(page)).toHaveText("Paiements");
-  await standsIn(page, "Finances", null);
+  await standsIn(page, "Finances", { tab: "Paiements" });
   await expect(page.getByText(SIMULATION, { exact: true })).toBeVisible();
   await expect(page.getByText(/^Dernière actualisation · 5\s+décembre à 10\s+h$/u)).toBeVisible();
   expect(await sent(TO_CHECK)).toMatchObject([{ path: TO_CHECK, bearer: TOKEN }]);
@@ -350,8 +350,13 @@ test("S09 / Paiement: the sale's final price, the shop's money and its refunds, 
   await expect(fact(sale, "Argent de la boutique")).toHaveText(
     /^10\s+000\s+F\s+CFA · Bloqué\s*Un remboursement de cet achat n’est pas terminé\.$/u,
   );
+  // Each opens on its own page (S10).
+  await expect(rows(page, "Remboursements de ce paiement").getByRole("link")).toHaveAttribute(
+    "href",
+    "/finances/remboursements/ref_debby_ventilateur",
+  );
   await expect(rows(page, "Remboursements de ce paiement")).toHaveText([
-    /^.{9}\s*Différence de prix\s*5\s+000\s+F\s+CFA\s*En cours\s*Mis à jour le 5\s+décembre à 08:30$/u,
+    /^Ouvrir le remboursement .{9}\s*Différence de prix\s*5\s+000\s+F\s+CFA\s*En cours\s*Mis à jour le 5\s+décembre à 08:30$/u,
   ]);
   // Nothing wrong, nothing to ask: nothing beside.
   await expect(page.locator(".record-actions")).toHaveCount(0);

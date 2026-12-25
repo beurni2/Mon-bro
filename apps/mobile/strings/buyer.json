@@ -1569,6 +1569,7 @@
     "unsure": "La réponse n’est pas arrivée. Réessaie.",
     "notChecked": "La vérification n’a pas abouti. Réessaie.",
     "offline": "Connexion nécessaire pour vérifier ce paiement.",
+    "help": "Obtenir de l’aide",
     "follow": "Suivre ce paiement",
     "all": "Voir mes paiements",
     "empty": "Aucun paiement pour le moment.",
@@ -1590,10 +1591,21 @@
     "refs": {
       "reservation": "Réservation {reference}",
       "purchase": "Achat {reference}",
+      "payment": "Paiement {reference}",
       "intent": "Recherche {reference}",
       "case": "Dossier {reference}"
     },
     "noOnline": "Aucun paiement en ligne.",
+    "whichProblem": "Quel est le problème ?",
+    "problems": {
+      "not_confirmed": "Mon argent est parti, mais le paiement n’est pas confirmé",
+      "refund_missing": "Je n’ai pas reçu mon remboursement",
+      "not_supplied": "La boutique ne me donne pas l’article",
+      "asked_more": "La boutique me demande plus que prévu",
+      "defective": "L’article a un défaut",
+      "different": "Ce n’est pas l’article prévu",
+      "other": "Autre problème"
+    },
     "what": "Que s’est-il passé ?",
     "evidence": "Joindre une preuve",
     "photoBox": "Photo de preuve · visuel non disponible",
@@ -1606,9 +1618,12 @@
     "offline": "Tu es hors connexion. Tu pourras envoyer quand la connexion reviendra.",
     "unconfirmed": "La réponse n’est pas arrivée. Réessaie : rien ne sera envoyé deux fois.",
     "notSent": "Rien n’a été envoyé. Réessaie.",
+    "chooseAgain": "Rien n’a été envoyé : ce paiement a changé entre-temps. Choisis de nouveau le problème.",
+    "paymentMoved": "Rien n’a été envoyé : ce paiement a changé entre-temps. Regarde où il en est avant d’envoyer.",
     "already": {
       "reservation": "Un dossier est déjà ouvert pour cette réservation",
       "purchase": "Un dossier est déjà ouvert pour cet achat",
+      "payment": "Un dossier est déjà ouvert pour ce paiement",
       "intent": "Un dossier est déjà ouvert pour cette recherche"
     },
     "alreadyBody": "Ajoute-y tes précisions : ton texte est conservé ici.",
@@ -1654,6 +1669,7 @@
     "added": "Ta précision est envoyée",
     "cancel": "Annuler",
     "seeReservation": "Voir la réservation",
+    "seePayment": "Voir le paiement",
     "outcomes": {
       "reservation_cancelled": "Ta réservation a été annulée",
       "hold_lifted": "Ton retrait peut reprendre",
@@ -1662,6 +1678,7 @@
     "decidedOn": "Décision du {date}",
     "consequences": "Conséquences de la décision",
     "refundDue": "Remboursement dû",
+    "refundDecided": "Remboursement décidé",
     "codeOver": "Le code est invalidé. L’article n’est plus réservé pour toi.",
     "contest": "Contester cette décision",
     "contestNote": "Tu peux contester cette décision une seule fois.",
