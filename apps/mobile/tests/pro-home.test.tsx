@@ -313,13 +313,24 @@ test("a manager with nothing waiting isn't told of pickups they'll never see", a
   expect(screen.queryByText(tp("empty.homeBody"))).toBeNull();
 });
 
-test("Finance reads that nothing waits, and asks the server nothing", async () => {
+test("Finance finds the branch's money there, and Accueil asks the server nothing for it (M04 / Finance)", async () => {
   awa(FINANCE);
   busy();
   await open();
+  expect(await screen.findByTestId("pro-home-money")).toBeTruthy();
+  expect(screen.queryByTestId("pro-home-none")).toBeNull();
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/"))).toEqual([]);
+  await press("sales-money");
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(await screen.findByTestId("money")).toBeTruthy();
+});
+
+test("a role with nothing there at all reads that nothing waits", async () => {
+  awa({ roles: ["manager"], capabilities: ["publish_offers"] });
+  await open();
   expect(await screen.findByTestId("pro-home-none")).toBeTruthy();
   expect(screen.queryByText(tp("empty.homeBody"))).toBeNull();
-  expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/"))).toEqual([]);
+  expect(screen.queryByTestId("sales-money")).toBeNull();
 });
 
 test("the cashier reads « Réservations à remettre »: the next ones and the search, from the list Ventes keeps (F01)", async () => {

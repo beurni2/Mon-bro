@@ -155,6 +155,9 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["prices", "confirm_prices"],
   // Slice 6: the prices asked of the branch, and one pack's (M09; the contract's listBranchPriceInquiries).
   ["asked", "confirm_prices"],
+  // Stage 4, slice 4: the branch's money and what blocks it (M18; the contract's getBranchFinances).
+  ["money", "view_settlements"],
+  ["blocked", "view_settlements"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

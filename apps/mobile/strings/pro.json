@@ -302,6 +302,8 @@
       "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise.",
       "salesTitle": "Accès aux ventes refusé",
       "salesBody": "Les ventes sont traitées par les rôles qui peuvent confirmer la remise des produits.",
+      "moneyTitle": "Accès à l’argent de la boutique refusé",
+      "moneyBody": "L’argent de la boutique est suivi par les rôles qui peuvent voir les règlements.",
       "pricesTitle": "Accès aux prix refusé",
       "pricesBody": "Les prix sont confirmés par les rôles qui en ont le droit dans cette boutique."
     }
@@ -1463,6 +1465,40 @@
       "back": "Revenir aux réservations",
       "goneTitle": "Réservation introuvable",
       "goneBody": "Cette réservation n’est plus dans la liste de la boutique."
+    }
+  },
+  "money": {
+    "title": "Argent de la boutique",
+    "failed": "Impossible d’afficher l’argent de la boutique",
+    "none": "Aucune somme à vous verser pour le moment.",
+    "atPartner": "Fonds confirmés auprès du prestataire",
+    "ready": "Prêt à verser",
+    "onItsWay": "En cours de versement",
+    "waiting": "En attente",
+    "wait": "Peut être versé 48 heures après le retrait.",
+    "blocked": "Bloqué",
+    "paidOut": "Montant réglé",
+    "older": "Versements précédents",
+    "undecided": "Plans d’offre en cours",
+    "toGiveBack": "À rembourser aux clients",
+    "toReturn": "À rendre au prestataire",
+    "toReturnWhy": "Cet argent vous avait déjà été versé.",
+    "toReturnWith": "Référence à donner : {reference}",
+    "others": "Vos autres ventes sont versées normalement.",
+    "noneBlocked": "Aucune vente n’est bloquée.",
+    "sale": "Vente {reference}",
+    "collected": "Retiré {when}",
+    "notCollected": "Pas encore retiré",
+    "wide": {
+      "account_not_verified": "Les versements attendent que votre compte de versement soit prêt.",
+      "shop_restricted": "Les versements attendent la fin de la restriction de votre boutique.",
+      "other": "Mon Bro vérifie vos versements."
+    },
+    "reasons": {
+      "dispute": "Un client a signalé un problème.",
+      "partner_difference": "Le prestataire indique un autre montant. Mon Bro vérifie.",
+      "refund_open": "Un remboursement n’est pas encore terminé sur cette vente.",
+      "other": "Mon Bro vérifie cette vente."
     }
   },
   "counter": {

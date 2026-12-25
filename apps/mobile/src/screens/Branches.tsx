@@ -240,8 +240,8 @@ export function ActiveRole({
 export type DeniedProps = {
   header: ReactNode;
   /** What's refused: the stock (F11), the requests, the branch's offers (M06), its fiche (M20), its
-   * team (M21), its sales (M12, M16) or its price list (M08). */
-  what: "stock" | "requests" | "offers" | "storefront" | "staff" | "sales" | "prices";
+   * team (M21), its sales (M12, M16), its price list (M08) or its money (M18). */
+  what: "stock" | "requests" | "offers" | "storefront" | "staff" | "sales" | "prices" | "money";
   onBack: () => void;
 };
 

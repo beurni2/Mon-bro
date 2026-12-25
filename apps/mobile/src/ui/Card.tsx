@@ -312,6 +312,7 @@ export function Rows({
   wideValues,
   closed,
   plain,
+  labels,
   testID,
 }: {
   title?: string | undefined;
@@ -339,6 +340,8 @@ export function Rows({
   closed?: boolean | undefined;
   /** A sum's lines (handoff 7): close together, no rule between two. */
   plain?: boolean | undefined;
+  /** Labels in ink, or in semibold ink too (handoff 7's F08): what a total is made of, apart from what isn't part of it. */
+  labels?: "ink" | "semibold" | undefined;
   testID?: string | undefined;
 }) {
   const Frame = bare ? View : Card;
@@ -366,7 +369,11 @@ export function Rows({
             plain && closed && index === rows.length - 1 && styles.rowLast,
           ]}
         >
-          <Txt variant="sub" style={stacked ? undefined : SHARES[shareOf(row)].label}>
+          <Txt
+            variant={labels === "semibold" ? "fine" : "sub"}
+            tone={labels ? "ink" : "secondary"}
+            style={stacked ? undefined : SHARES[shareOf(row)].label}
+          >
             {/* A box as wide as its word: the hair space keeps Android from breaking it (`HANG`). */}
             {row.label}
             {shareOf(row) === "tight" && !stacked ? HANG : <Room />}
