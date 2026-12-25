@@ -223,8 +223,9 @@ import {
   listBranchCases,
 } from "./branch-cases.ts";
 import { getBranchDashboard } from "./dashboard.ts";
-import { promiseStudioCaseNews, writeToStudioCaseShop } from "./studio-cases.ts";
+import { addStudioCaseProofs, promiseStudioCaseNews, writeToStudioCaseShop } from "./studio-cases.ts";
 import { answerStudioShopAppeal, decideStudioCase, previewStudioCaseDecision } from "./studio-decisions.ts";
+import { createStudioProofUpload, getStudioProofUpload } from "./studio-proofs.ts";
 import { submitVerification } from "./verification.ts";
 import {
   addSupportCaseMessage,
@@ -490,6 +491,9 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   resolveStudioSupportCase,
   writeToStudioCaseShop,
   promiseStudioCaseNews,
+  addStudioCaseProofs,
+  createStudioProofUpload,
+  getStudioProofUpload,
   previewStudioCaseDecision,
   decideStudioCase,
   answerStudioShopAppeal,
@@ -538,9 +542,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  addStudioCaseProofs: "api/st4-recovery",
-  createStudioProofUpload: "api/st4-recovery",
-  getStudioProofUpload: "api/st4-recovery",
   getPayoutAccount: "api/st4-payout-account",
   requestPayoutAccountCode: "api/st4-payout-account",
   changePayoutAccount: "api/st4-payout-account",

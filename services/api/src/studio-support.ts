@@ -55,6 +55,7 @@ import {
   type HeldSide,
 } from "./shop-side.ts";
 import { shopAppeals, sideWaits } from "./side-state.ts";
+import { opensProofs, proofsOf, signProofs } from "./studio-proofs.ts";
 import { lockLine, lockVariants } from "./stock-ledger.ts";
 import { studioActor } from "./studio-verification.ts";
 import {
@@ -91,9 +92,10 @@ const KINDS: readonly CaseKind[] = [
   "other",
   "shop_sale",
   "shop_restriction",
+  "money_recovery",
 ];
 
-/** The account as a case shows it: masked (the contract's StudioCaseAccount; T13). A shop's has none. */
+/** The account as a case shows it: masked (the contract's StudioCaseAccount; T13). A case without a buyer has none. */
 const accountOf = (row: CaseRow) =>
   row.user_id === null
     ? {}
@@ -117,6 +119,7 @@ export async function studioCase(
   const money = await caseMoney(tx, deps, row, now);
   const paid = bought ?? (await paymentOfCase(tx, row, now))?.money ?? null;
   const side = await sideOf(tx, caseId);
+  const proofs = await proofsOf(tx, caseId);
   return {
     id: row.id,
     reference: row.reference,
@@ -127,8 +130,9 @@ export async function studioCase(
     ...(subject === null ? {} : { subject }),
     ...(money === null ? {} : { money }),
     ...(side === undefined ? {} : { shop: await shopOfCase(tx, deps, caseId, now), can_ask_shop: mayAsk(side) }),
-    statement: row.statement,
+    ...(row.statement === null ? {} : { statement: row.statement }),
     evidence: await evidenceOf(tx, caseId),
+    ...(proofs.length === 0 ? {} : { proofs }),
     ...nextNewsOf(row),
     ...(money === null ? {} : { can_decide: mayDecide(row) }),
     on_hold: row.on_hold,
@@ -220,36 +224,44 @@ async function foundCase(
   return found === undefined ? { refusal: "NOT_FOUND" as const } : caseOperator(request, operationId, found.kind, now);
 }
 
-/** A side of the answer with photos on it: its buyer's, or its shop's. */
-const hasPhotos = (side: unknown): side is Record<string, unknown> => {
-  const photos = (side as { readonly evidence?: unknown } | undefined)?.evidence;
-  return Array.isArray(photos) && photos.length > 0;
+/** The files of a part of the answer: its buyer's photos or its shop's (`evidence`), or its proofs. */
+const filesIn = (part: unknown, field: "evidence" | "proofs"): readonly Record<string, unknown>[] => {
+  const files = (part as Readonly<Record<string, unknown>> | undefined)?.[field];
+  return Array.isArray(files) ? (files as Record<string, unknown>[]) : [];
 };
 
 /**
- * Signs a Studio answer's evidence URLs for its operator (T14), after the transaction, once the read is in
- * the audit trail (spec §32's restricted evidence download): no URL is signed that the trail doesn't hold.
+ * Signs a Studio answer's evidence URLs for its operator, and its proofs' for who opens them (T14), after the
+ * transaction, once the read is in the audit trail (spec §32's restricted evidence download): no URL is signed that the
+ * trail doesn't hold.
  */
 export function finishForOperator(deps: Deps, request: FastifyRequest, operationId: string, caseId: string) {
   return async (answer: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> => {
     const out = structuredClone(answer) as Record<string, unknown>;
-    const sides = [out, out["shop"]].filter(hasPhotos);
-    if (sides.length > 0) {
-      await deps.sql.begin(async (tx) => {
+    const sides = [out, out["shop"] as Record<string, unknown> | undefined].filter(
+      (side) => side !== undefined && filesIn(side, "evidence").length > 0,
+    );
+    const proofs = filesIn(out, "proofs");
+    if (sides.length > 0 || proofs.length > 0) {
+      const read = await deps.sql.begin(async (tx) => {
         const now = await deps.clock.sample(tx);
         const operator = studioActor(request, operationId, now);
         if ("refusal" in operator) throw new Error("studio-support: the operator lost the role mid-answer");
-        await audit(tx, {
+        const opened = opensProofs(request, now) ? proofs : [];
+        const reading = {
           actorId: operator.userId,
-          action: "support_case.evidence_read",
           targetType: "support_case",
           targetId: caseId,
           reason: null,
-          requestId: request.id,
-          now,
-        });
+        } as const;
+        const at = { requestId: request.id, now };
+        if (sides.length > 0) await audit(tx, { ...reading, action: "support_case.evidence_read", ...at });
+        // Said apart: support, who isn't given a proof's file, reads a case's photos too.
+        if (opened.length > 0) await audit(tx, { ...reading, action: "support_case.proof_read", ...at });
+        return { opened, now };
       });
-      for (const side of sides) await signEvidence(deps, side);
+      for (const side of sides) await signEvidence(deps, side as Record<string, unknown>);
+      if (read.opened.length > 0) await signProofs(deps, read.opened, read.now);
     }
     return out;
   };
@@ -650,8 +662,9 @@ export async function resolveStudioSupportCase(
       }
 
       if (locked.state !== "open" && locked.state !== "in_review") return { refusal: "STATE_CONFLICT" };
-      // About the shop of a payment, it's decided instead, as previewed (./studio-decisions.ts; FQ128).
-      if (aboutShop(locked.problem)) return { refusal: "STATE_CONFLICT" };
+      // About the shop of a payment, it's decided instead, as previewed (./studio-decisions.ts; FQ128); and money to get
+      // back ends by itself (./money-recovery.ts).
+      if (aboutShop(locked.problem) || locked.kind === "money_recovery") return { refusal: "STATE_CONFLICT" };
       const holding = held !== undefined && held.stored === "reserved" && held.on_hold;
       const fits = holding ? body.outcome !== "closed" : body.outcome === "closed";
       if (!fits) return { refusal: "INVALID_REQUEST", facts: { param: "outcome" } };

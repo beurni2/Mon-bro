@@ -21,7 +21,7 @@ import type { PaidOrderState } from "./paid-orders.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import { askPartner, type Asker } from "./payment-jobs.ts";
 import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTrouble } from "./payments.ts";
-import { caseAbout, caseAboutForStudio, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
+import { caseAbout, caseAboutForStudio, recoveryAbout, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
 import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
 import { shareOf } from "./shares.ts";
 
@@ -107,6 +107,8 @@ export interface PaymentRow {
   readonly about: CaseAbout | null;
   /** As Studio reads it: a shop's appeal waits there. */
   readonly about_for_studio: CaseAbout | null;
+  /** The case about its money to get back, Studio's alone (T9). */
+  readonly recovery: Pick<CaseAbout, "id" | "reference" | "resolved"> | null;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }
@@ -137,6 +139,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            CASE WHEN o.handed_over_at IS NOT NULL AND o.paid_by = p.debit_id
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
            ${caseAbout(tx, tx`p.id`)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
+           ${recoveryAbout(tx, tx`p.id`)} AS recovery,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,

@@ -26,6 +26,11 @@ const aboutUntil = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
   ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
+/** The case the server opened about money of `payment` to get back (../money-recovery.ts): the last, since none opens before the one before is over. */
+export const recoveryAbout = (tx: Tx, payment: Sql) => tx`(
+  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved')
+  FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'money_recovery'
+  ORDER BY c.opened_at DESC, c.id LIMIT 1)`;
 export interface CaseAbout {
   readonly id: string;
   readonly reference: string;

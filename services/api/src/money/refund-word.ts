@@ -9,6 +9,7 @@
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
+import { recovered } from "../money-recovery.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import { heldOf, post, type Source } from "./journal.ts";
@@ -335,6 +336,7 @@ async function closeTakenBack(tx: Tx, { refund, payment, order, now }: RefundCas
   if (payment.state !== "reversed" || !isOwed(refund) || mayBePaid(refund)) return;
   const source = { id: refund.id, happenedAt: now.epochMicroseconds };
   const left = await coverTakenBack(tx, refund.debitId, order.handedOver, source, now);
-  if (left === 0 && payment.trouble === "taken_back")
-    await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
+  if (left > 0 || payment.trouble !== "taken_back") return;
+  await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
+  await recovered(tx, payment.id, now);
 }

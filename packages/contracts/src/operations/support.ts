@@ -227,7 +227,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/support-cases/{case_id}/proofs",
     summary: "Attach proofs to a case",
     description:
-      "S07 (spec §17): the partner's written answer, or another proof, with a note, on a case about money (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`), in any state. An upload that isn't the operator's own answers NOT_FOUND naming `proof_upload_ids`; one not ready, MEDIA_NOT_READY. A case of another kind answers STATE_CONFLICT, and NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
+      "S07 (spec §17): the partner's written answer, or another proof, with a note, on a case about money (`payment_problem`, `money_recovery`, `shop_sale`, `shop_payout`), in any state. An upload that isn't the operator's own, or is on a case already, answers NOT_FOUND naming `proof_upload_ids`; one not ready, MEDIA_NOT_READY. A case of another kind answers STATE_CONFLICT, and NOT_FOUND to finance (FQ71). A retry with the same key answers the case as it left it.",
     studioRoles: ["support", "finance", "admin"],
     idempotent: true,
     versioned: true,
