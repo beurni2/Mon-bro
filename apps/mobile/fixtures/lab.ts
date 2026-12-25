@@ -2255,6 +2255,84 @@ export const labAlerts = {
   limit: 10,
 };
 
+/** Favoris and « Mes économies » (Stage 3, slice 9), as handoff 6's F11 and F12 draw them, their references told
+ * with their zone and hour (D11): read on 4 December at 9 h 30. */
+const savedAt = "2026-12-04T09:30:00.000Z";
+const flour = dayEntry("var_farine_50kg", "Farine de blé · Marque du Marché · sac de 50\u00a0kg");
+const ricePack = {
+  type: "pack" as const,
+  id: dayRice.id,
+  keptAs: "fav_riz",
+  followed: true,
+  pack: {
+    entry: dayRice,
+    shops: 3,
+    shopsUntil: "2026-12-05T08:00:00.000Z",
+    lowest: { ...wendPrice, confirmedAt: "2026-12-04T08:10:00.000Z", expiresAt: "2026-12-05T08:10:00.000Z" },
+  },
+};
+const keptAwa = {
+  type: "shop" as const,
+  id: "sto_awa",
+  keptAs: "fav_awa",
+  name: "Maison Awa",
+  zone: gounghin.name,
+  closed: false,
+};
+const flourPack = {
+  type: "pack" as const,
+  id: flour.id,
+  keptAs: "fav_farine",
+  followed: true,
+  pack: { entry: flour, shops: 0, lowest: null },
+};
+export const labSaved = {
+  now: savedAt,
+  favourites: [ricePack, flourPack, keptAwa],
+  /** Its price has ended, and the oil isn't followed any more. */
+  ended: [
+    { ...ricePack, pack: { entry: dayRice, shops: 0, lowest: null } },
+    {
+      ...flourPack,
+      id: oil5.id,
+      keptAs: "fav_huile",
+      followed: false,
+      pack: { ...flourPack.pack, entry: dayEntry(oil5.id, oil5.title) },
+    },
+  ],
+  closed: [ricePack, { ...keptAwa, closed: true }],
+  total: 500,
+  savings: [
+    {
+      id: "pur_riz",
+      entry: dayRice,
+      quantity: 1,
+      shop: "Maison Awa",
+      zone: gounghin.name,
+      paid: 13_800,
+      collectedAt: "2026-12-03T14:10:00.000Z",
+      reference: {
+        shop: "Alimentation Wend",
+        zone: pissy.name,
+        each: 14_300,
+        total: 14_300,
+        confirmedAt: "2026-12-03T09:20:00.000Z",
+        saved: 500,
+      },
+    },
+    {
+      id: "pur_ventilateur",
+      entry: dayEntry("var_ventilateur", "Ventilateur"),
+      quantity: 1,
+      shop: "Wend Électronique",
+      zone: pissy.name,
+      paid: 22_000,
+      collectedAt: "2026-12-02T16:00:00.000Z",
+      reference: null,
+    },
+  ],
+};
+
 /** B22 at a price of the day (Stage 3, slice 7): Ben reserves Maison Awa's rice on 2 December at 09:10, to
  * collect at Gounghin before the next day at the same hour. No frame draws it: F37's page, with B06's
  * quantity. */

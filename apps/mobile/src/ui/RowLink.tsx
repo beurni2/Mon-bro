@@ -1,5 +1,7 @@
 // A line that opens a page (handoff 6's F07, F08, F16): its title, a line or two under it when there's something to say,
-// the forward chevron, and a rule after it. The whole line is the target.
+// the forward chevron, and a rule after it. The whole line is the target, less what stands beside it (`action`:
+// the heart of a favourite, F11).
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Icon } from "./Icon.tsx";
@@ -13,6 +15,7 @@ export function RowLink({
   more,
   spoken,
   onPress,
+  action,
   testID,
 }: {
   title: string;
@@ -23,15 +26,17 @@ export function RowLink({
   /** What a screen reader says, when the words shown leave something out. */
   spoken?: string | undefined;
   onPress: () => void;
+  /** Beside the line, a target of its own. */
+  action?: ReactNode;
   testID: string;
 }) {
-  return (
+  const link = (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
       accessibilityLabel={spoken ?? [title, detail, line, more].filter(Boolean).join(". ")}
       testID={testID}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, action ? styles.beside : styles.rule, pressed && styles.pressed]}
     >
       <View style={styles.words}>
         <Txt variant="strong">{title}</Txt>
@@ -46,6 +51,13 @@ export function RowLink({
       <Icon name="forward" color={color.ink} />
     </Pressable>
   );
+  if (!action) return link;
+  return (
+    <View style={[styles.with, styles.rule]}>
+      {link}
+      {action}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -55,9 +67,10 @@ const styles = StyleSheet.create({
     gap: 12,
     minHeight: touch,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: hairline.row,
   },
+  rule: { borderBottomWidth: 1, borderBottomColor: hairline.row },
+  with: { flexDirection: "row", alignItems: "center", gap: 4 },
+  beside: { flex: 1 },
   words: { flex: 1, gap: 2 },
   pressed: { opacity: 0.7 },
 });

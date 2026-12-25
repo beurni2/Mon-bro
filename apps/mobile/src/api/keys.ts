@@ -143,6 +143,14 @@ export const keys = {
   askedShops: (variantId: string, zones: string) => ["asked-shops", variantId, zones] as const,
   /** Slice 8 (B25): the buyer's price alerts, all in one read, with their targets: memory only (T8, T14). */
   alerts: () => ["alerts"] as const,
+  /** Slice 9 (B26): what the buyer keeps, whether they keep anything, and whether they keep one pack or one
+   * shop; and (B27) what they saved. What someone keeps, buys and pays is theirs: memory only (T14). */
+  favourites: () => ["favourites"] as const,
+  favouriteList: () => ["favourites", "list"] as const,
+  anyFavourite: () => ["favourites", "any"] as const,
+  favouriteOf: (type: "pack" | "shop", id: string) => ["favourites", "of", type, id] as const,
+  savings: () => ["savings", "list"] as const,
+  savedTotal: () => ["savings", "total"] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

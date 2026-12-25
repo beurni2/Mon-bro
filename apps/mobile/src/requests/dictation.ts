@@ -13,6 +13,7 @@
 // the app starts (src/requests/recorder.ts).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RecordingStatus } from "expo-audio";
+import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, BackHandler, Linking } from "react-native";
 
@@ -449,6 +450,13 @@ export function useVoice<S extends VoiceSession>({
       sub.remove();
     };
   }, [stepShown]);
+
+  // Another page opened over this one: nothing starts, records or speaks under it. A transcript waits to be read.
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (focused) return;
+    if (asking.current || ["consent", "recording", "sending"].includes(viewRef.current.kind)) latest.current.write();
+  }, [focused]);
 
   // A step outlives no session: signed out, the session expired and replaced, or B05 given over to
   // the catalog's search, the step ends as Back ends it, the recording abandoned and deleted.

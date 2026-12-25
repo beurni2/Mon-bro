@@ -31,6 +31,7 @@ import { color, hairline, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Ask, type AskAction } from "./Ask.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
+import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 
 /** What stands in place of the page. */
 export type DayStopped =
@@ -305,6 +306,8 @@ export type DayPricesProps = {
   answers: { line: string; onOpen: () => void } | null;
   /** Without a price: « Demander le prix », or what was sent (slice 5). */
   ask: { words: AskWords; action: AskAction } | null;
+  /** Keeps the pack in Favoris (slice 9; B26); null until it's known whether it's kept. */
+  heart: HeartProps | null;
   /** « Créer une alerte de prix », or the buyer's own on this pack (slice 8; B25). */
   alert: { own: boolean; onOpen: () => void } | null;
   /** « Élargir mes zones »: without a price, or once zones were added, to change them, also when their
@@ -320,9 +323,11 @@ export function DayPrices(props: DayPricesProps) {
       title={tb("daily.title")}
       onBack={props.onBack}
       backLabel={tb("daily.back")}
+      action={view && props.heart ? <PageHeart heart={props.heart} /> : undefined}
       testID={view ? "day-prices" : "day-prices-waiting"}
     >
       {props.stale ? <Stale stale={props.stale} /> : null}
+      <KeptLine heart={props.heart} />
       {view ? <PackHead entry={view.entry} detail={view.detail} /> : null}
       {stopped?.kind !== "notFollowed" && props.zones.length > 0 ? <Zones zones={props.zones} /> : null}
       {stopped ? <Stopped stopped={stopped} /> : null}

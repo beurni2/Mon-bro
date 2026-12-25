@@ -247,6 +247,9 @@ export const world: {
   /** Slice 8 (B25): the price alerts, another buyer's among them, and how many one may keep (FQ113). */
   alerts: FakeAlert[];
   alertLimit: number;
+  /** Slice 9 (B26, B27): what buyers keep, another's among them, and what Ben's purchases saved. */
+  favourites: FakeFavourite[];
+  savings: FakeSaving[];
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
@@ -367,6 +370,8 @@ export const world: {
   inquiries: [],
   alerts: [],
   alertLimit: 10,
+  favourites: [],
+  savings: [],
   askers: new Map(),
   families: [],
   counts: {},
@@ -3833,6 +3838,115 @@ function alertsAnswer(method: string, path: string, ifMatch: string | undefined,
   return json(200, { alert: alertBody(one), server_time: world.priceTime });
 }
 
+// Stage 3, slice 9 (B26, B27): what a buyer keeps and what their purchases saved, as the contract describes
+// them (`listMyFavourites`, `saveFavourite`, `removeFavourite`, `getMySavings`): each once, as it is now in
+// Mes zones; a saving is the reference's total less what was paid, never under 0, and none without one.
+export type FakeShop = { id: string; name: string; zone: Place; standing?: "verified" | "restricted" | "closed" };
+export type FakeFavourite = {
+  id: string;
+  /** Someone else's: never told from one that isn't there (T7). */
+  other?: boolean;
+  savedAt: string;
+} & ({ pack: FakePack } | { shop: FakeShop });
+export type FakeSaving = {
+  id: string;
+  entry: Entry;
+  quantity?: number;
+  shop: string;
+  paid: number;
+  collectedAt: string;
+  reference: { shop: string; zone: Place; amount: number; confirmedAt: string } | null;
+};
+/** What no buyer may read there, planted in each: who else keeps it, and a budget nothing is measured by (T45). */
+export const SAVED_SENTINELS = { kept_by: "Debby-sentinel-b26", budget_xof: 765_432 };
+/** A favourite, as a test sets it up: Ben's unless `other`. */
+export function keepIn(kept: { pack: FakePack } | { shop: FakeShop }, more: { other?: boolean } = {}): FakeFavourite {
+  const one = {
+    id: `fav_${String(world.favourites.length + 1)}`,
+    savedAt: world.priceTime,
+    ...kept,
+    ...more,
+  };
+  world.favourites.unshift(one);
+  return one;
+}
+const keptId = (one: FakeFavourite) => ("pack" in one ? one.pack.entry.id : one.shop.id);
+function favouriteBody(one: FakeFavourite) {
+  const same = { id: one.id, saved_at: one.savedAt, ...SAVED_SENTINELS, ...planted };
+  if ("shop" in one) {
+    const { id: publicId, name, zone, standing = "verified" } = one.shop;
+    return { type: "shop", ...same, shop: { public_id: publicId, name, zone, ...planted }, standing };
+  }
+  const prices = dayPricesOf(
+    one.pack,
+    world.profile.zones.map((zone) => zone.id),
+  );
+  return {
+    type: "pack",
+    ...same,
+    variant: cardOfEntry(one.pack.entry),
+    followed: one.pack.followed,
+    shops: prices.length,
+    ...(prices[0] ? { lowest: prices[0], counted_until: soonestOf(prices.map((it) => it.expires_at)) } : {}),
+  };
+}
+function savingBody({ id, entry, quantity = 1, shop, paid, collectedAt, reference }: FakeSaving) {
+  const total = reference ? reference.amount * quantity : 0;
+  return {
+    purchase_id: id,
+    product: { variant: cardOfEntry(entry), condition: "new", alternative: false },
+    quantity,
+    branch: { id: `bra_${slug(shop)}`, merchant_id: `mer_${slug(shop)}`, name: shop, zone: gounghin },
+    paid_xof: paid,
+    collected_at: collectedAt,
+    ...(reference
+      ? {
+          reference: {
+            shop: { public_id: slug(reference.shop), name: reference.shop, zone: reference.zone, ...planted },
+            amount_xof: reference.amount,
+            total_xof: total,
+            confirmed_at: reference.confirmedAt,
+          },
+          saved_xof: Math.max(0, total - paid),
+        }
+      : {}),
+    ...SAVED_SENTINELS,
+    ...planted,
+  };
+}
+function savedAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  if (method === "GET" && path === "/v1/me/savings") {
+    const items = world.savings.map(savingBody).sort((a, b) => b.collected_at.localeCompare(a.collected_at));
+    const total = items.reduce((sum, one) => sum + ("saved_xof" in one ? (one.saved_xof ?? 0) : 0), 0);
+    return json(200, { total_xof: total, ...paged(items, query), server_time: world.priceTime });
+  }
+  const route = /^\/v1\/me\/favourites(?:\/([^/]+))?$/.exec(path);
+  if (!route) return null;
+  const mine = world.favourites.filter((one) => !one.other);
+  if (method === "GET" && route[1] === undefined) {
+    const only = query.get("variant_id") ?? query.get("public_id");
+    const items = mine.filter((one) => only === null || keptId(one) === only).map(favouriteBody);
+    return json(200, { ...paged(items, query), server_time: world.priceTime });
+  }
+  if (method === "DELETE") {
+    const one = mine.find((it) => it.id === route[1]);
+    if (!one) return refusal(404, "NOT_FOUND");
+    world.favourites = world.favourites.filter((it) => it !== one);
+    return new Response(null, { status: 204 });
+  }
+  const asked = body as { type: "pack" | "shop"; variant_id?: string; public_id?: string };
+  const already = mine.find((one) => keptId(one) === (asked.variant_id ?? asked.public_id));
+  const answer = (one: FakeFavourite) => json(201, { favourite: favouriteBody(one), server_time: world.priceTime });
+  if (already) return answer(already);
+  if (asked.type === "pack") {
+    const pack = world.packs.find((one) => one.entry.id === asked.variant_id);
+    return pack?.followed ? answer(keepIn({ pack })) : refusal(409, "NOT_FOLLOWED");
+  }
+  const front = world.shops.get(asked.public_id ?? "")?.storefront as Omit<FakeShop, "id"> | undefined;
+  if (!front) return refusal(404, "NOT_FOUND", { param: "public_id" });
+  return answer(keepIn({ shop: { ...front, id: asked.public_id ?? "" } }));
+}
+
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
 // (`listBranchPriceInquiries`, `answerPriceInquiry`, `withdrawPriceAnswer`): a row a pack, those who wait
 // first, the first asked first; an answer for one buyer alone, at the version read, that publishes nothing.
@@ -4877,6 +4991,7 @@ export function answer(
     dayAnswer(method, path, query) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
+    savedAnswer(method, path, query, body) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -4973,6 +5088,8 @@ export async function installFakeApi(): Promise<void> {
   world.inquiries = [];
   world.alerts = [];
   world.alertLimit = 10;
+  world.favourites = [];
+  world.savings = [];
   world.askers = new Map();
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));

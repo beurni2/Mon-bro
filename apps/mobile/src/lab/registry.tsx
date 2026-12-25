@@ -9,7 +9,7 @@ import { tb, tp } from "../copy/index.ts";
 import { buyerTabs, proTabs } from "../nav/tabs.ts";
 import { Home } from "../screens/Home.tsx";
 import { LostNumber } from "../screens/LostNumber.tsx";
-import { Me } from "../screens/Me.tsx";
+import { Me, type MeProps } from "../screens/Me.tsx";
 import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
@@ -66,6 +66,10 @@ import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../s
 import type { DayComparison } from "../api/daily.ts";
 import type { AskedDetail } from "../api/inquiries.ts";
 import { alertsLine, alertViewOf, lowestLine } from "../daily/alertWords.ts";
+import { favouriteViewOf, savingViewOf, totalOf } from "../saved/savedWords.ts";
+import type { Favourite, Saving } from "../api/saved.ts";
+import type { HeartProps } from "../screens/Heart.tsx";
+import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
 import { findPacks, homePackViewOf, packViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
@@ -238,6 +242,7 @@ import {
   labCounter,
   labDashboard,
   labAlerts,
+  labSaved,
   labAsk,
   labAsked,
   labDay,
@@ -1913,6 +1918,7 @@ const shopPage = (
     view={shop ? shopViewOf(shop, Date.parse(shop.serverTime)) : null}
     stopped={null}
     stale={null}
+    heart={heart()}
     changed={false}
     categories={labShop.categories}
     reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
@@ -1954,6 +1960,7 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     unknown={false}
     onShop={noop}
     onReserve={noop}
+    heart={heart()}
     answers={null}
     ask={null}
     alert={comparison?.prices.length ? { own: false, onOpen: noop } : null}
@@ -1994,6 +2001,54 @@ const askedPage = (asked: AskedDetail) => (
 );
 
 const same = (text: string) => ({ text, spoken: text });
+/** B26 · Favoris and B27 · Mes économies (Stage 3, slice 9), as their flow draws them (src/saved/SavedFlow.tsx),
+ * and the heart of a pack's page or a shop's. */
+const heart = (kept = false, more: Partial<HeartProps> = {}): HeartProps => ({
+  kept,
+  added: false,
+  notice: null,
+  onPress: noop,
+  ...more,
+});
+const savedNow = Date.parse(labSaved.now);
+const favourites = (items: readonly Favourite[], more: Partial<FavouritesPageProps> = {}) => (
+  <FavouritesPage
+    onBack={noop}
+    items={items.map((one) => favouriteViewOf(one, savedNow, true))}
+    stopped={null}
+    stale={null}
+    notice={null}
+    onOpen={noop}
+    onHeart={noop}
+    {...more}
+  />
+);
+const savings = (items: readonly Saving[], total: number | null = null) => (
+  <SavingsPage
+    onBack={noop}
+    total={total === null ? null : totalOf(total)}
+    items={items.map((one) => savingViewOf(one, labSaved.now))}
+    stopped={null}
+    stale={null}
+  />
+);
+const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
+  <WithTabs active="moi">
+    <Me
+      signedIn
+      name={fixtures.name}
+      phoneSuffix={fixtures.phoneSuffix}
+      onPreferences={noop}
+      onReservations={noop}
+      onFavourites={null}
+      savings={null}
+      onSupport={noop}
+      onPro={noop}
+      onSignOut={noop}
+      {...more}
+    />
+  </WithTabs>
+);
 /** B25 · Mes alertes (Stage 3, slice 8), as its flow draws them (src/daily/AlertFlow.tsx). */
 const alertsAt = Date.parse(labAlerts.later);
 const alertsPage = (alerts: readonly PriceAlert[], more: Partial<AlertsPageProps> = {}) => (
@@ -2973,20 +3028,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <Plans kind="buying" zones={fixtures.zones} onKind={noop} />
     </WithTabs>
   ),
-  "B29-moi": () => (
-    <WithTabs active="moi">
-      <Me
-        signedIn
-        name={fixtures.name}
-        phoneSuffix={fixtures.phoneSuffix}
-        onPreferences={noop}
-        onReservations={noop}
-        onSupport={noop}
-        onPro={noop}
-        onSignOut={noop}
-      />
-    </WithTabs>
-  ),
+  "B29-moi": () => moi(),
+  // Built from components (Stage 3, slice 9): once something is kept and something was bought.
+  "B29-favoris-et-economies": () =>
+    moi({ onFavourites: noop, savings: { total: totalOf(labSaved.total), onOpen: noop } }),
   "B29-moi-invite": () => (
     <WithTabs active="moi">
       <Me signedIn={false} zones={{ city: ouagadougou.name, zones: fixtures.zones }} onSignIn={noop} onZones={noop} />
@@ -3325,6 +3370,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     alertsPage(labAlerts.reached, {
       stale: { reason: "offline", refreshedAt: refreshedOf(labAlerts.later), onRetry: noop },
     }),
+  "B26-enregistre": () => favourites(labSaved.favourites),
+  // Built from components (slice 9): one taken off, to put back; a price that ended and a pack no longer
+  // followed; a shop that welcomes nobody for now; nothing kept; and as last read offline (T52).
+  "B26-retire": () =>
+    favourites(labSaved.favourites.map((one, index) => (index === 1 ? { ...one, keptAs: null } : one))),
+  "B26-expire": () => favourites(labSaved.ended),
+  "B26-boutique-indisponible": () => favourites(labSaved.closed),
+  "B26-aucun-favori": () => favourites([]),
+  "B26-hors-connexion": () =>
+    favourites(labSaved.favourites, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labSaved.now), onRetry: noop },
+      notice: { of: "pack-var_farine_50kg", text: tb("favourites.offline"), wait: false, turn: 0 },
+    }),
+  "B27-achat-termine": () => savings(labSaved.savings, labSaved.total),
+  "B27-sans-reference": () => savings(labSaved.savings.slice(1)),
+  "B27-aucun-achat": () => savings([]),
+  // Built from components (slice 9): the pack just kept, from its page.
+  "B11-ajoute-aux-favoris": () => dayPrices(labDay.several, { heart: heart(true, { added: true }) }),
   "M04-prix-a-confirmer": () =>
     dashboard(labDashboard.prices, {
       header: <ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />,
