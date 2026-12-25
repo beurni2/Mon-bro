@@ -59,9 +59,9 @@ export type VoiceView =
   | { kind: "unclear" }
   /** B05 / Enregistrement interrompu: a call, the app sent away, the recorder failing. */
   | { kind: "interrupted" }
-  /** B05 / Transcription impossible: `retry` when the same recording (or the consent's read, `why`
-   * "consent", before anything was recorded) may go again. */
-  | { kind: "failed"; retry: boolean; why: "transcription" | "consent" };
+  /** B05 / Transcription impossible: `retry` when the same recording may go again, or, before anything was
+   * recorded, the consent's read (`why` "consent") or the session's start ("start"). */
+  | { kind: "failed"; retry: boolean; why: "transcription" | "consent" | "start" };
 
 /** The microphone beside the words: offered, held with its reason, or not drawn. */
 export type Mic = { kind: "ready" } | { kind: "held"; why: "offline" | "off" } | null;
@@ -89,10 +89,15 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
+/** What `open` came to: a session, "off" when voice isn't available now, "failed" when trying again may do,
+ * null when the page moved on. */
+export type Opened<S> = S | "off" | "failed" | null;
+
 export function useVoice<S extends VoiceSession>({
   send,
   online,
   session,
+  open,
   place,
   say = buyerSaid,
   onHeard,
@@ -103,7 +108,9 @@ export function useVoice<S extends VoiceSession>({
   online: boolean;
   /** The session the screen draws, its last answer; null when the screen isn't guided. */
   session: S | null;
-  /** The session's own recording paths (`intentVoice`, `selectionVoice`). */
+  /** B10 has no session before the microphone's press, which starts one. */
+  open?: (() => Promise<Opened<S>>) | undefined;
+  /** The session's own recording paths (`intentVoice`, `selectionVoice`, `dayVoice`). */
   place: VoicePlace;
   /** The words the hook says, in the screen's address; the buyer's by default. */
   say?: (key: VoiceSaid) => string;
@@ -116,7 +123,8 @@ export function useVoice<S extends VoiceSession>({
 }) {
   const client = useQueryClient();
   const [view, setView] = useState<VoiceView>({ kind: "idle" });
-  /** Voice answered AI_UNAVAILABLE for this session: held until another session. */
+  /** Voice answered AI_UNAVAILABLE for this session: held until another session. "" when none could be
+   * started (`open`). */
   const [offFor, setOffFor] = useState<string | null>(null);
   const turn = useRef(0);
   /** The view as last shown, for the handlers between renders (`show` keeps it). */
@@ -132,8 +140,11 @@ export function useVoice<S extends VoiceSession>({
   const cancel = useRef<AbortController | null>(null);
   /** The session the step shown began in: a step outlives no session (`write` when it changes). */
   const stepFor = useRef<string | null>(null);
-  /** A press of the microphone still deciding (the permission, the consent): a second waits. */
-  const asking = useRef(false);
+  /** The press of the microphone still deciding (the session, the permission, the consent), by its turn: a
+   * second waits. */
+  const asking = useRef<number | null>(null);
+  /** A session is being started for it (`open`): the page stays as it was. */
+  const [opening, setOpening] = useState(false);
   /** The handlers as of the last render, for the recorder's and the system's callbacks. */
   const latest = useRef<{
     interrupt: () => Promise<void>;
@@ -167,13 +178,13 @@ export function useVoice<S extends VoiceSession>({
     turn.current += 1;
     return turn.current;
   };
-  const failed = (retry: boolean, why: "transcription" | "consent" = "transcription") => {
+  const failed = (retry: boolean, why: Extract<VoiceView, { kind: "failed" }>["why"] = "transcription") => {
     show({ kind: "failed", retry, why });
   };
   /** Voice held for this session (AI_UNAVAILABLE, or a disclosure the app has no words for), said
    * as it answers the buyer's press (T51). */
   const holdOff = (id: string | null) => {
-    setOffFor(id);
+    setOffFor(id ?? "");
     show({ kind: "idle" });
     AccessibilityInfo.announceForAccessibility(say("heldOff"));
   };
@@ -228,7 +239,9 @@ export function useVoice<S extends VoiceSession>({
     else if (heard.kind === "unclear") show({ kind: "unclear" });
     else if (heard.kind === "off") holdOff(held.session.id);
     else if (heard.kind === "expired") {
-      show({ kind: "idle" });
+      // B05 has a page for it; B10 says that the recording is gone, and starts another session.
+      if (open) stepFor.current = null;
+      show({ kind: open ? "interrupted" : "idle" });
       onExpired(held.session);
     } else if (heard.kind === "consent") {
       await askConsent(at);
@@ -324,15 +337,31 @@ export function useVoice<S extends VoiceSession>({
   /** The microphone pressed (and "Recommencer"). A second press while the first still decides
    * waits for it: the phone takes one permission request at a time. */
   const start = async () => {
-    if (asking.current) return;
+    if (asking.current !== null) return;
     const at = next();
     drop();
-    const target = sessionRef.current;
     // The microphone is held then, and a press does nothing; nor does any other way in.
-    if (!online || !target || !target.voice_available) return;
-    stepFor.current = target.id;
-    asking.current = true;
+    if (!online) return;
+    asking.current = at;
     try {
+      let target: Opened<S> = sessionRef.current;
+      if (!target && open) {
+        // The page as it was while it starts, over « Réessayer » too.
+        show({ kind: "idle" });
+        setOpening(true);
+        target = await open();
+        if (at === turn.current) setOpening(false);
+      }
+      if (at !== turn.current || target === null) return;
+      if (target === "failed") {
+        failed(true, "start");
+        return;
+      }
+      if (target === "off" || !target.voice_available) {
+        if (open) holdOff(target === "off" ? null : target.id);
+        return;
+      }
+      stepFor.current = target.id;
       const allowed = await micPermission();
       if (at !== turn.current) return;
       if (allowed === "denied") {
@@ -341,7 +370,7 @@ export function useVoice<S extends VoiceSession>({
       }
       await askConsent(at);
     } finally {
-      asking.current = false;
+      if (asking.current === at) asking.current = null;
     }
   };
 
@@ -377,9 +406,12 @@ export function useVoice<S extends VoiceSession>({
     else await askConsent(at);
   };
 
-  /** Back, "Écrire plutôt", "Annuler": B05 as it was, the words untouched, nothing sent. */
+  /** Back, "Écrire plutôt", "Annuler": B05 as it was, the words untouched, nothing sent. A session still
+   * starting is no reason to hold the next press. */
   const write = () => {
     next();
+    if (opening) asking.current = null;
+    setOpening(false);
     startedAt.current = null;
     drop();
     if (viewRef.current.kind === "recording") void recorder.abandon();
@@ -455,7 +487,8 @@ export function useVoice<S extends VoiceSession>({
   const focused = useIsFocused();
   useEffect(() => {
     if (focused) return;
-    if (asking.current || ["consent", "recording", "sending"].includes(viewRef.current.kind)) latest.current.write();
+    if (asking.current !== null || ["consent", "recording", "sending"].includes(viewRef.current.kind))
+      latest.current.write();
   }, [focused]);
 
   // A step outlives no session: signed out, the session expired and replaced, or B05 given over to
@@ -483,17 +516,21 @@ export function useVoice<S extends VoiceSession>({
   const unknownWords = known !== undefined && !knowsDisclosure(known);
   // A disclosure this app has no words for holds the microphone: consent is never asked blind.
   const mic: Mic =
-    session === null
+    session === null && !open
       ? null
       : !online
         ? { kind: "held", why: "offline" }
-        : !session.voice_available || offFor === session.id || unknownWords
+        : session?.voice_available === false || offFor === (session?.id ?? "") || unknownWords
           ? { kind: "held", why: "off" }
           : { kind: "ready" };
 
   return {
     view,
     mic,
+    /** None could be started at the microphone's last press (`open`). */
+    off: offFor === "",
+    /** Pressed, and its session is starting: `write` lets it go. */
+    opening,
     start: () => void start(),
     accept: () => void accept(),
     /** "Arrêter": before the microphone opened (a screen reader still speaking), nothing to keep. */

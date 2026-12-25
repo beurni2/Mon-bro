@@ -39,7 +39,13 @@ export type DayPack = {
   lowest: DayPrice | null;
 };
 /** `serverTime`: the server's time of the answer (T1). */
-export type DayPacks = { items: DayPack[]; serverTime: string };
+export type DayPacks = {
+  items: DayPack[];
+  serverTime: string;
+  /** Whether a search in the buyer's own words, or by voice, would be answered now (T69). */
+  words: boolean;
+  voice: boolean;
+};
 
 export type DayComparison = {
   entry: BuyerEntry;
@@ -115,12 +121,15 @@ export const dayPacksQuery = (send: Send, zones: string) => async (): Promise<Fe
   }
   if (last === null) throw new FailureError({ kind: "unavailable" });
   // The last page's time: the list came with it, so its age counts from there (T1).
-  return { data: { items: [...packs.values()], serverTime: last.data.server_time }, at: last.at };
+  const { server_time: serverTime, words_served: words, voice_served: voice } = last.data;
+  return { data: { items: [...packs.values()], serverTime, words, voice: words && voice }, at: last.at };
 };
+
+export type HomePacks = Pick<DayPacks, "items" | "serverTime">;
 
 /** Accueil's packs (B04): the first two, as the server orders them, those with a price first. */
 const HOME_PACKS = 2;
-export const homePacksQuery = (send: Send, zones: string) => async (): Promise<Fetched<DayPacks>> => {
+export const homePacksQuery = (send: Send, zones: string) => async (): Promise<Fetched<HomePacks>> => {
   const { data, at } = await fetched(
     send,
     { method: "GET", path: "/v1/daily-prices", query: { zone_id: zones.split(","), limit: HOME_PACKS } },

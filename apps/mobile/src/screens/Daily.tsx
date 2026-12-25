@@ -15,6 +15,7 @@
 // The flow (src/daily/DayFlow.tsx) holds every piece of state and src/daily/dayWords.ts the words.
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { MOST_MESSAGE } from "../api/guidance.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { AskWords } from "../daily/askWords.ts";
@@ -30,6 +31,7 @@ import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Ask, type AskAction } from "./Ask.tsx";
+import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./DayGuided.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 
@@ -152,7 +154,7 @@ export function PackLine({
 export type DayListProps = {
   onBack: () => void;
   zones: readonly string[];
-  /** What's typed: it shortens the list on the phone. */
+  /** What's typed: it shortens the list on the phone; only words asked for go further. */
   words: string;
   onWords: (words: string) => void;
   /** The packs to show; null until they're read. */
@@ -168,6 +170,14 @@ export type DayListProps = {
   onOpen: (id: string) => void;
   /** « Élargir mes zones », once zones were added, to change them. */
   onWiden: (() => void) | null;
+  /** The keyboard's search key. */
+  onSubmit: () => void;
+  /** Nothing to list, and why, in one line under « Aucun produit trouvé »; null when there's something, or
+   * when « Rechercher » may still find it. */
+  missing: string | null;
+  /** What helps to find a pack in the buyer's own words, under the field (src/screens/DayGuided.tsx). */
+  help: DayHelp | null;
+  mic: DayMic;
   /** « Proposer ce produit » when what's typed isn't followed (FQ68); null for a guest, who reads that it
    * needs an account, as in Trouve-moi ça's search. */
   onPropose: (() => void) | null;
@@ -175,8 +185,7 @@ export type DayListProps = {
 
 /** B10 · Produits, Aucun produit, Format non suivi. */
 export function DayList(props: DayListProps) {
-  const { packs, stopped } = props;
-  const none = packs !== null && packs.length === 0;
+  const { packs, stopped, missing, mic } = props;
   return (
     <Screen
       title={tb("daily.title")}
@@ -194,16 +203,22 @@ export function DayList(props: DayListProps) {
       {stopped ? <Stopped stopped={stopped} /> : null}
       {packs && !props.followed ? <Txt testID="day-empty">{tb("daily.empty")}</Txt> : null}
       {packs && props.followed ? (
-        <SearchField
-          label={tb("daily.search")}
-          value={props.words}
-          onChange={props.onWords}
-          maxLength={120}
-          testID="day-search"
-        />
+        <>
+          <SearchField
+            label={tb("daily.search")}
+            value={props.words}
+            onChange={props.onWords}
+            onSubmit={props.onSubmit}
+            maxLength={MOST_MESSAGE}
+            after={mic.onMic ? <DayMicButton onPress={mic.onMic} /> : null}
+            testID="day-search"
+          />
+          <DayMicLine mic={mic} />
+          {props.help ? <Help help={props.help} /> : null}
+        </>
       ) : null}
       {packs && props.otherFormats ? <Txt testID="day-other-formats">{tb("daily.otherFormats")}</Txt> : null}
-      {packs && !none ? (
+      {packs && packs.length > 0 ? (
         <View>
           {packs.map((pack) => (
             <PackLine key={pack.id} pack={pack} onOpen={props.onOpen} />
@@ -215,15 +230,15 @@ export function DayList(props: DayListProps) {
           {props.capped}
         </Txt>
       ) : null}
-      {props.followed && none ? (
+      {missing ? (
         <View style={styles.lines}>
           <Txt variant="strong" testID="day-no-match">
             {tb("daily.noMatch")}
           </Txt>
-          <Txt variant="sub">{tb("daily.noMatchBody")}</Txt>
+          <Txt variant="sub">{missing}</Txt>
         </View>
       ) : null}
-      {props.followed && (none || props.otherFormats) ? (
+      {missing || props.otherFormats ? (
         props.onPropose ? (
           <Button kind="secondary" label={tb("find.suggest")} onPress={props.onPropose} testID="day-propose" />
         ) : (

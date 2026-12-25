@@ -237,6 +237,7 @@ export function SearchField({
   onChange,
   onSubmit,
   maxLength,
+  after,
   testID,
 }: {
   label: string;
@@ -245,6 +246,8 @@ export function SearchField({
   /** The keyboard's search key: for a search sent only when asked (B05), not as the words change. */
   onSubmit?: (() => void) | undefined;
   maxLength?: number;
+  /** A control at the field's end, on its first line: the microphone (B10). */
+  after?: ReactNode;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
@@ -276,6 +279,7 @@ export function SearchField({
           scrollEnabled={false}
           style={[styles.input, styles.grow]}
         />
+        {after}
       </View>
     </View>
   );

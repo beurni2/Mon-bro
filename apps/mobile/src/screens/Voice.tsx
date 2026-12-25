@@ -51,25 +51,28 @@ export type VoiceFrame = (parts: {
   dock: ReactNode;
   children: ReactNode;
 }) => ReactNode;
-const findFrame: VoiceFrame = ({ testID, onBack, backLabel, dockBack, noBack, dock, children }) => (
-  <Screen
-    title={tb("find.title")}
-    {...(noBack ? {} : { onBack, backLabel })}
-    dock={
-      noBack && dockBack ? (
-        <View style={styles.stack}>
-          {dock}
-          <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" />
-        </View>
-      ) : (
-        dock
-      )
-    }
-    testID={testID}
-  >
-    {children}
-  </Screen>
-);
+/** A buyer's page around it: B05's, or B10's under its own title. */
+export const buyerFrame =
+  (title: string): VoiceFrame =>
+  ({ testID, onBack, backLabel, dockBack, noBack, dock, children }) => (
+    <Screen
+      title={title}
+      {...(noBack ? {} : { onBack, backLabel })}
+      dock={
+        noBack && dockBack ? (
+          <View style={styles.stack}>
+            {dock}
+            <Button kind="text" label={backLabel} onPress={onBack} testID="voice-back" />
+          </View>
+        ) : (
+          dock
+        )
+      }
+      testID={testID}
+    >
+      {children}
+    </Screen>
+  );
 
 /** What the field draws of the voice: the microphone, and its line. */
 export type VoiceSlot = {
@@ -244,7 +247,7 @@ export type FindVoiceProps = {
 export function FindVoice(props: FindVoiceProps) {
   const { view } = props;
   const w = props.w ?? buyerVoice;
-  const frame = props.frame ?? findFrame;
+  const frame = props.frame ?? buyerFrame(tb("find.title"));
   const label = props.label ?? tb("find.words");
   // Said once as it appears, on iOS too (a live region speaks only on Android, and only on a change):
   // the consent that didn't go, the transcription on its way, the transcript to check, and each
@@ -443,6 +446,7 @@ function stopLine(view: FindVoiceProps["view"], w: VoiceWords): string | null {
   if (view.kind === "interrupted") return w("interrupted");
   if (view.kind !== "failed") return null;
   if (view.why === "consent") return w("consentUnread");
+  if (view.why === "start") return w("notStarted");
   return view.retry ? w("failed") : w("failedAgain");
 }
 

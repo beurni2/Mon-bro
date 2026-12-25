@@ -369,6 +369,7 @@
     "interrupted": "L’enregistrement a été interrompu et supprimé.",
     "failed": "La transcription n’a pas pu aboutir. Tu peux réessayer ou écrire.",
     "failedAgain": "La transcription n’a pas pu aboutir. Tu peux recommencer ou écrire.",
+    "notStarted": "L’enregistrement n’a pas pu commencer. Tu peux réessayer ou écrire.",
     "consentUnread": "Ton accord n’a pas pu être lu. Tu peux réessayer ou écrire.",
     "a11y": {
       "starting": "L’enregistrement va commencer. Parle après ce message.",
@@ -1365,6 +1366,7 @@
     "empty": "Aucun produit suivi pour le moment.",
     "noMatch": "Aucun produit trouvé",
     "noMatchBody": "Le Prix du Jour ne suit pas encore ce produit.",
+    "noMatchSize": "Le Prix du Jour ne suit pas encore ce produit dans ce format.",
     "proposeGuest": "Il faut un compte pour proposer ce produit à l’équipe catalogue.",
     "otherFormats": "Ce format n’est pas suivi. Voici les autres.",
     "notFollowed": "Le Prix du Jour ne suit pas ce produit.",
@@ -1376,7 +1378,17 @@
     "stale": "Ces prix ont pu expirer.",
     "added": "Pour cette comparaison",
     "addedNote": "Ajoutée pour cette fois seulement.",
-    "addedNoteMany": "Ajoutées pour cette fois seulement."
+    "addedNoteMany": "Ajoutées pour cette fois seulement.",
+    "whichBrand": "Quelle marque ?",
+    "whichGrade": "Quelle qualité ?",
+    "whichSize": "Quel format ?",
+    "isIt": "C’est bien ça ?",
+    "valueOf": "{label} : {value}",
+    "micOpening": "Ouverture du micro…",
+    "foundOne": "1 produit trouvé",
+    "found": "{count} produits trouvés",
+    "onlyName": "Mon Bro n’a pas pu lire ta recherche. Écris seulement le nom du produit, par exemple « riz ».",
+    "changeChoice": "Changer mon choix"
   },
   "ask": {
     "button": "Demander le prix",
