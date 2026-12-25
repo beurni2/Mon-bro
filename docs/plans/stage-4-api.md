@@ -94,13 +94,15 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop. E
 | 3 | `api/st4-partner` | The adapter's interface, the simulated partner, the adapter's suite | (dev's own tables) | Every outcome of section 3 plays in a test |
 | 4a | `api/st4-posting-rules` | The posting rules, and a refund's state `cancelled`, which frees its amount, in `packages/domain` | | The generated histories pass |
 | 4b | `api/st4-journal` | Paid orders, the partner's debits and the journal | 0058 | The spec's worked example, franc for franc |
-| 5 | `api/st4-payments` | Payment attempts, the callback's route and inbox, the follow-up, a payment taken back, Mes paiements and Studio's lookup (section 7); the script `money` itself | 0059 | F03, F04 (their money halves), in the tests |
-| 5b | `api/st4-ops-ci` | The `ops` workflow offers the script `money` (a CI-configuration pull request, under a freeze) | | The first simulated payment on `dev`, with the founder's yes: B28 and S09 there |
+| 5a | `api/st4-payments` | Payment attempts, the callback's route and inbox, the follow-up, a payment taken back (section 7) | 0059 | F03, F04 (their money halves), in the tests |
+| 5b | `api/st4-payment-reads` | Mes paiements, « Vérifier le statut », Studio's lookup and its payments to check (section 7) | | B28 and S09 answer in the tests, each to its own readers |
+| 5c | `api/st4-money-script` | The simulated partner on `dev`: its tables, its key, its messages; the script `money` | | The script rehearsed in the session |
+| 5d | `api/st4-ops-ci` | The `ops` workflow offers the script `money` (a CI-configuration pull request, under a freeze) | | The first simulated payment on `dev`, with the founder's yes: B28 and S09 there |
 | 6 | `api/st4-refunds` | Refunds, their follow-up and reconciliation (section 8) | 0060 | F12, F16, UX10; S10 on `dev` |
 | 7 | `api/st4-disputes` | Cases about a payment, disputes, the shop's cases, a payment taken back before the payout (section 8) | 0061 | F14's first half; B30, M19 and S07 on `dev` |
 | 8a | `api/st4-payout-account` | The payout account, its verification and its change (FQ129) | 0062 | M18's account on `dev` |
 | 8b | `api/st4-settlements` | What's payable, batches, payouts, the shop's finances; a dispute or a reversal once a payout is sent (section 9) | 0063 | F14; S11 and M18 on `dev` |
-| 9 | `api/st4-reconciliation` | Statements, differences, corrections (section 9) | 0064 | F13; S12 on `dev` |
+| 9 | `api/st4-reconciliation` | Statements, differences, corrections (section 9); giving back a debit nobody asked for, and ending the payment that later named it (`stage-4-payments.md`, section 3) | 0064 | F13; S12 on `dev` |
 | 10 | `api/st4-money-health` | The incident dashboard's measures, the daily jobs, the races and load of the whole | 0065 | Spec §33's measures in Studio; Gate B's money checks rehearsed |
 | 11 | `api/st4-gate-b` | Gate B's report, both stages, with the other lanes' parts | | The founder's answer |
 
@@ -132,13 +134,13 @@ Names are settled in the slices. Every answer carries `server_time`; every sum i
 ## 7. Payments (slice 5)
 
 - **Starting one** is a service function: lock the order; refuse when it's no longer open or already has a confirmed debit; find an unresolved attempt and reuse it whatever the device (T33; F01's half); else write the attempt, its reference and its dispatch job together. The partner is called after the commit, with no transaction open (T24; spec §25). The buyer's « Payer » is Stage 6's; here the script starts the payment and the worker makes the call.
-- **The callback:** check the signature on the raw body, store it once by the partner's event id, answer once it's stored, and queue the job. The same event again answers the same and changes nothing. A bad signature stores nothing and is counted.
+- **The callback:** check the signature on the raw body, store it once by the partner's event id, answer once it's stored, and queue the job. The same event again answers the same and changes nothing. A bad signature stores nothing and leaves a line in the log.
 - **The follow-up:** a job per unresolved attempt asks the partner with growing gaps, and keeps asking after the attempt's hold has ended, since an ended hold proves nothing (T35). After ten minutes without an answer (FQ25's verification window), the payment reads `to_verify`: « Ton paiement est en cours de vérification. Ne paie pas une deuxième fois. »
 - **Out of order** (F04): a late « pending » never undoes « confirmed »; two results that disagree ask the partner's own record, and both are kept.
 - **A debit that serves nothing** is confirmed as taken, never as a place, and owed back at once (T35; F05's half): this slice posts what's owed, and slice 6 makes the refunds, those already owed included.
 - **A wrong amount** is posted as what was really taken, to the unexplained funds, never as the order's payment, and opens an investigation (F13).
 - **A payment taken back** by the partner after its confirmation reads `reversed` for the buyer and is posted at once. What the order still holds is blocked, and section 8 says where the loss goes.
-- **A buyer's payer number is never asked, received or stored:** it's entered on the partner's page.
+- **A buyer's payer number is never asked for, read or shown:** it's entered on the partner's page. The partner's raw messages, kept as evidence and read by no route, may hold it: how long they're kept is decided before a real partner (FQ22).
 
 ## 8. Refunds and disputes (slices 6 and 7)
 

@@ -146,8 +146,20 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (pending > 0 && !pays.has(id)) wrong.push(`${id}: it pays no order, and isn't owed back`);
   }
   const orders = await tx<
-    { id: string; state: string; due: string; final: string | null; paid_by: string | null; because: string | null }[]
-  >`SELECT id, state, due_now_xof AS due, final_price_xof AS final, paid_by, ended_because AS because FROM app.paid_order`;
+    {
+      id: string;
+      state: string;
+      due: string;
+      final: string | null;
+      paid_by: string | null;
+      because: string | null;
+      back: boolean;
+    }[]
+  >`
+    SELECT o.id, o.state, o.due_now_xof AS due, o.final_price_xof AS final, o.paid_by, o.ended_because AS because,
+           EXISTS (SELECT 1 FROM app.journal_entry j WHERE j.debit_id = o.paid_by AND j.kind = 'payment_taken_back'
+                   AND j.posted_at <= o.ended_at) AS back
+    FROM app.paid_order o`;
   for (const order of orders) {
     if (order.paid_by === null) {
       if (lines.some((row) => row.source === order.id)) wrong.push(`${order.id}: nobody paid, and money moved`);
@@ -162,7 +174,9 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
       wrong.push(`${order.id}: the shop's share isn't what was paid of the final price`);
     }
     const ended = order.because === "not_supplied" ? "share_owed_back" : "pending_owed_back";
-    if (order.because !== null && !did.has(ended)) wrong.push(`${order.id}: it ended, and its money isn't owed back`);
+    // One whose payment the partner took back before it ended left nothing to owe: its buyer had their money already.
+    if (order.because !== null && !did.has(ended) && !order.back)
+      wrong.push(`${order.id}: it ended, and its money isn't owed back`);
     if (order.state === "open" && own.some((row) => row.source === order.id))
       wrong.push(`${order.id}: open, and its money moved`);
   }

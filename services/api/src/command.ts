@@ -577,7 +577,12 @@ export interface OutboxEvent {
     | "price.withdrawn"
     | "price_inquiry.opened"
     | "price_answer.given"
-    | "price_answer.withdrawn";
+    | "price_answer.withdrawn"
+    | "payment.started"
+    | "payment.confirmed"
+    | "payment.failed"
+    | "payment.to_verify"
+    | "payment.reversed";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -600,7 +605,8 @@ export interface OutboxEvent {
     | "daily_pack"
     | "retail_quote"
     | "price_inquiry"
-    | "price_answer";
+    | "price_answer"
+    | "payment";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

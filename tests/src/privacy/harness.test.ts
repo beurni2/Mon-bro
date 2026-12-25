@@ -272,6 +272,43 @@ describe("the harness", () => {
     );
   });
 
+  it("holds an UNAUTHENTICATED cell that says it isn't before the lookup to NOT_FOUND for a guessed id", async () => {
+    const plain: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
+    const row = (cell: Cell): Row => ({
+      operationId: "getMerchant",
+      states: [
+        {
+          name: "refused",
+          database: "answers",
+          params: (w) => ({ merchant_id: (w as typeof world).hidden }),
+          cells: everyRole(cell),
+        },
+      ],
+    });
+    /** Refused with 401 for the ids `refused` picks, 404 for the rest. */
+    const refusing = (refused: (id: string) => boolean) => (app: FastifyInstance) => {
+      health(app);
+      app.get<{ Params: { merchant_id: string } }>("/v1/merchants/:merchant_id", (request, reply) =>
+        refused(request.params.merchant_id)
+          ? errorAnswer(reply, 401, "UNAUTHENTICATED")
+          : errorAnswer(reply, 404, "NOT_FOUND"),
+      );
+    };
+    const all = refusing(() => true);
+    const its = refusing((id) => id === world.hidden);
+    const guessed = async (api: typeof all, cell: Cell) =>
+      only(await findings(api, [HEALTH_ROW, row(cell)]), "t7").filter((line) => line.includes(", a guessed id: "));
+    expect(await guessed(its, { ...plain, beforeLookup: false })).toEqual([]);
+    expect(await guessed(all, { ...plain, beforeLookup: false })).toEqual(
+      ACTIVE_ROLES.map((role) => `getMerchant as ${role}, refused, a guessed id: answered 401, not 404 NOT_FOUND`),
+    );
+    // Said or not, every other one is held to the same answer for every id.
+    for (const cell of [plain, { ...plain, beforeLookup: true }]) {
+      expect(await guessed(all, cell)).toEqual([]);
+      expect(await guessed(its, cell)).toHaveLength(ACTIVE_ROLES.length);
+    }
+  });
+
   it("holds a RATE_LIMITED cell marked beforeLookup to the same answer for a guessed id, and an unmarked one to NOT_FOUND", async () => {
     const signedOut: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
     const marked: Cell = { status: 429, code: "RATE_LIMITED", audience: "everyone", beforeLookup: true };

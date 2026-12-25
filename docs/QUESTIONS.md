@@ -127,7 +127,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ22. Counsel's review.**
     - Before production and the pilot, local counsel reviews:
         - Burkina Faso's personal-data law (Law 037-2026/ALP) and its regulator (Organic Law 038-2026/ALP);
-        - cross-border processing (the servers are in Paris), rights requests and retention;
+        - cross-border processing (the servers are in Paris), rights requests and retention, of a payment partner's raw messages too: they're kept as evidence (T56), and may hold a payer's number;
         - buyer eligibility and age, consumer remedies, the no-show policy and refund timelines;
         - the terms and privacy notices;
         - which merchant documents are required (spec §18, §32, §40).

@@ -30,7 +30,7 @@ The app and web lanes build on the contract's mock, from the api lane's three co
 | 2b. Contract, part 2 | (the mock) the shop's finances, payouts, account and cases; Studio's disputes | M18, M19 | S07 |
 | 2c. Contract, part 3 | (the mock) Studio's payouts, statements and measures | | S11, S12, the measures |
 | 3, 4a, 4b. The partner, the rules, the journal | Nothing to see | | |
-| 5, 5b. Payments, then the script `money` | A simulated payment, in each of its outcomes | B28 | S09 |
+| 5a to 5d. Payments, what's read of them, then the script `money` | A simulated payment, in each of its outcomes | B28 | S09 |
 | 6. Refunds | A full and a partial refund, one that times out | B28 | S10 |
 | 7. Disputes and shops' cases | A dispute that holds the shop's money | B30, M19 | S07 |
 | 8a, 8b. The payout account and payouts | A payout prepared, sent, confirmed or blocked | M18 | S11 |

@@ -2471,12 +2471,17 @@ export const LOG_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> =
   pid: (value) => value === process.pid,
   hostname: (value) => value === hostname(),
   reqId: (value) => typeof value === "string" && /^req_[A-Za-z0-9_-]{22}$/u.test(value),
-  msg: (value) => typeof value === "string" && ["answered", "database unavailable", "failed"].includes(value),
+  msg: (value) =>
+    typeof value === "string" && ["answered", "database unavailable", "failed", "message refused"].includes(value),
   method: (value) => typeof value === "string" && /^[A-Z]{3,7}$/u.test(value),
   route: (value) => typeof value === "string" && (value === "(none)" || /^\/[A-Za-z0-9_/:.-]*$/u.test(value)),
   status: (value) => Number.isInteger(value),
   ms: (value) => Number.isInteger(value),
-  event: (value) => typeof value === "string" && ["health_database_unavailable", "unexpected_failure"].includes(value),
+  event: (value) =>
+    typeof value === "string" &&
+    ["health_database_unavailable", "unexpected_failure", "partner_message_refused"].includes(value),
+  // Which check a payment partner's message failed (services/api/src/provider-events.ts).
+  reason: (value) => value === "signature" || value === "time",
   kind: (value) => typeof value === "string" && /^[A-Za-z]{1,40}(?::[A-Z0-9_]{1,40})?$/u.test(value),
 };
 

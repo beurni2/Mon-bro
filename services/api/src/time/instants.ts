@@ -40,11 +40,11 @@ export function dayOf(us: bigint): string {
 /**
  * Epoch microseconds of a contract instant a request sends (`2026-12-31T00:00:00Z`, to the
  * millisecond at most, UTC), or null when it names no real moment: a 30 February or a 24:00 that the
- * contract's pattern lets through is refused, not rolled over.
+ * contract's pattern lets through is refused, not rolled over. So is one of the year 0, which Postgres doesn't have.
  */
 export function requestedInstant(text: string): bigint | null {
   const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z$/u.exec(text);
-  if (match === null) return null;
+  if (match === null || text.startsWith("0000")) return null;
   const ms = Date.parse(text);
   if (Number.isNaN(ms)) return null;
   const written = `${match[1] ?? ""}.${(match[2] ?? "").padEnd(3, "0")}Z`;
