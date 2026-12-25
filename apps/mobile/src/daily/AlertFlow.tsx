@@ -231,7 +231,8 @@ function useSending() {
   const flying = useRef(false);
   const [busy, setBusy] = useState<What | null>(null);
   const [stop, setStop] = useState<(Stop & { what: What }) | null>(null);
-  useAnnounce(stop?.text ?? null, stop?.text);
+  // Not over another page opened meanwhile: once this one is back in front.
+  useAnnounce(stop?.text ?? null, stop?.text, useIsFocused());
   const left = useWaitDown(stop, (ended) => {
     setStop((now) => (now === ended ? null : now));
   });

@@ -62,6 +62,7 @@ A second fresh subagent read it on 25 December 2026 beside what `main` had gaine
 
 - **Should-fix:** what a press came to could stand beside another button. A save's lost answer showed in the deletion's question, and a deletion's over « Enregistrer ». Each is now beside its own; a wait, which holds them all, is in both.
 - **Small:** nothing guarded that the same failure twice is spoken twice, nor showed it on a phone (a test and « B25 / Non confirmée », brought into view by `src/ui/News.tsx`); « Voir le prix » pressed before Mes zones were read lost the alert's zones; the list opened without a word on a pack that already had an alert; the form gave way to « Chargement… » while a lost answer was judged; two inventory rows said what the app doesn't do.
+- **Found by the next slice's reading, the same fault here:** a lost answer was said aloud over another page opened meanwhile. It's said once the alert's page is back in front.
 - **Kept:** « Envoi… » can last 40 seconds, when neither the command nor the read that judges it is answered (20 seconds each): the page then says what it doesn't know.
 
 ## The tests' first start

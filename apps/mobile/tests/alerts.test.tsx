@@ -904,6 +904,33 @@ test("another page opened while a change was on its way: it stays in front, and 
   expect(alert.target).toBe(13_800);
 });
 
+test("another page opened while a change was on its way, and its answer lost: said once the alert is back in front, not over that page (T51)", async () => {
+  watch(rice(), 13_500);
+  await open(LIST);
+  await press(`alert-open-${RIZ_ALERT}`);
+  await type("13800");
+  let lose: () => void = () => undefined;
+  reply(
+    `PATCH ${ALERTS}/${RIZ_ALERT}`,
+    () =>
+      new Promise<Response>((_, fail) => {
+        lose = () => {
+          fail(new TypeError("Network request failed"));
+        };
+      }),
+  );
+  await press("alert-main");
+  await go("/mes-zones");
+  const said = heard();
+  lose();
+  await settle();
+  expect(screen).toHavePathname("/mes-zones");
+  expect(said()).toEqual([]);
+  await back();
+  expect(screen).toHavePathname(mine);
+  expect(said()).toEqual([plain(tb("alerts.unsure"))]);
+});
+
 test("nothing of the form shows, nor the way to it from the pack, before the alerts are known", async () => {
   rice();
   const slow = slowly();
