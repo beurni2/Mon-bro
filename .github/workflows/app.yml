@@ -25,12 +25,10 @@ on:
       - evidence
     paths:
       - apps/mobile/**
-      # The packages the app ships. It reads packages/contracts for its types and its tests alone,
-      # which `ci` runs (app_steps.py's TRIGGERS; ADR-075).
+      # The packages the app ships. It reads packages/contracts for its types and its tests alone, which
+      # `ci` runs, and design/reference for the side-by-sides (app_steps.py's TRIGGERS; ADR-075).
       - packages/design-tokens/**
       - packages/domain/**
-      - design/reference/**
-      - "!design/reference/INVENTORY.md"
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml

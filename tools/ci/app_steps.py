@@ -21,7 +21,8 @@ or the scripts it runs, TRIGGERS, and by hand):
   either has (T58).
 - `kvm` fails plainly when the runner has no hardware acceleration for the emulator
   (docs/LIMITATIONS.md), and lets the runner's user open /dev/kvm.
-- `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256.
+- `maestro` installs Maestro's CLI at MAESTRO_VERSION, checking its SHA-256; a download refused for a
+  moment or cut off is asked for again (`download`).
 - `build` runs `expo prebuild --platform android` and a Gradle release build of the same code, a
   standalone APK (signed with the debug key that prebuild's template gives release builds; for
   the emulator's ABI only, so a phone refuses it). app.yml's `build` job makes it once and hands
@@ -73,15 +74,19 @@ CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 import argparse
 import glob
 import hashlib
+import http.client
 import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import stat
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from xml.etree import ElementTree
@@ -90,16 +95,17 @@ import web_evidence as evidence
 
 APP = "apps/mobile"
 # A change under these paths can change the app's screenshots; app.yml's trigger lists them, in this
-# order (GitHub reads a "!" path after the one it narrows).
-# What the app's build reads: its folder, the shared packages it ships, the references its
-# screenshots go beside, the workspace's root files and lockfile, and the scripts the workflow runs
-# (as web.yml lists its own). Not packages/contracts, which the app reads for its types and its tests
-# alone (`test_the_app_ships_only_packages_that_start_its_run`), nor the inventory's text: of the 60
-# runs on `main` from 23 to 25 December 2026, those two started 33 that could change no screenshot,
+# order.
+# What the app's build reads: its folder, the shared packages it ships, the workspace's root files and
+# lockfile, and the scripts the workflow runs (as web.yml lists its own). Not packages/contracts, which
+# the app reads for its types and its tests alone, nor design/reference, which nothing the app ships
+# reads: its frames only go beside the screenshots, and the slice that builds from a frame changes the
+# app (`test_the_app_ships_only_packages_that_start_its_run`,
+# `test_the_app_ships_nothing_of_the_design_references`). Of the 60 runs on `main` from 23 to 25
+# December 2026, the contract and the inventory's text started 33 that could change no screenshot,
 # three machines for 35 minutes each (ADR-075).
-TRIGGERS = (f"{APP}/**", "packages/design-tokens/**", "packages/domain/**", "design/reference/**",
-            "!design/reference/INVENTORY.md", "package.json", "pnpm-lock.yaml",
-            "pnpm-workspace.yaml", "tsconfig.base.json", ".nvmrc", ".github/workflows/app.yml",
+TRIGGERS = (f"{APP}/**", "packages/design-tokens/**", "packages/domain/**", "package.json",
+            "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", ".nvmrc", ".github/workflows/app.yml",
             "tools/ci/app_steps.py", "tools/ci/gradle-mirror.init.gradle", "tools/ci/web_evidence.py",
             "tools/ci/ci_steps.py", "tools/ci/toolchain.py")
 # Each display, as the emulator is told: `wm size`, `wm density` and the system's font scale.
@@ -338,7 +344,36 @@ def safe_extract(archive, dest):
         z.extractall(dest)
 
 
-def install_maestro(dest, fetch=urllib.request.urlretrieve, expected=MAESTRO_SHA256, path_file=None):
+# GitHub answers 403 or 429 to one runner it holds back, while the others download the same file
+# (docs/LIMITATIONS.md, 2026-12-25), and a connection can be cut. What was downloaded is still
+# checked against its SHA-256, once, and never asked for again because it's wrong. A connection that
+# says nothing for DOWNLOAD_STALL seconds counts as cut: urllib waits for ever unless it's told.
+DOWNLOAD_WAITS = (15, 45, 90)
+DOWNLOAD_STALL = 60
+DOWNLOAD_HELD_BACK = (403, 408, 429)
+
+
+def download(url, dest, fetch=urllib.request.urlretrieve, wait=time.sleep):
+    """Puts what's at url in the file dest: after a refusal that may pass or a cut connection, it asks
+    again after each of DOWNLOAD_WAITS; any other answer, such as a file that isn't there, ends it."""
+    for pause in (*DOWNLOAD_WAITS, None):
+        before = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(DOWNLOAD_STALL)
+        try:
+            fetch(url, dest)
+            return
+        except (urllib.error.URLError, http.client.HTTPException, ssl.SSLError, ConnectionError, TimeoutError) as error:
+            code = getattr(error, "code", None)  # an HTTP answer's
+            passing = code is None or code >= 500 or code in DOWNLOAD_HELD_BACK
+            if pause is None or not passing:
+                raise StepError(f"{url}: {error}") from error
+            say(f"{url}: {error}; asking again in {pause} s")
+        finally:
+            socket.setdefaulttimeout(before)
+        wait(pause)
+
+
+def install_maestro(dest, fetch=download, expected=MAESTRO_SHA256, path_file=None):
     os.makedirs(dest, exist_ok=True)
     archive = os.path.join(dest, "maestro.zip")
     fetch(MAESTRO_URL, archive)

@@ -1,0 +1,172 @@
+// The payment partner, as Mon Bro speaks to it (spec §15; ADR-009; T34, T41, T44, T56;
+// docs/plans/stage-4-partner.md). Every partner has an adapter that answers this interface and passes
+// one suite (tests/src/money/partner-suite.ts): the simulated one today (./simulated-adapter.ts), the
+// contracted one before any real money (T44).
+//
+// - An adapter tells what the partner said, in our words, with its raw text beside it as the evidence.
+//   It decides nothing: whether an answer confirms anything is for the one function that applies it (T34).
+// - A question that got no answer throws `PartnerUnreachable`, which says nothing of what the partner did:
+//   the caller asks again about the same instruction and never sends another (T41). An answer that can't be
+//   read throws `PartnerUnreadable`, which says no more, and has the text for a person to look at.
+// - Each call goes over the network, so none is made with a transaction open (T24).
+
+/** What the partner moves on our word: a buyer's payment, a return to a buyer, a payment to a shop. */
+export type InstructionKind = "collection" | "refund" | "payout";
+
+/** Everything it can tell of: those, a shop's debt paid back, and money we never asked to move. */
+export type MovementKind = InstructionKind | "repayment" | "withdrawal" | "fee";
+
+/**
+ * Where a movement stands, in our words for the partner's codes: `confirmed`, the money moved; `failed`, for good,
+ * and none did; `reversed`, it took a payment back; `unknown`, a code nobody mapped, so a person looks (spec §15).
+ */
+export type MovementStatus = "pending" | "confirmed" | "failed" | "reversed" | "unknown";
+
+/** One movement as the partner tells it. The caller compares it with what it expected, field by field (T34, T56). */
+export interface Movement {
+  readonly kind: MovementKind;
+  /** The partner's own reference: one for each movement. */
+  readonly providerReference: string;
+  /** Ours, as it gave it back; null for money we never asked to move. */
+  readonly reference: string | null;
+  readonly status: MovementStatus;
+  /** Its own code, for whoever looks into an `unknown` one. */
+  readonly code: string;
+  /** Whole francs: what moved, or is to move. It may differ from what was asked (F13). */
+  readonly amount: number;
+  readonly currency: string;
+  /** The shop it's for, by the reference we gave the partner. */
+  readonly merchant: string | null;
+  /** The mobile money network's name, once known. */
+  readonly network: string | null;
+  /**
+   * When it says the money moved, in epoch microseconds: never null for one that's `confirmed` or `reversed`, and
+   * still the first moment once it's taken back. For a refused one, when it was refused; null while in progress.
+   */
+  readonly effectiveAt: bigint | null;
+  /** When it took a payment back; null for one it didn't (F10). */
+  readonly reversedAt: bigint | null;
+}
+
+/** An answer of the partner's: what it holds, and its own words, kept as evidence and shown to nobody (T56). */
+export interface Heard {
+  /** None: it holds nothing under this reference. Two for one collection: it debited the buyer twice. */
+  readonly movements: readonly Movement[];
+  /**
+   * Its own code when it turned an instruction down and made no movement of it: final, and no money moved. Never in
+   * the answer to a question, where no movement means it hasn't had the instruction, or has turned it down before.
+   */
+  readonly declined: string | null;
+  readonly raw: string;
+}
+
+interface Instruction {
+  /** Ours, drawn and committed before the call, and never changed: the operation's key (T33, T41). */
+  readonly reference: string;
+  readonly amount: number;
+  /** The shop the money is for, by its reference at the partner. */
+  readonly merchant: string;
+}
+export type CollectionInstruction = Instruction;
+export interface RefundInstruction extends Instruction {
+  /** The debit it gives back from, by the partner's own reference. */
+  readonly collection: string;
+}
+export type PayoutInstruction = Instruction;
+
+/** What our route received from the partner: the headers and the body's bytes, as they came. */
+export interface Delivery {
+  readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
+  readonly body: Uint8Array;
+}
+
+/** A message whose signature holds. The same `id` is the same message, sent again (F03). */
+export interface PartnerEvent {
+  readonly id: string;
+  /** What it tells, whole; null when it doesn't, or can't be read. */
+  readonly movement: Movement | null;
+  /**
+   * The instruction it's about, so the partner can be asked when `movement` is null: some partners only say that
+   * something changed. Null when it's about none of ours, or doesn't say: then a person looks.
+   */
+  readonly about: { readonly kind: InstructionKind; readonly reference: string } | null;
+  readonly raw: string;
+}
+
+/** One line of a statement. `reversal` is a collection taken back. */
+export interface StatementLine {
+  readonly kind: MovementKind | "reversal";
+  readonly providerReference: string;
+  readonly reference: string | null;
+  readonly merchant: string | null;
+  readonly direction: "in" | "out";
+  readonly amount: number;
+  readonly currency: string;
+  readonly effectiveAt: bigint;
+}
+
+/** A day of the partner's account: its balance at both ends, and every movement between them. */
+export interface Statement {
+  /** `2026-12-05`, in Africa/Ouagadougou's time, which is UTC. */
+  readonly day: string;
+  readonly opening: number;
+  readonly closing: number;
+  readonly lines: readonly StatementLine[];
+  readonly raw: string;
+}
+
+/** Spec §15's operations. `provider` and `environment` go on every record made from what it says. */
+export interface PartnerAdapter {
+  /** Its name in our records and in the route it calls, `/v1/provider-events/{provider}`. */
+  readonly provider: string;
+  /** Which of its environments this is: evidence from one never confirms money of another. */
+  readonly environment: string;
+  /** Whether its money is made up (T44): copied to every record, and every screen says so. */
+  readonly simulated: boolean;
+
+  /** Asks the partner to debit a buyer. The buyer's number is given on the partner's own page, never here (T13). */
+  startCollection(instruction: CollectionInstruction): Promise<Heard>;
+  lookupCollection(reference: string): Promise<Heard>;
+  /** Asks it to give back a part or the whole of one debit. */
+  requestRefund(instruction: RefundInstruction): Promise<Heard>;
+  lookupRefund(reference: string): Promise<Heard>;
+  /** Asks it to pay a shop what it holds for it. */
+  submitPayout(instruction: PayoutInstruction): Promise<Heard>;
+  lookupPayout(reference: string): Promise<Heard>;
+  /** The account's day, its lines in any order, or null while the partner hasn't closed it. */
+  statement(day: string): Promise<Statement | null>;
+
+  /**
+   * Reads a message sent to our route, or says why it isn't the partner's: nothing of one refused is kept. The time is
+   * the server's, which on `dev` runs ahead of the real time a partner's test environment signs by
+   * (docs/plans/stage-4-partner.md section 2).
+   */
+  readEvent(delivery: Delivery, nowMicroseconds: bigint): PartnerEvent | "signature" | "time";
+}
+
+/** No answer in time. It says nothing of what the partner did (T35, T41). */
+export class PartnerUnreachable extends Error {
+  constructor(what: string) {
+    super(`partner: no answer to ${what}`);
+    this.name = "PartnerUnreachable";
+  }
+}
+
+/** An answer that can't be read. It says no more than none, and is kept so a person finds out why (T56). */
+export class PartnerUnreadable extends Error {
+  /** Never in the message, which a log may carry (T57). */
+  readonly raw: string;
+  constructor(what: string, raw: string) {
+    super(`partner: the answer to ${what} can't be read`);
+    this.name = "PartnerUnreadable";
+    this.raw = raw;
+  }
+}
+
+/** The partner has another instruction under this reference: ours to correct, never to send again. */
+export class PartnerReferenceReused extends Error {
+  constructor(what: string) {
+    super(`partner: ${what} was already asked with other terms`);
+    this.name = "PartnerReferenceReused";
+  }
+}
