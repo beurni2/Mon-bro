@@ -232,7 +232,7 @@ function Sides({ c, contested, when }: { readonly c: SupportCase; readonly conte
         />
       ) : null}
       {shop === null || !shopSays(shop) ? null : <ShopSection shop={shop} answer={answer} when={when} />}
-      {c.proofs.length === 0 ? null : <ProofsSection proofs={c.proofs} when={when} />}
+      {c.proofs.length === 0 ? null : <ProofsSection proofs={c.proofs} attachHref={null} when={when} />}
       <History c={c} answer={answer} reader={readerOf(c)} when={when} written />
     </>
   );

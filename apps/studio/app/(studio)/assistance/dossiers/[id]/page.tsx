@@ -51,7 +51,7 @@ import { StatusPanel } from "../../../status.tsx";
 import { CopyButton } from "../../copy-button.tsx";
 import { MaskedPhone } from "../../masked.tsx";
 import { Simulation } from "../../../finances/simulation.tsx";
-import { caseHref, cursorOf, decideHref, filterOf } from "../filter.ts";
+import { caseHref, cursorOf, decideHref, filterOf, proofHref } from "../filter.ts";
 import { CaseFlow } from "./case-actions.tsx";
 import { History } from "./history.tsx";
 import { MoneySection, ProofsSection, ShopSection, shopSays } from "./money.tsx";
@@ -129,6 +129,7 @@ export default async function CasePage({
   const filter = filterOf(query);
   const cursor = cursorOf(query);
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
+  const canAttach = aboutMoney(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
       caseId={c.id}
@@ -171,7 +172,13 @@ export default async function CasePage({
               when={when}
             />
           )}
-          {c.proofs.length === 0 ? null : <ProofsSection proofs={c.proofs} when={when} />}
+          {c.proofs.length === 0 && !canAttach ? null : (
+            <ProofsSection
+              proofs={c.proofs}
+              attachHref={canAttach ? proofHref(c.id, filter, cursor) : null}
+              when={when}
+            />
+          )}
           {c.resolution === null ? null : <Decision c={c} reader={reader} when={when} />}
           {waitingDecision(c) === null ? null : <DecisionWaiting />}
           {c.appeal === null ? null : (

@@ -13,6 +13,7 @@ import { messageOf, type ErrorCodeName } from "@monbro/contracts";
 
 import { contractExample } from "../src/contract-examples.ts";
 import type { WebFixture } from "./fixtures.ts";
+import { STORAGE } from "./photo-fixtures.ts";
 
 type Case = Readonly<Record<string, unknown>>;
 
@@ -160,6 +161,17 @@ const added: Case = {
   updated_at: "2026-12-08T10:12:00Z",
   server_time: "2026-12-08T10:15:00Z",
 };
+
+const toProofs = { operation: "addStudioCaseProofs", method: "POST", path: `${one}/proofs` } as const;
+const proofDoor = { operation: "createStudioProofUpload", method: "POST", path: "/v1/studio/proof-uploads" } as const;
+const proofRead = {
+  operation: "getStudioProofUpload",
+  method: "GET",
+  path: "/v1/studio/proof-uploads/{upload_id}",
+  status: 200,
+} as const;
+/** Where the browser puts a proof, at the project's storage. */
+export const PROOF_PUT = `${STORAGE}/storage/v1/object/upload/sign/monbro-private/pending/upl_proof_1?token=web-proof`;
 
 /** Debby's fan before its decision: its shop had already been paid. */
 const paidCase: Case = {
@@ -321,6 +333,21 @@ const closed: Case = {
   proofs: (attached["proofs"] as readonly Case[]).map((proof) => without(proof, "url", "url_expires_at")),
 };
 
+/** The same before it, and once it's attached. */
+const toProve: Case = {
+  ...attached,
+  proofs: [],
+  history: steps(attached).filter((step) => step["proofs"] === undefined),
+  version: Number(attached["version"]) - 1,
+};
+const proofTicket = contractExample("createStudioProofUpload", "issued") as Case;
+const proofUpload = (name: string) => contractExample("getStudioProofUpload", name) as Case;
+const PROOF_ERRORS = {
+  taken: { status: 409, body: error("VERSION_CONFLICT", "req_web_proof_changed") },
+  gone: { status: 404, body: error("NOT_FOUND", "req_web_proof_file_gone", "proof_upload_ids") },
+  notReady: { status: 409, body: error("MEDIA_NOT_READY", "req_web_proof_not_ready") },
+} as const;
+
 /** A case's line in the queue. */
 const line = (c: Case, title?: string): Case => ({
   id: c["id"],
@@ -370,6 +397,28 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-case-contested": { ...read, body: contested },
   "web-money-case-owing": { ...read, body: owing },
   "web-money-case-refund": { ...read, body: attached },
+  // Joining a proof: the case before it, where to put the file, its check, then the proof.
+  "web-proof-case": { ...read, body: toProve },
+  "web-proof-case-newer": { ...read, body: { ...toProve, version: Number(toProve["version"]) + 1 } },
+  "web-proof-case-changed": {
+    ...read,
+    body: { ...toProve, version: Number(toProve["version"]) + 1 },
+    inTurn: [toProve, { ...toProve, version: Number(toProve["version"]) + 1 }],
+  },
+  "web-proof-ticket": { ...proofDoor, status: 201, body: { ...proofTicket, upload_url: PROOF_PUT } },
+  "web-proof-ticket-arrived": { ...proofDoor, status: 409, body: error("STATE_CONFLICT", "req_web_proof_arrived") },
+  "web-proof-file": {
+    ...proofRead,
+    body: proofUpload("ready"),
+    inTurn: [proofUpload("checking"), proofUpload("ready")],
+  },
+  "web-proof-file-ready": { ...proofRead, body: proofUpload("ready") },
+  "web-proof-file-checking": { ...proofRead, body: proofUpload("checking") },
+  "web-proof-file-refused": { ...proofRead, body: { ...proofUpload("refused"), rejection: "unreadable" } },
+  "web-proof-attached": { ...toProofs, status: 201, body: attached },
+  "web-proof-changed": { ...toProofs, ...PROOF_ERRORS.taken },
+  "web-proof-not-ready": { ...toProofs, ...PROOF_ERRORS.notReady },
+  "web-proof-file-gone": { ...toProofs, ...PROOF_ERRORS.gone },
   "web-money-recovery": { ...read, body: recovery },
   "web-money-recovered": { ...read, body: recovered },
   "web-money-taken-back": { ...read, body: polo },

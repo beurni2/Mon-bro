@@ -182,7 +182,16 @@ export function ShopSection({
 }
 
 /** What the team attached. Support reads that it's there; finance and administration alone open it (T14). */
-export function ProofsSection({ proofs, when }: { readonly proofs: readonly Proof[]; readonly when: When }) {
+export function ProofsSection({
+  proofs,
+  attachHref,
+  when,
+}: {
+  readonly proofs: readonly Proof[];
+  /** The page that attaches another; null for who can't. */
+  readonly attachHref: string | null;
+  readonly when: When;
+}) {
   const name = (proof: Proof, index: number) => (
     <>
       {proof.pdf ? null : <Icon name="photo" />}
@@ -193,31 +202,44 @@ export function ProofsSection({ proofs, when }: { readonly proofs: readonly Proo
     <section className="card stack" aria-labelledby="proofs-title">
       <h2 id="proofs-title">{t("cases.proofs.title")}</h2>
       <p className="secondary">
-        {t(proofs.some(({ file }) => file === null) ? "cases.proofs.closed" : "cases.proofs.private")}
+        {t(
+          proofs.length === 0
+            ? "cases.proofs.none"
+            : proofs.some(({ file }) => file === null)
+              ? "cases.proofs.closed"
+              : "cases.proofs.private",
+        )}
       </p>
-      <ul className="evidence">
-        {proofs.map((proof, index) => (
-          <li key={proof.id}>
-            {proof.file === null ? (
-              <span className="strong">{name(proof, index)}</span>
-            ) : (
-              <FileLink
-                file={proof.file}
-                label={t(proof.pdf ? "cases.proofs.pdfLabel" : "cases.proofs.photoLabel", { number: index + 1 })}
-                until={when(proof.file.expiresAt)}
-              >
-                {name(proof, index)}
-              </FileLink>
-            )}
-            <span className="secondary">
-              {t("cases.case.eventLine", {
-                who: proof.by === "" ? t("cases.case.byTeam") : t("cases.case.by", { name: proof.by }),
-                when: when(proof.addedAt),
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {proofs.length === 0 ? null : (
+        <ul className="evidence">
+          {proofs.map((proof, index) => (
+            <li key={proof.id}>
+              {proof.file === null ? (
+                <span className="strong">{name(proof, index)}</span>
+              ) : (
+                <FileLink
+                  file={proof.file}
+                  label={t(proof.pdf ? "cases.proofs.pdfLabel" : "cases.proofs.photoLabel", { number: index + 1 })}
+                  until={when(proof.file.expiresAt)}
+                >
+                  {name(proof, index)}
+                </FileLink>
+              )}
+              <span className="secondary">
+                {t("cases.case.eventLine", {
+                  who: proof.by === "" ? t("cases.case.byTeam") : t("cases.case.by", { name: proof.by }),
+                  when: when(proof.addedAt),
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {attachHref === null ? null : (
+        <Link className="secondary-button" href={attachHref} prefetch={false}>
+          {t("cases.proofs.pageTitle")}
+        </Link>
+      )}
     </section>
   );
 }

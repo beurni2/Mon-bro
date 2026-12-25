@@ -2384,7 +2384,32 @@
       "pdfLabel": "Document {number}, s’ouvre dans un nouvel onglet",
       "photo": "Photo {number}",
       "photoLabel": "Photo {number} des preuves, s’ouvre dans un nouvel onglet",
-      "closed": "Seules les finances et l’administration peuvent ouvrir ces fichiers."
+      "closed": "Seules les finances et l’administration peuvent ouvrir ces fichiers.",
+      "none": "Aucune pour le moment. Par exemple : la réponse écrite du partenaire.",
+      "pageTitle": "Joindre une preuve",
+      "loading": "Chargement du dossier…",
+      "fileLabel": "Fichier",
+      "fileHelp": "Une photo (JPEG ou PNG) ou un PDF, 10 Mo au plus.",
+      "badType": "Ce type de fichier n’est pas accepté : JPEG, PNG ou PDF.",
+      "noteLabel": "Ce que montre ce fichier",
+      "missingNote": "Dites ce que montre ce fichier.",
+      "forGood": "Un fichier joint ne peut plus être retiré.",
+      "attach": "Joindre au dossier",
+      "sending": "Envoi du fichier…",
+      "checking": "Vérification du fichier…",
+      "attaching": "Ajout au dossier…",
+      "stoppedTitle": "Fichier pas encore joint",
+      "notSent": "L’envoi du fichier n’a pas abouti. Réessayez.",
+      "noAnswer": "Le service n’a pas répondu. Réessayez sans changer de fichier.",
+      "stillChecking": "Le fichier est arrivé, et sa vérification continue. Réessayez dans un instant.",
+      "unconfigured": "Aucun fichier ne peut être envoyé d’ici pour le moment.",
+      "maybeTitle": "Fichier peut-être joint",
+      "maybe": "Le service n’a pas répondu. Réessayez : le fichier ne sera joint qu’une fois.",
+      "changed": "Rien n’a été joint. Le dossier a été relu : réessayez, votre fichier et votre texte sont gardés.",
+      "doneTitle": "Fichier joint au dossier",
+      "done": "Il est dans « Preuves », avec votre texte dans l’historique.",
+      "lost": "Le service n’a plus ce fichier. Réessayez : il sera renvoyé.",
+      "check": "Studio a été mis à jour pendant l’envoi. Revenez au dossier : si le fichier est dans « Preuves », il est joint."
     },
     "handed": {
       "returned": "Rapporté à la boutique",
@@ -2625,7 +2650,8 @@
       "seeImage": "Voir la photo en attente",
       "mismatch": "Le stockage indiqué pour ce fichier n’est pas celui de Mon Bro : rien n’a été envoyé. La photo reste en attente de son fichier.",
       "unknown": "Le service n’a pas répondu : la photo a peut-être été créée. Réessayez sans changer de fichier : elle ne le sera qu’une fois.",
-      "back": "Voir la photothèque"
+      "back": "Voir la photothèque",
+      "unreadable": "Ce fichier ne s’ouvre pas. Choisissez-en un autre."
     },
     "image": {
       "pageTitle": "Photo",

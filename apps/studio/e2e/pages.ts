@@ -299,6 +299,12 @@ export const PAGES: readonly Shown[] = [
     choices: { getStudioSupportCase: "example=web-decide-case", previewStudioCaseDecision: "example=web-decide" },
   },
   {
+    path: "/assistance/dossiers/cas_debby_huile/preuve",
+    heading: "Joindre une preuve",
+    forms: 1,
+    choices: { getStudioSupportCase: "example=web-proof-case" },
+  },
+  {
     path: "/assistance/dossiers/cas_ben_recovery",
     heading: "Numéro perdu ou réattribué",
     forms: 3,

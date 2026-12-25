@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CONTENT_TYPES,
   ALT_MAX,
   APPROVED_QUERY,
   cardEntry,
@@ -14,13 +15,11 @@ import {
   currentImageOf,
   decisionBody,
   decisionTypedOf,
-  fileProblem,
   foundVariants,
   moreVariants,
   kindWords,
   libraryHref,
   libraryQuery,
-  MAX_BYTES,
   photoFilterOf,
   photoHref,
   photoIdOf,
@@ -28,24 +27,21 @@ import {
   pickPhoto,
   pickPhotoPage,
   pickReadUrl,
-  pickTicket,
   refusalWords,
   matchingChoices,
   replacementsFor,
   rightsWords,
   SOURCE_MAX,
   stateWords,
-  underStorage,
   variantSearchQuery,
   variantWordsOf,
   PHOTO_STATES,
-  PUBLIC_PATH,
-  READ_PATH,
-  UPLOAD_PATH,
   type DecisionTyped,
   type Photo,
   type PhotoChoice,
 } from "./photos.ts";
+import { PUBLIC_PATH, READ_PATH, underStorage, UPLOAD_PATH } from "./storage.ts";
+import { fileProblem, MAX_BYTES, pickTicket } from "./upload.ts";
 
 const STORAGE = "https://storage.monbro.test";
 const PUBLIC = `${STORAGE}/storage/v1/object/public/monbro-public/catalog`;
@@ -257,9 +253,12 @@ describe("the upload's ticket", () => {
     },
   };
 
+  const pick = (one: { readonly image_id: string; readonly upload: unknown }, storage: string | null) =>
+    pickTicket(one.image_id, one.upload, storage);
+
   it("is kept with its URL and its headers exactly", () => {
-    expect(pickTicket(ticket, STORAGE)).toEqual({
-      imageId: "img_new",
+    expect(pick(ticket, STORAGE)).toEqual({
+      id: "img_new",
       url: ticket.upload.upload_url,
       headers: ticket.upload.headers,
       expiresAt: "2026-12-02T08:50:00Z",
@@ -269,11 +268,9 @@ describe("the upload's ticket", () => {
 
   it("is refused anywhere but the storage origin's upload path, so nothing is sent (T15)", () => {
     const at = (upload_url: string) => ({ ...ticket, upload: { ...ticket.upload, upload_url } });
-    expect(
-      pickTicket(at("https://storage.example.invalid/upload/sign/pending/upl_new?token=mock"), STORAGE),
-    ).toBeNull();
-    expect(pickTicket(at(`${STORAGE}/storage/v1/object/public/x`), STORAGE)).toBeNull();
-    expect(pickTicket(ticket, null)).toBeNull();
+    expect(pick(at("https://storage.example.invalid/upload/sign/pending/upl_new?token=mock"), STORAGE)).toBeNull();
+    expect(pick(at(`${STORAGE}/storage/v1/object/public/x`), STORAGE)).toBeNull();
+    expect(pick(ticket, null)).toBeNull();
   });
 
   it("is refused with a header Studio couldn't send as it is", () => {
@@ -281,9 +278,9 @@ describe("the upload's ticket", () => {
       ...ticket,
       upload: { ...ticket.upload, headers: [{ name, value }] },
     });
-    expect(pickTicket(withHeader("Content Type", "image/jpeg"), STORAGE)).toBeNull();
-    expect(pickTicket(withHeader("X-Extra", "a\r\nInjected: 1"), STORAGE)).toBeNull();
-    expect(pickTicket({ ...ticket, image_id: "../x" }, STORAGE)).toBeNull();
+    expect(pick(withHeader("Content Type", "image/jpeg"), STORAGE)).toBeNull();
+    expect(pick(withHeader("X-Extra", "a\r\nInjected: 1"), STORAGE)).toBeNull();
+    expect(pick({ ...ticket, image_id: "../x" }, STORAGE)).toBeNull();
   });
 });
 
@@ -529,12 +526,12 @@ describe("the search over a long list of replacements", () => {
 
 describe("the upload's file", () => {
   it("is said wrong before anything is sent", () => {
-    expect(fileProblem(null)).toBe("none");
-    expect(fileProblem({ type: "image/gif", size: 10 })).toBe("type");
-    expect(fileProblem({ type: "", size: 10 })).toBe("type");
-    expect(fileProblem({ type: "image/png", size: 0 })).toBe("empty");
-    expect(fileProblem({ type: "image/webp", size: MAX_BYTES + 1 })).toBe("size");
-    expect(fileProblem({ type: "image/jpeg", size: MAX_BYTES })).toBeNull();
+    expect(fileProblem(null, CONTENT_TYPES)).toBe("none");
+    expect(fileProblem({ type: "image/gif", size: 10 }, CONTENT_TYPES)).toBe("type");
+    expect(fileProblem({ type: "", size: 10 }, CONTENT_TYPES)).toBe("type");
+    expect(fileProblem({ type: "image/png", size: 0 }, CONTENT_TYPES)).toBe("empty");
+    expect(fileProblem({ type: "image/webp", size: MAX_BYTES + 1 }, CONTENT_TYPES)).toBe("size");
+    expect(fileProblem({ type: "image/jpeg", size: MAX_BYTES }, CONTENT_TYPES)).toBeNull();
   });
 });
 
