@@ -18,6 +18,8 @@ export * from "./schemas/price-inquiries.ts";
 export * from "./schemas/prices.ts";
 export * from "./schemas/pro.ts";
 export * from "./schemas/saved.ts";
+export * from "./schemas/shop-cases.ts";
+export * from "./schemas/shop-money.ts";
 export * from "./schemas/stock.ts";
 export * from "./schemas/studio-catalog.ts";
 export * from "./schemas/studio-payments.ts";

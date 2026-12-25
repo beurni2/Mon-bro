@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(254);
+    expect(OPERATIONS.length).toBe(274);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -291,10 +291,11 @@ describe("the answers", () => {
 
   it("add up in every example: an offer's or a reservation's total, a receipt's payments, nothing left to collect once handed over (spec §5, §14; T32)", () => {
     let checked = 0;
-    const walk = (node: unknown, where: string): void => {
+    // `paid` is whether the case around is about a payment (Stage 4): the only one with money paid online.
+    const walk = (node: unknown, where: string, paid = false): void => {
       if (Array.isArray(node)) {
         node.forEach((item, index) => {
-          walk(item, `${where}[${String(index)}]`);
+          walk(item, `${where}[${String(index)}]`, paid);
         });
         return;
       }
@@ -309,20 +310,19 @@ describe("the answers", () => {
         expect(n("total_xof"), where).toBe(n("paid_at_counter_xof") + n("paid_online_xof") + n("outstanding_xof"));
         checked += 1;
       }
-      // A case's money (B30): a refund through Mon Bro only of what was paid online, and in Stage 2
-      // nothing is paid online, so nothing is refunded through it (T44). What was paid at the counter
-      // the shop holds.
+      // A case's money (B30): a refund through Mon Bro only of what was paid online, and only a case
+      // about a payment has any (T44). What was paid at the counter the shop holds.
       if ("refund_due_xof" in node) {
         expect(n("refund_due_xof"), where).toBeLessThanOrEqual(n("paid_online_xof"));
-        expect(n("paid_online_xof"), where).toBe(0);
-        expect(n("refund_due_xof"), where).toBe(0);
+        if (!paid) expect([n("paid_online_xof"), n("refund_due_xof")], where).toEqual([0, 0]);
         checked += 1;
       }
       if (node.state === "collected" && "amount_due_xof" in node) {
         expect(n("amount_due_xof"), where).toBe(0);
         checked += 1;
       }
-      for (const [key, child] of Object.entries(node)) walk(child, `${where}.${key}`);
+      const about = paid || node.kind === "payment_problem";
+      for (const [key, child] of Object.entries(node)) walk(child, `${where}.${key}`, about);
     };
     for (const [id, examples] of Object.entries(SUCCESS_EXAMPLES))
       for (const [name, example] of Object.entries(examples)) walk(example.value, `${id}/${name}`);
@@ -427,6 +427,9 @@ describe("the errors", () => {
       removeStudioIntent: ["PREVIEW_STALE"],
       stopDailyPack: ["PREVIEW_STALE"],
     };
+    // One command has both: a case about a shop's money is decided once, and exactly as previewed (FQ128).
+    const both = ["decideStudioCase"];
+    for (const id of both) expect(codes(id), id).toEqual(expect.arrayContaining(["PREVIEW_STALE", "STATE_CONFLICT"]));
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
       expect(codes(id), id).not.toContain("STATE_CONFLICT");
@@ -440,13 +443,13 @@ describe("the errors", () => {
       "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the eight above use the four codes.
+    // Only the nine above use the four codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) =>
         ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED", "AI_LOCKED"].includes(code),
       ),
     ).map((op) => op.id);
-    expect(users.sort()).toEqual(Object.keys(previews).sort());
+    expect(users.sort()).toEqual([...Object.keys(previews), ...both].sort());
   });
 
   it("use spec §28's statuses: 401, 403, 404, 409, 422 and 429", () => {
@@ -526,6 +529,8 @@ describe("the projection rules (T9, T13, T14)", () => {
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
       "StorefrontPhoto.url",
+      // Stage 4: a proof an operator attached to a case, signed for the operator who reads it (T14).
+      "StudioProof.url",
       "UploadTicket.upload_url",
       // Stage 2A: a recording's signed upload URL, for its account alone, in the answer that issued it.
       "VoiceRecordingTicket.upload_url",
@@ -1664,6 +1669,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "offers_to_reconfirm",
           "price_inquiries",
           "prices_to_confirm",
+          "case_questions",
           "server_time",
         ]),
         ...branch,
@@ -1781,6 +1787,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "statement",
         "evidence",
         "on_hold",
+        "next_news_at",
         "history",
         "resolution",
         "appeal",
@@ -1806,8 +1813,14 @@ describe("the projection rules (T9, T13, T14)", () => {
         "opened_by",
         "account",
         "subject",
+        "money",
+        "shop",
         "statement",
         "evidence",
+        "proofs",
+        "next_news_at",
+        "can_ask_shop",
+        "can_decide",
         "on_hold",
         "assignee",
         "history",
@@ -1834,10 +1847,84 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...branch,
       ...photo,
       ...operator,
-      ...of("StudioSupportEvent", ["kind", "at", "text", "photos", "by"]),
-      ...of("StudioSupportResolution", ["outcome", "message", "reason", "by", "decided_at", "new_deadline", "money"]),
+      ...of("StudioSupportEvent", ["kind", "at", "text", "photos", "proofs", "next_news_at", "by"]),
+      ...of("StudioSupportResolution", [
+        "outcome",
+        "message",
+        "shop_message",
+        "product",
+        "reason",
+        "by",
+        "decided_at",
+        "new_deadline",
+        "money",
+      ]),
       ...money,
       ...appeal,
+      // About a payment (Stage 4, S07): its money by our references alone, never the partner's (T13);
+      // the shop's side apart from the buyer's; and what operators attached.
+      ...of("StudioCaseMoney", [
+        "payment_id",
+        "payment_reference",
+        "payment_state",
+        "simulated",
+        "problem",
+        "received_xof",
+        "taken_back_xof",
+        "confirmed_back_xof",
+        "refund_owed_xof",
+        "refunds",
+        "at_counter_xof",
+        "order",
+        "decision",
+        "decision_waiting",
+        "debt",
+        "reference",
+        "owed_xof",
+        "returned_at",
+        "case_id",
+      ]),
+      ...of("StudioPaidOrder", [
+        "id",
+        "reference",
+        "state",
+        "for",
+        "maximum_price_xof",
+        "final_price_xof",
+        "collected_at",
+        "share",
+      ]),
+      ...of("PaymentProduct", ["catalog_version", "variant", "condition", "branch"]),
+      ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),
+      ...of("ShopShare", ["amount_xof", "state", "reasons", "payable_from"]),
+      // Each refund as its buyer reads it, by our reference: no word of the partner's, nor its reference.
+      ...of("Refund", [
+        "id",
+        "reference",
+        "amount_xof",
+        "reason",
+        "state",
+        "late",
+        "awaiting_recovery",
+        "owed_since",
+        "sent_at",
+        "confirmed_at",
+      ]),
+      ...of("StudioCaseShop", ["branch", "reference", "sale", "payout", "question", "evidence", "appeal"]),
+      ...of("BranchCaseSale", [
+        "sale_id",
+        "reference",
+        "product_title",
+        "condition",
+        "final_price_xof",
+        "share_xof",
+        "at_counter_xof",
+        "collected_at",
+      ]),
+      ...of("BranchCasePayout", ["payout_id", "reference", "state", "amount_xof"]),
+      ...of("BranchCaseQuestion", ["text", "asked_at", "answer_by", "waits", "late", "answered_at"]),
+      ...of("BranchCaseAppealView", ["statement", "sent_at", "answer", "answered_at"]),
+      ...of("StudioProof", ["id", "content_type", "url", "url_expires_at", "added_at", "by"]),
     ];
     const accountAction = [
       ...of("StudioAccountAction", [
@@ -1968,13 +2055,18 @@ describe("the projection rules (T9, T13, T14)", () => {
           "state",
           "opened_by",
           "account",
+          "branch",
           "subject_title",
+          "simulated",
+          "waits_for_shop",
+          "next_news_at",
           "on_hold",
           "assignee",
           "opened_at",
           "updated_at",
         ]),
         ...caseAccount,
+        ...branch,
         ...operator,
       ],
       StudioIntentReportPage: [
@@ -2063,6 +2155,42 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...of("StudioMessageReportPage", ["items", "next_cursor", "server_time"]),
         ...messageReport,
       ],
+      StudioCaseDecisionPreview: [
+        ...of("StudioCaseDecisionPreview", [
+          "preview_id",
+          "case_id",
+          "simulated",
+          "ends",
+          "given_back_waits_for",
+          "expires_at",
+          "server_time",
+        ]),
+        ...of("StudioCaseEnd", [
+          "decision",
+          "refund_xof",
+          "shop_loses_xof",
+          "shop_owes_xof",
+          "waits_for_payout",
+          "still_held_by",
+        ]),
+      ],
+      UploadTicket: of("UploadTicket", [
+        "upload_id",
+        "upload_url",
+        "headers",
+        "name",
+        "value",
+        "expires_at",
+        "server_time",
+      ]),
+      StudioProofUpload: of("StudioProofUpload", [
+        "id",
+        "content_type",
+        "status",
+        "rejection",
+        "created_at",
+        "ready_at",
+      ]),
     };
     for (const [schema, fields] of Object.entries(pinned)) {
       expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
@@ -2085,6 +2213,14 @@ describe("the projection rules (T9, T13, T14)", () => {
       getStudioSupportCase: "StudioSupportCase",
       updateStudioSupportCase: "StudioSupportCase",
       resolveStudioSupportCase: "StudioSupportCase",
+      writeToStudioCaseShop: "StudioSupportCase",
+      promiseStudioCaseNews: "StudioSupportCase",
+      addStudioCaseProofs: "StudioSupportCase",
+      previewStudioCaseDecision: "StudioCaseDecisionPreview",
+      decideStudioCase: "StudioSupportCase",
+      answerStudioShopAppeal: "StudioSupportCase",
+      createStudioProofUpload: "UploadTicket",
+      getStudioProofUpload: "StudioProofUpload",
       listStudioIntentReports: "StudioIntentReportPage",
       getStudioIntent: "StudioIntent",
       previewStudioIntentRemoval: "StudioIntentRemovalPreview",
@@ -2106,7 +2242,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     }
     // The map is every such operation, found from the paths, so a new one can't answer an unpinned
     // schema unseen.
-    const support = /^\/v1\/(?:(?:me\/)?support|studio\/(?:account|support|intent|review|message))/u;
+    const support = /^\/v1\/(?:(?:me\/)?support|studio\/(?:account|support|intent|review|message|proof))/u;
     expect(
       OPERATIONS.filter((op) => support.test(op.path))
         .map((op) => op.id)
@@ -2144,18 +2280,33 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(find.Check({ by: "reference", reference: "B3KD-5RWU" })).toBe(true);
     expect(find.Check({ by: "reference", reference: "b3kd-5rwu" })).toBe(false);
     expect(find.Check({ by: "name", name: "Ben" })).toBe(false);
-    // Support finds, opens and works cases; finance has nothing here until Stage 4; only admin decides
-    // a case and what's reported (spec §32: least privilege; FQ71).
-    for (const candidate of SUPPORT_OPERATIONS.filter((o) => o.path.startsWith("/v1/studio/")))
-      expect(candidate.studioRoles, candidate.id).not.toContain("finance");
+    // Support finds, opens and works cases; finance works on the cases about a shop's money, with the shop,
+    // the date promised and the proofs, and has nothing else here; only admin decides a case and what's
+    // reported (spec §32: least privilege; FQ71).
+    const studio = SUPPORT_OPERATIONS.filter((o) => o.path.startsWith("/v1/studio/"));
+    expect(
+      studio
+        .filter((o) => o.studioRoles?.includes("finance"))
+        .map((o) => o.id)
+        .sort(),
+    ).toEqual([
+      "addStudioCaseProofs",
+      "createStudioProofUpload",
+      "getStudioProofUpload",
+      "promiseStudioCaseNews",
+      "writeToStudioCaseShop",
+    ]);
     const deciders = SUPPORT_OPERATIONS.filter((o) => o.studioRoles && !o.studioRoles.includes("support")).map(
       (o) => o.id,
     );
     expect(deciders.sort()).toEqual(
       [
+        "answerStudioShopAppeal",
+        "decideStudioCase",
         "decideStudioMessageReport",
         "decideStudioReviewReport",
         "dismissStudioIntentReports",
+        "previewStudioCaseDecision",
         "removeStudioIntent",
         "resolveStudioSupportCase",
       ].sort(),
