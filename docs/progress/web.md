@@ -111,7 +111,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #393, merged on 2026-12-25 (`edf1ba1c4`): a difference corrected by two people, money given back, who bears a payment taken back (S12, S07).
     - PR #398, merged on 2026-12-25 (`580fc1229`): what has waited too long at the partner, said on the money pages (spec §33).
     - PR #401, merged on 2026-12-25 (`c6ec8de0c`): Paiements read against the real server, and what that found.
-- **In progress:** `web/st4-kept-words`: on a dossier, the words typed for a step it no longer takes stay on the page; built and reviewed, its PR to open.
+- **In progress:** `web/st4-kept-words`: on a dossier, the words typed for a step it no longer takes stay on the page; built and reviewed, PR #402, waiting for its approval.
 - **Next:** this branch's PR, then `web/st4-gate-b`, Gate B's web part on `dev`, once the api lane's slices are there; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
