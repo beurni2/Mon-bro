@@ -72,6 +72,7 @@ import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, TheirPayment } from "../api/payments.ts";
+import type { BlockedMoney, ShopMoney } from "../api/shopMoney.ts";
 import {
   keptCardOf,
   paymentCardOf,
@@ -118,6 +119,7 @@ import { dueToday, productOf, reservationCardOf, splitReservations } from "../re
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { todosOf } from "../pro/homeWords.ts";
+import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
   boardCardOf,
   boardOf,
@@ -207,6 +209,7 @@ import {
 } from "../screens/Products.tsx";
 import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
+import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
 import {
@@ -253,6 +256,7 @@ import {
   labCounter,
   labDashboard,
   labAlerts,
+  labMoney,
   labPayments,
   labSaved,
   labAsk,
@@ -1742,11 +1746,12 @@ const shopReleased = () =>
 /** M16 and M17 · the counter (slice 8b) for Maison Awa · Gounghin, as handoff 3's part 2 F30 to F36
  * and handoff 0's F21 draw it, seen by a cashier, inside Ventes. */
 const counterNow = Date.parse(labCounter.now);
-const counterBoard = (filter: CounterFilter) => {
+const counterBoard = (filter: CounterFilter, owner = false) => {
   const board = boardOf(labCounter.board, counterNow, filter);
   return sales(
     <SalesBoard
-      header={awaAs(rolesLine(["cashier"]))}
+      header={owner ? ownerHeader : awaAs(rolesLine(["cashier"]))}
+      onMoney={owner ? noop : null}
       filters={board.filters}
       filter={filter}
       onFilter={noop}
@@ -1758,6 +1763,33 @@ const counterBoard = (filter: CounterFilter) => {
     />,
   );
 };
+/** M18 · the shop's money (Stage 4, slice 4) for Boutique A · Gounghin's owner, as handoff 7's F08 and F09 draw it,
+ * inside Ventes. */
+const moneyHeader = <ProHeader {...labMoney.shop} role={ownerRole} />;
+const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof MoneyPage>> = {}) =>
+  sales(
+    <MoneyPage
+      header={moneyHeader}
+      view={read ? moneyViewOf(read, labMoney.now) : null}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      onBlocked={noop}
+      {...more}
+    />,
+  );
+const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<typeof BlockedPage>> = {}) =>
+  sales(
+    <BlockedPage
+      header={moneyHeader}
+      view={read ? blockedViewOf(read, labMoney.now) : null}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      {...more}
+    />,
+  );
+const moneyStale = { refreshedAt: labMoney.now, onRetry: noop };
 /** M04 · Accueil (slice 8d) for Maison Awa · Gounghin: its owner's, as handoff 0's F19 and handoff 2's
  * F12 draw it, and the cashier's, as handoff 3's part 2 F01 does. */
 const homeTab = (children: ReactNode) => (
@@ -3138,6 +3170,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dashboard(labDashboard.nothing, {
       header: awaAs(rolesLine(["finance"])),
       all: false,
+      onMoney: noop,
     }),
   "M04-caissier": () => counterHome(),
   // Built from components: more wait than the page names.
@@ -3659,6 +3692,24 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M16-aucune-vente": () => pro("sales", "ventes"),
   "M16-a-remettre": () => counterBoard("ready"),
   "M16-remis": () => counterBoard("collected"),
+  // Stage 4: for whoever may read the branch's money, the way to it.
+  "M16-argent-de-la-boutique": () => atEnd(counterBoard("held", true)),
+  "M18-vue-d-ensemble": () => money(labMoney.drawn),
+  "M18-versements-bloques": () => money(labMoney.held),
+  "M18-argent-a-rendre": () => money(labMoney.owes),
+  "M18-nombreux-versements": () => money(labMoney.many),
+  "M18-aucun-paiement": () => money(labMoney.none),
+  "M18-chargement": () => money(null),
+  "M18-erreur": () => money(null, { failed: { offline: false, onRetry: noop } }),
+  "M18-jamais-lu": () => money(null, { failed: { offline: true, onRetry: noop } }),
+  "M18-hors-connexion": () => money(labMoney.drawn, { stale: moneyStale }),
+  "M18-service-indisponible": () => money(labMoney.drawn, { stale: { ...moneyStale, failed: true } }),
+  "M18-actualisation": () => money(labMoney.drawn, { refreshing: labMoney.now }),
+  "M18-bloque": () => blockedMoney(labMoney.blocked),
+  "M18-bloque-toutes-les-ventes": () => blockedMoney(labMoney.blockedAll),
+  "M18-aucune-vente-bloquee": () => blockedMoney(labMoney.blockedNone),
+  "M03-acces-refuse-argent": () =>
+    sales(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
   "M16-contestes": () => counterBoard("held"),
   "M17-retrait-acquittement": () => handover(),
   // F33 and F34 read word for word the same (T25): one sentence whatever made the code fail.

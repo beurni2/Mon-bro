@@ -5,8 +5,11 @@
 import type { Static } from "typebox";
 import type {
   Branch,
+  BranchBlockedSalePage,
+  BranchFinances,
   BranchOffer,
   BranchOfferPage,
+  BranchPayoutPage,
   BranchPriceConfirmation,
   BranchPriceInquiryPage,
   BranchPriceList,
@@ -245,6 +248,10 @@ export type SavingsBody = Static<typeof Savings>;
 export type PaymentPageBody = Static<typeof PaymentPage>;
 export type PaymentBody = Static<typeof Payment>;
 export type PaymentCheckBody = Static<typeof PaymentCheck>;
+/** Stage 4, slice 4 (M18): a branch's money, what blocks a sale's, and its payouts. */
+export type BranchFinancesBody = Static<typeof BranchFinances>;
+export type BranchBlockedSalePageBody = Static<typeof BranchBlockedSalePage>;
+export type BranchPayoutPageBody = Static<typeof BranchPayoutPage>;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -2126,6 +2133,77 @@ export const isPaymentCheck = (value: unknown): value is PaymentCheckBody =>
   isObject(value) &&
   oneOf("answered", "unreachable", "asked_recently", "nothing_to_ask")(value.reply) &&
   isPayment(value.payment);
+
+/** Why a shop's money is blocked, as this version of the app knows them. Another reads as
+ * something Mon Bro is checking, never as money paid (src/api/shopMoney.ts; T34). */
+export const HOLD_REASONS = [
+  "dispute",
+  "partner_difference",
+  "account_not_verified",
+  "shop_restricted",
+  "refund_open",
+] as const;
+export const WIDE_HOLDS = ["account_not_verified", "shop_restricted"] as const;
+
+/** `GET /v1/branches/{branch_id}/finances` (M18). Its sums are read as sent: nobody here adds them (T38). */
+export const isBranchFinances = (value: unknown): value is BranchFinancesBody =>
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  typeof value.simulated === "boolean" &&
+  value.currency === "XOF" &&
+  [
+    value.at_partner_xof,
+    value.ready_xof,
+    value.on_its_way_xof,
+    value.waiting_xof,
+    value.blocked_xof,
+    value.paid_out_xof,
+    value.undecided_xof,
+    value.to_give_back_xof,
+    value.to_return_xof,
+  ].every((sum) => isWhole(sum, 0)) &&
+  isListOf(
+    value.debts,
+    (one) => isObject(one) && isText(one.reference) && isText(one.sale_reference) && isWhole(one.owed_xof, 1),
+  ) &&
+  isListOf(value.blocked_for_all, isText) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/branches/{branch_id}/blocked-sales` (M18 / Bloqué): a sale is never blocked without a reason. */
+export const isBranchBlockedSalePage = (value: unknown): value is BranchBlockedSalePageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isText(one.sale_id) &&
+      isText(one.reference) &&
+      typeof one.simulated === "boolean" &&
+      isText(one.product_title) &&
+      isWhole(one.amount_xof, 1) &&
+      isOptional(one.collected_at, isInstant) &&
+      isListOf(one.reasons, isText) &&
+      (one.reasons as unknown[]).length > 0 &&
+      isInstant(one.blocked_since),
+  ) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/branches/{branch_id}/payouts` (M18): one `paid` has the partner's own time (T34). */
+export const isBranchPayoutPage = (value: unknown): value is BranchPayoutPageBody =>
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isText(one.id) &&
+      isText(one.reference) &&
+      typeof one.simulated === "boolean" &&
+      isText(one.state) &&
+      isWhole(one.amount_xof, 1) &&
+      isInstant(one.prepared_at) &&
+      (one.state === "paid" ? isInstant(one.paid_at) : one.paid_at === undefined),
+  ) &&
+  isObject(value) &&
+  isInstant(value.server_time);
 
 /** The branch's own answer to one buyer (M09). */
 const isBranchPriceAnswer = (value: unknown) =>

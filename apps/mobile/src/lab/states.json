@@ -2130,6 +2130,56 @@
     "reference": "design/reference/screens/M16-remis.png"
   },
   {
+    "id": "M16-argent-de-la-boutique"
+  },
+  {
+    "id": "M18-vue-d-ensemble",
+    "reference": "design/reference/screens/M18-vue-d-ensemble.png"
+  },
+  {
+    "id": "M18-versements-bloques"
+  },
+  {
+    "id": "M18-argent-a-rendre"
+  },
+  {
+    "id": "M18-nombreux-versements"
+  },
+  {
+    "id": "M18-aucun-paiement"
+  },
+  {
+    "id": "M18-chargement"
+  },
+  {
+    "id": "M18-erreur"
+  },
+  {
+    "id": "M18-jamais-lu"
+  },
+  {
+    "id": "M18-hors-connexion"
+  },
+  {
+    "id": "M18-service-indisponible"
+  },
+  {
+    "id": "M18-actualisation"
+  },
+  {
+    "id": "M18-bloque",
+    "reference": "design/reference/screens/M18-bloque.png"
+  },
+  {
+    "id": "M18-bloque-toutes-les-ventes"
+  },
+  {
+    "id": "M18-aucune-vente-bloquee"
+  },
+  {
+    "id": "M03-acces-refuse-argent"
+  },
+  {
     "id": "M16-contestes",
     "reference": "design/reference/screens/M16-contestes.png"
   },

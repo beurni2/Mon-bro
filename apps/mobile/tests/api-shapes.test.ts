@@ -6,6 +6,7 @@ import openapi from "@monbro/contracts/openapi.json";
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
+import { blockedMoneyQuery, shopMoneyQuery } from "../src/api/shopMoney.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
@@ -13,7 +14,10 @@ import { ownPrice } from "../src/api/prices.ts";
 import {
   isBranch,
   isBranchOffer,
+  isBranchBlockedSalePage,
+  isBranchFinances,
   isBranchOfferPage,
+  isBranchPayoutPage,
   isBuyerOffer,
   isIntentMatchPage,
   isLead,
@@ -1677,6 +1681,89 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
     ),
   ];
   for (const one of all) expect(one).not.toMatch(/SENTINEL|765432/u);
+});
+
+test("a shop's money is read as the contract gives it: whole sums as sent, a payout paid only with the partner's own time, and nothing of a buyer's, the partner's or the account's (M18, T9, T34, T38)", async () => {
+  type Body = Record<string, unknown>;
+  const sums = examples("getBranchFinances") as Body[];
+  const blocked = examples("listBranchBlockedSales") as { items: Body[] }[];
+  const payouts = examples("listBranchPayouts") as { items: Body[] }[];
+  expect([sums.length > 2, blocked.length > 1, payouts.length > 2]).toEqual([true, true, true]);
+  for (const value of sums) expect(isBranchFinances(value)).toBe(true);
+  for (const value of blocked) expect(isBranchBlockedSalePage(value)).toBe(true);
+  for (const value of payouts) expect(isBranchPayoutPage(value)).toBe(true);
+  const [some] = sums;
+  for (const field of Object.keys(some ?? {}).filter((name) => name.endsWith("_xof"))) {
+    for (const bad of [undefined, -1, 0.5, "0"])
+      expect([field, bad, isBranchFinances({ ...some, [field]: bad })]).toEqual([field, bad, false]);
+  }
+  for (const bad of [
+    { simulated: undefined },
+    { currency: "EUR" },
+    { branch: undefined },
+    { blocked_for_all: undefined },
+    { blocked_for_all: [1] },
+    { debts: undefined },
+    { debts: [{ reference: "R6YB-2KVN", owed_xof: 10_000 }] },
+    { debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 0 }] },
+    { server_time: undefined },
+  ])
+    expect([bad, isBranchFinances({ ...some, ...bad })]).toEqual([bad, false]);
+  const [sale] = blocked[0]?.items ?? [];
+  const one = (items: unknown[]) => ({ items, server_time: some?.server_time });
+  for (const bad of [
+    { reasons: [] },
+    { reasons: undefined },
+    { reasons: [1] },
+    { amount_xof: 0 },
+    { reference: "" },
+    { product_title: undefined },
+    { simulated: undefined },
+    { collected_at: "hier" },
+    { blocked_since: undefined },
+  ])
+    expect([bad, isBranchBlockedSalePage(one([{ ...sale, ...bad }]))]).toEqual([bad, false]);
+  const paid = payouts.flatMap(({ items }) => items).find(({ state }) => state === "paid");
+  const sent = payouts.flatMap(({ items }) => items).find(({ state }) => state === "to_verify");
+  for (const bad of [
+    { ...paid, paid_at: undefined },
+    { ...sent, paid_at: paid?.paid_at },
+    { ...paid, amount_xof: 0 },
+    { ...paid, simulated: undefined },
+    { ...paid, state: 1 },
+  ])
+    expect([bad, isBranchPayoutPage(one([bad]))]).toEqual([bad, false]);
+  for (const guard of [isBranchBlockedSalePage, isBranchPayoutPage]) expect(guard({ items: [] })).toBe(false);
+
+  // Reasons and states a later version adds are read, and say that Mon Bro is checking; nothing else is kept (T9).
+  const more = { buyer_name: "SENTINEL", phone: "SENTINEL", provider_reference: "SENTINEL", number: "SENTINEL" };
+  const answering = (bodies: Record<string, unknown>) => (request: { path: string }) =>
+    Promise.resolve({
+      kind: "ok" as const,
+      status: 200,
+      body: bodies[request.path.split("/").at(-1) ?? ""],
+      serverTime: null,
+    });
+  const send = answering({
+    finances: {
+      ...some,
+      blocked_for_all: ["later"],
+      to_return_xof: 10_000,
+      debts: [{ reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000, ...more }],
+      ...more,
+    },
+    payouts: one([
+      { ...paid, ...more },
+      { ...sent, state: "later", ...more },
+    ]),
+    "blocked-sales": one([{ ...sale, reasons: ["later", "dispute"], ...more }]),
+  }) as never;
+  const read = [(await shopMoneyQuery(send, "br_1")()).data, (await blockedMoneyQuery(send, "br_1")()).data] as const;
+  expect(JSON.stringify(read)).not.toContain("SENTINEL");
+  expect(read[0].sums.wide).toEqual([null]);
+  expect(read[0].sums.debts).toEqual([{ reference: "R6YB-2KVN", sale: "V5KD-8HWN", amount: 10_000 }]);
+  expect(read[0].payouts.map(({ amount }) => amount)).toEqual([paid?.amount_xof]);
+  expect(read[1].sales.map(({ reasons }) => reasons)).toEqual([[null, "dispute"]]);
 });
 
 test("a buyer's payments are read as the contract gives them: money taken or given back only with the partner's own time, and nothing of the partner's or the journal's (B28, T9, T34, T35)", async () => {
