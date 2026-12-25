@@ -40,7 +40,7 @@ import {
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
 import { isPast } from "../../../../../src/instant.ts";
 import { payoutHref, payoutWords } from "../../../../../src/payouts.ts";
-import { lookChoices } from "../../../../../src/refunds.ts";
+import { lookChoices } from "../../../../../src/follow.ts";
 import { allows } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { caseKindWords, caseStateWords } from "../../../../../src/support.ts";

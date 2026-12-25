@@ -282,7 +282,6 @@ export const AREAS: readonly Area[] = [
     ],
   },
   {
-    // Statements join it with their own slice (docs/plans/stage-4-web.md).
     key: "finance",
     name: "nav.finance",
     href: "/finances",
@@ -309,6 +308,21 @@ export const AREAS: readonly Area[] = [
         keeps: ["etat", "curseur"],
         apart: ["/finances/versements/envoi", "/finances/versements/bloques"],
         record: "nav.payout",
+      },
+      {
+        key: "statements",
+        href: "/finances/releves",
+        label: "nav.statements",
+        operation: "listStudioStatements",
+        keeps: ["curseur"],
+      },
+      {
+        key: "differences",
+        href: "/finances/differences",
+        label: "nav.differences",
+        operation: "listStudioDifferences",
+        keeps: ["etat", "curseur"],
+        record: "nav.difference",
       },
     ],
   },

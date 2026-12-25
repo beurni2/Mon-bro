@@ -2,7 +2,7 @@
 // server draws it for a form pressed before the page's scripts run, and the page itself after that.
 import { cleanReason } from "../../../../../src/command.ts";
 import type { DecisionStep } from "../../../../../src/decision.ts";
-import type { Typed } from "../../../../../src/refunds.ts";
+import type { Typed } from "../../../../../src/follow.ts";
 import type { Ending, RefundState } from "./steps.ts";
 
 export function review(from: RefundState, typed: Typed, step: Exclude<DecisionStep, "confirm">): RefundState {

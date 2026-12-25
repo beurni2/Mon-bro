@@ -40,7 +40,7 @@ async function open(page: Page, context: BrowserContext, more: Readonly<Record<s
 }
 const file = (page: Page) => page.locator("#field-file");
 const note = (page: Page) => page.getByRole("textbox", { name: "Ce que montre ce fichier" });
-const send = (page: Page) => page.getByRole("button", { name: "Joindre au dossier" });
+const send = (page: Page) => page.getByRole("button", { name: "Joindre ce fichier" });
 const result = (page: Page) => page.locator("#result-title");
 const sent = async (path: string) =>
   (await seenByApi()).filter((r) => r.method === "POST" && r.path.split("?")[0] === path);
@@ -107,7 +107,7 @@ test("S07 / Joindre une preuve: from the case, one press sends the file, waits f
   await expect(file(page)).toBeDisabled();
   await expect(note(page)).toHaveJSProperty("readOnly", true);
   await expect(page.getByRole("status").filter({ hasText: "Vérification du fichier…" })).toHaveCount(1);
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   await expect(result(page)).toBeFocused();
   await expect(page.getByRole("form")).toHaveCount(0);
   await accessible(page);
@@ -162,7 +162,7 @@ test("S07 / Joindre une preuve: a file that didn't leave, or whose check lasts, 
   // Checked since: the next press sends the file no more.
   await mock(context, ALL);
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   expect(put).toHaveLength(2);
   expect(await sent(DOOR)).toHaveLength(2);
   expect(await sent(API)).toHaveLength(1);
@@ -184,7 +184,7 @@ test("S07 / Joindre une preuve: a file refused by its check is chosen again, and
   await mock(context, ALL);
   await file(page).setInputFiles({ ...PDF, buffer: Buffer.from("%PDF-1.4 another") });
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   const doors = await sent(DOOR);
   expect(doors).toHaveLength(2);
   expect(doors[1]?.idempotencyKey).not.toBe(doors[0]?.idempotencyKey);
@@ -221,7 +221,7 @@ test("S07 / Joindre une preuve: while it's in doubt only the same send is left, 
   await notTaken(page, "Un envoi précédent est resté sans réponse\u00a0: il a peut-être été enregistré.");
   await mock(context, ALL);
   await page.getByRole("button", { name: "Réessayer" }).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   expect(opened).toBe(false);
   const all = await sent(API);
   expect(all).toHaveLength(3);
@@ -246,7 +246,7 @@ test("S07 / Joindre une preuve: a case that changed is read again, and the next 
   await shoot(page, "S07-preuve-dossier-change");
   await mock(context, { ...ALL, getStudioSupportCase: "example=web-proof-case-changed" });
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   const [first, second] = await sent(API);
   expect([first?.ifMatch, second?.ifMatch]).toEqual(['"2"', '"3"']);
   expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
@@ -280,7 +280,7 @@ test("S07 / Joindre une preuve: a file that arrived all the same isn't sent twic
   await expect(send(page)).toBeEnabled();
   await mock(context, ALL);
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   expect(put).toHaveLength(2);
   const doors = (await sent(DOOR)).map((one) => one.idempotencyKey);
   expect(doors).toHaveLength(3);
@@ -316,7 +316,7 @@ test("S07 / Joindre une preuve: an answer lost between Studio and the page keeps
   await send(page).click();
   await expect(result(page)).toHaveText("Fichier peut-être joint");
   await page.getByRole("button", { name: "Réessayer" }).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   const [first, second, ...more] = await sent(API);
   expect(more).toHaveLength(0);
   expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
@@ -343,7 +343,7 @@ test("S07 / Joindre une preuve: a lost answer that turns out a refusal frees the
   await expect(file(page)).toBeEnabled();
   await mock(context, ALL);
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   const keys = (await sent(API)).map((one) => one.idempotencyKey);
   expect(keys).toHaveLength(4);
   expect(keys[2]).toBe(keys[1]);
@@ -376,7 +376,9 @@ test("S07 / Joindre une preuve: Studio updated meanwhile, nothing goes; with a s
   await expect(result(page)).toHaveText("Fichier peut-être joint");
   await page.route(here, updated);
   await page.getByRole("button", { name: "Réessayer" }).click();
-  await expect(page.getByText(/^Studio a été mis à jour pendant l’envoi\. Revenez au dossier/u)).toBeVisible();
+  await expect(
+    page.getByText(/^Studio a été mis à jour pendant l’envoi\. Revenez à la page précédente/u),
+  ).toBeVisible();
   await expect(result(page)).toBeFocused();
   await expect(page.locator("main form").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Revenir au dossier" })).toBeVisible();
@@ -402,7 +404,7 @@ test("S07 / Joindre une preuve: a case that changed and can't be read again keep
   await expect(note(page)).toHaveValue(NOTE);
   await expect(page.getByText("reponse-partenaire.pdf")).toBeVisible();
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   expect((await sent(API)).map((one) => one.ifMatch)).toEqual(['"2"', '"3"']);
   expect(await sent(DOOR)).toHaveLength(1);
 });
@@ -518,6 +520,6 @@ test("S07 / Joindre une preuve: what's chosen and typed before the page's script
   await expect(send(page)).toBeEnabled();
   await expect(note(page)).toHaveValue(NOTE);
   await send(page).click();
-  await expect(result(page)).toHaveText("Fichier joint au dossier");
+  await expect(result(page)).toHaveText("Fichier joint");
   expect((await sent(API))[0]?.body).toEqual({ proof_upload_ids: ["upl_proof_1"], note: NOTE });
 });

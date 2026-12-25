@@ -1,20 +1,30 @@
-// What happened to a payment or a refund, and its references to copy: the same on both pages (S09, S10; ux §19,
-// §20; T13, T56). What Mon Bro asked, what the partner answered and what an operator did are told apart, and
+// What happened to a payment, a refund, a payout or a difference, and its references to copy: the same on every page
+// (S09 to S12; ux §19, §20; T13, T56). What Mon Bro asked, what the partner answered and what an operator did are told apart, and
 // the partner's words are quoted as it gave them.
 import { formatAmount } from "@monbro/domain/format";
 
-import type { Step } from "../../../src/payments.ts";
 import { t } from "../../../src/strings.ts";
 import { CopyButton } from "../assistance/copy-button.tsx";
 import { Facts } from "../facts.tsx";
 
-export function MoneyHistory({
+/** A step as the history shows it; its words are the record's own. */
+interface HistoryStep {
+  readonly at: string;
+  /** When the partner says it happened, when that isn't when it reached Mon Bro. */
+  readonly effectiveAt?: string | null;
+  readonly amountXof: number | null;
+  /** Who took it: the operator's name, "" when the account has none; null for the server itself. */
+  readonly by: string | null;
+  readonly note: string | null;
+}
+
+export function MoneyHistory<T extends HistoryStep>({
   steps,
   words,
   when,
 }: {
-  readonly steps: readonly Step[];
-  readonly words: (step: Step) => string;
+  readonly steps: readonly T[];
+  readonly words: (step: T) => string;
   readonly when: (at: string) => string;
 }) {
   return (
@@ -33,7 +43,7 @@ export function MoneyHistory({
               </p>
             </div>
             {step.amountXof === null ? null : <p className="figure">{formatAmount(step.amountXof)}</p>}
-            {step.effectiveAt === null || step.effectiveAt === step.at ? null : (
+            {step.effectiveAt === undefined || step.effectiveAt === null || step.effectiveAt === step.at ? null : (
               <p className="secondary">{t("payments.page.effective", { when: when(step.effectiveAt) })}</p>
             )}
             {step.note === null ? null : <p className="kept-text note">{step.note}</p>}

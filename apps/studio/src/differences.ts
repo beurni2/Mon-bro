@@ -1,0 +1,365 @@
+// S12's differences on Studio's server and in its pages (spec §15 to §17, §19; ux §20; studio §9; F13; FQ127; T9, T13,
+// T34, T38, T40 to T44): what the partner and Mon Bro's accounts don't say alike. The fields the list and one difference
+// show, picked from the contract's answers (listStudioDifferences, getStudioDifference, reconcileStudioDifference),
+// each checked, so a field the contract adds later never reaches a page unread (T9). Every sum is one the API gave:
+// nothing here adds or subtracts (T38). src/differences.test.ts tests it.
+import { formatAmount } from "@monbro/domain/format";
+
+import { pickProof, type Proof } from "./case-money.ts";
+import { pickFollowing, type Following } from "./follow.ts";
+import { pickPlace, REPLIES, type Place, type Reply } from "./payments.ts";
+import {
+  amount,
+  count,
+  dayOf,
+  each,
+  flag,
+  idOf,
+  instant,
+  LIST_MAX,
+  may,
+  mayText,
+  must,
+  oneOf,
+  operatorOf,
+  ours,
+  pickPage,
+  record,
+  signed,
+  text,
+  theirs,
+  whole,
+} from "./reading.ts";
+import { t } from "./strings.ts";
+
+// ---- The contract's closed lists ----
+
+export const DIFFERENCE_KINDS = ["ours_only", "partner_only", "twice", "amount"] as const;
+export type DifferenceKind = (typeof DIFFERENCE_KINDS)[number];
+export const MOVEMENTS = ["payment", "refund", "payout", "taken_back", "shop_return", "fee", "other"] as const;
+export type Movement = (typeof MOVEMENTS)[number];
+export const DIFFERENCE_STATES = ["open", "correction_proposed", "settled"] as const;
+export type DifferenceState = (typeof DIFFERENCE_STATES)[number];
+export const SETTLED_BY = ["partner", "correction", "given_back"] as const;
+export type SettledBy = (typeof SETTLED_BY)[number];
+export const DIFFERENCE_EVENTS = [
+  "found",
+  "asked",
+  "answered",
+  "no_answer",
+  "followed",
+  "proof_added",
+  "proposed",
+  "approved",
+  "refused",
+  "outdated",
+  "given_back",
+  "settled",
+] as const;
+export type DifferenceEvent = (typeof DIFFERENCE_EVENTS)[number];
+export const CORRECTION_KINDS = ["keep_ours", "match_payment", "partner_fee", "loss", "shop_bears"] as const;
+export type CorrectionKind = (typeof CORRECTION_KINDS)[number];
+export const CORRECTION_STATES = ["proposed", "approved", "refused", "outdated"] as const;
+export type CorrectionState = (typeof CORRECTION_STATES)[number];
+
+const DIRECTIONS = ["in", "out"] as const;
+/** The contract's most sales one difference holds. */
+const BLOCKS_MAX = 200;
+
+// ---- The list ----
+
+/** What one side has for a movement. */
+export interface DifferenceSide {
+  readonly reference: string | null;
+  readonly direction: (typeof DIRECTIONS)[number];
+  /** Its sum, each time. */
+  readonly amountXof: number;
+  readonly times: number;
+  readonly at: string;
+  /** Ours alone: what Mon Bro asked for, which its accounts don't hold. */
+  readonly onlyAsked: boolean;
+}
+function pickSide(value: unknown): DifferenceSide {
+  const side = record(value);
+  return {
+    reference: may(side["reference"], theirs),
+    direction: must(side["direction"], oneOf(DIRECTIONS)),
+    amountXof: must(side["amount_xof"], amount),
+    times: must(side["times"], count),
+    at: must(side["at"], instant),
+    onlyAsked: may(side["recorded"], flag) === false,
+  };
+}
+
+export interface DifferenceRow {
+  readonly id: string;
+  readonly reference: string;
+  readonly simulated: boolean;
+  readonly kind: DifferenceKind;
+  readonly movement: Movement;
+  readonly state: DifferenceState;
+  /** The day the movement is on. */
+  readonly day: string;
+  /** Null when that side doesn't have it. */
+  readonly ours: DifferenceSide | null;
+  readonly partner: DifferenceSide | null;
+  readonly following: Following | null;
+}
+function pickRow(value: unknown): DifferenceRow {
+  const row = record(value);
+  return {
+    id: must(row["id"], idOf),
+    reference: must(row["reference"], ours),
+    simulated: must(row["simulated"], flag),
+    kind: must(row["kind"], oneOf(DIFFERENCE_KINDS)),
+    movement: must(row["movement"], oneOf(MOVEMENTS)),
+    state: must(row["state"], oneOf(DIFFERENCE_STATES)),
+    day: must(row["day"], dayOf),
+    ours: may(row["ours"], pickSide),
+    partner: may(row["partner"], pickSide),
+    following: pickFollowing(row),
+  };
+}
+
+export interface DifferencePage {
+  readonly items: readonly DifferenceRow[];
+  readonly next: string | null;
+  readonly serverTime: string;
+}
+/** A page of differences (StudioDifferencePage), or null when something in it isn't what Studio reads. */
+export const pickDifferencePage = (value: unknown): DifferencePage | null => pickPage(value, pickRow);
+
+// ---- One difference ----
+
+/** A sale whose money it holds. */
+export interface Block {
+  readonly reference: string;
+  readonly place: Place;
+  readonly shareXof: number;
+}
+function pickBlock(value: unknown): Block {
+  const block = record(value);
+  return {
+    reference: must(block["reference"], ours),
+    place: pickPlace(block["branch"]),
+    shareXof: must(block["share_xof"], amount),
+  };
+}
+
+/** The payment, the refund or the payout it's about. */
+export interface Linked {
+  readonly id: string;
+  readonly reference: string;
+}
+function pickLinked(value: unknown): Linked {
+  const linked = record(value);
+  return { id: must(linked["id"], idOf), reference: must(linked["reference"], ours) };
+}
+
+/** A correction proposed, as whoever reads the difference sees it. */
+export interface Correction {
+  readonly reference: string;
+  readonly kind: CorrectionKind;
+  readonly state: CorrectionState;
+  /** The sum it's about; null when it moves none. */
+  readonly amountXof: number | null;
+  readonly reason: string;
+  /** Who proposed it, and who decided, by their names alone; "" when an account has none. */
+  readonly by: string;
+  readonly proposedAt: string;
+  readonly decidedBy: string | null;
+  readonly decidedAt: string | null;
+  readonly note: string | null;
+}
+function pickCorrection(value: unknown): Correction {
+  const correction = record(value);
+  const xof = must(record(correction["effect"])["amount_xof"], amount);
+  return {
+    reference: must(correction["reference"], ours),
+    kind: must(correction["kind"], oneOf(CORRECTION_KINDS)),
+    state: must(correction["state"], oneOf(CORRECTION_STATES)),
+    amountXof: xof === 0 ? null : xof,
+    reason: must(correction["reason"], text),
+    by: must(correction["by"], operatorOf),
+    proposedAt: must(correction["proposed_at"], instant),
+    decidedBy: may(correction["decided_by"], operatorOf),
+    decidedAt: may(correction["decided_at"], instant),
+    note: mayText(correction["decision_note"]),
+  };
+}
+
+/** One step of its history. */
+export interface DifferenceStep {
+  readonly kind: DifferenceEvent;
+  readonly at: string;
+  readonly amountXof: number | null;
+  /** How many times the partner says it moved. */
+  readonly times: number | null;
+  readonly proofs: number | null;
+  readonly by: string | null;
+  readonly note: string | null;
+}
+function pickStep(value: unknown): DifferenceStep {
+  const step = record(value);
+  return {
+    kind: must(step["kind"], oneOf(DIFFERENCE_EVENTS)),
+    at: must(step["at"], instant),
+    amountXof: may(step["amount_xof"], amount),
+    times: may(step["times"], count),
+    proofs: may(step["proofs"], count),
+    by: may(step["by"], operatorOf),
+    note: mayText(step["note"]),
+  };
+}
+
+export interface Difference extends DifferenceRow {
+  /** The statement that shows it; null until that day's comes. */
+  readonly statementId: string | null;
+  /** What the partner has more than we do, or less. */
+  readonly gapXof: number;
+  readonly blocks: readonly Block[];
+  readonly payment: Linked | null;
+  readonly refund: Linked | null;
+  readonly payout: Linked | null;
+  readonly settledBy: SettledBy | null;
+  readonly settledAt: string | null;
+  readonly proofs: readonly Proof[];
+  readonly corrections: readonly Correction[];
+  readonly history: readonly DifferenceStep[];
+  readonly canCheck: boolean;
+  readonly version: number;
+  readonly serverTime: string;
+}
+const versionIn = (value: unknown): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 1 ? (value as number) : null;
+
+/** One difference (StudioDifference), or null when a field isn't one Studio reads. */
+export const pickDifference = (value: unknown): Difference | null =>
+  whole(() => {
+    const difference = record(value);
+    return {
+      ...pickRow(difference),
+      statementId: may(difference["statement_id"], idOf),
+      gapXof: must(difference["gap_xof"], signed),
+      blocks: each(difference["blocks"], pickBlock, BLOCKS_MAX),
+      payment: may(difference["payment"], pickLinked),
+      refund: may(difference["refund"], pickLinked),
+      payout: may(difference["payout"], pickLinked),
+      settledBy: may(difference["settled_by"], oneOf(SETTLED_BY)),
+      settledAt: may(difference["settled_at"], instant),
+      proofs: each(difference["proofs"], pickProof),
+      corrections: each(difference["corrections"], pickCorrection),
+      history: each(difference["history"], pickStep),
+      canCheck: must(difference["can_check"], flag),
+      version: must(difference["version"], versionIn),
+      serverTime: must(difference["server_time"], instant),
+    };
+  });
+
+/** What came of asking the partner (StudioDifferenceCheck): its reply, and whether that explained the difference. */
+export interface AskedDifference {
+  readonly reply: Reply;
+  readonly settled: boolean;
+}
+export const pickAskedDifference = (value: unknown): AskedDifference | null =>
+  whole(() => {
+    const check = record(value);
+    return {
+      reply: must(check["reply"], oneOf(REPLIES)),
+      settled: must(record(check["difference"])["state"], oneOf(DIFFERENCE_STATES)) === "settled",
+    };
+  });
+
+// ---- The lists and their addresses ----
+
+/** Those to settle first, one waiting for its correction's approval included; then the settled ones. */
+export const DIFFERENCE_LISTS = ["to_settle", "settled"] as const;
+export type DifferenceList = (typeof DIFFERENCE_LISTS)[number];
+const IN_ADDRESS: Readonly<Record<DifferenceList, string>> = { to_settle: "", settled: "reglees" };
+const STATES_IN: Readonly<Record<DifferenceList, readonly DifferenceState[]>> = {
+  to_settle: ["open", "correction_proposed"],
+  settled: ["settled"],
+};
+export const listValue = (list: DifferenceList): string => IN_ADDRESS[list];
+/** The list an address asks for; anything Studio doesn't write is the first. */
+export const listOf = (params: Readonly<Record<string, string | string[] | undefined>>): DifferenceList =>
+  params["etat"] === IN_ADDRESS.settled ? "settled" : "to_settle";
+
+export const DIFFERENCES = "/finances/differences";
+function withQuery(path: string, list: DifferenceList, cursor: string | null): string {
+  const query = new URLSearchParams();
+  if (IN_ADDRESS[list] !== "") query.set("etat", IN_ADDRESS[list]);
+  if (cursor !== null) query.set("curseur", cursor);
+  return query.size === 0 ? path : `${path}?${query.toString()}`;
+}
+export const differencesHref = (list: DifferenceList = "to_settle", cursor: string | null = null): string =>
+  withQuery(DIFFERENCES, list, cursor);
+/** A difference's address, carrying the list it was opened from, so its way back finds it as it was. */
+export const differenceHref = (id: string, list: DifferenceList = "to_settle", cursor: string | null = null): string =>
+  withQuery(`${DIFFERENCES}/${encodeURIComponent(id)}`, list, cursor);
+/** The page that attaches a proof to it, with the same list in its address. */
+export const differenceProofHref = (
+  id: string,
+  list: DifferenceList = "to_settle",
+  cursor: string | null = null,
+): string => withQuery(`${DIFFERENCES}/${encodeURIComponent(id)}/preuve`, list, cursor);
+
+/** The contract's query for a list and a page of it. */
+export function differencesQuery(list: DifferenceList, cursor: string | null): string {
+  const query = new URLSearchParams();
+  for (const state of STATES_IN[list]) query.append("state", state);
+  if (cursor !== null) query.set("cursor", cursor);
+  return query.toString();
+}
+/** The contract's query for what one day's statement showed, settled or not. */
+export const statementDifferencesQuery = (statementId: string): string =>
+  new URLSearchParams({ statement_id: statementId, limit: String(LIST_MAX) }).toString();
+
+// ---- Words ----
+
+/** What moved: a buyer's payment, a refund, a payout; or money nothing explains, in or out. */
+export function movementWords({ movement, partner, ours: own }: Pick<DifferenceRow, "movement" | "partner" | "ours">) {
+  if (movement !== "other") return t(`differences.movement.${movement}`);
+  return t((partner ?? own)?.direction === "out" ? "differences.movement.otherOut" : "differences.movement.otherIn");
+}
+/** How the two sides differ, in one sentence: what moved, and each one's sum. */
+export function meaningWords(
+  difference: Pick<Difference, "kind" | "movement" | "ours" | "partner" | "statementId">,
+): string {
+  const { kind, ours: own, partner } = difference;
+  const movement = movementWords(difference);
+  if (kind === "ours_only") {
+    // Its statement leaves it out; the partner may still have it.
+    const key = difference.statementId === null ? "ours_only" : "ours_not_in_statement";
+    return t(`differences.meaning.${key}`, { movement, amount: sideWords(own) });
+  }
+  if (kind === "partner_only") {
+    // Money that came in is counted as it came; money that went out isn't, until it's settled.
+    const key = partner?.direction === "in" ? "partner_only_in" : "partner_only";
+    return t(`differences.meaning.${key}`, { movement, amount: sideWords(partner) });
+  }
+  return t(own?.onlyAsked === true ? "differences.meaning.asked" : "differences.meaning.both", {
+    movement,
+    ours: sideWords(own),
+    partner: sideWords(partner),
+  });
+}
+/** What one side has: its sum, "2 fois 2 000 F CFA", or nothing. */
+export function sideWords(side: DifferenceSide | null): string {
+  if (side === null) return t("differences.nothing");
+  const each_ = formatAmount(side.amountXof);
+  return side.times === 1 ? each_ : t("differences.times", { n: String(side.times), amount: each_ });
+}
+
+/** What a step of its history says. */
+export function differenceStepWords({ kind, times, proofs }: DifferenceStep): string {
+  if (kind === "answered" && times !== null && times !== 1) {
+    return times === 0
+      ? t("differences.step.answeredNothing")
+      : t("differences.step.answeredTimes", { n: String(times) });
+  }
+  if (kind === "proof_added" && proofs !== null && proofs > 1) {
+    return t("differences.step.proofs_added", { n: String(proofs) });
+  }
+  return t(`differences.step.${kind}`);
+}

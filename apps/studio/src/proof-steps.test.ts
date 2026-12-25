@@ -28,7 +28,7 @@ const uploadAt = (name: string) => contractExample("getStudioProofUpload", name)
 const CASE = String(attached["id"]);
 const UPLOAD = String(uploadAt("ready")["id"]);
 const WITH = { token: "tok", mock: undefined };
-const PROOF: Proof = { caseId: CASE, version: 3, uploadId: UPLOAD, note: "  La réponse du partenaire. " };
+const PROOF: Proof = { to: "case", recordId: CASE, version: 3, uploadId: UPLOAD, note: "  La réponse du partenaire. " };
 
 const took = (data: unknown, status = 201): ApiResult<unknown> => ({ ok: true, status, data });
 const unreachable: ApiResult<never> = { ok: false, kind: "unreachable" };
@@ -115,6 +115,22 @@ describe("the proof", () => {
       ifMatch: 3,
       idempotencyKey: stateIn(outcome).command?.key,
     });
+  });
+
+  it("goes to a difference the same way, and takes only that difference's receipt (S12)", async () => {
+    const difference = contractExample("addStudioDifferenceProofs", "attached") as Readonly<Record<string, unknown>>;
+    const proof: Proof = { ...PROOF, to: "difference", recordId: String(difference["id"]) };
+    answer(took(difference), took(attached), took({ ...difference, id: "dif_autre" }));
+    expect((await attachProof({}, proof, WITH)).kind).toBe("done");
+    expect(called.mock.calls[0]?.[0]).toBe("addStudioDifferenceProofs");
+    expect(sent()).toMatchObject({
+      method: "post",
+      path: `/v1/studio/differences/${proof.recordId}/proofs`,
+      body: { proof_upload_ids: [UPLOAD], note: "La réponse du partenaire." },
+      ifMatch: 3,
+    });
+    expect((await attachProof({}, proof, WITH)).kind).toBe("maybe");
+    expect((await attachProof({}, proof, WITH)).kind).toBe("maybe");
   });
 
   it("isn't sent without a note", async () => {

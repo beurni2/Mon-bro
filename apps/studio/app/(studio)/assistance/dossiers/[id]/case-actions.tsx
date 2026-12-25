@@ -38,7 +38,7 @@ import {
   type Reader,
   type Typed,
 } from "../../../../../src/cases.ts";
-import type { Look, LookChoice } from "../../../../../src/refunds.ts";
+import type { Look, LookChoice } from "../../../../../src/follow.ts";
 import type { StudioOperation } from "../../../../../src/roles.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
 import { useStep } from "../../../../use-step.ts";

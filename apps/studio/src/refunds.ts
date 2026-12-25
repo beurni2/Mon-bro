@@ -3,9 +3,7 @@
 // confirmation alone, and no sum is worked out here: each is the API's. Another refund is offered only once the
 // partner said that this one gave nothing back, and never while the partner can still be asked about it (T41).
 // Only the fields shown reach the pages. src/refunds.test.ts tests them.
-import { formatDateTime } from "@monbro/domain/format";
-
-import { clip, REASON_MAX } from "./command.ts";
+import { pickFollowing, type Following } from "./follow.ts";
 import {
   PARTNER_STATUSES,
   pickCaseAbout,
@@ -36,7 +34,6 @@ import {
   mayText,
   must,
   oneOf,
-  operatorOf,
   ours,
   pickPage,
   record,
@@ -50,12 +47,6 @@ export const REFUND_TROUBLES = ["refused", "unknown_status", "mismatch", "late"]
 export type RefundTrouble = (typeof REFUND_TROUBLES)[number];
 
 // ---- Reading an answer ----
-
-/** Who follows a refund ("" when their account has no name), and when they look again. */
-export interface Following {
-  readonly by: string;
-  readonly nextLookAt: string | null;
-}
 
 export interface RefundRow {
   readonly id: string;
@@ -77,7 +68,6 @@ export interface RefundRow {
 }
 function pickRow(value: unknown): RefundRow {
   const row = record(value);
-  const by = may(row["assignee"], operatorOf);
   const state = must(row["state"], oneOf(REFUND_STATES));
   const partner = may(row["partner"], pickWord);
   const updated = must(row["updated_at"], instant);
@@ -93,7 +83,7 @@ function pickRow(value: unknown): RefundRow {
     product: mayText(row["product_title"]),
     place: may(row["branch"], pickPlace),
     partner,
-    following: by === null ? null : { by, nextLookAt: may(row["next_check_at"], instant) },
+    following: pickFollowing(row),
     owedSince: must(row["owed_since"], instant),
     endedAt: !isOver({ state })
       ? null
@@ -132,6 +122,8 @@ export interface Refund extends RefundRow {
   readonly replaces: string | null;
   readonly replacedBy: string | null;
   readonly case: CaseAbout | null;
+  /** The difference with the partner about it (S12): the one not settled, else the last. */
+  readonly difference: CaseAbout | null;
   readonly canCheck: boolean;
   readonly canResend: boolean;
   readonly version: number;
@@ -161,6 +153,7 @@ function pickWhole(value: unknown): Refund {
     replaces: may(refund["replaces"], idOf),
     replacedBy: may(refund["replaced_by"], idOf),
     case: may(refund["case"], pickCaseAbout),
+    difference: may(refund["difference"], pickCaseAbout),
     canCheck,
     // The contract never allows both. Should an answer say so, the partner is asked first (T41).
     canResend: must(refund["can_resend"], flag) && !canCheck,
@@ -231,76 +224,6 @@ export function refundsQuery(list: RefundList, cursor: string | null): string {
   else for (const state of STATES_IN[list]) query.append("state", state);
   if (cursor !== null) query.set("cursor", cursor);
   return query.toString();
-}
-
-// ---- « Suivi » ----
-
-/** When to look again: four choices, each at an hour the page writes in full. */
-export const LOOKS = ["hours", "tomorrow", "two_days", "week"] as const;
-export type Look = (typeof LOOKS)[number];
-export const lookOf = (value: unknown): Look | null => LOOKS.find((look) => look === value) ?? null;
-
-const HOUR_MS = 3_600_000;
-const DAYS: Readonly<Record<Exclude<Look, "hours">, number>> = { tomorrow: 1, two_days: 2, week: 7 };
-
-/** The instant a choice stands for, counted from the API's time when the page read the refund (T1): in four
- * hours, to the minute; or at 9:00 in the branches' own time, which is UTC all year (Africa/Ouagadougou). */
-export function lookAt(look: Look, readAt: string): string {
-  const read = new Date(readAt);
-  if (look === "hours") {
-    const later = new Date(read.getTime() + 4 * HOUR_MS);
-    later.setUTCSeconds(0, 0);
-    return later.toISOString();
-  }
-  return new Date(Date.UTC(read.getUTCFullYear(), read.getUTCMonth(), read.getUTCDate() + DAYS[look], 9)).toISOString();
-}
-
-export interface LookChoice {
-  readonly look: Look;
-  readonly label: string;
-  readonly when: string;
-}
-export const lookChoices = (readAt: string): readonly LookChoice[] =>
-  LOOKS.map((look) => ({
-    look,
-    label: t(`refunds.follow.${look}`),
-    when: formatDateTime(lookAt(look, readAt), { now: readAt }),
-  }));
-
-/** What one of a refund's forms held. */
-export interface Typed {
-  readonly reason: string;
-  readonly look: Look | null;
-  readonly note: string;
-}
-export const NOTHING_TYPED: Typed = { reason: "", look: null, note: "" };
-export type Missing = keyof Typed;
-
-const KEPT = REASON_MAX + 100;
-/** What was typed, each text kept to a little more than the contract takes, so that one too long is refused as
- * such rather than cut. */
-export const typedOf = (fields: { readonly reason: string; readonly look: unknown; readonly note: string }): Typed => ({
-  reason: clip(fields.reason, KEPT),
-  look: lookOf(fields.look),
-  note: clip(fields.note, KEPT),
-});
-
-export interface FollowBody {
-  readonly next_check_at: string;
-  readonly note?: string;
-}
-/** The follow-up's body (StudioRefundFollow), or what it lacks. */
-export function followBody(
-  { look, note: typedNote }: Typed,
-  readAt: string,
-): { readonly body: FollowBody } | { readonly missing: readonly Missing[] } {
-  const note = typedNote.trim();
-  const missing: Missing[] = [
-    ...(look === null ? (["look"] as const) : []),
-    ...(note.length > REASON_MAX ? (["note"] as const) : []),
-  ];
-  if (look === null || missing.length > 0) return { missing };
-  return { body: { next_check_at: lookAt(look, readAt), ...(note === "" ? {} : { note }) } };
 }
 
 // ---- Words ----

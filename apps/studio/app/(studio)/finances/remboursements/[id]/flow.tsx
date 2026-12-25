@@ -12,26 +12,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../../../../src/decision.ts";
-import {
-  NOTHING_TYPED,
-  refundHref,
-  type Following,
-  type Look,
-  type LookChoice,
-  type Typed,
-} from "../../../../../src/refunds.ts";
+import { NOTHING_TYPED, type Following, type LookChoice, type Typed } from "../../../../../src/follow.ts";
+import { refundHref } from "../../../../../src/refunds.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
-import { Doing } from "../../../../interrupted.tsx";
 import { useStep } from "../../../../use-step.ts";
-import { ActionRow } from "../../../action-row.tsx";
 import { WithReferences } from "../../../assistance/masked.tsx";
 import { DecisionReview } from "../../../decision-review.tsx";
-import { Facts, Lines } from "../../../facts.tsx";
+import { Lines } from "../../../facts.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { StatusPanel } from "../../../status.tsx";
 import { AskedPanel, AskForm } from "../../ask.tsx";
+import { Follow } from "../../follow.tsx";
 import { refundStep } from "./actions.ts";
 import { review } from "./review.ts";
 import type { Action, Ending, RefundState } from "./steps.ts";
@@ -228,7 +221,10 @@ export function RefundRecord({
               <Follow
                 key={`follow-${String(done.follow)}`}
                 {...form("follow")}
-                refund={refund}
+                ending={last?.action === "follow" ? last.ending : undefined}
+                {...refund}
+                start={t("refunds.follow.start")}
+                group="refund-action"
                 onSubmit={submit("follow")}
               />
             ) : null}
@@ -325,91 +321,6 @@ function RelaunchForm({
         </>
       )}
     </form>
-  );
-}
-
-function Follow({
-  action,
-  last,
-  kept,
-  pending,
-  sending,
-  hidden,
-  refund: { following, nextLook, looks },
-  onSubmit,
-}: FormProps & { readonly refund: Asked; readonly onSubmit: OnSubmit }) {
-  const [look, setLook] = useState<Look | null>(kept.look);
-  const [note, setNote] = useState(kept.note);
-  // Open while its last press waits for something from the operator.
-  const [open, setOpen] = useState(last !== undefined && last.ending.kind !== "followed");
-  const undated = lacks(last, "look");
-  return (
-    <section className="stack" aria-labelledby="follow-title">
-      <h2 id="follow-title">{t("refunds.follow.title")}</h2>
-      {following === null ? null : (
-        <Facts
-          facts={[
-            {
-              label: t("refunds.follow.by"),
-              value: following.by === "" ? t("refunds.list.team") : following.by,
-            },
-            nextLook === null ? null : { label: t("refunds.follow.look"), value: nextLook },
-          ]}
-        />
-      )}
-      <ActionRow
-        group="refund-action"
-        title={t(following === null ? "refunds.follow.start" : "refunds.follow.change")}
-        open={open}
-        onOpen={setOpen}
-      >
-        <form action={action} onSubmit={onSubmit} className="stack" noValidate>
-          {hidden}
-          <p>{t("refunds.follow.about")}</p>
-          <fieldset className="choices" aria-describedby="follow-look-error">
-            <legend>{t("refunds.follow.when")}</legend>
-            {looks.map((choice, index) => (
-              <label key={choice.look} className="choice helped">
-                <input
-                  type="radio"
-                  name="look"
-                  {...(index === 0 ? { id: "field-follow-look" } : {})}
-                  value={choice.look}
-                  aria-invalid={undated}
-                  checked={look === choice.look}
-                  onChange={() => {
-                    setLook(choice.look);
-                  }}
-                />
-                <span>
-                  <span className="strong block">{choice.label}</span>
-                  <span className="secondary block">{choice.when}</span>
-                </span>
-              </label>
-            ))}
-            <p id="follow-look-error" className="field-error" role="alert">
-              {undated ? t("refunds.follow.missing") : null}
-            </p>
-          </fieldset>
-          <ReasonField
-            form="follow"
-            name="note"
-            label={t("refunds.follow.note")}
-            help={t("refunds.follow.noteHelp")}
-            missing={t("review.noteTooLong")}
-            value={note}
-            required={false}
-            invalid={lacks(last, "note")}
-            onChange={setNote}
-          />
-          <button type="submit" className="primary" disabled={pending}>
-            <Doing pending={sending} busy={t("refunds.follow.sending")}>
-              {t("refunds.follow.submit")}
-            </Doing>
-          </button>
-        </form>
-      </ActionRow>
-    </section>
   );
 }
 

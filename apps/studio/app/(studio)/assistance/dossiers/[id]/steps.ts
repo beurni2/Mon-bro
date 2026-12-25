@@ -42,7 +42,7 @@ import {
   type Missing,
   type Typed,
 } from "../../../../../src/cases.ts";
-import { lookOf } from "../../../../../src/refunds.ts";
+import { lookOf } from "../../../../../src/follow.ts";
 import type { StudioRole } from "../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 
