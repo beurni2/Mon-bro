@@ -241,9 +241,9 @@ describe("what a case and a role allow", () => {
       news: false,
       resolve: [],
       answerAppeal: false,
+      answerShop: false,
+      decide: false,
       decisionForAdmin: true,
-      decisionOpen: false,
-      shopWaits: false,
       endsAlone: false,
     });
   });
@@ -286,9 +286,9 @@ describe("what a case and a role allow", () => {
       news: false,
       resolve: [],
       answerAppeal: false,
+      answerShop: false,
+      decide: false,
       decisionForAdmin: false,
-      decisionOpen: false,
-      shopWaits: false,
       endsAlone: false,
     });
     expect(allowedFor(c, ["support"]).decisionForAdmin).toBe(false);

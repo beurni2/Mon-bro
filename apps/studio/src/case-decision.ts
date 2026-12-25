@@ -1,0 +1,232 @@
+// S07's decision about what a shop supplied (spec §17; FQ71, FQ125, FQ128; T9, T32, T38, T43): what each end would
+// move, as previewStudioCaseDecision answers it (StudioCaseDecisionPreview); the choices the page offers, each
+// with what it does in words; what an administrator types; and the body it sends. Every sum is the preview's:
+// none is typed, nor worked out here. The page is app/(studio)/assistance/dossiers/[id]/decider;
+// src/case-decision.test.ts tests this.
+import { formatAmount } from "@monbro/domain/format";
+
+import type { MoneySide } from "./case-money.ts";
+import { PRODUCT_ENDS, TEXT_MAX, textOf, type ProductEnd } from "./cases.ts";
+import { clip, REASON_MAX } from "./command.ts";
+import { HOLD_REASONS, type HoldReason, type Sale } from "./payments.ts";
+import { amount, each, flag, idOf, instant, may, must, oneOf, record, whole } from "./reading.ts";
+import { t } from "./strings.ts";
+
+/** The two ends of a decision. */
+const DECISIONS = ["supplied_as_agreed", "given_back"] as const;
+type Decision = (typeof DECISIONS)[number];
+
+/** What an administrator chooses: one of the two ends, or, when the buyer contests « Remis comme convenu », to
+ * keep it and answer them. */
+export const CHOICES = ["supplied_as_agreed", "given_back", "keep"] as const;
+export type Choice = (typeof CHOICES)[number];
+
+/** One end, and what it would move (StudioCaseEnd). */
+export interface CaseEnd {
+  readonly decision: Decision;
+  readonly refundXof: number;
+  readonly shopLosesXof: number;
+  readonly shopOwesXof: number;
+  /** A payout with this sale is on its way: the decision waits for the partner's word (ADR-077). */
+  readonly waitsForPayout: boolean;
+  /** What else would still hold the shop's money. */
+  readonly stillHeldBy: readonly HoldReason[];
+}
+
+/** Why giving the money back isn't open yet: the shop was never asked, or still has time to answer. */
+export const WAITS_FOR = ["shop_question", "shop_answer"] as const;
+export type WaitsFor = (typeof WAITS_FOR)[number];
+
+export interface Preview {
+  readonly id: string;
+  readonly ends: readonly CaseEnd[];
+  readonly givenBackWaitsFor: WaitsFor | null;
+  readonly expiresAt: string;
+  readonly serverTime: string;
+}
+
+function pickEnd(value: unknown): CaseEnd {
+  const end = record(value);
+  return {
+    decision: must(end["decision"], oneOf(DECISIONS)),
+    refundXof: must(end["refund_xof"], amount),
+    shopLosesXof: must(end["shop_loses_xof"], amount),
+    shopOwesXof: must(end["shop_owes_xof"], amount),
+    waitsForPayout: must(end["waits_for_payout"], flag),
+    stillHeldBy: each(end["still_held_by"], (reason) => must(reason, oneOf(HOLD_REASONS)), HOLD_REASONS.length),
+  };
+}
+
+/** A preview for `caseId`; null for another case's, or one Studio can't read whole. */
+export const pickPreview = (value: unknown, caseId: string): Preview | null =>
+  whole(() => {
+    const preview = record(value);
+    const ends = each(preview["ends"], pickEnd, DECISIONS.length);
+    must(preview["case_id"], oneOf([caseId]));
+    return {
+      id: must(preview["preview_id"], idOf),
+      ends,
+      givenBackWaitsFor: may(preview["given_back_waits_for"], oneOf(WAITS_FOR)),
+      expiresAt: must(preview["expires_at"], instant),
+      serverTime: must(preview["server_time"], instant),
+    };
+  });
+
+/** One choice the page offers: its effects, a line each. */
+export interface Offer {
+  readonly choice: Choice;
+  readonly lines: readonly string[];
+}
+
+/** What becomes of the shop's money when the case no longer holds it: its 48 hours run from the decision, or from the
+ * pickup if it's later (FQ125). `first` is when a decision that the buyer contests was made: keeping it doesn't start
+ * them again. */
+function shopKeeps(
+  sale: Sale | null,
+  stillHeldBy: readonly HoldReason[],
+  first: string | null = null,
+): readonly string[] {
+  if (sale?.share.state === "none") return [t("cases.decide.shopNone")];
+  if (sale?.share.state === "paid") return [t("cases.decide.shopPaid")];
+  if (sale?.share.state === "in_payout") return [t("cases.decide.shopInPayout")];
+  if (stillHeldBy.length > 0) {
+    return [t("cases.decide.shopHeld"), ...stillHeldBy.map((reason) => t(`payments.hold.${reason}`))];
+  }
+  const collected = sale === null ? null : sale.collectedAt;
+  if (sale !== null && (collected === null || (first !== null && Date.parse(collected) > Date.parse(first)))) {
+    return [t("cases.decide.shopFreeAfterPickup")];
+  }
+  return [t(first === null ? "cases.decide.shopFree" : "cases.decide.shopFreeKept")];
+}
+
+function shopLoses({ shopLosesXof, shopOwesXof, waitsForPayout }: CaseEnd): readonly string[] {
+  if (waitsForPayout) {
+    return [t("cases.decide.shopMayOwe", { amount: formatAmount(shopOwesXof) }), t("cases.decide.waitsForPayout")];
+  }
+  return [
+    ...(shopLosesXof === 0 ? [] : [t("cases.decide.shopLoses", { amount: formatAmount(shopLosesXof) })]),
+    ...(shopOwesXof === 0
+      ? []
+      : [t("cases.decide.shopOwes", { amount: formatAmount(shopOwesXof) }), t("cases.decide.refundWaits")]),
+  ];
+}
+
+const linesOf = (end: CaseEnd, sale: Sale | null): readonly string[] =>
+  end.decision === "supplied_as_agreed"
+    ? [t("cases.decide.noRefund"), ...shopKeeps(sale, end.stillHeldBy)]
+    : [
+        end.refundXof === 0
+          ? t("cases.decide.nothingLeft")
+          : t("cases.decide.refund", { amount: formatAmount(end.refundXof) }),
+        ...shopLoses(end),
+      ];
+
+/** What may be chosen now: the preview's ends and, for a buyer who contests a decision, to keep it. */
+export function offersOf(
+  preview: Preview,
+  money: Pick<MoneySide, "sale">,
+  contested: { readonly decidedAt: string } | null,
+): readonly Offer[] {
+  const ends = preview.ends.map((end) => ({ choice: end.decision, lines: linesOf(end, money.sale) }));
+  if (contested === null) return ends;
+  // What else holds the shop's money, but this case.
+  const others = (money.sale?.share.reasons ?? []).filter((reason) => reason !== "dispute");
+  return [
+    { choice: "keep", lines: [t("cases.decide.noRefund"), ...shopKeeps(money.sale, others, contested.decidedAt)] },
+    ...ends,
+  ];
+}
+
+/** What the form holds. */
+export interface Typed {
+  readonly choice: Choice | null;
+  /** What became of a product already handed over, when its money goes back. */
+  readonly product: ProductEnd | null;
+  readonly message: string;
+  readonly shopMessage: string;
+  readonly reason: string;
+}
+export const NOTHING_TYPED: Typed = { choice: null, product: null, message: "", shopMessage: "", reason: "" };
+
+export type Missing = "choice" | "product" | "message" | "shopMessage" | "reason";
+
+const kept = (value: unknown, max: number): string => (typeof value === "string" ? clip(value, max + 100) : "");
+
+/** What a form sent, each text kept to a little more than the contract takes, so one too long is refused as such. */
+export const typedOf = (fields: {
+  readonly choice: unknown;
+  readonly product: unknown;
+  readonly message: unknown;
+  readonly shopMessage: unknown;
+  readonly reason: unknown;
+}): Typed => ({
+  choice: oneOf(CHOICES)(fields.choice),
+  product: oneOf(PRODUCT_ENDS)(fields.product),
+  message: kept(fields.message, TEXT_MAX),
+  shopMessage: kept(fields.shopMessage, TEXT_MAX),
+  reason: kept(fields.reason, REASON_MAX),
+});
+
+/** What a choice sends: a decision as previewed (StudioCaseDecision), or the answer to the buyer's appeal that
+ * keeps the first one (StudioCaseAnswerAppeal), which the shop isn't written to. */
+export type DecisionBody =
+  | {
+      readonly operation: "decideStudioCase";
+      readonly body: {
+        readonly preview_id: string;
+        readonly decision: Decision;
+        readonly product?: ProductEnd;
+        readonly message: string;
+        readonly shop_message: string;
+        readonly reason: string;
+      };
+    }
+  | {
+      readonly operation: "resolveStudioSupportCase";
+      readonly body: { readonly action: "answer_appeal"; readonly message: string; readonly reason: string };
+    };
+
+/** Whether a choice asks what became of the product: handed over, and its money goes back (FQ128). */
+export const asksProduct = (choice: Choice | null, handedOver: boolean): boolean =>
+  choice === "given_back" && handedOver;
+
+/** The body of what was typed, or what it lacks: nothing is then sent. */
+export function decisionBody(
+  typed: Typed,
+  previewId: string,
+  handedOver: boolean,
+): { readonly ok: true; readonly value: DecisionBody } | { readonly ok: false; readonly missing: readonly Missing[] } {
+  const { choice, product } = typed;
+  const message = textOf(typed.message);
+  const shopMessage = textOf(typed.shopMessage);
+  const reason = textOf(typed.reason, REASON_MAX);
+  const missing: readonly Missing[] = [
+    ...(choice === null ? (["choice"] as const) : []),
+    ...(asksProduct(choice, handedOver) && product === null ? (["product"] as const) : []),
+    ...(message === null ? (["message"] as const) : []),
+    ...(choice !== "keep" && shopMessage === null ? (["shopMessage"] as const) : []),
+    ...(reason === null ? (["reason"] as const) : []),
+  ];
+  if (missing.length > 0 || choice === null || message === null || reason === null) return { ok: false, missing };
+  if (choice === "keep") {
+    return {
+      ok: true,
+      value: { operation: "resolveStudioSupportCase", body: { action: "answer_appeal", message, reason } },
+    };
+  }
+  if (shopMessage === null) return { ok: false, missing: ["shopMessage"] };
+  return {
+    ok: true,
+    value: {
+      operation: "decideStudioCase",
+      body: {
+        preview_id: previewId,
+        decision: choice,
+        ...(asksProduct(choice, handedOver) && product !== null ? { product } : {}),
+        message,
+        shop_message: shopMessage,
+        reason,
+      },
+    },
+  };
+}

@@ -36,3 +36,7 @@ export const queueHref = (filter: QueueFilter, cursor: string | null = null): st
 /** A case's address, carrying the queue's filters and page. */
 export const caseHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
   withQuery(`${QUEUE}/${encodeURIComponent(id)}`, filter, cursor);
+
+/** The page that decides a case about what a shop supplied (S07), from the same place. */
+export const decideHref = (id: string, filter: QueueFilter, cursor: string | null): string =>
+  withQuery(`${QUEUE}/${encodeURIComponent(id)}/decider`, filter, cursor);

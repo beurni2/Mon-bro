@@ -2,13 +2,18 @@
 // or its words to check; or its words again, to change them. Nothing goes to the API, and a step still
 // in doubt stays so. The page does it itself, with nothing to wait for (./case-actions.tsx); before its
 // scripts run, Studio's server does (./actions.ts). So nothing here may be the server's alone.
-import { actionBody, type Typed } from "../../../../../src/cases.ts";
+import { actionBody, type CaseAction, type Typed } from "../../../../../src/cases.ts";
 import { REASON_MAX } from "../../../../../src/command.ts";
 import type { CaseActionState, Result } from "./steps.ts";
 
+/** The actions checked before they're sent: an admin's. */
+export type Decided = Extract<CaseAction, "resolve" | "answer_appeal" | "answer_shop">;
+export const isDecided = (action: CaseAction): action is Decided =>
+  action === "resolve" || action === "answer_appeal" || action === "answer_shop";
+
 export function review(
   from: CaseActionState,
-  action: "resolve" | "answer_appeal",
+  action: Decided,
   typed: Typed,
   step: "review" | "edit",
   readAt: string,

@@ -74,17 +74,7 @@ export function MoneySection({
                   </>
                 ),
               },
-          money.atCounterXof === null || money.atCounterXof === 0
-            ? null
-            : {
-                label: t("cases.money.counter"),
-                value: (
-                  <>
-                    <span className="block">{formatAmount(money.atCounterXof)}</span>
-                    <span className="block">{t("cases.money.counterNote")}</span>
-                  </>
-                ),
-              },
+          counterFact(money),
           sale === null ? null : shareFact(sale, when),
           ...(debt === null ? [] : debtFacts(debt, caseLink, when)),
         ]}
@@ -92,6 +82,20 @@ export function MoneySection({
     </section>
   );
 }
+
+/** What was paid at the counter, which stays between the buyer and the shop: no decision gives it back (FQ128). */
+export const counterFact = ({ atCounterXof }: Pick<MoneySide, "atCounterXof">): Fact | null =>
+  atCounterXof === null || atCounterXof === 0
+    ? null
+    : {
+        label: t("cases.money.counter"),
+        value: (
+          <>
+            <span className="block">{formatAmount(atCounterXof)}</span>
+            <span className="block">{t("cases.money.counterNote")}</span>
+          </>
+        ),
+      };
 
 function debtFacts(debt: Debt, caseLink: (id: string) => string, when: When): readonly Fact[] {
   return [

@@ -116,11 +116,11 @@ test("S07 / Dossier: the report, the shop's side and the money, each sum the API
     "Écrire à l’acheteur",
     "Donner une date à l’acheteur",
   ]);
-  await expect(
-    actions(page).getByText(
-      "Une décision reste à prendre sur ce dossier. Elle ne peut pas encore se prendre dans Studio.",
-    ),
-  ).toBeVisible();
+  // It's decided on its own page (cases-decide.spec.ts).
+  await expect(actions(page).getByRole("link", { name: "Décider", exact: true })).toHaveAttribute(
+    "href",
+    `${FAN}/decider`,
+  );
   // The question stands above; the history doesn't say it again.
   await expect(history(page)).toHaveText([
     /^Dossier ouvert\s*Par l’acheteur · 7\s+décembre à 08:40\s*1 photo$/u,
@@ -378,7 +378,7 @@ test("S07 / Dossier: a decision that waits for a payout is read by no one yet, a
   );
   // Nothing is decided twice, nor closed; and no money is said to go back before the partner's word (T34).
   await expect(row(page, "Résoudre le dossier")).toHaveCount(0);
-  await expect(actions(page).getByText("reste à prendre")).toHaveCount(0);
+  await expect(actions(page).getByRole("link", { name: "Décider" })).toHaveCount(0);
   await expect(money(page).getByText("Reste à rendre à l’acheteur")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S07-dossier-decision-en-attente");
@@ -392,7 +392,7 @@ test("S07 / Dossier: a decision that waits for a payout is read by no one yet, a
   await shoot(page, "S07-dossier-apres-recours");
 });
 
-test("S07 / Dossier: a decision contested, by the buyer or by the shop, and what can't be done here yet", async ({
+test("S07 / Dossier: a decision contested, by the buyer or by the shop, and where each is answered", async ({
   page,
   context,
 }) => {
@@ -400,9 +400,9 @@ test("S07 / Dossier: a decision contested, by the buyer or by the shop, and what
   await expect(page.locator(".page-head .badge").first()).toHaveText("Recours en cours");
   await expect(section(page, "Décision").locator("p").first()).toHaveText("Remis comme convenu");
   await expect(section(page, "Recours")).toContainText("En attente de la réponse d’un administrateur.");
-  // Answering it would keep the decision and let the shop's money go: that's a decision, and it isn't offered.
+  // Answering it would keep the decision and let the shop's money go: that's a decision, on its own page.
   await expect(row(page, "Répondre au recours")).toHaveCount(0);
-  await expect(actions(page).getByText(/^Une décision reste à prendre/u)).toBeVisible();
+  await expect(actions(page).getByRole("link", { name: "Décider", exact: true })).toBeVisible();
   // What the shop answered is never the buyer's to read (T9).
   await row(page, "Écrire à l’acheteur").click();
   await expect(
@@ -426,11 +426,46 @@ test("S07 / Dossier: a decision contested, by the buyer or by the shop, and what
     "En attente de la réponse d’un administrateur.",
   );
   // For its buyer, the case is resolved: nothing more is written to them.
-  await expect(offered(page)).toHaveText(["Ajouter une note interne", "Écrire à la boutique"]);
-  await expect(
-    actions(page).getByText("La réponse à la boutique ne peut pas encore se faire dans Studio."),
-  ).toBeVisible();
+  await expect(offered(page)).toHaveText([
+    "Ajouter une note interne",
+    "Écrire à la boutique",
+    "Répondre à la boutique qui conteste",
+  ]);
   await shoot(page, "S07-dossier-boutique-conteste");
+});
+
+test("S07 / Répondre à la boutique qui conteste: read by the shop alone, checked first, and no money moves", async ({
+  page,
+  context,
+}) => {
+  const answer = "Votre client a montré la grille cassée au comptoir : la décision est maintenue.";
+  const reason = "La photo date du jour du retrait.";
+  await open(page, context, "web-shop-appeal-case", { answerStudioShopAppeal: "example=web-shop-appeal-answered" });
+  await row(page, "Répondre à la boutique qui conteste").click();
+  await expect(page.getByText("La décision reste en place, et aucun argent ne bouge.")).toBeVisible();
+  // Its own fields: what the buyer would read is asked nowhere.
+  const words = page.getByRole("textbox", { name: "Ce que lira la boutique" });
+  await expect(page.getByRole("textbox", { name: "Ce que lira l’acheteur" })).toHaveCount(0);
+  await button(page, "Vérifier la décision").click();
+  await expect(page.getByText("Indiquez ce que lira la boutique.")).toBeVisible();
+  await expect(words).toBeFocused();
+  await words.fill(answer);
+  await page.getByRole("textbox", { name: "Motif interne" }).fill(reason);
+  await button(page, "Vérifier la décision").click();
+  await expect(page.locator("#check-title")).toBeFocused();
+  await expect(actions(page).getByText(answer)).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-repondre-boutique");
+  expect(await sent(`${API}/cas_ben_ventilateur/shop-appeal-answers`, "POST")).toHaveLength(0);
+  await page.waitForTimeout(600);
+  await button(page, "Confirmer et envoyer la réponse").click();
+  await expect(result(page)).toHaveText("Réponse envoyée à la boutique");
+  const [write, ...more] = await sent(`${API}/cas_ben_ventilateur/shop-appeal-answers`, "POST");
+  expect(more).toHaveLength(0);
+  expect(write).toMatchObject({ body: { message: answer, reason }, ifMatch: '"8"' });
+  expect(write?.idempotencyKey).toMatch(KEY);
+  await expect(section(page, "La boutique conteste la décision")).toContainText("Réponse");
+  await expect(row(page, "Répondre à la boutique qui conteste")).toHaveCount(0);
 });
 
 test("S07 / Dossier: a payment the partner took back after the handover", async ({ page, context }) => {
@@ -470,6 +505,7 @@ test("S07 / Dossier: a shop's own question names no buyer, and its answer is the
   await signedIn(context, { getStudioSupportCase: "example=web-money-sale" });
   await page.goto(`${LIST}/cas_studio_shop_sale`);
   await expect(title(page)).toHaveText("Question d’une boutique sur une vente");
+  await expect(page.locator(".page-head .badge")).toHaveText(["À prendre en charge", SIMULATION]);
   await expect(about(page).locator(".facts > div")).toHaveText([
     /^Produit\s*Ventilateur sur pied 16 pouces$/u,
     /^Boutique\s*Boutique A · Gounghin$/u,

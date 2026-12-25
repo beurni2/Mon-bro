@@ -56,6 +56,7 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/comptes/x/suppression": "assistance/accounts",
   "/assistance/dossiers": "assistance/cases",
   "/assistance/dossiers/x": "assistance/cases",
+  "/assistance/dossiers/x/decider": "assistance/cases",
   "/assistance/marche": "assistance/market",
   "/assistance/marche/prix-du-jour": "assistance/market/priceChecks",
   "/assistance/marche/prix-du-jour/x": "assistance/market/priceChecks",

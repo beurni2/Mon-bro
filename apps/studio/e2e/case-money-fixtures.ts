@@ -21,6 +21,19 @@ const list = { operation: "listStudioSupportCases", method: "GET", path: CASES, 
 const one = `${CASES}/{case_id}`;
 const read = { operation: "getStudioSupportCase", method: "GET", path: one, status: 200 } as const;
 const toShop = { operation: "writeToStudioCaseShop", method: "POST", path: `${one}/shop-messages` } as const;
+const preview = {
+  operation: "previewStudioCaseDecision",
+  method: "POST",
+  path: `${one}/decision-previews`,
+  status: 200,
+} as const;
+const decide = { operation: "decideStudioCase", method: "POST", path: `${one}/decision` } as const;
+const toAppeal = { operation: "resolveStudioSupportCase", method: "POST", path: `${one}/resolution` } as const;
+const toShopAppeal = {
+  operation: "answerStudioShopAppeal",
+  method: "POST",
+  path: `${one}/shop-appeal-answers`,
+} as const;
 const news = { operation: "promiseStudioCaseNews", method: "POST", path: `${one}/next-news` } as const;
 
 const error = (code: ErrorCodeName, request_id: string, param?: string) => ({
@@ -134,6 +147,62 @@ const messaged: Case = {
   version: 6,
   updated_at: "2026-12-08T10:20:00Z",
   server_time: "2026-12-08T10:20:00Z",
+};
+
+/** What the buyer adds while the case is being decided. */
+const added: Case = {
+  ...answered,
+  history: [
+    ...steps(answered),
+    { kind: "buyer_message", at: "2026-12-08T10:12:00Z", text: "La boutique me l’a échangé ce matin.", photos: 1 },
+  ],
+  version: 6,
+  updated_at: "2026-12-08T10:12:00Z",
+  server_time: "2026-12-08T10:15:00Z",
+};
+
+/** Debby's fan before its decision: its shop had already been paid. */
+const paidCase: Case = {
+  ...without(waiting, "assignee"),
+  assignee: owing["assignee"],
+  money: {
+    ...without(waiting["money"] as Case, "decision_waiting"),
+    order: {
+      ...((waiting["money"] as Case)["order"] as Case),
+      share: { amount_xof: 10_000, state: "paid", reasons: [] },
+    },
+  },
+  history: steps(waiting).filter((step) => step["kind"] !== "decision_recorded"),
+  can_decide: true,
+  version: 5,
+};
+/** The same while that payout is on its way. */
+const payingCase: Case = { ...paidCase, money: without(waiting["money"] as Case, "decision_waiting") };
+/** The buyer's appeal answered, the first decision kept. */
+const kept: Case = {
+  ...appealed,
+  state: "resolved",
+  appeal: {
+    ...(appealed["appeal"] as Case),
+    answer: "La décision est maintenue.",
+    answered_at: "2026-12-10T15:06:00Z",
+  },
+  can_ask_shop: false,
+  can_decide: false,
+  version: 8,
+};
+
+const TEN_MINUTES = 600_000;
+/** What each end would move for `c`, asked when the case is read. */
+const previewed = (c: Case, name: string, more: Case = {}): Case => {
+  const now = String(c["server_time"]);
+  return {
+    ...(contractExample("previewStudioCaseDecision", name) as Case),
+    case_id: c["id"],
+    server_time: now,
+    expires_at: new Date(Date.parse(now) + TEN_MINUTES).toISOString(),
+    ...more,
+  };
 };
 
 const owed = owing["money"] as Case;
@@ -312,6 +381,46 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-ask-state": { ...toShop, status: 409, body: error("STATE_CONFLICT", "req_web_money_ask") },
   "web-money-ask-version": { ...toShop, status: 409, body: error("VERSION_CONFLICT", "req_web_money_ask_version") },
   "web-money-news": { ...news, status: 201, body: promised },
+  // Deciding: the case read, what each end would move, then the decision.
+  "web-decide-case": { ...read, body: answered },
+  "web-decide-paid-case": { ...read, body: paidCase },
+  "web-decide-paying-case": { ...read, body: payingCase },
+  // Someone else decides between two reads.
+  "web-decide-case-taken": { ...read, body: decided, inTurn: [answered, decided] },
+  "web-decide-appeal-taken": { ...read, body: decided, inTurn: [appealed, decided] },
+  // The buyer writes between two reads.
+  "web-decide-case-added": { ...read, body: added, inTurn: [answered, added] },
+  "web-decide-case-moved": { ...read, body: added },
+  "web-decide": { ...preview, body: previewed(answered, "before_payout") },
+  "web-decide-held": {
+    ...preview,
+    body: previewed(answered, "before_payout", {
+      ends: (previewed(answered, "before_payout")["ends"] as readonly Case[]).map((end) =>
+        end["decision"] === "supplied_as_agreed" ? { ...end, still_held_by: ["account_not_verified"] } : end,
+      ),
+    }),
+  },
+  // The shop is paid between two previews.
+  "web-decide-moved": {
+    ...preview,
+    body: previewed(answered, "after_payout"),
+    inTurn: [previewed(answered, "before_payout"), previewed(answered, "after_payout")],
+  },
+  "web-decide-paid": { ...preview, body: previewed(paidCase, "after_payout") },
+  "web-decide-paying": { ...preview, body: previewed(payingCase, "payout_on_its_way") },
+  "web-decide-early": { ...preview, body: previewed(promised, "too_early") },
+  "web-decide-appeal": { ...preview, body: previewed(appealed, "appeal") },
+  "web-decide-appeal-early": { ...preview, body: previewed(appealed, "appeal_shop_not_asked") },
+  "web-decide-closed": { ...preview, status: 409, body: error("STATE_CONFLICT", "req_web_decide_closed") },
+  "web-decided-back": { ...decide, status: 201, body: decided },
+  "web-decided-agreed": { ...decide, status: 201, body: agreed },
+  "web-decided-owing": { ...decide, status: 201, body: owing },
+  "web-decided-waiting": { ...decide, status: 201, body: waiting },
+  "web-decided-stale": { ...decide, status: 409, body: error("PREVIEW_STALE", "req_web_decided_stale") },
+  "web-decided-changed": { ...decide, status: 409, body: error("VERSION_CONFLICT", "req_web_decided_changed") },
+  "web-decided-kept": { ...toAppeal, status: 201, body: kept },
+  "web-shop-appeal-case": { ...read, body: shopAppealed, inTurn: [shopAppealed, contested] },
+  "web-shop-appeal-answered": { ...toShopAppeal, status: 201, body: contested },
   "web-money-news-past": {
     ...news,
     status: 422,
