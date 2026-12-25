@@ -4,10 +4,10 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-25 14:23 UTC, api/st4-ops-ci
+**Updated:** 2026-12-25 14:29 UTC, api/st4-ops-ci
 
 - **PRs:**
-    - `api/st4-ops-ci` (from `main` at `6ac1386`), its PR next: Stage 4's slice 5d, the workflow `ops` offers the script `money`.
+    - `api/st4-ops-ci` (from `main` at `6ac1386`), its PR next: Stage 4's slice 5d, the workflow `ops` offers the script `money`. `docs/progress/api.md` can't change in a CI-configuration PR (guard 1), so it says so from `api/st4-refunds` on.
     - [PR #397](https://github.com/beurni2/Mon-bro/pull/397) (`api/st4-money-script`, from `main` at `dcec78e`), merged as `6ac1386` at 14:20 UTC on 2026-12-25, at `0d08231` (under the founder's words of 08:34 UTC, on the coordinator's go, once the app lane's #394 was green on `main`), after `ci` 51796031217 on it: Stage 4's slice 5c: `dev`'s simulated payment partner and the script `money` (`docs/plans/stage-4-money-script.md`). On `main`: `ci` 51798713592 and `deploy-dev` 51798713534 were running when this was written.
     - [PR #395](https://github.com/beurni2/Mon-bro/pull/395) (`api/st4-payment-reads`, from `main` at `8e1ef00`), merged as `dcec78e` at 13:33 UTC on 2026-12-25, at `785d353` (under the founder's words of 08:34 UTC, on the coordinator's go, once the app lane's #392 was green on `main`), after `ci` 51791746617 on it: Stage 4's slice 5b: what a buyer and Studio read of a payment (`docs/plans/stage-4-payment-reads.md`). Migration 0060. `dev` has no partner yet, so its lists are empty there. On `main`: `ci` 51792988769 and `deploy-dev` 51792988782 green on their second attempt, migration 0060 applied; the first `ci` had stopped when GitHub's checkout of the job `guards` hung for ten minutes.
     - [PR #391](https://github.com/beurni2/Mon-bro/pull/391) (`api/st4-payments`, from `main` at `7bdb29d`), merged as `0c719c3` at 12:38 UTC on 2026-12-25, at `84cbb01` (the founder's words of 08:34 UTC let recommended merges go without a card until 16:30 UTC, on the coordinator's go, once the app lane's #389 was green on `main`), after `ci` 51783531712 on it: Stage 4's slice 5a: payments, on the partner's word (`docs/plans/stage-4-payments.md`). Migration 0059. `dev` has no partner yet, so nothing starts one there. On `main`: `ci` 51786347085 and `deploy-dev` 51786347068 green, migration 0059 applied.
