@@ -39,7 +39,7 @@ import {
   type SessionRequirement,
   type Terms,
 } from "./ai/sessions.ts";
-import { ACTIVE_PROMPTS } from "./ai/models.ts";
+import { ACTIVE_PROMPTS, type AiMode } from "./ai/models.ts";
 import { CONTEXT_SCHEMAS, contextOf } from "./ai/prompts.ts";
 import { validated, type Interpretation } from "./ai/validate.ts";
 import type { Person } from "./authz/actor.ts";
@@ -121,14 +121,16 @@ type BuyerRow = SessionRow<Terms, Kept>;
 const sessionRows = (tx: postgres.TransactionSql, id: string, lock: boolean) => rowsOf<Terms, Kept>(tx, id, lock);
 
 /**
- * The session's buyer and mode, read without a lock, and the policy on them (`guidance.own`), on this
- * mode's route: none, another buyer's or another mode's, NOT_FOUND (T7, T66).
+ * The session's buyer and mode, read without a lock, and the policy on them (`guidance.own`), on the route of
+ * `routeMode` (this mode's, or Le Prix du Jour's: ./price-guidance.ts): none, another buyer's or another mode's,
+ * NOT_FOUND (T7, T66).
  */
 export async function mayAtSession(
   deps: Deps,
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   sessionId: string,
+  routeMode: AiMode = MODE,
 ): Promise<Refusing> {
   const [row] = await tx<{ user_id: string; mode: string }[]>`
     SELECT user_id, mode FROM app.ai_session WHERE id = ${sessionId}`;
@@ -140,7 +142,7 @@ export async function mayAtSession(
     deps,
     tx,
     request,
-    { action: "guidance.own", buyerId: row.user_id, mode: row.mode, routeMode: MODE },
+    { action: "guidance.own", buyerId: row.user_id, mode: row.mode, routeMode },
     false,
   );
   return "refusal" in who ? who : undefined;
@@ -151,8 +153,13 @@ export async function mayAtSession(
  * the caller signed in to the app, its clock read then: `guidance.own` reads only what the session keeps
  * (`app.keep_ai_session`), so the lock changes nothing it decided.
  */
-export const buyerPolicy = (deps: Deps, request: FastifyRequest, sessionId: string): SessionPolicy => ({
-  first: (tx) => mayAtSession(deps, tx, request, sessionId),
+export const buyerPolicy = (
+  deps: Deps,
+  request: FastifyRequest,
+  sessionId: string,
+  routeMode: AiMode = MODE,
+): SessionPolicy => ({
+  first: (tx) => mayAtSession(deps, tx, request, sessionId, routeMode),
   locked: (tx) => allowed(deps, tx, request, { action: "app.call" }, false),
 });
 

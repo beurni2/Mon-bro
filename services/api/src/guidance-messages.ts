@@ -96,6 +96,8 @@ export interface SessionRow<T = unknown, C = unknown> {
   readonly step: Step;
   readonly candidates: readonly C[];
   readonly extra_zone_ids: readonly string[];
+  /** The zones whose prices Le Prix du Jour's session shows (0057); none in the other modes. */
+  readonly price_zone_ids: readonly string[];
   readonly messages_left: number;
   readonly created_us: string;
   readonly updated_us: string;
@@ -106,7 +108,7 @@ export interface SessionRow<T = unknown, C = unknown> {
 export function sessionRows<T = unknown, C = unknown>(tx: postgres.TransactionSql, id: string, lock: boolean) {
   return tx<SessionRow<T, C>[]>`
     SELECT id, user_id, mode, branch_id, lead_intent_id, lead_revision, status, version, terms, step, candidates,
-           extra_zone_ids, messages_left,
+           extra_zone_ids, price_zone_ids, messages_left,
            (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM updated_at) * 1000000)::int8::text AS updated_us,
            (EXTRACT(EPOCH FROM expires_at) * 1000000)::int8::text AS expires_us
@@ -261,6 +263,8 @@ export interface SessionCommand {
   readonly sessionId: string;
   readonly policy: SessionPolicy;
   readonly limited: ReadScope | null;
+  /** Of a mode whose receipts keep the session's id alone (./command.ts `Receipt`). */
+  readonly reread?: Receipt["reread"];
 }
 
 /**
@@ -286,6 +290,7 @@ export async function sessionCommand<T, C>(
     key,
     hash: requestHash(request.method, request.url, request.body),
     mayReplay: (tx: postgres.TransactionSql) => command.policy.first(tx),
+    ...(command.reread === undefined ? {} : { reread: command.reread }),
   };
   if (command.limited !== null) {
     const turn = await turnAt(deps, callerId(request), [command.limited], receipt);
@@ -766,7 +771,7 @@ async function leaseCall<T, C, I, H>(
     }
     if (!(await available(tx, mode.switchKey, now))) {
       // The workflow is off or the month stopped while the session was open (T69): it fails, its terms
-      // kept readable for the manual form, and nothing is sent.
+      // kept readable for the manual form (but a search's name in Le Prix du Jour: 0057), and nothing is sent.
       await written(tx, row, now, { status: "failed" });
       return refusing("AI_UNAVAILABLE");
     }
@@ -1047,6 +1052,7 @@ export async function sendGuidanceMessage<T, C, I, H>(
   sessionId: string,
   mode: MessageMode<T, C, I, H>,
   policy: SessionPolicy,
+  reread?: Receipt["reread"],
 ): Promise<FastifyReply> {
   const body = request.body as MessageBody;
   const key = idempotencyKey(request.headers["idempotency-key"]);
@@ -1060,6 +1066,7 @@ export async function sendGuidanceMessage<T, C, I, H>(
     key,
     hash: requestHash(request.method, request.url, request.body),
     mayReplay: (tx) => policy.first(tx),
+    ...(reread === undefined ? {} : { reread }),
   };
   const turn = await turnAt(deps, receipt.callerId, mode.turns, receipt);
   if (turn) return problem(reply, turn.refusal, turn.facts);
@@ -1114,10 +1121,12 @@ async function answerWords<T, C, I, H>(
       const now = await deps.clock.sample(tx);
       const at = pgInstant(now.epochMicroseconds);
       const until = pgInstant(now.epochMicroseconds + CACHE_LIFE_US);
-      // An entry past its 24 hours that the purge hasn't deleted yet is replaced.
+      // An entry past its 24 hours that the purge hasn't deleted yet is replaced. A session that ended while the
+      // model read keeps none (T68): its row, locked, says so.
       await tx`
         INSERT INTO app.ai_cache (key, user_id, session_id, answer, created_at, expires_at)
-        VALUES (${leased.key}, ${leased.row.user_id}, ${leased.row.id}, ${tx.json(toJson(read.said))}, ${at}, ${until})
+        SELECT ${leased.key}, s.user_id, s.id, ${tx.json(toJson(read.said))}, ${at}, ${until}
+        FROM app.ai_session s WHERE s.id = ${leased.row.id} AND s.status <> ALL (${ENDED}::text[]) FOR SHARE
         ON CONFLICT (key) DO UPDATE SET answer = EXCLUDED.answer, created_at = EXCLUDED.created_at,
                                         expires_at = EXCLUDED.expires_at
         WHERE app.ai_cache.expires_at <= EXCLUDED.created_at`;

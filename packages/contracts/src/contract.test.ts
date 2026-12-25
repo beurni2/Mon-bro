@@ -3097,9 +3097,9 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     expect([last["from"], last["to"]]).toEqual(["2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"]);
   });
 
-  it("switch the four AI workflows at the platform's own scope alone, as Mon Bro, counting nobody (ai §17; T69)", () => {
+  it("switch the five AI workflows at the platform's own scope alone, as Mon Bro, counting nobody (ai §17; T69)", () => {
     const enumOf = (name: string) => (schemas[name] as { enum?: string[] }).enum ?? [];
-    const ai = ["ai_request_guidance", "ai_merchant_guidance", "ai_voice", "ai_embeddings"];
+    const ai = ["ai_request_guidance", "ai_merchant_guidance", "ai_price_guidance", "ai_voice", "ai_embeddings"];
     expect(enumOf("FeatureKey").filter((key) => key.startsWith("ai_"))).toEqual(ai);
     expect(enumOf("FeatureScope")[0]).toBe("platform");
     // Every example of a switch: an AI feature at the platform and nowhere else, its id `platform`,

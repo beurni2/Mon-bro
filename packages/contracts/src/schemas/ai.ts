@@ -49,8 +49,8 @@ const reason = (description = "The operator's reason, kept in the audit trail (s
 
 export const AiMode = named(
   "AiMode",
-  "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). Stage 2A's three: a buyer's Trouve-moi ça request, a shop's Mes produits search, and a shop's private offer on a lead. Le Prix du Jour's and Les bons plans' modes come with their stages.",
-  Type.Enum(["individual_search", "merchant_product_selection", "merchant_private_offer"]),
+  "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, and a buyer's search in Le Prix du Jour. Les bons plans' mode comes with its stage.",
+  Type.Enum(["individual_search", "merchant_product_selection", "merchant_private_offer", "daily_price_search"]),
 );
 
 export const GuidanceStatus = named(

@@ -145,7 +145,12 @@ describe("workersAiLanguage", () => {
   });
 
   it("asks for the answer's own shape, whatever the mode", async () => {
-    for (const mode of ["individual_search", "merchant_product_selection", "merchant_private_offer"] as const) {
+    for (const mode of [
+      "individual_search",
+      "merchant_product_selection",
+      "merchant_private_offer",
+      "daily_price_search",
+    ] as const) {
       const shape = shapeOf(mode, CONTEXT);
       const asked: unknown[] = [];
       for (const model of [MODEL, GEMMA, MISTRAL]) {

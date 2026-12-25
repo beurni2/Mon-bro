@@ -160,7 +160,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
 - **Supabase** on the Pro plan, because a free project pauses after about a week without activity.
 - **Hosts.** Fly's own `*.fly.dev` hosts until the founder's domain exists (FQ15). The domain is needed before Stage 5's app links.
 - **Staging** waits until the public launch (ADR-004). The restore drill runs on a temporary Supabase project.
-- **Deploys.** `deploy-dev` runs on a push to `main`: migrations, the three Fly deploys, then the Supabase probe. `deploy-prod` is run by hand, at the founder's request, after a gate.
+- **Deploys.** `deploy-dev` runs on a push to `main`, once that commit's `ci` has passed: the migrations, then the API, then Studio, the site and the Supabase probe side by side (ADR-074). When the next PR may merge is in `docs/MILESTONES.md`, "Lanes". `deploy-prod` is run by hand, at the founder's request, after a gate.
 - **Recovery** (spec §33). The targets are RPO 15 minutes and RTO 4 hours, with a restore drill passed before live money. Supabase's daily backups alone don't meet a 15-minute RPO: point-in-time recovery is an add-on, decided before Gate D (`docs/LIMITATIONS.md`).
 - **Feature switches** (spec §33) by zone, branch, feature, network and payment model, held in the database and changed only through Studio (S14), with a reason and an audit event. Paid joins are a switch that stays off outside `dev` (T44).
 
@@ -232,23 +232,26 @@ Workflows (GitHub Actions), one file each in `.github/workflows/`:
 | `ai-eval` | By hand, from `main`, with a run's id to go on with that one; its file comes in slice 7b's CI-configuration PR | `ops ai-eval` (`docs/plans/stage-2a-evaluation.md` section 8): asks `dev`'s worker to read the AI evaluation's cases, waits an hour at most, and puts the report on `evidence` under `gates/gate-b/ai/`. Apart from `ops`'s group, where every deploy would wait with it |
 | `load` | By hand | k6 against `dev` |
 
-**What `ci` runs.** On Linux, with a full checkout (`fetch-depth: 0`), so that the guards can compare with `origin/main`:
-- install, lint and typecheck across the workspace;
-- the contract's generation, with a check that nothing changed;
-- the domain and integration tests, against a Postgres service at Supabase's major version with pgvector at the version `dev`'s project offers (`tools/ci/toolchain.py`, ADR-048), bootstrapped as a role made like Supabase's `postgres` (ADR-020);
-- the privacy matrix and the leak scanner;
-- the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
-- both web apps' builds and their Playwright smoke tests;
-- the API's image, built from `infra/api/Dockerfile` and checked by running it (`services/api`'s `build` script, `scripts/image.ts`; ADR-024, `docs/plans/stage-0.md` slice 8a);
-- the copy lint over every string file;
-- every `tools/ci/*_test.py`, the journal tools' among them.
+**What `ci` runs.** On Linux, in twelve jobs side by side (ADR-074):
+- `node`: lint, typecheck and formatting across the workspace, the copy lint over every string file, the contract's generation with a check that nothing changed, every package's unit tests, and the dependencies' audit;
+- `mobile`: the app's Jest tests, `expo export` for both platforms, and the Expo Go check (T61);
+- `web`: both web apps' builds, the API's image, built from `infra/api/Dockerfile` and checked by running it (`services/api`'s `build` script, `scripts/image.ts`; ADR-024, `docs/plans/stage-0.md` slice 8a), and the site's Playwright smoke tests;
+- `studio-1` to `studio-4`: Studio's Playwright smoke tests, in four parts;
+- `database-1` and `database-2`: the integration tests, in two parts;
+- `privacy`: the privacy matrix and the leak scanner;
+- `tools`: every `tools/ci/*_test.py`, the journal tools' among them;
+- `guards`: the guards and the ratchet, below, with a full checkout (`fetch-depth: 0`), so that they can compare with `origin/main`.
+
+Each `database` job and `privacy` has its own Postgres service, at Supabase's major version with pgvector at the version `dev`'s project offers (`tools/ci/toolchain.py`, ADR-048), bootstrapped as a role made like Supabase's `postgres` (ADR-020).
+
+**A step in parts** (`PARTS`, `tools/ci/ci_steps.py`): each part tells the last job which tests it ran and which there are, and that job passes only if the parts together ran each one once. A part fails on a skipped test, and on a package with such tests that `PARTS` doesn't name. To add a part, raise its number there and add its job to `ci.yml`, in a CI-configuration PR.
 
 **Three guards and the ratchet** (`ci_steps.py ratchet`: no target on `main` goes missing from the branch), all in the `guards` job and all skipped on `main` itself; guards 1 and 2 and the ratchet compare the branch with `main`.
 - **Guard 1:** a branch that changes `.yamllint.yaml`, any `.gitattributes`, `.github/`, `.claude/` or `tools/ci/` changes nothing else, except the logs `docs/DECISIONS.md`, `docs/LIMITATIONS.md` and the journal (`docs/JOURNAL.md`, and its Markdown files under `docs/journal/`, ADR-037) (T58).
 - **Guard 2:** the journal check, `python3 tools/ci/journal_check.py --branch`.
 - **Guard 3:** `python3 tools/ci/log_numbers.py`: no ADR heading, FQ entry or limitation (its Limit cell) written twice in `docs/DECISIONS.md`, `docs/QUESTIONS.md` and `docs/LIMITATIONS.md`, and no field line twice in one ADR or FQ entry, which their `merge=union` would otherwise keep silently (ADR-037). A line inside an item's text kept twice still passes, so reading `git diff HEAD^1` of the logs after merging `main` stays the rule (`docs/GITHUB.md`). On `main` and on every branch, the `tools` job's `tools/ci/log_numbers_test.py` (`test_the_repository_s_logs_pass`) reads the real logs too.
 
-The final `ci` job has `if: always()` and `needs:` on every other job, and fails unless every result is `success`.
+The final `ci` job has `if: always()` and `needs:` on every other job, and fails unless every result is `success` and the parts add up.
 
 Rules for every workflow:
 - least-privilege `permissions`;

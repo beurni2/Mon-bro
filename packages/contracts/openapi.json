@@ -17946,7 +17946,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Words of its title, brand or model, as `searchCatalog` reads them.",
+            "description": "Words of its title, brand or model, or of its family's name, as `searchCatalog` reads them, so « smartphone » finds every smartphone followed.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -59660,12 +59660,13 @@
         ]
       },
       "AiMode": {
-        "description": "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). Stage 2A's three: a buyer's Trouve-moi ça request, a shop's Mes produits search, and a shop's private offer on a lead. Le Prix du Jour's and Les bons plans' modes come with their stages.",
+        "description": "The mode a session runs in, fixed by the route that created it and never sent by the app (ai §3; T66). A buyer's Trouve-moi ça request, a shop's Mes produits search, a shop's private offer on a lead, and a buyer's search in Le Prix du Jour. Les bons plans' mode comes with its stage.",
         "type": "string",
         "enum": [
           "individual_search",
           "merchant_product_selection",
-          "merchant_private_offer"
+          "merchant_private_offer",
+          "daily_price_search"
         ]
       },
       "AiProvider": {
@@ -66129,7 +66130,7 @@
         "additionalProperties": false
       },
       "FeatureKey": {
-        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the four AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
+        "description": "A switchable feature (spec §2, §19): Trouve-moi ça's requests, Le Prix du Jour, buying plans, Plans d’offre, and paid joins. Paid joins stay off everywhere but `dev` until a contracted partner's evidence is in; even on, the switch is necessary but not sufficient: each campaign's payment model and each payment network is checked against the partner's evidence at publishing and at checkout (T44). Then the five AI workflows (ai §17; T69), each at the `platform` scope alone: `ai_request_guidance`, Trouve-moi ça's guided request; `ai_merchant_guidance`, Mes produits' search and the private offer's guidance; `ai_price_guidance`, Le Prix du Jour's search in the buyer's words; `ai_voice`, every transcription; `ai_embeddings`, the catalog's semantic index and search. Off, a workflow's manual path stays (T69); each is off until turned on, and stays off outside `dev` until the founder's own yes (FQ59: AI_LOCKED).",
         "type": "string",
         "enum": [
           "requests",
@@ -66139,6 +66140,7 @@
           "paid_joins",
           "ai_request_guidance",
           "ai_merchant_guidance",
+          "ai_price_guidance",
           "ai_voice",
           "ai_embeddings"
         ]

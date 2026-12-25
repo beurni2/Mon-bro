@@ -33,7 +33,8 @@ export const PRICE_OPERATIONS: readonly Operation[] = [
         Type.String({
           minLength: 1,
           maxLength: 100,
-          description: "Words of its title, brand or model, as `searchCatalog` reads them.",
+          description:
+            "Words of its title, brand or model, or of its family's name, as `searchCatalog` reads them, so « smartphone » finds every smartphone followed.",
         }),
       ),
       category_id: opt(id("Only this category and its subcategories.")),

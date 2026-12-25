@@ -7,6 +7,7 @@ import { REMOVED } from "@monbro/domain/text";
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "../category-schema.ts";
 import { ABOUT } from "./facts.ts";
+import { FIRST_DAILY_FILTERS } from "./daily.ts";
 import { ACTIVE_PROMPTS, modelFor } from "./models.ts";
 import {
   cacheKey,
@@ -14,6 +15,9 @@ import {
   CONTEXT_PRODUCTS,
   CONTEXT_SCHEMAS,
   contextOf,
+  DAILY_EXAMPLES,
+  DAILY_PRICE_INSTRUCTIONS,
+  dailyContextOf,
   INDIVIDUAL_SEARCH_INSTRUCTIONS,
   PRIVATE_OFFER_INSTRUCTIONS,
   PROBLEMS,
@@ -27,7 +31,7 @@ import { shapeOf } from "./responses.ts";
 import { firstFilters } from "./selection.ts";
 import { firstTerms, type Terms } from "./sessions.ts";
 import { CASES } from "./eval/cases.ts";
-import { validated, validatedSelection } from "./validate.ts";
+import { validated, validatedDaily, validatedSelection } from "./validate.ts";
 
 const wifi: Attribute = {
   type: "boolean",
@@ -166,7 +170,11 @@ describe("the context (T68)", () => {
       { phrase: "portable", kind: "clarify", category_ids: ["cat_phone", "cat_laptop"] },
     ]);
     // The two searches' instructions say what the list is; the offer's, which reads none, doesn't.
-    for (const instructions of [INDIVIDUAL_SEARCH_INSTRUCTIONS, PRODUCT_SELECTION_INSTRUCTIONS]) {
+    for (const instructions of [
+      INDIVIDUAL_SEARCH_INSTRUCTIONS,
+      PRODUCT_SELECTION_INSTRUCTIONS,
+      DAILY_PRICE_INSTRUCTIONS,
+    ]) {
       expect(instructions).toContain("`vocabulary` lists the local words Studio approved");
     }
     expect(PRIVATE_OFFER_INSTRUCTIONS).not.toContain("vocabulary");
@@ -214,10 +222,15 @@ describe("the call and the cache's key", () => {
 
 describe("what a search's instructions say", () => {
   it("say what each kind of fact is, and nothing of a kind the mode doesn't have", () => {
-    const every = new Set([...ABOUT.individual_search, ...ABOUT.merchant_product_selection]);
+    const every = new Set([
+      ...ABOUT.individual_search,
+      ...ABOUT.merchant_product_selection,
+      ...ABOUT.daily_price_search,
+    ]);
     for (const [mode, instructions] of [
       ["individual_search", INDIVIDUAL_SEARCH_INSTRUCTIONS],
       ["merchant_product_selection", PRODUCT_SELECTION_INSTRUCTIONS],
+      ["daily_price_search", DAILY_PRICE_INSTRUCTIONS],
     ] as const) {
       const [rules = ""] = instructions.split("\nExamples, ");
       const told = [...rules.matchAll(/"([A-Z]+)":/gu)].map((match) => match[1]);
@@ -253,12 +266,25 @@ describe("the examples a model is given (ADR-069)", () => {
         answer,
         selectionContextOf({ ...catalog, brands: ["Rouleo"], filters: firstFilters(null), words }),
       ),
+    daily: (words: string, answer: string) =>
+      validatedDaily(
+        answer,
+        dailyContextOf({
+          ...catalog,
+          names: ["Cirage", "Parapluie"],
+          brands: ["Rouleo"],
+          grades: ["noir"],
+          filters: FIRST_DAILY_FILTERS,
+          words,
+        }),
+      ),
   };
 
   it("are each read whole by the server's own validation, every value said", () => {
     for (const [list, check] of [
       [SEARCH_EXAMPLES, read.search],
       [SELECTION_EXAMPLES, read.selection],
+      [DAILY_EXAMPLES, read.daily],
     ] as const) {
       for (const [words, facts] of list) {
         const checked = check(words, JSON.stringify({ facts }));
@@ -288,6 +314,8 @@ describe("the examples a model is given (ADR-069)", () => {
     expect(asked(SELECTION_EXAMPLES, read.selection)).toEqual([
       ["des accordéons", { reason: "unknown_specification" }],
     ]);
+    // A name finds its own packs, or none: it leaves no question.
+    expect(asked(DAILY_EXAMPLES, read.daily)).toEqual([]);
   });
 
   it("show every kind of fact a mode has, but the product, which is the context's own", () => {
@@ -295,19 +323,24 @@ describe("the examples a model is given (ADR-069)", () => {
       new Set(list.flatMap(([, facts]) => facts.map((fact) => (fact as { what: string }).what)));
     expect([...ABOUT.individual_search].filter((what) => !shown(SEARCH_EXAMPLES).has(what))).toEqual(["PRODUCT"]);
     expect([...ABOUT.merchant_product_selection].filter((what) => !shown(SELECTION_EXAMPLES).has(what))).toEqual([]);
+    expect([...ABOUT.daily_price_search].filter((what) => !shown(DAILY_EXAMPLES).has(what))).toEqual([]);
   });
 
   it("are of products no case of the evaluation names, so none is given its answer", () => {
     const invented = /parapluie|pliant|parasol|(?<!é)toile|(?<!at)tente|rouleo|accordéon|cirage/iu;
-    for (const [words, facts] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
+    for (const [words, facts] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES, ...DAILY_EXAMPLES]) {
       expect(facts.length > 0, words).toBe(invented.test(words));
     }
     for (const { words } of CASES) expect(words).not.toMatch(invented);
-    for (const [words] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES]) {
+    for (const [words] of [...SEARCH_EXAMPLES, ...SELECTION_EXAMPLES, ...DAILY_EXAMPLES]) {
       expect(CASES.map((each) => each.words)).not.toContain(words);
     }
     // Nor do the rules quote a case's own words: what has a figure, or a word of its own.
-    for (const instructions of [INDIVIDUAL_SEARCH_INSTRUCTIONS, PRODUCT_SELECTION_INSTRUCTIONS]) {
+    for (const instructions of [
+      INDIVIDUAL_SEARCH_INSTRUCTIONS,
+      PRODUCT_SELECTION_INSTRUCTIONS,
+      DAILY_PRICE_INSTRUCTIONS,
+    ]) {
       const [rules = ""] = instructions.split("\nExamples, ");
       const quoted = [...rules.matchAll(/« ([^»]*) »/gu)].map((match) => match[1] ?? "");
       expect(quoted.length).toBeGreaterThan(3);

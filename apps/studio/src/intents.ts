@@ -414,7 +414,7 @@ export interface Product {
 
 /** An exact variant's pack (the contract's Pack) as the catalog words it: "sac de 25 kg", "À l’unité"
  * (src/catalog.ts `packText`), or null when it isn't one. */
-function pickPack(value: unknown): string | null {
+export function pickPack(value: unknown): string | null {
   if (!isRecord(value) || !isCount(value["count"]) || value["count"] < 1) return null;
   const container = optional(value["container"], (v) => (isText(v, 40) ? v : null));
   const size = optional(value["size"], (v) => {

@@ -161,6 +161,19 @@ export function matrixPart(
       if (rows.some((row) => row.operationId === "searchCatalog")) {
         expect(await kept()).toContain(planted().unmet.product);
       }
+      // The planted price that counts was in the buyers' searches, and stayed after their own words and a tap: the
+      // scanner had one to read in each.
+      if (rows.some((row) => row.operationId === "getDailyPriceGuidance")) {
+        const { dailyPacks, priceGuidance } = planted();
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        for (const which of ["read", "answering", "messaging", "messageReplay"] as const) {
+          const url = `/v1/daily-price-guidance/${priceGuidance[which]}`;
+          const answer = await app.inject({ method: "GET", url, headers });
+          expect(answer.body, which).toContain(`"amount_xof":${String(dailyPacks.countedAmount)}`);
+        }
+        await app.close();
+      }
       // And the planted price that counts did, in each public read of prices: the scanner had one to read.
       if (rows.some((row) => row.operationId === "listDailyProducts")) {
         const { dailyPacks, requests } = planted();
