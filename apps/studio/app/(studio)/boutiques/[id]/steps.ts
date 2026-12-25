@@ -12,8 +12,8 @@
 //   operator's own.
 // - A verification that changed since the page read it (VERSION_CONFLICT: the shop sent it again,
 //   another decision was recorded, or its owner's name was; STATE_CONFLICT: it no longer waits for
-//   Studio) is read again, with what was typed kept in its own form: an approval's internal note never
-//   lands in a field the shop reads. Nothing is sent again.
+//   Studio, or, for the name, the shop isn't let in) is read again, with what was typed kept in its own
+//   form: an approval's internal note never lands in a field the shop reads. Nothing is sent again.
 // - NOT_FOUND says the dossier is gone, without reading it again (the page's own missing state would
 //   take the message and the focus away). FORBIDDEN shows the refused state without signing out,
 //   alone on the page once the operator's roles no longer read the dossier.

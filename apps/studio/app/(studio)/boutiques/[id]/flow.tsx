@@ -6,9 +6,9 @@
 // last three are checked before they're sent (../../decision-review.tsx): which branches they cover,
 // what changes at once, and who reads the words. Once it's decided, while it waits for the shop, or
 // for a role that only reads, the actions give way to that; once Studio has let the shop in, its owner's
-// verified name can still be written down, or corrected (FQ129). How the last send ended shows above
-// them, and takes the focus; what was typed stays in its own form until a send is recorded, and is shown
-// again when another decision came first.
+// verified name can still be written down, or corrected, checked the same way (FQ129). How the last send
+// ended shows above them, and takes the focus; what was typed stays in its own form until a send is
+// recorded, and is shown again when another decision came first.
 import { useCallback, type ReactNode } from "react";
 
 import { t } from "../../../../src/strings.ts";

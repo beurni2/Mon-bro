@@ -905,7 +905,7 @@ test("the owner's verified name is written down once the shop is let in, then co
   await expect(naming.locator(".facts > div")).toHaveText([
     /^Nom du propriétaire\s*Awa Exemple$/u,
     /^Remplace\s*Awa Exmple$/u,
-    /^Dès la confirmation\s*La boutique peut donner un compte à ce nom pour être payée\. Un compte donné sous le nom remplacé est refusé\s: les versements attendent qu’elle en donne un autre\.$/u,
+    /^Dès la confirmation\s*La boutique peut donner un compte à ce nom pour être payée\. Un compte donné sous le nom remplacé est refusé\s: les versements attendent qu’elle en donne un à nouveau\.$/u,
     /^Note interne\s*Une lettre manquait\.$/u,
   ]);
   await accessible(page);
