@@ -147,7 +147,8 @@ test("S09 / Recherche: one whole reference, sent in the form alone; the payments
   await shoot(page, "S09-recherche-incomplete", ["390"]);
   expect(await sent(SEARCHES, "POST")).toEqual([]);
 
-  await find(page, " A8HV-2NZE ");
+  // As someone reads it out: it goes as it's written.
+  await find(page, " a8hv 2nze ");
   const results = page.getByRole("heading", { name: "4 paiements trouvés" });
   await expect(results).toBeFocused();
   expect(await sent(SEARCHES, "POST")).toMatchObject([
@@ -171,7 +172,7 @@ test("S09 / Recherche: one whole reference, sent in the form alone; the payments
   await page.getByRole("button", { name: "Revenir aux paiements à vérifier" }).click();
   await expect(rows(page, "Paiements à vérifier")).toHaveCount(4);
   await expect(reference(page)).toBeFocused();
-  await expect(reference(page)).toHaveValue(" A8HV-2NZE ");
+  await expect(reference(page)).toHaveValue(" a8hv 2nze ");
 
   // A sum taken that isn't the one asked is named beside it, confirmed or not (T34).
   await mock(context, { searchStudioPayments: "example=web-payment-search-differ" });
@@ -347,6 +348,47 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   }
 });
 
+test("S09 / Paiement / Ce qui s’est passé: a sum and a time are said once, and a debit nobody asked for isn't « créé »", async ({
+  page,
+  context,
+}) => {
+  const steps = section(page, "Ce qui s’est passé").getByRole("listitem");
+  await signedIn(context, { getStudioPayment: "example=web-payment-taken-back-as-kept" });
+  await page.goto(`${LIST}/pay_debby_polo`);
+  await expect(steps).toHaveText([
+    /^Paiement créé\s*2\s+décembre à 16:20$/u,
+    /^Demande envoyée au partenaire\s*2\s+décembre à 16:20$/u,
+    /^Réponse du partenaire\s:\sen attente\s*2\s+décembre à 16:20\s*1\s+000\s+F\s+CFA$/u,
+    // The partner's time reads as ours: it isn't said twice.
+    /^Message du partenaire\s:\sconfirmé\s*2\s+décembre à 16:21\s*1\s+000\s+F\s+CFA$/u,
+    /^Confirmation du partenaire reçue\s*2\s+décembre à 16:21$/u,
+    /^Message du partenaire\s:\srepris\s*5\s+décembre à 8\s+h\s*1\s+000\s+F\s+CFA\s*Selon le partenaire\s:\s5\s+décembre à 07:58$/u,
+    /^Paiement repris par le partenaire\s*5\s+décembre à 8\s+h$/u,
+  ]);
+  await accessible(page);
+  await shoot(page, "S09-paiement-histoire", ["390", "1280"]);
+
+  await mock(context, { getStudioPayment: "example=web-payment-unasked-as-kept" });
+  await page.goto(`${LIST}/pay_unasked`);
+  await expect(steps).toHaveText([
+    /^Débit signalé par le partenaire\s*5\s+décembre à 6\s+h$/u,
+    /^Message du partenaire\s:\sconfirmé\s*5\s+décembre à 6\s+h\s*4\s+000\s+F\s+CFA$/u,
+  ]);
+  await mock(context, { getStudioPayment: "example=web-payment-twice-as-kept" });
+  await page.goto(`${LIST}/pay_debby_polo_2`);
+  await expect(steps.first()).toHaveText(/^Débit signalé par le partenaire/u);
+
+  // Each word of the partner's keeps its own sum, also beside another at the same instant; one without a sum has none.
+  await mock(context, { getStudioPayment: "example=web-payment-two-at-once" });
+  await page.goto(RIZ);
+  await expect(steps).toHaveText([
+    /^Paiement créé/u,
+    /^Réponse du partenaire\s:\srefusé\s*5\s+décembre à 09:58\s*3\s+000\s+F\s+CFA$/u,
+    /^Réponse du partenaire\s:\sconfirmé\s*5\s+décembre à 09:58\s*3\s+000\s+F\s+CFA$/u,
+    /^Réponse du partenaire\s:\sconfirmé\s*5\s+décembre à 09:58$/u,
+  ]);
+});
+
 test("S09 / Paiement: the sale's final price, the shop's money and its refunds, each its own line (T38, T41)", async ({
   page,
   context,
@@ -488,12 +530,12 @@ test("S09 / Vérifier le statut: each answer says what it is, and nothing more",
   await expect(ask).toBeEnabled();
   expect(await sent(CHECKS, "POST")).toHaveLength(1);
 
-  // The partner's word on a debit nobody asked for settles nothing: it's quoted, never in green (T34).
+  // The partner's word against its own earlier one settles nothing: it's quoted, never in green (T34).
   await mock(context, {
-    getStudioPayment: "example=not_asked",
-    checkStudioPayment: "example=web-payment-check-unasked",
+    getStudioPayment: "example=web-payment-disagree",
+    checkStudioPayment: "example=web-payment-check-disagree",
   });
-  await page.goto(`${LIST}/pay_unasked`);
+  await page.goto(RIZ);
   await ask.click();
   await expect(panel(page)).toHaveText(/^Le partenaire a répondu\s:\sconfirmé$/u);
   await expect(page.locator(".status.confirmed")).toHaveCount(0);

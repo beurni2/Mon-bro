@@ -3763,6 +3763,7 @@
       "since": "Depuis le {when}",
       "stillAsking": "Mon Bro continue de lui demander.",
       "historyTitle": "Ce qui s’est passé",
+      "unaskedStep": "Débit signalé par le partenaire",
       "by": "Par {name}",
       "byTeam": "Par l’équipe Mon Bro",
       "effective": "Selon le partenaire : {when}",

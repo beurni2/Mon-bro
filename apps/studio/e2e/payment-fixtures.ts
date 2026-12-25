@@ -122,6 +122,46 @@ const disagree = {
   ],
 };
 
+/** Taken back three days after it was confirmed, its steps as the server keeps them: Mon Bro's own beside each word of
+ * the partner's, at the same instant, with the same sum and the same time. */
+const takenBackAsKept = {
+  ...payment("taken_back"),
+  history: [
+    { kind: "created", at: "2026-12-02T16:20:00.120Z" },
+    { kind: "sent", at: "2026-12-02T16:20:00.310Z" },
+    { kind: "answered", at: "2026-12-02T16:20:00.400Z", said: "pending", amount_xof: 1_000 },
+    ...(["heard", "confirmed"] as const).map((kind) => ({
+      kind,
+      at: "2026-12-02T16:21:10.500Z",
+      ...(kind === "heard" ? { said: "confirmed" } : {}),
+      effective_at: "2026-12-02T16:21:08Z",
+      amount_xof: 1_000,
+    })),
+    ...(["heard", "reversed"] as const).map((kind) => ({
+      kind,
+      at: "2026-12-05T08:00:00.700Z",
+      ...(kind === "heard" ? { said: "reversed" } : {}),
+      effective_at: "2026-12-05T07:58:00Z",
+      amount_xof: 1_000,
+    })),
+  ],
+};
+/** A debit nobody asked for, and the second of two, as the server keeps them: the partner's word made their record. */
+const asKept = (example: string) => {
+  const history = payment(example)["history"] as { readonly at: string }[];
+  return { ...payment(example), history: [{ kind: "created", at: history[0]?.at }, ...history] };
+};
+/** One answer that names two movements for one payment: each its own word, with its own sum or none. */
+const twoAtOnce = {
+  ...disagree,
+  history: [
+    { kind: "created", at: "2026-12-05T09:50:00Z" },
+    { kind: "answered", at: "2026-12-05T09:58:00Z", said: "failed", amount_xof: 3_000 },
+    { kind: "answered", at: "2026-12-05T09:58:00Z", said: "confirmed", amount_xof: 3_000 },
+    { kind: "answered", at: "2026-12-05T09:58:00Z", said: "confirmed" },
+  ],
+};
+
 /** An answer in a code nobody mapped. */
 const unknownStatus = {
   ...riz,
@@ -200,6 +240,14 @@ export const PAYMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // One payment, and the same read again once the partner answered.
   "web-payment-then-confirmed": { ...read, body: rizConfirmed, inTurn: [riz, rizConfirmed] },
   "web-payment-disagree": { ...read, body: disagree },
+  "web-payment-taken-back-as-kept": { ...read, body: takenBackAsKept },
+  "web-payment-unasked-as-kept": { ...read, body: asKept("not_asked") },
+  // The server names its sale too, which the first of the two pays.
+  "web-payment-twice-as-kept": {
+    ...read,
+    body: { ...asKept("received_twice"), order: payment("taken_back")["order"] },
+  },
+  "web-payment-two-at-once": { ...read, body: twoAtOnce },
   "web-payment-unknown-status": { ...read, body: unknownStatus },
   "web-payment-mismatch": { ...read, body: mismatch },
   "web-payment-never-had": { ...read, body: neverHad },
@@ -211,8 +259,8 @@ export const PAYMENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-payment-pending": { ...read, body: pending },
   "web-payment-collected": { ...read, body: collected },
   "web-payment-missing": { ...read, status: 404, body: error("NOT_FOUND", MISSING, "req_web_payment_missing") },
-  // The partner says it took the debit nobody asked for: its word, and nothing settled (T34).
-  "web-payment-check-unasked": { ...check, body: { reply: "answered", payment: payment("not_asked") } },
+  // The partner says « confirmé » after « refusé »: its word, and nothing settled (T34).
+  "web-payment-check-disagree": { ...check, body: { reply: "answered", payment: disagree } },
   // What the partner said is already final.
   "web-payment-check-settled": { ...check, body: { reply: "nothing_to_ask", payment: rizConfirmed } },
   "web-payment-check-gone": { ...check, status: 404, body: error("NOT_FOUND", MISSING, "req_web_payment_gone") },
