@@ -1,0 +1,182 @@
+What the app shows for the api lane's two answers (main at eef214bab, run in its session on a throwaway database; not dev's own).
+The app's checks of their shape: list true, one true.
+
+MES PAIEMENTS
+Mes paiements
+Simulation — aucun argent réel
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Paiement intégral · 146 500 F CFA · aujourd’hui
+Paiement confirmé
+
+SUIVI DU PAIEMENT
+Suivi du paiement
+Simulation — aucun argent réel
+Paiement confirmé
+146 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 19 h
+Moyen de paiement
+Réseau A
+Référence
+6J42⁠-⁠U7QU
+Obtenir de l’aide
+
+OBTENIR DE L'AIDE
+Assistance
+Simulation — aucun argent réel
+Signaler un problème
+Paiement 6J42⁠-⁠U7QU
+Hisense 43 pouces Wi-Fi · Boutique Awa · Pissy
+Paiement intégral
+146 500 F CFA
+Quel est le problème ?
+La boutique ne me donne pas l’article
+La boutique me demande plus que prévu
+L’article a un défaut
+Ce n’est pas l’article prévu
+Autre problème
+Envoyer mon dossier
+
+REPORTS ABOUT A PAYMENT (18 answers, in the order played: « Autre problème », then a defect, by the buyer; the shop's list, the case opened, taken, asked and answered). All 18 pass the app's checks.
+
+PAYMENT BESIDE « OTHER »
+Suivi du paiement
+Simulation — aucun argent réel
+Paiement confirmé
+146 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 19:06
+Moyen de paiement
+Réseau A
+Référence
+KDU9⁠-⁠ZULE
+Signaler un problème avec la boutique
+Suivre mon dossier
+
+THE FORM THEN
+Assistance
+Simulation — aucun argent réel
+Signaler un problème
+Paiement KDU9⁠-⁠ZULE
+Hisense 43 pouces Wi-Fi · Boutique Awa · Pissy
+Paiement intégral
+146 500 F CFA
+Quel est le problème ?
+La boutique ne me donne pas l’article
+La boutique me demande plus que prévu
+L’article a un défaut
+Ce n’est pas l’article prévu
+Envoyer mon dossier
+
+PAYMENT WITH « DEFECTIVE »
+Suivi du paiement
+Simulation — aucun argent réel
+Paiement confirmé
+146 500 F CFA
+Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Aujourd’hui à 19:06
+Moyen de paiement
+Réseau A
+Référence
+KDU9⁠-⁠ZULE
+Suivre mon dossier
+
+MES DOSSIERS
+Simulation — aucun argent réel
+Mes dossiers
+En cours
+Dossier envoyé
+Dossier PR9G⁠-⁠RYP9
+Paiement KDU9⁠-⁠ZULE · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Ouvert le 25 décembre à 19:07
+Voir mon dossier
+Dossier envoyé
+Dossier 9WEQ⁠-⁠S88A
+Paiement KDU9⁠-⁠ZULE · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+Ouvert le 25 décembre à 19:07
+Voir mon dossier
+Contacter l’assistance
+
+THE BUYER'S CASE
+Assistance
+Simulation — aucun argent réel
+Ton dossier PR9G⁠-⁠RYP9
+Pris en charge
+Paiement KDU9⁠-⁠ZULE · Hisense 43 pouces Wi-Fi
+Boutique Awa · Pissy
+L’article a un défaut
+L’assistance examine ton dossier
+Historique du dossier
+25 décembre à 19:07
+Dossier envoyé
+La télé s'éteint toute seule au bout de dix minutes.
+25 décembre à 19:07
+Pris en charge
+Ajouter une précision
+Voir le paiement
+
+SHOP: DASHBOARD, ASKED
+Espace Pro · Propriétaire
+Maison Awa
+Gounghin
+À faire maintenant
+1 question de Mon Bro
+Revenir à mes achats
+
+SHOP: LIST
+Simulation — aucun argent réel
+Assistance
+Hisense 43 pouces Wi-Fi
+Vente WQD6⁠-⁠7WHY
+Mon Bro va examiner ce dossier.
+
+SHOP: LIST, ASKED
+Simulation — aucun argent réel
+Assistance
+Hisense 43 pouces Wi-Fi
+Vente WQD6⁠-⁠7WHY
+Répondez avant le 27 décembre à 19:07.
+
+SHOP: CASE OPENED
+Simulation — aucun argent réel
+Un client a signalé un problème
+Dossier 8AAD⁠-⁠XFEX
+Hisense 43 pouces Wi-Fi
+Vente WQD6⁠-⁠7WHY
+L’article reçu est abîmé.
+Mon Bro va examiner ce dossier.
+Ajouter une précision
+
+SHOP: CASE ASKED
+Simulation — aucun argent réel
+Un client a signalé un problème
+Dossier 8AAD⁠-⁠XFEX
+Hisense 43 pouces Wi-Fi
+Vente WQD6⁠-⁠7WHY
+L’article reçu est abîmé.
+La télé a-t-elle été essayée devant le client ?
+Votre réponse
+Ajouter une photo
+Prendre une photo
+Répondez avant le 27 décembre à 19:07.
+Envoyer ma réponse
+
+SHOP: CASE ANSWERED
+Simulation — aucun argent réel
+Un client a signalé un problème
+Dossier 8AAD⁠-⁠XFEX
+Hisense 43 pouces Wi-Fi
+Vente WQD6⁠-⁠7WHY
+L’article reçu est abîmé.
+Question de Mon Bro · 25 décembre à 19:07
+La télé a-t-elle été essayée devant le client ?
+Votre réponse · 25 décembre à 19:07
+Oui, elle a marché vingt minutes au comptoir.
+Mon Bro examine ce dossier.
+Ajouter une précision

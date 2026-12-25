@@ -72,17 +72,21 @@ Each page started cold, 20 times, by its own link, the caches emptied before eac
 
 ## 7. On `dev`
 
-On 25 December at 12:52 UTC, asked without an account:
+On 25 December at 19:10 UTC, asked without an account:
 
-- **Every Stage 3 read is served.** The list of packs and a pack's prices answer, and passed the app's own checks (`src/api/shapes.ts`). « Confirmer mes prix », the prices asked for, « Demander le prix », alerts, favourites, savings and reservations answer 401: they're there, and ask for an account. The search in words or aloud is on; on `dev` a test stand-in reads the words, not a real AI.
-- **The money reads aren't served yet:** « Mes paiements », « Argent de la boutique », « Compte de versement » and « Assistance » answer 404. « Argent de la boutique » then says that it can't be shown; the lines that lead to « Mes paiements » and « Assistance » don't appear. They come with the api lane's Stage 4 slices; no change of the app's is needed.
-- **Signed in, nothing here was tried by the app lane:** it has no phone and no account on `dev`. Your tries do that (section 8). Their steps are in the project's files, under `app/dev-tries/`: `prices-on-dev.md`, `ask-on-dev.md`, `reserve-price-on-dev.md`, `alerts-favourites-savings-on-dev.md`, `price-in-words-on-dev.md` and `simple-apps-on-dev.md`.
+- **Every Stage 3 read is served.** The list of packs and a pack's prices answer; at 12:52 they passed the app's own checks (`src/api/shapes.ts`). « Confirmer mes prix », the prices asked for, « Demander le prix », alerts, favourites, savings and reservations answer 401: they're there, and ask for an account. The search in words or aloud is on; on `dev` a test stand-in reads the words, not a real AI.
+- **The buyer's money reads are served:** « Mes paiements » and a payment's page since 13:47 UTC, refunds since 17:25, « Assistance » and reports about a payment since 19:07. They answer 401 without an account.
+- **The shop's « Assistance » is served** since 19:07 UTC (401 too): its list, a case, Mon Bro's question and the answer.
+- **« Argent de la boutique », « Bloqué » and « Compte de versement » aren't yet** (404). The page then says that it can't be shown. They come with the api lane's next Stage 4 slices, as does contesting a decision; no change of the app's is needed.
+- **One made-up payment is on `dev`** since 17:55 UTC, the only one you allowed: reference QKZ5-C4GT, 146 500 F CFA paid in full for the Hisense 43 pouces Wi-Fi at Boutique Awa, no final price yet. It belongs to `dev`'s first test number.
+- **What the app makes of the real server's answers.** `dev` answers that payment to its buyer alone, so its own answers can't be read here. The api lane ran the same server (`main` at `eef214bab`) on a throwaway database with the same acts, then two reports about the payment, and gave the app lane the 20 answers: not `dev`'s own. All 20 passed the app's checks, and fourteen pages drawn from them in a test read as they should: the payment, the form, the buyer's cases, the shop's « 1 question de Mon Bro », its list and its case before and after the answer. The words of each are in `logs/server-answers.txt`. They showed one thing to improve, in work: in « Mes dossiers », two cases about one payment don't say which problem is which.
+- **Signed in, nothing here was tried by the app lane:** it has no phone and no account on `dev`, and that number's code is a secret that no lane holds. You can see both pages on your iPhone: sign in with that number, then Moi, « Mes paiements », and the payment. Your other tries are in section 8. Their steps are in the project's files, under `app/dev-tries/`: `prices-on-dev.md`, `ask-on-dev.md`, `reserve-price-on-dev.md`, `alerts-favourites-savings-on-dev.md`, `price-in-words-on-dev.md` and `simple-apps-on-dev.md`.
 - The sample prices last until 20:05 UTC on 25 December.
 
 ## 8. What this part doesn't show
 
 - **Your tries on a phone.** The steps above went to you as each flow reached `dev`; you said on 23 December that the walk would come later. What you find is corrected first, in its own branch.
-- **The app against the real server.** Every test uses the fake API (`tests/fake-api.ts`, whose shapes `tests/api-shapes.test.ts` checks against the contract's examples). The money pages haven't met the real server at all: its Stage 4 slices weren't on `dev` when this was written.
+- **The app against the real server.** Every test uses the fake API (`tests/fake-api.ts`, whose shapes `tests/api-shapes.test.ts` checks against the contract's examples). The money pages have met the real server's own code only through the answers of section 7, never on a phone.
 - **An Android phone** (FQ32), **store builds, push and links** (Stage 5, set aside for now): the app runs in Expo Go.
 - **Speed on a phone.** Section 6's times are an emulator's: a floor, not a 2 GB phone's (`docs/spikes/SP2.md`; FQ32).
 - **The states built from components.** They wait for the next design handoff.
@@ -156,3 +160,4 @@ Each picture shows the build on the left, on Android's emulator at 390 points, f
 - `app-part.md`: this part.
 - `beside/`: the pictures of section 9, copied from `main/edcbd43/app/`.
 - `logs/ci-mobile-edcbd43.txt`: `ci`'s "mobile" job on `main` at `edcbd43`.
+- `logs/server-answers.txt`: what the app shows for the server's own answers (section 7).
