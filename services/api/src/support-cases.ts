@@ -557,6 +557,11 @@ export async function createSupportCase(
   const body = request.body as CaseCreate;
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  // The contract already names a case about a payment; `api/st4-disputes` serves it (docs/plans/stage-4-api.md
+  // section 5). Until then nothing is looked up or written for one.
+  const asked = request.body as { readonly kind: string; readonly payment?: unknown };
+  if (asked.kind === "payment_problem") return problem(reply, "INVALID_REQUEST", { param: "kind" });
+  if (asked.payment !== undefined) return problem(reply, "INVALID_REQUEST", { param: "payment" });
   const receipt = {
     callerId: callerId(request),
     operationId: "createSupportCase",

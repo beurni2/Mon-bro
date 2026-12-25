@@ -8,8 +8,10 @@ import { AI_EXAMPLES } from "./ai.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
 import { INTENT_EXAMPLES } from "./intents.ts";
+import { PAYMENT_EXAMPLES } from "./payments.ts";
 import { PRICE_INQUIRY_EXAMPLES, SAVED_EXAMPLES, STUDIO_PRICE_EXAMPLES } from "./price-inquiries.ts";
 import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices, storefrontPricesUntil } from "./prices.ts";
+import { STUDIO_PAYMENT_EXAMPLES } from "./studio-payments.ts";
 import { SUBMISSION_EXAMPLES } from "./submissions.ts";
 import { SUPPORT_EXAMPLES } from "./support.ts";
 import {
@@ -837,6 +839,18 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    finance: {
+      summary: "For finance: what waits for someone among the simulated partner's payments and refunds",
+      value: {
+        viewer_roles: ["finance"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [],
+        environment: "dev",
+        finance: { payments_to_check: 3, refunds_to_check: 2, simulated: true },
+        server_time: SERVER_TIME,
+      },
+    },
     support: {
       summary: "For support: no count of the missing products, whose list it can't read",
       value: {
@@ -1173,6 +1187,8 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...PRICE_INQUIRY_EXAMPLES,
   ...SAVED_EXAMPLES,
   ...STUDIO_PRICE_EXAMPLES,
+  ...PAYMENT_EXAMPLES,
+  ...STUDIO_PAYMENT_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
