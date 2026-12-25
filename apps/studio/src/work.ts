@@ -1,11 +1,11 @@
 // À traiter's queues (studio §5; spec §19): the overview's counts, in the specification's groups and
 // order, each with its words and the one thing to do with it. A queue shows only to the roles that
-// can list it, count included (studio §5.1: "avoid rendering hidden counts"); an empty one offers
+// can list it and whose count it is, count included (studio §5.1: "avoid rendering hidden counts"); an empty one offers
 // nothing to press, and a group whose queues are all hidden doesn't show. A queue Studio has no
 // words for is left out rather than shown under a key. The cases' link opens every state: the API
 // filters by one, and "not resolved" is three.
 import type { OverviewBody } from "./api.ts";
-import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
+import { allows, financeAlone, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
 
 type Finance = NonNullable<OverviewBody["finance"]>;
@@ -16,6 +16,7 @@ const FINANCE_QUEUES = [
   "payouts_to_send",
   "payouts_to_check",
   "differences_to_examine",
+  "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
 type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
@@ -24,6 +25,8 @@ interface Queue {
   readonly action: StringKey;
   /** The operation the queue's page lists with: only the roles that may call it see the queue. */
   readonly operation: StudioOperation;
+  /** Whether its count is finance alone's, or everyone else's: they read different parts of that page (FQ71). */
+  readonly financeAlone?: boolean;
 }
 
 /** Every queue the contract names: one it adds fails typecheck until it's here. */
@@ -38,7 +41,13 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioCatalogSubmissions",
   },
-  support_cases: { href: "/assistance/dossiers", action: "overview.open", operation: "listStudioSupportCases" },
+  // Every case; finance's part of them is `money_cases`, below.
+  support_cases: {
+    href: "/assistance/dossiers",
+    action: "overview.open",
+    operation: "listStudioSupportCases",
+    financeAlone: false,
+  },
   intent_reports: {
     href: "/assistance/signalements/demandes",
     action: "overview.examine",
@@ -79,6 +88,12 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioDifferences",
   },
+  money_cases: {
+    href: "/assistance/dossiers",
+    action: "overview.open",
+    operation: "listStudioSupportCases",
+    financeAlone: true,
+  },
 };
 
 const GROUPS = [
@@ -118,8 +133,9 @@ export function workGroups(
   return GROUPS.flatMap(({ key, queues: names }) => {
     const rows = names.flatMap((queue): QueueRow[] => {
       const waiting = counts.get(queue);
-      const { href, action, operation } = QUEUES[queue];
+      const { href, action, operation, financeAlone: whose } = QUEUES[queue];
       if (waiting === undefined || !allows(roles, operation)) return [];
+      if (whose !== undefined && whose !== financeAlone(roles)) return [];
       return [{ queue, title: `overview.queue.${queue}`, waiting, link: waiting > 0 ? { href, label: action } : null }];
     });
     return rows.length === 0

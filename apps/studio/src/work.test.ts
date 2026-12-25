@@ -1,5 +1,5 @@
 // À traiter's queues (src/work.ts; studio §5): the specification's groups, order and words; a queue
-// and its count only for the roles that can list it; an action only while something waits; a queue
+// and its count only for the roles they are for; an action only while something waits; a queue
 // Studio has no words for left out.
 import { describe, expect, it } from "vitest";
 
@@ -41,7 +41,7 @@ describe("workGroups", () => {
     expect(links(0)).toEqual([null, null, null, null, null, null]);
   });
 
-  it("hides a queue and its count from the roles that can't list it", () => {
+  it("hides a queue and its count from the roles they aren't for", () => {
     const seen = (roles: Parameters<typeof workGroups>[1]) =>
       workGroups(all(7), roles).flatMap((group) => group.rows.map((row) => row.queue));
     // The catalog's submissions are Administration's alone (src/roles.ts).
@@ -57,58 +57,39 @@ describe("workGroups", () => {
     expect(seen(["finance", "admin"])).toEqual([...ALL]);
   });
 
-  it("shows finance's payments, refunds, payouts and differences in their own group, last, to the roles that read them (S09 to S12)", () => {
+  it("shows finance's payments, refunds, payouts, differences and cases in their own group, last, to the roles that read them (S07, S09 to S12)", () => {
     const finance = {
       payments_to_check: 3,
       refunds_to_check: 2,
       payouts_to_send: 2,
       payouts_to_check: 1,
       differences_to_examine: 3,
+      money_cases: 2,
       simulated: true,
     };
     const shown = (roles: Parameters<typeof workGroups>[1], counts: Parameters<typeof workGroups>[2] = finance) =>
       workGroups(all(1), roles, counts).filter((group) => group.key === "finance");
-    for (const role of ["admin", "finance"] as const) {
-      expect(shown([role])).toEqual([
-        {
-          key: "finance",
-          title: "overview.group.finance",
-          simulated: true,
-          rows: [
-            {
-              queue: "payments_to_check",
-              title: "overview.queue.payments_to_check",
-              waiting: 3,
-              link: { href: "/finances/paiements", label: "overview.examine" },
-            },
-            {
-              queue: "refunds_to_check",
-              title: "overview.queue.refunds_to_check",
-              waiting: 2,
-              link: { href: "/finances/remboursements", label: "overview.examine" },
-            },
-            {
-              queue: "payouts_to_send",
-              title: "overview.queue.payouts_to_send",
-              waiting: 2,
-              link: { href: "/finances/versements", label: "overview.examine" },
-            },
-            {
-              queue: "payouts_to_check",
-              title: "overview.queue.payouts_to_check",
-              waiting: 1,
-              link: { href: "/finances/versements?etat=a-verifier", label: "overview.examine" },
-            },
-            {
-              queue: "differences_to_examine",
-              title: "overview.queue.differences_to_examine",
-              waiting: 3,
-              link: { href: "/finances/differences", label: "overview.examine" },
-            },
-          ],
-        },
-      ]);
+    const line = (queue: string, waiting: number, href: string, label = "overview.examine") => ({
+      queue,
+      title: `overview.queue.${queue}`,
+      waiting,
+      link: { href, label },
+    });
+    const rows = [
+      line("payments_to_check", 3, "/finances/paiements"),
+      line("refunds_to_check", 2, "/finances/remboursements"),
+      line("payouts_to_send", 2, "/finances/versements"),
+      line("payouts_to_check", 1, "/finances/versements?etat=a-verifier"),
+      line("differences_to_examine", 3, "/finances/differences"),
+    ];
+    const group = { key: "finance", title: "overview.group.finance", simulated: true };
+    // The cases finance reads are its own line; an administrator's are all in « Dossiers à résoudre » (FQ71).
+    const cases = line("money_cases", 2, "/assistance/dossiers", "overview.open");
+    expect(shown(["finance"])).toEqual([{ ...group, rows: [...rows, cases] }]);
+    for (const more of ["admin", "support"] as const) {
+      expect(shown(["finance", more]), more).toEqual([{ ...group, rows }]);
     }
+    expect(shown(["admin"])).toEqual([{ ...group, rows }]);
     expect(workGroups(all(1), ["admin"], finance).at(-1)?.key).toBe("finance");
     expect(workGroups([], ["finance"], finance)).toHaveLength(1);
     // Support reads no payment, whatever the API sends; a count of none offers nothing to press.
@@ -116,10 +97,18 @@ describe("workGroups", () => {
     expect(shown(["finance"], { ...finance, payments_to_check: 0, simulated: false })).toMatchObject([
       {
         simulated: false,
-        rows: [{ waiting: 0, link: null }, { waiting: 2 }, { waiting: 2 }, { waiting: 1 }, { waiting: 3 }],
+        rows: [
+          { waiting: 0, link: null },
+          { waiting: 2 },
+          { waiting: 2 },
+          { waiting: 1 },
+          { waiting: 3 },
+          { waiting: 2 },
+        ],
       },
     ]);
-    // An API that doesn't count the payouts or the differences yet: no line for them, never a count of none that wasn't counted.
+    // An API that doesn't count the payouts, the differences or the cases (an administrator's are in « Dossiers à
+    // résoudre »): no line for them, never a count of none that wasn't counted.
     expect(shown(["finance"], { payments_to_check: 3, refunds_to_check: 2, simulated: true })).toMatchObject([
       { rows: [{ queue: "payments_to_check" }, { queue: "refunds_to_check" }] },
     ]);

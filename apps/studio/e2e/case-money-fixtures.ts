@@ -73,6 +73,19 @@ const until = (c: Case, at: string, version: number): Case => ({
 
 const asked = example("writeToStudioCaseShop", "asked");
 const promised = example("promiseStudioCaseNews", "promised");
+/** Ben's case about something else, on the same payment: the one about the shop holds its money (FQ130). */
+const beside: Case = {
+  ...without(promised, "shop", "evidence", "can_ask_shop", "next_news_at"),
+  id: "cas_ben_recu",
+  reference: "N4TX-8KJP",
+  statement: "Je voudrais un reçu à mon nom.",
+  evidence: [],
+  can_decide: false,
+  money: { ...(promised["money"] as Case), problem: "other" },
+  history: steps(promised)
+    .filter((step) => ["opened", "taken"].includes(String(step["kind"])))
+    .map((step) => ({ ...step, evidence: [] })),
+};
 const decided = example("decideStudioCase", "given_back");
 const owing = example("decideStudioCase", "shop_owes");
 const attached = example("addStudioCaseProofs", "attached");
@@ -252,7 +265,7 @@ const recovered: Case = {
   server_time: "2026-12-11T09:30:00Z",
 };
 /** A shop's own question (./shop-money.ts in the contract), as Studio reads it. */
-const question = (id: string, kind: string, about: Case, what: "payout" | "sale"): Case => ({
+const question = (id: string, kind: string, about: Case, what: "payout" | "sale" | null): Case => ({
   id,
   reference: about["reference"],
   kind,
@@ -262,7 +275,7 @@ const question = (id: string, kind: string, about: Case, what: "payout" | "sale"
     branch: about["branch"],
     simulated: true,
     reference: about["reference"],
-    [what]: about[what],
+    ...(what === null ? {} : { [what]: about[what] }),
     evidence: [],
   },
   statement: about["statement"],
@@ -276,9 +289,10 @@ const question = (id: string, kind: string, about: Case, what: "payout" | "sale"
   server_time: about["server_time"],
 });
 const ofShop = (name: string) => contractExample("createBranchCase", name) as Case;
-/** About a payout the partner says nothing of, and about a sale whose money is blocked. */
+/** About a payout the partner says nothing of, about a sale whose money is blocked, and about its restriction. */
 const payout = question("cas_studio_shop_payout", "shop_payout", ofShop("payout"), "payout");
 const sale = question("cas_studio_shop_sale", "shop_sale", ofShop("sale"), "sale");
+const restriction = question("cas_studio_shop_restriction", "shop_restriction", ofShop("restriction"), null);
 
 /** A deposit the partner took back once the polo was handed over: nobody bears it yet (spec §17). */
 const takenBack = contractExample("getBranchCase", "taken_back") as Case;
@@ -486,6 +500,7 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The question waits, then the date promised to Ben shows.
   "web-money-case-asked": { ...read, body: asked, inTurn: [asked, promised] },
   "web-money-case-promised": { ...read, body: promised },
+  "web-money-case-beside": { ...read, body: beside },
   "web-money-case-late": { ...read, body: late },
   // The shop has answered; then a message to it shows.
   "web-money-case-answered": { ...read, body: answered, inTurn: [answered, messaged] },
@@ -540,6 +555,7 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-proof-closed": { ...read, body: closed },
   "web-money-payout": { ...read, body: payout },
   "web-money-sale": { ...read, body: sale },
+  "web-money-restriction": { ...read, body: restriction },
   "web-money-asked": { ...toShop, status: 201, body: asked },
   "web-money-messaged": { ...toShop, status: 201, body: messaged },
   "web-money-ask-state": { ...toShop, status: 409, body: error("STATE_CONFLICT", "req_web_money_ask") },

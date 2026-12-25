@@ -26,7 +26,6 @@ import {
 } from "../../../../../src/payouts.ts";
 import { refundHref } from "../../../../../src/refunds.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
-import { allows, type StudioRole } from "../../../../../src/roles.ts";
 import { t } from "../../../../../src/strings.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { caseHref, filterOf } from "../../../assistance/dossiers/filter.ts";
@@ -57,7 +56,6 @@ const WORDS = {
 } as const satisfies Record<HeldState, unknown>;
 
 type When = (at: string) => string;
-type Roles = readonly StudioRole[] | null;
 
 export default async function HeldMoneyPage({
   searchParams,
@@ -174,7 +172,7 @@ export default async function HeldMoneyPage({
           </thead>
           <tbody>
             {page.items.map((item) => (
-              <Row key={item.reference} item={item} withShop={branch === null} roles={roles} when={when} />
+              <Row key={item.reference} item={item} withShop={branch === null} when={when} />
             ))}
           </tbody>
         </table>
@@ -187,17 +185,7 @@ export default async function HeldMoneyPage({
   );
 }
 
-function Row({
-  item,
-  withShop,
-  roles,
-  when,
-}: {
-  readonly item: HeldSale;
-  readonly withShop: boolean;
-  readonly roles: Roles;
-  readonly when: When;
-}) {
+function Row({ item, withShop, when }: { readonly item: HeldSale; readonly withShop: boolean; readonly when: When }) {
   const { place, state, payableFrom, holds } = item;
   return (
     <tr>
@@ -222,7 +210,7 @@ function Row({
         )}
         {holds.map((hold, index) => (
           // One reason may hold it twice, in two records: their order is the key.
-          <Why key={index} hold={hold} roles={roles} when={when} />
+          <Why key={index} hold={hold} when={when} />
         ))}
       </td>
       {state === "held" ? (
@@ -242,9 +230,9 @@ function Row({
   );
 }
 
-/** One reason, and the way to where it's settled, for a role that opens it. The two that hold the whole shop have no
- * record of their own: they say who settles them; and an account the partner has checked, from when it serves (FQ129). */
-function Why({ hold, roles, when }: { readonly hold: Hold; readonly roles: Roles; readonly when: When }) {
+/** One reason, and the way to where it's settled. The two that hold the whole shop have no record of their own: they
+ * say who settles them; and an account the partner has checked, from when it serves (FQ129). */
+function Why({ hold, when }: { readonly hold: Hold; readonly when: When }) {
   const { reason, until, followedIn } = hold;
   return (
     <span className="block">
@@ -255,7 +243,7 @@ function Why({ hold, roles, when }: { readonly hold: Hold; readonly roles: Roles
       {reason === "shop_restricted" ? <span className="block secondary">{t("payouts.held.restriction")}</span> : null}
       {followedIn === null ? null : (
         <span className="block">
-          <Followed reason={reason} followedIn={followedIn} roles={roles} />
+          <Followed reason={reason} followedIn={followedIn} />
         </span>
       )}
     </span>
@@ -265,21 +253,17 @@ function Why({ hold, roles, when }: { readonly hold: Hold; readonly roles: Roles
 function Followed({
   reason,
   followedIn: { id, reference },
-  roles,
 }: {
   readonly reason: Hold["reason"];
   readonly followedIn: NonNullable<Hold["followedIn"]>;
-  readonly roles: Roles;
 }) {
   switch (reason) {
     case "dispute":
     case "payment_reversed":
-      return roles === null || allows(roles, "getStudioSupportCase") ? (
+      return (
         <Link className="link-button" href={caseHref(id, filterOf({}), null)} prefetch={false}>
           {t("payouts.held.openCase", { reference })}
         </Link>
-      ) : (
-        <span className="secondary">{t("payouts.held.case", { reference })}</span>
       );
     case "refund_open":
       return (

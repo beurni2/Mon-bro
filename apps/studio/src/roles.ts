@@ -66,9 +66,9 @@ export const OPERATION_ROLES = {
   getStudioAccount: ["support", "admin"],
   revokeStudioAccountSessions: ["support", "admin"],
   recordStudioAccountRequest: ["support", "admin"],
-  listStudioSupportCases: ["support", "admin"],
-  getStudioSupportCase: ["support", "admin"],
-  updateStudioSupportCase: ["support", "admin"],
+  listStudioSupportCases: ["support", "finance", "admin"],
+  getStudioSupportCase: ["support", "finance", "admin"],
+  updateStudioSupportCase: ["support", "finance", "admin"],
   resolveStudioSupportCase: ["admin"],
   writeToStudioCaseShop: ["support", "finance", "admin"],
   promiseStudioCaseNews: ["support", "finance", "admin"],
@@ -145,6 +145,10 @@ export function allows(roles: readonly StudioRole[] | null, operation: StudioOpe
   const permitted: readonly StudioRole[] = OPERATION_ROLES[operation];
   return roles.some((role) => permitted.includes(role));
 }
+
+/** Whether finance is an operator's only role: it reads the cases about money alone, and has their count (FQ71). */
+export const financeAlone = (roles: readonly StudioRole[]): boolean =>
+  roles.length > 0 && roles.every((role) => role === "finance");
 
 /** The roles that may call one operation at least, for a refusal that names them. */
 export function operationRoles(operations: readonly StudioOperation[]): readonly StudioRole[] {

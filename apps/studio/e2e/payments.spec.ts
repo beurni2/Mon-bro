@@ -326,11 +326,10 @@ test("S09 / Paiement: each trouble in plain words, with who acts next, and only 
   );
   await accessible(page);
   await shoot(page, "S09-paiement-dossier", ["390", "1280"]);
-  // Finance reads its reference alone, until it opens cases itself.
+  // Finance opens it too (FQ71).
   await mock(context, { getStudioPayment: "example=web-payment-disagree", getStudioOverview: "example=web-finance" });
   await page.goto(RIZ);
-  await expect(page.getByText(/^Dossier de l’acheteur en cours\s: C7JY-4RTP$/u)).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Dossier de l’acheteur/u })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Dossier de l’acheteur en cours\s: C7JY-4RTP$/u })).toBeVisible();
 
   for (const [example, name, taken] of [
     ["web-payment-unknown-status", "Réponse du partenaire incomprise", "Pas de confirmation"],
@@ -613,7 +612,7 @@ test("S09 is finance's and admin's: support sees no Finances, and is refused at 
   // The role taken back while the page was open: the search is refused, and the session kept.
   await mock(context, { getStudioOverview: "example=web-finance", searchStudioPayments: refused });
   await page.goto(LIST);
-  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Finances", "Réglages"]);
+  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Assistance", "Finances", "Réglages"]);
   await find(page, "P7QM-4TXD");
   await expect(page.locator("#refused-title")).toBeFocused();
   await expect(page).toHaveURL(`${BASE}${LIST}`);

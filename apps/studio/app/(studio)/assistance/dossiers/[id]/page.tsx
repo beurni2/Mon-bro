@@ -25,6 +25,7 @@ import {
   aboutMoney,
   allowedFor,
   appealChanged,
+  holdsTheShare,
   newsDue,
   outcomeWords,
   pickCase,
@@ -33,6 +34,7 @@ import {
   shopAnswer,
   simulatedCase,
   reservationWords,
+  takesProofs,
   waitingDecision,
   type Reader,
   type SupportCase,
@@ -132,7 +134,7 @@ export default async function CasePage({
   const cursor = cursorOf(query);
   const answer = c.shop === null ? null : shopAnswer(c.shop, c.history);
   const correcting = c.money?.correcting ?? null;
-  const canAttach = aboutMoney(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
+  const canAttach = takesProofs(c) && (roles === null || allows(roles, "addStudioCaseProofs"));
   return (
     <CaseFlow
       caseId={c.id}
@@ -175,6 +177,7 @@ export default async function CasePage({
           {c.money === null ? null : (
             <MoneySection
               money={c.money}
+              holds={holdsTheShare(c)}
               payments={roles === null || allows(roles, "getStudioPayment")}
               caseLink={(other) => caseHref(other, filter, cursor)}
               when={when}

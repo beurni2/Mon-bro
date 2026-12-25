@@ -446,12 +446,14 @@ test("S07 / Joindre une preuve: refused, a role or a case gone, and a case about
     await accessible(page);
   }
 
-  // A case about no money takes no proof: neither the page nor the link.
-  await open(page, context, { getStudioSupportCase: "example=web-case-resolved" });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dossier introuvable");
-  await page.goto(CASE);
-  await expect(page.getByRole("region", { name: "Historique" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Joindre une preuve" })).toHaveCount(0);
+  // A case about no money, a buyer's or a shop's, takes no proof: neither the page nor the link.
+  for (const about of ["web-case-resolved", "web-money-restriction"]) {
+    await open(page, context, { getStudioSupportCase: `example=${about}` });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dossier introuvable");
+    await page.goto(CASE);
+    await expect(page.getByRole("region", { name: "Historique" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Joindre une preuve" })).toHaveCount(0);
+  }
   // The case can't be read for want of the role: the role that reads it is named, not the one that attaches.
   await open(page, context, { getStudioSupportCase: "code=403, example=FORBIDDEN" });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Accès refusé");

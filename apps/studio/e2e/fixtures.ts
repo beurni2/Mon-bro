@@ -1371,14 +1371,18 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // S01 / Bureau with the six queues, read by an admin, then by support.
   "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sixQueues) },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sixQueues) },
-  // The same with a count support may not read, which the API never sends: Studio shows none of it either.
+  // The same with counts support may not read, which the API never sends: Studio shows none of them either.
   "web-overview-queues-support-planted": {
     ...overview,
-    body: { ...overviewBody(["support"]), queues: sixQueues },
+    body: { ...overviewBody(["support"]), queues: sixQueues, finance: { ...financeCounts, money_cases: 2 } },
   },
-  // Finance's own count (S09), read by finance alone, then beside the six queues by an admin; none waiting; and
-  // one support may not read, which the API never sends.
-  "web-overview-finance": { ...overview, body: { ...overviewBody(["finance"]), finance: financeCounts } },
+  // Finance's own counts (S09 to S12), read by finance alone, with the cases it reads (FQ71), then beside the six
+  // queues by an administrator, who has those cases in `support_cases`; none waiting; and support's, which the API
+  // never sends.
+  "web-overview-finance": {
+    ...overview,
+    body: { ...overviewBody(["finance"]), finance: { ...financeCounts, money_cases: 2 } },
+  },
   "web-overview-queues-finance": {
     ...overview,
     body: { ...overviewBody(["admin", "finance"], "dev", sixQueues), finance: financeCounts },
@@ -1393,6 +1397,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
         payouts_to_send: 0,
         payouts_to_check: 0,
         differences_to_examine: 0,
+        money_cases: 0,
         simulated: true,
       },
     },

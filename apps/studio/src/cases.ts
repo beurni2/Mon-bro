@@ -22,7 +22,7 @@ import {
 import { lookAt, type Look } from "./follow.ts";
 import { pickPlace, type Place } from "./payments.ts";
 import { each, whole } from "./reading.ts";
-import type { StudioRole } from "./roles.ts";
+import { financeAlone, type StudioRole } from "./roles.ts";
 import { t } from "./strings.ts";
 import { CASE_KINDS, type CaseKind, type CaseState } from "./support.ts";
 
@@ -550,16 +550,19 @@ export type Reader = "buyer" | "shop" | "team";
 export const readerOf = (c: Pick<SupportCase, "openedBy" | "shop">): Reader =>
   c.openedBy === "buyer" ? "buyer" : c.shop === null ? "team" : "shop";
 
-/** The kinds about a payment, a payout or money to get back: a shop may be written to about them, and
- * proofs attached (S07). */
-const MONEY_KINDS: ReadonlySet<CaseKind> = new Set([
-  "payment_problem",
-  "money_recovery",
-  "shop_sale",
-  "shop_payout",
-  "shop_restriction",
-]);
-export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => MONEY_KINDS.has(c.kind);
+/** The kinds about money (S07): a payment, money to get back, a shop's question about a sale or a payout. */
+const MONEY_KINDS: readonly CaseKind[] = ["payment_problem", "money_recovery", "shop_sale", "shop_payout"];
+
+/** Whether proofs may be attached: to a case about money alone. */
+export const takesProofs = (c: Pick<SupportCase, "kind">): boolean => MONEY_KINDS.includes(c.kind);
+
+/** Whether a case is about a payment or a shop, never about a buyer's account: a shop's question about its
+ * restriction is one, though it moves no money. */
+export const aboutMoney = (c: Pick<SupportCase, "kind">): boolean => takesProofs(c) || c.kind === "shop_restriction";
+
+/** The kinds these roles read (FQ71): finance alone, those about money; support and administration, every one. */
+export const kindsFor = (roles: readonly StudioRole[] | null): readonly CaseKind[] =>
+  roles !== null && financeAlone(roles) ? MONEY_KINDS : CASE_KINDS;
 
 /** The outcomes a case may resolve with (StudioCaseResolve): with hold_lifted or
  * reservation_cancelled while it holds a purchase, with closed when it holds nothing. */
@@ -597,6 +600,11 @@ export interface Allowed {
  * payment's other cases, and the money to get back, name the same decision, and it isn't theirs. */
 const decides = ({ kind, money }: Pick<SupportCase, "kind" | "money">): boolean =>
   kind === "payment_problem" && reportsTheShop(money);
+
+/** Whether a case that holds the shop's money is this one: about what the shop supplied, and not decided yet. A
+ * payment may have another beside it (FQ130). */
+export const holdsTheShare = (c: Pick<SupportCase, "kind" | "money" | "state">): boolean =>
+  decides(c) && c.state !== "resolved";
 
 /** Whether its money is the simulated partner's (T44): the payment's, or, for a shop's own question, the shop's. */
 export const simulatedCase = ({ money, shop }: Pick<SupportCase, "money" | "shop">): boolean =>
