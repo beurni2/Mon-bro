@@ -246,6 +246,37 @@ export const PAGES: readonly Shown[] = [
     forms: 2,
     choices: { getStudioRefund: "example=late" },
   },
+  // Its filter, in the page twice (below).
+  {
+    path: "/finances/versements",
+    heading: "Versements aux boutiques",
+    forms: 2,
+    choices: { listStudioPayouts: "example=to_send" },
+  },
+  {
+    path: "/finances/versements/pyo_a_1209",
+    heading: "Versement Z3HK-9QLD",
+    forms: 1,
+    choices: { getStudioPayout: "example=to_verify" },
+  },
+  {
+    path: "/finances/versements/envoi",
+    heading: "Envoyer les versements",
+    forms: 1,
+    choices: { listStudioPayouts: "example=to_send", previewStudioPayouts: "example=two" },
+  },
+  {
+    path: "/finances/versements/pyo_a_1208/envoi",
+    heading: "Envoyer un versement",
+    forms: 1,
+    choices: { previewStudioPayouts: "example=web-payouts-look-one" },
+  },
+  {
+    path: "/finances/versements/bloques",
+    heading: "Argent bloqué ou en attente",
+    forms: 2,
+    choices: { listStudioHeldSales: "example=held" },
+  },
   { path: "/reglages/equipe", heading: "Équipe et accès", forms: 0 },
   { path: "/reglages/ia", heading: "Technique", forms: 0 },
   { path: "/reglages/ia/modeles", heading: "Modèles et consignes", forms: 0 },

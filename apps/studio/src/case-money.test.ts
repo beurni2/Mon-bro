@@ -11,7 +11,7 @@ import {
 } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
-import { ENDS, PAYOUT_STATES, PROBLEMS, reportsTheShop } from "./case-money.ts";
+import { ENDS, PROBLEMS, reportsTheShop } from "./case-money.ts";
 import {
   actionBody,
   allowedFor,
@@ -33,6 +33,7 @@ import {
   waitingDecision,
 } from "./cases.ts";
 import { contractExample as example } from "./contract-examples.ts";
+import { PAYOUT_STATES, payoutWords } from "./payouts.ts";
 import { t } from "./strings.ts";
 import { caseKindWords } from "./support.ts";
 
@@ -99,7 +100,7 @@ describe("the contract's values", () => {
       ...CASE_KINDS.map(caseKindWords),
       ...EVENT_KINDS.map(eventWords),
       ...PROBLEMS.map((problem) => t(`cases.problem.${problem}`)),
-      ...PAYOUT_STATES.map((state) => t(`cases.payout.${state}`)),
+      ...PAYOUT_STATES.map((state) => payoutWords(state)),
       ...ENDS.map((end) => t(`cases.end.${end}`)),
       ...PRODUCT_ENDS.map((end) => t(`cases.handed.${end}`)),
     ]) {

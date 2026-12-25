@@ -429,6 +429,14 @@ const SENDS: readonly Send[] = [
     operation: "followStudioRefund",
     record: null,
   },
+  {
+    name: "the payouts sent",
+    path: "/finances/versements/envoi",
+    answers: { listStudioPayouts: "example=to_send", previewStudioPayouts: "example=two" },
+    fill: () => Promise.resolve(),
+    send: "Envoyer ces 2 versements",
+    operation: "sendStudioPayouts",
+  },
 ];
 
 /** The form filled and sent, and what Studio answered lost on its way. */

@@ -493,8 +493,12 @@ test("S07 / Dossier: a shop's own question names no buyer, and its answer is the
   await expect(title(page)).toHaveText("Question d’une boutique sur un versement");
   await expect(about(page).locator(".facts > div")).toHaveText([
     /^Boutique\s*Boutique A · Gounghin$/u,
-    /^Versement\s*Z3HK-9QLD · 40\s000\sF\sCFA · À vérifier$/u,
+    /^Versement\s*Z3HK-9QLD · 40\s000\sF\sCFA · À vérifier\s*Ouvrir le versement$/u,
   ]);
+  await expect(about(page).getByRole("link", { name: "Ouvrir le versement" })).toHaveAttribute(
+    "href",
+    "/finances/versements/pyo_a_1209",
+  );
   await expect(section(page, "Ce que la boutique écrit")).toContainText("n’est pas arrivé sur notre compte.");
   await expect(history(page)).toHaveText([/^Dossier ouvert\s*Par la boutique/u]);
   await expect(offered(page)).toHaveText(["Ajouter une note interne", "Écrire à la boutique", "Résoudre le dossier"]);

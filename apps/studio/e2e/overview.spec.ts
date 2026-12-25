@@ -127,7 +127,7 @@ test("finance has no queue, and the page says so without a count", async ({ page
   await shoot(page, "S01-bureau-aucune-file", ["1280", "390"]);
 });
 
-test("finance's payments and refunds to check are queues of their own, said to be simulated, for the roles that read them", async ({
+test("finance's payments, refunds and payouts to see to are queues of their own, said to be simulated, for the roles that read them", async ({
   page,
   context,
 }) => {
@@ -143,10 +143,17 @@ test("finance's payments and refunds to check are queues of their own, said to b
   await expect(finance.getByRole("listitem")).toHaveText([
     /^Paiements à vérifier\s*3 à traiter\s*Examiner\s:\sPaiements à vérifier$/u,
     /^Remboursements à vérifier\s*2 à traiter\s*Examiner\s:\sRemboursements à vérifier$/u,
+    /^Versements à envoyer\s*2 à traiter\s*Examiner\s:\sVersements à envoyer$/u,
+    /^Versements à vérifier\s*1 à traiter\s*Examiner\s:\sVersements à vérifier$/u,
   ]);
   await expect(finance.getByText("Simulation — aucun argent réel", { exact: true })).toBeVisible();
   await expect(page.getByText(/Simulation/u)).toHaveCount(1);
-  for (const [at, href] of ["/finances/paiements", "/finances/remboursements"].entries()) {
+  for (const [at, href] of [
+    "/finances/paiements",
+    "/finances/remboursements",
+    "/finances/versements",
+    "/finances/versements?etat=a-verifier",
+  ].entries()) {
     await expect(finance.getByRole("link").nth(at)).toHaveAttribute("href", href);
   }
   await accessible(page);
@@ -163,7 +170,7 @@ test("finance's payments and refunds to check are queues of their own, said to b
   await page.reload();
   await expect(rows(page)).toHaveCount(5);
   expect(await page.content()).not.toMatch(
-    /(?:payments|refunds)_to_check|(?:Paiements|Remboursements) à vérifier|Simulation/u,
+    /(?:payments|refunds|payouts)_to_(?:check|send)|(?:Paiements|Remboursements|Versements) à|Simulation/u,
   );
 });
 

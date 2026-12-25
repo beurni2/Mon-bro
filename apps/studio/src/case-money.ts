@@ -14,6 +14,7 @@ import {
   type RefundState,
   type Sale,
 } from "./payments.ts";
+import { PAYOUT_STATES, type PayoutState } from "./payouts.ts";
 import { amount, each, flag, idOf, instant, may, must, oneOf, operatorOf, ours, record, text } from "./reading.ts";
 
 /** What a buyer reports about a payment (the contract's PaymentProblem). */
@@ -35,9 +36,6 @@ const ABOUT_THE_SHOP: ReadonlySet<Problem> = new Set(["not_supplied", "asked_mor
  * the partner took back, by an approved correction (FQ127). */
 export const ENDS = ["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"] as const;
 export type End = (typeof ENDS)[number];
-
-export const PAYOUT_STATES = ["preparing", "sent", "paid", "to_verify", "refused"] as const;
-export type PayoutState = (typeof PAYOUT_STATES)[number];
 
 /** What the shop has to give back, because it was already paid when the decision came. */
 export interface Debt {
@@ -175,6 +173,7 @@ export interface ShopAppeal {
 
 /** The payout a shop's case is about. */
 export interface CasePayout {
+  readonly id: string;
   readonly reference: string;
   readonly state: PayoutState;
   readonly amountXof: number;
@@ -232,6 +231,7 @@ function pickAppeal(value: unknown): ShopAppeal {
 function pickPayout(value: unknown): CasePayout {
   const payout = record(value);
   return {
+    id: must(payout["payout_id"], idOf),
     reference: must(payout["reference"], ours),
     state: must(payout["state"], oneOf(PAYOUT_STATES)),
     amountXof: must(payout["amount_xof"], amount),

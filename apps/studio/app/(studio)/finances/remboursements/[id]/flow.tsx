@@ -12,7 +12,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../../../../src/decision.ts";
-import { partnerWords } from "../../../../../src/payments.ts";
 import {
   NOTHING_TYPED,
   refundHref,
@@ -32,6 +31,7 @@ import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { StatusPanel } from "../../../status.tsx";
+import { AskedPanel, AskForm } from "../../ask.tsx";
 import { refundStep } from "./actions.ts";
 import { review } from "./review.ts";
 import type { Action, Ending, RefundState } from "./steps.ts";
@@ -203,7 +203,17 @@ export function RefundRecord({
             {above}
             {panel}
             {canCheck ? (
-              <CheckForm key={`check-${String(done.check)}`} {...form("check")} onSubmit={submit("check")} />
+              <AskForm
+                key={`check-${String(done.check)}`}
+                action={act}
+                onSubmit={submit("check")}
+                about={t("refunds.check.about")}
+                hidden={form("check").hidden}
+                kept={keptBy(last, "check").reason}
+                lacking={last?.action === "check" && lacks(last, "reason")}
+                pending={pending}
+                sending={pending && sent === "check"}
+              />
             ) : null}
             {canResend ? (
               <RelaunchForm
@@ -245,32 +255,6 @@ type OnSubmit = (event: SyntheticEvent<HTMLFormElement, SubmitEvent>) => void;
 
 const lacks = (last: Last | undefined, field: keyof Typed): boolean =>
   last?.ending.kind === "missing" && last.ending.fields.includes(field);
-
-function CheckForm({ action, last, kept, pending, sending, hidden, onSubmit }: FormProps & { onSubmit: OnSubmit }) {
-  const [reason, setReason] = useState(kept.reason);
-  return (
-    <form action={action} onSubmit={onSubmit} className="stack" aria-labelledby="ask-title" noValidate>
-      <h2 id="ask-title">{t("refunds.check.title")}</h2>
-      <p>{t("refunds.check.about")}</p>
-      {hidden}
-      <ReasonField
-        form="check"
-        label={t("refunds.reason.label")}
-        help={t("refunds.reason.help")}
-        missing={t("refunds.reason.missing")}
-        value={reason}
-        required
-        invalid={lacks(last, "reason")}
-        onChange={setReason}
-      />
-      <button type="submit" className="primary" disabled={pending}>
-        <Doing pending={sending} busy={t("refunds.check.asking")}>
-          {t("refunds.check.submit")}
-        </Doing>
-      </button>
-    </form>
-  );
-}
 
 /** Whether the new refund stands to be checked: shown for it, or sent and not settled, so that sending it again
  * is the same words (T54). */
@@ -459,7 +443,13 @@ function EndingPanel({
       return doubts;
     case "asked":
       return (
-        <AskedPanel ending={ending} explained={explained}>
+        <AskedPanel
+          reply={ending.reply}
+          said={ending.said}
+          confirmed={ending.state === "confirmed"}
+          nothingToAsk={t("refunds.check.nothingToAskBody")}
+          sentAgain={explained ? null : t("refunds.check.sentAgain")}
+        >
           {doubts}
         </AskedPanel>
       );
@@ -510,38 +500,4 @@ function EndingPanel({
     case "forbidden":
       return null;
   }
-}
-
-function AskedPanel({
-  ending: { reply, said, state },
-  explained,
-  children,
-}: {
-  readonly ending: Extract<Ending, { kind: "asked" }>;
-  readonly explained: boolean;
-  readonly children: ReactNode;
-}) {
-  const words = {
-    // Green once the refund itself is confirmed: the partner's word alone may be about another sum (T34).
-    answered: [
-      said === null ? t("payments.check.answered") : t("payments.check.answeredSaid", { said: partnerWords(said) }),
-      // It never had the instruction: the server sends the same one again by itself (T41).
-      said === "not_received" && !explained ? t("refunds.check.sentAgain") : null,
-    ],
-    unreachable: [t("payments.check.unreachable"), t("payments.check.unreachableBody")],
-    asked_recently: [t("payments.check.asked_recently"), t("payments.check.askedRecentlyBody")],
-    nothing_to_ask: [t("payments.check.nothing_to_ask"), t("refunds.check.nothingToAskBody")],
-  } as const satisfies Record<typeof reply, readonly [string, string | null]>;
-  const [title, line] = words[reply];
-  return (
-    <StatusPanel
-      tone={reply === "answered" && state === "confirmed" ? "confirmed" : "neutral"}
-      title={title}
-      role="status"
-      titleId="result-title"
-    >
-      {line === null ? null : <p>{line}</p>}
-      {children}
-    </StatusPanel>
-  );
 }

@@ -57,9 +57,15 @@ describe("workGroups", () => {
     expect(seen(["finance", "admin"])).toEqual([...ALL]);
   });
 
-  it("shows finance's payments and refunds in their own group, last, to the roles that read them (S09, S10)", () => {
-    const finance = { payments_to_check: 3, refunds_to_check: 2, simulated: true };
-    const shown = (roles: Parameters<typeof workGroups>[1], counts = finance) =>
+  it("shows finance's payments, refunds and payouts in their own group, last, to the roles that read them (S09 to S11)", () => {
+    const finance = {
+      payments_to_check: 3,
+      refunds_to_check: 2,
+      payouts_to_send: 2,
+      payouts_to_check: 1,
+      simulated: true,
+    };
+    const shown = (roles: Parameters<typeof workGroups>[1], counts: Parameters<typeof workGroups>[2] = finance) =>
       workGroups(all(1), roles, counts).filter((group) => group.key === "finance");
     for (const role of ["admin", "finance"] as const) {
       expect(shown([role])).toEqual([
@@ -80,6 +86,18 @@ describe("workGroups", () => {
               waiting: 2,
               link: { href: "/finances/remboursements", label: "overview.examine" },
             },
+            {
+              queue: "payouts_to_send",
+              title: "overview.queue.payouts_to_send",
+              waiting: 2,
+              link: { href: "/finances/versements", label: "overview.examine" },
+            },
+            {
+              queue: "payouts_to_check",
+              title: "overview.queue.payouts_to_check",
+              waiting: 1,
+              link: { href: "/finances/versements?etat=a-verifier", label: "overview.examine" },
+            },
           ],
         },
       ]);
@@ -89,7 +107,11 @@ describe("workGroups", () => {
     // Support reads no payment, whatever the API sends; a count of none offers nothing to press.
     expect(shown(["support"])).toEqual([]);
     expect(shown(["finance"], { ...finance, payments_to_check: 0, simulated: false })).toMatchObject([
-      { simulated: false, rows: [{ waiting: 0, link: null }, { waiting: 2 }] },
+      { simulated: false, rows: [{ waiting: 0, link: null }, { waiting: 2 }, { waiting: 2 }, { waiting: 1 }] },
+    ]);
+    // An API that doesn't count the payouts yet: no line for them, never a count of none that wasn't counted.
+    expect(shown(["finance"], { payments_to_check: 3, refunds_to_check: 2, simulated: true })).toMatchObject([
+      { rows: [{ queue: "payments_to_check" }, { queue: "refunds_to_check" }] },
     ]);
     // Until the API counts them, there's no group: never a count of none that wasn't counted.
     expect(workGroups(all(1), ["finance"])).toEqual([]);
