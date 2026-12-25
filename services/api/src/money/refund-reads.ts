@@ -9,7 +9,7 @@ import { operatorOf } from "../operators.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, pgInstant } from "../time/instants.ts";
 import type { PartnerStatus } from "./payments.ts";
-import { caseAbout, caseShown, historyOf, instantOf, us, wordOf, type CaseAbout, type Sql } from "./reads.ts";
+import { caseAboutForStudio, caseShown, historyOf, instantOf, us, wordOf, type CaseAbout, type Sql } from "./reads.ts";
 import { canAskAbout, canMakeAgain } from "./refund-jobs.ts";
 import type { RefundReason, StoredRefundState, StoredRefundTrouble } from "./refunds.ts";
 
@@ -151,7 +151,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            ${us(tx, tx`r.partner_effective_at`)} AS partner_effective_us, r.replaces,
            (SELECT again.id FROM app.refund again WHERE again.replaces = r.id) AS replaced_by,
            ${us(tx, tx`r.updated_at`)} AS updated_us, r.version,
-           ${caseAbout(tx, tx`p.id`)} AS about,
+           ${caseAboutForStudio(tx, tx`p.id`)} AS about,
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
            accepted.title AS product_title, o.branch_id, b.merchant_id, o.branch_name, o.zone_id, o.zone_name

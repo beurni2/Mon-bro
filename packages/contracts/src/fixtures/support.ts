@@ -14,6 +14,7 @@
 import { ecranorCard, familyTv43, imageTv43, value43, wifiYes } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { PAYMENT_CASES } from "./payments.ts";
+import { STUDIO_MONEY_CASES } from "./studio-cases.ts";
 import { branches, people, zones } from "./world.ts";
 
 const signed = (path: string) => `https://storage.example.invalid/object/sign/private/${path}?token=mock`;
@@ -175,6 +176,26 @@ const studioSummaryOf = (c: ReturnType<typeof studioCaseAt>) => ({
   opened_at: c.opened_at,
   updated_at: c.updated_at,
 });
+
+/** The same of Ben's case about what he paid, which has its problem and its branch, and waits for the shop. */
+const { asked } = STUDIO_MONEY_CASES;
+const askedSummary = {
+  id: asked.id,
+  reference: asked.reference,
+  kind: asked.kind,
+  problem: asked.money.problem,
+  state: asked.state,
+  opened_by: asked.opened_by,
+  account: asked.account,
+  branch: asked.shop.branch,
+  subject_title: asked.money.order.for.variant.title,
+  simulated: asked.money.simulated,
+  waits_for_shop: true,
+  on_hold: asked.on_hold,
+  assignee: asked.assignee,
+  opened_at: asked.opened_at,
+  updated_at: asked.updated_at,
+};
 
 // Ben's lost number.
 const RECOVERY = "2026-12-04T09:00:00Z";
@@ -476,6 +497,10 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       value: { items: [studioSummaryOf(studioCaseAt(TAKEN))], server_time: TAKEN },
     },
     empty: { summary: "Aucun dossier à traiter", value: emptyPage(TAKEN) },
+    money: {
+      summary: "Ben's case about what he paid, whose shop was asked",
+      value: { items: [askedSummary], server_time: asked.server_time },
+    },
   },
   getStudioSupportCase: {
     in_review: { summary: "Debby's case with the internal note", value: studioCaseAt(TAKEN) },

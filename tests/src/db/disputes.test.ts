@@ -1,8 +1,8 @@
-// A case about a payment and its shop's side hold the shape db/migrations/0062_disputes.sql gives them, whatever the API
-// sends (spec §17, §19; T9, T14, T42; FQ128; docs/plans/stage-4-disputes.md). Each test writes its own rows, with random
-// ids, in a transaction that is rolled back. What the API writes is ../support/payment-cases.test.ts's and
-// ../support/branch-cases.test.ts's.
-import { fakeClock, setFinalPrice } from "@monbro/api/testing";
+// A case about a payment and its shop's side hold the shape db/migrations/0062_disputes.sql and 0063_decisions.sql give
+// them, whatever the API sends (spec §17, §19; T9, T14, T42; FQ128; docs/plans/stage-4-disputes.md). Each test writes its own rows, with random
+// ids, in a transaction that is rolled back. What the API writes is ../support/payment-cases.test.ts's,
+// ../support/branch-cases.test.ts's and ../support/decisions.test.ts's.
+import { endOrder, fakeClock, lockOrder, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -128,13 +128,45 @@ const move =
   (sp) =>
     sp`UPDATE app.${sp(table)} SET ${sp({ updated_at: LATER, ...over })}, version = version + 1 WHERE id = ${of}`;
 
+/** What an operator previewed: what giving back would move, and what else would hold the sale's money. */
+const previewed = (admin: string, caseId: string, over: Row = {}): Row & { readonly id: string } => ({
+  ...{ id: id("dpv"), case_id: caseId, operator_id: admin, refund_xof: 15_000, shop_loses_xof: 15_000 },
+  ...{ still_held_by: [], created_at: OPENED, expires_at: LAST, ...over },
+});
+type Case = Readonly<Record<"admin" | "caseId" | "side" | "order", string>>;
+/** The case decided as previewed, and its shop's side with it: supplied as agreed, unless `over` says otherwise. */
+const decided = (of: Case, over: { preview?: Row; case?: Row; side?: Row } = {}): Body => {
+  const preview = previewed(of.admin, of.caseId, over.preview);
+  const [decision, at] = ["supplied_as_agreed", { state: "resolved", decided_at: LATER }];
+  const made = { decision, decision_preview_id: preview.id, given_back_xof: 0 };
+  return all(
+    (sp) => sp`INSERT INTO app.case_decision_preview ${sp(preview)}`,
+    move("support_case", of.caseId, { ...RESOLVED(of.admin), ...made, ...over.case }),
+    move("branch_case", of.side, { ...at, outcome: decision, ...over.side }),
+  );
+};
+/** The sale's end: its shop can't supply. */
+const ended =
+  ({ order }: Pick<Case, "order">): Body =>
+  async (sp) =>
+    endOrder(sp, await lockOrder(sp, order), "not_supplied", now);
+/** The case decided the other way: the money given back, and the sale over. */
+const givenBack = (of: Case, over: Row = {}): Body =>
+  all(
+    ended(of),
+    decided(of, {
+      case: { decision: "given_back", given_back_xof: 15_000, ...over },
+      side: { outcome: "given_back", not_paid_xof: 15_000 },
+    }),
+  );
+
 /** `ours`, with its buyer's case and the shop's side of it, kept. */
 async function disputed(tx: TransactionSql) {
   const w = await world(tx);
   const theCase = reported(w.ours);
   const shops = side(theCase.id, w.ours);
   expect(await saying(tx, all(insert("support_case", theCase), insert("branch_case", shops)), true)).toBe("none");
-  return { ...w, caseId: theCase.id, side: shops.id };
+  return { ...w, order: w.ours.order, caseId: theCase.id, side: shops.id };
 }
 
 describe("a case about a payment (0062; spec §17)", () => {
@@ -175,7 +207,7 @@ describe("a case about a payment (0062; spec §17)", () => {
   it(
     "is one at a time about the shop and one about anything else, and never changes what it's about (FQ130)",
     trial(async (tx) => {
-      const { ours, theirs, admin, caseId, side: shops } = await disputed(tx);
+      const { ours, theirs, caseId, ...rest } = await disputed(tx);
       const beside = (problem: string) => insert("support_case", reported(ours, { problem }));
       for (const problem of ["defective", "different", "not_supplied", "asked_more"])
         expect(await saying(tx, beside(problem)), problem).toBe(UNIQUE);
@@ -185,19 +217,16 @@ describe("a case about a payment (0062; spec §17)", () => {
       }
       for (const over of [{ problem: "different" }, { payment_id: theirs.payment }, { payment_id: null }])
         expect(await saying(tx, move("support_case", caseId, over))).toBe(REFUSED);
-      const ended = [
-        move("support_case", caseId, RESOLVED(admin)),
-        move("branch_case", shops, { state: "resolved", outcome: "closed", decided_at: LATER }),
-      ];
       const next = reported(ours, { problem: "different" });
       const opened = [insert("support_case", next), insert("branch_case", side(next.id, ours))];
-      expect(await saying(tx, all(...ended, ...opened))).toBe("none");
+      expect(await saying(tx, all(decided({ ...rest, caseId }), ...opened))).toBe("none");
     }),
   );
   it(
     "gives its buyer a date as a step of its own, and none once it's resolved",
     trial(async (tx) => {
-      const { admin, caseId, side: shops } = await disputed(tx);
+      const held = await disputed(tx);
+      const { admin, caseId } = held;
       const step = (over: Row): Body => {
         const row = { case_id: caseId, position: 1, at: LATER, photos: 0, operator_id: admin, ...over };
         return (sp) => sp`INSERT INTO app.support_case_event ${sp(row)}`;
@@ -208,13 +237,9 @@ describe("a case about a payment (0062; spec §17)", () => {
       expect(await saying(tx, step({ ...promised, text: "Demain." }))).toBe(CHECK);
       expect(await saying(tx, step({ ...promised, operator_id: null }))).toBe(CHECK);
       expect(await saying(tx, step({ kind: "note", text: "Vu.", next_news_at: LAST }))).toBe(CHECK);
-      const over = move("branch_case", shops, { state: "resolved", outcome: "closed", decided_at: LATER });
-      const resolved = move("support_case", caseId, RESOLVED(admin));
       expect(await saying(tx, move("support_case", caseId, { next_news_at: LAST }), true)).toBe("none");
-      expect(await saying(tx, all(resolved, over))).toBe(CHECK);
-      expect(
-        await saying(tx, all(move("support_case", caseId, { ...RESOLVED(admin), next_news_at: null }), over)),
-      ).toBe("none");
+      expect(await saying(tx, decided(held))).toBe(CHECK);
+      expect(await saying(tx, decided(held, { case: { next_news_at: null } }))).toBe("none");
     }),
   );
 });
@@ -273,6 +298,170 @@ describe("a case a shop opens (0062; M19)", () => {
   );
 });
 
+describe("a decision about the shop's money (0063; FQ128; T32, T54)", () => {
+  it(
+    "is what its operator previewed for this case, while that was good, and once",
+    trial(async (tx) => {
+      const { ours, theirs, ...held } = await disputed(tx);
+      const of = (over: Row, more: Row = {}) => saying(tx, decided(held, { preview: over, case: more }));
+      expect(await of({})).toBe("none");
+      expect(await saying(tx, givenBack(held))).toBe("none");
+      // Another operator's, another case's, one past its time or not made yet, and one that said nothing of this end.
+      expect(await of({ operator_id: held.staff })).toBe(REFUSED);
+      const other = reported(theirs);
+      const beside = [insert("support_case", other), insert("branch_case", side(other.id, theirs))];
+      expect(await saying(tx, all(...beside, decided(held, { preview: { case_id: other.id } })))).toBe(REFUSED);
+      expect(await of({ expires_at: LATER })).toBe(REFUSED);
+      expect(await of({ created_at: LAST, expires_at: "2027-01-04T11:00:00Z" })).toBe(REFUSED);
+      expect(await of({ still_held_by: null })).toBe(REFUSED);
+      expect(await saying(tx, givenBack(held, { given_back_xof: 14_999 }))).toBe(REFUSED);
+      const unsaid = { preview: { refund_xof: null, shop_loses_xof: null } };
+      const back = { decision: "given_back", given_back_xof: 0 };
+      expect(await saying(tx, decided(held, { ...unsaid, case: back, side: { outcome: "given_back" } }))).toBe(REFUSED);
+      expect(await of({ refund_xof: null })).toBe(CHECK);
+      expect(await of({ still_held_by: ["dispute"] })).toBe(CHECK);
+      expect(ours.payment).toBeTypeOf("string");
+    }),
+  );
+  it(
+    "ends each case about a problem with the shop and no other, with nothing given back unless it says so",
+    trial(async (tx) => {
+      const { ours, ...held } = await disputed(tx);
+      const { admin, caseId, side: shops } = held;
+      const closed = [
+        move("support_case", caseId, RESOLVED(admin)),
+        move("branch_case", shops, { state: "resolved", outcome: "closed", decided_at: LATER }),
+      ];
+      expect(await saying(tx, all(...closed))).toBe(CHECK);
+      const of = (over: Row) => saying(tx, decided(held, { case: over }));
+      expect(await of({ given_back_xof: 1 })).toBe(CHECK);
+      expect(await of({ product: "returned" })).toBe(CHECK);
+      expect(await of({ decision_preview_id: null })).toBe(REFUSED);
+      expect(await of({ outcome: "cancelled" })).toBe(CHECK);
+      for (const product of ["returned", "never_received"])
+        expect(await saying(tx, givenBack(held, { product })), product).toBe("none");
+      expect(await saying(tx, givenBack(held, { product: "lost" }))).toBe(CHECK);
+      const other = reported(ours, { problem: "other" });
+      expect(await saying(tx, insert("support_case", other), true)).toBe("none");
+      const preview = previewed(admin, other.id);
+      const made = { decision: "supplied_as_agreed", decision_preview_id: preview.id, given_back_xof: 0 };
+      expect(
+        await saying(
+          tx,
+          all(
+            (sp) => sp`INSERT INTO app.case_decision_preview ${sp(preview)}`,
+            move("support_case", other.id, { ...RESOLVED(admin), ...made }),
+          ),
+        ),
+      ).toBe(CHECK);
+      expect(await saying(tx, move("support_case", other.id, RESOLVED(admin)))).toBe("none");
+    }),
+  );
+  it(
+    "is the same on both sides, and takes from the shop's share only when it's given back",
+    trial(async (tx) => {
+      const held = await disputed(tx);
+      const of = (over: Row) => saying(tx, decided(held, { side: over }));
+      expect(await of({ outcome: "given_back" })).toBe(REFUSED);
+      // What the shop loses is what was previewed, and its sale is over.
+      const back = { decision: "given_back", given_back_xof: 15_000 };
+      const loses = (xof: number | null) => ({ case: back, side: { outcome: "given_back", not_paid_xof: xof } });
+      expect(await saying(tx, all(ended(held), decided(held, loses(15_000))))).toBe("none");
+      for (const xof of [14_999, null])
+        expect(await saying(tx, all(ended(held), decided(held, loses(xof))))).toBe(REFUSED);
+      expect(await saying(tx, decided(held, loses(15_000)))).toBe(REFUSED);
+      expect(await of({ outcome: "closed" })).toBe(CHECK);
+      expect(await of({ not_paid_xof: 15_000 })).toBe(CHECK);
+      expect(await of({ state: "in_review" })).toBe(REFUSED);
+      expect(await of({ state: "open" })).toBe(CHECK);
+    }),
+  );
+  it(
+    "found supplied as agreed, may be contested by its buyer, whose money may then go back; nothing else of it changes",
+    trial(async (tx) => {
+      const held = await disputed(tx);
+      const { admin, caseId, side: shops } = held;
+      expect(await saying(tx, decided(held), true)).toBe("none");
+      const appealed = { state: "appealed", appeal_statement: "Non.", appealed_at: LATER };
+      // Its shop reads that it's looked at again, at the same moment.
+      expect(await saying(tx, move("support_case", caseId, appealed))).toBe(REFUSED);
+      expect(await saying(tx, move("branch_case", shops, { state: "in_review" }))).toBe(REFUSED);
+      expect(await saying(tx, move("branch_case", shops, { state: "appealed" }))).toBe(REFUSED);
+      const again = all(move("support_case", caseId, appealed), move("branch_case", shops, { state: "in_review" }));
+      expect(await saying(tx, again, true)).toBe("none");
+
+      const answer = { appeal_answer: "Oui.", appeal_reason: "Revu.", answered_by: admin, answered_at: LAST };
+      const later = { updated_at: LAST };
+      const kept = [
+        move("support_case", caseId, { state: "resolved", ...answer, ...later }),
+        move("branch_case", shops, { state: "resolved", ...later }),
+      ];
+      expect(await saying(tx, all(...kept))).toBe("none");
+      const backAgain = (over: Parameters<typeof decided>[1]) => all(ended(held), decided(held, over));
+      const back = (over: Row = {}, preview: Row = { expires_at: "2027-01-04T11:00:00Z" }) =>
+        backAgain({
+          preview,
+          case: {
+            ...{ decision: "given_back", given_back_xof: 15_000, resolved_at: LAST, ...answer, ...later, ...over },
+          },
+          side: { outcome: "given_back", not_paid_xof: 15_000, decided_at: LAST, ...later },
+        });
+      expect(await saying(tx, back())).toBe("none");
+      expect(await saying(tx, back({ resolved_at: LATER }))).toBe(REFUSED);
+      expect(await saying(tx, back({ decision: "supplied_as_agreed", given_back_xof: 0 }))).toBe(REFUSED);
+      // The preview that decided first decides nothing more.
+      const [first] = await tx<{ decision_preview_id: string }[]>`
+        SELECT decision_preview_id FROM app.support_case WHERE id = ${caseId}`;
+      const reused = { decision_preview_id: first?.decision_preview_id, resolved_at: "2027-01-04T09:30:00Z" };
+      expect(await saying(tx, back({ ...reused, answered_at: "2027-01-04T09:30:00Z" }))).toBe(REFUSED);
+    }),
+  );
+  it(
+    "given back, may be contested by its shop, whose appeal is on its side alone; nothing of the decision changes",
+    trial(async (tx) => {
+      const held = await disputed(tx);
+      const { admin, caseId, side: shops } = held;
+      expect(await saying(tx, givenBack(held), true)).toBe("none");
+      const on = (over: Row) => move("branch_case", shops, over);
+      expect(await saying(tx, on({ state: "in_review" }))).toBe(REFUSED);
+      expect(await saying(tx, on({ state: "appealed", not_paid_xof: 1 }))).toBe(REFUSED);
+      expect(await saying(tx, on({ state: "appealed" }), true)).toBe("none");
+      // It holds no money: another case of the same sale may be looked at beside it.
+      const beside = reported(held.ours, { problem: "different" });
+      const other = [insert("support_case", beside), insert("branch_case", side(beside.id, held.ours))];
+      expect(await saying(tx, all(...other))).toBe("none");
+      const twice = side(beside.id, held.ours);
+      expect(await saying(tx, all(...other, insert("branch_case", twice)))).toBe(UNIQUE);
+      for (const over of [{ state: "in_review" }, { state: "open" }])
+        expect(await saying(tx, on(over))).not.toBe("none");
+      expect(await saying(tx, on({ state: "resolved" }))).toBe("none");
+      // Its buyer may contest theirs too, whatever the shop does.
+      const appealed = { state: "appealed", appeal_statement: "Non.", appealed_at: LATER };
+      expect(await saying(tx, move("support_case", caseId, appealed), true)).toBe("none");
+      const answer = { appeal_answer: "Oui.", appeal_reason: "Revu.", answered_by: admin, answered_at: LATER };
+      expect(await saying(tx, move("support_case", caseId, { state: "resolved", ...answer }))).toBe("none");
+      const changed = { ...answer, state: "resolved", resolution_message: "Autre.", resolved_at: LATER };
+      expect(await saying(tx, move("support_case", caseId, changed))).toBe(REFUSED);
+    }),
+  );
+  it(
+    "leaves its previews as they were made",
+    trial(async (tx) => {
+      const { admin, caseId } = await disputed(tx);
+      const preview = previewed(admin, caseId);
+      expect(await saying(tx, (sp) => sp`INSERT INTO app.case_decision_preview ${sp(preview)}`, true)).toBe("none");
+      for (const change of [
+        (sp: TransactionSql) => sp`UPDATE app.case_decision_preview SET refund_xof = 1 WHERE id = ${preview.id}`,
+        (sp: TransactionSql) => sp`DELETE FROM app.case_decision_preview WHERE id = ${preview.id}`,
+        (sp: TransactionSql) => sp`TRUNCATE app.case_decision_preview CASCADE`,
+      ])
+        expect(await saying(tx, change)).not.toBe("none");
+      const early = previewed(admin, caseId, { expires_at: OPENED });
+      expect(await saying(tx, (sp) => sp`INSERT INTO app.case_decision_preview ${sp(early)}`)).toBe(CHECK);
+    }),
+  );
+});
+
 describe("a shop's side (0062; T9, T42)", () => {
   it(
     "is there from the start for a problem with the shop, so its money is held, and for no other (T42)",
@@ -300,7 +489,8 @@ describe("a shop's side (0062; T9, T42)", () => {
   it(
     "moves and ends with its case, never one without the other",
     trial(async (tx) => {
-      const { admin, caseId, side: shops } = await disputed(tx);
+      const held = await disputed(tx);
+      const { admin, caseId, side: shops } = held;
       const reviewed = { state: "in_review" };
       const taken = { ...reviewed, assignee_id: admin };
       expect(await saying(tx, move("branch_case", shops, reviewed))).toBe(REFUSED);
@@ -308,11 +498,11 @@ describe("a shop's side (0062; T9, T42)", () => {
       expect(
         await saying(tx, all(move("support_case", caseId, taken), move("branch_case", shops, reviewed)), true),
       ).toBe("none");
-      const closed = { state: "resolved", outcome: "closed", decided_at: LATER };
-      expect(await saying(tx, move("branch_case", shops, closed))).toBe(REFUSED);
-      expect(await saying(tx, move("support_case", caseId, RESOLVED(admin)))).toBe(REFUSED);
-      const both = all(move("support_case", caseId, RESOLVED(admin)), move("branch_case", shops, closed));
-      expect(await saying(tx, both, true)).toBe("none");
+      const agreed = { state: "resolved", outcome: "supplied_as_agreed", decided_at: LATER };
+      expect(await saying(tx, move("branch_case", shops, agreed))).toBe(REFUSED);
+      const alone = { ...held, side: "bca_none" };
+      expect(await saying(tx, decided(alone))).toBe(REFUSED);
+      expect(await saying(tx, decided(held), true)).toBe("none");
       // Its decision stays, and what it's about.
       for (const over of [{ state: "open", outcome: null, decided_at: null }, { decided_at: LAST }])
         expect(await saying(tx, move("branch_case", shops, { updated_at: LAST, ...over }))).toBe(REFUSED);
@@ -396,6 +586,33 @@ describe("the shop's steps and photos (0062; T9, T14)", () => {
       expect(await step("answer", { ...seller, photos: 1 })).toBe("none");
       expect(await step("answer", seller)).toBe(CHECK);
       expect(await step("answer", { ...operator, text: "Oui." })).toBe(CHECK);
+      // Looked at again names nobody (T9); its appeal is the shop's, and its answer Mon Bro's (0063).
+      expect(await step("reopened")).toBe("none");
+      for (const over of [operator, seller, { text: "Le client conteste." }])
+        expect(await step("reopened", over)).toBe(CHECK);
+      expect(await step("appealed", { ...seller, text: "Non." })).toBe("none");
+      for (const over of [seller, { ...operator, text: "Non." }, { ...seller, text: "Non.", photos: 1 }])
+        expect(await step("appealed", over)).toBe(CHECK);
+      expect(await step("appeal_answered", { ...operator, text: "Non." })).toBe("none");
+      for (const over of [operator, { ...seller, text: "Non." }])
+        expect(await step("appeal_answered", over)).toBe(CHECK);
+      const twice = (kind: string, over: Row) =>
+        saying(
+          tx,
+          all(
+            ...[1, 2].map((position) =>
+              insert("branch_case_event", { branch_case_id: shops, position, kind, at: LATER, photos: 0, ...over }),
+            ),
+          ),
+        );
+      for (const [kind, over] of [
+        ["opened", {}],
+        ["reopened", {}],
+        ["appealed", { ...seller, text: "Non." }],
+        ["appeal_answered", { ...operator, text: "Non." }],
+      ] as const)
+        expect(await twice(kind, over), kind).toBe(UNIQUE);
+      expect(await twice("decided", { ...operator, text: "C'est décidé." })).toBe("none");
       const kept = insert("branch_case_event", {
         branch_case_id: shops,
         position: 1,

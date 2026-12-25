@@ -23,6 +23,7 @@ import {
   ONE_MONEY_CASE,
   ONE_REFUND,
   OPEN_FOR_LEADS,
+  OWNER_CASES,
   PERSON_ROLES,
   phoneSentinel,
   priceSentinel,
@@ -4362,6 +4363,68 @@ function moneyCaseStep(
 }
 
 /**
+ * What the cell's Studio caller decides about a case with a shop's money (decideStudioCase; S07; FQ128): given back, as the
+ * world's admin previewed it now, or, for one decided already, as it was. Its words are the buyer's or the shop's to read,
+ * each its own, and its reason Studio's alone (T9). At the case's version now, unless `kind` says.
+ */
+function shopsMoney(which: MoneyCaseOf, kind: "current" | "stale" | "unmatched" | "keyless" = "current") {
+  return async (context: CellContext): Promise<Prepared> => {
+    const { world, role } = context;
+    const w = planted(world);
+    const { id } = w.moneyCases[which];
+    const admin = await adminToken(context);
+    const preview = await context.inject({
+      method: "POST",
+      url: `/v1/studio/support-cases/${id}/decision-previews`,
+      headers: { authorization: `Bearer ${admin.token}` },
+      as: AS_ADMIN,
+    });
+    const previewed = preview.json<Record<string, unknown>>()["preview_id"] ?? (await w.decidedBy(id));
+    const label = `${role} deciding the ${which} case (${kind})`;
+    const toBuyer = caseWords(`the words to the buyer by ${label}`, [], OWNER_CASES);
+    const toShop = caseWords(`the words to the shop by ${label}`, [], SHOP_CASES);
+    const reason = caseWords(`the reason of ${label}`, []);
+    const version = await w.caseVersion(id);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return {
+      body: {
+        ...{ preview_id: previewed, decision: "given_back" },
+        ...{ message: toBuyer.name, shop_message: toShop.name, reason: reason.name },
+      },
+      headers: { ...keyed(kind === "keyless").headers, ...ifMatch },
+      sentinels: [...admin.sentinels, toBuyer, toShop, reason],
+    };
+  };
+}
+/** « Contester cette décision » by the cell's caller, for the shop (appealBranchCase; M19). */
+function shopsAppeal(keyless = false) {
+  return ({ role }: CellContext): Promise<Prepared> => {
+    const statement = caseWords(`the appeal ${role} writes for the shop`, [], SHOP_CASES);
+    return Promise.resolve({
+      body: { statement: statement.name },
+      headers: keyed(keyless).headers,
+      sentinels: [statement],
+    });
+  };
+}
+/** What the cell's Studio caller answers the shop that contested (answerStudioShopAppeal; S07), and why, Studio's alone. */
+function shopsAppealAnswer(which: MoneyCaseOf, kind: "current" | "stale" | "unmatched" | "keyless" = "current") {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const version = await w.caseVersion(w.moneyCases[which].id);
+    const label = `${role} answering the shop's appeal on the ${which} case (${kind})`;
+    const message = caseWords(`the words to the shop by ${label}`, [], SHOP_CASES);
+    const reason = caseWords(`the reason of ${label}`, []);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return {
+      body: { message: message.name, reason: reason.name },
+      headers: { ...keyed(kind === "keyless").headers, ...ifMatch },
+      sentinels: [message, reason],
+    };
+  };
+}
+
+/**
  * The cells of an operation through an access to an account (S04; ADR-058; T7): the operator whose access it
  * is answers `cell`; the other operator NOT_FOUND, exactly as for an access that isn't there; finance
  * FORBIDDEN before anything is looked up.
@@ -4578,6 +4641,11 @@ const paymentAt = (which: PaymentOf | "unknown") => (world: World) => ({
   payment_id: which === "unknown" ? unknownId("pay") : planted(world).payments[which].id,
 });
 /** The cells of finance's and administration's: support FORBIDDEN before anything is looked up. */
+/** The payments S09 reads one by one: but `sold`, like `others`. */
+const PAYMENTS_READ = [
+  ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const),
+  ...(["returned", "judged", "agreed"] as const),
+];
 const FINANCE_CELLS = (cell: Cell) => studioCells({ admin: cell, finance: cell, support: FORBIDDEN_STUDIO });
 /** A search of S09's, by a whole reference: a planted payment's, its order's, its buyer's account's or the partner's. */
 function paymentSearch(by: "payment" | "order" | "account" | "partner" | "unasked" | "unknown" | "short") {
@@ -4730,7 +4798,7 @@ export const MATRIX: readonly Row[] = [
     // (T7), and so is a debit nobody asked for, to everyone.
     operationId: "getPaymentAttempt",
     states: [
-      ...(["paid", "second", "waiting", "wrong", "reversed"] as const).map((which) => ({
+      ...(["paid", "second", "waiting", "wrong", "reversed", "returned", "judged", "agreed"] as const).map((which) => ({
         name: `the owning buyer's payment: ${which}`,
         database: "answers" as const,
         params: paymentAt(which),
@@ -4823,7 +4891,7 @@ export const MATRIX: readonly Row[] = [
     // its message; the buyer by their account's reference alone.
     operationId: "getStudioPayment",
     states: [
-      ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const).map((which) => ({
+      ...PAYMENTS_READ.map((which) => ({
         name: `the payment: ${which}`,
         database: "answers" as const,
         params: paymentAt(which),
@@ -14773,7 +14841,7 @@ export const MATRIX: readonly Row[] = [
     // One of them (M19; T7, T9, T14): its shop's own words and photos, and what Mon Bro wrote to it.
     operationId: "getBranchCase",
     states: [
-      ...(["dispute", "sale", "unknown"] as const).map((which) => ({
+      ...(["dispute", "sale", "decided", "reopened", "unknown"] as const).map((which) => ({
         name: which === "unknown" ? "an unknown case" : `the first branch's: ${which}`,
         database: "answers" as const,
         params: branchCaseAt(which),
@@ -15067,7 +15135,7 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: CASE_CELLS(studio(200)),
       },
-      ...(["dispute", "sale"] as const).map((which) => ({
+      ...(["dispute", "sale", "decided", "reopened"] as const).map((which) => ({
         name: `the case about a sale: ${which}`,
         database: "answers" as const,
         params: moneyCaseAt(which),
@@ -15272,6 +15340,108 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // What a decision about a shop's money would move (S07; FQ128; T32): an admin's alone; support and finance FORBIDDEN
+    // before anything is looked up.
+    operationId: "previewStudioCaseDecision",
+    states: [
+      {
+        name: "the case that waits for a decision",
+        database: "answers",
+        params: moneyCaseAt("undecided"),
+        cells: ADMIN_ONLY(studio(200)),
+      },
+      {
+        name: "the case decided",
+        database: "answers",
+        params: moneyCaseAt("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a case about something else",
+        database: "answers",
+        params: caseAt("reviewed"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Deciding it (S07; spec §17; FQ71, FQ128; T9, T39, T54), an admin's alone, as previewed: the money given back, so the
+    // shop may contest it (appealBranchCase's row, next). Another operator's preview answers NOT_FOUND naming preview_id:
+    // the database suite proves it (tests/src/support/decisions.test.ts).
+    operationId: "decideStudioCase",
+    states: [
+      ...(["keyless", "stale", "unmatched"] as const).map((kind) => ({
+        name: `the case that waits for a decision, ${kind}`,
+        database: "answers" as const,
+        params: moneyCaseAt("undecided"),
+        request: shopsMoney("undecided", kind),
+        cells: ADMIN_ONLY(kind === "stale" ? studio(409, "VERSION_CONFLICT") : studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "the case that waits for a decision",
+        database: "answers",
+        params: moneyCaseAt("undecided"),
+        request: shopsMoney("undecided"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the case decided before",
+        database: "answers",
+        params: moneyCaseAt("decided"),
+        request: shopsMoney("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: shopsMoney("decided"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Contester cette décision » (M19; FQ128; T7, T9, T54), once, about what decideStudioCase's row gave back: a manager
+    // before the owner. Its customer reads nothing of it (getSupportCase and listMySupportCases, after).
+    operationId: "appealBranchCase",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchCaseAt("undecided"),
+        request: shopsAppeal(true),
+        cells: branchCaseCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the decision, which a manager contests before the owner",
+        database: "answers",
+        params: branchCaseAt("undecided"),
+        request: shopsAppeal(),
+        cells: { ...branchCaseCells(ofBranch(201)), "staff.owner": ofBranch(409, "STATE_CONFLICT") },
+      },
+      {
+        name: "a decision contested and answered already",
+        database: "answers",
+        params: branchCaseAt("decided"),
+        request: shopsAppeal(),
+        cells: branchCaseCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: branchCaseAt("unknown"),
+        request: shopsAppeal(),
+        cells: branchCaseCells(NOT_FOUND_PRO),
+      },
+    ],
+  },
+  {
     // Deciding a case (S04; spec §14, §17, §19; FQ71 to FQ73; T9, T54): an admin's alone, at the case's version
     // now; support and finance FORBIDDEN before anything is looked up. The pickup problem holding the counter
     // reservation: closed refused while it holds it, then resolved with the hold lifted, then refused as
@@ -15442,11 +15612,58 @@ export const MATRIX: readonly Row[] = [
         params: caseAt("studio"),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
       },
+      ...(["dispute", "decided", "undecided", "reopened"] as const).map((which) => ({
+        name: `the owning buyer's about what they paid: ${which}, and all its shop wrote and was told`,
+        database: "answers" as const,
+        params: moneyCaseAt(which),
+        cells: buyerCells(self(200)),
+      })),
+      {
+        name: "the shop's own case about a sale",
+        database: "answers",
+        params: moneyCaseAt("sale"),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
       {
         name: "an unknown case",
         database: "answers",
         params: () => ({ case_id: unknownId("cas") }),
         cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // The answer to the shop's appeal of appealBranchCase's row (S07; FQ128; T9, T54): an admin's alone, the shop's to
+    // read, never its customer's, whose own reads above were made while it waited.
+    operationId: "answerStudioShopAppeal",
+    states: [
+      ...(["keyless", "stale", "unmatched"] as const).map((kind) => ({
+        name: `the contested decision, ${kind}`,
+        database: "answers" as const,
+        params: moneyCaseAt("undecided"),
+        request: shopsAppealAnswer("undecided", kind),
+        cells: ADMIN_ONLY(kind === "stale" ? studio(409, "VERSION_CONFLICT") : studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "the contested decision",
+        database: "answers",
+        params: moneyCaseAt("undecided"),
+        request: shopsAppealAnswer("undecided"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a decision whose appeal has its answer",
+        database: "answers",
+        params: moneyCaseAt("decided"),
+        request: shopsAppealAnswer("decided"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown case",
+        database: "answers",
+        params: () => ({ case_id: unknownId("cas") }),
+        request: shopsAppealAnswer("decided"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
       },
     ],
   },

@@ -8,6 +8,7 @@
 // - Money moves only from what the partner says it took (`recordDebit`): never from an order's state.
 // - What goes back to the buyer is owed in the journal here, which makes the refund beside it (./journal.ts).
 
+import { posting } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
@@ -24,7 +25,8 @@ export type PaidOrderState = "open" | "successful" | "failed" | "cancelled";
  * Why an order ended without a sale, in the words of the contract's RefundReason. `no_place`: nobody paid it in time.
  * A payment that comes after is then owed back, and so it has to be said, or that payment would still pay for it (T35).
  */
-export type EndedBecause = "minimum_not_met" | "seller_cancelled" | "buyer_cancelled" | "no_place" | "not_supplied";
+export type EndedBecause =
+  "minimum_not_met" | "seller_cancelled" | "buyer_cancelled" | "no_place" | "not_supplied" | "dispute";
 
 /** What the buyer accepted (T59): one unit, at one branch. */
 export interface OrderTerms {
@@ -215,11 +217,13 @@ export async function setFinalPrice(tx: Tx, order: PaidOrder, priceXof: number, 
  * Ends an order without a sale, and owes its buyer all that's left of the principal they paid (T39), its fees apart as
  * they're posted (T38; none in the simulation): while it's open, because
  * the minimum wasn't met, someone cancelled, or nobody paid it in time; once it's successful, because the shop can't
- * supply, unless it was handed over. False when the order is past that, or paid while nobody is said to have.
+ * supply; and in either, because its buyer's dispute was decided for them (`giveBack`). Never once it was handed over.
+ * False when the order is past that, or paid while nobody is said to have.
  */
 export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, now: ServerNow): Promise<boolean> {
-  const priced = because === "not_supplied";
-  if (order.state !== (priced ? "successful" : "open") || order.handedOver) return false;
+  const priced = order.state === "successful";
+  if (!goesOn(order) || order.handedOver) return false;
+  if (because !== "dispute" && priced !== (because === "not_supplied")) return false;
   if (because === "no_place" && order.paidBy !== null) return false;
   await change(tx, order, now, {
     state: because === "minimum_not_met" ? "failed" : "cancelled",
@@ -237,6 +241,38 @@ export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, 
     await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, source, now);
   }
   return true;
+}
+
+/** Whether a sale is still to come of it, or came. */
+const goesOn = ({ state }: Pick<PaidOrder, "state">): boolean => state === "open" || state === "successful";
+
+/** What giving an order's money back would move (FQ128): what its buyer would be owed, and what its shop would lose. */
+export interface GivesBack {
+  readonly refundXof: number;
+  readonly shopLosesXof: number;
+}
+
+/**
+ * That, as the journal stands: all that the payment still holds for the order, waiting for its final price or the
+ * shop's. What the partner took back meanwhile isn't owed to its buyer again (T39).
+ */
+export async function wouldGiveBack(tx: Tx, order: PaidOrder): Promise<GivesBack> {
+  const held = order.paidBy === null ? {} : await heldOf(tx, order.paidBy);
+  const shopLosesXof = (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0);
+  if (shopLosesXof + (held.customer_funds_pending ?? 0) === 0) return { refundXof: 0, shopLosesXof };
+  const moved = posting(held, { kind: shopLosesXof > 0 ? "share_owed_back" : "pending_owed_back" });
+  const owed = moved.find(({ account }) => account === "buyer_refund_payable");
+  return { refundXof: owed?.amount ?? 0, shopLosesXof };
+}
+
+/**
+ * A buyer's dispute is decided for them (FQ128): all that's left of what they paid through the partner is owed back. The
+ * order ends, unless the product was handed over: the sale then took place, and only its money goes back.
+ */
+export async function giveBack(tx: Tx, order: PaidOrder, now: ServerNow): Promise<void> {
+  if (await endOrder(tx, order, "dispute", now)) return;
+  if (order.paidBy === null || (await wouldGiveBack(tx, order)).shopLosesXof === 0) return;
+  await post(tx, order.paidBy, { kind: "share_owed_back" }, ownStep(order, now, "dispute"), now);
 }
 
 /**

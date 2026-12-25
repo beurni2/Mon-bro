@@ -215,9 +215,16 @@ import {
 } from "./reservations.ts";
 import { getBranchPurchase, getPurchase, listBranchPurchases, listMyPurchases, redeemPurchase } from "./purchases.ts";
 import { createReview, listBranchReviews, reportReview, respondToReview } from "./reviews.ts";
-import { addBranchCaseMessage, createBranchCase, getBranchCase, listBranchCases } from "./branch-cases.ts";
+import {
+  addBranchCaseMessage,
+  appealBranchCase,
+  createBranchCase,
+  getBranchCase,
+  listBranchCases,
+} from "./branch-cases.ts";
 import { getBranchDashboard } from "./dashboard.ts";
 import { promiseStudioCaseNews, writeToStudioCaseShop } from "./studio-cases.ts";
+import { answerStudioShopAppeal, decideStudioCase, previewStudioCaseDecision } from "./studio-decisions.ts";
 import { submitVerification } from "./verification.ts";
 import {
   addSupportCaseMessage,
@@ -483,10 +490,14 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   resolveStudioSupportCase,
   writeToStudioCaseShop,
   promiseStudioCaseNews,
+  previewStudioCaseDecision,
+  decideStudioCase,
+  answerStudioShopAppeal,
   listBranchCases,
   createBranchCase,
   getBranchCase,
   addBranchCaseMessage,
+  appealBranchCase,
   searchStudioAccounts,
   createStudioSupportCase,
   openStudioAccount,
@@ -527,10 +538,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-4-contract.md). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  appealBranchCase: "api/st4-decisions",
-  previewStudioCaseDecision: "api/st4-decisions",
-  decideStudioCase: "api/st4-decisions",
-  answerStudioShopAppeal: "api/st4-decisions",
   addStudioCaseProofs: "api/st4-recovery",
   createStudioProofUpload: "api/st4-recovery",
   getStudioProofUpload: "api/st4-recovery",

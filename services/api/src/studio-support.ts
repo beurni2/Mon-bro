@@ -11,7 +11,8 @@
 // writes in the cases about money alone (`decide`'s `case.studio`): any other is missing to it (spec §32).
 //
 // About a payment, a case has its money by our references (./money/case-money.ts) and, about the shop, that shop's side
-// (./shop-side.ts), which moves with it. ./studio-cases.ts writes to the shop and gives the buyer a date.
+// (./shop-side.ts), which moves with it. ./studio-cases.ts writes to the shop and gives the buyer a date;
+// ./studio-decisions.ts decides about its money and answers its appeal.
 //
 // Locks (T24, ADR-057): the case `FOR UPDATE` first; then, for a resolution that ends a hold, the request
 // `FOR NO KEY UPDATE`, the variant `FOR SHARE`, the line `FOR UPDATE` and the reservation `FOR NO KEY
@@ -43,7 +44,17 @@ import { operatorOf } from "./operators.ts";
 import { endHold, idsOf, releaseLapsed, type Held } from "./reservation-holds.ts";
 import { readBranchRef, reservationAt } from "./reservations.ts";
 import { send } from "./respond.ts";
-import { aboutShop, closeSide, shopOfCase, sideOf, takeSide, waitsForShop, type HeldSide } from "./shop-side.ts";
+import {
+  aboutShop,
+  decideSide,
+  keepSide,
+  shopOfCase,
+  sideOf,
+  takeSide,
+  waitsForShop,
+  type HeldSide,
+} from "./shop-side.ts";
+import { shopAppeals, sideWaits } from "./side-state.ts";
 import { lockLine, lockVariants } from "./stock-ledger.ts";
 import { studioActor } from "./studio-verification.ts";
 import {
@@ -58,6 +69,7 @@ import {
   lockCaseAndOrder,
   nextNewsOf,
   signEvidence,
+  studioState,
   subjectOf,
   type CaseKind,
   type CaseOutcome,
@@ -109,7 +121,7 @@ export async function studioCase(
     id: row.id,
     reference: row.reference,
     kind: row.kind,
-    state: row.state,
+    state: row.studio_state,
     opened_by: row.opened_by,
     ...accountOf(row),
     ...(subject === null ? {} : { subject }),
@@ -118,8 +130,7 @@ export async function studioCase(
     statement: row.statement,
     evidence: await evidenceOf(tx, caseId),
     ...nextNewsOf(row),
-    // The preview that says what a decision would move comes with `api/st4-decisions`.
-    ...(money === null ? {} : { can_decide: false }),
+    ...(money === null ? {} : { can_decide: mayDecide(row) }),
     on_hold: row.on_hold,
     ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
     history: await historyOf(
@@ -135,6 +146,8 @@ export async function studioCase(
       : {
           resolution: {
             outcome: row.outcome,
+            ...(row.decision === null ? {} : { decision: row.decision, ...(await toShop(tx, caseId)) }),
+            ...(row.product === null ? {} : { product: row.product }),
             message: row.resolution_message,
             reason: row.resolution_reason,
             by: operatorOf(row.resolved_by, row.resolver_name),
@@ -149,6 +162,24 @@ export async function studioCase(
     updated_at: instantOf(row.updated_us),
     server_time: contractInstant(now.epochMicroseconds),
   };
+}
+
+/**
+ * Whether a decision about the shop's money is open (StudioSupportCase.can_decide; FQ128): a problem with the shop that
+ * nothing decided, or that was found supplied as agreed and that its buyer contests.
+ */
+export const mayDecide = ({ problem, state, decision }: Pick<LockedCase, "problem" | "state" | "decision">): boolean =>
+  aboutShop(problem) &&
+  (state === "open" || state === "in_review" || (state === "appealed" && decision === "supplied_as_agreed"));
+
+/** What the shop reads of a decision, beside what its buyer does. */
+async function toShop(tx: postgres.TransactionSql, caseId: string): Promise<{ readonly shop_message: string }> {
+  const [last] = await tx<{ text: string }[]>`
+    SELECT e.text FROM app.branch_case_event e JOIN app.branch_case b ON b.id = e.branch_case_id
+    WHERE b.case_id = ${caseId} AND e.kind = 'decided' ORDER BY e.position DESC LIMIT 1
+  `;
+  if (last === undefined) throw new Error("studio-support: a decision without its words to the shop");
+  return { shop_message: last.text };
 }
 
 /** Whether the shop may be written to now: it can answer, and no question waits. */
@@ -233,7 +264,7 @@ const GROUPS = ["h", "w", "r"] as const;
 const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
   (CASE WHEN c.kind = 'pickup_problem' AND c.resolved_at IS NULL
              AND EXISTS (SELECT 1 FROM app.reservation h WHERE h.id = c.reservation_id AND h.on_hold) THEN 0
-        WHEN c.resolved_at IS NULL OR c.state = 'appealed' THEN 1 ELSE 2 END),
+        WHEN c.resolved_at IS NULL OR c.state = 'appealed' OR ${shopAppeals(tx)} THEN 1 ELSE 2 END),
   (EXTRACT(EPOCH FROM c.opened_at) * 1000000)::int8, c.id COLLATE "C"`;
 
 /**
@@ -241,7 +272,7 @@ const QUEUE_ORDER = (tx: postgres.TransactionSql) => tx`
  * id nor that time ever changes, so the next page starts there wherever the case has gone since: one resolved
  * meanwhile would otherwise skip every case still waiting. The contract's cursor is opaque.
  */
-const cursorOf = ({ id, on_hold: held, state, resolved_us: resolved }: CaseRow) =>
+const cursorOf = ({ id, on_hold: held, studio_state: state, resolved_us: resolved }: CaseRow) =>
   `${GROUPS[held ? 0 : resolved === null || state === "appealed" ? 1 : 2]}.${id}`;
 
 /** What a case about money is about, as the queue says it (S07): the product, the branch, and what it waits for. */
@@ -250,7 +281,7 @@ async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
     { id: string; title: string | null; branch_id: string; simulated: boolean | null; waits: boolean | null }[]
   >`
     SELECT c.id, accepted.title, coalesce(b.branch_id, o.branch_id) AS branch_id,
-           b.state <> 'resolved' AND b.asked_at IS NOT NULL AND b.answered_at IS NULL AS waits,
+           CASE WHEN b.id IS NOT NULL THEN ${sideWaits(tx)} END AS waits,
            coalesce(p.simulated, (SELECT first.simulated FROM app.payment first WHERE first.order_id = o.id
                                   ORDER BY first.started_at, first.id LIMIT 1)) AS simulated
     FROM app.support_case c
@@ -294,7 +325,7 @@ export async function listStudioSupportCases(
     const rows = await caseRows(
       tx,
       tx`c.kind = ANY (${[...kindsRead(request, now)]})
-         AND (${query.state ?? null}::text IS NULL OR c.state = ${query.state ?? null})
+         AND (${query.state ?? null}::text IS NULL OR ${studioState(tx)} = ${query.state ?? null})
          AND (${query.kind ?? null}::text IS NULL OR c.kind = ${query.kind ?? null}) AND ${after}
          ORDER BY ${order} LIMIT ${limit + 1}`,
     );
@@ -313,7 +344,8 @@ export async function listStudioSupportCases(
         id: row.id,
         reference: row.reference,
         kind: row.kind,
-        state: row.state,
+        ...(row.problem === null ? {} : { problem: row.problem }),
+        state: row.studio_state,
         opened_by: row.opened_by,
         ...accountOf(row),
         ...(line === undefined ? {} : { branch: await readBranchRef(tx, line.branch_id) }),
@@ -414,7 +446,8 @@ export async function studioReceipt(
  * One step on a case (updateStudioSupportCase; S04; spec §17, §19), for support and admin, as one command
  * (T54): the receipt; the case `FOR UPDATE` (NOT_FOUND if there's none); the clock and the policy after it
  * (T1); `If-Match` (missing INVALID_REQUEST, stale VERSION_CONFLICT). Take: an open case reads in_review,
- * assigned to the operator; an appealed one stays appealed, assigned to them; any other STATE_CONFLICT. A
+ * assigned to the operator; an appealed one stays appealed, assigned to them, and only the side whose appeal
+ * waits reads that someone has it (T9); any other STATE_CONFLICT. A
  * note, internal, in any state: never the buyer's. A message to the buyer while not resolved, on a case its
  * buyer opened, else STATE_CONFLICT. Each one version up, in the history with the operator and in the audit
  * trail (never the words, which the history keeps); a step the buyer reads has its event with ids only (T46),
@@ -447,18 +480,23 @@ export async function updateStudioSupportCase(
       if (locked.version !== expected)
         return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
       let version: number;
+      /** Whether its buyer reads the step. */
+      let read = locked.opened_by === "buyer" && body.action !== "note";
       if (body.action === "take") {
-        if (locked.state !== "open" && locked.state !== "appealed") return { refusal: "STATE_CONFLICT" };
-        await addEvent(tx, caseId, { kind: "taken", text: null, photos: 0, operatorId: operator.userId }, now);
+        const side = await sideOf(tx, caseId);
+        const waits = locked.state === "open" || locked.state === "appealed";
+        const shops = side?.state === "open" || side?.state === "appealed" ? side : undefined;
+        if (!waits && shops === undefined) return { refusal: "STATE_CONFLICT" };
+        read &&= waits;
+        if (waits)
+          await addEvent(tx, caseId, { kind: "taken", text: null, photos: 0, operatorId: operator.userId }, now);
         version = await bumpCase(
           tx,
           caseId,
           now,
-          tx`assignee_id = ${operator.userId}, state = ${locked.state === "open" ? "in_review" : "appealed"}`,
+          tx`assignee_id = ${operator.userId}, state = ${locked.state === "open" ? "in_review" : locked.state}`,
         );
-        // Its shop reads that someone has it, at the same moment.
-        const side = await sideOf(tx, caseId);
-        if (side?.state === "open") await takeSide(tx, side, operator.userId, now);
+        if (shops !== undefined) await takeSide(tx, shops, operator.userId, now);
       } else if (body.action === "note") {
         await addEvent(tx, caseId, { kind: "note", text: body.text, photos: 0, operatorId: operator.userId }, now);
         version = await bumpCase(tx, caseId, now);
@@ -482,8 +520,9 @@ export async function updateStudioSupportCase(
         requestId: request.id,
         now,
       });
-      // A step the buyer reads tells them (ids only); a note, or any step on a case without a buyer, nobody.
-      if (body.action !== "note" && locked.opened_by === "buyer") {
+      // A step the buyer reads tells them (ids only); a note, a step for a shop's appeal, or any on a case without a
+      // buyer, nobody.
+      if (read) {
         await outbox(tx, {
           type: "support_case.updated",
           aggregateType: "support_case",
@@ -592,6 +631,9 @@ export async function resolveStudioSupportCase(
           tx`state = 'resolved', appeal_answer = ${body.message}, appeal_reason = ${body.reason},
              answered_by = ${operator.userId}, answered_at = ${at}, next_news_at = NULL`,
         );
+        // A sale found supplied as agreed stays so: its money is no longer held, and its shop reads that again (FQ128).
+        const kept = locked.decision === "supplied_as_agreed" ? await sideOf(tx, caseId) : undefined;
+        if (kept !== undefined) await keepSide(tx, kept, { operatorId: operator.userId, requestId: request.id }, now);
         await decided(
           tx,
           request,
@@ -608,7 +650,7 @@ export async function resolveStudioSupportCase(
       }
 
       if (locked.state !== "open" && locked.state !== "in_review") return { refusal: "STATE_CONFLICT" };
-      // About the shop of a payment, it's decided instead, as previewed (`api/st4-decisions`; FQ128).
+      // About the shop of a payment, it's decided instead, as previewed (./studio-decisions.ts; FQ128).
       if (aboutShop(locked.problem)) return { refusal: "STATE_CONFLICT" };
       const holding = held !== undefined && held.stored === "reserved" && held.on_hold;
       const fits = holding ? body.outcome !== "closed" : body.outcome === "closed";
@@ -650,8 +692,8 @@ export async function resolveStudioSupportCase(
       );
       // The shop's own case: what it reads is what's written here.
       const side = await sideOf(tx, caseId);
-      if (side !== undefined)
-        await closeSide(tx, side, { message: body.message, operatorId: operator.userId, requestId: request.id }, now);
+      const words = { message: body.message, operatorId: operator.userId, requestId: request.id };
+      if (side !== undefined) await decideSide(tx, side, { outcome: "closed" }, words, now);
       await decided(tx, request, operator.userId, locked, caseId, "support_case.resolve", body.reason, version, now);
       const value = await studioCase(tx, deps, request, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
@@ -664,13 +706,13 @@ export async function resolveStudioSupportCase(
  * A decision's audit row, with its internal reason, and its event with ids only (T46, T55); none for a case Studio or a
  * shop opened, which has no buyer to tell (StudioSupportCase.opened_by).
  */
-async function decided(
+export async function decided(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   operatorId: string,
   locked: Pick<LockedCase, "opened_by">,
   caseId: string,
-  action: "support_case.resolve" | "support_case.answer_appeal",
+  action: "support_case.resolve" | "support_case.answer_appeal" | "support_case.decide",
   reason: string,
   version: number,
   now: ServerNow,
@@ -686,7 +728,7 @@ async function decided(
   });
   if (locked.opened_by !== "buyer") return;
   await outbox(tx, {
-    type: action === "support_case.resolve" ? "support_case.resolved" : "support_case.updated",
+    type: action === "support_case.answer_appeal" ? "support_case.updated" : "support_case.resolved",
     aggregateType: "support_case",
     aggregateId: caseId,
     aggregateVersion: version,

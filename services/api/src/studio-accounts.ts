@@ -71,7 +71,10 @@ interface CaseRefRow {
 
 const caseRef = (row: CaseRefRow) => ({ id: row.id, reference: row.reference, kind: row.kind, state: row.state });
 
-/** The accounts' cases, newest first (then id), each as the contract's StudioCaseRef; with `waiting`, those not resolved. */
+/**
+ * The accounts' cases, newest first (then id), each as the contract's StudioCaseRef; with `waiting`, those not resolved.
+ * As they stand for the account: a shop's appeal is no reason to open its customer's (T13).
+ */
 async function casesOf(
   tx: postgres.TransactionSql,
   userIds: readonly string[],

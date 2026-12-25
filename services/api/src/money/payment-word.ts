@@ -13,7 +13,7 @@ import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
-import { post } from "./journal.ts";
+import { heldOf, post } from "./journal.ts";
 import { lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
 import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
@@ -398,6 +398,20 @@ async function takeBack(
     ...(left > 0 ? { trouble: "taken_back", trouble_since: moment(now) } : {}),
   });
   await addStep(tx, payment.id, { kind: "reversed", effectiveAt: movement.reversedAt, amountXof: takenXof }, now);
+}
+
+/**
+ * What's left to bear of a payment taken back, once a decision took it from its shop's share: nothing, and it's no
+ * longer in doubt. The order is locked, and the money posted.
+ */
+export async function bornByShare(tx: Tx, debitId: string, now: ServerNow): Promise<void> {
+  if (((await heldOf(tx, debitId)).reversals_to_allocate ?? 0) > 0) return;
+  const [its] = await tx<{ id: string }[]>`
+    SELECT coalesce(repeats, id) AS id FROM app.payment WHERE debit_id = ${debitId} AND trouble = 'taken_back'
+  `;
+  if (its === undefined) return;
+  const payment = (await lockPayments(tx, its.id)).find((each) => each.debitId === debitId);
+  if (payment?.trouble === "taken_back") await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
 }
 
 const takenOf = ({ provider, environment, simulated }: Partner, movement: Movement) => {

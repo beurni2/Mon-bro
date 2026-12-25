@@ -2095,6 +2095,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "id",
           "reference",
           "kind",
+          "problem",
           "state",
           "opened_by",
           "account",

@@ -1,5 +1,5 @@
 // A shop's cases, for whoever may read them at its branch (the contract's listBranchCases, createBranchCase,
-// getBranchCase and addBranchCaseMessage; M19; spec §17, §18, §19; T1, T6, T7, T9, T14, T20, T24, T54; FQ128;
+// getBranchCase, addBranchCaseMessage and appealBranchCase; M19; spec §17, §18, §19; T1, T6, T7, T9, T14, T20, T24, T54; FQ128;
 // docs/plans/stage-4-disputes.md). An owner reads them all; a manager those about a sale, a dispute or a restriction; a
 // finance role those about a payout, of which there are none yet. What a side holds and says is ./shop-side.ts's.
 //
@@ -26,7 +26,17 @@ import { newId } from "./ids.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
-import { answerFromSide, branchCase, openSide, sideOf, sideRows, sideSummary, type SideKind } from "./shop-side.ts";
+import {
+  answerFromSide,
+  appealSide,
+  branchCase,
+  openSide,
+  sideOf,
+  sideRows,
+  sideSummary,
+  type SideKind,
+} from "./shop-side.ts";
+import { sideWaits } from "./side-state.ts";
 import { addEvent, bumpCase, insertCase, lockCaseAndOrder, signEvidence } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
@@ -121,7 +131,7 @@ const signed =
 const CURSOR = /^([012])\.(\d{1,18})\.([A-Za-z0-9_-]{1,64})$/u;
 /** A question that waits first, then the cases not resolved. */
 const GROUP = (tx: Tx) => tx`(CASE WHEN b.state = 'resolved' THEN 2
-                                   WHEN b.asked_at IS NOT NULL AND b.answered_at IS NULL THEN 0 ELSE 1 END)`;
+                                   WHEN ${sideWaits(tx)} THEN 0 ELSE 1 END)`;
 
 /** « Assistance » in Boutique (listBranchCases; M19): the branch's cases the caller may read. */
 export async function listBranchCases(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -148,7 +158,7 @@ export async function listBranchCases(deps: Deps, request: FastifyRequest, reply
     const items = [];
     for (const row of rows.slice(0, limit)) items.push(await sideSummary(tx, deps, row, branch, who.now));
     const last = rows.length > limit ? rows[limit - 1] : undefined;
-    const group = last && (last.state === "resolved" ? 2 : last.asked_us !== null && last.answered_us === null ? 0 : 1);
+    const group = last && (last.state === "resolved" ? 2 : last.waits ? 0 : 1);
     return {
       page: {
         items,
@@ -357,6 +367,46 @@ export async function addBranchCaseMessage(
       if (side.state === "resolved") return CONFLICT;
       await answerFromSide(tx, side, { text: text ?? null, photoIds, staffId: person.userId }, now);
       // Studio's case moved; its buyer isn't told, and reads no other time than their own steps' (T9).
+      await bumpCase(tx, caseId, now);
+      const value = await branchCase(tx, deps, sideId, now);
+      return { ok: { status: 201, audience: "branch", schema: "BranchCase", value, now } };
+    },
+    signed(deps),
+  );
+}
+
+/**
+ * « Contester cette décision » (appealBranchCase; M19; FQ128), as one command (T54): the case locked; the policy again,
+ * at the clock after it. Once, and only a decision that gave its sale's money back, else STATE_CONFLICT. It moves no
+ * money, and the customer isn't told (T9).
+ */
+export async function appealBranchCase(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { branch_id: branchId, case_id: sideId } = request.params as { branch_id: string; case_id: string };
+  const { statement } = request.body as { readonly statement: string };
+  const at = { branchId, sideId };
+  const prepared = await receiptOf(deps, request, reply, "appealBranchCase", async (tx) =>
+    refusedOnly(await mayReadOne(deps, tx, request, at)),
+  );
+  if ("answered" in prepared) return prepared.answered;
+  return runCommand(
+    deps,
+    reply,
+    prepared.receipt,
+    async (tx): Promise<Outcome> => {
+      const first = await mayReadOne(deps, tx, request, at);
+      if ("refusal" in first) return first;
+      await lockCaseAndOrder(tx, first.caseId);
+      const who = await mayReadOne(deps, tx, request, at, true);
+      if ("refusal" in who) return who;
+      const { person, now, caseId } = who;
+      const side = await sideOf(tx, caseId);
+      if (side === undefined) throw new Error("branch-cases: a shop's case went missing under its lock");
+      if (!(await appealSide(tx, side, { statement, staffId: person.userId }, now))) return CONFLICT;
+      // Studio's case moved, and waits again; its buyer reads no other time than their own steps' (T9).
       await bumpCase(tx, caseId, now);
       const value = await branchCase(tx, deps, sideId, now);
       return { ok: { status: 201, audience: "branch", schema: "BranchCase", value, now } };

@@ -92,20 +92,26 @@ import {
 import {
   addEvent,
   answerFromSide,
+  answerSideAppeal,
+  appealSide,
   applyMessage,
   askPartner,
   askRefund,
   attachEvidence,
   bumpCase,
+  decideSide,
   equivalenceKey,
   fakeEmbedding,
   fold,
+  giveBack,
+  handOver,
   insertCase,
   keepMessage,
   lockOrder,
   newSecret,
   openOrder,
   openSide,
+  reopenSide,
   pickupDigest,
   pickupKeys,
   plantSession,
@@ -120,6 +126,7 @@ import {
   takeSide,
   totpAt,
   variantLabel,
+  wouldGiveBack,
   writeToSide,
   type AuthConfig,
   type FakeStorage,
@@ -281,9 +288,20 @@ export interface OwnZones {
 }
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
-export type PaymentOf = "paid" | "second" | "waiting" | "wrong" | "reversed" | "others" | "sold" | "unasked";
+export type PaymentOf =
+  | "paid"
+  | "second"
+  | "waiting"
+  | "wrong"
+  | "reversed"
+  | "others"
+  | "sold"
+  | "unasked"
+  | "returned"
+  | "judged"
+  | "agreed";
 /** Which planted case about a sale (`PlantedWorld["moneyCases"]`). */
-export type MoneyCaseOf = "dispute" | "sale";
+export type MoneyCaseOf = "dispute" | "sale" | "decided" | "undecided" | "reopened";
 /** The readings a case adds to its payment's values, and to its sale's: the order and its final price. */
 interface CaseReadings {
   readonly payment?: readonly Reading[];
@@ -469,6 +487,8 @@ export interface PlantedWorld extends World {
   readonly cases: Cases;
   /** A support case's version now (slice 8). */
   caseVersion(caseId: string): Promise<number>;
+  /** The preview that decided a case about a shop's money, or nothing (0063). */
+  decidedBy(caseId: string): Promise<string>;
   /** The owning buyer's account as Studio finds and opens it (`Accounts`; slice 8's part 2). */
   readonly accounts: Accounts;
   /**
@@ -736,8 +756,11 @@ export interface PlantedWorld extends World {
    */
   readonly refunds: Readonly<Record<RefundOf, { readonly id: string; readonly reference: string }>>;
   /**
-   * Cases about those sales (`plantMoneyCases`; B30, M19, S07; 0062), each with its shop's side: `dispute`, the owning
-   * buyer's about `paid`, whose shop has a question to answer; and `sale`, the shop's own about the `others` buyer's.
+   * Cases about those sales (`plantMoneyCases`; B30, M19, S07; 0062, 0063), each with its shop's side: `dispute`, the
+   * owning buyer's about `paid`, whose shop has a question to answer; `sale`, the shop's own about the `others` buyer's;
+   * `decided`, the owning buyer's about `returned`, whose money went back to them, which its shop contested and had its
+   * answer; `undecided`, theirs about `judged`, which the shop answered: decideStudioCase's row decides it; and
+   * `reopened`, theirs about `agreed`, found supplied as agreed, which they contested.
    */
   readonly moneyCases: Readonly<Record<MoneyCaseOf, { readonly id: string; readonly side: string }>>;
   /** The sale a payment is of, by the id its shop knows it by. */
@@ -1253,16 +1276,20 @@ const ONE_MONEY_CASE_READS: readonly string[] = [
   "writeToStudioCaseShop",
   "promiseStudioCaseNews",
   "resolveStudioSupportCase",
+  "decideStudioCase",
+  "answerStudioShopAppeal",
 ];
 export const ONE_MONEY_CASE: Reading = {
   roles: ["studio.support", "studio.finance", "studio.admin"],
   onlyIn: ONE_MONEY_CASE_READS,
 };
 const MONEY_CASES: Reading = { ...ONE_MONEY_CASE, onlyIn: ["listStudioSupportCases", ...ONE_MONEY_CASE_READS] };
+/** Where an administrator reads what a decision would move (S07; FQ128): the case, and what's left of its price. */
+const DECISION_PREVIEWS: Reading = { roles: ["studio.admin"], onlyIn: ["previewStudioCaseDecision"] };
 /** Where the first branch's owner and manager read its cases (M19; T9, T20): in Espace Pro, and nothing of a customer's. */
 export const SHOP_CASES: Reading = {
   roles: ["staff.owner", "staff.manager"],
-  onlyIn: ["listBranchCases", "getBranchCase", "createBranchCase", "addBranchCaseMessage"],
+  onlyIn: ["listBranchCases", "getBranchCase", "createBranchCase", "addBranchCaseMessage", "appealBranchCase"],
 };
 
 /**
@@ -1373,7 +1400,7 @@ const S05_QUEUE = inS05("listStudioIntentReports");
 const S05_READ = inS05("getStudioIntent");
 
 /** The owning buyer reading the branch of a case's subject, in their case's answers (B30). */
-const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS };
+export const OWNER_CASES: Reading = { roles: ["buyer.owner"], onlyIn: OWNER_CASE_READS };
 
 /** The threads of `Requests["threads"]`. */
 export type ThreadOf = "place" | "unknown" | "rivals" | "held" | "closed";
@@ -5963,7 +5990,7 @@ export async function plantWorld(
     const again = theirsOf("the second debit");
     const disputed = {
       payment: [OWNER_CASES, ONE_MONEY_CASE],
-      sale: [SHOP_CASES, ONE_MONEY_CASE],
+      sale: [SHOP_CASES, ONE_MONEY_CASE, DECISION_PREVIEWS],
     } satisfies CaseReadings;
     const paid = await pays(
       "the owning buyer's payment",
@@ -6017,6 +6044,23 @@ export async function plantWorld(
     await price("the other buyer paid", "buyer.other", others, asked);
     const sold = await pays("the other buyer's other payment", "buyer.other", (movement) => [movement], asked);
     await price("the other buyer paid beside it", "buyer.other", sold, asked);
+
+    // Two of the owning buyer's whose cases are decided (`plantMoneyCases`): what's left of each goes back whole, so its
+    // final price is a refund too, and what its buyer is told goes back.
+    const whole: CaseReadings = {
+      ...disputed,
+      sale: [...disputed.sale, OWNER_CASES, REFUNDS, { roles: ["buyer.owner"], onlyIn: MY_PAYMENTS }],
+    };
+    const decided = async (label: string) => {
+      const payment = await pays(label, "buyer.owner", (movement) => [movement], disputed);
+      await price(`the owning buyer paid (${label})`, "buyer.owner", payment, whole);
+      return payment;
+    };
+    const returned = await decided("the owning buyer's payment that a decision gave back");
+    const judged = await decided("the owning buyer's payment that waits for a decision");
+    // Found supplied as agreed: nothing of it goes back.
+    const agreed = await pays("the owning buyer's payment whose shop was right", "buyer.owner", (m) => [m], disputed);
+    await price("the owning buyer paid whose shop was right", "buyer.owner", agreed, disputed);
 
     /** What goes back of a payment, asked of the partner, which gives it back or says it can't (S10). */
     const refund = async (
@@ -6092,13 +6136,17 @@ export async function plantWorld(
     );
     const unasked = await known("the debit nobody asked for", sql`p.provider_reference = ${loose}`, [], loose);
     // Nothing asks about them again: no worker runs here with a partner.
-    const followed = [paid, waiting, wrong, reversed, others, sold, ...Object.values(refunds)].map(({ id }) => id);
+    const made = [paid, waiting, wrong, reversed, others, sold, returned, judged, agreed];
+    const followed = [...made, ...Object.values(refunds)].map(({ id }) => id);
     await sql`DELETE FROM app.job WHERE kind IN ('payment.follow', 'refund.follow') AND subject_id = ANY(${followed})`;
-    return { payments: { paid, second, waiting, wrong, reversed, others, sold, unasked }, refunds };
+    return {
+      payments: { paid, second, waiting, wrong, reversed, others, sold, unasked, returned, judged, agreed },
+      refunds,
+    };
   }
 
   /**
-   * Two cases about sales at the first branch (`PlantedWorld["moneyCases"]`; B30, M19, S07; 0062), written by the
+   * The cases about sales at the first branch (`PlantedWorld["moneyCases"]`; B30, M19, S07; 0062, 0063), written by the
    * server's own code. Each side's words and photos are its own and Studio's three roles': no shop reads its customer's,
    * nor that customer's case, payment or name, and no customer what a shop was asked or answered (T9).
    */
@@ -6181,6 +6229,94 @@ export async function plantWorld(
       await addEvent(tx, dispute, { kind: "note", text: note, photos: 0, operatorId: admin }, now);
     });
 
+    /** The owning buyer's about another payment, which its shop answered: ready to be decided. */
+    const answered = async (label: string, payment: PlantedPayment) => {
+      const id = random("cas");
+      const order = await sql.begin(async (tx) => {
+        const { now, at: opened } = await at(tx);
+        const statement = said(`what the owning buyer wrote (${label})`, OWNER_CASES);
+        const about = { payment_id: payment.id, problem: "different" } as const;
+        const facts = { id, userId: owner, kind: "payment_problem", openedBy: "buyer" } as const;
+        await insertCase(tx, { ...facts, payment: about, statement, at: opened });
+        await addEvent(tx, id, { kind: "opened", text: statement, photos: 0, operatorId: null }, now);
+        const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.payment WHERE id = ${payment.id}`;
+        if (its === undefined) throw new Error(`privacy: ${label} has no order`);
+        const side = { branch: { id: branch, merchantId: merchant }, kind: "dispute", orderId: its.order_id } as const;
+        await openSide(tx, { caseId: id, ...side }, requestId, now);
+        const question = said(`Mon Bro's question to the shop (${label})`, SHOP_CASES);
+        const asks = { text: question, question: true, operatorId: admin, requestId };
+        await writeToSide(tx, await held(tx, id), asks, now);
+        const text = said(`the shop's answer (${label})`, SHOP_CASES);
+        await answerFromSide(tx, await held(tx, id), { text, photoIds: [], staffId: staffUsers["staff.owner"] }, now);
+        return its.order_id;
+      });
+      return { id, order };
+    };
+    const byAdmin = { operatorId: admin, requestId };
+    /** That case decided now, its product handed over before: the words of each side, and the reason Studio's alone. */
+    const decide = async (
+      tx: TransactionSql,
+      { id, order: orderId }: Awaited<ReturnType<typeof answered>>,
+      decision: "supplied_as_agreed" | "given_back",
+    ) => {
+      const { now, at: when } = await at(tx);
+      await handOver(tx, await lockOrder(tx, orderId), now);
+      const order = await lockOrder(tx, orderId);
+      const { refundXof, shopLosesXof } = await wouldGiveBack(tx, order);
+      const preview = random("dpv");
+      await tx`
+        INSERT INTO app.case_decision_preview (id, case_id, operator_id, refund_xof, shop_loses_xof, still_held_by,
+                                               created_at, expires_at)
+        VALUES (${preview}, ${id}, ${admin}, ${refundXof}, ${shopLosesXof}, '{}', ${when},
+                ${when}::timestamptz + interval '10 minutes')`;
+      const back = decision === "given_back";
+      if (back) await giveBack(tx, order, now);
+      const toShop = said(`what Mon Bro wrote to the shop as it decided (${decision})`, SHOP_CASES);
+      const money = { outcome: decision, notPaidXof: back ? shopLosesXof : 0 };
+      await decideSide(tx, await held(tx, id), money, { message: toShop, ...byAdmin }, now);
+      const toBuyer = said(`what Mon Bro wrote to the buyer as it decided (${decision})`, OWNER_CASES);
+      await addEvent(tx, id, { kind: "resolved", text: toBuyer, photos: 0, operatorId: admin }, now);
+      await bumpCase(
+        tx,
+        id,
+        now,
+        tx`state = 'resolved', outcome = 'closed', decision = ${decision}, decision_preview_id = ${preview},
+           given_back_xof = ${back ? refundXof : 0}, product = ${back ? "returned" : null},
+           resolution_message = ${toBuyer}, resolution_reason = ${said(`why Mon Bro decided so (${decision})`)},
+           resolved_by = ${admin}, resolved_at = ${when}`,
+      );
+      return { now, when };
+    };
+    // Given back; its shop contested that, and had its answer (0063).
+    const decided = await answered("decided", payments.returned);
+    await sql.begin(async (tx) => {
+      const { now } = await decide(tx, decided, "given_back");
+      const statement = said("the shop's appeal", SHOP_CASES);
+      const contests = { statement, staffId: staffUsers["staff.manager"] };
+      if (!(await appealSide(tx, await held(tx, decided.id), contests, now)))
+        throw new Error("privacy: the shop couldn't contest the decision");
+      const message = said("Mon Bro's answer to the shop's appeal", SHOP_CASES);
+      await answerSideAppeal(tx, await held(tx, decided.id), { message, ...byAdmin }, now);
+    });
+    // Found supplied as agreed; its buyer contested that, and its shop reads that it's looked at again, never why.
+    const reopened = await answered("reopened", payments.agreed);
+    await sql.begin(async (tx) => {
+      const { now, when } = await decide(tx, reopened, "supplied_as_agreed");
+      const statement = said("the owning buyer's appeal against the shop", OWNER_CASES);
+      await addEvent(tx, reopened.id, { kind: "appealed", text: statement, photos: 0, operatorId: null }, now);
+      await reopenSide(tx, await held(tx, reopened.id), requestId, now);
+      await bumpCase(
+        tx,
+        reopened.id,
+        now,
+        tx`state = 'appealed', appeal_statement = ${statement}, appealed_at = ${when}`,
+      );
+    });
+    const undecided = await answered("undecided", payments.judged);
+    // No worker runs here with a partner: what's owed back is never sent.
+    await sql`DELETE FROM app.job WHERE kind = 'refund.follow' AND subject_id IN (
+      SELECT r.id FROM app.refund r JOIN app.payment p ON p.debit_id = r.debit_id WHERE p.id = ${payments.returned.id})`;
+
     // The shop's own, about a sale to the other buyer, who reads nothing of it.
     const sale = random("cas");
     await sql.begin(async (tx) => {
@@ -6204,15 +6340,21 @@ export async function plantWorld(
       };
       await openSide(tx, side, requestId, now);
     });
-    return {
-      dispute: await known(
-        "the owning buyer's case about what they paid",
-        dispute,
+    const owners = (label: string, id: string) =>
+      known(
+        label,
+        id,
         { roles: ["buyer.owner"], onlyIn: [...OWNER_CASE_READS, ...MY_PAYMENT] },
         STUDIO_ACCOUNTS,
         ONE_PAYMENT,
         ONE_REFUND,
-      ),
+        DECISION_PREVIEWS,
+      );
+    return {
+      dispute: await owners("the owning buyer's case about what they paid", dispute),
+      decided: await owners("the owning buyer's decided case", decided.id),
+      undecided: await owners("the owning buyer's case that waits for a decision", undecided.id),
+      reopened: await owners("the owning buyer's case whose decision they contested", reopened.id),
       sale: await known("the shop's case about its sale", sale),
     };
   }
@@ -6824,6 +6966,11 @@ export async function plantWorld(
     },
     cases,
     accounts,
+    async decidedBy(caseId) {
+      const [row] = await sql<{ preview: string | null }[]>`
+        SELECT decision_preview_id AS preview FROM app.support_case WHERE id = ${caseId}`;
+      return row?.preview ?? "";
+    },
     async caseVersion(caseId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.support_case WHERE id = ${caseId}`;
       return row?.version ?? 0;

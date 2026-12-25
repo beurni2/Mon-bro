@@ -13,7 +13,8 @@
 //
 // A case about a payment (B28; T34, T42; docs/plans/stage-4-disputes.md) says what's wrong with it, among what may be
 // reported of it now (`problemsOf`). About the shop, it opens the shop's side too (./shop-side.ts), which
-// holds that sale's money: the buyer reads neither.
+// holds that sale's money: the buyer reads neither. Decided for the shop (./studio-decisions.ts), its buyer's appeal has
+// it looked at again, and that money held again (FQ128).
 //
 // Locks (T24, ADR-057, ADR-077): the case `FOR UPDATE` first, when there is one; then, in ADR-042's order, the
 // request and the reservation (`FOR NO KEY UPDATE`) a pickup problem holds, or the subject that serializes
@@ -46,7 +47,8 @@ import { allowed, type Refused } from "./pro.ts";
 import { idsOf } from "./reservation-holds.ts";
 import { readBranchRef } from "./reservations.ts";
 import { send } from "./respond.ts";
-import { aboutShop, nextStep, openSide, SHOP_PROBLEMS } from "./shop-side.ts";
+import { aboutShop, nextStep, openSide, reopenSide, SHOP_PROBLEMS, sideOf, type CaseDecision } from "./shop-side.ts";
+import { shopAppeals } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 import { lockMyUploads } from "./uploads.ts";
@@ -78,6 +80,8 @@ export interface CaseRow {
   readonly opened_by: CaseOpener;
   readonly kind: CaseKind;
   readonly state: CaseState;
+  /** As Studio reads it: a case resolved for its buyer waits still while its shop's appeal does (T9). */
+  readonly studio_state: CaseState;
   readonly reservation_id: string | null;
   readonly purchase_id: string | null;
   readonly intent_id: string | null;
@@ -93,6 +97,10 @@ export interface CaseRow {
   readonly resolver_name: string | null;
   readonly resolved_us: string | null;
   readonly new_deadline_us: string | null;
+  /** What it decided about the shop's money, what went back then, and what became of the product (FQ128). */
+  readonly decision: CaseDecision | null;
+  readonly given_back_xof: number | null;
+  readonly product: "returned" | "never_received" | null;
   readonly appeal_statement: string | null;
   readonly appealed_us: string | null;
   readonly appeal_answer: string | null;
@@ -117,10 +125,15 @@ const seenAt = (tx: postgres.TransactionSql) =>
   tx`(SELECT max(e.at) FROM app.support_case_event e
       WHERE e.case_id = c.id AND e.kind = ANY(${[...BUYER_EVENTS, "news_promised"]}))`;
 
+/** The state of `c` as Studio reads it (`CaseRow.studio_state`). */
+export const studioState = (tx: postgres.TransactionSql) =>
+  tx`(CASE WHEN c.state = 'resolved' AND ${shopAppeals(tx)} THEN 'appealed' ELSE c.state END)`;
+
 /** The cases `rest` selects (a fragment after `WHERE`, on the case `c`, with its order and limit). */
 export function caseRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<CaseRow[]>`
-    SELECT c.id, c.reference, c.user_id, c.opened_by, c.kind, c.state, c.reservation_id, c.purchase_id, c.intent_id,
+    SELECT c.id, c.reference, c.user_id, c.opened_by, c.kind, c.state, ${studioState(tx)} AS studio_state,
+           c.reservation_id, c.purchase_id, c.intent_id, c.decision, c.given_back_xof::int4 AS given_back_xof, c.product,
            c.payment_id, c.problem, c.statement, c.assignee_id, au.display_name AS assignee_name, c.outcome, c.resolution_message,
            c.resolution_reason, c.resolved_by, ru.display_name AS resolver_name, ${us(tx, tx`c.resolved_at`)} AS resolved_us,
            ${us(tx, tx`c.new_deadline`)} AS new_deadline_us, c.appeal_statement,
@@ -296,13 +309,19 @@ export async function historyOf(
   reader: HistoryReader,
 ): Promise<Record<string, unknown>[]> {
   const studio = reader !== "buyer";
-  // Its buyer's are read from their own table alone (T9); Studio's have the shop's between them, by one count of steps.
+  // Its buyer's are read from their own table alone (T9); Studio's have the shop's between them, by one count of steps:
+  // taken, once, for a shop's appeal that its buyer isn't told of.
   const shops = studio
     ? tx`UNION ALL
-         SELECT s.position, 'shop_' || (CASE s.kind WHEN 'question' THEN 'asked' WHEN 'answer' THEN 'answered'
-                                                    ELSE s.kind END), s.at, s.text, s.photos, s.operator_id, NULL
+         SELECT s.position, CASE s.kind WHEN 'question' THEN 'shop_asked' WHEN 'answer' THEN 'shop_answered'
+                                        WHEN 'taken' THEN 'taken' ELSE 'shop_' || s.kind END,
+                s.at, s.text, s.photos, s.operator_id, NULL
          FROM app.branch_case_event s JOIN app.branch_case b ON b.id = s.branch_case_id
-         WHERE b.case_id = ${caseId} AND s.kind IN ('question', 'message', 'answer')`
+         WHERE b.case_id = ${caseId}
+           AND (s.kind IN ('question', 'message', 'answer', 'appealed', 'appeal_answered')
+                OR (s.kind = 'taken' AND NOT EXISTS (SELECT 1 FROM app.support_case_event t
+                                                     WHERE t.case_id = b.case_id AND t.kind = 'taken'
+                                                       AND t.position = s.position - 1 AND t.at = s.at)))`
     : tx``;
   const rows = await tx<EventRow[]>`
     SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.operator_id, o.display_name AS operator_name,
@@ -953,6 +972,7 @@ export interface LockedCase {
   readonly opened_by: CaseOpener;
   readonly kind: CaseKind;
   readonly problem: PaymentProblem | null;
+  readonly decision: CaseDecision | null;
 }
 
 /**
@@ -974,7 +994,8 @@ export async function lockCaseAndOrder(tx: postgres.TransactionSql, caseId: stri
 /** Locks the case `FOR UPDATE` (ADR-057), with its shop's side behind it, and reads its state. */
 export async function lockCase(tx: postgres.TransactionSql, caseId: string): Promise<LockedCase | undefined> {
   const [row] = await tx<LockedCase[]>`
-    SELECT state, version, user_id, opened_by, kind, problem FROM app.support_case WHERE id = ${caseId} FOR UPDATE
+    SELECT state, version, user_id, opened_by, kind, problem, decision
+    FROM app.support_case WHERE id = ${caseId} FOR UPDATE
   `;
   return row;
 }
@@ -1099,7 +1120,8 @@ export async function addSupportCaseMessage(
  * Contests a resolution once (appealSupportCase; B30 / Recours; spec §17; FQ72), as one command (T54): the
  * policy holding nothing; the case `FOR UPDATE`, then what it's about, as when it was opened; the policy again with the
  * clock after them (T1); a case not resolved, or appealed before, or one whose subject has a newer case that goes on (one
- * at a time: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done is undone.
+ * at a time: add to that one), STATE_CONFLICT. The case reads appealed until an admin answers; nothing done is undone. A
+ * sale found supplied as agreed is looked at again: its shop reads that, not why, and its money is held again (FQ128).
  */
 export async function appealSupportCase(
   deps: Deps,
@@ -1121,7 +1143,8 @@ export async function appealSupportCase(
     async (tx): Promise<Outcome> => {
       const first = await mayAtCase(deps, tx, request, caseId);
       if ("refusal" in first) return first;
-      if ((await lockCaseAndOrder(tx, caseId)) === undefined) throw new Error("support-cases: a case went missing");
+      const locked = await lockCaseAndOrder(tx, caseId);
+      if (locked === undefined) throw new Error("support-cases: a case went missing");
       await lockSubject(tx, await subjectAt(tx, caseId));
       const who = await mayAtCase(deps, tx, request, caseId);
       if ("refusal" in who) return who;
@@ -1138,6 +1161,11 @@ export async function appealSupportCase(
         now,
         tx`state = 'appealed', appeal_statement = ${body.statement}, appealed_at = ${pgInstant(now.epochMicroseconds)}`,
       );
+      if (locked.decision === "supplied_as_agreed") {
+        const side = await sideOf(tx, caseId);
+        if (side === undefined) throw new Error("support-cases: a decision without its shop's side");
+        await reopenSide(tx, side, request.id, now);
+      }
       await outbox(tx, {
         type: "support_case.appealed",
         aggregateType: "support_case",

@@ -4,18 +4,20 @@
 // hand.
 
 import type postgres from "postgres";
+import { sideHolds } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, fromMicros, later } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
+import { us } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
 
 const HOUR = 3_600_000;
-/** How long after the handover a share waits, for the buyer to say what's wrong (FQ125). */
+/** How long a share waits after the handover, for the buyer to say what's wrong, or to contest a decision (FQ125). */
 const WAITS_MS = 48 * HOUR;
 
 /** The contract's HoldReason. */
-type HoldReason =
+export type HoldReason =
   "dispute" | "partner_difference" | "account_not_verified" | "shop_restricted" | "refund_open" | "payment_reversed";
 
 /** What of an order says where its shop's share is. */
@@ -36,15 +38,26 @@ export async function heldForShop(tx: Tx, order: Pick<ShareOf, "order_state" | "
   return { held, amount: (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0) };
 }
 
+/** The contract's ShopShare. */
+export interface Share {
+  readonly amount_xof: number;
+  readonly state: "undecided" | "none" | "waiting" | "held";
+  readonly reasons: readonly HoldReason[];
+  readonly payable_from?: string;
+}
+
 /** A shop's share of `order`, as of `now`. */
-export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<Record<string, unknown>> {
+export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<Share> {
   if (order.order_state === "open") return { amount_xof: 0, state: "undecided", reasons: [] };
   const { held, amount } = await heldForShop(tx, order);
   if (amount === 0) return { amount_xof: 0, state: "none", reasons: [] };
 
-  const [facts] = await tx<Record<"disputed" | "disagrees" | "owes" | "restricted", boolean>[]>`
-    SELECT EXISTS (SELECT 1 FROM app.branch_case c
-                   WHERE c.order_id = ${order.order_id} AND c.kind = 'dispute' AND c.state <> 'resolved') AS disputed,
+  const [facts] = await tx<
+    (Record<"disputed" | "disagrees" | "owes" | "restricted", boolean> & { readonly decided_us: string | null })[]
+  >`
+    SELECT EXISTS (SELECT 1 FROM app.branch_case b WHERE b.order_id = ${order.order_id} AND ${sideHolds(tx)}) AS disputed,
+           (SELECT ${us(tx, tx`max(b.decided_at)`)} FROM app.branch_case b
+            WHERE b.order_id = ${order.order_id} AND b.outcome = 'supplied_as_agreed') AS decided_us,
            EXISTS (SELECT 1 FROM app.payment p
                    WHERE p.order_id = ${order.order_id} AND p.trouble = 'answers_disagree')
              OR EXISTS (SELECT 1 FROM app.debit d JOIN app.refund r ON r.debit_id = d.id
@@ -56,7 +69,7 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<R
            NOT EXISTS (SELECT 1 FROM app.verification v
                        WHERE v.merchant_id = ${order.merchant_id} AND v.status = 'approved') AS restricted
   `;
-  /** What holds this order's share alone. A buyer's dispute does while its shop's side isn't resolved (T42). */
+  /** What holds this order's share alone. A buyer's dispute does while it isn't decided, or is looked at again (T42). */
   const own: HoldReason[] = [
     ...(facts?.disputed === true ? (["dispute"] as const) : []),
     // Until it's settled who bears what the partner took back (slice 9).
@@ -64,7 +77,10 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<R
     ...(facts?.disagrees === true ? (["partner_difference"] as const) : []),
     ...(facts?.owes === true ? (["refund_open"] as const) : []),
   ];
-  const waitsUntil = order.handed_over_us === null ? null : later(fromMicros(order.handed_over_us) ?? 0n, WAITS_MS);
+  const handedOver = fromMicros(order.handed_over_us);
+  // From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
+  const decided = fromMicros(facts?.decided_us ?? null) ?? 0n;
+  const waitsUntil = handedOver === null ? null : later(decided > handedOver ? decided : handedOver, WAITS_MS);
   const waits = waitsUntil === null || now.epochMicroseconds < waitsUntil;
   if (own.length === 0 && waits)
     return {
