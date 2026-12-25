@@ -1501,6 +1501,72 @@
       "other": "Mon Bro vérifie cette vente."
     }
   },
+  "account": {
+    "title": "Compte de versement",
+    "failed": "Impossible d’afficher le compte de versement",
+    "none": "Aucun numéro pour le moment.",
+    "noneBody": "Vos versements arriveront sur le numéro mobile money choisi par le propriétaire.",
+    "line": "{network} · numéro se terminant par {suffix}",
+    "lineSpoken": "{network}, numéro se terminant par {suffix}",
+    "given": "Enregistré le {when}",
+    "states": {
+      "verified": "Vérifié",
+      "checking": "Vérification en cours",
+      "refused": "Refusé par le prestataire"
+    },
+    "waits": "Vos versements attendent cette vérification.",
+    "waitsUntil": "Vos versements attendent cette vérification, et au moins jusqu’au {when}.",
+    "notBefore": "Aucun versement avant le {when}.",
+    "another": "Ce compte n’est pas au nom vérifié par Mon Bro. Vos versements attendent un autre numéro.",
+    "change": "Changer de numéro",
+    "changeBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.",
+    "give": "Ajouter un numéro",
+    "giveBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification de ce numéro, et au moins 72 heures.",
+    "several": "Un seul compte pour toutes les boutiques de l’entreprise.",
+    "noNetwork": "Aucun réseau mobile money n’est disponible pour le moment.",
+    "newTitle": "Nouveau numéro",
+    "network": "Réseau",
+    "phone": "Numéro mobile money",
+    "holder": "Titulaire du compte",
+    "holderHint": "Le compte doit être au nom vérifié par Mon Bro.",
+    "holders": {
+      "owner": "Le propriétaire",
+      "shop": "La boutique"
+    },
+    "ask": "Recevoir le code",
+    "asking": "Envoi du code…",
+    "goOn": "Continuer",
+    "codeTitle": "Entrez le code",
+    "sentTo": "Code envoyé à votre numéro +226 •• •• •• {suffix}",
+    "sentToSpoken": "Code envoyé à votre numéro, qui finit par {suffix}",
+    "heldBy": {
+      "owner": "Au nom du propriétaire",
+      "shop": "Au nom de la boutique"
+    },
+    "edit": "Modifier ce numéro",
+    "see": "Voir le compte actuel",
+    "codeLabel": "Code à six chiffres",
+    "codeDigits": "{count} chiffres sur six saisis",
+    "codeDigitsOne": "{count} chiffre sur six saisi",
+    "resend": "Renvoyer le code",
+    "resendIn": "Renvoyer dans {time}",
+    "confirm": "Confirmer ce numéro",
+    "confirming": "Enregistrement…",
+    "rateLimited": "Trop d’essais. Réessayez dans {time}.",
+    "rateLimitedLater": "Trop d’essais. Réessayez plus tard.",
+    "errors": {
+      "network": "Choisissez un réseau.",
+      "networkGone": "Ce réseau n’est plus proposé. Choisissez-en un autre.",
+      "phone": "Entrez les huit chiffres du numéro.",
+      "phoneRefused": "Ce numéro n’est pas valide.",
+      "holder": "Choisissez le titulaire du compte.",
+      "holderGone": "Ce titulaire n’est plus proposé. Choisissez-en un autre.",
+      "codeIncomplete": "Entrez les six chiffres du code.",
+      "code": "Le code est incorrect ou expiré. Vérifiez-le ou demandez-en un autre.",
+      "shop": "Votre boutique doit d’abord être vérifiée.",
+      "refused": "Ce numéro n’a pas pu être enregistré. Vérifiez vos réponses."
+    }
+  },
   "counter": {
     "title": "Ventes",
     "filtersLabel": "Filtrer les ventes",

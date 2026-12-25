@@ -22,7 +22,7 @@ import { HANG, Room, Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
 import { ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 
-type Stops = {
+export type Stops = {
   header: ReactNode;
   stale: ProStale | null;
   /** When what's shown was read, while it's read again. */
@@ -31,7 +31,13 @@ type Stops = {
 };
 
 /** The page's title, then why it can't be read, or the wait. */
-function Unread({ stale, failed, waiting, id }: Pick<Stops, "stale" | "failed"> & { waiting: boolean; id: string }) {
+export function Unread({
+  stale,
+  failed,
+  waiting,
+  id,
+  title = tp("money.failed"),
+}: Pick<Stops, "stale" | "failed"> & { waiting: boolean; id: string; title?: string }) {
   if (stale) return <ProStalePanel stale={stale} id={id} />;
   if (!waiting) return null;
   if (!failed)
@@ -44,7 +50,7 @@ function Unread({ stale, failed, waiting, id }: Pick<Stops, "stale" | "failed"> 
     <FailurePanel
       tone="stopped"
       icon={failed.offline ? "offline" : "warning"}
-      title={tp("money.failed")}
+      title={title}
       retry={{ label: tp("stopped.retry"), onPress: failed.onRetry, testID: `${id}-retry` }}
       testID={`${id}-failed`}
     >
@@ -137,10 +143,10 @@ function Owes({ owes }: { owes: NonNullable<MoneyView["owes"]> }) {
   );
 }
 
-export type MoneyPageProps = Stops & { view: MoneyView | null; onBlocked: () => void };
+export type MoneyPageProps = Stops & { view: MoneyView | null; onBlocked: () => void; onAccount: () => void };
 
 /** M18 · « Argent de la boutique ». */
-export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked }: MoneyPageProps) {
+export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked, onAccount }: MoneyPageProps) {
   const [drawn, setDrawn] = useState(PAYOUTS);
   return (
     <Screen testID={view ? "money" : "money-waiting"} tabbed header={header}>
@@ -187,6 +193,7 @@ export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked }
           {view.apart.length > 0 ? <Rows bare plain rows={view.apart} testID="money-apart" /> : null}
         </>
       ) : null}
+      {view ? <Link label={tp("account.title")} chevron onPress={onAccount} testID="money-account" /> : null}
       <Refreshing since={refreshing} id="money" />
     </Screen>
   );

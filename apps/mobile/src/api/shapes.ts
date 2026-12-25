@@ -71,6 +71,9 @@ import type {
   Payment,
   PaymentCheck,
   PaymentPage,
+  PayoutAccountChange,
+  PayoutAccountCode,
+  PayoutAccountView,
   PickupCode,
   PickupCodeReissue,
   PriceAnswerCreate,
@@ -252,6 +255,13 @@ export type PaymentCheckBody = Static<typeof PaymentCheck>;
 export type BranchFinancesBody = Static<typeof BranchFinances>;
 export type BranchBlockedSalePageBody = Static<typeof BranchBlockedSalePage>;
 export type BranchPayoutPageBody = Static<typeof BranchPayoutPage>;
+/** Slice 5 (M18 / Compte de versement): the account that receives a shop's payouts, the code that changes it, and the
+ * change itself. */
+export type PayoutAccountViewBody = Static<typeof PayoutAccountView>;
+export type PayoutAccountCodeBody = Static<typeof PayoutAccountCode>;
+export type PayoutAccountChangeBody = Static<typeof PayoutAccountChange>;
+export const PAYOUT_ACCOUNT_STATES = ["checking", "verified", "refused"] as const;
+export const PAYOUT_HOLDERS = ["owner", "shop"] as const;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -2231,6 +2241,38 @@ export const isBranchPayoutPage = (value: unknown): value is BranchPayoutPageBod
       (one.state === "paid" ? isInstant(one.paid_at) : one.paid_at === undefined),
   ) &&
   isObject(value) &&
+  isInstant(value.server_time);
+
+/** A number as it's shown: its last two digits, nothing more of it (T13). */
+const isTwoDigits = (value: unknown): value is string => typeof value === "string" && /^[0-9]{2}$/.test(value);
+
+/** `GET /v1/merchants/{merchant_id}/payout-account` (M18), and what a change answers: a `verified` account has the
+ * partner's own time. */
+export const isPayoutAccountView = (value: unknown): value is PayoutAccountViewBody =>
+  isObject(value) &&
+  isOptional(
+    value.account,
+    (one) =>
+      isObject(one) &&
+      isText(one.network) &&
+      isTwoDigits(one.number_suffix) &&
+      isText(one.state) &&
+      isInstant(one.changed_at) &&
+      (one.state === "verified" ? isInstant(one.verified_at) : one.verified_at === undefined) &&
+      isOptional(one.payouts_wait_until, isInstant),
+  ) &&
+  isListOf(value.networks, (one) => isObject(one) && isText(one.id) && isText(one.name)) &&
+  isListOf(value.holders, isText) &&
+  typeof value.simulated === "boolean" &&
+  isInstant(value.server_time);
+
+/** `POST /v1/merchants/{merchant_id}/payout-account/codes`: a code is on its way. */
+export const isPayoutAccountCode = (value: unknown): value is PayoutAccountCodeBody =>
+  isObject(value) &&
+  isText(value.challenge_id) &&
+  isTwoDigits(value.phone_suffix) &&
+  isInstant(value.expires_at) &&
+  isInstant(value.resend_available_at) &&
   isInstant(value.server_time);
 
 /** The branch's own answer to one buyer (M09). */

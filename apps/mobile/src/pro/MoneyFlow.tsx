@@ -30,9 +30,9 @@ export const BLOCKED = "/pro/ventes/bloque";
 export const readsMoney = (context: ProContextState) =>
   context.active !== null && hasCapability(context.active.capabilities, "view_settlements");
 
-/** What both pages share: whose it is, and where the read stands. */
-function useMoney<T extends { serverTime: string }>(
-  what: "money" | "blocked",
+/** What these pages share, « Compte de versement » (src/pro/AccountFlow.tsx) among them: whose it is, and where the read stands. */
+export function useMoney<T extends { serverTime: string }>(
+  what: "money" | "blocked" | "account",
   query: UseQueryResult<Fetched<T>>,
   branchId: string,
   allowed: boolean,
@@ -81,6 +81,9 @@ export function MoneyScreen() {
       {...stops}
       onBlocked={() => {
         router.push(BLOCKED);
+      }}
+      onAccount={() => {
+        router.push("/pro/ventes/compte");
       }}
     />
   );

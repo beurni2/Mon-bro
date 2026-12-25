@@ -255,6 +255,7 @@ export const world: {
   payments: FakePayment[];
   /** Stage 4, slice 4 (M18): a branch's money at the partner, by branch. */
   money: Map<string, FakeMoney>;
+  accounts: Map<string, FakeAccount>;
   partner: { reply: "answered" | "unreachable" | "asked_recently" | "nothing_to_ask"; says?: Partial<FakePayment> };
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
@@ -384,6 +385,7 @@ export const world: {
   savings: [],
   payments: [],
   money: new Map(),
+  accounts: new Map(),
   partner: { reply: "answered" },
   askers: new Map(),
   families: [],
@@ -4182,6 +4184,95 @@ export const MONEY_SENTINELS = {
   provider_reference: "sim-sentinel-m18",
   number: "+22670001842",
 };
+/** The account that receives a shop's payouts (`getPayoutAccount`, `requestPayoutAccountCode`, `changePayoutAccount`;
+ * FQ129), by its merchant: none given, and both names verified, unless a test says so. */
+export type FakeAccount = {
+  account?: { network: string; suffix: string; state: string; given: string; until?: string };
+  networks?: { id: string; name: string }[];
+  holders?: string[];
+  simulated?: boolean;
+  /** The code that works, sent by the last request; none before one is asked for. */
+  code?: { challenge: string; digits: string; installation: string };
+};
+/** The six digits of the SMS, every time. */
+export const ACCOUNT_CODE = "246810";
+const later = (at: string, seconds: number) => new Date(Date.parse(at) + seconds * 1000).toISOString();
+const accountBody = ({ account, networks, holders, simulated }: FakeAccount) => ({
+  ...(account
+    ? {
+        account: {
+          network: account.network,
+          number_suffix: account.suffix,
+          holder: "shop",
+          state: account.state,
+          changed_at: account.given,
+          ...(account.state === "verified" ? { verified_at: account.given } : {}),
+          ...(account.until ? { payouts_wait_until: account.until } : {}),
+          number: MONEY_SENTINELS.number,
+        },
+      }
+    : {}),
+  networks: networks ?? NETWORKS,
+  holders: holders ?? ["owner", "shop"],
+  simulated: simulated ?? true,
+  server_time: world.intentTime,
+});
+const NETWORKS = [
+  { id: "net_a", name: "Réseau A" },
+  { id: "net_b", name: "Réseau B" },
+];
+function accountAnswer(path: string, body: unknown): Response | null {
+  const route = /^\/v1\/merchants\/([^/]+)\/payout-account(\/codes|\/changes)?$/.exec(path);
+  if (!route) return null;
+  const merchant = route[1] ?? "";
+  const mine = world.pro.branches.filter((one) => one.branch.merchant_id === merchant);
+  if (mine.length === 0) return refusal(404, "NOT_FOUND");
+  const fake = world.accounts.get(merchant) ?? {};
+  if (!route[2]) {
+    if (!mine.some((one) => one.capabilities.includes("view_settlements"))) return refusal(403, "FORBIDDEN");
+    return json(200, accountBody(fake));
+  }
+  if (!mine.some((one) => one.roles.includes("owner"))) return refusal(403, "FORBIDDEN");
+  if ((fake.holders ?? ["owner"]).length === 0) return refusal(409, "STATE_CONFLICT");
+  const sent = body as Record<string, string>;
+  if (route[2] === "/codes") {
+    const challenge = `chl_${String(world.calls.length)}`;
+    world.accounts.set(merchant, {
+      ...fake,
+      code: { challenge, digits: ACCOUNT_CODE, installation: sent.installation_id ?? "" },
+    });
+    return json(202, {
+      challenge_id: challenge,
+      phone_suffix: world.profile.phone_suffix,
+      expires_at: later(world.intentTime, 600),
+      resend_available_at: later(world.intentTime, 60),
+      server_time: world.intentTime,
+    });
+  }
+  const network = (fake.networks ?? NETWORKS).find((one) => one.id === sent.network_id);
+  if (!network) return refusal(422, "INVALID_REQUEST", { param: "network_id" });
+  if (!fake.code) return refusal(422, "CODE_EXPIRED");
+  if (
+    sent.challenge_id !== fake.code.challenge ||
+    sent.code !== fake.code.digits ||
+    sent.installation_id !== fake.code.installation
+  )
+    return refusal(422, "CODE_INVALID");
+  const next: FakeAccount = {
+    ...fake,
+    account: {
+      network: network.name,
+      suffix: (sent.phone ?? "").slice(-2),
+      state: "checking",
+      given: world.intentTime,
+      until: later(world.intentTime, 72 * 3600),
+    },
+  };
+  delete next.code;
+  world.accounts.set(merchant, next);
+  return json(201, accountBody(next));
+}
+
 function moneyAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const route = /^\/v1\/branches\/([^/]+)\/(finances|payouts|blocked-sales)$/.exec(path);
   if (!route || method !== "GET") return null;
@@ -5402,6 +5493,7 @@ export function answer(
     threadsAnswer(method, path, query, body) ??
     dashboardAnswer(method, path) ??
     moneyAnswer(method, path, query) ??
+    accountAnswer(path, body) ??
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
@@ -5510,6 +5602,7 @@ export async function installFakeApi(): Promise<void> {
   world.savings = [];
   world.payments = [];
   world.money = new Map();
+  world.accounts = new Map();
   world.partner = { reply: "answered" };
   world.askers = new Map();
   world.priceTime = SERVER_TIME;

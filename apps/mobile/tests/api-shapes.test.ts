@@ -7,6 +7,7 @@ import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
+import { accountQuery } from "../src/api/payoutAccount.ts";
 import { blockedMoneyQuery, shopMoneyQuery } from "../src/api/shopMoney.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
@@ -43,6 +44,8 @@ import {
   isLocalityList,
   isMe,
   isMerchant,
+  isPayoutAccountCode,
+  isPayoutAccountView,
   isProContext,
   isStaffGrant,
   isStaffGrantList,
@@ -1958,4 +1961,68 @@ test("a buyer's alerts are read as the contract gives them: a price only on one 
   expect(Object.keys(data.items[0] ?? {}).sort()).toEqual(
     ["entry", "expiresAt", "id", "reached", "state", "target", "version", "zones"].sort(),
   );
+});
+
+test("the payout account: its network, two digits and whose it is, and nothing more of it is kept (T9, T13, FQ129)", async () => {
+  type Body = Record<string, unknown>;
+  const views = examples("getPayoutAccount") as Body[];
+  const codes = examples("requestPayoutAccountCode") as Body[];
+  expect([views.length > 3, codes.length > 0]).toEqual([true, true]);
+  for (const value of [...views, ...(examples("changePayoutAccount") as Body[])])
+    expect(isPayoutAccountView(value)).toBe(true);
+  for (const value of codes) expect(isPayoutAccountCode(value)).toBe(true);
+  const given = views.find(({ account }) => (account as Body | undefined)?.state === "verified");
+  const account = given?.account as Body;
+  for (const bad of [
+    { network: "" },
+    { number_suffix: "5" },
+    { number_suffix: "70000042" },
+    { number_suffix: undefined },
+    { state: undefined },
+    { verified_at: undefined },
+    { state: "checking" },
+    { changed_at: "hier" },
+    { payouts_wait_until: "demain" },
+  ])
+    expect([bad, isPayoutAccountView({ ...given, account: { ...account, ...bad } })]).toEqual([bad, false]);
+  for (const bad of [
+    { networks: undefined },
+    { networks: [{ id: "", name: "Réseau A" }] },
+    { holders: undefined },
+    { holders: [1] },
+    { simulated: undefined },
+    { server_time: undefined },
+  ])
+    expect([bad, isPayoutAccountView({ ...given, ...bad })]).toEqual([bad, false]);
+  for (const bad of [
+    { challenge_id: "" },
+    { phone_suffix: "+22670000027" },
+    { expires_at: undefined },
+    { resend_available_at: undefined },
+    { server_time: undefined },
+  ])
+    expect([bad, isPayoutAccountCode({ ...codes[0], ...bad })]).toEqual([bad, false]);
+
+  // A state a later version adds reads as being checked, never as verified; a holder it adds isn't offered; and nothing
+  // the contract doesn't name is kept, were it sent.
+  const more = { phone: "SENTINEL", number: "SENTINEL", holder_name: "SENTINEL", provider_reference: "SENTINEL" };
+  const read = await accountQuery(
+    () =>
+      Promise.resolve({
+        kind: "ok" as const,
+        status: 200,
+        body: {
+          ...given,
+          ...more,
+          account: { ...account, ...more, state: "asleep", verified_at: undefined },
+          networks: [{ id: "net_a", name: "Réseau A", ...more }],
+          holders: ["cousin", "shop"],
+        },
+        serverTime: null,
+      }),
+    "mer_1",
+  )();
+  expect(read.data.account?.state).toBe("checking");
+  expect(read.data.holders).toEqual(["shop"]);
+  expect(JSON.stringify(read)).not.toContain("SENTINEL");
 });

@@ -72,6 +72,7 @@ import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
+import type { AccountView } from "../api/payoutAccount.ts";
 import type { BlockedMoney, ShopMoney } from "../api/shopMoney.ts";
 import {
   keptCardOf,
@@ -121,6 +122,7 @@ import { dueToday, productOf, reservationCardOf, splitReservations } from "../re
 import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { todosOf } from "../pro/homeWords.ts";
+import { accountPageOf } from "../pro/accountWords.ts";
 import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
   boardCardOf,
@@ -212,6 +214,7 @@ import {
 import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
+import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
 import {
@@ -258,6 +261,7 @@ import {
   labCounter,
   labDashboard,
   labAlerts,
+  labAccount,
   labMoney,
   labPaymentCases,
   labPayments,
@@ -1778,6 +1782,7 @@ const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof Money
       refreshing={null}
       failed={null}
       onBlocked={noop}
+      onAccount={noop}
       {...more}
     />,
   );
@@ -1793,6 +1798,68 @@ const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<ty
     />,
   );
 const moneyStale = { refreshedAt: labMoney.now, onRetry: noop };
+/** M18 · « Compte de versement » (slice 5), as handoff 7's F10 draws it, and its change in two steps. */
+const account = (read: AccountView | null, more: Partial<ComponentProps<typeof AccountPage>> = {}) =>
+  sales(
+    <AccountPage
+      header={moneyHeader}
+      view={read ? accountPageOf(read, labAccount.now) : null}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      onChange={noop}
+      offline={false}
+      {...more}
+    />,
+  );
+const accountStep = {
+  header: moneyHeader,
+  simulated: true,
+  busy: false,
+  offline: false,
+  stopped: null,
+  tooMany: null,
+  held: false,
+  attempt: 0,
+  onSubmit: noop,
+};
+const accountNumber = (more: Partial<ComponentProps<typeof AccountNumber>> = {}) =>
+  sales(
+    <AccountNumber
+      {...accountStep}
+      first={false}
+      networks={labAccount.networks}
+      network={labAccount.typed.network}
+      onNetwork={noop}
+      phone={labAccount.typed.phone}
+      onPhone={noop}
+      holders={labAccount.holders}
+      holder={labAccount.typed.holder}
+      onHolder={noop}
+      coded={false}
+      {...more}
+    />,
+  );
+const accountCode = (more: Partial<ComponentProps<typeof AccountCode>> = {}) =>
+  sales(
+    <AccountCode
+      {...accountStep}
+      suffix={labAccount.codeSuffix}
+      network="Réseau B"
+      phone={labAccount.typed.phone}
+      holder={labAccount.typed.holder}
+      onEdit={noop}
+      lost={false}
+      code=""
+      onCode={noop}
+      resendIn={42}
+      resending={false}
+      resendHeld={false}
+      onResend={noop}
+      autoFocus={false}
+      {...more}
+    />,
+  );
 /** M04 · Accueil (slice 8d) for Maison Awa · Gounghin: its owner's, as handoff 0's F19 and handoff 2's
  * F12 draw it, and the cashier's, as handoff 3's part 2 F01 does. */
 const homeTab = (children: ReactNode) => (
@@ -3735,6 +3802,40 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M18-bloque": () => blockedMoney(labMoney.blocked),
   "M18-bloque-toutes-les-ventes": () => blockedMoney(labMoney.blockedAll),
   "M18-aucune-vente-bloquee": () => blockedMoney(labMoney.blockedNone),
+  "M18-compte-de-versement": () => account(labAccount.verified),
+  "M18-compte-aucun": () => account(labAccount.none),
+  "M18-compte-boutique-non-verifiee": () =>
+    account(labAccount.none, { onChange: null, reason: tp("account.errors.shop") }),
+  "M18-compte-lecture-seule": () =>
+    account(labAccount.verified, {
+      header: <ProHeader {...labMoney.shop} role={rolesLine(["finance"])} />,
+      several: true,
+      onChange: null,
+    }),
+  "M18-compte-en-verification": () => account(labAccount.checking),
+  "M18-compte-delai": () => account(labAccount.waiting),
+  "M18-compte-refuse": () => account(labAccount.refused),
+  "M18-compte-chargement": () => account(null),
+  "M18-compte-erreur": () => account(null, { failed: { offline: false, onRetry: noop } }),
+  "M18-compte-hors-connexion": () => account(labAccount.verified, { stale: moneyStale, offline: true }),
+  "M18-nouveau-numero": () => accountNumber(),
+  "M18-nouveau-numero-a-corriger": () =>
+    atEnd(
+      accountNumber({
+        network: null,
+        phone: "7000",
+        holder: null,
+        networkError: tp("account.errors.network"),
+        phoneError: tp("account.errors.phone"),
+        holderError: tp("account.errors.holder"),
+      }),
+    ),
+  "M18-code-du-compte": () => accountCode(),
+  "M18-code-du-compte-refuse": () => accountCode({ code: "123456", codeError: tp("account.errors.code"), resendIn: 0 }),
+  "M18-code-du-compte-trop-d-essais": () =>
+    accountCode({ code: "123456", tooMany: tp("account.rateLimited", { time: "09:58" }), held: true, resendIn: 0 }),
+  "M18-code-du-compte-sans-reponse": () =>
+    atEnd(accountCode({ code: "123456", stopped: { kind: "offline", retry: noop }, lost: true })),
   "M03-acces-refuse-argent": () =>
     sales(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
   "M16-contestes": () => counterBoard("held"),

@@ -373,16 +373,16 @@ test("purgeLostAccess removes a branch's price list and the prices asked of it o
   expect(all()).toEqual([keys.branch("b-1", "products")]);
 });
 
-test("purgeLostAccess removes the branch's money and its blocked sales once view_settlements is no longer held there, and nothing else (M18, T20)", () => {
+test("purgeLostAccess removes the branch's money, its blocked sales and the payout account once view_settlements is no longer held there, and nothing else (M18, T20)", () => {
   const client = newClient();
-  const kept = () =>
-    ["money", "blocked", "dashboard"].filter((what) => client.getQueryData(keys.branch("b-1", what)) !== undefined);
-  for (const what of ["money", "blocked", "dashboard"]) client.setQueryData(keys.branch("b-1", what), fetched({}));
+  const reads = ["money", "blocked", "account", "dashboard"];
+  const kept = () => reads.filter((what) => client.getQueryData(keys.branch("b-1", what)) !== undefined);
+  for (const what of reads) client.setQueryData(keys.branch("b-1", what), fetched({}));
   purgeLostAccess(client, {
     merchants: [],
     branches: [{ branch: { id: "b-1" }, capabilities: ["view_settlements", "confirm_pickups"] }],
   });
-  expect(kept()).toEqual(["money", "blocked", "dashboard"]);
+  expect(kept()).toEqual(reads);
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
   expect(kept()).toEqual(["dashboard"]);
 });
