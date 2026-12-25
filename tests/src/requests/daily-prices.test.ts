@@ -471,6 +471,8 @@ describe("the packs compared (listDailyProducts; B10, B04)", () => {
         { variant: await cardOf(unpriced), shops: 0 },
         { variant: await cardOf(eau), shops: 0 },
       ],
+      words_served: false,
+      voice_served: false,
       server_time: instant(),
     });
     // The same price as the comparison's own first (FQ51).

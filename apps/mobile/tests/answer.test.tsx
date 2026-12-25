@@ -18,6 +18,7 @@ import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
 import { NoticeLine, type AskedNotice } from "../src/screens/AskedPrices.tsx";
 import { BringToTop } from "../src/ui/a11y.ts";
+import { LAID_OUT_MS } from "../src/ui/News.tsx";
 import {
   addLead,
   addMerchant,
@@ -39,6 +40,7 @@ import {
   type Entry,
   world,
 } from "./fake-api.ts";
+import { forgetLayout, laidOut } from "./laid-out.ts";
 import { persisted } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -497,6 +499,19 @@ test("publishing: a colleague's new price refuses it; the next press goes over t
   expect(line?.amount_xof).toBe(14_500);
 });
 
+test("publishing twice without an answer: what became of it is brought into view each time", async () => {
+  morning();
+  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  const scrolls = laidOut("publish");
+  for (const nth of [1, 2]) {
+    reply(`POST ${BASE}/prices`, noAnswer);
+    await press("publish-send");
+    expect(says("asked-notice")).toBe(plain(tp("asked.errors.publishUnsure")));
+    expect(scrolls()).toHaveLength(nth);
+  }
+  forgetLayout();
+});
+
 test("what a press came to is brought into view each time it's said, and nothing moves for a page drawn with it", async () => {
   const bring = jest.fn((block: unknown) => block);
   const line = (notice: AskedNotice | null) => (
@@ -506,18 +521,29 @@ test("what a press came to is brought into view each time it's said, and nothing
   );
   const unsure = { words: tp("asked.errors.publishUnsure"), critical: true };
   const { rerender, unmount } = await render(line(null));
-  await rerender(line(unsure));
+  const says = async (notice: AskedNotice | null) => {
+    await rerender(line(notice));
+    await settle(LAID_OUT_MS);
+  };
+  await says(unsure);
   expect(bring).toHaveBeenCalledTimes(1);
   // The page read again behind it moves nothing.
-  await rerender(line({ ...unsure }));
+  await says({ ...unsure });
   expect(bring).toHaveBeenCalledTimes(1);
-  // Pressed again, the same words again.
-  await rerender(line(null));
-  await rerender(line(unsure));
+  // Pressed again, the same words again, however fast they come back.
+  await says(null);
+  await says(unsure);
   expect(bring).toHaveBeenCalledTimes(2);
+  await rerender(line(null));
+  await says(unsure);
+  expect(bring).toHaveBeenCalledTimes(3);
+  // Other words in their place.
+  await says({ words: tp("asked.over"), critical: false });
+  expect(bring).toHaveBeenCalledTimes(4);
   await unmount();
   await render(line(unsure));
-  expect(bring).toHaveBeenCalledTimes(2);
+  await settle(LAID_OUT_MS);
+  expect(bring).toHaveBeenCalledTimes(4);
 });
 
 test("publishing without an answer: the same key again, or the page closes once the line says it's done (T54)", async () => {

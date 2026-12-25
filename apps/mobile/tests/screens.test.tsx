@@ -48,7 +48,7 @@ import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
 import { color, font, touch, type } from "../src/ui/theme.ts";
-import { LabMark } from "../src/ui/Screen.tsx";
+import { LabMark, STILL_MS } from "../src/ui/Screen.tsx";
 import { HANG, ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
 import { BringToTop } from "../src/ui/a11y.ts";
 import { proMode } from "./header.ts";
@@ -125,10 +125,23 @@ function squeezing(node: TestInstance | null): string[] {
   return [...own, ...inside.flatMap(squeezing)];
 }
 
+/** The states drawn as a press leaves them (src/lab/AfterPress.tsx): looked at once it's answered. */
+const AFTER_PRESS = new Set(["B22-non-confirmee"]);
+
 async function show(id: string): Promise<RenderResult> {
   const draw = REGISTRY[id];
   if (!draw) throw new Error(`no state ${id}`);
-  return render(<>{draw()}</>);
+  if (!AFTER_PRESS.has(id)) return render(<>{draw()}</>);
+  jest.useFakeTimers();
+  try {
+    const page = await render(<>{draw()}</>);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(STILL_MS);
+    });
+    return page;
+  } finally {
+    jest.useRealTimers();
+  }
 }
 
 /** The pages whose button moves stock or hands goods over: the branch stands above it again (T20). */

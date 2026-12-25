@@ -34,17 +34,21 @@ const row = (more: Partial<AskedSummary> = {}) =>
   askedRowOf({ ...asked(), answers: 0, answersUntil: null, ...more }, NOW);
 const answer = (shop: string, amount: number, expiresAt = "2026-12-04T10:30:00.000Z"): PrivateAnswer => ({
   id: `ans_${shop}`,
+  version: 1,
   shop: { publicId: shop.toLowerCase(), name: shop, zone: "Gounghin" },
   amount,
   answeredAt: at(Date.parse(expiresAt) - 24 * 60 * MINUTE),
   expiresAt,
+  reservable: false,
 });
 const lowest: DayPrice = {
   id: "qte_1",
-  shop: { publicId: "sto_1", name: "Boutique A", zone: "Pissy" },
+  version: 1,
+  shop: { publicId: "sto_1", name: "Boutique A", zoneId: "zon_pissy", zone: "Pissy" },
   amount: 14_200,
   confirmedAt: "2026-12-03T10:32:00.000Z",
   expiresAt: "2026-12-04T10:32:00.000Z",
+  reservable: false,
 };
 const view = (more: Partial<AskedDetail> = {}, now = NOW) =>
   askedViewOf({ ...asked(), answers: [], lowest: null, serverTime: at(now), ...more }, now);

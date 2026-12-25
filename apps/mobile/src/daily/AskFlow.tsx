@@ -22,6 +22,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { answersNow, answersWords, askedNews, askedRowOf, askedViewOf, endedSince, endsOf } from "./askWords.ts";
 import { cut, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { sawPrice } from "./seen.ts";
 import { useDayZones } from "./zones.tsx";
 import { useAsk } from "./useAsk.ts";
 
@@ -139,7 +140,7 @@ export function AskedScreen() {
   const stands = view && view.stands !== "unknown" ? `${id} ${String(view.answers.length)} ${view.stands ?? ""}` : null;
   const [first, setFirst] = useState<string | null>(null);
   if (stands !== null && first?.split(" ")[0] !== id) setFirst(stands);
-  useAnnounce(stands === first ? null : stands, view ? askedNews(view) : undefined);
+  useAnnounce(stands === first ? null : stands, view ? askedNews(view) : undefined, focused);
   if (session.status === "guest") return <Redirect href="/recherches" />;
   const retry = () => {
     readAgain(client, queryKey, askedQuery(send, id));
@@ -176,6 +177,20 @@ export function AskedScreen() {
       onShop={(publicId) => {
         toShop(router, publicId)?.();
       }}
+      onReserve={
+        online
+          ? (answerId) => {
+              const answer = read?.answers.find((one) => one.id === answerId);
+              if (!answer) return;
+              sawPrice(answer.id, answer.amount);
+              // The review reads the answer again (src/daily/ReservePriceFlow.tsx).
+              router.push({
+                pathname: "/prix-du-jour/demandes/[id]/reserver",
+                params: { id, reponse: answerId },
+              });
+            }
+          : null
+      }
       onPrices={() => {
         if (!read) return;
         // The prices there are those of the zones asked in: the ones that aren't in Mes zones are added for

@@ -2283,6 +2283,101 @@ function reserveRefusal(sent: Record<string, unknown>): Response | { offer: Fake
   return shown;
 }
 
+/** What reserving at a day's price or a private answer sends (Stage 3, slice 7). */
+type SentAtPrice = {
+  source: {
+    type: string;
+    price_id?: string;
+    price_version?: number;
+    answer_id?: string;
+    answer_version?: number;
+    accepted_zone_id?: string;
+  };
+  branch_id?: string;
+  variant_id: string;
+  quantity: number;
+  accepted_total_xof: number;
+};
+/** Those two sources, in the contract's order (PRICE_CHECKS). The reservation made is as an offer's, from no
+ * offer and no request. */
+function reserveAtPrice(preview: boolean, sent: SentAtPrice): Response {
+  const { source } = sent;
+  const invalid = (param: string) => refusal(422, "INVALID_REQUEST", { param });
+  const daily = source.type === "daily_price";
+  const [found] = daily
+    ? world.packs.flatMap((pack) =>
+        pack.prices
+          .filter((one) => dayPriceId(pack, one) === source.price_id)
+          .map((one) => ({ pack, given: one, from: one.confirmedAt })),
+      )
+    : world.inquiries
+        .filter((one) => !one.other)
+        .flatMap((asked) =>
+          asked.answers
+            .filter((one) => answerIdOf(asked, one) === source.answer_id)
+            .map((one) => ({ pack: asked.pack, given: one, from: one.answeredAt })),
+        );
+  if (!found) return refusal(404, "NOT_FOUND");
+  const { pack, given, from } = found;
+  const version = (daily ? source.price_version : source.answer_version) ?? 0;
+  if (version < (given.version ?? 1) || !holdsNow(from) || !pack.followed) return refusal(409, "PRICE_STALE");
+  if (version > (given.version ?? 1)) return invalid(daily ? "source.price_version" : "source.answer_version");
+  if (sent.branch_id !== undefined) return invalid("branch_id");
+  if (sent.variant_id !== pack.entry.id) return invalid("variant_id");
+  if (sent.quantity > 5) return invalid("quantity");
+  if (sent.accepted_total_xof !== given.amount * sent.quantity) return invalid("accepted_total_xof");
+  const outside = !world.profile.zones.some((zone) => zone.id === given.zone.id);
+  if (daily && outside && source.accepted_zone_id !== given.zone.id) return invalid("source.accepted_zone_id");
+  const branch = {
+    id: `bra_${slug(given.shop)}`,
+    merchant_id: `mer_${slug(given.shop)}`,
+    name: given.shop,
+    zone: given.zone,
+  };
+  const already = world.reservations.some(
+    (one) =>
+      servedReservation(one).state === "reserved" &&
+      (one.branch as { id: string }).id === branch.id &&
+      (one.product as { variant: { id: string } }).variant.id === pack.entry.id,
+  );
+  if (already) return refusal(409, "STATE_CONFLICT");
+  const atPrices = world.reservations.filter(
+    (one) =>
+      servedReservation(one).state === "reserved" && ["daily_price", "price_answer"].includes(String(one.source)),
+  );
+  if (atPrices.length >= 5) return refusal(409, "RESERVATION_LIMIT");
+  const units = given.units ?? 0;
+  if (units < sent.quantity) return refusal(409, "STOCK_CONFLICT", { available: units });
+  const product = { variant: cardOfEntry(pack.entry), catalog_version: 1, condition: "new", alternative: false };
+  const total = given.amount * sent.quantity;
+  if (preview)
+    return json(200, {
+      branch,
+      product,
+      quantity: sent.quantity,
+      total_xof: total,
+      amount_due_xof: total,
+      deadline: new Date(Date.parse(world.priceTime) + DAY_MS).toISOString(),
+      pickup: WEND_PICKUP,
+      server_time: world.priceTime,
+      ...planted,
+    });
+  const made = atDayPrice(
+    reservation(
+      {
+        branch,
+        product,
+        quantity: sent.quantity,
+        total_xof: total,
+        unit_price_xof: given.amount,
+      } as unknown as FakeTheirOffer,
+      { source: source.type, storefront_id: slug(given.shop) },
+    ),
+  );
+  given.units = units - sent.quantity;
+  return json(201, servedReservation(made));
+}
+
 /** A reservation in its buyer's list (slice 7b): its summary, with the purchase's id planted, which
  * the list doesn't name and the phone never keeps (T9). */
 const summaryOfReservation = (one: FakeReservation) => ({
@@ -2367,6 +2462,8 @@ function reservationsAnswer(
     return json(200, { ...paged(inServerOrder(items, "created"), query), server_time: world.intentTime });
   }
   if (method === "POST" && (path === "/v1/reservation-previews" || path === "/v1/reservations")) {
+    const priced = (body as { source?: { type?: string } }).source?.type !== "offer";
+    if (priced) return reserveAtPrice(path === "/v1/reservation-previews", body as SentAtPrice);
     const checked = reserveRefusal((body ?? {}) as Record<string, unknown>);
     if (checked instanceof Response) return checked;
     const { offer } = checked;
@@ -3403,7 +3500,16 @@ function pricesAnswer(method: string, path: string, query: URLSearchParams, body
 // Stage 3, slice 4a (B10, B11): the public reads, as the contract describes them (`listDailyProducts`,
 // `compareDailyPrices`) and services/api will serve them: each price judged at the server's time (T2), the
 // zones asked alone, cheapest first then the latest confirmed, and none for a pack not followed (CAT-07).
-export type FakeDayPrice = { shop: string; zone: Place; amount: number; confirmedAt: string };
+/** `units`: the shop's free counted units, so one can be reserved; none left, buyers don't see the price
+ * (FQ111). Without it, the shop never counted the pack. */
+export type FakeDayPrice = {
+  shop: string;
+  zone: Place;
+  amount: number;
+  confirmedAt: string;
+  version?: number;
+  units?: number;
+};
 /** `sellers`: the shops that registered it, which a price request reaches. */
 export type FakePack = {
   entry: Entry;
@@ -3421,21 +3527,24 @@ export function follow(entry: Entry, prices: FakeDayPrice[] = [], more: Partial<
 }
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/gu, "_");
 
+export const dayPriceId = (pack: FakePack, price: Pick<FakeDayPrice, "shop">) =>
+  `qte_${slug(price.shop)}_${slug(pack.entry.id)}`;
+
 function dayPricesOf(pack: FakePack, zones: readonly string[]) {
   const now = Date.parse(world.priceTime);
   return pack.followed
     ? pack.prices
-        .filter((one) => zones.includes(one.zone.id))
+        .filter((one) => zones.includes(one.zone.id) && one.units !== 0)
         .filter((one) => Date.parse(one.confirmedAt) <= now && now < Date.parse(dayAfter(one.confirmedAt)))
         .sort((a, b) => a.amount - b.amount || b.confirmedAt.localeCompare(a.confirmedAt))
         .map((one) => ({
-          id: `qte_${slug(one.shop)}_${slug(pack.entry.id)}`,
-          version: 1,
+          id: dayPriceId(pack, one),
+          version: one.version ?? 1,
           shop: { public_id: slug(one.shop), name: one.shop, zone: one.zone, ...planted },
           amount_xof: one.amount,
           confirmed_at: one.confirmedAt,
           expires_at: dayAfter(one.confirmedAt),
-          reservable: true,
+          reservable: (one.units ?? 0) > 0,
           ...planted,
         }))
     : [];
@@ -3486,7 +3595,16 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
 // Stage 3, slice 5 (B12, B08 / Prix demandés): a buyer's price requests, as the contract describes them
 // (`countPriceInquiryShops`, `createPriceInquiry`, `listMyPriceInquiries`, `getPriceInquiry`): one open
 // request a pack, private answers for the buyer who asked alone (T11, A07), each judged at the server's time.
-export type FakeAnswer = { shop: string; zone: Place; amount: number; answeredAt: string; page?: boolean };
+export type FakeAnswer = {
+  shop: string;
+  zone: Place;
+  amount: number;
+  answeredAt: string;
+  page?: boolean;
+  version?: number;
+  /** As a day's price's. */
+  units?: number;
+};
 export type FakeInquiry = {
   id: string;
   /** Someone else's: never told from one that isn't there (T7). */
@@ -3516,6 +3634,8 @@ const soonestOf = (ends: string[]): string | undefined => [...ends].sort()[0];
 const holdsNow = (from: string) =>
   Date.parse(from) <= Date.parse(world.priceTime) && Date.parse(world.priceTime) < Date.parse(dayAfter(from));
 
+export const answerIdOf = (one: FakeInquiry, answer: Pick<FakeAnswer, "shop">) => `ans_${one.id}_${slug(answer.shop)}`;
+
 function askedBody(one: FakeInquiry) {
   const prices = dayPricesOf(
     one.pack,
@@ -3525,13 +3645,13 @@ function askedBody(one: FakeInquiry) {
     .filter((it) => holdsNow(it.answeredAt))
     .sort((a, b) => a.amount - b.amount)
     .map((it) => ({
-      id: `ans_${one.id}_${slug(it.shop)}`,
-      version: 1,
+      id: answerIdOf(one, it),
+      version: it.version ?? 1,
       shop: { name: it.shop, zone: it.zone, ...(it.page === false ? {} : { public_id: slug(it.shop) }), ...planted },
       amount_xof: it.amount,
       answered_at: it.answeredAt,
       expires_at: dayAfter(it.answeredAt),
-      reservable: false,
+      reservable: one.pack.followed && (it.units ?? 0) > 0,
       ...planted,
     }));
   return {

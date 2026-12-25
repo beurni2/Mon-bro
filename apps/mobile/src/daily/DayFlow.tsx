@@ -24,6 +24,7 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { zonesQuery } from "../api/profile.ts";
 import { tb } from "../copy/index.ts";
+import { priceReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
@@ -34,6 +35,7 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { answersNow, answersWords, askWordsOf, endsOf, isOpen, zonesToAsk } from "./askWords.ts";
 import { countHolds, endsOfPacks, findPacks, packViewOf, pastOf, pricesViewOf } from "./dayWords.ts";
 import { cut, noneIsKnown, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { sawPrice } from "./seen.ts";
 import { useAsk } from "./useAsk.ts";
 import { carryZones, useCarriedZones, useDayZones, type DayZones } from "./zones.tsx";
 
@@ -210,14 +212,29 @@ export function DayPricesScreen() {
   const toList = () => {
     router.dismissTo(LIST);
   };
+  const { session } = useSession();
+  // The review reads the price again (src/daily/ReservePriceFlow.tsx); a guest signs in first and lands on
+  // it, with the zones of this comparison (T19).
+  const reserve = (priceId: string) => {
+    const price = read?.prices.find((one) => one.id === priceId);
+    if (!price) return;
+    sawPrice(price.id, price.amount);
+    const review = priceReview(variantId, price.id);
+    if (session.status === "signedIn") router.push(review);
+    else {
+      if (zones.kind === "ready") carryZones(zones.all);
+      router.push({ pathname: "/connexion", params: { next: review } });
+    }
+  };
   const notFollowed = variantId === "" || read === null || read?.followed === false;
   const stale = read && view ? staleOf(prices, read.serverTime, online, retry) : null;
   // No price left in what was read, and too old a copy to say there's none.
   const unknown = view?.prices.length === 0 && !noneIsKnown(prices, online, now - Date.parse(read?.serverTime ?? ""));
-  // A price that left is said, with what's left (T51).
+  // A price that left is said, with what's left (T51); not from under another page.
   useAnnounce(
     view && view.over > 0 ? `over-${String(view.over)}` : null,
     view?.summary?.spoken ?? tb(unknown ? "daily.outdated" : "daily.noneHere"),
+    focused,
   );
   if (read?.mergedInto && read.mergedInto !== variantId)
     return <Redirect href={{ pathname: "/prix-du-jour/[id]", params: { id: read.mergedInto } }} />;
@@ -249,6 +266,7 @@ export function DayPricesScreen() {
       onShop={(publicId) => {
         toShop(router, publicId)?.();
       }}
+      onReserve={online ? reserve : null}
       onWiden={
         zones.kind === "ready" && !notFollowed && (view?.prices.length === 0 || zones.extra.length > 0)
           ? () => {

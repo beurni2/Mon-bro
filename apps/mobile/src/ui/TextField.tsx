@@ -61,6 +61,8 @@ type Props = {
   /** The field appears where a button was (B30's « Ajouter une précision »): a screen reader's focus goes
    * to it (T51), the keyboard left closed. */
   opens?: boolean | undefined;
+  /** A short count already filled in (B22's quantity): touched, it's selected, so a figure takes its place. */
+  selectsAll?: boolean | undefined;
   testID?: string;
 };
 
@@ -91,6 +93,7 @@ export function TextField({
   note,
   held,
   opens,
+  selectsAll,
   testID,
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -130,6 +133,7 @@ export function TextField({
             }}
             editable={editable && !held}
             maxLength={maxLength}
+            selectTextOnFocus={selectsAll}
             autoComplete={autoComplete}
             textContentType={textContentType}
             autoCapitalize={autoCapitalize}
@@ -284,6 +288,7 @@ const styles = StyleSheet.create({
   field: {
     minHeight: touch,
     borderWidth: 1,
+    borderStyle: "solid",
     borderColor: color.control,
     borderRadius: radius.control,
     backgroundColor: color.surface,

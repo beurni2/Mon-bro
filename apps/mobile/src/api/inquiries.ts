@@ -42,12 +42,16 @@ export type AskedOfPack = { asked: AskedSummary | null; serverTime: string };
 /** A shop's answer to this buyer, and to nobody else (T11). */
 export type PrivateAnswer = {
   id: string;
+  /** What reserving at it names (T27): the shop answering again makes a new one. */
+  version: number;
   /** `publicId`: its public page's; null for a branch that has none yet. */
   shop: { publicId: string | null; name: string; zone: string };
   amount: number;
   answeredAt: string;
   /** Its last instant: from then on it no longer holds, whatever was read (T2). */
   expiresAt: string;
+  /** Whether the server says one can be reserved at it now (FQ111). */
+  reservable: boolean;
 };
 
 export type AskedDetail = Asked & {
@@ -72,10 +76,12 @@ const askedDetail = (body: PriceInquiryBody): AskedDetail => ({
   ...asked(body),
   answers: body.answers.map((one) => ({
     id: one.id,
+    version: one.version,
     shop: { publicId: one.shop.public_id ?? null, name: one.shop.name, zone: one.shop.zone.name },
     amount: one.amount_xof,
     answeredAt: one.answered_at,
     expiresAt: one.expires_at,
+    reservable: one.reservable,
   })),
   lowest: body.lowest ? dayPrice(body.lowest) : null,
   serverTime: body.server_time,

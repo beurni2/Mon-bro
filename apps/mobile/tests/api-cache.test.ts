@@ -173,6 +173,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.reservationPreview('{"offerId":"off-1"}'),
     ["reservation"],
     ["reserve-unanswered"],
+    ["reserve-unanswered", "prix qte-1"],
     ["my-reservations", "res-1"],
     // Slice 8a (B23): the pickup code and the purchase, memory only, never kept on the phone (T13).
     keys.pickupCode("res-1"),

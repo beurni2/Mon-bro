@@ -1,17 +1,17 @@
 // Errors for TalkBack and VoiceOver (ux §03: "Announce the first invalid field and move focus there
 // on submit"): a new error is said once when it appears, keyed on what failed rather than on the
 // words, so a wait counting down isn't read out every second; and a field takes focus back when
-// its own error appears. When a list or a question closes, focus goes back to what opened it.
+// its own error appears. A page under another one says nothing until it's back in front (`inFront`). When a list or a question closes, focus goes back to what opened it.
 import { createContext, useContext, useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
 
-export function useAnnounce(key: string | null, text: string | undefined) {
+export function useAnnounce(key: string | null, text: string | undefined, inFront = true) {
   const said = useRef<string | null>(null);
   useEffect(() => {
-    if (key === said.current) return;
+    if (!inFront || key === said.current) return;
     said.current = key;
     if (key !== null && text) AccessibilityInfo.announceForAccessibility(text);
-  }, [key, text]);
+  }, [inFront, key, text]);
 }
 
 /** Focuses the input when an error appears (not on the first render, nor while it stays), unless
