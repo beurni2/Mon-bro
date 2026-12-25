@@ -17,6 +17,7 @@ import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { CHECK_FIXTURES } from "./check-fixtures.ts";
 import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
+import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES } from "./photo-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { REVIEW_FIXTURES } from "./review-fixtures.ts";
@@ -119,6 +120,9 @@ const sixQueues = [
   { queue: "intent_reports", open: 4 },
   { queue: "catalog_proposals", open: 2 },
 ];
+
+// What waits among the simulated partner's payments (T44).
+const financeCounts = { payments_to_check: 3, refunds_to_check: 2, simulated: true };
 
 // S03's verification (handoff 2's F38 to F44; handoff 1's F52 to F54): Maison Awa's dossier, sent
 // again after a request for information, with two branches, two documents and a category the
@@ -1361,6 +1365,21 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     ...overview,
     body: { ...overviewBody(["support"]), queues: sixQueues },
   },
+  // Finance's own count (S09), read by finance alone, then beside the six queues by an admin; none waiting; and
+  // one support may not read, which the API never sends.
+  "web-overview-finance": { ...overview, body: { ...overviewBody(["finance"]), finance: financeCounts } },
+  "web-overview-queues-finance": {
+    ...overview,
+    body: { ...overviewBody(["admin", "finance"], "dev", sixQueues), finance: financeCounts },
+  },
+  "web-overview-finance-none": {
+    ...overview,
+    body: { ...overviewBody(["finance"]), finance: { payments_to_check: 0, refunds_to_check: 0, simulated: true } },
+  },
+  "web-overview-finance-planted": {
+    ...overview,
+    body: { ...overviewBody(["support"], "dev", sixQueues), finance: financeCounts },
+  },
   // Two proposals waiting, and nothing in the other five.
   "web-overview-queues-some": {
     ...overview,
@@ -2314,6 +2333,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...MESSAGE_FIXTURES,
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
+  ...PAYMENT_FIXTURES,
   // S02's photo library (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).

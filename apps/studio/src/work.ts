@@ -8,7 +8,10 @@ import type { OverviewBody } from "./api.ts";
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
 
-type QueueName = OverviewBody["queues"][number]["queue"];
+type Finance = NonNullable<OverviewBody["finance"]>;
+/** The queues that come in the overview's `finance`: finance's own counts, one a list. */
+const FINANCE_QUEUES = ["payments_to_check"] as const satisfies readonly (keyof Finance)[];
+type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
   readonly href: string;
@@ -45,11 +48,17 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioMessageReports",
   },
+  payments_to_check: {
+    href: "/finances/paiements",
+    action: "overview.examine",
+    operation: "listStudioPaymentsToCheck",
+  },
 };
 
 const GROUPS = [
   { key: "catalog", queues: ["verifications", "catalog_proposals"] },
   { key: "assistance", queues: ["support_cases", "intent_reports", "review_reports", "message_reports"] },
+  { key: "finance", queues: FINANCE_QUEUES },
 ] as const satisfies readonly { readonly key: string; readonly queues: readonly QueueName[] }[];
 
 export interface QueueRow {
@@ -64,14 +73,19 @@ export interface QueueGroup {
   readonly key: (typeof GROUPS)[number]["key"];
   readonly title: StringKey;
   readonly rows: readonly QueueRow[];
+  /** Its money is the simulated partner's (T44). */
+  readonly simulated: boolean;
 }
 
 /** The groups these roles can list, each with its queues; none when they can list no queue. */
 export function workGroups(
   queues: readonly { readonly queue: string; readonly open: number }[],
   roles: readonly StudioRole[],
+  /** Finance's counts; absent for a role that has no part in them, and until the API counts them. */
+  finance?: Finance,
 ): readonly QueueGroup[] {
   const counts = new Map(queues.map(({ queue, open }) => [queue, open]));
+  if (finance !== undefined) for (const queue of FINANCE_QUEUES) counts.set(queue, finance[queue]);
   return GROUPS.flatMap(({ key, queues: names }) => {
     const rows = names.flatMap((queue): QueueRow[] => {
       const waiting = counts.get(queue);
@@ -79,6 +93,15 @@ export function workGroups(
       if (waiting === undefined || !allows(roles, operation)) return [];
       return [{ queue, title: `overview.queue.${queue}`, waiting, link: waiting > 0 ? { href, label: action } : null }];
     });
-    return rows.length === 0 ? [] : [{ key, title: `overview.group.${key}` as const, rows }];
+    return rows.length === 0
+      ? []
+      : [
+          {
+            key,
+            title: `overview.group.${key}` as const,
+            rows,
+            simulated: key === "finance" && finance?.simulated === true,
+          },
+        ];
   });
 }

@@ -127,6 +127,41 @@ test("finance has no queue, and the page says so without a count", async ({ page
   await shoot(page, "S01-bureau-aucune-file", ["1280", "390"]);
 });
 
+test("finance's payments to check are a queue of their own, said to be simulated, for the roles that read them", async ({
+  page,
+  context,
+}) => {
+  await plant(context, "__Host-mb_session", studioSession());
+  await mock(context, { getStudioOverview: "example=web-overview-queues-finance" });
+  await page.goto("/a-traiter");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Boutiques et catalogue",
+    "Assistance",
+    "Finances",
+  ]);
+  const finance = group(page, "Finances");
+  await expect(finance.getByRole("listitem")).toHaveText([
+    /^Paiements à vérifier\s*3 à traiter\s*Examiner\s:\sPaiements à vérifier$/u,
+  ]);
+  await expect(finance.getByText("Simulation — aucun argent réel", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Simulation/u)).toHaveCount(1);
+  await expect(finance.getByRole("link")).toHaveAttribute("href", "/finances/paiements");
+  await accessible(page);
+  await shoot(page, "S01-bureau-finances");
+  // Finance alone reads its own group, and nothing waiting is one sentence.
+  await mock(context, { getStudioOverview: "example=web-overview-finance" });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Finances"]);
+  await mock(context, { getStudioOverview: "example=web-overview-finance-none" });
+  await page.reload();
+  await expect(page.getByText("Rien à traiter pour le moment.")).toBeVisible();
+  // Support never reads the count, were it ever sent.
+  await mock(context, { getStudioOverview: "example=web-overview-finance-planted" });
+  await page.reload();
+  await expect(rows(page)).toHaveCount(5);
+  expect(await page.content()).not.toMatch(/payments_to_check|Paiements à vérifier|Simulation/u);
+});
+
 test("the header says who is signed in, their roles and the environment, once", async ({ page, context }) => {
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=pilot" });
@@ -166,7 +201,7 @@ test("when the overview doesn't answer, a decision and the header name no one", 
   await expect(page.getByText(/Administration/u)).toHaveCount(0);
   await expect(page.getByText(/^Environnement /u)).toHaveCount(0);
   // Every area shows while the roles aren't known; each page still answers for itself (T6).
-  await expect(menu(page).getByRole("link")).toHaveCount(5);
+  await expect(menu(page).getByRole("link")).toHaveCount(6);
 });
 
 test("production carries no environment's name (D2)", async ({ page, context }) => {

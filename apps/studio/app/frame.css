@@ -619,6 +619,22 @@ html:has(.drawer[open]) {
   max-width: none;
 }
 
+/* A reference and "Copier" on one line, the label level with both. */
+.facts > div:has(> dd > .copy) {
+  align-items: center;
+}
+
+.facts dd:has(> .copy) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--mon_bro-space-4);
+}
+
+.facts dd > .copy > .link-button {
+  padding: 0;
+}
+
 .fact-actions {
   display: flex;
   flex-wrap: wrap;
@@ -903,6 +919,10 @@ a.primary {
   .record-history > .card {
     padding-top: 0;
     border-top: 0;
+  }
+
+  .record-history > .card + .card {
+    margin-top: var(--mon_bro-space-5);
   }
 
   .worklist .open {

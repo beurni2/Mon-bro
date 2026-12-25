@@ -102,6 +102,9 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/catalogue/vocabulaire/x": "catalog/search/vocabulary",
   "/catalogue/vocabulaire/x/modifier": "catalog/search/vocabulary",
   "/catalogue/x": "catalog/proposals",
+  "/finances": null,
+  "/finances/paiements": "finance/payments",
+  "/finances/paiements/x": "finance/payments",
   "/reglages": null,
   "/reglages/equipe": "settings/team",
   "/reglages/fonctions": "settings/switches",
@@ -118,12 +121,13 @@ const PLACES: Readonly<Record<string, string | null>> = {
 const labels = (key: AreaKey, roles: Roles) => areaPages(areaOf(key), roles).map((page) => t(page.label));
 
 describe("Studio's areas", () => {
-  it("are the specification's, with its words, and Finances waits for its first page", () => {
+  it("are the specification's, with its words", () => {
     expect(AREAS.map((area) => t(area.name))).toEqual([
       "À traiter",
       "Catalogue",
       "Boutiques",
       "Assistance",
+      "Finances",
       "Réglages",
     ]);
   });
@@ -138,6 +142,7 @@ describe("Studio's areas", () => {
       "Recherches",
     ]);
     expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes", "Activité du marché"]);
+    expect(labels("finance", ["admin"])).toEqual(["Paiements"]);
     expect(labels("settings", ["admin"])).toEqual(["Localités et zones", "Équipe et accès", "Fonctions", "Technique"]);
     expect(groupPages(SEARCH_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
       "Mots des acheteurs",
@@ -176,6 +181,7 @@ describe("Studio's areas", () => {
       catalog: "/catalogue",
       shops: "/boutiques",
       assistance: "/assistance/dossiers",
+      finance: "/finances/paiements",
       settings: "/reglages/localites",
     });
     // Support reads one page of Catalogue, the searches without results: the area opens on it.
@@ -184,6 +190,7 @@ describe("Studio's areas", () => {
       catalog: "/catalogue/recherches-sans-resultat",
       shops: "/boutiques",
       assistance: "/assistance/dossiers",
+      finance: null,
       settings: "/reglages/localites",
     });
     expect(opens(["finance"])).toEqual({
@@ -191,9 +198,17 @@ describe("Studio's areas", () => {
       catalog: null,
       shops: null,
       assistance: null,
+      finance: "/finances/paiements",
       settings: "/reglages/ia",
     });
-    expect(opens([])).toEqual({ work: null, catalog: null, shops: null, assistance: null, settings: null });
+    expect(opens([])).toEqual({
+      work: null,
+      catalog: null,
+      shops: null,
+      assistance: null,
+      finance: null,
+      settings: null,
+    });
     // Roles the overview couldn't give: every area, and each page's own answer decides (T6).
     expect(opens(null)).toEqual(opens(["admin"]));
   });

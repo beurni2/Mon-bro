@@ -57,6 +57,38 @@ describe("workGroups", () => {
     expect(seen(["finance", "admin"])).toEqual([...ALL]);
   });
 
+  it("shows finance's payments in their own group, last, to the roles that read them (S09)", () => {
+    const finance = { payments_to_check: 3, refunds_to_check: 2, simulated: true };
+    const shown = (roles: Parameters<typeof workGroups>[1], counts = finance) =>
+      workGroups(all(1), roles, counts).filter((group) => group.key === "finance");
+    for (const role of ["admin", "finance"] as const) {
+      expect(shown([role])).toEqual([
+        {
+          key: "finance",
+          title: "overview.group.finance",
+          simulated: true,
+          rows: [
+            {
+              queue: "payments_to_check",
+              title: "overview.queue.payments_to_check",
+              waiting: 3,
+              link: { href: "/finances/paiements", label: "overview.examine" },
+            },
+          ],
+        },
+      ]);
+    }
+    expect(workGroups(all(1), ["admin"], finance).at(-1)?.key).toBe("finance");
+    expect(workGroups([], ["finance"], finance)).toHaveLength(1);
+    // Support reads no payment, whatever the API sends; a count of none offers nothing to press.
+    expect(shown(["support"])).toEqual([]);
+    expect(shown(["finance"], { ...finance, payments_to_check: 0, simulated: false })).toMatchObject([
+      { simulated: false, rows: [{ waiting: 0, link: null }] },
+    ]);
+    // Until the API counts them, there's no group: never a count of none that wasn't counted.
+    expect(workGroups(all(1), ["finance"])).toEqual([]);
+  });
+
   it("leaves out a queue the API didn't count, one Studio has no words for, and an empty group", () => {
     const groups = workGroups(
       [
