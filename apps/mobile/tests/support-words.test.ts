@@ -2,7 +2,8 @@
 // in each state (fixtures/lab.ts `labSupport`): the hold said only while it holds, the history in
 // order, the money as answered (T35), references and dates heard in full (T4), and what the buyer may
 // still do.
-import { labPickup, labReceipt, labSupport } from "../fixtures/lab.ts";
+import { labPaymentCases, labPayments, labPickup, labReceipt, labSupport } from "../fixtures/lab.ts";
+import { PAYMENT_PROBLEMS } from "../src/api/shapes.ts";
 import { caseAbout, standingCase, type CaseSummary, type OwnCase } from "../src/api/support.ts";
 import { tb } from "../src/copy/index.ts";
 import {
@@ -11,6 +12,8 @@ import {
   caseViewOf,
   intentAbout,
   openedOnOf,
+  paymentAbout,
+  problemChoices,
   purchaseAbout,
   reservationAbout,
 } from "../src/requests/supportWords.ts";
@@ -190,6 +193,7 @@ test("the case behind a reservation: the one that holds it, else one standing, e
     kind: "pickup_problem",
     state: "open",
     subject: { type: "reservation", id: "res_1", reference: null, title: "Polo", branch: null },
+    payment: null,
     onHold: false,
     openedAt: "2026-12-03T11:10:00.000Z",
     ...more,
@@ -209,4 +213,75 @@ test("the case behind a reservation: the one that holds it, else one standing, e
   expect(plain(caseLineOf(holding, Date.parse("2026-12-03T12:00:00.000Z")).text)).toBe(
     "Dossier C2XL-9PDF · ouvert le 3 décembre à 11:10",
   );
+});
+
+describe("a case about a payment (Stage 4, slice 3)", () => {
+  const { open, decided } = labPaymentCases;
+
+  test("what the form shows: our reference, the product and its shop, what was paid; and each problem in words", () => {
+    const about = paymentAbout(labPayments.partial);
+    expect(plain(about.reference.text)).toBe("Paiement B3KT-7WQE");
+    expect(plain(about.line)).toBe("Ventilateur sur pied 16 pouces · Boutique A · Gounghin");
+    expect(about.money.map(({ label, value }) => [label, plain(value)])).toEqual([
+      ["Paiement intégral", "15 000 F CFA"],
+    ]);
+    expect(about).toMatchObject({ note: null, simulated: true });
+    expect(paymentAbout({ ...labPayments.partial, simulated: false }).simulated).toBe(false);
+    const said = problemChoices(PAYMENT_PROBLEMS).map(({ label }) => label);
+    expect(new Set(said).size).toBe(PAYMENT_PROBLEMS.length);
+  });
+
+  test("the case: its payment, the shop, the problem, and no word of a pickup", () => {
+    const view = viewOf(open);
+    expect(view.about.map(({ text }) => plain(text))).toEqual([
+      "Paiement D9CW-3ZFA · Huile végétale · Marque du Marché · bidon de 5 L",
+      "Boutique A · Gounghin",
+      "Je n’ai pas reçu mon remboursement",
+    ]);
+    expect(view).toMatchObject({ simulated: true, consequences: null, mayAdd: true, mayContest: false });
+    expect(view.status?.body).toBeNull();
+    // One this version doesn't know isn't said.
+    expect(viewOf({ ...open, payment: { ...open.payment, problem: null } }).about).toHaveLength(2);
+  });
+
+  test("a decision: for the buyer, what goes back and what it waits for; for the shop, no sum at all", () => {
+    const rows = (one: OwnCase) => viewOf(one).consequences?.rows.map(({ label, value }) => [label, plain(value)]);
+    const lines = (one: OwnCase) => viewOf(one).consequences?.lines.map(({ text }) => text);
+    const waits = "Il partira quand la boutique aura rendu l’argent.";
+    expect(viewOf(decided).status?.title).toBe("Décision de Mon Bro en ta faveur");
+    expect(rows(decided)).toEqual([
+      ["Payé en ligne", "15 000 F CFA"],
+      ["Payé au comptoir", "0 F CFA"],
+      ["Remboursement décidé", "10 000 F CFA"],
+    ]);
+    expect(lines(decided)).toEqual([waits]);
+    expect(lines({ ...decided, payment: { ...decided.payment, waits: false } })).toEqual([]);
+
+    const supplied: OwnCase = {
+      ...decided,
+      payment: { ...decided.payment, givenBack: false, waits: false },
+      resolution: { ...decided.resolution, money: { ...decided.resolution.money, refundDue: 0 } },
+    };
+    expect(viewOf(supplied).status?.title).toBe("Ton dossier est clos");
+    // Nothing goes back by this decision, whatever else the payment is still owed: its page alone says that (T34).
+    expect(viewOf(supplied).consequences).toBeNull();
+    expect(
+      viewOf({ ...supplied, resolution: { ...supplied.resolution, money: null } as never }).consequences,
+    ).toBeNull();
+    // Contested: the decision keeps its words.
+    const appeal = { statement: "…", sentAt: decided.serverTime, answer: null, answeredAt: null };
+    expect(viewOf({ ...decided, state: "appealed", appeal }).appeal?.contested.title).toBe(
+      "Décision de Mon Bro en ta faveur",
+    );
+  });
+
+  test("Moi's list names the payment and its shop, and says once that the money is simulated", () => {
+    const list = caseListOf(labPaymentCases.list, Date.parse(decided.serverTime));
+    expect(list.simulated).toBe(true);
+    expect(list.open[0]?.about.map(({ text }) => plain(text))).toEqual([
+      "Paiement D9CW-3ZFA · Huile végétale · Marque du Marché · bidon de 5 L",
+      "Boutique A · Gounghin",
+    ]);
+    expect(caseListOf(labSupport.list, Date.parse(labSupport.listAt)).simulated).toBe(false);
+  });
 });

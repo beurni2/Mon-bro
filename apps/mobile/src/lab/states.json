@@ -1261,6 +1261,29 @@
     "reference": "design/reference/screens/B30-pris-en-charge.png"
   },
   {
+    "id": "B30-paiement",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
+    "id": "B30-paiement-probleme-choisi",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
+    "id": "B30-paiement-dossier-ouvert",
+    "reference": "design/reference/screens/B30-joindre-une-preuve.png"
+  },
+  {
+    "id": "B30-dossier-paiement",
+    "reference": "design/reference/screens/B30-pris-en-charge.png"
+  },
+  {
+    "id": "B30-remboursement-decide",
+    "reference": "design/reference/screens/B30-resolu.png"
+  },
+  {
+    "id": "B30-mes-dossiers-paiement"
+  },
+  {
     "id": "B30-resolu",
     "reference": "design/reference/screens/B30-resolu.png"
   },

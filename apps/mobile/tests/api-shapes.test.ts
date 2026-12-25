@@ -3,6 +3,7 @@
 // missing what the screens rely on is refused, never trusted.
 import openapi from "@monbro/contracts/openapi.json";
 
+import { PAYMENT_CASES } from "../../../packages/contracts/src/fixtures/payments.ts";
 import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
@@ -1070,6 +1071,31 @@ test("the buyer's support cases are read as the contract gives them; one that ca
   expect(JSON.stringify(kept)).not.toContain("https://");
 });
 
+test("a case about a payment is read as the contract writes it; one that can't say which payment is refused (app/st4-payment-help)", () => {
+  // Written and checked by the contract, and served by its mock once this app reads them.
+  const { opened, open, waiting, summary } = PAYMENT_CASES as unknown as Record<string, Record<string, unknown>>;
+  for (const value of [opened, open, waiting]) expect(isSupportCase(value)).toBe(true);
+  expect(isSupportCasePage({ items: [summary], server_time: open?.server_time })).toBe(true);
+  const payment = waiting?.payment as Record<string, unknown>;
+  const about = (more: Record<string, unknown>) => isSupportCase({ ...waiting, payment: { ...payment, ...more } });
+  expect(isSupportCase({ ...waiting, payment: undefined })).toBe(false);
+  for (const field of [
+    "payment_id",
+    "reference",
+    "problem",
+    "product_title",
+    "branch",
+    "simulated",
+    "awaiting_recovery",
+  ])
+    expect([field, about({ [field]: undefined })]).toEqual([field, false]);
+  // A problem or a decision a later version adds is read, and says nothing: never that money goes back, or waits.
+  const later = { ...waiting, payment: { ...payment, problem: "later", decision: "later" } };
+  expect(isSupportCase(later)).toBe(true);
+  expect(ownCase(later as never).payment).toMatchObject({ problem: null, givenBack: false, waits: false });
+  expect(ownCase(waiting as never).payment).toMatchObject({ problem: "defective", givenBack: true, waits: true });
+});
+
 test("the branch's counts are read as the contract gives them, each absent for a role that can't act on it (app/st2-pro-dashboard)", () => {
   const answers = examples("getBranchDashboard") as Record<string, unknown>[];
   expect(answers.length).toBeGreaterThan(1);
@@ -1723,6 +1749,8 @@ test("a buyer's payments are read as the contract gives them: money taken or giv
     { ...confirmed, for: undefined },
     { ...confirmed, started_at: "hier" },
     { ...confirmed, can_check: undefined },
+    { ...confirmed, problems: undefined },
+    { ...confirmed, problems: [1] },
     { ...confirmed, server_time: undefined },
     back({ ...given, confirmed_at: undefined }),
     back({ ...given, state: "in_progress" }),

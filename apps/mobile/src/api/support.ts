@@ -1,21 +1,30 @@
 // The buyer's support cases (B30; spec §14, §17; docs/plans/stage-2-app-support.md): opened about a
-// reservation or a purchase, read, added to, and contested once. Each answer is copied field by field
+// reservation, a purchase or a payment, read, added to, and contested once. Each answer is copied field by field
 // (T9). A case's evidence is kept as a count alone: the signed addresses of its photos are never kept,
 // shown or cached (T14). Memory only (src/api/keys.ts `supportCase`). Every write is one command
 // (T54): its key is the screen's (src/api/commands.ts), the same for every try.
 import { commandHeaders } from "./commands.ts";
+import type { PaymentProblem } from "./payments.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isSupportCase, isSupportCasePage, type SupportCaseBody, type SupportCaseSummaryBody } from "./shapes.ts";
+import {
+  isSupportCase,
+  isSupportCasePage,
+  PAYMENT_PROBLEMS,
+  type SupportCaseBody,
+  type SupportCaseSummaryBody,
+} from "./shapes.ts";
 
-/** What a case is about: the reservation to collect (B22, B23), the purchase handed over (B24), a request
- * of the buyer's (B08), or nothing of theirs in particular (Moi), with no id. */
-export type CaseAbout = { type: "reservation" | "purchase" | "intent"; id: string } | { type: "none"; id: "" };
+/** What a case is about: the reservation to collect (B22, B23), the purchase handed over (B24), a payment
+ * (B28), a request of the buyer's (B08), or nothing of theirs in particular (Moi), with no id. */
+export type CaseAbout =
+  { type: "reservation" | "purchase" | "payment" | "intent"; id: string } | { type: "none"; id: "" };
 
 /** The contract's kinds for each (T54: the server refuses a kind and a subject that don't go together). */
 const KIND = {
   reservation: "pickup_problem",
   purchase: "purchase_problem",
+  payment: "payment_problem",
   intent: "other",
   none: "other",
 } as const satisfies Record<CaseAbout["type"], SupportCaseBody["kind"]>;
@@ -31,6 +40,22 @@ export type CaseSubject = {
   reference: string | null;
   title: string;
   branch: { name: string; zone: string } | null;
+};
+
+/** The payment it's about. Its amounts are the payment's own (B28). */
+export type CasePayment = {
+  id: string;
+  reference: string;
+  /** What the buyer reported; null for one this version doesn't know. */
+  problem: PaymentProblem | null;
+  title: string;
+  branch: { name: string; zone: string };
+  /** The simulated partner's money: said wherever it shows (T44). */
+  simulated: boolean;
+  /** Decided for the buyer: what's left of the money goes back. */
+  givenBack: boolean;
+  /** It leaves only once the shop's money is back: never said to be on its way (T34; FQ128). */
+  waits: boolean;
 };
 
 export type CaseStep = {
@@ -55,6 +80,7 @@ export type OwnCase = {
   kind: SupportCaseBody["kind"];
   state: SupportCaseBody["state"];
   subject: CaseSubject | null;
+  payment: CasePayment | null;
   statement: string;
   /** How many photos it holds: none, after a photo that didn't join it, is said (B30). */
   photos: number;
@@ -66,7 +92,10 @@ export type OwnCase = {
   serverTime: string;
 };
 
-export type CaseSummary = Pick<OwnCase, "id" | "reference" | "kind" | "state" | "subject" | "onHold" | "openedAt">;
+export type CaseSummary = Pick<
+  OwnCase,
+  "id" | "reference" | "kind" | "state" | "subject" | "payment" | "onHold" | "openedAt"
+>;
 
 const subjectOf = (body: SupportCaseBody["subject"]): CaseSubject | null =>
   body
@@ -79,12 +108,27 @@ const subjectOf = (body: SupportCaseBody["subject"]): CaseSubject | null =>
       }
     : null;
 
+const paymentOf = (body: SupportCaseBody["payment"]): CasePayment | null =>
+  body
+    ? {
+        id: body.payment_id,
+        reference: body.reference,
+        problem: PAYMENT_PROBLEMS.includes(body.problem) ? body.problem : null,
+        title: body.product_title,
+        branch: { name: body.branch.name, zone: body.branch.zone.name },
+        simulated: body.simulated,
+        givenBack: body.decision === "given_back",
+        waits: body.decision === "given_back" && body.awaiting_recovery,
+      }
+    : null;
+
 export const ownCase = (body: SupportCaseBody): OwnCase => ({
   id: body.id,
   reference: body.reference,
   kind: body.kind,
   state: body.state,
   subject: subjectOf(body.subject),
+  payment: paymentOf(body.payment),
   statement: body.statement,
   photos: body.evidence.length,
   onHold: body.on_hold,
@@ -127,6 +171,7 @@ const summaryOf = (body: SupportCaseSummaryBody): CaseSummary => ({
   kind: body.kind,
   state: body.state,
   subject: subjectOf(body.subject),
+  payment: paymentOf(body.payment),
   onHold: body.on_hold,
   openedAt: body.opened_at,
 });
@@ -179,15 +224,17 @@ export const caseAbout = (cases: readonly CaseSummary[], aboutId: string): CaseS
     .filter((one) => one.subject?.id === aboutId)
     .reduce<CaseSummary | null>((last, one) => (last && last.openedAt >= one.openedAt ? last : one), null);
 
+/** What the buyer says of it: their words, the photo when it's ready and, about a payment alone, which problem
+ * it is. */
+export type CaseReport = { problem: PaymentProblem | null; statement: string; photoId: string | null };
+
 /** `POST /v1/support-cases`: a problem at the counter for a reservation, after the handover for a
- * purchase, anything else about a request or about nothing in particular, with the buyer's words and the
- * photo when it's ready. */
+ * purchase, about a payment, or anything else about a request or about nothing in particular. */
 export async function openCase(
   send: Send,
   key: string,
   about: CaseAbout,
-  statement: string,
-  photoId: string | null,
+  { problem, statement, photoId }: CaseReport,
 ): Promise<Fetched<OwnCase>> {
   const answer: Fetched<SupportCaseBody> = await fetched(
     send,
@@ -197,14 +244,20 @@ export async function openCase(
       headers: commandHeaders(key),
       body: {
         kind: KIND[about.type],
-        ...(about.type === "none" ? {} : { subject: { type: about.type, id: about.id } }),
+        ...(about.type === "none"
+          ? {}
+          : about.type === "payment"
+            ? { payment: { payment_id: about.id, problem: problem ?? "other" } }
+            : { subject: { type: about.type, id: about.id } }),
         statement,
         ...(photoId === null ? {} : { photo_upload_ids: [photoId] }),
       },
     },
     isSupportCase,
   );
-  if ((answer.data.subject?.id ?? "") !== about.id) throw new FailureError({ kind: "unavailable" });
+  const { subject, payment } = answer.data;
+  if (((about.type === "payment" ? payment?.payment_id : subject?.id) ?? "") !== about.id)
+    throw new FailureError({ kind: "unavailable" });
   return { data: ownCase(answer.data), at: answer.at };
 }
 
