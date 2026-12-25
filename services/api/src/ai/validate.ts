@@ -937,10 +937,13 @@ function packSizeSaid(
     const core = contentOf(words, fact.at);
     const negation = negationOf(words, core, names);
     if (refuses(negation) || orAnother(words, core)) return undefined;
-    const quoted = keysOf(lettersRead(fact.said));
+    // A quote may be the figures alone (« 25 » of « 25 kg »): the word right after them is their unit, or none is.
+    const [last, next] = [words[fact.at.at(-1) ?? -1], words[(fact.at.at(-1) ?? -1) + 1]];
+    const quote = next !== undefined && next.clause === last?.clause ? `${fact.said} ${next.text}` : fact.said;
+    const quoted = keysOf(lettersRead(quote));
     const sizes = sizesIn(lettersRead(text)).filter(({ value }) => quoted.includes(sizeKey(value)));
     if (sizes.some(({ heard }) => heard === "unclear")) return undefined;
-    const written = keysOf(fact.said).filter((key) => keysOf(text).includes(key));
+    const written = keysOf(text);
     for (const { value, heard } of sizes) {
       const sure = written.includes(sizeKey(value)) && negation === undefined && heard === "whole";
       found.set(sizeKey(value), { value, source: sure ? "explicit" : "inferred" });
