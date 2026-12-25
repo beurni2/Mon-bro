@@ -6,6 +6,7 @@ import { ACCOUNTS, balances, type Account, type Line, type MoneyEvent } from "@m
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, onceWaiting, rolledBack, sqlState } from "../database.ts";
+import { removeOrders } from "../money/orders.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { randomId as id } from "../random.ts";
 import { AT, branch, variant } from "./pack-rows.ts";
@@ -112,7 +113,31 @@ async function debit(tx: TransactionSql, of: string | null, r: Row = {}): Promis
   await tx`INSERT INTO app.debit ${tx(made)}`;
   return made.id;
 }
-/** Inserts an entry about `of`, with these lines; its id. */
+/**
+ * Makes the refunds of `of` those its journal owes, as whoever writes one must (0061): what's owed is one more refund's,
+ * and one for what's left once some is gone. ./refunds.test.ts says what's refused.
+ */
+async function refunded(tx: TransactionSql, of: string): Promise<void> {
+  const [sums] = await tx<[{ owed: number; due: number }]>`
+    SELECT (SELECT coalesce(sum(app.journal_change(l.account, l.side, l.amount_xof)), 0)::float8
+            FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
+            WHERE j.debit_id = ${of} AND l.account = 'buyer_refund_payable') AS owed,
+           (SELECT coalesce(sum(amount_xof), 0)::float8 FROM app.refund WHERE debit_id = ${of} AND state = 'due') AS due`;
+  let { due } = sums;
+  if (due > sums.owed) {
+    await tx`UPDATE app.refund SET state = 'cancelled', to_send = false, version = version + 1
+             WHERE debit_id = ${of} AND state = 'due'`;
+    due = 0;
+  }
+  if (sums.owed <= due) return;
+  await tx`
+    INSERT INTO app.refund ${tx({
+      ...{ id: id("rfd"), reference: reference(), debit_id: of, amount_xof: sums.owed - due, currency: "XOF" },
+      ...{ provider: "simulated", environment: "simulation", simulated: true, reason: "not_supplied" },
+      ...{ owed_since: AT, created_at: AT, updated_at: AT, state: "due", to_send: true, version: 1 },
+    })}`;
+}
+/** Inserts an entry about `of`, with these lines, and the refund of what it owes; its id. */
 async function entry(
   tx: TransactionSql,
   of: string | null,
@@ -137,6 +162,7 @@ async function entry(
   for (const [account, side, amount] of lines) {
     await tx`INSERT INTO app.journal_line ${tx({ entry_id: made.id, account, side, amount_xof: amount })}`;
   }
+  if (of !== null && lines.some(([account]) => account === "buyer_refund_payable")) await refunded(tx, of);
   return made.id;
 }
 const CONFIRMED = [
@@ -559,6 +585,7 @@ describe("the journal (app.journal_entry, app.journal_line; T40)", () => {
       const other = sql.begin(`isolation level ${level}`, (tx) => back(tx));
       await expect(other).rejects.toThrow(/written under READ COMMITTED/u);
     }
+    await removeOrders(sql);
     await dropBooks(sql);
   });
 

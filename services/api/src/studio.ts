@@ -78,7 +78,7 @@ export async function getStudioOverview(
         ] as const
       ).flatMap(([queue, list, open]) => (decided(list).allowed ? [{ queue, open: open ?? 0 }] : [])),
       aiSpending: await spendingLine(tx, actor, now),
-      finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps) : undefined,
+      finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now) : undefined,
       now,
     };
   });

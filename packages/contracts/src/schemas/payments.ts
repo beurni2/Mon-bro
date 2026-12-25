@@ -39,7 +39,7 @@ export const PaymentState = named(
 
 export const RefundState = named(
   "RefundState",
-  "due: owed, not sent yet; in_progress: the partner has it (« Remboursement en cours »); confirmed: the partner's evidence says the buyer has it, the only state that reads « remboursé » (T34); to_verify: late, refused by the partner, or answered in a way someone must read (« Remboursement à vérifier »; FQ126); cancelled: closed with nothing given back, because the partner took the payment back first, or because another refund took its place (T41).",
+  "due: owed, and not at the partner: not sent yet, or never received and sent again; in_progress: the partner has it (« Remboursement en cours »); confirmed: the partner's evidence says the buyer has it, the only state that reads « remboursé » (T34); to_verify: late, refused by the partner, or answered in a way someone must read (« Remboursement à vérifier »; FQ126); cancelled: closed with nothing given back, because the partner took the payment back first, or because another refund took its place (T41).",
   Type.Enum(["due", "in_progress", "confirmed", "to_verify", "cancelled"]),
 );
 
@@ -100,7 +100,7 @@ export const Refund = named(
         "Decided, but the shop was already paid: it leaves only once that money is back at the partner (FQ128). Always with `due`, and never said to be on its way.",
     }),
     owed_since: instant(OWED_SINCE),
-    sent_at: opt(instant("When the partner was first asked. Absent until it is.")),
+    sent_at: opt(instant("When the partner was first asked. Never with `due`.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),
   }),
 );
@@ -179,7 +179,7 @@ export const Payment = named(
     purchase_id: opt(id("The purchase it belongs to. Absent until Stage 6 makes one.")),
     can_check: Type.Boolean({
       description:
-        "« Vérifier le statut » may ask the partner again (`checkPaymentAttempt`): the state is `pending` or `to_verify`.",
+        "« Vérifier le statut » may ask the partner again (`checkPaymentAttempt`): the state is `pending` or `to_verify`, and the partner may still say how it ends. False when only Mon Bro can settle it, as with another amount than asked.",
     }),
     server_time: serverTime(),
   }),

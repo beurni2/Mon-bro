@@ -10,7 +10,7 @@
 import type postgres from "postgres";
 import { endOrder, handOver, lockOrder, openOrder, setFinalPrice, type EndedBecause } from "../money/paid-orders.ts";
 import { startPayment } from "../money/payments.ts";
-import { OUTCOME_NAMES, type OutcomeName } from "../money/simulated-outcomes.ts";
+import { canPlay, OUTCOME_NAMES, type OutcomeName } from "../money/simulated-outcomes.ts";
 import { SIMULATED, type SimulatedPlays } from "../money/simulated-partner.ts";
 import type { Clock } from "../time/clock.ts";
 
@@ -30,7 +30,7 @@ export interface MoneyDeps {
 /** An act and what it takes: `order=…` may be left out after an `open` of the same run. */
 const ACTS = {
   open: ["buyer", "branch", "product", "maximum", "deposit", "condition"],
-  pay: ["order", "outcome"],
+  pay: ["order", "outcome", "refund"],
   price: ["order", "amount"],
   end: ["order", "because"],
   "hand-over": ["order"],
@@ -40,6 +40,9 @@ const ACTS = {
 } as const satisfies Record<string, readonly string[]>;
 type ActName = keyof typeof ACTS;
 export const MONEY_ACTS = Object.keys(ACTS) as readonly ActName[];
+
+/** The ways a refund can go: all of the partner's but being debited twice. */
+const REFUND_OUTCOMES = OUTCOME_NAMES.filter((outcome) => canPlay("refund", outcome));
 
 /** The most an order may cost, as `app.paid_order` says. */
 const MOST_XOF = 1_000_000_000;
@@ -160,6 +163,8 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
       }
       case "pay": {
         const outcome = one<OutcomeName>("outcome", OUTCOME_NAMES, "success");
+        // The first refund this payment then owes, whenever that is.
+        const refund = given.has("refund") ? one<OutcomeName>("refund", REFUND_OUTCOMES) : undefined;
         const { reference, value } = await onOrder(async (tx, order) => {
           const started = await startPayment(tx, order, SIMULATED, await clock.sample(tx));
           if (!("paymentId" in started)) return { outcome: started.outcome, payment: undefined };
@@ -167,12 +172,17 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
             { reference: string }[]
           >`SELECT reference FROM app.payment WHERE id = ${started.paymentId}`;
           // Decided at the partner's before the payment is committed, so before the worker can send it.
-          if (started.outcome === "started" && row !== undefined)
+          if (started.outcome === "started" && row !== undefined) {
             await plays.play("collection", row.reference, outcome);
+            if (refund !== undefined) await plays.play("refund", row.reference, refund);
+          }
           return { outcome: started.outcome, payment: row?.reference };
         });
         if (value.outcome === "started")
-          say(`pay: started the payment ${value.payment ?? ""} of ${reference}; the partner will answer: ${outcome}`);
+          say(
+            `pay: started the payment ${value.payment ?? ""} of ${reference}; the partner will answer: ${outcome}` +
+              (refund === undefined ? "" : `, then to its refund: ${refund}`),
+          );
         else if (value.outcome === "found")
           say(`pay: ${reference} already has the payment ${value.payment ?? ""}, not settled yet; nothing was started`);
         else throw new MoneyScriptError(`pay: ${reference} waits for no payment (${value.outcome})`);
@@ -254,19 +264,30 @@ async function pricesOf(tx: Tx, orderId: string): Promise<{ readonly least: numb
   return row;
 }
 
-/** An order and its payments, by our references. */
+/** An order, its payments and their refunds, by our references. */
 async function shown(tx: Tx, orderId: string): Promise<string[]> {
   const [order] = await tx<{ state: string; final: number | null; handed: boolean; because: string | null }[]>`
     SELECT state, final_price_xof::float8 AS final, handed_over_at IS NOT NULL AS handed, ended_because AS because
     FROM app.paid_order WHERE id = ${orderId}`;
   const payments = await tx<
-    { reference: string; state: string; trouble: string | null; taken: number | null; pays: boolean; owed: number }[]
+    {
+      reference: string;
+      state: string;
+      trouble: string | null;
+      taken: number | null;
+      pays: boolean;
+      owed: number;
+      refunds: { reference: string; state: string; trouble: string | null; amount: number; reason: string }[];
+    }[]
   >`
     SELECT p.reference, p.state, p.trouble, d.taken_xof::float8 AS taken,
            d.id IS NOT NULL AND o.paid_by IS NOT DISTINCT FROM d.id AS pays,
            coalesce((SELECT sum(app.journal_change(l.account, l.side, l.amount_xof))
                      FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
-                     WHERE j.debit_id = d.id AND l.account = 'buyer_refund_payable'), 0)::float8 AS owed
+                     WHERE j.debit_id = d.id AND l.account = 'buyer_refund_payable'), 0)::float8 AS owed,
+           ARRAY(SELECT json_build_object('reference', r.reference, 'state', r.state, 'trouble', r.trouble,
+                                          'amount', r.amount_xof, 'reason', r.reason)
+                 FROM app.refund r WHERE r.debit_id = d.id ORDER BY r.created_at, r.id) AS refunds
     FROM app.payment p JOIN app.paid_order o ON o.id = p.order_id LEFT JOIN app.debit d ON d.id = p.debit_id
     WHERE p.order_id = ${orderId} ORDER BY p.started_at, p.id`;
   return [
@@ -276,7 +297,7 @@ async function shown(tx: Tx, orderId: string): Promise<string[]> {
       ...(order?.handed === true ? ["handed over"] : []),
       ...(order?.because == null ? [] : [order.because]),
     ].join(", "),
-    ...payments.map(({ reference, state, trouble, taken, pays, owed }) =>
+    ...payments.flatMap(({ reference, state, trouble, taken, pays, owed, refunds }) => [
       [
         `payment ${reference} ${state}`,
         ...(trouble === null ? [] : [trouble]),
@@ -284,6 +305,14 @@ async function shown(tx: Tx, orderId: string): Promise<string[]> {
         ...(pays ? ["pays the order"] : []),
         ...(owed === 0 ? [] : [`${String(owed)} F CFA owed back`]),
       ].join(", "),
-    ),
+      ...refunds.map((refund) =>
+        [
+          `refund ${refund.reference} ${refund.state}`,
+          ...(refund.trouble === null ? [] : [refund.trouble]),
+          `${String(refund.amount)} F CFA`,
+          refund.reason,
+        ].join(", "),
+      ),
+    ]),
   ];
 }

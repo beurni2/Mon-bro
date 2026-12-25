@@ -29,6 +29,8 @@ export function installationId(): string {
 
 /** What 0058 and 0059 keep of an order, its payments and its money. */
 export const KEPT_MONEY = [
+  "refund_event",
+  "refund",
   "payment_event",
   "payment",
   "partner_message",
@@ -47,8 +49,8 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
 }
 
 /**
- * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with their debits, the
- * journal's entries about them, and what the partner said of them.
+ * Removes the paid orders `which` selects and the payments `unasked` (debits nobody asked for), with their debits and
+ * refunds, the journal's entries about them, and what the partner said of them.
  */
 export async function removePaidOrders(
   tx: TransactionSql,
@@ -59,12 +61,14 @@ export async function removePaidOrders(
   const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
     SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
   if (orders.length === 0 && payments.length === 0) return;
-  const ids = payments.map(({ id }) => id);
-  const references = payments.map(({ reference }) => reference);
   const debits = [
     ...payments.flatMap(({ debit_id: debit }) => (debit === null ? [] : [debit])),
     ...(await tx<{ id: string }[]>`SELECT id FROM app.debit WHERE order_id = ANY(${orders})`).map(({ id }) => id),
   ];
+  const refunds = await tx<{ id: string; reference: string }[]>`
+    SELECT id, reference FROM app.refund WHERE debit_id = ANY(${debits})`;
+  const ids = [...payments, ...refunds].map(({ id }) => id);
+  const references = [...payments, ...refunds].map(({ reference }) => reference);
   await tx`
     DELETE FROM app.job WHERE subject_id = ANY(${ids})
       OR subject_id IN (SELECT id FROM app.partner_message WHERE about_reference = ANY(${references}))`;
@@ -73,7 +77,9 @@ export async function removePaidOrders(
     tx,
     KEPT_MONEY,
     () => tx`
-      WITH steps AS (DELETE FROM app.payment_event WHERE payment_id = ANY(${ids})),
+      WITH back AS (DELETE FROM app.refund_event WHERE refund_id = ANY(${ids})),
+           given AS (DELETE FROM app.refund WHERE id = ANY(${ids})),
+           steps AS (DELETE FROM app.payment_event WHERE payment_id = ANY(${ids})),
            paid AS (DELETE FROM app.payment WHERE id = ANY(${ids})),
            told AS (DELETE FROM app.partner_message WHERE about_reference = ANY(${references})),
            answered AS (DELETE FROM app.partner_answer WHERE reference = ANY(${references})),

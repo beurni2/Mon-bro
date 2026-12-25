@@ -64,7 +64,9 @@ export const STUDIO_PAYMENT_OPERATIONS: Operation[] = [
       "S10: with `to_check=true`, only the refunds with a `trouble` (FQ126), as À traiter counts them; with `state`, only those of the states asked; with both, only those that are both; with neither, all.",
     studioRoles: FINANCE,
     query: Type.Object({
-      to_check: opt(Type.Boolean({ description: "Only those to check: the ones with a `trouble`." })),
+      to_check: opt(
+        Type.Boolean({ description: "Only those to check: the ones with a `trouble`, however they ended." }),
+      ),
       state: opt(
         Type.Array(RefundState, { minItems: 1, maxItems: 5, uniqueItems: true, description: "Only these states." }),
       ),
@@ -88,7 +90,7 @@ export const STUDIO_PAYMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/refunds/{refund_id}/reconcile",
     summary: "Ask the partner about a refund",
     description:
-      "S10 / « Vérifier le statut » (spec §30; UX10; F16): asks the partner about this very instruction, with the reason, and waits a few seconds at most. Pressed twice, it asks twice at most and sends nothing (T41). A refund not sent yet, confirmed or cancelled answers `nothing_to_ask`.",
+      "S10 / « Vérifier le statut » (spec §30; UX10; F16): asks the partner about this very instruction, with the reason, and waits a few seconds at most. Pressed twice, it asks twice at most and sends nothing (T41). A refund never sent answers `nothing_to_ask`, and so does one confirmed or cancelled, unless it has a `trouble`.",
     studioRoles: FINANCE,
     body: s.StudioRefundReconcile,
     ok: { status: 200, json: s.StudioRefundCheck },

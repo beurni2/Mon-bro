@@ -1,13 +1,15 @@
 // The journal, as the server writes it (spec §16; T24, T38, T40; ADR-077; docs/plans/stage-4-journal.md). What an entry
 // moves is the domain's to say (packages/domain/src/money/posting.ts), from what the debit's own lines hold; this reads
 // them under the lock that decides, and writes the entry. The database refuses one that doesn't balance, takes more
-// than the debit holds, or is the second for the same thing (0058).
+// than the debit holds, or is the second for the same thing (0058). An entry that owes a buyer something makes the refund
+// that gives it back, so nothing is owed that nobody will send (T39, T41; ./refunds.ts).
 
 import { balances, posting, type Balances, type Line, type MoneyEvent } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
+import { makeRefund, type RefundReason } from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -19,6 +21,8 @@ export interface Source {
   /** The record's id: the debit, the order, a refund, a payout's line, a decision. One entry of each kind for each. */
   readonly id: string;
   readonly happenedAt: bigint;
+  /** Why its buyer is owed what it gives back. Always said when it owes them something. */
+  readonly because?: RefundReason;
 }
 
 /** What a debit's lines leave on each account. */
@@ -69,4 +73,9 @@ export async function post(tx: Tx, debitId: string, event: DebitEvent, source: S
       lines.map(({ account, side, amount }) => ({ entry_id: entryId, account, side, amount_xof: amount })),
     )}
   `;
+  const owed = lines.find(({ account, side }) => account === "buyer_refund_payable" && side === "credit");
+  if (owed === undefined) return;
+  if (source.because === undefined)
+    throw new Error(`journal: ${event.kind} owes its buyer something, and nothing says why`);
+  await makeRefund(tx, { debitId, amountXof: owed.amount, reason: source.because }, now);
 }

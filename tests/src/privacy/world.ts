@@ -92,6 +92,7 @@ import {
 import {
   applyMessage,
   askPartner,
+  askRefund,
   equivalenceKey,
   fakeEmbedding,
   fold,
@@ -272,6 +273,8 @@ export interface OwnZones {
 
 /** Which planted payment (`PlantedWorld["payments"]`). */
 export type PaymentOf = "paid" | "second" | "waiting" | "wrong" | "reversed" | "others" | "unasked";
+/** Which planted refund (`PlantedWorld["refunds"]`). */
+export type RefundOf = "given" | "refused" | "others";
 /** A payment, by its id and each reference Studio may search it by. */
 export interface PlantedPayment {
   readonly id: string;
@@ -711,6 +714,13 @@ export interface PlantedWorld extends World {
    * `unasked` debit, which is no buyer's.
    */
   readonly payments: Readonly<Record<PaymentOf, PlantedPayment>>;
+  /**
+   * What goes back of those payments (`plantPayments`; B28, S10; 0061): of `paid`, the difference, `given` back by the
+   * partner; of its `second` debit, the whole, `refused` by the partner; and the `others` buyer's difference, refused too.
+   */
+  readonly refunds: Readonly<Record<RefundOf, { readonly id: string; readonly reference: string }>>;
+  /** A refund's version now. */
+  refundVersion(refundId: string): Promise<number>;
   /** An alert's version now. */
   alertVersion(alertId: string): Promise<number>;
   /**
@@ -1298,13 +1308,17 @@ export const PRICE_CHECK = inS05("getStudioPriceCheck", "recordStudioPriceCheck"
 const MY_PAYMENTS = ["listMyPayments", "getPaymentAttempt", "checkPaymentAttempt"];
 const MY_PAYMENT = ["getPaymentAttempt", "checkPaymentAttempt"];
 const PAYERS: Reading = { roles: ["buyer.owner", "buyer.other"], onlyIn: MY_PAYMENTS };
-/** Where Studio's finance and administration read payments (S09): all of them, then one, with the partner's own reference. */
+/** Where Studio's finance and administration read payments (S09, S10): all of them, then one, with the partner's own reference. */
 const inS09 = (...operations: readonly string[]): Reading => ({
   roles: ["studio.finance", "studio.admin"],
   onlyIn: operations,
 });
 const PAYMENTS = inS09("listStudioPaymentsToCheck", "searchStudioPayments", "getStudioPayment", "checkStudioPayment");
 const ONE_PAYMENT = inS09("getStudioPayment", "checkStudioPayment");
+/** Where they read refunds (S10): one of them, with the partner's own reference and what's said of it, or all. */
+const ONE_REFUND_READS = ["getStudioRefund", "reconcileStudioRefund", "followStudioRefund", "relaunchStudioRefund"];
+export const ONE_REFUND = inS09(...ONE_REFUND_READS);
+const REFUNDS = inS09("listStudioRefunds", ...ONE_REFUND_READS);
 
 /** A reported request's id: in every S05 answer. */
 export const STUDIO_REQUESTS: Reading = inS05(...STUDIO_REQUEST_READS);
@@ -1876,12 +1890,14 @@ export async function plantWorld(
   // The owning buyer and Studio's support and admin read the first branch's name and ids as the branch of a
   // case's subject too (slice 8), and Studio's as the branch of a reported review (part 3), never its landmark. Studio's
   // read all three where a price of its is checked (`plantChecks`).
-  // Whoever paid there reads its name and ids as their payment's branch, and so do finance and administration (`plantPayments`).
+  // Whoever paid there reads its name and ids as their payment's branch, and so do finance and administration, and as a
+  // refund's (`plantPayments`).
   const branchName = {
     ...nameSentinel("the first branch's name", refs(FIRST_BRANCH_STAFF)),
     alsoTo: [
       PAYERS,
       PAYMENTS,
+      REFUNDS,
       ownerReads,
       OTHERS_RESERVED,
       OWNER_CASES,
@@ -1945,13 +1961,14 @@ export async function plantWorld(
     reason,
     {
       ...shopSentinel("the merchant's id", [merchant], [...refs(MERCHANT_STAFF), ...DOSSIER_READERS]),
-      alsoTo: [PAYERS, PAYMENTS, ownerReads, OTHERS_RESERVED, OWNER_CASES, STUDIO_CASE_SUBJECTS],
+      alsoTo: [PAYERS, PAYMENTS, REFUNDS, ownerReads, OTHERS_RESERVED, OWNER_CASES, STUDIO_CASE_SUBJECTS],
     },
     {
       ...shopSentinel("the first branch's id", [branch], refs(FIRST_BRANCH_STAFF)),
       alsoTo: [
         PAYERS,
         PAYMENTS,
+        REFUNDS,
         ownerReads,
         OTHERS_RESERVED,
         OWNER_CASES,
@@ -2366,8 +2383,9 @@ export async function plantWorld(
             exceptIn: ["getStudioOverview"],
             alsoTo: [
               { roles: [own], onlyIn: ["getStudioOverview"] },
-              // Who asked the partner about a payment is in its history (S09); support asks nothing there.
-              ...(role === "support" ? [] : [ONE_PAYMENT]),
+              // Who asked the partner about a payment is in its history (S09), who did anything about a refund in its own
+              // (S10), and who follows it beside it; support does nothing there.
+              ...(role === "support" ? [] : [ONE_PAYMENT, REFUNDS]),
             ],
           }),
     };
@@ -2413,7 +2431,7 @@ export async function plantWorld(
     label: "studio.admin's id",
     forms: [studioUsers["studio.admin"]],
     visibleTo: ["studio.admin", "studio.support"],
-    alsoTo: ONE_PAYMENT,
+    alsoTo: [ONE_PAYMENT, REFUNDS],
   });
 
   const catalog = await plantCatalog();
@@ -2461,7 +2479,7 @@ export async function plantWorld(
     }),
   };
   const checks = await plantChecks(prices);
-  const payments = await plantPayments();
+  const { payments, refunds } = await plantPayments();
   const cases = await plantCases();
   const accounts = await plantAccesses();
   const following = {
@@ -5805,13 +5823,13 @@ export async function plantWorld(
   }
 
   /**
-   * Payments at the first branch (`PlantedWorld["payments"]`; B28, S09; 0058, 0059), started, answered and told of by the
+   * Payments at the first branch and their refunds (`PlantedWorld["payments"]`; B28, S09, S10; 0058 to 0061), started, answered and told of by the
    * server's own code, the partner's part said here. Each sum and reference is its buyer's, in their payments alone, and
    * finance's and administration's: no shop, and not Studio's support, reads any. The partner's own reference is Studio's
    * alone; the order's too, until a shop reads its sales. What the partner wrote, a payer's number among it, is for nobody
    * (T13, T56).
    */
-  async function plantPayments(): Promise<PlantedWorld["payments"]> {
+  async function plantPayments(): Promise<Pick<PlantedWorld, "payments" | "refunds">> {
     const payer = phoneSentinel("the payer's number, in the partner's own words");
     sentinels.push(payer);
     const raw = JSON.stringify({ payer: payer.e164 });
@@ -5820,9 +5838,12 @@ export async function plantWorld(
     const saying = (movements: readonly Movement[]): PartnerAdapter => ({
       ...adapter,
       startCollection: () => Promise.resolve({ movements, declined: null, raw }),
+      requestRefund: () => Promise.resolve({ movements, declined: null, raw }),
     });
-    const read = (roles: readonly Role[], onlyIn: readonly string[], alsoTo: Reading) => (sentinel: Sentinel) =>
-      sentinels.push({ ...sentinel, visibleTo: roles, onlyIn, alsoTo });
+    const read =
+      (roles: readonly Role[], onlyIn: readonly string[], ...alsoTo: readonly Reading[]) =>
+      (sentinel: Sentinel) =>
+        sentinels.push({ ...sentinel, visibleTo: roles, onlyIn, alsoTo });
     const theirsOf = (label: string) => {
       const theirs = `SIM-${letters(16)}`;
       sentinels.push({ ...shopSentinel(`the partner's reference of ${label}`, [theirs], []), alsoTo: ONE_PAYMENT });
@@ -5834,7 +5855,7 @@ export async function plantWorld(
         SELECT p.id, p.reference, o.id AS order_id, o.reference AS ordered
         FROM app.payment p LEFT JOIN app.paid_order o ON o.id = p.order_id WHERE ${where}`;
       if (row === undefined) throw new Error(`privacy: ${label} wasn't made`);
-      const mine = read(readers, MY_PAYMENTS, PAYMENTS);
+      const mine = read(readers, MY_PAYMENTS, PAYMENTS, REFUNDS);
       mine(shopSentinel(`${label}'s id`, [row.id], []));
       mine(shopSentinel(`${label}'s reference`, [row.reference], []));
       if (row.order_id !== null && row.ordered !== null)
@@ -5852,7 +5873,7 @@ export async function plantWorld(
     ) => {
       const theirs = theirsOf(label);
       const asked = priceSentinel(`what ${label} asked`, [], true);
-      read([buyer], MY_PAYMENTS, PAYMENTS)(asked);
+      read([buyer], MY_PAYMENTS, PAYMENTS, REFUNDS)(asked);
       const [order, payment] = await sql.begin(async (tx) => {
         const now = await clock.sample(tx);
         const id = await openOrder(
@@ -5884,11 +5905,19 @@ export async function plantWorld(
       movement,
       { ...movement, providerReference: again },
     ]);
-    const final = priceSentinel("the final price of what the owning buyer paid", []);
-    read(["buyer.owner"], MY_PAYMENT, ONE_PAYMENT)(final);
-    await sql.begin(async (tx) =>
-      setFinalPrice(tx, await lockOrder(tx, paid.orderId), final.amount, await clock.sample(tx)),
-    );
+    /** Its final price, and so the difference, which goes back: neither could be read as a planted code (`amountSentinel`). */
+    const price = async (label: string, buyer: "buyer.owner" | "buyer.other", of: typeof paid) => {
+      const named = `the final price of what ${label}`;
+      let final = priceSentinel(named, []);
+      while (/[6-9]{2}/u.test(String(of.asked - final.amount))) final = priceSentinel(named, []);
+      read([buyer], MY_PAYMENT, ONE_PAYMENT, ONE_REFUND)(final);
+      const difference = shopSentinel(`the difference with ${named}`, [String(of.asked - final.amount)], []);
+      read([buyer], MY_PAYMENTS, ONE_PAYMENT, REFUNDS)(difference);
+      await sql.begin(async (tx) =>
+        setFinalPrice(tx, await lockOrder(tx, of.orderId), final.amount, await clock.sample(tx)),
+      );
+    };
+    await price("the owning buyer paid", "buyer.owner", paid);
     const second = await known("the second debit", sql`p.repeats = ${paid.id}`, ["buyer.owner"], again);
     const waiting = await pays("the owning buyer's payment that waits", "buyer.owner", (movement) => [
       { ...movement, status: "pending", code: "IN_PROGRESS", effectiveAt: null },
@@ -5906,6 +5935,45 @@ export async function plantWorld(
       { ...movement, status: "reversed", code: "TAKEN_BACK", reversedAt: movement.effectiveAt },
     ]);
     const others = await pays("the other buyer's payment", "buyer.other", (movement) => [movement]);
+    await price("the other buyer paid", "buyer.other", others);
+
+    /** What goes back of a payment, asked of the partner, which gives it back or says it can't (S10). */
+    const refund = async (
+      label: string,
+      buyer: "buyer.owner" | "buyer.other",
+      of: string,
+      status: "confirmed" | "failed",
+    ) => {
+      const [row] = await sql<{ id: string; reference: string; amount: number }[]>`
+        SELECT r.id, r.reference, r.amount_xof::float8 AS amount
+        FROM app.refund r JOIN app.payment p ON p.debit_id = r.debit_id WHERE p.id = ${of}`;
+      if (row === undefined) throw new Error(`privacy: ${label} isn't owed`);
+      const its = read([buyer], MY_PAYMENT, ONE_PAYMENT, REFUNDS);
+      its(shopSentinel(`${label}'s id`, [row.id], []));
+      its(shopSentinel(`${label}'s reference`, [row.reference], []));
+      const back = `SIM-${letters(16)}`;
+      sentinels.push({ ...shopSentinel(`the partner's reference of ${label}`, [back], []), alsoTo: ONE_REFUND });
+      const { epochMicroseconds } = await sql.begin((tx) => clock.sample(tx));
+      const movement: Movement = {
+        ...{ kind: "refund", providerReference: back, reference: row.reference, status, code: "SAID" },
+        ...{ amount: row.amount, currency: "XOF", merchant, network: null, reversedAt: null },
+        effectiveAt: status === "confirmed" ? epochMicroseconds : null,
+      };
+      await askRefund({ sql, clock }, saying([movement]), row.id, "worker");
+      return { id: row.id, reference: row.reference };
+    };
+    const refunds = {
+      given: await refund("the refund the owning buyer had", "buyer.owner", paid.id, "confirmed"),
+      refused: await refund("the owning buyer's refused refund", "buyer.owner", second.id, "failed"),
+      others: await refund("the other buyer's refused refund", "buyer.other", others.id, "failed"),
+    };
+    // Asked about by both, each with their reason, in the refund's history alone.
+    for (const role of ["studio.finance", "studio.admin"] as const) {
+      const why = nameSentinel(`why ${role} asked about a refund`, []);
+      sentinels.push({ ...why, alsoTo: ONE_REFUND });
+      await sql`INSERT INTO app.refund_event (refund_id, kind, at, by_operator, note)
+                SELECT id, 'asked', updated_at, ${studioUsers[role]}, ${why.name} FROM app.refund WHERE id = ${refunds.refused.id}`;
+    }
 
     // A debit nobody asked for: only a message tells of one, applied as the worker does.
     const loose = theirsOf("the debit nobody asked for");
@@ -5942,9 +6010,9 @@ export async function plantWorld(
     );
     const unasked = await known("the debit nobody asked for", sql`p.provider_reference = ${loose}`, [], loose);
     // Nothing asks about them again: no worker runs here with a partner.
-    await sql`DELETE FROM app.job WHERE kind = 'payment.follow'
-              AND subject_id = ANY(${[paid, waiting, wrong, reversed, others].map(({ id }) => id)})`;
-    return { paid, second, waiting, wrong, reversed, others, unasked };
+    const followed = [paid, waiting, wrong, reversed, others, ...Object.values(refunds)].map(({ id }) => id);
+    await sql`DELETE FROM app.job WHERE kind IN ('payment.follow', 'refund.follow') AND subject_id = ANY(${followed})`;
+    return { payments: { paid, second, waiting, wrong, reversed, others, unasked }, refunds };
   }
 
   /**
@@ -6470,10 +6538,15 @@ export async function plantWorld(
     savings,
     checks,
     payments,
+    refunds,
     prices: { counted: prices.counted, suspended: prices.suspended, rivals: prices.rivals },
     priced,
     indexing,
     vocabulary,
+    async refundVersion(refundId) {
+      const [row] = await sql<{ version: number }[]>`SELECT version FROM app.refund WHERE id = ${refundId}`;
+      return row?.version ?? 0;
+    },
     async alertVersion(alertId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.price_alert WHERE id = ${alertId}`;
       return row?.version ?? 0;

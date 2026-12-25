@@ -8,26 +8,12 @@
 
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
-import { finishJob, jobAt, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
+import { jobAt, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import { later, pgInstant } from "../time/instants.ts";
-import {
-  PartnerReferenceReused,
-  PartnerUnreachable,
-  PartnerUnreadable,
-  type Heard,
-  type PartnerAdapter,
-} from "./partner.ts";
+import { ASKED_RECENTLY_MS, askAgain, hearPartner, PATIENCE_MS, unheard, type PartnerReply } from "./partner-talk.ts";
+import type { PartnerAdapter } from "./partner.ts";
 import { applyWord, lockCase, type Case } from "./payment-word.ts";
 import { addStep, changePayment, waitsForPartner } from "./payments.ts";
-
-/** The partner is asked about one payment at most this often, whoever asks. */
-const ASKED_RECENTLY_MS = 15_000;
-
-/** How long a person waits for its answer. The worker, which then asks again soon, waits as long as its adapter does. */
-export const PATIENCE_MS = 5_000;
-
-/** The contract's PartnerReply. */
-export type PartnerReply = "answered" | "unreachable" | "asked_recently" | "nothing_to_ask";
 
 /** Who asks: the worker, which alone sends the instruction; the buyer; or an operator, whose name the history keeps. */
 export type Asker = "worker" | "buyer" | { readonly operatorId: string };
@@ -81,16 +67,14 @@ export async function askPartner(
   if (typeof question === "string") return question;
 
   const { instruction, send, askedAt, mark } = question;
-  let heard: Heard | PartnerUnreadable | null;
-  try {
-    const answer = send ? partner.startCollection(instruction) : partner.lookupCollection(instruction.reference);
-    heard = await (byPerson ? within(patienceMs, answer) : answer);
-  } catch (error) {
-    // Another instruction under our reference says nothing of this one: its record will.
-    if (error instanceof PartnerUnreachable || error instanceof PartnerReferenceReused) heard = null;
-    else if (error instanceof PartnerUnreadable) heard = error;
-    else throw error;
-  }
+  const { reference } = instruction;
+  const heard = await hearPartner(
+    deps,
+    partner,
+    { kind: "collection", reference },
+    () => (send ? partner.startCollection(instruction) : partner.lookupCollection(reference)),
+    byPerson ? patienceMs : null,
+  );
 
   if (heard === null) {
     await deps.sql.begin(async (tx) => {
@@ -105,76 +89,18 @@ export async function askPartner(
     return "unreachable";
   }
 
-  // What it answered is kept first, whatever becomes of it after (T56).
-  const answerId = newId("ans");
-  const read = heard instanceof PartnerUnreadable ? null : heard;
-  const raw = Buffer.from(heard.raw, "utf8");
-  await deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    await tx`
-      INSERT INTO app.partner_answer ${tx({
-        id: answerId,
-        provider: partner.provider,
-        environment: partner.environment,
-        kind: "collection",
-        reference: instruction.reference,
-        readable: read !== null,
-        raw,
-        heard_at: pgInstant(now.epochMicroseconds),
-      })}
-    `;
-  });
   await deps.sql.begin(async (tx) => {
     const held = await lockCase(tx, deps.clock, partner, paymentId);
-    // One of its messages may be waiting for its turn: it was heard since our question, whatever it says.
-    const [unheard] = await tx`
-      SELECT 1 FROM app.partner_message
-      WHERE about_reference = ${instruction.reference} AND handled_at IS NULL
-        AND provider = ${partner.provider} AND environment = ${partner.environment} LIMIT 1
-    `;
     await applyWord(tx, held, {
       from: "record",
-      answerId,
-      movements: read?.movements ?? null,
-      declined: read !== null && read.declined !== null,
+      ...heard,
       askedAt,
-      latest: markOf(held) === mark && unheard === undefined,
+      latest: markOf(held) === mark && !(await unheard(tx, partner, reference)),
       byPerson,
     });
   });
   return "answered";
 }
-
-/** An answer that comes in time. One that comes later is let go. */
-async function within(ms: number, answer: Promise<Heard>): Promise<Heard> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new PartnerUnreachable("a person's question"));
-    }, ms);
-  });
-  try {
-    return await Promise.race([answer, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-/** How long after it was sent, or something was heard to ask about, and how often it's then asked about. */
-const GAPS: readonly (readonly [until: number, everyMs: number])[] = [
-  [MINUTE, ASKED_RECENTLY_MS],
-  [10 * MINUTE, MINUTE],
-  [70 * MINUTE, 5 * MINUTE],
-  [25 * HOUR, 30 * MINUTE],
-  [Number.POSITIVE_INFINITY, 6 * HOUR],
-];
-/** The wait before the next question about a payment that waits since `sinceMs` ago. */
-export const gapMs = (sinceMs: number): number => GAPS.find(([until]) => sinceMs < until)?.[1] ?? 6 * HOUR;
-
-/** How long a payment waits for its partner's adapter, where the worker has another one or none. */
-const NO_PARTNER_MS = 10 * MINUTE;
 
 /** The worker's `payment.follow`: sends a payment's instruction, then asks until its outcome is known (T35). */
 export async function followPayment(deps: WorkerDeps, job: ClaimedJob): Promise<string> {
@@ -183,21 +109,6 @@ export async function followPayment(deps: WorkerDeps, job: ClaimedJob): Promise<
   `;
   const { partner } = deps;
   const ours = payment?.provider === partner?.provider && payment?.environment === partner?.environment;
-  const reply = partner !== undefined && ours ? await askPartner(deps, partner, job.subjectId, "worker") : "no_partner";
-  return deps.sql.begin(async (tx) => {
-    const now = await deps.clock.sample(tx);
-    if (reply === "nothing_to_ask") return (await finishJob(tx, job, now)) ? reply : "superseded";
-    const [row] = await tx<{ since: string }[]>`
-      SELECT (extract(epoch FROM ${pgInstant(now.epochMicroseconds)}::timestamptz
-                                 - greatest(sent_at, started_at, ask_since)) * 1000)::int8::text AS since
-      FROM app.payment WHERE id = ${job.subjectId}
-    `;
-    const wait =
-      reply === "no_partner"
-        ? NO_PARTNER_MS
-        : reply === "asked_recently"
-          ? ASKED_RECENTLY_MS
-          : gapMs(Number(row?.since));
-    return (await waitJob(tx, job, now, wait)) ? reply : "superseded";
-  });
+  const turn = partner !== undefined && ours ? await askPartner(deps, partner, job.subjectId, "worker") : "no_partner";
+  return askAgain(deps, job, "payment", turn);
 }

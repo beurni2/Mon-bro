@@ -8,6 +8,7 @@
 import { PartnerUnreachable, PartnerUnreadable, type Movement } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
+import { drawn, type Draw } from "./drawn.ts";
 import { removeOrders } from "./orders.ts";
 import { DAY, HOUR, MINUTE, SECOND, trialOn, type PaymentWorld, type Seen } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
@@ -24,22 +25,6 @@ afterAll(async () => {
 const [FROM = 1, TO = 40] = (process.env["PAYMENT_RUNS"] ?? "1-40").split("-").map(Number);
 const LAG = 100 * SECOND;
 
-/** The mulberry32 generator: the same numbers for the same seed. */
-function drawn(seed: number) {
-  let state = seed;
-  const next = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-  return {
-    upTo: (most: number) => Math.floor(next() * (most + 1)),
-    chance: (of: number) => next() < of,
-    one: <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T,
-  };
-}
-
 /** A movement the partner holds under one of our references, as it was after each change. */
 interface Held {
   readonly ours: string;
@@ -52,7 +37,7 @@ interface Told {
   readonly says: Movement | null;
 }
 
-function aPartner(world: PaymentWorld, { upTo, chance, one }: ReturnType<typeof drawn>) {
+function aPartner(world: PaymentWorld, { upTo, chance, one }: Draw) {
   const held: Held[] = [];
   const messages: Told[] = [];
   /** The last change of each movement that a message we took told of. */

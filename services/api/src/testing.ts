@@ -46,8 +46,11 @@ export {
   type Taken,
 } from "./money/paid-orders.ts";
 export { startPayment } from "./money/payments.ts";
+export { coverTakenBack } from "./money/refund-word.ts";
 export { applyMessage, keepMessage } from "./money/partner-messages.ts";
-export { askPartner, gapMs, PATIENCE_MS, type PartnerReply } from "./money/payment-jobs.ts";
+export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";
+export { askPartner } from "./money/payment-jobs.ts";
+export { askRefund } from "./money/refund-jobs.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";

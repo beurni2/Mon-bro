@@ -92,6 +92,7 @@ const everything = async () => {
       'payments', (SELECT jsonb_agg(p ORDER BY p.id) FROM app.payment p),
       'journal', (SELECT jsonb_agg(l ORDER BY l.entry_id, l.account, l.side) FROM app.journal_line l),
       'steps', (SELECT jsonb_agg(e ORDER BY e.payment_id, e.seq) FROM app.payment_event e),
+      'refunds', (SELECT jsonb_agg(r ORDER BY r.id) FROM app.refund r),
       'heard', (SELECT jsonb_agg(m ORDER BY m.id) FROM app.partner_message m),
       'said', (SELECT jsonb_agg(m ORDER BY m.id) FROM app.simulated_message m),
       'theirs', (SELECT jsonb_agg(m ORDER BY m.provider_reference) FROM app.simulated_movement m),
@@ -130,7 +131,7 @@ describe("what the script reads", () => {
       ["", /^act 1 isn't one of open, pay, /u],
       [`show | ${typed}`, /^act 2 isn't one of /u],
       ["constructor", /^act 1 isn't one of /u],
-      [`pay; buyer=${typed}`, /^act 1, pay, takes order=…, outcome=…, and its detail 1 is none of them$/u],
+      [`pay; buyer=${typed}`, /^act 1, pay, takes order=…, outcome=…, refund=…, and its detail 1 is none of them$/u],
       [`pay; order=CMD-1; ${typed}`, /its detail 2 is none of them$/u],
       ["pay; order=", /its detail 1 is none of them$/u],
       [`pay; order=${"X".repeat(101)}`, /its detail 1 is none of them$/u],
@@ -174,27 +175,36 @@ describe("what it plays, on made-up money", () => {
       await at.play(
         `show; order=${reference.toLowerCase()} | price; order=${reference}; amount=12000 | show; order=${reference}`,
       );
+      const { debit } = await world.payment(id);
+      const refund = async () => (await world.refunds(debit ?? ""))[0]?.reference ?? "";
       expect(at.said.splice(0)).toEqual([
         `show: ${reference}: open`,
         `show: ${reference}: payment ${paid} confirmed, 15000 F CFA taken, pays the order`,
         `price: ${reference} succeeded at 12000 F CFA`,
         `show: ${reference}: successful, at 12000 F CFA`,
         `show: ${reference}: payment ${paid} confirmed, 15000 F CFA taken, pays the order, 3000 F CFA owed back`,
+        `show: ${reference}: refund ${await refund()} due, 3000 F CFA, price_difference`,
       ]);
+      // The script sent nothing: the worker does.
+      expect(world.askedBack).toEqual([]);
+      await world.pass(20 * SECOND);
       await at.play(`hand-over; order=${reference} | show; order=${reference}`);
-      expect(at.said.splice(0).slice(0, 2)).toEqual([
+      expect(at.said.splice(0)).toEqual([
         `hand-over: ${reference} is handed over`,
         `show: ${reference}: successful, at 12000 F CFA, handed over`,
+        `show: ${reference}: payment ${paid} confirmed, 15000 F CFA taken, pays the order`,
+        `show: ${reference}: refund ${await refund()} confirmed, 3000 F CFA, price_difference`,
       ]);
       await at.play(`take-back; payment=${paid}`);
       expect(at.said.splice(0)).toEqual([`take-back: the partner took back ${paid}, and will say so`]);
       expect((await world.payment(id)).state).toBe("confirmed");
       await world.pass(HOUR);
-      // Their money is back with them, so nothing is owed any more.
+      // They have all their money again, so nothing is owed any more.
       await at.play(`show; order=${reference}`);
       expect(at.said).toEqual([
         `show: ${reference}: successful, at 12000 F CFA, handed over`,
         `show: ${reference}: payment ${paid} reversed, taken_back, 15000 F CFA taken, pays the order`,
+        `show: ${reference}: refund ${await refund()} confirmed, 3000 F CFA, price_difference`,
       ]);
     }),
   );
@@ -220,6 +230,29 @@ describe("what it plays, on made-up money", () => {
         `end: ${reference} ended, minimum_not_met`,
         expect.stringMatching(new RegExp(`^show: ${reference}: [a-z_]+, minimum_not_met$`, "u")),
         `show: ${reference}: payment ${paid} confirmed, 3000 F CFA taken, pays the order, 3000 F CFA owed back`,
+        expect.stringMatching(new RegExp(`^show: ${reference}: refund \\S{9} due, 3000 F CFA, minimum_not_met$`, "u")),
+      ]);
+    }),
+  );
+
+  it(
+    "has the partner refuse the refund a payment will owe, and that refund alone",
+    trial(async (world) => {
+      const at = await stage(world);
+      await at.play(`${at.open} | pay; refund=refused`);
+      const { id, reference } = await at.order();
+      expect(at.said.splice(0)[1]).toMatch(/; the partner will answer: success, then to its refund: refused$/u);
+      await world.pass(20 * SECOND);
+      await at.play(`price; order=${reference}; amount=12000`);
+      await world.pass(HOUR);
+      await at.play(`end; order=${reference}; because=not_supplied`);
+      await world.pass(HOUR);
+      at.said.splice(0);
+      await at.play(`show; order=${reference}`);
+      const refunds = await world.refunds((await world.payment(id)).debit ?? "");
+      expect(at.said.slice(2)).toEqual([
+        `show: ${reference}: refund ${refunds[0]?.reference ?? ""} exception, refused, 3000 F CFA, price_difference`,
+        `show: ${reference}: refund ${refunds[1]?.reference ?? ""} confirmed, 12000 F CFA, not_supplied`,
       ]);
     }),
   );
@@ -288,6 +321,7 @@ describe("what it plays, on made-up money", () => {
         ["pay; outcome=success", "pay needs order=…, or an open before it"],
         [`pay; order=${unknown}`, "pay: no order has that reference"],
         [`pay; order=${reference}; outcome=${unknown}`, `pay: outcome is one of ${OUTCOME_NAMES.join(", ")}`],
+        [`pay; order=${reference}; refund=debited_twice`, /^pay: refund is one of success, (?!.*debited_twice)/u],
         [`price; order=${reference}`, "price needs amount=…"],
         [`price; order=${reference}; amount=12000`, `price: ${reference} isn't open and paid, so it takes no price`],
         [`end; order=${reference}`, /^end: because is one of minimum_not_met, /u],

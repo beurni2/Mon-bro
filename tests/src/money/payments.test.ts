@@ -16,7 +16,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { removeOrders } from "./orders.ts";
-import { asked, DAY, HOUR, inTurn, MINUTE, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
+import { asked, DAY, HOUR, inTurn, MINUTE, SECOND, trialOn, type PaymentWorld, type Seen } from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
@@ -158,6 +158,13 @@ describe("starting a payment (T33; F01)", () => {
 });
 
 describe("a debit that comes too late, or twice, goes back whole (T35; F05)", () => {
+  /** The one refund of a payment whose money is all given back. */
+  const wentBack = async (world: PaymentWorld, payment: Seen) => {
+    expect(await world.money(payment)).toEqual({});
+    const [refund, ...others] = await world.refunds(payment.debit ?? "");
+    expect(others).toEqual([]);
+    return { amount: refund?.amount, reason: refund?.reason, state: refund?.state };
+  };
   it(
     "is confirmed as taken after its order ended, and owed back",
     trial(async (world) => {
@@ -169,7 +176,7 @@ describe("a debit that comes too late, or twice, goes back whole (T35; F05)", ()
       await world.pass(HOUR);
       const payment = await world.payment(order);
       expect(payment).toMatchObject({ state: "confirmed", pays: false });
-      expect(await world.money(payment)).toEqual({ partner_clearing: 15_000, buyer_refund_payable: 15_000 });
+      expect(await wentBack(world, payment)).toEqual({ amount: 15_000, reason: "no_place", state: "confirmed" });
     }),
   );
   it(
@@ -182,7 +189,8 @@ describe("a debit that comes too late, or twice, goes back whole (T35; F05)", ()
       const [first, second] = await world.payments(order);
       if (first === undefined || second === undefined) throw new Error("two payments");
       expect(await world.money(first)).toEqual({ partner_clearing: 15_000, customer_funds_pending: 15_000 });
-      expect(await world.money(second)).toEqual({ partner_clearing: 15_000, buyer_refund_payable: 15_000 });
+      expect(await wentBack(world, second)).toEqual({ amount: 15_000, reason: "no_place", state: "confirmed" });
+      expect(await world.refunds(first.debit ?? "")).toEqual([]);
       expect(second.reference).not.toBe(first.reference);
       expect((await world.steps(second.id))[0]).toBe("created");
     }),
@@ -202,7 +210,7 @@ describe("a debit that comes too late, or twice, goes back whole (T35; F05)", ()
       await world.pass(HOUR);
       const payment = await world.payment(order);
       expect(payment).toMatchObject({ state: "confirmed", pays: false });
-      expect(await world.money(payment)).toEqual({ partner_clearing: 15_000, buyer_refund_payable: 15_000 });
+      expect(await wentBack(world, payment)).toEqual({ amount: 15_000, reason: "no_place", state: "confirmed" });
       expect((await world.start(order)).outcome).toBe("started");
     }),
   );

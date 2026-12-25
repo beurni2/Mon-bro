@@ -2,8 +2,10 @@
 // section 11; docs/plans/stage-4-journal.md section 4).
 import {
   heldOf,
+  keepMessage,
   lockOrder,
   openOrder,
+  post,
   recordDebit,
   type OrderTerms,
   type PaidOrder,
@@ -63,6 +65,28 @@ export async function paidOrder(
   return { order: await lockOrder(tx, id), debit: paid.debitId };
 }
 
+/**
+ * What a debit still owes its buyer, given back at `now`, as the server leaves it once the partner said so: these orders
+ * have no payment for its own step to lock (./refunds.test.ts has that one).
+ */
+export async function giveBack(tx: TransactionSql, debit: string, now: ServerNow): Promise<void> {
+  const at = tx`to_timestamp(${String(now.epochMicroseconds)}::numeric / 1000000)`;
+  const [refund, ...others] = await tx<{ id: string; reference: string; amount: number }[]>`
+    UPDATE app.refund SET state = 'submitted', to_send = false, first_sent_at = ${at}, sent_at = ${at},
+           version = version + 1, updated_at = ${at}
+    WHERE debit_id = ${debit} AND state = 'due' RETURNING id, reference, amount_xof::int AS amount`;
+  if (refund === undefined || others.length > 0) throw new Error("not one refund to give back");
+  const { id, reference, amount } = refund;
+  await post(tx, debit, { kind: "refund_confirmed", amount }, { id, happenedAt: now.epochMicroseconds }, now);
+  await tx`UPDATE app.refund SET state = 'confirmed', confirmed_at = ${at}, version = version + 1, updated_at = ${at}
+           WHERE id = ${id}`;
+  const told = { id, movement: null, about: { kind: "refund", reference }, raw: id } as const;
+  const partner = { provider: "simulated", environment: "simulation", simulated: true } as const;
+  await keepMessage(tx, partner, told, Buffer.from(id), now);
+  await tx`INSERT INTO app.refund_event (refund_id, kind, at, said, effective_at, amount_xof, message_id)
+           SELECT ${id}, 'heard', ${at}, 'confirmed', ${at}, ${amount}, m.id FROM app.partner_message m WHERE m.event_id = ${id}`;
+}
+
 /** What a debit's money is now, account by account, those that hold nothing left out. */
 export async function holds(tx: TransactionSql, debit: string): Promise<Partial<Record<Account, number>>> {
   return Object.fromEntries(Object.entries(await heldOf(tx, debit)).filter(([, amount]) => amount !== 0));
@@ -115,6 +139,7 @@ export async function removeOrders(sql: Sql, others: readonly string[] = []): Pr
     await tx`DELETE FROM app.session WHERE user_id = ANY(${people})`;
     await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${people})`;
     await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${people})`;
+    await tx`DELETE FROM app.idempotency_record WHERE caller_id = ANY(${people})`;
     await tx`DELETE FROM app.app_user WHERE id = ANY(${people})`;
   });
 }
@@ -179,6 +204,32 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (sum(debits("merchant_receivable")) > paidOut) wrong.push(`${id}: the shop owes more than it was paid`);
     const pending = balances(own.map(line)).customer_funds_pending ?? 0;
     if (pending > 0 && !pays.has(id)) wrong.push(`${id}: it pays no order, and isn't owed back`);
+  }
+  const refunds = await tx<
+    { id: string; debit: string; amount: string; state: string; replaced: boolean; heard: boolean }[]
+  >`
+    SELECT r.id, r.debit_id AS debit, r.amount_xof AS amount, r.state,
+           EXISTS (SELECT 1 FROM app.refund again WHERE again.replaces = r.id) AS replaced,
+           EXISTS (SELECT 1 FROM app.refund_event e WHERE e.refund_id = r.id AND e.said = 'confirmed'
+                   AND e.amount_xof = r.amount_xof) AS heard
+    FROM app.refund r`;
+  const ofDebit = Map.groupBy(refunds, (refund) => refund.debit);
+  const sumOf = (some: readonly { readonly amount: string }[]) =>
+    some.reduce((total, { amount }) => total + Number(amount), 0);
+  for (const { id, taken: amount } of debits) {
+    const own = ofDebit.get(id) ?? [];
+    const open = own.filter(({ state }) => ["due", "submitted", "exception"].includes(state));
+    const owed = balances((byDebit.get(id) ?? []).map(line)).buyer_refund_payable ?? 0;
+    if (sumOf(open) !== owed) wrong.push(`${id}: ${String(owed)} is owed, and ${String(sumOf(open))} is to be sent`);
+    const given = own.filter(({ state }) => state === "confirmed");
+    if (sumOf([...open, ...given]) > Number(amount)) wrong.push(`${id}: more goes back than was taken`);
+  }
+  for (const { id, amount, state, replaced, heard } of refunds) {
+    const posted = lines.filter((row) => row.kind === "refund_confirmed" && row.source === id);
+    const sum = Number(posted.find((row) => row.account === "partner_clearing")?.amount ?? 0);
+    if (sum !== (state === "confirmed" ? Number(amount) : 0)) wrong.push(`${id}: what went back isn't what's posted`);
+    if (state === "confirmed" && !heard) wrong.push(`${id}: confirmed, and the partner never said so`);
+    if (replaced !== (state === "resolved_unpaid")) wrong.push(`${id}: replaced or not, it's ${state}`);
   }
   const orders = await tx<
     {

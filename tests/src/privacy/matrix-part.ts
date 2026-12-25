@@ -138,10 +138,12 @@ export function matrixPart(
     const embedding = fakeEmbedding({ keep: true });
     embedded.push(embedding.received);
     const speech = fakeSpeech();
-    // It reads a message with its key alone, and answers no question: « Vérifier le statut » says so.
+    // It reads a message with its key alone, and answers no question: « Vérifier le statut » and « Vérifier auprès du
+    // prestataire » say so.
     const partner = {
       ...simulatedAdapter(simulatedPartner({ sql: pool, clock, signingKey: PARTNER_KEY }), PARTNER_KEY),
       lookupCollection: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
+      lookupRefund: () => Promise.reject(new PartnerUnreachable("the matrix's partner")),
     };
     const app = buildApp(
       { sql: pool, clock, auth, sms, environment: "dev", storage, language, embedding, speech, partner },

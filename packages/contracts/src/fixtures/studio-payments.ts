@@ -175,6 +175,20 @@ const lateConfirmed = {
   version: 4,
   server_time: day5("10:01"),
 };
+/** The partner's record then shows a second movement for the one instruction. */
+const movedTwice = {
+  ...lateConfirmed,
+  trouble: "mismatch",
+  updated_at: day5("10:05"),
+  history: [
+    ...lateConfirmed.history,
+    step("heard", day5("10:04"), { said: "confirmed", effective_at: day5("10:03"), amount_xof: 6_000 }),
+    step("answered", day5("10:05"), { said: "confirmed", effective_at: day5("10:03"), amount_xof: 6_000 }),
+  ],
+  can_check: true,
+  version: 6,
+  server_time: day5("10:05"),
+};
 const relaunched = {
   ...without(refusedPage, "provider_reference", "partner", "sent_at", "trouble"),
   id: "ref_ben_kit_2",
@@ -318,7 +332,7 @@ const wrongSum = {
     step("heard", day5("09:31"), { said: "confirmed", amount_xof: 2_500 }),
   ],
   state: "to_verify",
-  can_check: true,
+  can_check: false,
   started_at: day5("09:30"),
   updated_at: day5("09:31"),
   server_time: READ,
@@ -340,7 +354,7 @@ const notAsked = {
   check: { trouble: "not_asked", since: day5("06:00"), waits_for: "operator" },
   difference: { id: "dif_sans_demande", reference: "B9QW-5TGC", resolved: false },
   history: [step("heard", day5("06:00"), { said: "confirmed", amount_xof: 4_000 })],
-  can_check: true,
+  can_check: false,
   updated_at: day5("06:00"),
   server_time: READ,
 };
@@ -503,6 +517,7 @@ export const STUDIO_PAYMENT_EXAMPLES: Record<string, Examples> = {
     refused: { summary: "Refused for good, nothing given back: another may be made", value: refusedPage },
     in_progress: { summary: "The difference at the final price, on its way", value: differencePage },
     confirmed: { summary: "Gone back, on the partner's word", value: lateConfirmed },
+    moved_twice: { summary: "Gone back, and the partner now shows a second movement: to check", value: movedTwice },
     awaiting_recovery: {
       summary: "Decided after the shop was paid: it waits for the shop's money, the difference already back",
       value: waitingPage,

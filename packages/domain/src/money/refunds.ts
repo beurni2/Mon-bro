@@ -3,7 +3,7 @@
 // returns, less verified reversals that returned principal to the payer, less amounts reserved by
 // outstanding refunds. A refund is an obligation first: its amount is reserved when it's created,
 // and stays reserved through every state until it's confirmed paid, verified as never paid, or
-// cancelled before it was sent because the partner took the payment back. So a
+// cancelled, with nothing given back, because the partner took the payment back. So a
 // second instruction can't overlap one in flight: it gets only what's left. A failure, a
 // cancellation or an inability to supply returns exactly what's left (T39: "all remaining
 // principal").
@@ -13,8 +13,8 @@
  * confirmed, or exception → verified retry or resolution. Two states free the amount.
  * `resolved_unpaid` is the resolution that the partner verified no money moved: a resolution found
  * paid is `confirmed`, and a verified retry is a new instruction, after the old one is
- * `resolved_unpaid`. `cancelled` is a refund never sent, once the partner took the payment back:
- * its buyer already has that money.
+ * `resolved_unpaid`. `cancelled` is a refund never sent, or that gave nothing back, once the partner
+ * took the payment back: its buyer already has that money.
  */
 export type RefundState = "due" | "submitted" | "pending" | "confirmed" | "exception" | "resolved_unpaid" | "cancelled";
 

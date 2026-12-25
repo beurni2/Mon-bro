@@ -13,8 +13,9 @@ import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
-import { heldOf, post } from "./journal.ts";
+import { post } from "./journal.ts";
 import { lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
+import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import {
   addStep,
@@ -27,14 +28,9 @@ import {
   type Payment,
   type StoredTrouble,
 } from "./payments.ts";
+import { coverTakenBack } from "./refund-word.ts";
 
 type Tx = postgres.TransactionSql;
-
-/**
- * How far the partner's record may be behind what we sent it, and what it did or told us. What it lacks, or says against
- * what we hold, proves nothing before then.
- */
-const RECORD_LAG_MS = 120_000;
 
 /** What decides about a payment we asked for, locked: its order, the shop we named to the partner, and its repeats. */
 export interface Case {
@@ -63,25 +59,6 @@ export async function lockCase(tx: Tx, clock: Clock, partner: Partner, paymentId
   const payments = await lockPayments(tx, paymentId);
   return { partner, order, merchant: of.merchant_id, payments, now: await clock.sample(tx) };
 }
-
-/** The partner's word about one instruction: a message, or an answer, which says all it holds under our reference. */
-export type Word =
-  | { readonly from: "message"; readonly messageId: string; readonly movement: Movement }
-  | {
-      readonly from: "record";
-      readonly answerId: string;
-      /** None: it holds nothing. Null: its answer can't be read. */
-      readonly movements: readonly Movement[] | null;
-      /** It turned the instruction down as it was asked. */
-      readonly declined: boolean;
-      /** When we asked: what it held then is all it says. */
-      readonly askedAt: bigint;
-      /** False when something else was heard between the question and this answer: it then proves no more than a message. */
-      readonly latest: boolean;
-      /** Whether a person asked: its answer is then a step of the history, whatever it says. */
-      readonly byPerson: boolean;
-    };
-type Answer = Word & { readonly from: "record" };
 
 /** A word being applied to the case as it is now. */
 interface Hearing {
@@ -398,7 +375,7 @@ async function taken(tx: Tx, order: PaidOrder | null, payment: Payment, movement
 
 /**
  * The partner took a payment back (spec §17; F10): posted at once, whole, with what the debit still holds to cover it.
- * What's left waits for who bears it (`taken_back`). The buyer has their money again, so nothing of it is refunded.
+ * What's left waits for who bears it (`taken_back`). The buyer has their money again, so no more of it is refunded.
  */
 async function takeBack(
   tx: Tx,
@@ -413,15 +390,7 @@ async function takeBack(
     throw new Error("payment-word: only money taken is taken back, at some moment");
   const source = { id: debitId, happenedAt: movement.reversedAt };
   await post(tx, debitId, { kind: "payment_taken_back", amount: takenXof }, source, now);
-  const handedOver = order?.handedOver ?? false;
-  const held = await heldOf(tx, debitId);
-  const covers =
-    (held.unexplained_funds ?? 0) +
-    (held.customer_funds_pending ?? 0) +
-    (held.buyer_refund_payable ?? 0) +
-    (handedOver ? 0 : (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0));
-  if (covers > 0) await post(tx, debitId, { kind: "taken_back_covered", refundsSent: 0, handedOver }, source, now);
-  const left = (await heldOf(tx, debitId)).reversals_to_allocate ?? 0;
+  const left = await coverTakenBack(tx, debitId, order?.handedOver ?? false, source, now);
   await changePayment(tx, payment, now, {
     ...words,
     ...settled(payment, "reversed", now),

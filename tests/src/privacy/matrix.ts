@@ -20,6 +20,7 @@ import {
   MERCHANT_STAFF,
   nameSentinel,
   OFFER_SELLERS,
+  ONE_REFUND,
   OPEN_FOR_LEADS,
   PERSON_ROLES,
   phoneSentinel,
@@ -42,6 +43,7 @@ import {
   type OfferShop,
   type PersonRole,
   type PaymentOf,
+  type RefundOf,
   type PlantedWorld,
   type Proposals,
   type Requests,
@@ -4495,6 +4497,44 @@ function paymentSearch(by: "payment" | "order" | "account" | "partner" | "unaske
   };
 }
 
+/** A refund of the world's, or one that never was, for the path (S10). */
+const refundAt = (which: RefundOf | "unknown") => (world: World) => ({
+  refund_id: which === "unknown" ? unknownId("rfd") : planted(world).refunds[which].id,
+});
+/** What an operator says of a refund, in its own page's history alone. */
+const s10Words = (label: string) => ({ ...nameSentinel(label, []), alsoTo: ONE_REFUND });
+/** A question to the partner about a refund, with the caller's reason. */
+function askingAgain({ role }: CellContext): Promise<Prepared> {
+  const reason = s10Words(`the reason ${role} gives asking about a refund`);
+  return Promise.resolve({ body: { reason: reason.name }, sentinels: [reason] });
+}
+/** « Suivre », by the cell's caller, of the refund `which` as they saw it last, or before, or without saying. */
+function following(which: RefundOf | "unknown", kind: "fresh" | "stale" | "unmatched" | "too late" = "fresh") {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).refundVersion(refundAt(which)(world).refund_id);
+    const note = s10Words(`what ${role} notes following a refund (${kind})`);
+    const days = kind === "too late" ? 31 : 2;
+    return {
+      body: { next_check_at: new Date(Date.now() + days * 86_400_000).toISOString(), note: note.name },
+      headers: kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) },
+      sentinels: [note],
+    };
+  };
+}
+/** « Relancer le remboursement », of the refund `which` as it is now to `sees`, and as it was before to anyone else. */
+function relaunching(which: RefundOf | "unknown", sees: "everyone" | ActiveRole = "everyone", keyless = false) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const version = await planted(world).refundVersion(refundAt(which)(world).refund_id);
+    const reason = s10Words(`the reason ${role} gives making a refund again`);
+    const saw = sees === "everyone" || sees === role ? current(version) : another(version);
+    return {
+      body: { reason: reason.name },
+      headers: { ...keyed(keyless).headers, "if-match": saw },
+      sentinels: [reason],
+    };
+  };
+}
+
 /** The key the matrix's payment partner signs its messages with (./matrix-part.ts), made for the run. */
 export const PARTNER_KEY = randomBytes(32);
 
@@ -4712,6 +4752,160 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown payment",
         database: "answers",
         params: paymentAt("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // S10's list (spec §17, §19; T7, T9, T13): finance's and administration's. The app's sessions and support FORBIDDEN.
+    operationId: "listStudioRefunds",
+    states: [
+      { name: "every refund", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "those to check",
+        database: "answers",
+        request: queried({ to_check: "true" }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "those that ended",
+        database: "answers",
+        request: () => Promise.resolve({ query: { state: ["confirmed", "cancelled"] } }),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One refund for finance and administration (S10; T7, T9, T56): the partner's word and reference beside ours, never
+    // its message, nor whose it is.
+    operationId: "getStudioRefund",
+    states: [
+      ...(["given", "refused", "others"] as const).map((which) => ({
+        name: `the refund: ${which}`,
+        database: "answers" as const,
+        params: refundAt(which),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown refund",
+        database: "answers",
+        params: refundAt("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Vérifier le statut » (S10; T41; F16), with a reason, under the operator's name in the history.
+    operationId: "reconcileStudioRefund",
+    states: [
+      ...(["given", "refused"] as const).map((which) => ({
+        name: `the refund: ${which}`,
+        database: "answers" as const,
+        params: refundAt(which),
+        request: askingAgain,
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown refund",
+        database: "answers",
+        params: refundAt("unknown"),
+        request: askingAgain,
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Suivre » (S10; spec §19; T54): who sends it follows it, at the version they saw.
+    operationId: "followStudioRefund",
+    states: [
+      {
+        name: "a refused refund",
+        database: "answers",
+        params: refundAt("refused"),
+        request: following("refused"),
+        cells: FINANCE_CELLS(studio(200)),
+      },
+      {
+        name: "a refund the buyer had",
+        database: "answers",
+        params: refundAt("given"),
+        request: following("given"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that changed since",
+        database: "answers",
+        params: refundAt("refused"),
+        request: following("refused", "stale"),
+        cells: FINANCE_CELLS(studio(409, "VERSION_CONFLICT")),
+      },
+      ...(["unmatched", "too late"] as const).map((kind) => ({
+        name: `one ${kind}`,
+        database: "answers" as const,
+        params: refundAt("refused"),
+        request: following("refused", kind),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      })),
+      {
+        name: "an unknown refund",
+        database: "answers",
+        params: refundAt("unknown"),
+        request: following("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Relancer le remboursement » (S10; T41, T54; F12): once for each refused refund, by finance, then the admin.
+    operationId: "relaunchStudioRefund",
+    states: [
+      {
+        name: "without a key",
+        database: "answers",
+        params: refundAt("refused"),
+        request: relaunching("refused", "everyone", true),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a refund the buyer had",
+        database: "answers",
+        params: refundAt("given"),
+        request: relaunching("given"),
+        cells: FINANCE_CELLS(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a refused refund, which finance makes again before the admin tries",
+        database: "answers",
+        params: refundAt("refused"),
+        request: relaunching("refused"),
+        cells: studioCells({
+          finance: studio(201),
+          admin: studio(409, "STATE_CONFLICT"),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "the other buyer's, which only the admin saw as it is now",
+        database: "answers",
+        params: refundAt("others"),
+        request: relaunching("others", "studio.admin"),
+        cells: studioCells({
+          finance: studio(409, "VERSION_CONFLICT"),
+          admin: studio(201),
+          support: FORBIDDEN_STUDIO,
+        }),
+      },
+      {
+        name: "an unknown refund",
+        database: "answers",
+        params: refundAt("unknown"),
+        request: relaunching("unknown"),
         cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],

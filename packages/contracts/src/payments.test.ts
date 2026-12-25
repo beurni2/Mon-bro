@@ -281,7 +281,10 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
         [value.reversed_at, value.taken_back_xof].map((each) => each !== undefined),
         where,
       ).toEqual(Array(2).fill(state === "reversed"));
-      expect(value.can_check, where).toBe(state === "pending" || state === "to_verify");
+      // Only someone here can settle another amount than asked, or a debit nobody asked for.
+      const trouble = (value.check as JsonObject | undefined)?.trouble;
+      const ours = trouble === "wrong_amount" || trouble === "not_asked";
+      expect(value.can_check, where).toBe(state === "pending" || (state === "to_verify" && !ours));
       expect(value.check !== undefined, where).toBe(state === "to_verify" || state === "reversed");
       if (value.has_place === true) expect(state, where).toBe("confirmed");
       else if (state === "confirmed")
@@ -304,8 +307,14 @@ describe("the examples agree with themselves (T34, T35, T41)", () => {
       expect(value.late, where).toBe(open(state) && value.awaiting_recovery === false && waited > DAY);
       if (value.late === true) expect(state, where).toBe("to_verify");
       if (!("payment_id" in value)) continue;
-      // In Studio, what's to be checked says why, and nothing else does.
-      expect("trouble" in value, where).toBe(state === "to_verify");
+      // In Studio, what's to be checked says why. One that ended is only when the partner says otherwise.
+      if (open(state)) expect("trouble" in value, where).toBe(state === "to_verify");
+      else expect(["mismatch", undefined], where).toContain(value.trouble);
+      // One next step at most: another is made, or this one is asked about.
+      if (!("can_check" in value)) continue;
+      expect(value.can_check, where).toBe(
+        value.trouble !== "refused" && "trouble" in value ? true : state === "in_progress",
+      );
     }
   });
 

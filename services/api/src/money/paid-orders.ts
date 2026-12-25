@@ -6,7 +6,7 @@
 // - Each step belongs to a command, whose caller locks the order first (`lockOrder`), reads the clock after its last
 //   lock (T1), then says the step. A step the order isn't in a state for changes nothing and answers false.
 // - Money moves only from what the partner says it took (`recordDebit`): never from an order's state.
-// - The buyer's refund is owed in the journal here. Slice 6 writes the refund itself beside it.
+// - What goes back to the buyer is owed in the journal here, which makes the refund beside it (./journal.ts).
 
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
@@ -14,6 +14,7 @@ import { drawReference, REFERENCE_DRAWS } from "../intents.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { heldOf, post } from "./journal.ts";
+import type { RefundReason } from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -188,7 +189,8 @@ export async function recordDebit(
   }
   // It pays for nothing, so none of it is a fee.
   await post(tx, debitId, { kind: "payment_confirmed", principal: taken.amountXof, buyerFees: 0 }, source, now);
-  await post(tx, debitId, { kind: "pending_owed_back" }, { id: debitId, happenedAt: now.epochMicroseconds }, now);
+  const back = { id: debitId, happenedAt: now.epochMicroseconds, because: "no_place" } as const;
+  await post(tx, debitId, { kind: "pending_owed_back" }, back, now);
   return { debitId, outcome: "owed_back" };
 }
 
@@ -204,7 +206,8 @@ export async function setFinalPrice(tx: Tx, order: PaidOrder, priceXof: number, 
     final_price_xof: priceXof,
     priced_at: pgInstant(now.epochMicroseconds),
   });
-  await post(tx, order.paidBy, { kind: "order_succeeded", finalPrice: priceXof }, ownStep(order, now), now);
+  const source = ownStep(order, now, "price_difference");
+  await post(tx, order.paidBy, { kind: "order_succeeded", finalPrice: priceXof }, source, now);
   return true;
 }
 
@@ -230,7 +233,8 @@ export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, 
     ? (held.conditional_merchant_payable ?? 0) + (held.merchant_eligible ?? 0)
     : (held.customer_funds_pending ?? 0);
   if (left > 0) {
-    await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, ownStep(order, now), now);
+    const source = ownStep(order, now, because);
+    await post(tx, order.paidBy, { kind: priced ? "share_owed_back" : "pending_owed_back" }, source, now);
   }
   return true;
 }
@@ -247,5 +251,9 @@ export async function handOver(tx: Tx, order: PaidOrder, now: ServerNow): Promis
   return true;
 }
 
-/** A step of the order's own, now. */
-const ownStep = (order: PaidOrder, now: ServerNow) => ({ id: order.id, happenedAt: now.epochMicroseconds });
+/** A step of the order's own, now, and why it owes its buyer something. */
+const ownStep = (order: PaidOrder, now: ServerNow, because: RefundReason) => ({
+  id: order.id,
+  happenedAt: now.epochMicroseconds,
+  because,
+});
