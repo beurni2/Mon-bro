@@ -16,7 +16,7 @@ export const rizCard = {
   pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
   attributes: [],
 };
-const riz10Card = {
+export const riz10Card = {
   ...rizCard,
   id: "var_riz_parfume_marque_du_marche_10kg",
   title: "Riz parfumé Marque du Marché · sac de 10 kg",
@@ -51,7 +51,7 @@ export const alimentationWend = { public_id: "bq_3Wd8Pq1Hs6", name: "Alimentatio
 export const maisonAwa = { public_id: "bq_7Rk2Lm9Xa4", name: "Maison Awa", zone: zones.gounghin };
 export const comptoirDuRiz = { public_id: "bq_6Cr2Zn5Lf8", name: "Comptoir du riz", zone: zones.pissy };
 
-const rizWend = {
+export const rizWend = {
   id: "prq_alimentation_wend_riz_25kg",
   version: 4,
   shop: alimentationWend,
@@ -69,7 +69,7 @@ const rizAwa = {
   expires_at: "2026-12-03T09:05:00Z",
   reservable: false,
 };
-const rizComptoir = {
+export const rizComptoir = {
   id: "prq_comptoir_du_riz_riz_25kg",
   version: 7,
   shop: comptoirDuRiz,
@@ -139,6 +139,8 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
           { variant: farineCard, shops: 0 },
           { variant: riz10Card, shops: 0 },
         ],
+        words_served: true,
+        voice_served: true,
         server_time: READ,
       },
     },
@@ -152,6 +154,8 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
           { variant: farineCard, shops: 0 },
           { variant: riz10Card, shops: 0 },
         ],
+        words_served: true,
+        voice_served: true,
         server_time: UNTIL,
       },
     },
@@ -162,10 +166,15 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
           { variant: huileCard, shops: 0 },
           { variant: rizCard, shops: 0 },
         ],
+        words_served: true,
+        voice_served: false,
         server_time: READ,
       },
     },
-    nothing: { summary: "No followed pack matches", value: { items: [], server_time: READ } },
+    nothing: {
+      summary: "No followed pack matches",
+      value: { items: [], words_served: false, voice_served: false, server_time: READ },
+    },
   },
   compareDailyPrices: {
     several: {

@@ -15683,6 +15683,2241 @@
         }
       }
     },
+    "/v1/daily-price-guidance": {
+      "post": {
+        "operationId": "createDailyPriceGuidance",
+        "summary": "Start a buyer's search session in Le Prix du Jour",
+        "description": "For a signed-in buyer (B10; ai §8.1), when they send a sentence or press the microphone (typing alone needs none: `listDailyProducts`): a session in Le Prix du Jour's mode, bound to the buyer and to the zones given, never answered on another feature's route (T66). Its first step is `describe`. With its workflow switched off or inference stopped, AI_UNAVAILABLE before anything is kept, and B10 searches by words as it does today (`listDailyProducts`; T69). A zone that isn't active answers ZONE_NOT_ACTIVE. A guest has no session (ai §16.2). Counted with the account's other sessions: 20 started in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up; a retry under a key already answered is never limited. A retry under a key already answered answers with the search as it reads now: no receipt keeps the buyer's words, or a price to be shown again as today's.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyPriceGuidanceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Start a buyer's search session in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceGuidance"
+                },
+                "examples": {
+                  "created": {
+                    "summary": "Ben opens B10's search",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 1,
+                      "status": "created",
+                      "step": {
+                        "component": "describe",
+                        "question": "describe_product",
+                        "skippable": false
+                      },
+                      "filters": {
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [],
+                      "messages_left": 30,
+                      "expires_at": "2026-12-03T09:10:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, AI_UNAVAILABLE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST, ZONE_NOT_ACTIVE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  },
+                  "ZONE_NOT_ACTIVE": {
+                    "$ref": "#/components/examples/ZONE_NOT_ACTIVE"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}": {
+      "get": {
+        "operationId": "getDailyPriceGuidance",
+        "summary": "Read a buyer's search session in Le Prix du Jour",
+        "description": "For its buyer alone, to resume it: the session as it stands, with its last step, and its candidates' prices as they are now (T2), with no new model call. An expired one reads `expired`, and one that ended no longer carries the product's name. Anyone else gets NOT_FOUND (T7).",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a buyer's search session in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceGuidance"
+                },
+                "examples": {
+                  "found": {
+                    "summary": "Ben comes back to B10: the packs found, with their prices as they are now",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 3,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "choose_product",
+                        "question": "choose_product",
+                        "skippable": false,
+                        "entry_ids": [
+                          "var_riz_parfume_marque_du_marche_25kg",
+                          "var_riz_parfume_marque_du_marche_10kg",
+                          "var_riz_parfume_marque_du_marche_5kg"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": [],
+                        "brand": {
+                          "value": "Marque du Marché",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        }
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:12:00Z",
+                      "server_time": "2026-12-02T09:12:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}/answers": {
+      "post": {
+        "operationId": "answerDailyPriceGuidance",
+        "summary": "Apply the buyer's tap to their search in Le Prix du Jour",
+        "description": "For its buyer: everything that waits confirmed at once, or the product's name, a category, a brand, a grade, a size, a value or \"Je ne sais pas\" chosen or confirmed, or a filter removed. A tap applied directly, with no language model (ai §4.2): `If-Match` the session's version read, one `Idempotency-Key` per tap. A value the same as an inferred one confirms it; another replaces it as explicit, and a value the person chose is never replaced by a later answer. A retry under a key already answered answers with the search as it reads now: no receipt keeps the buyer's words, or a price to be shown again as today's. The packs are found again with each tap by the catalog's own words, as `listDailyProducts`' `q` finds them, never AI_UNAVAILABLE (T69). A brand, a grade or a size no followed pack has answers INVALID_REQUEST naming `brand`, `grade` or `size`; but a size the step offers, or the session holds, is taken all the same, and ends at `no_match`, as a name that finds none does; a name that looks like contact details, naming `name` (T68); a value its category's schema doesn't take, naming `value`. An expired session answers SESSION_EXPIRED; a discarded or failed one, STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyPriceAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Apply the buyer's tap to their search in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceGuidance"
+                },
+                "examples": {
+                  "found": {
+                    "summary": "Ben picks the brand Marque du Marché",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 3,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "choose_product",
+                        "question": "choose_product",
+                        "skippable": false,
+                        "entry_ids": [
+                          "var_riz_parfume_marque_du_marche_25kg",
+                          "var_riz_parfume_marque_du_marche_10kg",
+                          "var_riz_parfume_marque_du_marche_5kg"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": [],
+                        "brand": {
+                          "value": "Marque du Marché",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        }
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:12:00Z",
+                      "server_time": "2026-12-02T09:12:00Z"
+                    }
+                  },
+                  "sizes": {
+                    "summary": "Ben doesn't know the brand: the size is asked",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 3,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "choose_value",
+                        "question": "choose_size",
+                        "skippable": true,
+                        "sizes": [
+                          {
+                            "value": 5,
+                            "unit": "kg"
+                          },
+                          {
+                            "value": 10,
+                            "unit": "kg"
+                          },
+                          {
+                            "value": 25,
+                            "unit": "kg"
+                          }
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_10kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 10 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_25kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 25 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_5kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 5 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:12:00Z",
+                      "server_time": "2026-12-02T09:12:00Z"
+                    }
+                  },
+                  "sized": {
+                    "summary": "Ben picks 25 kg: the two brands' sacks, one with a price",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 4,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "choose_product",
+                        "question": "choose_product",
+                        "skippable": false,
+                        "entry_ids": [
+                          "var_riz_parfume_marque_du_marche_25kg",
+                          "var_riz_parfume_marque_du_grenier_25kg"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": [],
+                        "size": {
+                          "value": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "source": "explicit",
+                          "confirmation_required": false
+                        }
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_25kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 25 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:13:00Z",
+                      "server_time": "2026-12-02T09:13:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, SESSION_EXPIRED, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "SESSION_EXPIRED": {
+                    "$ref": "#/components/examples/SESSION_EXPIRED"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}/discard": {
+      "post": {
+        "operationId": "discardDailyPriceGuidance",
+        "summary": "Discard a buyer's search session in Le Prix du Jour",
+        "description": "For its buyer, when B10's search is cleared or closed (ai §4.1). Its owner ends it (ai §13's discard), whatever it holds, so it takes no `If-Match`: it takes no message or answer from then on. A retry with the same key answers the discard it made; a completed session answers STATE_CONFLICT. A retry under a key already answered answers with the search as it reads now: no receipt keeps the buyer's words, or a price to be shown again as today's.",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Discard a buyer's search session in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceGuidance"
+                },
+                "examples": {
+                  "discarded": {
+                    "summary": "Ben clears B10's search",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 4,
+                      "status": "discarded",
+                      "step": {
+                        "component": "choose_product",
+                        "question": "choose_product",
+                        "skippable": false,
+                        "entry_ids": [
+                          "var_riz_parfume_marque_du_marche_25kg",
+                          "var_riz_parfume_marque_du_marche_10kg",
+                          "var_riz_parfume_marque_du_marche_5kg"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": [],
+                        "brand": {
+                          "value": "Marque du Marché",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        }
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:15:00Z",
+                      "server_time": "2026-12-02T09:15:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}/messages": {
+      "post": {
+        "operationId": "sendDailyPriceGuidanceMessage",
+        "summary": "Send the buyer's words to their search in Le Prix du Jour",
+        "description": "For its buyer: interprets the words as filters on the packs Le Prix du Jour follows (the product's name, its brand, grade and size, and its category's values), and answers those found with their prices, which come from the shops alone and never reach the model (T67, T68). When several are found it asks one thing that tells them apart, the brand, the grade, the size or a value (ai §8.1). Words that ask for a pack nobody follows end at `no_match`: no other feature is proposed (T66). The `Idempotency-Key` is the app's message id, the same for every retry of these words; `If-Match` the session's version read, so a stale one answers VERSION_CONFLICT with `current_version` (ai §13.1's SESSION_VERSION_CONFLICT) and the app reads the session again. A retry under a key already answered answers with the search as it reads now (no receipt keeps the buyer's words, or a price to be shown again as today's), with no second model call; one sent while the first is still processed answers STATE_CONFLICT, and the app reads the session again before sending the same key once more. The words reach the model only with the mode's own instructions and what its task needs (T68): contact-like text is taken out first, and the text is never logged. The answer is validated against the mode, the schema, the catalog's ids and ranges, repaired once, and otherwise becomes the step `manual`; nothing usable understood is the step `manual` too, and nothing published matching is `no_match` (ai §12.2). Counted (FQ98): a session takes 30 messages (`messages_left`), then STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; one model call at a time per account, a second, while the first runs, answering RATE_LIMITED with the seconds to wait, before anything is sent; a retry under a key already answered is never limited. With its workflow off or inference stopped, AI_UNAVAILABLE, nothing sent, and the session reads `failed` (T69), so the same key then answers STATE_CONFLICT. A model that fails, or takes longer than 8 seconds, answers AI_UNAVAILABLE at once with the session as it was (ai §15.3), and nothing is kept under the key: the same key sent again is read afresh, a new call. The answers, in order: a stale or missing `If-Match` (VERSION_CONFLICT, INVALID_REQUEST), an expired session (SESSION_EXPIRED), a discarded or failed one or no message left (STATE_CONFLICT), a `recording_id` that isn't one of the session's own transcribed recordings (NOT_FOUND naming it), the workflow off (AI_UNAVAILABLE), then the account's call in progress (STATE_CONFLICT for the same key, RATE_LIMITED for another). Words sent with their recording's `recording_id` give values that each wait for a tap but the category (T70).",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuidanceMessageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Send the buyer's words to their search in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyPriceGuidance"
+                },
+                "examples": {
+                  "brands": {
+                    "summary": "« le prix du riz »: six packs of two brands, so the brand is asked",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 2,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "choose_value",
+                        "question": "choose_brand",
+                        "skippable": true,
+                        "names": [
+                          "Marque du Grenier",
+                          "Marque du Marché"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_10kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 10 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_25kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 25 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_grenier_5kg",
+                            "title": "Riz parfumé Marque du Grenier · sac de 5 kg",
+                            "brand": "Marque du Grenier",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:11:00Z",
+                      "server_time": "2026-12-02T09:11:00Z"
+                    }
+                  },
+                  "found": {
+                    "summary": "« riz Marque du Marché »: three sacks, one with a price",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 3,
+                      "status": "ready_for_review",
+                      "step": {
+                        "component": "choose_product",
+                        "question": "choose_product",
+                        "skippable": false,
+                        "entry_ids": [
+                          "var_riz_parfume_marque_du_marche_25kg",
+                          "var_riz_parfume_marque_du_marche_10kg",
+                          "var_riz_parfume_marque_du_marche_5kg"
+                        ]
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": [],
+                        "brand": {
+                          "value": "Marque du Marché",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        }
+                      },
+                      "candidates": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 1,
+                          "lowest": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true
+                          },
+                          "counted_until": "2026-12-03T08:40:00Z"
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_10kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 10,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_5kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 5 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shops": 0
+                        }
+                      ],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:12:00Z",
+                      "server_time": "2026-12-02T09:12:00Z"
+                    }
+                  },
+                  "spoken": {
+                    "summary": "« le riz en sac de vingt-cinq kilos », said aloud: each value to confirm",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 2,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "confirm_values",
+                        "question": "confirm_values",
+                        "skippable": false
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "riz",
+                          "source": "explicit",
+                          "confirmation_required": true
+                        },
+                        "size": {
+                          "value": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "source": "explicit",
+                          "confirmation_required": true
+                        },
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:11:00Z",
+                      "server_time": "2026-12-02T09:11:00Z"
+                    }
+                  },
+                  "no_match": {
+                    "summary": "Nothing Le Prix du Jour follows matches",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": true,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 2,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "no_match",
+                        "question": "no_match",
+                        "skippable": false
+                      },
+                      "filters": {
+                        "name": {
+                          "value": "sucre",
+                          "source": "explicit",
+                          "confirmation_required": false
+                        },
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:11:00Z",
+                      "server_time": "2026-12-02T09:11:00Z"
+                    }
+                  },
+                  "manual": {
+                    "summary": "The model's answer failed twice: the words' own search",
+                    "value": {
+                      "id": "aig_ben_riz",
+                      "mode": "daily_price_search",
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "voice_available": false,
+                      "created_at": "2026-12-02T09:10:00Z",
+                      "version": 2,
+                      "status": "awaiting_clarification",
+                      "step": {
+                        "component": "manual",
+                        "question": "manual_form",
+                        "skippable": false,
+                        "reason": "model_invalid"
+                      },
+                      "filters": {
+                        "attributes": [],
+                        "unknown_keys": []
+                      },
+                      "candidates": [],
+                      "messages_left": 29,
+                      "expires_at": "2026-12-03T09:11:00Z",
+                      "server_time": "2026-12-02T09:11:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, AI_UNAVAILABLE, SESSION_EXPIRED, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  },
+                  "SESSION_EXPIRED": {
+                    "$ref": "#/components/examples/SESSION_EXPIRED"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}/recordings": {
+      "post": {
+        "operationId": "createDailyPriceGuidanceRecording",
+        "summary": "Get a signed upload URL for a recording in Le Prix du Jour",
+        "description": "For its buyer, from B10's microphone. A recording's signed upload URL, for its session's owner with the account's consent current (VOICE_CONSENT_REQUIRED otherwise) and the voice workflow on (AI_UNAVAILABLE otherwise, before anything is issued: T69). The recording is the account's own, in its own private storage, never an upload any other operation can attach (ADR-060). A declared length past 30 seconds answers AUDIO_TOO_LONG. As `createMyUpload`, the receipt keeps the recording's id, never the URL: a replay signs a fresh URL until the file arrives, then answers STATE_CONFLICT, as it does 20 hours after the first URL. An account gets at most 30 recordings' URLs in ten minutes, across its sessions: past it, RATE_LIMITED with `retry_after_seconds`, before anything is issued; a key already answered is never limited. An expired session answers SESSION_EXPIRED; a discarded or failed one, or one with no message left to send a transcript as, STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceRecordingCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Get a signed upload URL for a recording in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceRecordingTicket"
+                },
+                "examples": {
+                  "ticket": {
+                    "summary": "Where Ben's recording goes",
+                    "value": {
+                      "recording_id": "rec_ben_riz_1",
+                      "upload_url": "https://storage.example.invalid/object/upload/sign/private/voice/rec_ben_riz_1?token=mock",
+                      "headers": [
+                        {
+                          "name": "Content-Type",
+                          "value": "audio/mp4"
+                        },
+                        {
+                          "name": "Cache-Control",
+                          "value": "no-store"
+                        }
+                      ],
+                      "expires_at": "2026-12-02T08:50:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, AI_UNAVAILABLE, VOICE_CONSENT_REQUIRED, SESSION_EXPIRED, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  },
+                  "VOICE_CONSENT_REQUIRED": {
+                    "$ref": "#/components/examples/VOICE_CONSENT_REQUIRED"
+                  },
+                  "SESSION_EXPIRED": {
+                    "$ref": "#/components/examples/SESSION_EXPIRED"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST, AUDIO_TOO_LONG",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  },
+                  "AUDIO_TOO_LONG": {
+                    "$ref": "#/components/examples/AUDIO_TOO_LONG"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/daily-price-guidance/{guidance_id}/recordings/{recording_id}/transcription": {
+      "post": {
+        "operationId": "transcribeDailyPriceGuidanceRecording",
+        "summary": "Transcribe a recording in Le Prix du Jour",
+        "description": "For its buyer (B10). Transcribes the session's recording once it arrived (MEDIA_NOT_READY before), and answers the transcript in the same call (ai §11.1), for its owner alone (T70): it goes nowhere until the person sends it as a message. The recording's audio is deleted as the call ends, whatever its outcome (ADR-060); its transcript is kept with it for the session's life and no longer (FQ60). Longer than 30 seconds as received (its AAC frames counted as a decoder plays them, whatever its headers state), AUDIO_TOO_LONG; speech not clear enough, or a file that isn't the recording declared (another size, or not one AAC audio track in an unfragmented MPEG-4 file), AUDIO_UNCLEAR; the consent withdrawn since, VOICE_CONSENT_REQUIRED; the workflow off, or the speech model failing or taking longer than 15 seconds, AI_UNAVAILABLE (the person records again: nothing is kept for a retry); a session completed, discarded or failed, or with no message left, or a recording already transcribed under another key, STATE_CONFLICT. One model call at a time per account, as for messages. The receipt keeps the recording's id, never the text: a retry under the same key reads the transcript kept with the recording, with no second call, and once the session ended answers STATE_CONFLICT.",
+        "parameters": [
+          {
+            "name": "guidance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Transcribe a recording in Le Prix du Jour",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceTranscript"
+                },
+                "examples": {
+                  "transcript": {
+                    "summary": "The transcript, for Ben to read and keep",
+                    "value": {
+                      "recording_id": "rec_ben_riz_1",
+                      "text": "le prix du riz en sac de vingt-cinq kilos",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, AI_UNAVAILABLE, VOICE_CONSENT_REQUIRED, MEDIA_NOT_READY, SESSION_EXPIRED, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "AI_UNAVAILABLE": {
+                    "$ref": "#/components/examples/AI_UNAVAILABLE"
+                  },
+                  "VOICE_CONSENT_REQUIRED": {
+                    "$ref": "#/components/examples/VOICE_CONSENT_REQUIRED"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "SESSION_EXPIRED": {
+                    "$ref": "#/components/examples/SESSION_EXPIRED"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST, AUDIO_TOO_LONG, AUDIO_UNCLEAR",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  },
+                  "AUDIO_TOO_LONG": {
+                    "$ref": "#/components/examples/AUDIO_TOO_LONG"
+                  },
+                  "AUDIO_UNCLEAR": {
+                    "$ref": "#/components/examples/AUDIO_UNCLEAR"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/daily-prices": {
       "get": {
         "operationId": "listDailyProducts",
@@ -15912,6 +18147,8 @@
                           "shops": 0
                         }
                       ],
+                      "words_served": true,
+                      "voice_served": true,
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
@@ -16061,6 +18298,8 @@
                           "shops": 0
                         }
                       ],
+                      "words_served": true,
+                      "voice_served": true,
                       "server_time": "2026-12-03T08:40:00Z"
                     }
                   },
@@ -16105,6 +18344,8 @@
                           "shops": 0
                         }
                       ],
+                      "words_served": true,
+                      "voice_served": false,
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
@@ -16112,6 +18353,8 @@
                     "summary": "No followed pack matches",
                     "value": {
                       "items": [],
+                      "words_served": false,
+                      "voice_served": false,
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   }
@@ -25953,7 +28196,7 @@
       "get": {
         "operationId": "getVoiceConsent",
         "summary": "Read the account's voice consent",
-        "description": "The signed-in account's consent to cloud transcription (ai §11.1; FQ96), for both modes, with the disclosure in force: B05 / Consentement, M07 / Consentement and Moi's preferences (B29 / Transcription vocale) read it.",
+        "description": "The signed-in account's consent to cloud transcription (ai §11.1; FQ96), for every mode that takes voice, with the disclosure in force: B05 / Consentement, M07 / Consentement, B10's microphone and Moi's preferences (B29 / Transcription vocale) read it.",
         "parameters": [],
         "responses": {
           "200": {
@@ -33772,6 +36015,8 @@
                           "standing": "closed"
                         }
                       ],
+                      "prices": [],
+                      "price_count": 0,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
@@ -33846,6 +36091,8 @@
                           "standing": "verified"
                         }
                       ],
+                      "prices": [],
+                      "price_count": 0,
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   },
@@ -58020,7 +60267,7 @@
           "price_inquiries": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each. Absent until the API serves them (Stage 3)."
+            "description": "With `confirm_prices`: the packs whose price a buyer waits for (`BranchPriceInquiry.waiting`), once each."
           },
           "server_time": {
             "type": "string",
@@ -62813,6 +65060,83 @@
           }
         }
       },
+      "DailyPriceAnswer": {
+        "description": "A tap applied to the filters directly, with no model call (ai §4.2). A pack isn't one: the buyer opens its comparison.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DailyPriceConfirmAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/DailyPriceNameAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/SelectionCategoryAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/SelectionBrandAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/DailyPriceGradeAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/DailyPriceSizeAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/SelectionAttributeAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/SelectionUnknownAnswer"
+          },
+          {
+            "$ref": "#/components/schemas/DailyPriceClearAnswer"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind",
+          "mapping": {
+            "confirm": "#/components/schemas/DailyPriceConfirmAnswer",
+            "name": "#/components/schemas/DailyPriceNameAnswer",
+            "category": "#/components/schemas/SelectionCategoryAnswer",
+            "brand": "#/components/schemas/SelectionBrandAnswer",
+            "grade": "#/components/schemas/DailyPriceGradeAnswer",
+            "size": "#/components/schemas/DailyPriceSizeAnswer",
+            "attribute": "#/components/schemas/SelectionAttributeAnswer",
+            "unknown": "#/components/schemas/SelectionUnknownAnswer",
+            "clear": "#/components/schemas/DailyPriceClearAnswer"
+          }
+        }
+      },
+      "DailyPriceClearAnswer": {
+        "description": "A filter removed. On a skippable `choose_brand`, `choose_grade` or `choose_size`, that field cleared is its \"Je ne sais pas\": no such filter, and the session doesn't ask it again.",
+        "type": "object",
+        "required": [
+          "kind",
+          "field"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "clear"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "name",
+              "category",
+              "brand",
+              "grade",
+              "size",
+              "attribute"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "With `attribute`: the attribute; required then, refused otherwise."
+          }
+        },
+        "additionalProperties": false
+      },
       "DailyPriceComparison": {
         "description": "One exact pack's current prices in the zones asked (B11; spec §6). Another brand, grade or pack is another comparison (T64; CAT-07). `shops`, `range` and `prices` are read together, so they agree.",
         "type": "object",
@@ -62869,6 +65193,323 @@
             "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
+      },
+      "DailyPriceConfirmAnswer": {
+        "description": "Every value that waits for a tap confirmed at once, as the page shows them together; one that's wrong is removed with `clear` first. With none waiting, it changes no filter.",
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "confirm"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPriceFilters": {
+        "description": "What the session understood of the buyer's words, as filters on the packs Le Prix du Jour follows (ai §8.1). Never a condition, a quantity or an amount: every pack there is new, and a price only ever comes from a shop (T67).",
+        "type": "object",
+        "required": [
+          "attributes",
+          "unknown_keys"
+        ],
+        "properties": {
+          "name": {
+            "type": "object",
+            "required": [
+              "value",
+              "source",
+              "confirmation_required"
+            ],
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "source": {
+                "$ref": "#/components/schemas/GuidanceValueSource"
+              },
+              "confirmation_required": {
+                "type": "boolean",
+                "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+              }
+            },
+            "description": "The product's name (\"riz\", \"huile végétale\"), in the buyer's words or the catalog's: it finds the packs `listDailyProducts`' `q` finds. Kept no longer than the session: once it has ended, no answer carries it."
+          },
+          "category": {
+            "type": "object",
+            "required": [
+              "category",
+              "source",
+              "confirmation_required"
+            ],
+            "properties": {
+              "category": {
+                "$ref": "#/components/schemas/Category"
+              },
+              "source": {
+                "$ref": "#/components/schemas/GuidanceValueSource"
+              },
+              "confirmation_required": {
+                "type": "boolean",
+                "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+              }
+            },
+            "description": "The category."
+          },
+          "brand": {
+            "type": "object",
+            "required": [
+              "value",
+              "source",
+              "confirmation_required"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/GuidanceValueSource"
+              },
+              "confirmation_required": {
+                "type": "boolean",
+                "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+              }
+            },
+            "description": "A brand as the catalog spells it."
+          },
+          "grade": {
+            "type": "object",
+            "required": [
+              "value",
+              "source",
+              "confirmation_required"
+            ],
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/GuidanceValueSource"
+              },
+              "confirmation_required": {
+                "type": "boolean",
+                "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+              }
+            },
+            "description": "A commodity's grade as the catalog spells it: \"parfumé\"."
+          },
+          "size": {
+            "type": "object",
+            "required": [
+              "value",
+              "source",
+              "confirmation_required"
+            ],
+            "properties": {
+              "value": {
+                "$ref": "#/components/schemas/PackSize"
+              },
+              "source": {
+                "$ref": "#/components/schemas/GuidanceValueSource"
+              },
+              "confirmation_required": {
+                "type": "boolean",
+                "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+              }
+            },
+            "description": "The amount in one unit of the pack: 25 kg finds every pack of 25 kg, whatever its container."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "value",
+                "source",
+                "confirmation_required"
+              ],
+              "properties": {
+                "value": {
+                  "$ref": "#/components/schemas/AttributeValue"
+                },
+                "source": {
+                  "$ref": "#/components/schemas/GuidanceValueSource"
+                },
+                "confirmation_required": {
+                  "type": "boolean",
+                  "description": "The app holds the next step until the person confirms, changes or removes it: every inferred value; a budget, a price, a quantity or a validity read from the person's words, typed or spoken, whatever its source (T8: a budget the model returns is a proposed value; T67); and a unit, a brand or a reference heard in a recording (T70). A tap's value never needs it."
+                }
+              },
+              "description": "An attribute's value."
+            },
+            "maxItems": 40
+          },
+          "unknown_keys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "DailyPriceGradeAnswer": {
+        "description": "A grade picked, as the catalog spells it.",
+        "type": "object",
+        "required": [
+          "kind",
+          "grade"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "grade"
+          },
+          "grade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPriceGuidance": {
+        "description": "A buyer's search in Le Prix du Jour (B10; ai §3, §8.1), for its buyer alone: anyone else gets NOT_FOUND (T7). It names packs and nothing more: the buyer opens one's comparison themselves (`compareDailyPrices`), and asking, watching and reserving stay their own operations (T66, T67).",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "status",
+          "step",
+          "voice_available",
+          "messages_left",
+          "created_at",
+          "expires_at",
+          "server_time",
+          "mode",
+          "filters",
+          "zones",
+          "candidates"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The session's version: a message or an answer sends it in `If-Match`, so an old answer never replaces a later choice (ai §13.1)."
+          },
+          "status": {
+            "$ref": "#/components/schemas/GuidanceStatus"
+          },
+          "step": {
+            "$ref": "#/components/schemas/DailyPriceStep"
+          },
+          "voice_available": {
+            "type": "boolean",
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+          },
+          "messages_left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 30,
+            "description": "Messages the session still takes (FQ98: 30 a session). At zero, a message answers STATE_CONFLICT with nothing sent, and the app offers the manual form or starts a new session; taps go on."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was created."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after its last change (FQ98): then SESSION_EXPIRED, and the app starts again from its draft."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          },
+          "mode": {
+            "type": "string",
+            "const": "daily_price_search"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/DailyPriceFilters"
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZoneRef"
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "The zones the session was started with, whose prices `candidates` carry."
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DailyProduct"
+            },
+            "maxItems": 20,
+            "description": "The followed packs the filters retrieved, each as `listDailyProducts` answers it, in its order, with its lowest price as it is when this is read (T2): from the shops alone, never from a model (T67). A value that waits for a tap filters nothing yet: at `confirm_values` these are the packs the other values find, and none when every value waits. Empty before a search."
+          }
+        }
+      },
+      "DailyPriceGuidanceCreate": {
+        "description": "Start a session from B10, with the zones the page compares: when the buyer sends a sentence or presses the microphone, not when the page opens. Another choice of zones is another session.",
+        "type": "object",
+        "required": [
+          "zone_ids"
+        ],
+        "properties": {
+          "zone_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "uniqueItems": true,
+            "description": "As `listDailyProducts`' `zone_id`: one that isn't active answers ZONE_NOT_ACTIVE."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPriceNameAnswer": {
+        "description": "The product's name confirmed or written, read as `listDailyProducts`' `q`, by no model.",
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "name"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The filter's own to confirm it, or another. One that looks like contact details answers INVALID_REQUEST (T68)."
+          }
+        },
+        "additionalProperties": false
       },
       "DailyPriceRange": {
         "description": "The lowest and the highest current prices of the shops counted: of these zones' shops, never of the city (cat §9.1).",
@@ -62946,6 +65587,110 @@
           }
         }
       },
+      "DailyPriceSizeAnswer": {
+        "description": "A size picked. Sizes are compared in base units, so 0.75 l and 750 ml are one.",
+        "type": "object",
+        "required": [
+          "kind",
+          "size"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "size"
+          },
+          "size": {
+            "$ref": "#/components/schemas/PackSizeInput"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DailyPriceStep": {
+        "description": "What the app draws next in Le Prix du Jour's search, as GuidanceStep in the other modes: by component, question key, ids and the catalog's own words, from the packs followed alone (ai §4.2, §12.2; T67).",
+        "type": "object",
+        "required": [
+          "component",
+          "question",
+          "skippable"
+        ],
+        "properties": {
+          "component": {
+            "$ref": "#/components/schemas/GuidanceComponent"
+          },
+          "question": {
+            "$ref": "#/components/schemas/GuidanceQuestion"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/GuidanceReason"
+          },
+          "attribute_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "description": "With choose_attribute and enter_attribute: the schema's attribute."
+          },
+          "option_values": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            },
+            "minItems": 2,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "With choose_attribute on a choice attribute: the schema's choices offered, by `value`."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "minItems": 2,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "With choose_brand or choose_grade: the brands or the grades of the packs found, as the catalog spells them, in French order; or the one chosen and the one the words say instead."
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackSize"
+            },
+            "minItems": 2,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "With choose_size: the sizes of the packs found, the smallest first; or the one chosen and the one the words say instead."
+          },
+          "category_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 2,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "description": "With choose_category."
+          },
+          "entry_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "description": "With choose_product: the packs of `candidates`, by `variant.id`, in their order."
+          },
+          "skippable": {
+            "type": "boolean",
+            "description": "The app offers \"Je ne sais pas\", which never becomes a filter (ai §5.2)."
+          }
+        }
+      },
       "DailyProduct": {
         "description": "A pack Le Prix du Jour follows, with what the shops of the zones asked confirmed for it. With none current, it's listed without a price, never with an old one (cat §9.1; ai §8.1).",
         "type": "object",
@@ -62978,6 +65723,8 @@
         "type": "object",
         "required": [
           "items",
+          "words_served",
+          "voice_served",
           "server_time"
         ],
         "properties": {
@@ -62992,6 +65739,14 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "The next page's cursor; absent on the last page."
+          },
+          "words_served": {
+            "type": "boolean",
+            "description": "Whether a signed-in buyer's search in words starts now (`createDailyPriceGuidance`). False, it would answer AI_UNAVAILABLE, and the page searches by `q` (T69). The same for everyone, a guest too."
+          },
+          "voice_served": {
+            "type": "boolean",
+            "description": "Whether that search takes the microphone now (ai §11). False, the page draws none. Never true while `words_served` is false."
           },
           "server_time": {
             "type": "string",
@@ -63895,7 +66650,7 @@
         "additionalProperties": false
       },
       "GuidanceComponent": {
-        "description": "The native component the app draws for the next step (ai §12.2; T67): describe (the words box), choose_category, choose_product (among `candidates`), choose_value (an attribute's choices or yes and no), enter_value (a number in the schema's unit), confirm_values (each value marked `confirmation_required`), explain (a requirement from the catalog's approved words, in the private offer's mode), review (everything stated and confirmed), no_match (ai §13.1's NO_MATCHES: nothing published matches, with the mode's own way on) or manual (the form, after a model's answer failed twice or when nothing usable was understood).",
+        "description": "The native component the app draws for the next step (ai §12.2; T67): describe (the words box), choose_category, choose_product (among `candidates`), choose_value (an attribute's choices or yes and no; in Le Prix du Jour's mode the step's `names` or `sizes` too), enter_value (a number in the schema's unit), confirm_values (each value marked `confirmation_required`), explain (a requirement from the catalog's approved words, in the private offer's mode), review (everything stated and confirmed), no_match (ai §13.1's NO_MATCHES: nothing published matches, with the mode's own way on) or manual (the form, after a model's answer failed twice or when nothing usable was understood).",
         "type": "string",
         "enum": [
           "describe",
@@ -64017,7 +66772,7 @@
         "additionalProperties": false
       },
       "GuidanceQuestion": {
-        "description": "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. choose_condition is drawn with choose_value and the condition's own values, enter_quantity with enter_value, neither with an `attribute_key`.",
+        "description": "The question or explanation to show, by its key: the app's string files hold its words, in tu for a buyer and vous for a shop, so the copy lint reads every word (T47, T67). Each mode answers only its own keys (ai §12.1's allowlist). The buyer's request: describe_need, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, enter_quantity, confirm_values, review_request, no_match and manual_form. Mes produits: describe_product, choose_category, choose_product, choose_attribute, enter_attribute, choose_condition, confirm_values, review_selection, no_match and manual_form (a brand is chosen with M07's own picker). The private offer: describe_offer, choose_registration, confirm_values, explain_requirement, review_offer and manual_form. Le Prix du Jour: describe_product, choose_category, choose_brand, choose_grade, choose_size, choose_attribute, enter_attribute, choose_product, confirm_values, no_match and manual_form. choose_brand and choose_grade are drawn with choose_value and the step's `names`, choose_size with choose_value and its `sizes`, choose_condition with choose_value and the condition's own values, enter_quantity with enter_value, none of them with an `attribute_key`.",
         "type": "string",
         "enum": [
           "describe_need",
@@ -64030,6 +66785,9 @@
           "confirm_values",
           "review_request",
           "describe_product",
+          "choose_brand",
+          "choose_grade",
+          "choose_size",
           "review_selection",
           "describe_offer",
           "choose_registration",
@@ -64100,7 +66858,7 @@
         "additionalProperties": false
       },
       "GuidanceStatus": {
-        "description": "A session's state (ai §4.1). `understanding` and `retrieving_matches` hold only while a message is processed; `completed` once the request it prepared was published (`createIntent` with its `guidance_id`), a shop's sessions ending only by discard or expiry, since registering and sending an offer stay their own operations; `discarded` by its owner; `expired` 24 hours after its last change (FQ98); `failed` when its workflow was switched off or inference stopped while it was open, its terms kept readable for the manual form. A session in one of the last four takes no message or answer: STATE_CONFLICT, or SESSION_EXPIRED once expired.",
+        "description": "A session's state (ai §4.1). `understanding` and `retrieving_matches` hold only while a message is processed; `completed` once the request it prepared was published (`createIntent` with its `guidance_id`), a shop's sessions and Le Prix du Jour's ending only by discard or expiry, since registering, sending an offer, asking and reserving stay their own operations; `discarded` by its owner; `expired` 24 hours after its last change (FQ98); `failed` when its workflow was switched off or inference stopped while it was open, its terms kept readable for the manual form. A session in one of the last four takes no message or answer: STATE_CONFLICT, or SESSION_EXPIRED once expired.",
         "type": "string",
         "enum": [
           "created",
@@ -64648,7 +67406,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -66414,7 +69172,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -68017,7 +70775,7 @@
           },
           "voice_available": {
             "type": "boolean",
-            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits and the buyer's request; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
+            "description": "Whether the microphone may be offered now: the session open with a message left, the voice workflow on, inference not stopped, and the mode taking voice (Mes produits, the buyer's request and Le Prix du Jour; not the private offer). The app also needs the account's consent (VoiceConsent) and the phone's permission."
           },
           "messages_left": {
             "type": "integer",
@@ -68428,12 +71186,12 @@
               "$ref": "#/components/schemas/StorefrontPrice"
             },
             "maxItems": 100,
-            "description": "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none. Absent until the API serves them (Stage 3)."
+            "description": "Its prices that count now, by the comparison's own rule, the latest confirmed first, then by title, then id (spec §18): the first hundred. Empty with none."
           },
           "price_count": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many of its prices count now, those past the hundredth included. Absent with `prices`."
+            "description": "How many of its prices count now, those past the hundredth included. Sent with `prices`."
           },
           "counted_until": {
             "type": "string",
