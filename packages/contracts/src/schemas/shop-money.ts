@@ -107,7 +107,7 @@ export const BranchBlockedSale = named(
     blocked_since: instant("Since when the first of them holds it."),
     case_id: opt(
       id(
-        "« Voir le dossier »: the shop's case about it, for an owner or a manager alone. Absent for anyone else, and when there's none.",
+        "« Voir le dossier »: the shop's case about it, for an owner or a manager alone, until it's resolved or while its appeal waits. Absent for anyone else, when there's none, and after, when they may open another (`createBranchCase`) if the sale is still held.",
       ),
     ),
   }),
@@ -123,7 +123,7 @@ export const BranchBlockedSalePage = timedPage(
 
 export const PayoutState = named(
   "PayoutState",
-  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: the partner has it; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
+  "preparing: prepared, not sent yet, its sum and its sales those it would pay now (one that loses its last sale is dropped: no longer listed, and NOT_FOUND); sent: sent to the partner, or about to be, its sales settled for good; paid: the partner's evidence says the shop's account received it, the only state that reads « réglé » (T34); to_verify: no answer in time, or one that someone at Mon Bro must read; refused: the partner said for good that it didn't go through, and its sales join a later payout.",
   Type.Enum(["preparing", "sent", "paid", "to_verify", "refused"]),
 );
 

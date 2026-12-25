@@ -35,6 +35,7 @@ import {
 } from "./intents.ts";
 import { moneyReference, PaymentProblem, PaymentState, Refund, simulated } from "./payments.ts";
 import { BranchCaseAppealView, BranchCasePayout, BranchCaseQuestion, BranchCaseSale } from "./shop-cases.ts";
+import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
 import { HoldReason, StudioPaidOrder } from "./studio-payments.ts";
 import { Operator } from "./studio.ts";
 import { UploadStatus } from "./uploads.ts";
@@ -555,7 +556,7 @@ export const StudioCaseMoney = named(
     decision: opt(
       Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"], {
         description:
-          "What was last decided about the shop (FQ128), a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127).",
+          "What was last decided about the shop for this payment (FQ128), by this case or a later one, a buyer's appeal waiting or not; for a payment taken back, who bears it, by an approved correction (FQ127). This case's own is in its `resolution`.",
       }),
     ),
     decision_waiting: opt(
@@ -575,6 +576,19 @@ export const StudioCaseMoney = named(
         { description: "What the shop owes. Absent when it owes nothing. Never taken from its payouts by itself." },
       ),
     ),
+    correction_options: opt(
+      Type.Array(CorrectionOption, {
+        description:
+          "On a money_recovery about a payment taken back, for finance and administration: who may be made to bear it, each with what it would move, for `proposeStudioCaseCorrection`. Empty while a correction waits, while `options_wait_for` is there, and once resolved. Both are absent on any other case, and for support.",
+      }),
+    ),
+    options_wait_for: opt(CorrectionWait),
+    corrections: opt(
+      Type.Array(StudioCorrection, {
+        description:
+          "On that case: every correction proposed, the last first (FQ127), its steps with it and not in `history`. Absent on any other case, and for support: its reasons may quote the partner.",
+      }),
+    ),
   }),
 );
 
@@ -583,6 +597,7 @@ export const StudioCaseShop = named(
   "The shop's side of a case, apart from the buyer's: neither reads the other's (T9). `sale` or `payout` says what a case the shop opened is about; for a payment's, it's `money.order`.",
   Type.Object({
     branch: BranchRef,
+    simulated: simulated(),
     reference: reference("The shop's own reference for it, as it quotes it."),
     sale: opt(BranchCaseSale),
     payout: opt(BranchCasePayout),
@@ -597,10 +612,19 @@ export const StudioSupportResolution = named(
   "A resolution as Studio recorded it: what the buyer reads, what the shop reads, and the internal reason. A money_recovery has one only when a correction ended it, by whoever approved it: ended by the partner's word that the money is back, or because what the sale still held covered all of it, it has none.",
   Type.Object({
     outcome: SupportOutcome,
+    decision: opt(
+      Type.Enum(["supplied_as_agreed", "given_back", "loss_to_shop", "loss_not_to_shop"], {
+        description:
+          "What this case decided about the shop's money (FQ127, FQ128). `money.decision` is the payment's last, which a later case may have made. Absent when nothing about the shop was decided.",
+      }),
+    ),
     message: Type.String({ description: "What the buyer reads; on a case without a buyer, what the shop reads." }),
     product: opt(StudioCaseProduct),
     shop_message: opt(Type.String({ description: "With a decision about a buyer's case: what the shop reads." })),
-    reason: Type.String({ description: "The internal reason, never the buyer's or the shop's." }),
+    reason: Type.String({
+      description:
+        "The internal reason, never the buyer's or the shop's. For a case a correction ended: that correction's reference, alone, since its own reasons are finance's and administration's.",
+    }),
     by: Operator,
     decided_at: instant("When it was decided; for one that waited for a payout's answer, when it applied."),
     new_deadline: opt(instant("With hold_lifted: the reservation's new deadline (FQ73).")),
@@ -673,6 +697,12 @@ export const StudioSupportCaseSummary = named(
     ),
     waits_for_shop: opt(
       Type.Boolean({ description: "A question to the shop waits for its answer (`question.waits`)." }),
+    ),
+    correction_waits: opt(
+      Type.Boolean({
+        description:
+          "A correction of its money waits for another person's approval (FQ127). For finance and administration; absent on a case that has none.",
+      }),
     ),
     next_news_at: opt(instant("The date given to the buyer for their next news.")),
     on_hold: Type.Boolean(),

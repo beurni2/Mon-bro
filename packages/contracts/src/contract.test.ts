@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(274);
+    expect(OPERATIONS.length).toBe(292);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -427,8 +427,9 @@ describe("the errors", () => {
       removeStudioIntent: ["PREVIEW_STALE"],
       stopDailyPack: ["PREVIEW_STALE"],
     };
-    // One command has both: a case about a shop's money is decided once, and exactly as previewed (FQ128).
-    const both = ["decideStudioCase"];
+    // These have both: a case about a shop's money and a correction are decided once, payouts are sent
+    // once, and each exactly as shown (FQ124, FQ127, FQ128).
+    const both = ["decideStudioCase", "sendStudioPayouts", "decideStudioCorrection"];
     for (const id of both) expect(codes(id), id).toEqual(expect.arrayContaining(["PREVIEW_STALE", "STATE_CONFLICT"]));
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));
@@ -443,7 +444,7 @@ describe("the errors", () => {
       "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
-    // Only the nine above use the four codes.
+    // Only those above use the four codes.
     const users = OPERATIONS.filter((op) =>
       errorsOf(op).some((code) =>
         ["PREVIEW_STALE", "UNITS_COMMITTED", "PAID_JOINS_LOCKED", "AI_LOCKED"].includes(code),
@@ -1850,6 +1851,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("StudioSupportEvent", ["kind", "at", "text", "photos", "proofs", "next_news_at", "by"]),
       ...of("StudioSupportResolution", [
         "outcome",
+        "decision",
         "message",
         "shop_message",
         "product",
@@ -1883,6 +1885,47 @@ describe("the projection rules (T9, T13, T14)", () => {
         "owed_xof",
         "returned_at",
         "case_id",
+        "correction_options",
+        "options_wait_for",
+        "corrections",
+      ]),
+      ...of("CorrectionWait", ["kind", "id", "reference"]),
+      ...of("CorrectionOrder", ["id", "reference"]),
+      // Who bears a payment the partner took back (FQ127): what each choice would move, and who chose.
+      ...of("CorrectionOption", ["kind", "effect", "needs_proof"]),
+      ...of("CorrectionEffect", [
+        "amount_xof",
+        "refund_xof",
+        "shop_loses_xof",
+        "shop_owes_xof",
+        "lost_xof",
+        "left_xof",
+        "order",
+        "frees",
+        "sale_id",
+        "reference",
+        "branch",
+        "share_xof",
+        "still_held_by",
+      ]),
+      ...of("StudioCorrection", [
+        "id",
+        "reference",
+        "simulated",
+        "difference_id",
+        "case_id",
+        "kind",
+        "effect",
+        "state",
+        "reason",
+        "shop_message",
+        "by",
+        "proposed_at",
+        "decided_by",
+        "decided_at",
+        "decision_note",
+        "can_approve",
+        "version",
       ]),
       ...of("StudioPaidOrder", [
         "id",
@@ -1910,7 +1953,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "sent_at",
         "confirmed_at",
       ]),
-      ...of("StudioCaseShop", ["branch", "reference", "sale", "payout", "question", "evidence", "appeal"]),
+      ...of("StudioCaseShop", ["branch", "simulated", "reference", "sale", "payout", "question", "evidence", "appeal"]),
       ...of("BranchCaseSale", [
         "sale_id",
         "reference",
@@ -2059,6 +2102,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "subject_title",
           "simulated",
           "waits_for_shop",
+          "correction_waits",
           "next_news_at",
           "on_hold",
           "assignee",
@@ -2219,6 +2263,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       previewStudioCaseDecision: "StudioCaseDecisionPreview",
       decideStudioCase: "StudioSupportCase",
       answerStudioShopAppeal: "StudioSupportCase",
+      proposeStudioCaseCorrection: "StudioSupportCase",
       createStudioProofUpload: "UploadTicket",
       getStudioProofUpload: "StudioProofUpload",
       listStudioIntentReports: "StudioIntentReportPage",
