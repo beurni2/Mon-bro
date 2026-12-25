@@ -98,7 +98,7 @@ The short view of the web lane: done, in progress, next, blockers. Only the web 
     - PR #345, merged at 15:12 UTC on 2026-12-24 (`91a732039`, at the approved head, `df7aaf937`): five small corrections after the prices.
     - PR #346, merged at 16:11 UTC on 2026-12-24 (`60abb6f03`): the words of Le Prix du Jour's guidance, before the API's part.
     - PR #353, merged at 22:54 UTC on 2026-12-24 (`cbe0202cc`): Studio in plain words (ADR-073); the founder has the guide in these words.
-- **In progress:** `web/st3-price-checks`: the checks of the day's prices in Studio (S05); built and reviewed, its PR to open.
+- **In progress:** `web/st3-price-checks`: the checks of the day's prices in Studio (S05); built and reviewed, PR #358, waiting for its approval.
 - **Next:** this branch's PR; then the guidance's switch, once the API serves it; the founder's signed-in checks on `dev` (S02's Suivi du Prix du Jour, S04, S05 with the price checks, the Photothèque, S14, the new sign-in).
 - **Needs from the other lanes:**
     - **api**, with no hurry: `current` in `listStudioPriceChecks`' items. A price the shop has changed since stays on the day's list until its 24 hours end, and only its own page says « Plus en cours ».
