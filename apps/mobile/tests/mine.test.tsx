@@ -299,12 +299,13 @@ test("Home's « Trouve-moi ça » opens B05; a composed draft kept opens Reprend
   await screen.findByTestId("home-find");
   await settle();
   // Home reads only the account, the buyer's own reservations, for a pickup due today (ux §05), and, since
-  // Stage 3's slice 4b, the first prices of the day in Mes zones (T53), and whether a shop answered a
-  // price asked for (slice 5).
+  // Stage 3's slice 4b, the first prices of the day in Mes zones (T53), whether a shop answered a price asked
+  // for (slice 5), and, since Stage 4, the buyer's own payments still being checked (T53).
   const said = (calls: typeof world.calls) => calls.map((call) => `${call.method} ${call.path}`);
   expect(said(world.calls).sort()).toEqual([
     "GET /v1/daily-prices",
     "GET /v1/me",
+    "GET /v1/me/payments",
     "GET /v1/me/price-inquiries",
     "GET /v1/me/reservations",
   ]);

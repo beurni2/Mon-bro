@@ -39,7 +39,6 @@ import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { entryLine } from "../requests/termWords.ts";
 import { AlertPage, AlertsPage, type AlertPageProps } from "../screens/Alerts.tsx";
 import type { AskNotice } from "../screens/Ask.tsx";
-import type { DayStopped } from "../screens/Daily.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -47,7 +46,7 @@ import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { alertsLine, alertViewOf, endedOf, endsOf, isAsAsked, lowestLine, targetOf } from "./alertWords.ts";
 import { counts, zonesText } from "./dayWords.ts";
-import { cut, staleOf, unread, useReadAgain, type Read } from "./read.ts";
+import { cut, staleOf, stoppedOf, useReadAgain } from "./read.ts";
 import { carryZones, useCarriedZones, useDayZones, useMyZones } from "./zones.tsx";
 
 const LIST = "/prix-du-jour/alertes";
@@ -98,12 +97,6 @@ export function usePackAlert(variantId: string): string | null | undefined {
   if (!signedIn) return null;
   if (read) return read.items.find((one) => one.entry.id === variantId)?.id ?? null;
   return query.failureCount > 0 || cut(query, online) ? null : undefined;
-}
-
-function stoppedOf(query: Read<unknown>, online: boolean, retry: () => void): DayStopped | null {
-  if (query.data) return null;
-  if (cut(query, online)) return { kind: "offline", onRetry: retry };
-  return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 }
 
 /** B25 · Mes alertes. */

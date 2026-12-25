@@ -311,6 +311,7 @@ export function Rows({
   stacked: narrow,
   wideValues,
   closed,
+  plain,
   testID,
 }: {
   title?: string | undefined;
@@ -336,6 +337,8 @@ export function Rows({
   wideValues?: boolean | undefined;
   /** A rule under the last row too, before what follows in the same card (part 5's F15 and F16). */
   closed?: boolean | undefined;
+  /** A sum's lines (handoff 7): close together, no rule between two. */
+  plain?: boolean | undefined;
   testID?: string | undefined;
 }) {
   const Frame = bare ? View : Card;
@@ -351,15 +354,16 @@ export function Rows({
       ) : null}
       {rows.map((row, index) => (
         <View
-          key={row.label}
+          key={row.testID ?? row.label}
           accessible
           accessibilityLabel={`${row.label}, ${row.spoken ?? row.value}`}
           testID={row.testID}
           style={[
             stacked ? styles.rowStacked : styles.row,
             wideValues && !stacked && styles.rowTight,
-            index > 0 && styles.rowRule,
+            plain ? styles.rowPlain : index > 0 && styles.rowRule,
             closed && index === rows.length - 1 && styles.rowClosed,
+            plain && closed && index === rows.length - 1 && styles.rowLast,
           ]}
         >
           <Txt variant="sub" style={stacked ? undefined : SHARES[shareOf(row)].label}>
@@ -462,6 +466,8 @@ const styles = StyleSheet.create({
   rowStacked: { minHeight: touch, justifyContent: "center", gap: 2, paddingVertical: 10 },
   rowRule: { borderTopWidth: 1, borderTopColor: hairline.row },
   rowClosed: { borderBottomWidth: 1, borderBottomColor: hairline.row },
+  rowPlain: { minHeight: 0, paddingVertical: 4 },
+  rowLast: { paddingBottom: 12 },
   rowLabel: { flex: 1 },
   rowValue: { flex: 1, textAlign: "right", marginRight: ROOM_MARGIN },
   // Closer than the other rows' 12: F11's « 43 pouces · Smart TV · Wi-Fi · Full HD · neuf » and its

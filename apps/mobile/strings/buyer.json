@@ -1504,6 +1504,80 @@
     "empty": "Aucun achat retiré pour le moment.",
     "loading": "Chargement de tes économies…"
   },
+  "payments": {
+    "title": "Mes paiements",
+    "pageTitle": "Suivi du paiement",
+    "simulated": "Simulation — aucun argent réel",
+    "kinds": {
+      "deposit": "Acompte",
+      "full": "Paiement intégral"
+    },
+    "paid": "{kind} · {amount}",
+    "paidOn": "{kind} · {amount} · {day}",
+    "states": {
+      "checking": "Paiement en vérification",
+      "failed": "Le paiement a échoué",
+      "deposit": "Acompte confirmé",
+      "full": "Paiement confirmé",
+      "noPlace": "Paiement reçu, aucune place disponible",
+      "reversed": "Annulé par ton opérateur"
+    },
+    "refund": {
+      "due": {
+        "title": "Remboursement à venir"
+      },
+      "in_progress": {
+        "title": "Remboursement en cours"
+      },
+      "to_verify": {
+        "title": "Remboursement à vérifier"
+      },
+      "confirmed": {
+        "title": "Remboursement confirmé",
+        "amount": "{amount} remboursés"
+      },
+      "line": "{state} · {amount}",
+      "late": "Ce remboursement est en retard. Mon Bro vérifie avec le prestataire.",
+      "looking": "Mon Bro vérifie avec le prestataire.",
+      "waits": "Il partira quand la boutique aura rendu l’argent."
+    },
+    "reasons": {
+      "price_difference": "Différence à te rembourser sur ton moyen de paiement.",
+      "minimum_not_met": "Minimum non atteint",
+      "seller_cancelled": "Annulé par la boutique",
+      "buyer_cancelled": "Ta participation est annulée.",
+      "not_supplied": "La boutique ne peut pas fournir le produit.",
+      "no_place": "Paiement reçu, aucune place disponible",
+      "amount_mismatch": "Le montant débité n’était pas le bon.",
+      "dispute": "Décision de Mon Bro en ta faveur"
+    },
+    "once": "Ne paie pas une deuxième fois.",
+    "leave": "Ne paie pas une deuxième fois. Tu peux quitter cette page.",
+    "notIn": "Ta participation n’est pas confirmée.",
+    "fees": "Frais",
+    "taken": "Montant débité",
+    "price": {
+      "final": "Prix final"
+    },
+    "pickup": "À payer au retrait",
+    "means": "Moyen de paiement",
+    "reference": "Référence",
+    "check": "Vérifier le statut",
+    "checking": "Vérification…",
+    "still": "Toujours en vérification.",
+    "unreachable": "Le prestataire ne répond pas pour le moment.",
+    "unsure": "La réponse n’est pas arrivée. Réessaie.",
+    "notChecked": "La vérification n’a pas abouti. Réessaie.",
+    "offline": "Connexion nécessaire pour vérifier ce paiement.",
+    "follow": "Suivre ce paiement",
+    "all": "Voir mes paiements",
+    "empty": "Aucun paiement pour le moment.",
+    "loading": "Chargement de tes paiements…",
+    "loadingOne": "Chargement de ton paiement…",
+    "failed": "Impossible de charger tes paiements",
+    "failedOne": "Impossible de charger ton paiement",
+    "gone": "Ce paiement n’est pas disponible."
+  },
   "support": {
     "pageTitle": "Assistance",
     "formTitle": "Signaler un problème",

@@ -5,12 +5,11 @@
 // confidentialité", which Mes préférences doesn't hold yet, so the line names what it does (T53).
 // A guest: the invitation to sign in, "Continuer avec mon numéro", and the zones kept on this
 // phone with the way to change them; none yet, the way to choose them (built from the components).
-// Payments join Moi as their stage builds them (ux §15).
 // Slice 7b: « Mes réservations » (B22 / Mes réservations), first for a signed-in account, as Moi is
 // the stable entry for reservations (ux §15); built from Mes préférences' card, as F09 draws none.
 // Slice 10b: « Assistance » (B30 / Mes dossiers), last of the account's pages, on the same card.
 // Stage 3, slice 9: « Favoris » (B26) and « Mes économies » (B27), each once it holds something, so a new
-// account's page stays as short as it was.
+// account's page stays as short as it was. Stage 4, slice 2: « Mes paiements » (B28) likewise.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -32,6 +31,8 @@ export type MeProps =
       onPreferences: () => void;
       /** Slice 7b: Mes réservations (B22). */
       onReservations: () => void;
+      /** Stage 4: Mes paiements (B28), once there's one. */
+      onPayments: (() => void) | null;
       /** Slice 9: Favoris (B26), once something is kept. */
       onFavourites: (() => void) | null;
       /** Mes économies (B27) once something was bought, with the total once some is proved. */
@@ -58,6 +59,7 @@ function SignedIn({
   phoneSuffix,
   onPreferences,
   onReservations,
+  onPayments,
   onFavourites,
   savings,
   onSupport,
@@ -79,6 +81,11 @@ function SignedIn({
         <Link label={tb("me.reservationsTitle")} chevron onPress={onReservations} testID="me-reservations" />
         <Txt variant="sub">{tb("me.reservationsLine")}</Txt>
       </Card>
+      {onPayments ? (
+        <Card>
+          <Link label={tb("payments.title")} chevron onPress={onPayments} testID="me-payments" />
+        </Card>
+      ) : null}
       {onFavourites ? (
         <Card>
           <Link label={tb("favourites.title")} chevron onPress={onFavourites} testID="me-favourites" />

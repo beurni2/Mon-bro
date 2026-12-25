@@ -250,6 +250,10 @@ export const world: {
   /** Slice 9 (B26, B27): what buyers keep, another's among them, and what Ben's purchases saved. */
   favourites: FakeFavourite[];
   savings: FakeSaving[];
+  /** Stage 4, slice 2 (B28): what buyers paid, another's among them; and what the partner says when it's asked of
+   * one: how it replied, and what that changed. */
+  payments: FakePayment[];
+  partner: { reply: "answered" | "unreachable" | "asked_recently" | "nothing_to_ask"; says?: Partial<FakePayment> };
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
   /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
@@ -376,6 +380,8 @@ export const world: {
   alertLimit: 10,
   favourites: [],
   savings: [],
+  payments: [],
+  partner: { reply: "answered" },
   askers: new Map(),
   families: [],
   counts: {},
@@ -3959,6 +3965,121 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
   return answer(keepIn({ shop: { ...front, id: asked.public_id ?? "" } }));
 }
 
+// Stage 4, slice 2 (B28): a buyer's payments, as the contract describes them (listMyPayments, getPaymentAttempt,
+// checkPaymentAttempt).
+type FakeRefund = {
+  id: string;
+  amount: number;
+  reason: string;
+  state: "due" | "in_progress" | "confirmed" | "to_verify" | "cancelled";
+  late?: boolean;
+  waits?: boolean;
+  confirmedAt?: string;
+};
+export type FakePayment = {
+  id: string;
+  reference: string;
+  /** Another buyer's: it reads like one that isn't there (T7). */
+  other?: boolean;
+  kind: "deposit" | "full";
+  state: "pending" | "to_verify" | "confirmed" | "failed" | "reversed";
+  simulated: boolean;
+  entry: Entry;
+  shop: string;
+  zone: Place;
+  amount: number;
+  fees?: number;
+  taken?: number;
+  finalPrice?: number;
+  balance?: number;
+  hasPlace?: boolean;
+  startedAt: string;
+  confirmedAt?: string;
+  refunds?: FakeRefund[];
+};
+/** What the app never keeps of one, planted in each: the partner's own reference, an account of the journal, a
+ * phone. */
+export const PAYMENT_SENTINELS = {
+  provider_reference: "sim-sentinel-b28",
+  account: "journal-sentinel-b28",
+  phone: "+22670000028",
+};
+const SETTLED = ["to_verify", "due", "in_progress", "confirmed"];
+function paymentBody(one: FakePayment) {
+  const refunds = one.refunds ?? [];
+  const sum = (states: readonly string[]) =>
+    refunds.filter(({ state }) => states.includes(state)).reduce((total, { amount }) => total + amount, 0);
+  return {
+    id: one.id,
+    reference: one.reference,
+    kind: one.kind,
+    state: one.state,
+    simulated: one.simulated,
+    currency: "XOF",
+    for: {
+      variant: cardOfEntry(one.entry),
+      catalog_version: 1,
+      condition: "new",
+      branch: { id: `bra_${slug(one.shop)}`, merchant_id: `mer_${slug(one.shop)}`, name: one.shop, zone: one.zone },
+      ...planted,
+    },
+    network: "Réseau A",
+    amount_xof: one.amount,
+    fees_xof: one.fees ?? 0,
+    has_place: one.state === "confirmed" && (one.hasPlace ?? true),
+    started_at: one.startedAt,
+    ...(one.confirmedAt ? { confirmed_at: one.confirmedAt } : {}),
+    refunded_xof: sum(["confirmed"]),
+    refund_owed_xof: sum(["to_verify", "due", "in_progress"]),
+    ...PAYMENT_SENTINELS,
+    ...planted,
+  };
+}
+function paymentPage(one: FakePayment) {
+  return {
+    ...paymentBody(one),
+    ...(one.taken === undefined ? {} : { received_xof: one.taken }),
+    ...(one.finalPrice === undefined ? {} : { final_price_xof: one.finalPrice }),
+    ...(one.balance === undefined ? {} : { pickup_balance_xof: one.balance }),
+    refunds: (one.refunds ?? []).map((refund) => ({
+      id: refund.id,
+      reference: "T4HL-9NPC",
+      amount_xof: refund.amount,
+      reason: refund.reason,
+      state: refund.state,
+      late: refund.late ?? false,
+      awaiting_recovery: refund.waits ?? false,
+      owed_since: one.startedAt,
+      ...(refund.confirmedAt ? { confirmed_at: refund.confirmedAt } : {}),
+      ...PAYMENT_SENTINELS,
+    })),
+    problems: ["other"],
+    can_check: one.state === "pending" || one.state === "to_verify",
+    server_time: world.priceTime,
+  };
+}
+function paymentsAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const mine = world.payments.filter((one) => !one.other);
+  if (method === "GET" && path === "/v1/me/payments") {
+    const states = query.getAll("state");
+    const items = mine
+      .filter((one) => states.length === 0 || states.includes(one.state))
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .map((one) => {
+        const refund = SETTLED.find((state) => one.refunds?.some((it) => it.state === state));
+        return { ...paymentBody(one), ...(refund ? { refund_state: refund } : {}) };
+      });
+    return json(200, { ...paged(items, query), server_time: world.priceTime });
+  }
+  const route = /^\/v1\/payment-attempts\/([^/]+)(\/checks)?$/.exec(path);
+  if (!route) return null;
+  const one = mine.find((it) => it.id === route[1]);
+  if (!one) return refusal(404, "NOT_FOUND");
+  if (method === "GET") return json(200, paymentPage(one));
+  Object.assign(one, world.partner.says);
+  return json(200, { reply: world.partner.reply, payment: paymentPage(one) });
+}
+
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
 // (`listBranchPriceInquiries`, `answerPriceInquiry`, `withdrawPriceAnswer`): a row a pack, those who wait
 // first, the first asked first; an answer for one buyer alone, at the version read, that publishes nothing.
@@ -5113,6 +5234,7 @@ export function answer(
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
     savedAnswer(method, path, query, body) ??
+    paymentsAnswer(method, path, query) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
     shopAnswer(method, path) ??
@@ -5212,6 +5334,8 @@ export async function installFakeApi(): Promise<void> {
   world.alertLimit = 10;
   world.favourites = [];
   world.savings = [];
+  world.payments = [];
+  world.partner = { reply: "answered" };
   world.askers = new Map();
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));

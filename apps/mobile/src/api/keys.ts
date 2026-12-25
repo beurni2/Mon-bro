@@ -151,6 +151,16 @@ export const keys = {
   favouriteOf: (type: "pack" | "shop", id: string) => ["favourites", "of", type, id] as const,
   savings: () => ["savings", "list"] as const,
   savedTotal: () => ["savings", "total"] as const,
+  /** Stage 4, slice 2 (B28, B04 / Paiement en attente): the buyer's payments, whether there's any, those being
+   * checked (Accueil), and one with its sums and refunds: memory only (T14). */
+  payments: () => ["payments"] as const,
+  paymentList: () => ["payments", "list"] as const,
+  anyPayment: () => ["payments", "any"] as const,
+  paymentsChecked: () => ["payments", "checked"] as const,
+  payment: (paymentId: string) => ["payments", "one", paymentId] as const,
+  /** What finds those being checked again without a connection (src/api/payments.ts `Unsettled`): kept on the
+   * phone (ux §26; T52). */
+  unsettledPayments: () => ["unsettled-payments"] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };
@@ -241,6 +251,10 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // numbers and that time alone (src/api/dashboard.ts `shopCounts`). Shown only for a right held now
   // (src/pro/homeWords.ts `todosOf`, T20).
   ["branch", "*", "dashboard"],
+  // Stage 4, slice 2 (B28): of each payment being checked, its id, its reference and whether it's a simulation, so
+  // the buyer finds it again without a connection and never pays twice (ux §26; T33). No amount, shop or product;
+  // it goes once the server says what became of the payment, and at sign-out.
+  ["unsettled-payments"],
   ...PERSISTED_PRICES,
 ];
 

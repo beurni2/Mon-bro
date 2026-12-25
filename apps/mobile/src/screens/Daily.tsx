@@ -47,8 +47,16 @@ export type DayStopped =
 /** The page as last read, offline or after a failed read again: when it was read (T49, T52). */
 export type DayStale = { reason: "offline" | "failed"; refreshedAt: Said | null; onRetry: () => void };
 
-/** `loading`: what the page is waiting for, in its own words. */
-export function Stopped({ stopped, loading = tb("daily.loading") }: { stopped: DayStopped; loading?: string }) {
+/** `loading`, `failed`: what the page is waiting for and couldn't read, in its own words. */
+export function Stopped({
+  stopped,
+  loading = tb("daily.loading"),
+  failed = tb("daily.failed"),
+}: {
+  stopped: DayStopped;
+  loading?: string;
+  failed?: string;
+}) {
   switch (stopped.kind) {
     case "loading":
       return (
@@ -78,7 +86,7 @@ export function Stopped({ stopped, loading = tb("daily.loading") }: { stopped: D
           look="notice"
           tone="stopped"
           icon={stopped.kind === "offline" ? "offline" : "warning"}
-          title={tb("daily.failed")}
+          title={failed}
           retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "day-retry" }}
           testID={`day-${stopped.kind}`}
         >
@@ -88,18 +96,27 @@ export function Stopped({ stopped, loading = tb("daily.loading") }: { stopped: D
   }
 }
 
-export function Stale({ stale }: { stale: DayStale }) {
+/** `failed`: what couldn't be read again; `body`: what its age means, null when the words say enough. */
+export function Stale({
+  stale,
+  failed = tb("daily.failed"),
+  body = tb("daily.stale"),
+}: {
+  stale: DayStale;
+  failed?: string;
+  body?: string | null;
+}) {
   return (
     <FailurePanel
       look="notice"
       tone="wait"
       icon={stale.reason === "offline" ? "offline" : "warning"}
-      title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("daily.failed")}
+      title={stale.reason === "offline" ? tb("home.offlineTitle") : failed}
       when={stale.refreshedAt ?? undefined}
       retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "day-stale-retry" }}
       testID="day-stale"
     >
-      {tb("daily.stale")}
+      {body ?? undefined}
     </FailurePanel>
   );
 }

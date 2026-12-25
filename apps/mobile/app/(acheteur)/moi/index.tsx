@@ -3,10 +3,12 @@
 // the zones kept on this phone, with the way to change them. Slice 7b: « Mes réservations » opens
 // B22 / Mes réservations (app/(acheteur)/moi/reservations.tsx); slice 10b: « Assistance » opens B30 /
 // Mes dossiers (app/(acheteur)/moi/dossiers.tsx); Stage 3, slice 9: « Favoris » (app/favoris.tsx) and « Mes
-// économies » (app/economies.tsx), once there's something in them.
+// économies » (app/economies.tsx), once there's something in them; Stage 4: « Mes paiements » (app/paiements/index.tsx),
+// once there's one.
 import { useRouter } from "expo-router";
 
 import { useBuyerScope } from "../../../src/prefs/scope.ts";
+import { useAnyPayment } from "../../../src/payments/PaymentsFlow.tsx";
 import { useSavedLines } from "../../../src/saved/SavedFlow.tsx";
 import { Me } from "../../../src/screens/Me.tsx";
 import { useSession } from "../../../src/session/SessionProvider.tsx";
@@ -16,6 +18,7 @@ export default function Moi() {
   const { session, signOut } = useSession();
   const scope = useBuyerScope();
   const saved = useSavedLines();
+  const payments = useAnyPayment();
   if (session.status !== "signedIn")
     return (
       <Me
@@ -40,6 +43,13 @@ export default function Moi() {
       onReservations={() => {
         router.push("/moi/reservations");
       }}
+      onPayments={
+        payments
+          ? () => {
+              router.push("/paiements");
+            }
+          : null
+      }
       onFavourites={
         saved.favourites
           ? () => {
