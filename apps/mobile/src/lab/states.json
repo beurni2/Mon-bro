@@ -2200,6 +2200,55 @@
     "id": "M18-aucune-vente-bloquee"
   },
   {
+    "id": "M18-compte-de-versement",
+    "reference": "design/reference/screens/M18-compte-de-versement.png"
+  },
+  {
+    "id": "M18-compte-aucun"
+  },
+  {
+    "id": "M18-compte-boutique-non-verifiee"
+  },
+  {
+    "id": "M18-compte-lecture-seule"
+  },
+  {
+    "id": "M18-compte-en-verification"
+  },
+  {
+    "id": "M18-compte-delai"
+  },
+  {
+    "id": "M18-compte-refuse"
+  },
+  {
+    "id": "M18-compte-chargement"
+  },
+  {
+    "id": "M18-compte-erreur"
+  },
+  {
+    "id": "M18-compte-hors-connexion"
+  },
+  {
+    "id": "M18-nouveau-numero"
+  },
+  {
+    "id": "M18-nouveau-numero-a-corriger"
+  },
+  {
+    "id": "M18-code-du-compte"
+  },
+  {
+    "id": "M18-code-du-compte-refuse"
+  },
+  {
+    "id": "M18-code-du-compte-trop-d-essais"
+  },
+  {
+    "id": "M18-code-du-compte-sans-reponse"
+  },
+  {
     "id": "M03-acces-refuse-argent"
   },
   {

@@ -158,6 +158,7 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // Stage 4, slice 4: the branch's money and what blocks it (M18; the contract's getBranchFinances).
   ["money", "view_settlements"],
   ["blocked", "view_settlements"],
+  ["account", "view_settlements"],
 ]);
 
 /** Removes every query of a branch or merchant the caller no longer works at (a grant revoked, a

@@ -2725,3 +2725,42 @@ export const labMoney = {
   },
   blockedNone: { sums: { ...shopSums, blocked: 0 }, sales: [], serverTime: moneyReadAt },
 };
+/** Slice 5 (M18 / Compte de versement): the account of the same shop, on the same Tuesday, as handoff 7's F10 draws it
+ * and as the contract's examples change it (FQ129). */
+const accountA = {
+  network: "Réseau A",
+  suffix: "42",
+  state: "verified" as const,
+  givenAt: "2026-11-20T09:00:00.000Z",
+  waitsUntil: null,
+};
+const accountRest = {
+  networks: [
+    { id: "net_a", name: "Réseau A" },
+    { id: "net_b", name: "Réseau B" },
+  ],
+  holders: ["owner" as const, "shop" as const],
+  simulated: true,
+  serverTime: moneyReadAt,
+};
+const accountB = {
+  ...accountA,
+  network: "Réseau B",
+  suffix: "17",
+  givenAt: moneyReadAt,
+  waitsUntil: "2026-12-11T10:00:00.000Z",
+};
+export const labAccount = {
+  now: moneyReadAt,
+  verified: { ...accountRest, account: accountA },
+  none: { ...accountRest, account: null },
+  checking: { ...accountRest, account: { ...accountB, state: "checking" as const } },
+  /** Checked by the partner, within the 72 hours. */
+  waiting: { ...accountRest, account: accountB },
+  refused: { ...accountRest, account: { ...accountB, state: "refused" as const } },
+  networks: accountRest.networks,
+  holders: accountRest.holders,
+  /** What an owner types: a number nobody has. */
+  typed: { network: "net_b", phone: "70000017", holder: "owner" as const },
+  codeSuffix: "27",
+};
