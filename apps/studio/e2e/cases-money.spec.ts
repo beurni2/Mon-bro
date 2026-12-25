@@ -42,6 +42,8 @@ const offered = (page: Page) => actions(page).locator("summary");
 const row = (page: Page, name: string): Locator => offered(page).filter({ hasText: name });
 const history = (page: Page) => section(page, "Historique").getByRole("listitem");
 const result = (page: Page) => page.locator("#result-title");
+/** The words left in forms the case no longer offers, each after its field's name. */
+const left = (page: Page) => actions(page).locator(".facts > div");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
 /** What the page never needs stays out of its HTML and its payload (T9, T13): an id of the shop's or the
@@ -163,6 +165,8 @@ test("S07 / Écrire à la boutique: a question by default, said once, with nothi
   expect(more).toHaveLength(0);
   expect(write).toMatchObject({ body: { text: QUESTION, question: true }, ifMatch: '"2"' });
   expect(write?.idempotencyKey).toMatch(KEY);
+  // What was sent isn't said again as words left.
+  await expect(left(page)).toHaveCount(0);
   // The page read the case again: the question waits, and nothing more is written until it's answered.
   await expect(fact(section(page, "La boutique"), "Notre question")).toContainText("Réponse attendue avant le");
   await expect(row(page, "Écrire à la boutique")).toHaveCount(0);
@@ -194,14 +198,80 @@ test("S07 / Écrire à la boutique: a message once it has answered, and one refu
   await expect(result(page)).toHaveText("Action impossible");
   await expect(fact(section(page, "La boutique"), "Notre question")).toContainText("Réponse attendue avant le");
   await expect(row(page, "Écrire à la boutique")).toHaveCount(0);
+  // Its form is gone, so the words typed stand on their own, to be copied, whatever is done next.
+  const unsent = actions(page).getByRole("heading", { name: "Votre texte, non enregistré" });
+  const kept = `Message · Visible par la boutique${QUESTION}`;
+  await expect(unsent).toBeVisible();
+  await expect(left(page)).toHaveText([kept]);
+  await accessible(page);
+  await shoot(page, "S07-texte-garde");
+  await mock(context, {
+    getStudioSupportCase: "example=web-money-case-asked",
+    updateStudioSupportCase: "example=web-case-noted",
+  });
+  await row(page, "Ajouter une note interne").click();
+  await page.getByRole("textbox", { name: /^Note interne/u }).fill("Vu avec la boutique.");
+  await button(page, "Enregistrer la note interne").click();
+  await expect(result(page)).toHaveText("Note interne enregistrée");
+  await expect(left(page)).toHaveText([kept]);
 
-  // The same, seen by the case's version: no text is said to be kept, since nothing can be written now.
+  // The same, seen by the case's version: no form is said to keep the text, since nothing can be written to the shop now.
   await open(page, context, "web-money-case", { writeToStudioCaseShop: "example=web-money-ask-version" });
   await row(page, "Écrire à la boutique").click();
   await words.fill(QUESTION);
   await button(page, "Envoyer à la boutique").click();
   await expect(result(page)).toHaveText("Action impossible");
   await expect(actions(page).getByText("Votre texte est conservé")).toHaveCount(0);
+  await expect(left(page)).toHaveText([kept]);
+});
+
+test("S07 / Écrire à la boutique: the words typed aren't lost with their form when another step finds the case changed", async ({
+  page,
+  context,
+}) => {
+  const words = page.getByRole("textbox", { name: "Message · Visible par la boutique" });
+  const kept = `Message · Visible par la boutique${QUESTION}`;
+  // Seen while another step is sent: the note keeps its form, and the words to the shop aren't lost with theirs.
+  await open(page, context, "web-money-case", { updateStudioSupportCase: "example=web-case-version-conflict" });
+  await row(page, "Écrire à la boutique").click();
+  await words.fill(QUESTION);
+  await expect(left(page)).toHaveCount(0);
+  await row(page, "Ajouter une note interne").click();
+  await page.getByRole("textbox", { name: /^Note interne/u }).fill("Vu avec la boutique.");
+  await button(page, "Enregistrer la note interne").click();
+  await expect(result(page)).toHaveText("Le dossier a changé");
+  await expect(page.getByRole("textbox", { name: /^Note interne/u })).toHaveValue("Vu avec la boutique.");
+  await expect(row(page, "Écrire à la boutique")).toHaveCount(0);
+  await expect(left(page)).toHaveText([kept]);
+});
+
+test("S07 / Écrire à la boutique: a question with no answer yet, then another refused, whose words are kept", async ({
+  page,
+  context,
+}) => {
+  const words = page.getByRole("textbox", { name: "Message · Visible par la boutique" });
+  // A first question with no answer yet, then another refused: the first may be the one that waits, which is said, and
+  // the words left aren't said not to be recorded.
+  await open(page, context, "web-money-case", { writeToStudioCaseShop: "code=502" });
+  await row(page, "Écrire à la boutique").click();
+  await words.fill(QUESTION);
+  await button(page, "Envoyer à la boutique").click();
+  await expect(result(page)).toHaveText("Action peut-être faite");
+  await expect(words).toHaveValue(QUESTION);
+  await expect(left(page)).toHaveCount(0);
+  await mock(context, {
+    getStudioSupportCase: "example=web-money-case-asked",
+    writeToStudioCaseShop: "example=web-money-ask-version",
+  });
+  await words.fill(`${QUESTION} Merci.`);
+  await button(page, "Envoyer à la boutique").click();
+  await expect(result(page)).toHaveText("Action impossible");
+  await expect(
+    actions(page).getByText(/^Un envoi précédent est resté sans réponse\s: il a peut-être été enregistré\.$/u),
+  ).toBeVisible();
+  await expect(actions(page).getByRole("heading", { name: "Votre texte", exact: true })).toBeVisible();
+  await expect(actions(page).getByText("Votre texte, non enregistré")).toHaveCount(0);
+  await expect(left(page)).toHaveText([`Message · Visible par la boutique${QUESTION} Merci.`]);
 });
 
 test("S07 / Donner une date à l'acheteur: news, never money; a date chosen, and one that passed", async ({
@@ -468,6 +538,20 @@ test("S07 / Répondre à la boutique qui conteste: read by the shop alone, check
   expect(write?.idempotencyKey).toMatch(KEY);
   await expect(section(page, "La boutique conteste la décision")).toContainText("Réponse");
   await expect(row(page, "Répondre à la boutique qui conteste")).toHaveCount(0);
+  await expect(left(page)).toHaveCount(0);
+
+  // Someone else answered meanwhile: this one is refused, and what was typed stands to be copied.
+  await open(page, context, "web-shop-appeal-case", { answerStudioShopAppeal: "example=web-shop-appeal-taken" });
+  await row(page, "Répondre à la boutique qui conteste").click();
+  await words.fill(answer);
+  await page.getByRole("textbox", { name: "Motif interne" }).fill(reason);
+  await button(page, "Vérifier la décision").click();
+  await page.waitForTimeout(600);
+  await button(page, "Confirmer et envoyer la réponse").click();
+  await expect(result(page)).toHaveText("Action impossible");
+  await expect(row(page, "Répondre à la boutique qui conteste")).toHaveCount(0);
+  await expect(actions(page).getByRole("heading", { name: "Votre texte, non enregistré" })).toBeVisible();
+  await expect(left(page)).toHaveText([`Ce que lira la boutique${answer}`, `Motif interne${reason}`]);
 });
 
 test("S07 / Dossier: a payment the partner took back after the handover", async ({ page, context }) => {

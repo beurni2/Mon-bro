@@ -17,7 +17,8 @@
 //   stands for the case as it was read: once another step reads it changed, it's checked again.
 // Each form posts to the server action before the page's scripts run too (T13), carrying the case's
 // version and the API's time of the page's read; what was typed is the page's own state, kept on
-// every failure (`sendWith`) and cleared once its step is done. How the last step ended shows over
+// every failure (`sendWith`) and cleared once its step is done. A step the case no longer offers takes its
+// form away: the words left in it are then said on their own, to be copied. How the last step ended shows over
 // the actions, beside what was typed, and focus moves there. A refusal of the operator's roles ends
 // every step and stands in the forms' place: the page's read no longer says what this operator may
 // do, so no form is offered again until the page is read again. A case gone takes the record with it
@@ -45,13 +46,13 @@ import { useStep } from "../../../../use-step.ts";
 import { ActionRow } from "../../../action-row.tsx";
 import { sendWith } from "../../../send-with.ts";
 import { DecisionReview } from "../../../decision-review.tsx";
-import type { Fact } from "../../../facts.tsx";
+import { Facts, type Fact } from "../../../facts.tsx";
 import { PressKey } from "../../../press-key.tsx";
 import { ReasonField } from "../../../reason-field.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
 import { caseStep } from "./actions.ts";
-import { isDecided, review, type Decided } from "./check.ts";
+import { DECISIONS, isDecided, review, type Decided } from "./check.ts";
 import type { CaseActionState, Result } from "./steps.ts";
 import { TextField } from "./text-field.tsx";
 import { Doing } from "../../../../interrupted.tsx";
@@ -105,6 +106,7 @@ function ResultPanel({
   const panel = (title: StringKey, line: StringKey) => (
     <StatusPanel tone="neutral" title={t(title)} role="alert" titleId="result-title" level={3}>
       <p>{t(line)}</p>
+      {doubt && result.kind !== "unknown" ? <p className="strong">{t("common.earlier")}</p> : null}
     </StatusPanel>
   );
   switch (result.kind) {
@@ -130,7 +132,7 @@ function ResultPanel({
     case "outcome":
       return panel("cases.actions.stateTitle", "cases.actions.outcomeRefused");
     case "past":
-      return panel("cases.actions.failedTitle", "refunds.follow.past");
+      return panel(doubt ? "review.notTakenTitle" : "cases.actions.failedTitle", "refunds.follow.past");
     case "refused":
       return (
         <StatusPanel
@@ -154,6 +156,32 @@ interface Words {
   readonly reason: string;
 }
 const NO_WORDS: Words = { reply: "", reason: "" };
+
+/** The words left in the forms of steps the case no longer offers, each under its field's name; nothing when there
+ * are none. */
+function LeftWords({
+  texts,
+  doubt,
+}: {
+  readonly texts: readonly { readonly label: StringKey; readonly text: string }[];
+  /** A send of one of these steps got no answer: its words may have been recorded. */
+  readonly doubt: boolean;
+}) {
+  const left = texts.map(({ label, text }) => ({ label, text: text.trim() })).filter(({ text }) => text !== "");
+  return left.length === 0 ? null : (
+    <div>
+      <h3>{t(doubt ? "review.typedInDoubt" : "review.typed")}</h3>
+      <Facts
+        stacked
+        facts={left.map(({ label, text }) => ({
+          label: t(label),
+          value: <span className="kept-text">{text}</span>,
+          long: true,
+        }))}
+      />
+    </div>
+  );
+}
 
 /** The fields' own names in the page, since two decisions may stand on it: the buyer's appeal, and the shop's. */
 const fieldsOf = (action: Decided) =>
@@ -398,6 +426,17 @@ export function CaseFlow({
     </>
   );
 
+  // The steps whose form is gone, with the words each still holds.
+  const goneSteps = ([...DECISIONS, "message", "shop"] as const).filter((action) => !offers(allowed, action));
+  const textsOf = (action: (typeof goneSteps)[number]) =>
+    action === "message"
+      ? [{ label: "cases.actions.messageLabel" as const, text: message }]
+      : action === "shop"
+        ? [{ label: "cases.actions.shopLabel" as const, text: toShop }]
+        : [
+            { label: READS[action === "answer_shop" ? "shop" : reader].label, text: words[action].reply },
+            { label: "cases.actions.reasonLabel" as const, text: words[action].reason },
+          ];
   /** A decision's row: its words, then its check in their place. */
   const decision = (action: Decided, title: StringKey) => {
     const { reply, reason } = words[action];
@@ -558,6 +597,12 @@ export function CaseFlow({
               {/* The way back is above the page's title. */}
               <></>
             </Refused>
+          )}
+          {refusal !== null ? null : (
+            <LeftWords
+              texts={goneSteps.flatMap(textsOf)}
+              doubt={goneSteps.some((action) => state.unanswered[action] !== undefined)}
+            />
           )}
           {refusal !== null || !allowed.take ? null : (
             <form action={act} onSubmit={submitFor("take")} className="stack" noValidate>

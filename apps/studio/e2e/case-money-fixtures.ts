@@ -585,6 +585,8 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-decided-kept": { ...toAppeal, status: 201, body: kept },
   "web-shop-appeal-case": { ...read, body: shopAppealed, inTurn: [shopAppealed, contested] },
   "web-shop-appeal-answered": { ...toShopAppeal, status: 201, body: contested },
+  // Someone else answered between the two reads.
+  "web-shop-appeal-taken": { ...toShopAppeal, status: 409, body: error("STATE_CONFLICT", "req_web_shop_appeal") },
   "web-money-news-past": {
     ...news,
     status: 422,
