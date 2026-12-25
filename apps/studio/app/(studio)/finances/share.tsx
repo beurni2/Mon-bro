@@ -17,7 +17,9 @@ function shareWhy({ share, collectedAt }: Sale, when: When): readonly string[] {
   return share.reasons.map((reason) => t(`payments.hold.${reason}`));
 }
 
-export function shareFact(sale: Sale, when: When): Fact {
+/** `takenBack`: the partner took back what was paid, or some of it: nothing left then doesn't mean that all of it goes
+ * back to the buyer. */
+export function shareFact(sale: Sale, when: When, takenBack: boolean): Fact {
   const { share } = sale;
   return {
     label: t("payments.page.share"),
@@ -25,7 +27,7 @@ export function shareFact(sale: Sale, when: When): Fact {
       <>
         <span className="strong block">
           {share.state === "undecided" || share.state === "none"
-            ? t(`payments.share.${share.state}`)
+            ? t(share.state === "none" && takenBack ? "payments.shareTakenBack" : `payments.share.${share.state}`)
             : `${formatAmount(share.amountXof)} · ${t(`payments.share.${share.state}`)}`}
         </span>
         <Lines lines={shareWhy(sale, when)} />

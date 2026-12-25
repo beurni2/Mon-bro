@@ -327,6 +327,107 @@ const polo: Case = {
   updated_at: takenBack["updated_at"],
   server_time: takenBack["server_time"],
 };
+/** The same payment: who bears it, by the contract's own correction of it (FQ127). */
+const poloProposed = example("proposeStudioCaseCorrection", "proposed");
+const poloMoney = poloProposed["money"] as Case;
+const [poloCorrection] = poloMoney["corrections"] as readonly [Case];
+const poloOrder = poloMoney["order"] as Case;
+const poloSale = {
+  sale_id: poloOrder["id"],
+  reference: poloOrder["reference"],
+  branch: (poloProposed["shop"] as Case)["branch"],
+  share_xof: (poloOrder["share"] as Case)["amount_xof"],
+  still_held_by: [],
+};
+const shopBears = poloCorrection["effect"] as Case;
+const poloOpen: Case = {
+  ...polo,
+  money: {
+    ...(polo["money"] as Case),
+    correction_options: [
+      { kind: "shop_bears", effect: shopBears, needs_proof: false },
+      {
+        kind: "loss",
+        effect: { ...shopBears, shop_loses_xof: 0, lost_xof: shopBears["amount_xof"], frees: [poloSale] },
+        needs_proof: false,
+      },
+    ],
+    corrections: [],
+  },
+};
+/** Of 3 000 taken back, the shop bore its 2 500: 500 stay to settle. */
+const poloPart: Case = {
+  ...polo,
+  money: {
+    ...without(polo["money"] as Case, "at_counter_xof"),
+    received_xof: 3_000,
+    taken_back_xof: 3_000,
+    order: { ...poloOrder, share: { amount_xof: 0, state: "none", reasons: [] } },
+    correction_options: [
+      {
+        kind: "loss",
+        effect: { ...shopBears, amount_xof: 500, shop_loses_xof: 0, lost_xof: 500 },
+        needs_proof: false,
+      },
+    ],
+    corrections: [
+      {
+        ...example("decideStudioCorrection", "case_approved"),
+        effect: { ...shopBears, amount_xof: 3_000, shop_loses_xof: 2_500, left_xof: 500 },
+      },
+    ],
+  },
+  version: 4,
+};
+/** Its payout is on its way: the partner answers about it first (ADR-077). */
+const poloWaits: Case = {
+  ...polo,
+  money: {
+    ...(polo["money"] as Case),
+    correction_options: [],
+    options_wait_for: { kind: "payout", id: "pyo_awa_1207", reference: "F2KV-8TNB" },
+    corrections: [],
+  },
+};
+/** Proposed by Ben, read by somebody else. */
+const poloToDecide: Case = {
+  ...poloProposed,
+  money: { ...poloMoney, corrections: [{ ...poloCorrection, can_approve: true }] },
+};
+/** Approved: the shop bears it, and the case ended with the words it reads. */
+const poloApproved = example("decideStudioCorrection", "case_approved");
+const poloSettled: Case = {
+  ...poloProposed,
+  state: "resolved",
+  money: {
+    ...poloMoney,
+    order: { ...poloOrder, share: { amount_xof: 0, state: "none", reasons: [] } },
+    decision: "loss_to_shop",
+    corrections: [poloApproved],
+  },
+  resolution: {
+    outcome: "closed",
+    decision: "loss_to_shop",
+    message: poloApproved["shop_message"],
+    reason: poloApproved["reference"],
+    by: poloApproved["decided_by"],
+    decided_at: poloApproved["decided_at"],
+  },
+  can_ask_shop: false,
+  history: [
+    ...steps(poloProposed),
+    {
+      kind: "resolved",
+      at: poloApproved["decided_at"],
+      text: poloApproved["shop_message"],
+      by: poloApproved["decided_by"],
+      evidence: [],
+    },
+  ],
+  updated_at: poloApproved["decided_at"],
+  version: Number(poloProposed["version"]) + 1,
+  server_time: poloApproved["decided_at"],
+};
 /** The same proof as support reads it: that it's there, never the file (T14). */
 const closed: Case = {
   ...attached,
@@ -422,6 +523,20 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-recovery": { ...read, body: recovery },
   "web-money-recovered": { ...read, body: recovered },
   "web-money-taken-back": { ...read, body: polo },
+  // Its line in the queue, while a correction waits for somebody else.
+  "web-correct-cases": {
+    ...list,
+    body: {
+      items: [{ ...line(poloProposed, "Polo en coton · taille M"), correction_waits: true }],
+      server_time: poloProposed["server_time"],
+    },
+  },
+  "web-correct-case": { ...read, body: poloOpen },
+  "web-correct-case-part": { ...read, body: poloPart },
+  "web-correct-case-waits": { ...read, body: poloWaits },
+  "web-correct-case-own": { ...read, body: poloProposed },
+  "web-correct-case-to-decide": { ...read, body: poloToDecide },
+  "web-correct-case-settled": { ...read, body: poloSettled },
   "web-money-proof-closed": { ...read, body: closed },
   "web-money-payout": { ...read, body: payout },
   "web-money-sale": { ...read, body: sale },

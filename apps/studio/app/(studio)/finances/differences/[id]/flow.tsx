@@ -1,7 +1,8 @@
 "use client";
 // What's to be done about a difference with the partner (S12; spec §16, §17, §19; ux §20; studio §9; F13; T34, T41, T54),
 // beside what's known of it: how the two sides differ, or how it was settled; then « Vérifier le statut », while the
-// partner may still explain it, and « Suivi », who follows it and when they look again. How the last press ended
+// partner may still explain it; the way to correct our accounts or to give its money back, each on a page of its own;
+// and « Suivi », who follows it and when they look again. How the last press ended
 // stands over them and takes the focus. Once the difference is gone, or the role, nothing of it stays on the page (T6,
 // T7). The forms post to the server action before the page's scripts run too, and what was typed in one stays until
 // that one's press is done.
@@ -55,6 +56,7 @@ export function DifferenceRecord({
   record,
   history,
   difference,
+  correcting,
   children,
 }: {
   readonly head: ReactNode;
@@ -62,6 +64,8 @@ export function DifferenceRecord({
   readonly record: ReactNode;
   readonly history: ReactNode;
   readonly difference: Asked;
+  /** What may be done about our accounts, each on a page of its own. */
+  readonly correcting: ReactNode;
   /** How the two sides differ, or how it was settled. */
   readonly children: ReactNode;
 }) {
@@ -146,6 +150,7 @@ export function DifferenceRecord({
               lacking={last?.action === "check" && last.ending.kind === "missing"}
             />
           ) : null}
+          {correcting}
           {settled ? null : (
             <Follow
               key={`follow-${String(done.follow)}`}

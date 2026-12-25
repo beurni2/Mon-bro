@@ -9,9 +9,8 @@ import { describe, expect, it } from "vitest";
 
 import strings from "../strings/studio.json";
 import { contractExample, contractExamples } from "./contract-examples.ts";
+import { CORRECTION_KINDS, CORRECTION_STATES } from "./corrections.ts";
 import {
-  CORRECTION_KINDS,
-  CORRECTION_STATES,
   DIFFERENCE_EVENTS,
   DIFFERENCE_KINDS,
   DIFFERENCE_STATES,
@@ -69,12 +68,15 @@ const lettersOf = (words: unknown): readonly string[] =>
 describe("the contract's words", () => {
   it("are Studio's, value for value, each with its own", () => {
     const words = strings.differences;
+    // Refused by whoever proposed it: Studio's own word, beside the contract's.
+    const { withdrawn, ...states } = words.correction.state;
+    expect(withdrawn).toBe("Annulée");
     for (const [contract, values, own] of [
       [named("DifferenceKind"), DIFFERENCE_KINDS, words.kind],
       [named("StudioDifference", "state"), DIFFERENCE_STATES, words.state],
       [named("StudioDifference", "settled_by"), SETTLED_BY, words.settledBy],
       [named("CorrectionKind"), CORRECTION_KINDS, words.correction.kind],
-      [named("StudioCorrection", "state"), CORRECTION_STATES, words.correction.state],
+      [named("StudioCorrection", "state"), CORRECTION_STATES, states],
     ] as const) {
       expect(contract).toEqual([...values].sort());
       expect(Object.keys(own).sort()).toEqual([...values].sort());
@@ -222,13 +224,13 @@ describe("one difference", () => {
       payout: null,
       settledBy: "correction",
       canCheck: false,
-      corrections: [{ kind: "partner_fee", state: "approved", amountXof: 500 }],
+      corrections: [{ kind: "partner_fee", state: "approved", effect: { amountXof: 500 } }],
     });
     expect(difference("amount")?.blocks).toEqual([
       { reference: "H6WN-2PQD", place: { shop: "Boutique A", zone: "Gounghin" }, shareXof: 10_000 },
     ]);
     const text = JSON.stringify(settled);
-    for (const secret of ["70000042", "usr_", "ord_", "br_", "options"]) expect(text, secret).not.toContain(secret);
+    for (const secret of ["70000042", "usr_", "ord_", "br_"]) expect(text, secret).not.toContain(secret);
   });
 
   it("is refused whole when a field isn't one Studio reads", () => {

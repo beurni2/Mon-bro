@@ -127,7 +127,9 @@ export default async function PaymentPage({
       record={
         <>
           <Money payment={payment} when={when} />
-          {payment.sale === null ? null : <SaleSection sale={payment.sale} when={when} />}
+          {payment.sale === null ? null : (
+            <SaleSection sale={payment.sale} takenBack={payment.takenBackXof !== null} when={when} />
+          )}
           {payment.refunds.length === 0 ? null : <Refunds payment={payment} when={when} />}
         </>
       }
@@ -277,7 +279,15 @@ function Money({ payment, when }: { readonly payment: Payment; readonly when: Wh
   );
 }
 
-function SaleSection({ sale, when }: { readonly sale: Sale; readonly when: When }) {
+function SaleSection({
+  sale,
+  takenBack,
+  when,
+}: {
+  readonly sale: Sale;
+  readonly takenBack: boolean;
+  readonly when: When;
+}) {
   return (
     <section className="stack" aria-labelledby="sale-title">
       <h2 id="sale-title">{t("payments.page.saleTitle")}</h2>
@@ -291,7 +301,7 @@ function SaleSection({ sale, when }: { readonly sale: Sale; readonly when: When 
             ? null
             : { label: t("payments.page.price.final"), value: formatAmount(sale.finalXof), figure: true },
           sale.collectedAt === null ? null : { label: t("payments.page.collected"), value: when(sale.collectedAt) },
-          shareFact(sale, when),
+          shareFact(sale, when, takenBack),
         ]}
       />
     </section>

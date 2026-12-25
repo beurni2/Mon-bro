@@ -99,6 +99,9 @@ export const pickPage = <T>(
 export const operatorOf = (value: unknown): string | null =>
   isRecord(value) ? (text(value["display_name"]) ?? "") : null;
 
+/** A record's version, as the API gives it. */
+export const versionIn = (value: unknown): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 1 ? (value as number) : null;
 /** The version a form of the page sends back ("3"), or null for anything Studio wouldn't send. */
 export const versionOf = (value: unknown): number | null =>
   typeof value === "string" && /^[1-9][0-9]{0,8}$/u.test(value) ? Number(value) : null;

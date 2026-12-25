@@ -6,6 +6,7 @@
 import { formatAmount } from "@monbro/domain/format";
 
 import { pickProof, type Proof } from "./case-money.ts";
+import { pickCorrection, pickOption, pickWait, type Correcting } from "./corrections.ts";
 import { pickFollowing, type Following } from "./follow.ts";
 import { pickPlace, REPLIES, type Place, type Reply } from "./payments.ts";
 import {
@@ -26,8 +27,8 @@ import {
   pickPage,
   record,
   signed,
-  text,
   theirs,
+  versionIn,
   whole,
 } from "./reading.ts";
 import { t } from "./strings.ts";
@@ -57,10 +58,6 @@ export const DIFFERENCE_EVENTS = [
   "settled",
 ] as const;
 export type DifferenceEvent = (typeof DIFFERENCE_EVENTS)[number];
-export const CORRECTION_KINDS = ["keep_ours", "match_payment", "partner_fee", "loss", "shop_bears"] as const;
-export type CorrectionKind = (typeof CORRECTION_KINDS)[number];
-export const CORRECTION_STATES = ["proposed", "approved", "refused", "outdated"] as const;
-export type CorrectionState = (typeof CORRECTION_STATES)[number];
 
 const DIRECTIONS = ["in", "out"] as const;
 /** The contract's most sales one difference holds. */
@@ -156,41 +153,10 @@ function pickLinked(value: unknown): Linked {
   return { id: must(linked["id"], idOf), reference: must(linked["reference"], ours) };
 }
 
-/** A correction proposed, as whoever reads the difference sees it. */
-export interface Correction {
-  readonly reference: string;
-  readonly kind: CorrectionKind;
-  readonly state: CorrectionState;
-  /** The sum it's about; null when it moves none. */
-  readonly amountXof: number | null;
-  readonly reason: string;
-  /** Who proposed it, and who decided, by their names alone; "" when an account has none. */
-  readonly by: string;
-  readonly proposedAt: string;
-  readonly decidedBy: string | null;
-  readonly decidedAt: string | null;
-  readonly note: string | null;
-}
-function pickCorrection(value: unknown): Correction {
-  const correction = record(value);
-  const xof = must(record(correction["effect"])["amount_xof"], amount);
-  return {
-    reference: must(correction["reference"], ours),
-    kind: must(correction["kind"], oneOf(CORRECTION_KINDS)),
-    state: must(correction["state"], oneOf(CORRECTION_STATES)),
-    amountXof: xof === 0 ? null : xof,
-    reason: must(correction["reason"], text),
-    by: must(correction["by"], operatorOf),
-    proposedAt: must(correction["proposed_at"], instant),
-    decidedBy: may(correction["decided_by"], operatorOf),
-    decidedAt: may(correction["decided_at"], instant),
-    note: mayText(correction["decision_note"]),
-  };
-}
-
 /** One step of its history. */
 export interface DifferenceStep {
-  readonly kind: DifferenceEvent;
+  /** The contract's, and « annulée »: a correction refused by whoever had proposed it. */
+  readonly kind: DifferenceEvent | "withdrawn";
   readonly at: string;
   readonly amountXof: number | null;
   /** How many times the partner says it moved. */
@@ -212,7 +178,7 @@ function pickStep(value: unknown): DifferenceStep {
   };
 }
 
-export interface Difference extends DifferenceRow {
+export interface Difference extends DifferenceRow, Correcting {
   /** The statement that shows it; null until that day's comes. */
   readonly statementId: string | null;
   /** What the partner has more than we do, or less. */
@@ -224,19 +190,19 @@ export interface Difference extends DifferenceRow {
   readonly settledBy: SettledBy | null;
   readonly settledAt: string | null;
   readonly proofs: readonly Proof[];
-  readonly corrections: readonly Correction[];
+  /** « Rendre cet argent »: what may go back now to whoever paid it; null when nothing may. */
+  readonly giveBackXof: number | null;
   readonly history: readonly DifferenceStep[];
   readonly canCheck: boolean;
   readonly version: number;
   readonly serverTime: string;
 }
-const versionIn = (value: unknown): number | null =>
-  Number.isSafeInteger(value) && (value as number) >= 1 ? (value as number) : null;
-
 /** One difference (StudioDifference), or null when a field isn't one Studio reads. */
 export const pickDifference = (value: unknown): Difference | null =>
   whole(() => {
     const difference = record(value);
+    const corrections = each(difference["corrections"], pickCorrection);
+    const takenBack = corrections.flatMap(({ state, decidedAt }) => (state === "withdrawn" ? [decidedAt] : []));
     return {
       ...pickRow(difference),
       statementId: may(difference["statement_id"], idOf),
@@ -248,8 +214,13 @@ export const pickDifference = (value: unknown): Difference | null =>
       settledBy: may(difference["settled_by"], oneOf(SETTLED_BY)),
       settledAt: may(difference["settled_at"], instant),
       proofs: each(difference["proofs"], pickProof),
-      corrections: each(difference["corrections"], pickCorrection),
-      history: each(difference["history"], pickStep),
+      corrections,
+      options: each(difference["options"], pickOption),
+      waitsFor: may(difference["options_wait_for"], pickWait),
+      giveBackXof: may(difference["give_back_xof"], amount),
+      history: each(difference["history"], pickStep).map((step) =>
+        step.kind === "refused" && takenBack.includes(step.at) ? { ...step, kind: "withdrawn" } : step,
+      ),
       canCheck: must(difference["can_check"], flag),
       version: must(difference["version"], versionIn),
       serverTime: must(difference["server_time"], instant),
@@ -303,6 +274,19 @@ export const differenceProofHref = (
   list: DifferenceList = "to_settle",
   cursor: string | null = null,
 ): string => withQuery(`${DIFFERENCES}/${encodeURIComponent(id)}/preuve`, list, cursor);
+
+/** The page that corrects our accounts for it, or decides the correction that waits. */
+export const differenceCorrectHref = (
+  id: string,
+  list: DifferenceList = "to_settle",
+  cursor: string | null = null,
+): string => withQuery(`${DIFFERENCES}/${encodeURIComponent(id)}/corriger`, list, cursor);
+/** The page that gives its money back. */
+export const differenceReturnHref = (
+  id: string,
+  list: DifferenceList = "to_settle",
+  cursor: string | null = null,
+): string => withQuery(`${DIFFERENCES}/${encodeURIComponent(id)}/rendre`, list, cursor);
 
 /** The contract's query for a list and a page of it. */
 export function differencesQuery(list: DifferenceList, cursor: string | null): string {
