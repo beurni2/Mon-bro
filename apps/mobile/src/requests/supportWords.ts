@@ -5,9 +5,10 @@
 // `now` is the server's time, for the dates' year. src/screens/Support.tsx draws them.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
+import type { PaymentProblem, TheirPayment } from "../api/payments.ts";
 import type { MyPurchase } from "../api/receipt.ts";
 import type { TheirReservation } from "../api/reservations.ts";
-import type { CaseSubject, CaseSummary, OwnCase } from "../api/support.ts";
+import type { CaseResolution, CaseSummary, OwnCase } from "../api/support.ts";
 import { tb } from "../copy/index.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import type { TimelineStep } from "../ui/Timeline.tsx";
@@ -24,7 +25,7 @@ const said = (
   spoken: tb(key, { date: formatFullDateTime(iso) }),
 });
 
-const referenceOf = (type: CaseSubject["type"], reference: string): Said => ({
+const referenceOf = (type: "reservation" | "purchase" | "payment" | "intent", reference: string): Said => ({
   text: tb(`support.refs.${type}`, { reference: shownReference(reference) }),
   spoken: tb(`support.refs.${type}`, { reference: spokenReference(reference) }),
 });
@@ -38,13 +39,21 @@ const moneyRow = (label: string, amount: number): MoneyRow => ({
 });
 
 /** F51's card: what the case is about, before it's sent. */
-export type AboutView = { reference: Said; line: string; money: readonly MoneyRow[]; note: string | null };
+export type AboutView = {
+  reference: Said;
+  line: string;
+  money: readonly MoneyRow[];
+  note: string | null;
+  /** The simulated partner's money (T44). */
+  simulated: boolean;
+};
 
 export const reservationAbout = (reservation: TheirReservation): AboutView => ({
   reference: referenceOf("reservation", reservation.reference),
   line: `${reservation.product.variant.title} · ${place(reservation)}`,
   money: [moneyRow(tb("reserve.payTitle"), reservation.amountDue)],
   note: tb("support.noOnline"),
+  simulated: false,
 });
 
 /** The purchase handed over: null for one that isn't (no receipt, nothing to report yet). */
@@ -60,8 +69,22 @@ export const purchaseAbout = (purchase: MyPurchase): AboutView | null =>
             : [moneyRow(tb("receipt.paidOnline"), purchase.receipt.paidOnline)]),
         ],
         note: purchase.receipt.paidOnline === 0 ? tb("support.noOnline") : null,
+        simulated: false,
       }
     : null;
+
+/** B28's payment, by our reference alone. */
+export const paymentAbout = (one: TheirPayment): AboutView => ({
+  reference: referenceOf("payment", one.reference),
+  line: `${one.entry.title} · ${place({ branch: { name: one.shop, zone: one.zone } })}`,
+  money: [moneyRow(tb(`payments.kinds.${one.kind}`), one.amount)],
+  note: null,
+  simulated: one.simulated,
+});
+
+/** What the buyer may say is wrong with it, in the server's order. */
+export const problemChoices = (problems: readonly PaymentProblem[]) =>
+  problems.map((value) => ({ value, label: tb(`support.problems.${value}`) }));
 
 /** B08's request, by its reference and product alone: never its budget or its words (T8). */
 export const intentAbout = (one: { reference: string; title: string }): AboutView => ({
@@ -69,6 +92,7 @@ export const intentAbout = (one: { reference: string; title: string }): AboutVie
   line: one.title,
   money: [],
   note: null,
+  simulated: false,
 });
 
 /** One case in Moi's list: where it stands, what it's about, when it was opened. */
@@ -93,7 +117,7 @@ const caseCardOf = (one: CaseSummary, now: number): CaseCardView => {
       spoken: tb("support.refs.case", { reference: spokenReference(one.reference) }),
     },
     badge: tb(`support.badges.${one.state}`),
-    about: aboutLinesOf(one.subject),
+    about: aboutLinesOf(one),
     opened: said("support.openedOn", one.openedAt, now),
     held: one.onHold ? tb("pickup.badges.held") : null,
   };
@@ -104,6 +128,7 @@ const caseCardOf = (one: CaseSummary, now: number): CaseCardView => {
 /** Moi's cases, those still open apart from those decided, each in the server's order (the last changed
  * first). */
 export const caseListOf = (cases: readonly CaseSummary[], now: number) => ({
+  simulated: cases.some((one) => one.payment?.simulated),
   open: cases.filter((one) => one.state !== "resolved").map((one) => caseCardOf(one, now)),
   decided: cases.filter((one) => one.state === "resolved").map((one) => caseCardOf(one, now)),
 });
@@ -137,7 +162,9 @@ export type CaseStatus = {
 export type CaseView = {
   title: Said;
   badge: string;
-  /** « Réservation R-3218 · Hisense… », then the branch. */
+  /** Its payment is the simulated partner's (T44). */
+  simulated: boolean;
+  /** « Réservation R-3218 · Hisense… », then the branch and, about a payment, the problem. */
   about: readonly Said[];
   status: CaseStatus | null;
   /** F54: the money as answered, and what the decision means for the pickup. */
@@ -177,6 +204,10 @@ function stepsOf(one: OwnCase, now: number): TimelineStep[] {
   }));
 }
 
+/** A decision for the buyer never says the money is back, or on its way (T34, T41): its payment does. */
+const decisionOf = ({ payment }: OwnCase, { outcome }: CaseResolution) =>
+  payment?.givenBack ? tb("payments.reasons.dispute") : tb(`support.outcomes.${outcome}`);
+
 function statusOf(one: OwnCase, now: number): CaseStatus | null {
   const hold = one.onHold ? tb("support.holdBody") : null;
   if (one.state === "open")
@@ -205,7 +236,7 @@ function statusOf(one: OwnCase, now: number): CaseStatus | null {
     ? {
         icon: "check",
         edge: "confirmed",
-        title: tb(`support.outcomes.${one.resolution.outcome}`),
+        title: decisionOf(one, one.resolution),
         body: one.resolution.message,
         line: said("support.decidedOn", one.resolution.decidedAt, now),
       }
@@ -224,29 +255,36 @@ function consequencesOf(one: OwnCase, now: number, toCollect: boolean): CaseView
     return newDeadline !== null && toCollect ? { rows: [], lines: [deadlineOf(newDeadline, now)] } : null;
   if (one.state !== "resolved") return null;
   const cancelled = outcome === "reservation_cancelled";
+  // About a payment, only what goes back: whatever else it's owed, its own page says (T34).
+  const some = one.payment?.givenBack ?? (money && money.paidOnline + money.paidAtCounter + money.refundDue > 0);
   const rows =
-    money && (cancelled || money.paidOnline + money.paidAtCounter + money.refundDue > 0)
+    money && (cancelled || some)
       ? [
           moneyRow(tb("receipt.paidOnline"), money.paidOnline),
           moneyRow(tb("receipt.paidAtCounter"), money.paidAtCounter),
-          moneyRow(tb("support.refundDue"), money.refundDue),
+          // What was decided then, true once it's back too.
+          moneyRow(tb(one.payment ? "support.refundDecided" : "support.refundDue"), money.refundDue),
         ]
       : [];
-  const lines = cancelled ? [{ text: tb("support.codeOver"), spoken: tb("support.codeOver") }] : [];
+  const lines = [
+    ...(cancelled ? [tb("support.codeOver")] : []),
+    ...(one.payment?.waits ? [tb("payments.refund.waits")] : []),
+  ].map((text) => ({ text, spoken: text }));
   return rows.length > 0 || lines.length > 0 ? { rows, lines } : null;
 }
 
 /** « Réservation R-3218 · Hisense… », then the branch. */
-function aboutLinesOf(subject: CaseSubject | null): Said[] {
-  if (!subject) return [];
-  const reference = subject.reference === null ? null : referenceOf(subject.type, subject.reference);
+function aboutLinesOf({ subject, payment }: Pick<OwnCase, "subject" | "payment">): Said[] {
+  const about = payment ? { type: "payment" as const, ...payment } : subject;
+  if (!about) return [];
+  const reference = about.reference === null ? null : referenceOf(about.type, about.reference);
   const lines: Said[] = [
     reference
-      ? { text: `${reference.text} · ${subject.title}`, spoken: `${reference.spoken} · ${subject.title}` }
-      : { text: subject.title, spoken: subject.title },
+      ? { text: `${reference.text} · ${about.title}`, spoken: `${reference.spoken} · ${about.title}` }
+      : { text: about.title, spoken: about.title },
   ];
-  if (subject.branch) {
-    const where = place({ branch: subject.branch });
+  if (about.branch) {
+    const where = place({ branch: about.branch });
     lines.push({ text: where, spoken: where });
   }
   return lines;
@@ -255,20 +293,22 @@ function aboutLinesOf(subject: CaseSubject | null): Said[] {
 /** `toCollect`: whether the reservation of a lifted hold can still be collected, as last read. */
 export function caseViewOf(one: OwnCase, now: number, toCollect = true): CaseView {
   const { resolution, appeal } = one;
+  const problem = one.payment?.problem ? tb(`support.problems.${one.payment.problem}`) : null;
   return {
+    simulated: one.payment?.simulated ?? false,
     title: {
       text: tb("support.title", { reference: shownReference(one.reference) }),
       spoken: tb("support.title", { reference: spokenReference(one.reference) }),
     },
     badge: tb(`support.badges.${one.state}`),
-    about: aboutLinesOf(one.subject),
+    about: [...aboutLinesOf(one), ...(problem === null ? [] : [{ text: problem, spoken: problem }])],
     status: statusOf(one, now),
     consequences: consequencesOf(one, now, toCollect),
     appeal:
       appeal && resolution
         ? {
             contested: {
-              title: tb(`support.outcomes.${resolution.outcome}`),
+              title: decisionOf(one, resolution),
               body: resolution.message,
               line: said("support.decidedOn", resolution.decidedAt, now),
             },

@@ -71,7 +71,7 @@ import { favouriteViewOf, savingViewOf, totalOf } from "../saved/savedWords.ts";
 import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
-import type { PaymentLine, TheirPayment } from "../api/payments.ts";
+import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
 import {
   keptCardOf,
   paymentCardOf,
@@ -100,6 +100,8 @@ import {
   caseViewOf,
   intentAbout,
   openedOnOf,
+  paymentAbout,
+  problemChoices,
   purchaseAbout,
   reservationAbout,
 } from "../requests/supportWords.ts";
@@ -253,6 +255,7 @@ import {
   labCounter,
   labDashboard,
   labAlerts,
+  labPaymentCases,
   labPayments,
   labSaved,
   labAsk,
@@ -2076,6 +2079,7 @@ const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> =
     onBack={noop}
     view={one && paymentViewOf(one, one.serverTime)}
     kept={null}
+    help={one && { follows: one.caseId !== null, onPress: noop }}
     gone={false}
     stopped={null}
     stale={null}
@@ -2164,9 +2168,9 @@ const caseEvidence = (photo: EvidenceProps["photo"] = { kind: "none" }): Evidenc
 const caseForm = (more: Partial<CaseFormProps> = {}) => (
   <CaseForm
     onBack={noop}
+    type="reservation"
     about={reservationAbout(labPickup.reservation)}
-    contact={false}
-    holds
+    problem={null}
     stopped={null}
     text={labSupport.text}
     onText={noop}
@@ -2186,6 +2190,7 @@ const casePhoto = (photo: EvidenceProps["photo"]) => {
   return (
     <PhotoPending
       onBack={noop}
+      simulated={view.simulated}
       title={view.title}
       about={view.about}
       opened={openedOnOf(labSupport.opened, now)}
@@ -2197,6 +2202,15 @@ const casePhoto = (photo: EvidenceProps["photo"]) => {
     />
   );
 };
+/** The form about a payment (Stage 4, slice 3): the fan, whose refund is under way. */
+const paymentCaseForm = (chosen: PaymentProblem | null, more: Partial<CaseFormProps> = {}) =>
+  caseForm({
+    type: "payment",
+    about: paymentAbout(labPayments.partial),
+    problem: { choices: problemChoices(labPayments.partial.problems), chosen, onChoose: noop },
+    text: "",
+    ...more,
+  });
 /** Moi's « Assistance » (part 10b), built from B30's and B22 / Mes réservations' components. */
 const myCases = (more: Partial<MyCasesProps> = {}) => (
   <WithTabs active="moi">
@@ -2226,9 +2240,11 @@ const casePage = (one: OwnCase | null, more: Partial<CasePageProps> = {}) => (
         ? [
             {
               label:
-                one.resolution?.outcome === "reservation_cancelled" && !one.appeal
-                  ? tb("reserve.resume")
-                  : tb("support.seeReservation"),
+                one.payment !== null
+                  ? tb("support.seePayment")
+                  : one.resolution?.outcome === "reservation_cancelled" && !one.appeal
+                    ? tb("reserve.resume")
+                    : tb("support.seeReservation"),
               onPress: noop,
               testID: "case-way",
             },
@@ -2976,7 +2992,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-joindre-une-preuve": () => caseForm(),
   "B30-joindre-une-preuve-bas": () => atEnd(caseForm()),
   "B30-photo-prete": () => atEnd(caseForm({ evidence: caseEvidence({ kind: "sent" }) })),
-  "B30-achat": () => caseForm({ about: purchaseAbout(labReceipt.purchase), holds: false, text: "" }),
+  "B30-achat": () => caseForm({ type: "purchase", about: purchaseAbout(labReceipt.purchase), text: "" }),
   "B30-sans-reponse": () => atEnd(caseForm({ held: true, notice: { text: tb("support.unconfirmed"), wait: true } })),
   "B30-dossier-deja-ouvert": () =>
     caseForm({
@@ -2991,6 +3007,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-pris-en-charge-bas": () => atEnd(casePage(labSupport.review)),
   "B30-ajouter-une-precision": () =>
     atEnd(casePage(labSupport.review, { adding: caseAdding("add", labSupport.precision) })),
+  "B30-paiement": () => paymentCaseForm(null),
+  "B30-paiement-probleme-choisi": () => atEnd(paymentCaseForm("refund_missing", { text: labPaymentCases.words })),
+  "B30-paiement-dossier-ouvert": () =>
+    paymentCaseForm(null, {
+      problem: null,
+      refused: { title: tb("support.already.payment"), body: null, onFollow: noop },
+    }),
+  "B30-dossier-paiement": () => casePage(labPaymentCases.open),
+  "B30-remboursement-decide": () => casePage(labPaymentCases.decided),
+  "B30-mes-dossiers-paiement": () =>
+    myCases({ list: caseListOf(labPaymentCases.list, Date.parse(labPaymentCases.decided.serverTime)) }),
   "B30-resolu": () => casePage(labSupport.resolved),
   "B30-resolu-bas": () => atEnd(casePage(labSupport.resolved)),
   "B30-retrait-reprend": () => casePage(labSupport.lifted),
@@ -3009,14 +3036,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B30-introuvable": () => casePage(null, { stopped: { kind: "gone" } }),
   "B30-mes-dossiers": () => myCases(),
   "B30-mes-dossiers-bas": () => atEnd(myCases()),
-  "B30-mes-dossiers-aucun": () => myCases({ list: { open: [], decided: [] } }),
+  "B30-mes-dossiers-aucun": () => myCases({ list: caseListOf([], Date.parse(labSupport.listAt)) }),
   "B30-mes-dossiers-hors-connexion-lu": () =>
     myCases({ stale: { reason: "offline", refreshedAt: refreshedOf(labSupport.listAt), onRetry: noop } }),
   "B30-mes-dossiers-chargement": () => myCases({ list: null, stopped: { kind: "loading" } }),
   "B30-mes-dossiers-erreur": () => myCases({ list: null, stopped: { kind: "failed", onRetry: noop } }),
-  "B30-contacter-l-assistance": () => caseForm({ about: null, contact: true, holds: false, text: "" }),
+  "B30-contacter-l-assistance": () => caseForm({ type: "none", about: null, text: "" }),
   "B30-contacter-recherche": () =>
-    caseForm({ about: intentAbout(labSupport.request), contact: true, holds: false, text: labSupport.question }),
+    caseForm({ type: "intent", about: intentAbout(labSupport.request), text: labSupport.question }),
   "B22-mes-reservations": () => myReservations(labMyReservations.due, labMyReservations.now),
   "B22-mes-reservations-historique": () => myReservations(labMyReservations.history, labMyReservations.historyNow),
   "B22-mes-reservations-hors-ligne": () =>

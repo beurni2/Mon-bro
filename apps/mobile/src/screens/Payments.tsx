@@ -104,6 +104,8 @@ export type PaymentPageProps = {
   view: PaymentView | null;
   /** What the phone keeps of it, until it's read (ux §26). */
   kept: { simulated: boolean; reference: PaymentRow } | null;
+  /** « Suivre mon dossier » while a case about it stands, « Obtenir de l’aide » otherwise. */
+  help: { follows: boolean; onPress: () => void } | null;
   /** Not this buyer's, or not there: said alike (T7). */
   gone: boolean;
   stopped: DayStopped | null;
@@ -198,7 +200,10 @@ function Body({ view }: { view: PaymentView }) {
 }
 
 /** B28 · « Suivi du paiement ». */
-export function PaymentPage({ onBack, view, kept, gone, stopped, stale, check }: PaymentPageProps) {
+export function PaymentPage({ onBack, view, kept, help, gone, stopped, stale, check }: PaymentPageProps) {
+  // One filled button: the case takes its place once there's nothing to check (F07).
+  const helpDocked = help !== null && help.follows && check === null;
+  const helpLabel = tb(help?.follows ? "support.follow" : "payments.help");
   return (
     <Screen
       title={tb("payments.pageTitle")}
@@ -221,6 +226,8 @@ export function PaymentPage({ onBack, view, kept, gone, stopped, stale, check }:
               testID="payment-check"
             />
           </>
+        ) : helpDocked ? (
+          <Button label={helpLabel} onPress={help.onPress} testID="payment-help" />
         ) : undefined
       }
       testID={view ? "payment" : "payment-waiting"}
@@ -233,6 +240,7 @@ export function PaymentPage({ onBack, view, kept, gone, stopped, stale, check }:
         <Stopped stopped={stopped} loading={tb("payments.loadingOne")} failed={tb("payments.failedOne")} />
       ) : null}
       {view ? <Body view={view} /> : null}
+      {help && !helpDocked ? <Link label={helpLabel} onPress={help.onPress} testID="payment-help" /> : null}
     </Screen>
   );
 }

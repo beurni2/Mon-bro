@@ -11,6 +11,7 @@ import {
   isPayment,
   isPaymentCheck,
   isPaymentPage,
+  PAYMENT_PROBLEMS,
   PAYMENT_STATES,
   REFUND_REASONS,
   REFUND_STATES,
@@ -23,6 +24,8 @@ export type PaymentKind = PaymentBody["kind"];
 export type PaymentState = PaymentBody["state"];
 type RefundBody = PaymentBody["refunds"][number];
 export type RefundReason = RefundBody["reason"];
+/** What a buyer may report about one (B30). */
+export type PaymentProblem = PaymentBody["problems"][number];
 /** Those a buyer reads: one closed with nothing given back isn't there. */
 export type RefundState = Exclude<RefundBody["state"], "cancelled">;
 
@@ -72,6 +75,10 @@ export type TheirPayment = MyPayment & {
   balance: number | null;
   /** The oldest first. */
   refunds: TheirRefund[];
+  /** What a case may be opened for now, the likeliest first: never none while there's no case. */
+  problems: PaymentProblem[];
+  /** The buyer's case about it, while it's open or its refund waits for the shop's money. */
+  caseId: string | null;
   canCheck: boolean;
   serverTime: string;
 };
@@ -132,6 +139,9 @@ const theirs = (body: PaymentBody): TheirPayment => ({
       },
     ];
   }),
+  // A later version's are left out: with none left, what's sent is « Autre problème » (`openCase`).
+  problems: body.problems.filter((one) => PAYMENT_PROBLEMS.includes(one)),
+  caseId: body.case_id ?? null,
   canCheck: body.can_check,
   serverTime: body.server_time,
 });
