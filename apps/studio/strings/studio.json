@@ -3863,7 +3863,7 @@
       "replacedTitle": "Remplacé par un autre remboursement",
       "replacedBy": "Ouvrir le nouveau remboursement",
       "replaces": "Ouvrir le remboursement qu’il remplace",
-      "notNow": "On ne peut pas le relancer pour le moment. Regardez d’abord le paiement.",
+      "notNow": "On ne peut pas le relancer pour le moment : une réponse du partenaire reste à vérifier. Revenez dans quelques minutes. Si rien n’a changé, regardez le paiement et ses remboursements.",
       "refundTitle": "Ce remboursement",
       "amount": "Montant",
       "reason": "Raison",

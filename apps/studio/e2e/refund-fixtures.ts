@@ -85,9 +85,11 @@ const replaced = {
   refund_owed_xof: 5_000,
   server_time: "2026-12-05T10:05:00Z",
 };
-/** Refused, and the payment it gives back from is itself to be looked at: no other can leave now. */
+/** Refused, with a word of the partner's about its payment, or one of its refunds, still to be settled: no other can
+ * leave now, and this one may be asked about. */
 const refusedStuck = {
   ...refused,
+  can_check: true,
   can_resend: false,
   case: { id: "cas_ben_kit", reference: "C7JY-4RTP", resolved: false },
 };

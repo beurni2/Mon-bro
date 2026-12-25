@@ -419,7 +419,7 @@ test("S10 / Remboursement: refused, but its payment is to be looked at first; wa
   await signedIn(context, { getStudioRefund: "example=web-refund-refused-stuck" });
   await page.goto(KIT);
   await expect(section(page, "Refusé par le partenaire")).toContainText(
-    "On ne peut pas le relancer pour le moment. Regardez d’abord le paiement.",
+    "On ne peut pas le relancer pour le moment\u00a0: une réponse du partenaire reste à vérifier. Revenez dans quelques minutes. Si rien n’a changé, regardez le paiement et ses remboursements.",
   );
   await expect(
     section(page, "Refusé par le partenaire").getByRole("link", { name: "Ouvrir le paiement" }),
@@ -428,7 +428,9 @@ test("S10 / Remboursement: refused, but its payment is to be looked at first; wa
     "href",
     "/assistance/dossiers/cas_ben_kit",
   );
+  // Not made again now, but asked about: the one next step the API offers.
   await expect(button(page, "Vérifier la décision")).toHaveCount(0);
+  await expect(button(page, "Vérifier le statut")).toBeVisible();
   await accessible(page);
   await shoot(page, "S10-remboursement-refuse-bloque", ["390"]);
 
