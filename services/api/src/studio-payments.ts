@@ -14,20 +14,19 @@ import {
   askAbout,
   canCheck,
   confirmedAt,
-  instantOf,
   paymentRows,
   productOf,
   settlesSince,
   toSettle,
-  us,
   type PaymentRow,
 } from "./money/payment-reads.ts";
+import { historyOf, instantOf, wordOf } from "./money/reads.ts";
+import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money/refund-reads.ts";
 import { shareOf } from "./money/shares.ts";
 import { takeRead } from "./read-limits.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { studioActor } from "./studio-verification.ts";
-import { operatorOf } from "./support-cases.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
 
@@ -63,51 +62,13 @@ const waitsFor = (trouble: string) => (trouble === "no_answer" ? "partner" : "op
 const checkOf = ({ trouble, since_us: since }: PaymentRow) =>
   trouble === null || since === null ? null : { trouble, since: instantOf(since), waits_for: waitsFor(trouble) };
 
-/** The last the partner said of it (the contract's PartnerWord). */
-const wordOf = (row: PaymentRow) =>
-  row.partner_status === null || row.partner_heard_us === null
-    ? {}
-    : {
-        partner: {
-          status: row.partner_status,
-          heard_at: instantOf(row.partner_heard_us),
-          ...(row.partner_effective_us === null ? {} : { effective_at: instantOf(row.partner_effective_us) }),
-        },
-      };
 const received = ({ taken_xof: taken }: PaymentRow) => (taken === null ? {} : { received_xof: taken });
-
-/** Its steps, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
-async function historyOf(tx: Tx, paymentId: string): Promise<Record<string, unknown>[]> {
-  const rows = await tx<
-    {
-      kind: string;
-      at_us: string;
-      said: string | null;
-      effective_us: string | null;
-      amount_xof: number | null;
-      by_operator: string | null;
-      operator_name: string | null;
-    }[]
-  >`
-    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.said, ${us(tx, tx`e.effective_at`)} AS effective_us,
-           e.amount_xof::float8 AS amount_xof, e.by_operator, u.display_name AS operator_name
-    FROM app.payment_event e LEFT JOIN app.app_user u ON u.id = e.by_operator
-    WHERE e.payment_id = ${paymentId} ORDER BY e.seq
-  `;
-  return rows.map((row) => ({
-    kind: row.kind,
-    at: instantOf(row.at_us),
-    ...(row.said === null ? {} : { said: row.said }),
-    ...(row.effective_us === null ? {} : { effective_at: instantOf(row.effective_us) }),
-    ...(row.amount_xof === null ? {} : { amount_xof: row.amount_xof }),
-    ...(row.by_operator === null ? {} : { by: operatorOf(row.by_operator, row.operator_name) }),
-  }));
-}
 
 /** One payment as finance reads it (the contract's StudioPayment). */
 async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRow, now: ServerNow) {
   const { order } = row;
   const check = checkOf(row);
+  const refunds = await refundRows(tx, tx`p.id = ${row.id} ORDER BY r.created_at, r.id COLLATE "C"`, now);
   return {
     id: row.id,
     reference: row.reference,
@@ -139,13 +100,12 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     ...wordOf(row),
     has_place: row.has_place,
     ...(row.repeats === null ? {} : { repeats: row.repeats }),
-    // No refund has a record of its own yet (`api/st4-refunds`): the sums are the journal's.
-    refunds: [],
+    refunds: refunds.map(refundSummary),
     confirmed_back_xof: row.back_xof,
     refund_owed_xof: row.owed_xof,
     ...(row.state === "reversed" ? { taken_back_xof: row.taken_back_xof } : {}),
     ...(check === null ? {} : { check }),
-    history: await historyOf(tx, row.id),
+    history: await historyOf(tx, "payment", row.id),
     can_check: canCheck(row),
     ...confirmedAt(row),
     ...(row.reversed_us === null ? {} : { reversed_at: instantOf(row.reversed_us) }),
@@ -275,13 +235,23 @@ export async function listStudioPaymentsToCheck(
   return send(reply, 200, "studio", "StudioPaymentToCheckPage", answer.page);
 }
 
-/** « Finances » in À traiter (getStudioOverview; S01): what waits for someone here. None without a partner. */
-export async function financeWork(tx: Tx, deps: Pick<Deps, "partner">): Promise<Record<string, unknown> | undefined> {
+/** « Finances » in À traiter (getStudioOverview; S01): what waits for someone here, late refunds too. None without a partner. */
+export async function financeWork(
+  tx: Tx,
+  deps: Pick<Deps, "partner">,
+  now: ServerNow,
+): Promise<Record<string, unknown> | undefined> {
   if (deps.partner === undefined) return undefined;
-  const [counted] = await tx<{ payments: number }[]>`
-    SELECT count(*)::int4 AS payments FROM app.payment WHERE trouble IS NOT NULL
+  const [counted] = await tx<{ payments: number; refunds: number }[]>`
+    SELECT (SELECT count(*) FROM app.payment WHERE trouble IS NOT NULL)::int4 AS payments,
+           (SELECT count(*) FROM app.refund r
+            WHERE ${refundToCheck(tx, pgInstant(now.epochMicroseconds))})::int4 AS refunds
   `;
-  return { payments_to_check: counted?.payments ?? 0, refunds_to_check: 0, simulated: deps.partner.simulated };
+  return {
+    payments_to_check: counted?.payments ?? 0,
+    refunds_to_check: counted?.refunds ?? 0,
+    simulated: deps.partner.simulated,
+  };
 }
 
 // ---- Recherche.
@@ -294,9 +264,9 @@ const oursIn = (typed: string): string | null => {
 };
 
 /**
- * S09 / Recherche (searchStudioPayments), by one whole reference: a payment's, its order's, its buyer's account's, or the
- * partner's for any movement it named for the payment. The operator's turn is taken first, in a transaction of its own
- * (./read-limits.ts).
+ * S09 / Recherche (searchStudioPayments), by one whole reference: a payment's, its refund's, its order's, its buyer's
+ * account's, or the partner's for any movement it named for the payment or its refund. The operator's turn is taken
+ * first, in a transaction of its own (./read-limits.ts).
  */
 export async function searchStudioPayments(
   deps: Deps,
@@ -321,6 +291,9 @@ export async function searchStudioPayments(
       tx`p.id = ANY (ARRAY(
            SELECT id FROM app.payment WHERE reference = ${ours} OR provider_reference = ${reference}
            UNION SELECT payment_id FROM app.payment_event WHERE provider_reference = ${reference}
+           UNION SELECT y.id FROM app.payment y JOIN app.refund r ON r.debit_id = y.debit_id
+                 WHERE r.reference = ${ours} OR r.provider_reference = ${reference}
+                    OR r.id = ANY (ARRAY(SELECT refund_id FROM app.refund_event WHERE provider_reference = ${reference}))
            UNION SELECT y.id FROM app.payment y JOIN app.paid_order z ON z.id = y.order_id
                  WHERE z.reference = ${ours}
                     OR z.user_id = (SELECT a.id FROM app.app_user a WHERE a.reference = ${ours})))
@@ -345,6 +318,7 @@ export async function searchStudioPayments(
                 started_at: instantOf(row.started_us),
               }),
           ...received(row),
+          ...refundStateOf(row.refunds),
           updated_at: instantOf(row.updated_us),
         })),
         more: rows.length > SEARCH_LIMIT,

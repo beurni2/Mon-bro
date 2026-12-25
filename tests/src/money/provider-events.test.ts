@@ -80,14 +80,18 @@ describe("a message of the partner's", () => {
     const [row] = await sql`SELECT outcome FROM app.partner_message WHERE raw = ${Buffer.from(body)}`;
     expect(row).toEqual({ outcome: "unread" });
   });
-  it("waits for the slices that move it when it's about a refund or a payout", async () => {
+  it.each([
+    ["refund", "unread"],
+    // Slice 8 pays shops.
+    ["payout", "later"],
+  ])("is kept when it's about a %s nobody knows: %s", async (kind, outcome) => {
     const id = `evt-${randomBytes(9).toString("hex")}`;
-    const body = JSON.stringify({ id, transaction: { kind: "refund", client_reference: "AAAA-BBBB" } });
+    const body = JSON.stringify({ id, transaction: { kind, client_reference: "AAAA-BBBB" } });
     expect(await world.post(body, { [SIGNATURE_HEADER]: world.sign(body) })).toBe(204);
     await world.work();
     const [row] =
       await sql`SELECT outcome, about_kind, about_reference FROM app.partner_message WHERE event_id = ${id}`;
-    expect(row).toEqual({ outcome: "later", about_kind: "refund", about_reference: "AAAA-BBBB" });
+    expect(row).toEqual({ outcome, about_kind: kind, about_reference: "AAAA-BBBB" });
   });
 });
 

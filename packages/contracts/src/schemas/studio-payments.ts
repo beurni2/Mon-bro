@@ -162,7 +162,7 @@ export const StudioPaidOrder = named(
 
 export const RefundTrouble = named(
   "RefundTrouble",
-  "Why a refund is to be checked: refused, the partner says it failed for good; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. A refund whose shop's money is awaited has none.",
+  "Why a refund is to be checked: refused, the partner says it failed for good; unknown_status, it answered a code nobody mapped (spec §15); mismatch, it confirms another sum, currency or reference than asked (T34); late, nothing else is wrong than FQ126's time. Always with `to_verify`; `mismatch` also with `confirmed` or `cancelled`, when the partner's record says otherwise than how it ended. A refund whose shop's money is awaited has none.",
   Type.Enum(["refused", "unknown_status", "mismatch", "late"]),
 );
 
@@ -223,15 +223,18 @@ export const StudioRefund = named(
     difference: about(
       "The difference with the partner about it (S12), where it's settled: the one not settled, else the last. Absent when there was none.",
     ),
-    sent_at: opt(instant("When the partner was first asked.")),
+    sent_at: opt(instant("When the partner was first asked. Never with `due`.")),
     confirmed_at: opt(instant("With `confirmed`: when the partner says the buyer had it.")),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     replaces: opt(id("The refund it took the place of.")),
     replaced_by: opt(id("The refund that took its place.")),
-    can_check: Type.Boolean({ description: "Asking the partner about this very instruction is allowed now." }),
+    can_check: Type.Boolean({
+      description:
+        "Asking the partner about this very instruction is the next step: it was sent, and isn't settled, or the partner says otherwise than how it ended. Never with `can_resend`.",
+    }),
     can_resend: Type.Boolean({
       description:
-        "Another may be made for the same sum: the partner said this one failed for good and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check (T39, T41). Never true while this one's outcome isn't known.",
+        "Another may be made for the same sum: the partner said this one failed for good and gave nothing back, and the payment still holds that sum, neither taken back by the partner nor under check, for any refund of it (T39, T41). Never true while this one's outcome isn't known.",
     }),
     version: version(),
     server_time: serverTime(),
@@ -342,7 +345,8 @@ export const StudioPayment = named(
     check: opt(Type.Object(troubleFields, { description: "What's to be checked about it. Absent when nothing is." })),
     history: Type.Array(MoneyEvent, { description: "The oldest first." }),
     can_check: Type.Boolean({
-      description: "Asking the partner about this very payment is allowed now: `pending` or `to_verify`.",
+      description:
+        "Asking the partner about this very payment is allowed now: `pending` or `to_verify`, while it may still say how it ends. False when only someone here can settle it: another amount than asked, or a debit nobody asked for.",
     }),
     started_at: opt(instant("When it was started. Absent for a debit we never asked for.")),
     confirmed_at: opt(

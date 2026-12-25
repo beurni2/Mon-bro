@@ -38,7 +38,9 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<R
 
   const [facts] = await tx<Record<"disagrees" | "owes" | "restricted", boolean>[]>`
     SELECT EXISTS (SELECT 1 FROM app.payment p
-                   WHERE p.order_id = ${order.order_id} AND p.trouble = 'answers_disagree') AS disagrees,
+                   WHERE p.order_id = ${order.order_id} AND p.trouble = 'answers_disagree')
+             OR EXISTS (SELECT 1 FROM app.debit d JOIN app.refund r ON r.debit_id = d.id
+                        WHERE d.order_id = ${order.order_id} AND r.trouble = 'mismatch') AS disagrees,
            EXISTS (SELECT 1 FROM app.debit d JOIN app.journal_entry j ON j.debit_id = d.id
                                              JOIN app.journal_line l ON l.entry_id = j.id
                    WHERE d.order_id = ${order.order_id} AND l.account = 'buyer_refund_payable'

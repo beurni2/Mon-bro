@@ -2,6 +2,7 @@
 // F13's money; ADR-076, ADR-077; docs/plans/stage-4-journal.md). After each test, the whole database's books are read
 // again (./orders.ts, `wrongInTheBooks`).
 import {
+  coverTakenBack,
   type DebitEvent,
   type EndedBecause,
   endOrder,
@@ -23,6 +24,7 @@ import { randomId } from "../random.ts";
 import {
   commitChecks,
   entriesOf,
+  giveBack,
   holds,
   OPENED,
   paidOrder,
@@ -69,8 +71,10 @@ function ticking() {
     return clock.peek();
   };
 }
-/** A refund, a payout's line or a decision: each its own record from slice 6 on, an id of its own here. */
+/** A payout's line or a decision: each its own record once its slice comes, an id of its own here. */
 const source = (prefix: string, now: ServerNow) => ({ id: randomId(prefix), happenedAt: now.epochMicroseconds });
+/** A decision that owes the buyer something, for a dispute, unless `because` says otherwise. */
+const decision = (now: ServerNow, because: "dispute" | "not_asked" = "dispute") => ({ ...source("dec", now), because });
 
 describe("the spec's worked example, franc for franc (spec §16; F09)", () => {
   it(
@@ -78,7 +82,7 @@ describe("the spec's worked example, franc for franc (spec §16; F09)", () => {
     trial(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
       expect(await setFinalPrice(tx, order, 10_000, now())).toBe(true);
-      await post(tx, debit, { kind: "refund_confirmed", amount: 5_000 }, source("rfd", now()), now());
+      await giveBack(tx, debit, now());
       expect(await handOver(tx, await lockOrder(tx, order.id), now())).toBe(true);
       await post(tx, debit, { kind: "share_payable" }, { id: order.id, happenedAt: now().epochMicroseconds }, now());
       const sent = { kind: "payout_confirmed", amount: 10_000, merchantFees: 0 } as const;
@@ -126,7 +130,7 @@ describe("the spec's worked example, franc for franc (spec §16; F09)", () => {
       const { order, debit } = await paidOrder(tx, now(), { paymentModel });
       await setFinalPrice(tx, order, 10_000, now());
       if (whole === 15_000) {
-        await post(tx, debit, { kind: "refund_confirmed", amount: 5_000 }, source("rfd", now()), now());
+        await giveBack(tx, debit, now());
       }
       expect(await endOrder(tx, await lockOrder(tx, order.id), "not_supplied", now())).toBe(true);
       const left = whole === 15_000 ? 10_000 : 3_000;
@@ -363,14 +367,32 @@ describe("the journal's refusals (T40, T41)", () => {
     trial(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
       await setFinalPrice(tx, order, 10_000, now());
-      const refund = source("rfd", now());
-      const back = { kind: "refund_confirmed", amount: 2_000 } as const;
-      await post(tx, debit, back, refund, now());
-      expect(await sqlState(tx, (sp) => post(sp, debit, back, refund, now()))).toBe(UNIQUE);
-      const more = { kind: "refund_confirmed", amount: 3_001 } as const;
-      await expect(post(tx, debit, more, source("rfd", now()), now())).rejects.toThrow(RangeError);
-      await expect(post(tx, randomId("deb"), back, source("rfd", now()), now())).rejects.toThrow(/no such debit/u);
-      expect(await holds(tx, debit)).toMatchObject({ buyer_refund_payable: 3_000 });
+      await post(tx, debit, { kind: "share_payable" }, source("evt", now()), now());
+      await post(tx, debit, { kind: "payout_confirmed", amount: 10_000, merchantFees: 0 }, source("pyl", now()), now());
+      await post(tx, debit, { kind: "paid_share_owed_back", kept: 10_000 }, decision(now()), now());
+      const came = source("ret", now());
+      const back = { kind: "debt_returned", amount: 2_000 } as const;
+      await post(tx, debit, back, came, now());
+      expect(await sqlState(tx, (sp) => post(sp, debit, back, came, now()))).toBe(UNIQUE);
+      const more = { kind: "debt_returned", amount: 8_001 } as const;
+      await expect(post(tx, debit, more, source("ret", now()), now())).rejects.toThrow(RangeError);
+      await expect(post(tx, randomId("deb"), back, source("ret", now()), now())).rejects.toThrow(/no such debit/u);
+      expect(await holds(tx, debit)).toMatchObject({ merchant_receivable: 8_000 });
+    }),
+  );
+
+  it(
+    "owes a buyer nothing that doesn't say why, and makes its refund with it",
+    trial(async (tx, now) => {
+      const { order, debit } = await paidOrder(tx, now());
+      const back = { kind: "pending_owed_back" } as const;
+      await expect(tx.savepoint((sp) => post(sp, debit, back, source("evt", now()), now()))).rejects.toThrow(
+        /nothing says why/u,
+      );
+      expect(await endOrder(tx, order, "seller_cancelled", now())).toBe(true);
+      const refunds = await tx`SELECT amount_xof::int AS amount, reason, state, to_send FROM app.refund
+                               WHERE debit_id = ${debit}`;
+      expect([...refunds]).toEqual([{ amount: 15_000, reason: "seller_cancelled", state: "due", to_send: true }]);
     }),
   );
 
@@ -378,21 +400,19 @@ describe("the journal's refusals (T40, T41)", () => {
     "never owes back twice what a shop was paid, even when it's asked with what the shop no longer has",
     trial(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
-      const does = async (event: DebitEvent) => post(tx, debit, event, source("evt", now()), now());
+      const does = async (event: DebitEvent) => post(tx, debit, event, decision(now()), now());
       await setFinalPrice(tx, order, 10_000, now());
-      await does({ kind: "refund_confirmed", amount: 5_000 });
+      await giveBack(tx, debit, now());
       await does({ kind: "share_payable" });
       await does({ kind: "payout_confirmed", amount: 10_000, merchantFees: 0 });
       await does({ kind: "paid_share_owed_back", kept: 10_000 });
       await does({ kind: "debt_returned", amount: 10_000 });
-      await does({ kind: "refund_confirmed", amount: 10_000 });
-      await commitChecks(tx);
-      await tx`SET CONSTRAINTS ALL DEFERRED`;
-      const again = sqlState(tx, async (sp) => {
-        await post(sp, debit, { kind: "paid_share_owed_back", kept: 10_000 }, source("evt", now()), now());
-        await commitChecks(sp);
-      });
-      expect(await again).toBe(REFUSED);
+      await giveBack(tx, debit, now());
+      // Its buyer has their 15 000 back, so no refund can be made of it. The database's own refusal is
+      // ../db/journal.test.ts's.
+      await expect(
+        tx.savepoint((sp) => post(sp, debit, { kind: "paid_share_owed_back", kept: 10_000 }, decision(now()), now())),
+      ).rejects.toThrow(/still refundable/u);
     }),
   );
 
@@ -400,23 +420,20 @@ describe("the journal's refusals (T40, T41)", () => {
     "nor after the partner took the payment back, though that settled a part of what was owed",
     trial(async (tx, now) => {
       const { order, debit } = await paidOrder(tx, now());
-      const does = async (sp: TransactionSql, event: DebitEvent) => post(sp, debit, event, source("evt", now()), now());
+      const does = async (sp: TransactionSql, event: DebitEvent) => post(sp, debit, event, decision(now()), now());
       await setFinalPrice(tx, order, 10_000, now());
       await does(tx, { kind: "share_payable" });
       await does(tx, { kind: "payout_confirmed", amount: 10_000, merchantFees: 0 });
       await does(tx, { kind: "payment_taken_back", amount: 15_000 });
-      await does(tx, { kind: "taken_back_covered", refundsSent: 0, handedOver: true });
+      expect(await coverTakenBack(tx, debit, true, source("evt", now()), now())).toBe(10_000);
       expect(await holds(tx, debit)).toEqual({ partner_clearing: -10_000, reversals_to_allocate: 10_000 });
       await does(tx, { kind: "taken_back_lost" });
       await does(tx, { kind: "paid_share_owed_back", kept: 10_000 });
       await does(tx, { kind: "debt_returned", amount: 10_000 });
-      await commitChecks(tx);
-      await tx`SET CONSTRAINTS ALL DEFERRED`;
-      const again = sqlState(tx, async (sp) => {
-        await does(sp, { kind: "paid_share_owed_back", kept: 10_000 });
-        await commitChecks(sp);
-      });
-      expect(await again).toBe(REFUSED);
+      // The partner gave the buyer everything back: no refund was made, and none can be.
+      expect(await tx`SELECT state FROM app.refund WHERE debit_id = ${debit}`).toMatchObject([{ state: "cancelled" }]);
+      const again = tx.savepoint((sp) => does(sp, { kind: "paid_share_owed_back", kept: 10_000 }));
+      await expect(again).rejects.toThrow(/still refundable/u);
     }),
   );
 
@@ -430,7 +447,7 @@ describe("the journal's refusals (T40, T41)", () => {
         await commitChecks(sp);
       });
       expect(await matched).toBe(REFUSED);
-      await post(tx, debitId, { kind: "unexplained_owed_back" }, source("dif", now()), now());
+      await post(tx, debitId, { kind: "unexplained_owed_back" }, decision(now(), "not_asked"), now());
       expect(await holds(tx, debitId)).toEqual({ partner_clearing: 15_000, buyer_refund_payable: 15_000 });
     }),
   );
@@ -521,31 +538,32 @@ describe("on two connections at once (T24)", () => {
   it("what a debit holds is read once nobody else is moving it, though its caller locked nothing", async () => {
     const { order, debit } = await paying();
     await locked(order.id, (tx, now) => setFinalPrice(tx, now, 10_000, at));
-    const back = (tx: TransactionSql, amount: number) =>
-      post(tx, debit, { kind: "refund_confirmed", amount }, source("rfd", at), at);
-    // The first gives 4 000 back of 5 000. The second waits for its order, then finds 1 000 and refuses 2 000 by the
+    await sql.begin((tx) => post(tx, debit, { kind: "share_payable" }, source("evt", at), at));
+    const payout = (tx: TransactionSql) =>
+      post(tx, debit, { kind: "payout_confirmed", amount: 10_000, merchantFees: 0 }, source("pyl", at), at);
+    // The first pays the shop its 10 000. The second waits for its order, then finds nothing left and refuses by the
     // domain's own rule, before the database has anything to refuse.
-    const second = await onceWaiting(
-      sql,
-      (tx) => back(tx, 4_000),
-      (tx) => back(tx, 2_000),
-    );
-    expect(second).toBeInstanceOf(RangeError);
+    expect(await onceWaiting(sql, payout, payout)).toBeInstanceOf(RangeError);
     // The same of a debit that has no order, which is locked itself.
     const { debitId } = await sql.begin((tx) => recordDebit(tx, null, taken(at, 9_000), at));
     const returned = (tx: TransactionSql) =>
-      post(tx, debitId, { kind: "unexplained_owed_back" }, source("dif", at), at);
+      post(tx, debitId, { kind: "unexplained_owed_back" }, decision(at, "not_asked"), at);
     expect(await onceWaiting(sql, returned, returned)).toBeInstanceOf(RangeError);
-    expect(await sql.begin((tx) => holds(tx, debit))).toMatchObject({ buyer_refund_payable: 1_000 });
+    expect(await sql.begin((tx) => holds(tx, debit))).toEqual({ partner_clearing: 5_000, buyer_refund_payable: 5_000 });
   });
 
-  it("four confirmations of the same refund: one is posted", async () => {
+  it("four returns of the same money: one is posted", async () => {
     const { order, debit } = await paying();
     await locked(order.id, (tx, now) => setFinalPrice(tx, now, 10_000, at));
-    const refund = source("rfd", at);
+    await sql.begin(async (tx) => {
+      await post(tx, debit, { kind: "share_payable" }, source("evt", at), at);
+      await post(tx, debit, { kind: "payout_confirmed", amount: 10_000, merchantFees: 0 }, source("pyl", at), at);
+      await post(tx, debit, { kind: "paid_share_owed_back", kept: 10_000 }, decision(at), at);
+    });
+    const came = source("ret", at);
     const all = await Promise.allSettled(
       Array.from({ length: 4 }, () =>
-        sql.begin((tx) => post(tx, debit, { kind: "refund_confirmed", amount: 1_000 }, refund, at)),
+        sql.begin((tx) => post(tx, debit, { kind: "debt_returned", amount: 1_000 }, came, at)),
       ),
     );
     expect(all.filter((one) => one.status === "fulfilled")).toHaveLength(1);

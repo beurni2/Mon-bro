@@ -1,28 +1,30 @@
 // A migration that carries rows over is proven on rows made before it (T59): in a database of its own,
 // made as ci's db-bootstrap makes the test database (db/bootstrap.sql, as `postgres`), the migrations up
 // to the one before run, the rows an earlier stage wrote are planted as that stage wrote them, then the
-// rest run and the rows are read as the later migration says they read. The scratch database is
-// dropped at the end; the shared test database is never touched.
+// rest run and the rows are read as the later migration says they read. Each test's scratch database is
+// dropped at its end; the shared test database is never touched.
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrate } from "@monbro/api";
-import postgres, { type Sql } from "postgres";
+import { balances, posting, type Line, type MoneyEvent } from "@monbro/domain/money";
+import postgres, { type Sql, type TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminUrl, BOOTSTRAP_SQL, databaseUrl, MIGRATIONS, sqlState, supabaseExtensionsSql } from "../database.ts";
+import { newBooks } from "../money/simulated-books.ts";
 import { letters, randomId } from "../random.ts";
+import { branch, variant } from "./pack-rows.ts";
 
-const NAME = `monbro_upgrade_${letters(8)}`;
 const AT = "2026-12-02T08:40:00Z";
 const LATER = "2026-12-03T08:40:00Z";
 const REQUEST = `req_${"u".repeat(22)}`;
 const REFUSED = "23000";
 
-/** `url` naming the scratch database instead of its own. */
-function inScratch(url: string): string {
+/** `url` naming a scratch database instead of its own. */
+function inScratch(url: string, name: string): string {
   const parsed = new URL(url);
-  parsed.pathname = `/${NAME}`;
+  parsed.pathname = `/${name}`;
   return parsed.toString();
 }
 
@@ -36,172 +38,313 @@ async function migrationsUpTo(last: number): Promise<string> {
 }
 
 const admin = postgres(adminUrl(), { max: 1, onnotice: () => undefined });
-let app: Sql | undefined;
-
 beforeAll(async () => {
   // As `postgres`, which isn't a superuser but may make databases (ADR-020), as on Supabase.
   await admin.unsafe("SET ROLE postgres");
-  await admin.unsafe(`CREATE DATABASE ${NAME}`);
-  // Supabase's schema `extensions` with `vector` in it, made by the admin as ci's db-bootstrap makes
-  // them, before db/bootstrap.sql uses them.
-  const extensions = postgres(inScratch(adminUrl()), { max: 1, onnotice: () => undefined });
+});
+afterAll(() => admin.end({ timeout: 5 }));
+
+/** A test on a database of its own, empty but for what ci's db-bootstrap puts there. */
+const onScratch = (body: (sql: Sql) => Promise<void>) => async () => {
+  const name = `monbro_upgrade_${letters(8)}`;
+  await admin.unsafe(`CREATE DATABASE ${name}`);
   try {
-    await extensions.unsafe(supabaseExtensionsSql());
+    // Supabase's schema `extensions` with `vector` in it, made by the admin as ci's db-bootstrap makes
+    // them, before db/bootstrap.sql uses them.
+    const extensions = postgres(inScratch(adminUrl(), name), { max: 1, onnotice: () => undefined });
+    try {
+      await extensions.unsafe(supabaseExtensionsSql());
+    } finally {
+      await extensions.end({ timeout: 5 });
+    }
+    execFileSync(
+      "psql",
+      [
+        inScratch(adminUrl(), name),
+        "-X",
+        "-q",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-v",
+        `app_password=${decodeURIComponent(new URL(databaseUrl()).password)}`,
+        "-c",
+        "SET ROLE postgres",
+        "-f",
+        BOOTSTRAP_SQL,
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const app = postgres(inScratch(databaseUrl(), name), {
+      max: 1,
+      onnotice: () => undefined,
+      connection: { default_transaction_isolation: "read committed" },
+    });
+    try {
+      await body(app);
+    } finally {
+      await app.end({ timeout: 5 });
+    }
   } finally {
-    await extensions.end({ timeout: 5 });
+    await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
   }
-  execFileSync(
-    "psql",
-    [
-      inScratch(adminUrl()),
-      "-X",
-      "-q",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-v",
-      `app_password=${decodeURIComponent(new URL(databaseUrl()).password)}`,
-      "-c",
-      "SET ROLE postgres",
-      "-f",
-      BOOTSTRAP_SQL,
-    ],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  );
-  app = postgres(inScratch(databaseUrl()), {
-    max: 1,
-    onnotice: () => undefined,
-    connection: { default_transaction_isolation: "read committed" },
-  });
-});
-
-afterAll(async () => {
-  await app?.end({ timeout: 5 });
-  await admin.unsafe(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
-  await admin.end({ timeout: 5 });
-});
-
-function scratch(): Sql {
-  if (app === undefined) throw new Error("upgrade: the scratch database isn't ready");
-  return app;
-}
+};
 
 describe("0020 on Stage 1's proposals (cat §6.1; FQ54, FQ79)", () => {
-  it("carries each over as Stage 1 wrote it: new, without consent, a wait at version 1, a decision at 2 as FQ79's default reads it", async () => {
-    const sql = scratch();
-    await migrate(sql, await migrationsUpTo(19));
-    const [loc, zon, mer, brn, cat, prd, vrt] = [
-      randomId("loc"),
-      randomId("zon"),
-      randomId("mer"),
-      randomId("brn"),
-      randomId("cat"),
-      randomId("prd"),
-      randomId("var"),
-    ];
-    await sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
+  it(
+    "carries each over as Stage 1 wrote it: new, without consent, a wait at version 1, a decision at 2 as FQ79's default reads it",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(19));
+      const [loc, zon, mer, brn, cat, prd, vrt] = [
+        randomId("loc"),
+        randomId("zon"),
+        randomId("mer"),
+        randomId("brn"),
+        randomId("cat"),
+        randomId("prd"),
+        randomId("var"),
+      ];
+      await sql`INSERT INTO app.locality (id, name, country_code, time_zone, active, created_at, updated_at)
               VALUES (${loc}, 'Ouagadougou', 'BF', 'Africa/Ouagadougou', true, ${AT}, ${AT})`;
-    await sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+      await sql`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
               VALUES (${zon}, ${loc}, 'Gounghin', true, ${AT}, ${AT})`;
-    await sql`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
+      await sql`INSERT INTO app.merchant (id, business_name, business_phone_e164, version, created_at, updated_at)
               VALUES (${mer}, 'Maison Awa', '+22670123456', 1, ${AT}, ${AT})`;
-    await sql`
+      await sql`
       INSERT INTO app.branch (id, merchant_id, public_id, name, zone_id, locality_id, address, hours, version,
                               created_at, updated_at)
       VALUES (${brn}, ${mer}, ${randomId("bq")}, 'Maison Awa', ${zon}, ${loc}, 'Rue 12', '[]'::jsonb, 1, ${AT}, ${AT})`;
-    await sql`INSERT INTO app.category (id, name, active, created_at, updated_at)
+      await sql`INSERT INTO app.category (id, name, active, created_at, updated_at)
               VALUES (${cat}, 'Riz et céréales', true, ${AT}, ${AT})`;
-    await sql`INSERT INTO app.product (id, category_id, name, name_key, created_at)
+      await sql`INSERT INTO app.product (id, category_id, name, name_key, created_at)
               VALUES (${prd}, ${cat}, 'Riz parfumé', 'riz parfume', ${AT})`;
-    await sql`
+      await sql`
       INSERT INTO app.variant (id, product_id, label, pack_count, specs, equivalence_key, search_text, status, version,
                                created_at, updated_at)
       VALUES (${vrt}, ${prd}, 'Riz parfumé · sac de 25 kg', 1, '[]'::jsonb, 'riz parfume 25 kg', 'riz parfume',
               'active', 1, ${AT}, ${AT})`;
-    // Stage 1's four states, each as Stage 1's commands wrote it: made submitted, then decided once.
-    const ids = {
-      submitted: randomId("cpr"),
-      accepted: randomId("cpr"),
-      matched: randomId("cpr"),
-      rejected: randomId("cpr"),
-    };
-    for (const proposal of Object.values(ids)) {
-      await sql`
+      // Stage 1's four states, each as Stage 1's commands wrote it: made submitted, then decided once.
+      const ids = {
+        submitted: randomId("cpr"),
+        accepted: randomId("cpr"),
+        matched: randomId("cpr"),
+        rejected: randomId("cpr"),
+      };
+      for (const proposal of Object.values(ids)) {
+        await sql`
         INSERT INTO app.catalog_proposal (id, merchant_id, branch_id, proposer_id, category_id, product_name,
                                           pack_count, specs, equivalence_key, request_id, created_at, status)
         VALUES (${proposal}, ${mer}, ${brn}, 'usr_x', ${cat}, 'Riz parfumé', 1, '[]'::jsonb, 'riz parfume 25 kg',
                 ${REQUEST}, ${AT}, 'submitted')`;
-    }
-    for (const status of ["accepted", "matched"] as const) {
-      await sql`UPDATE app.catalog_proposal SET status = ${status}, variant_id = ${vrt}, decided_by = 'usr_y',
+      }
+      for (const status of ["accepted", "matched"] as const) {
+        await sql`UPDATE app.catalog_proposal SET status = ${status}, variant_id = ${vrt}, decided_by = 'usr_y',
                        decided_at = ${LATER} WHERE id = ${ids[status]}`;
-    }
-    await sql`UPDATE app.catalog_proposal SET status = 'rejected', reason = 'Doublon.', decided_by = 'usr_y',
+      }
+      await sql`UPDATE app.catalog_proposal SET status = 'rejected', reason = 'Doublon.', decided_by = 'usr_y',
                      decided_at = ${LATER} WHERE id = ${ids.rejected}`;
 
-    await migrate(sql, MIGRATIONS);
+      await migrate(sql, MIGRATIONS);
 
-    const rows = await sql<
-      {
-        id: string;
-        status: string;
-        version: number;
-        condition: string;
-        consented_at: Date | null;
-        as_described: boolean | null;
-        registration: string | null;
-        branch_product_id: string | null;
-      }[]
-    >`
+      const rows = await sql<
+        {
+          id: string;
+          status: string;
+          version: number;
+          condition: string;
+          consented_at: Date | null;
+          as_described: boolean | null;
+          registration: string | null;
+          branch_product_id: string | null;
+        }[]
+      >`
       SELECT id, status, version, condition, consented_at, as_described, registration, branch_product_id
       FROM app.catalog_proposal ORDER BY id`;
-    const read = (proposal: string) => rows.find((row) => row.id === proposal);
-    // A wait at version 1; a decision one version up, as its Stage 1 outbox event said.
-    const carried = { condition: "new", consented_at: null, branch_product_id: null };
-    expect(read(ids.submitted)).toMatchObject({
-      ...carried,
-      version: 1,
-      status: "submitted",
-      as_described: null,
-      registration: null,
-    });
-    expect(read(ids.accepted)).toMatchObject({
-      ...carried,
-      version: 2,
-      status: "accepted",
-      as_described: true,
-      registration: "no_consent",
-    });
-    expect(read(ids.matched)).toMatchObject({
-      ...carried,
-      version: 2,
-      status: "matched",
-      as_described: false,
-      registration: "no_consent",
-    });
-    expect(read(ids.rejected)).toMatchObject({
-      ...carried,
-      version: 2,
-      status: "rejected",
-      as_described: null,
-      registration: null,
-    });
+      const read = (proposal: string) => rows.find((row) => row.id === proposal);
+      // A wait at version 1; a decision one version up, as its Stage 1 outbox event said.
+      const carried = { condition: "new", consented_at: null, branch_product_id: null };
+      expect(read(ids.submitted)).toMatchObject({
+        ...carried,
+        version: 1,
+        status: "submitted",
+        as_described: null,
+        registration: null,
+      });
+      expect(read(ids.accepted)).toMatchObject({
+        ...carried,
+        version: 2,
+        status: "accepted",
+        as_described: true,
+        registration: "no_consent",
+      });
+      expect(read(ids.matched)).toMatchObject({
+        ...carried,
+        version: 2,
+        status: "matched",
+        as_described: false,
+        registration: "no_consent",
+      });
+      expect(read(ids.rejected)).toMatchObject({
+        ...carried,
+        version: 2,
+        status: "rejected",
+        as_described: null,
+        registration: null,
+      });
 
-    // A carried-over decision stays final; a carried-over wait moves as 0020 says, one version up.
-    await sql.begin(async (tx) => {
-      expect(
-        await sqlState(
-          tx,
-          (sp) => sp`UPDATE app.catalog_proposal SET status = 'withdrawn', version = 3,
+      // A carried-over decision stays final; a carried-over wait moves as 0020 says, one version up.
+      await sql.begin(async (tx) => {
+        expect(
+          await sqlState(
+            tx,
+            (sp) => sp`UPDATE app.catalog_proposal SET status = 'withdrawn', version = 3,
                                       withdrawn_at = ${LATER}, withdrawn_by = 'usr_x' WHERE id = ${ids.accepted}`,
-        ),
-      ).toBe(REFUSED);
-      expect(
-        await sqlState(
-          tx,
-          (sp) => sp`UPDATE app.catalog_proposal SET status = 'withdrawn', version = 2,
+          ),
+        ).toBe(REFUSED);
+        expect(
+          await sqlState(
+            tx,
+            (sp) => sp`UPDATE app.catalog_proposal SET status = 'withdrawn', version = 2,
                                       withdrawn_at = ${LATER}, withdrawn_by = 'usr_x' WHERE id = ${ids.submitted}`,
-        ),
-      ).toBe("none");
-    });
-  });
+          ),
+        ).toBe("none");
+      });
+    }),
+  );
+});
+
+describe("0061 on the money of the slices before it (T34, T39, T59; docs/plans/stage-4-refunds.md section 2)", () => {
+  it(
+    "makes one refund, due and to be sent, of each sum the journal owes a buyer, and none of any other",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(60));
+      await newBooks(sql);
+
+      /** An order of a fan, 15 000 F paid in full, its debit, and what then happened, as slice 4b's server wrote it. */
+      const plant = (tx: TransactionSql, shop: { branch: string; zone: string; variant: string }) => {
+        const held = new Map<string, Line[]>();
+        const enter = async (debit: string, event: MoneyEvent, at: string, source = debit) => {
+          const before = held.get(debit) ?? [];
+          const lines = posting(balances(before), event);
+          held.set(debit, [...before, ...lines]);
+          const entry = randomId("jre");
+          const moved = lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0);
+          await tx`
+            INSERT INTO app.journal_entry (id, kind, source_id, debit_id, provider, environment, amount_xof, currency,
+                                           happened_at, posted_at)
+            VALUES (${entry}, ${event.kind}, ${source}, ${debit}, 'simulated', 'simulation', ${moved}, 'XOF', ${at}, ${at})`;
+          for (const { account, side, amount } of lines)
+            await tx`INSERT INTO app.journal_line (entry_id, account, side, amount_xof)
+                     VALUES (${entry}, ${account}, ${side}, ${amount})`;
+        };
+        const debit = async (order: string | null, taken = 15_000) => {
+          const made = randomId("deb");
+          await tx`
+            INSERT INTO app.debit (id, provider, environment, provider_reference, simulated, order_id, taken_xof, currency,
+                                   taken_at, recorded_at)
+            VALUES (${made}, 'simulated', 'simulation', ${randomId("SIM")}, true, ${order}, ${taken}, 'XOF', ${AT}, ${AT})`;
+          const first: MoneyEvent =
+            order === null
+              ? { kind: "payment_unexplained", taken }
+              : { kind: "payment_confirmed", principal: taken, buyerFees: 0 };
+          await enter(made, first, AT);
+          return made;
+        };
+        const order = async () => {
+          const [made, buyer] = [randomId("ord"), randomId("usr")];
+          await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${buyer}, 1, ${AT}, ${AT})`;
+          await tx`
+            INSERT INTO app.paid_order (id, reference, source, user_id, branch_id, branch_name, zone_id, zone_name,
+                                        variant_id, catalog_version, condition, payment_model, maximum_xof, due_now_xof,
+                                        buyer_fees_xof, currency, opened_at, state, version, updated_at)
+            VALUES (${made}, ${`${letters(2)}-${letters(2)}`.toUpperCase().replaceAll(/[IO]/gu, "Z")}, 'simulation',
+                    ${buyer}, ${shop.branch}, 'Maison Awa', ${shop.zone}, 'Gounghin', ${shop.variant}, 1, 'new', 'full',
+                    15000, 15000, 0, 'XOF', ${AT}, 'open', 1, ${AT})`;
+          const paid = await debit(made);
+          const move = (columns: Record<string, unknown>) => tx`
+            UPDATE app.paid_order SET ${tx({ updated_at: LATER, ...columns })}, version = version + 1 WHERE id = ${made}`;
+          await move({ paid_by: paid });
+          const priced = async () => {
+            await move({ state: "successful", final_price_xof: 10_000, priced_at: LATER });
+            await enter(paid, { kind: "order_succeeded", finalPrice: 10_000 }, LATER, made);
+          };
+          const ended = async (because: string, kind: "pending_owed_back" | "share_owed_back") => {
+            const state = because === "minimum_not_met" ? "failed" : "cancelled";
+            await move({ state, ended_because: because, ended_at: LATER });
+            await enter(paid, { kind }, LATER, made);
+          };
+          return { id: made, paid, priced, ended };
+        };
+        return { order, debit, enter };
+      };
+
+      const expected = await sql.begin(async (tx) => {
+        const { id } = await branch(tx);
+        const [zone] = await tx<[{ id: string }]>`SELECT zone_id AS id FROM app.branch WHERE id = ${id}`;
+        const { order, debit, enter } = plant(tx, { branch: id, zone: zone.id, variant: await variant(tx) });
+        const owes: [debit: string, amount: number, reason: string][] = [];
+        // Still open, and one nobody asked for: nothing is owed.
+        await order();
+        await debit(null);
+        // Its price is under what was paid; then the shop couldn't supply it.
+        const priced = await order();
+        await priced.priced();
+        owes.push([priced.paid, 5_000, "price_difference"]);
+        const unsupplied = await order();
+        await unsupplied.priced();
+        await unsupplied.ended("not_supplied", "share_owed_back");
+        owes.push([unsupplied.paid, 5_000, "price_difference"], [unsupplied.paid, 10_000, "not_supplied"]);
+        for (const because of ["minimum_not_met", "seller_cancelled", "buyer_cancelled"]) {
+          const each = await order();
+          await each.ended(because, "pending_owed_back");
+          owes.push([each.paid, 15_000, because]);
+        }
+        // Paid twice.
+        const twice = await order();
+        const second = await debit(twice.id, 14_000);
+        await enter(second, { kind: "pending_owed_back" }, LATER);
+        owes.push([second, 14_000, "no_place"]);
+        // The partner took it back by itself, before the slice that would have closed its refund.
+        const back = await order();
+        await back.ended("buyer_cancelled", "pending_owed_back");
+        await enter(back.paid, { kind: "payment_taken_back", amount: 15_000 }, LATER);
+        await enter(back.paid, { kind: "taken_back_covered", refundsSent: 0, handedOver: false }, LATER);
+        return owes;
+      });
+
+      await migrate(sql, MIGRATIONS);
+      const refunds = await sql`
+        SELECT r.*, r.amount_xof::int AS amount, o.reference AS theirs, j.kind AS job, j.state AS job_state,
+               ARRAY(SELECT kind FROM app.refund_event e WHERE e.refund_id = r.id) AS steps
+        FROM app.refund r JOIN app.debit d ON d.id = r.debit_id LEFT JOIN app.paid_order o ON o.id = d.order_id
+        LEFT JOIN app.job j ON j.subject_id = r.id`;
+      const sorted = (rows: readonly (readonly unknown[])[]) => rows.map((row) => row.join(" ")).sort();
+      expect(sorted(refunds.map((row): unknown[] => [row["debit_id"], row["amount"], row["reason"]]))).toEqual(
+        sorted(expected),
+      );
+      for (const refund of refunds) {
+        expect(refund).toMatchObject({
+          ...{
+            state: "due",
+            to_send: true,
+            trouble: null,
+            version: 1,
+            provider: "simulated",
+            environment: "simulation",
+          },
+          ...{ simulated: true, currency: "XOF", replaces: null, sent_at: null, assignee_id: null },
+          ...{ owed_since: new Date(LATER), created_at: new Date(LATER), updated_at: new Date(LATER) },
+          ...{ job: "refund.follow", job_state: "queued", steps: ["created"] },
+        });
+        expect(refund["reference"]).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/u);
+        expect(refund["reference"]).not.toBe(refund["theirs"]);
+      }
+      expect(new Set(refunds.map((row) => row["reference"] as string)).size).toBe(refunds.length);
+      // What the next change of any of them is checked against holds already.
+      await sql.begin(async (tx) => {
+        await tx`UPDATE app.refund SET state = 'submitted', to_send = false, first_sent_at = updated_at, sent_at = updated_at,
+                        version = 2`;
+        await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+      });
+    }),
+  );
 });

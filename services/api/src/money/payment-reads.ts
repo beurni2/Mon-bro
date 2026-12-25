@@ -17,11 +17,13 @@ import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "../time/instants.ts";
 import type { PartnerAdapter } from "./partner.ts";
 import type { PaidOrderState } from "./paid-orders.ts";
-import { askPartner, type Asker, type PartnerReply } from "./payment-jobs.ts";
-import type { PartnerStatus, PaymentState, StoredTrouble } from "./payments.ts";
+import type { PartnerReply } from "./partner-talk.ts";
+import { askPartner, type Asker } from "./payment-jobs.ts";
+import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTrouble } from "./payments.ts";
+import { instantOf, us, type Sql } from "./reads.ts";
+import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
 
 type Tx = postgres.TransactionSql;
-type Sql = postgres.PendingQuery<postgres.Row[]>;
 
 const NOT_FOUND: Refused = { refusal: "NOT_FOUND" };
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
@@ -39,9 +41,6 @@ export const toSettle = (tx: Tx, at: string) =>
   tx`(p.trouble IS NOT NULL OR (p.state = 'pending' AND ${answerDue(tx)} <= ${at}))`;
 /** Since when. */
 export const settlesSince = (tx: Tx) => tx`coalesce(p.trouble_since, ${answerDue(tx)})`;
-
-export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
-export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
 
 /** What a payment's order says of it. All null for a debit nobody asked for. */
 export interface OrderRow {
@@ -88,10 +87,14 @@ export interface PaymentRow {
   readonly back_xof: number;
   readonly owed_xof: number;
   readonly taken_back_xof: number;
+  /** Its refunds, but one that another replaced, the oldest first. */
+  readonly refunds: readonly BuyersRefund[];
   readonly provider_reference: string | null;
   readonly partner_status: PartnerStatus | null;
   readonly partner_heard_us: string | null;
   readonly partner_effective_us: string | null;
+  /** Whether asking the partner may still say more, about it or another debit of the same instruction. */
+  readonly partner_asked: boolean;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }
@@ -112,9 +115,11 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
            d.taken_xof::float8 AS taken_xof, ${us(tx, tx`d.taken_at`)} AS taken_us,
            ${us(tx, tx`p.reversed_at`)} AS reversed_us,
-           held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof,
+           held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof, given.refunds,
            p.provider_reference, p.partner_status, ${us(tx, tx`p.partner_heard_at`)} AS partner_heard_us,
            ${us(tx, tx`p.partner_effective_at`)} AS partner_effective_us, ${us(tx, tx`p.updated_at`)} AS updated_us,
+           EXISTS (SELECT 1 FROM app.payment w WHERE w.order_id = p.order_id
+                   AND coalesce(w.repeats, w.id) = coalesce(p.repeats, p.id) AND ${partnerIsAskedOf(tx)}) AS partner_asked,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
@@ -127,16 +132,8 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
     LEFT JOIN app.app_user u ON u.id = o.user_id
     LEFT JOIN app.branch b ON b.id = o.branch_id
     LEFT JOIN LATERAL (${versionNumbered(tx, tx`o.variant_id`, tx`o.catalog_version`)}) accepted ON true
-    CROSS JOIN LATERAL (
-      SELECT coalesce(sum(l.amount_xof) FILTER (WHERE j.kind = 'refund_confirmed'
-                                                  AND l.account = 'partner_clearing'), 0)::float8 AS back,
-             coalesce(sum(app.journal_change(l.account, l.side, l.amount_xof))
-                      FILTER (WHERE l.account = 'buyer_refund_payable'), 0)::float8 AS owed,
-             coalesce(sum(l.amount_xof) FILTER (WHERE j.kind = 'payment_taken_back'
-                                                  AND l.account = 'partner_clearing'), 0)::float8 AS taken_back
-      FROM app.journal_entry j JOIN app.journal_line l ON l.entry_id = j.id
-      WHERE j.debit_id = p.debit_id
-    ) held
+    CROSS JOIN LATERAL (${moneyOf(tx, tx`p.debit_id`)}) held
+    CROSS JOIN LATERAL (${refundsOfDebit(tx, tx`p.debit_id`, at)}) given
     WHERE ${rest}
   `;
   return rows.map((row) => ({ ...row, order: row.order_id === null ? null : row }));
@@ -150,15 +147,16 @@ export const productOf = (order: OrderRow, deps: Pick<Deps, "storage">) => ({
   branch: branchOf(order),
 });
 
-/** A payment the partner may still be asked about. */
-export const canCheck = ({ state }: PaymentRow): boolean => state === "pending" || state === "to_verify";
+/** Whether « Vérifier le statut » is offered: its outcome isn't known, and the partner may still say it. */
+export const canCheck = ({ state, partner_asked: asked }: PaymentRow): boolean =>
+  asked && (state === "pending" || state === "to_verify");
 /** When the partner says the money was taken: said once the payment is confirmed. */
 export const confirmedAt = ({ state, taken_us: at }: PaymentRow) =>
   (state === "confirmed" || state === "reversed") && at !== null ? { confirmed_at: instantOf(at) } : {};
 
 // ---- For its buyer.
 
-/** What `listMyPayments` and `getPaymentAttempt` both say. No refund has a record of its own yet: `api/st4-refunds`. */
+/** What `listMyPayments` and `getPaymentAttempt` both say. */
 const mine = (row: PaymentRow, order: OrderRow, deps: Pick<Deps, "storage">) => ({
   id: row.id,
   reference: row.reference,
@@ -194,7 +192,7 @@ async function myPayment(tx: Tx, deps: Pick<Deps, "storage">, paymentId: string,
     ...(row.taken_xof === null ? {} : { received_xof: row.taken_xof }),
     ...(order.final_price_xof === null ? {} : { final_price_xof: order.final_price_xof }),
     ...pickupBalance(row, order),
-    refunds: [],
+    refunds: row.refunds.map(buyersRefund),
     problems: [],
     can_check: canCheck(row),
     server_time: contractInstant(now.epochMicroseconds),
@@ -243,7 +241,9 @@ export async function listMyPayments(deps: Deps, request: FastifyRequest, reply:
     const last = rows.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
-        items: shown.flatMap((row) => (row.order === null ? [] : [mine(row, row.order, deps)])),
+        items: shown.flatMap((row) =>
+          row.order === null ? [] : [{ ...mine(row, row.order, deps), ...refundStateOf(row.refunds) }],
+        ),
         ...(last === undefined ? {} : { next_cursor: last.id }),
         server_time: contractInstant(who.now.epochMicroseconds),
       },

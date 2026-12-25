@@ -2,32 +2,28 @@
 // T56; FQ25, FQ125; docs/plans/stage-4-payment-reads.md): each state by the server's clock, each sum by the journal, who may
 // read it, « Vérifier le statut », Studio's list, its search, its trail, and the shop's share. Each answer is checked against
 // the contract. The matrix's roles are ../privacy/matrix.ts.
-import { randomBytes, randomUUID } from "node:crypto";
-import {
-  askPartner,
-  endOrder,
-  handOver,
-  lockOrder,
-  PartnerUnreachable,
-  PATIENCE_MS,
-  plantSession,
-  post,
-  setFinalPrice,
-  type EndedBecause,
-  type OrderTerms,
-} from "@monbro/api/testing";
-import { OPERATIONS } from "@monbro/contracts";
-import Schema from "typebox/schema";
+import { randomBytes } from "node:crypto";
+import { askPartner, PartnerUnreachable, PATIENCE_MS, post } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
+import { answered, ask, buyerOf, people, refusal, someone, type Json, type StudioRole } from "./asks.ts";
 import { OPENED, removeOrders } from "./orders.ts";
-import { asked, HOUR, inTurn, MINUTE, SECOND, trialOn, type PaymentWorld, type Seen } from "./payment-world.ts";
+import {
+  acts,
+  asked,
+  HOUR,
+  inTurn,
+  MINUTE,
+  paid,
+  SECOND,
+  trialOn,
+  type PaymentWorld,
+  type Seen,
+} from "./payment-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
-/** Who the tests made beside the orders' buyers. */
-const people: string[] = [];
 beforeAll(() => newBooks(sql));
 afterAll(async () => {
   await sql`DELETE FROM app.job`;
@@ -40,54 +36,10 @@ const trial = trialOn(sql);
 /** A test that speaks for the partner itself, so the simulated one's books say nothing of it. */
 const scripted = (body: (world: PaymentWorld) => Promise<void>) => trial(body, undefined, false);
 
-type Json = Record<string, unknown>;
-type StudioRole = "finance" | "admin" | "support";
-
 /** An instant of the contract, `ms` after the tests' start. */
 const after = (ms: number) => new Date(Date.parse(OPENED) + ms).toISOString();
 
-// ---- Who asks, and what's answered.
-
-const buyerOf = async (world: PaymentWorld, orderId: string) => {
-  const [row] = await world.sql<[{ user_id: string }]>`SELECT user_id FROM app.paid_order WHERE id = ${orderId}`;
-  return row.user_id;
-};
-/** Someone with an account; an operator when `role` says so. */
-async function someone(world: PaymentWorld, role?: StudioRole): Promise<string> {
-  const id = randomId("usr");
-  people.push(id);
-  await world.sql.begin(async (tx) => {
-    await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${id}, 1, ${OPENED}, ${OPENED})`;
-    if (role !== undefined)
-      await tx`INSERT INTO app.studio_role (id, user_id, role, granted_at) VALUES (${randomId("srl")}, ${id}, ${role}, ${OPENED})`;
-  });
-  return id;
-}
-
-/** One request of `who`'s, in the app or in Studio, signed in for it. */
-async function ask(world: PaymentWorld, who: string, method: "GET" | "POST", path: string, body?: Json) {
-  const session = await plantSession(world, who, path.startsWith("/v1/studio/") ? "studio" : "app", randomUUID());
-  return world.app.inject({
-    method,
-    url: path,
-    headers: { authorization: `Bearer ${session.accessToken}` },
-    ...(body === undefined ? {} : { payload: body }),
-  });
-}
-/** What an operation answered `who`, as its contract says. */
-async function answered(world: PaymentWorld, who: string, operation: string, path: string, body?: Json): Promise<Json> {
-  const op = OPERATIONS.find(({ id }) => id === operation);
-  if (op === undefined || !("json" in op.ok)) throw new Error(`no answer to check of ${operation}`);
-  const answer = await ask(world, who, op.method === "get" ? "GET" : "POST", path, body);
-  if (answer.statusCode !== 200) throw new Error(`${operation} answered ${answer.body}`);
-  const [, errors] = Schema.Compile(op.ok.json).Errors(answer.json<Json>());
-  expect(errors).toEqual([]);
-  return answer.json<Json>();
-}
-const refusal = async (answer: ReturnType<typeof ask>) => {
-  const { statusCode, body } = await answer;
-  return [statusCode, (JSON.parse(body) as { code: string }).code];
-};
+// ---- What's asked.
 
 const mine = (world: PaymentWorld, who: string, id: string) =>
   answered(world, who, "getPaymentAttempt", `/v1/payment-attempts/${id}`);
@@ -106,29 +58,6 @@ const ids = (page: Json) => items(page).map(({ id }) => id);
 /** The list's own of this world: what other tests left isn't its own. */
 const here = (world: PaymentWorld, page: Json) => items(page).filter(({ id }) => !world.earlier.includes(id as string));
 
-// ---- What happens to an order.
-
-const act = (world: PaymentWorld, orderId: string) => ({
-  price: (xof: number) =>
-    world.sql.begin(async (tx) => setFinalPrice(tx, await lockOrder(tx, orderId), xof, world.now())),
-  end: (because: EndedBecause) =>
-    world.sql.begin(async (tx) => endOrder(tx, await lockOrder(tx, orderId), because, world.now())),
-  handOver: () => world.sql.begin(async (tx) => handOver(tx, await lockOrder(tx, orderId), world.now())),
-});
-/** The partner gave `amount` back of a debit, as a refund's confirmation will write it. */
-const givenBack = (world: PaymentWorld, debit: string | null, amount: number) =>
-  world.sql.begin(async (tx) => {
-    const now = world.now();
-    if (debit === null) throw new Error("no debit to give back from");
-    await post(
-      tx,
-      debit,
-      { kind: "refund_confirmed", amount },
-      { id: randomId("rfd"), happenedAt: now.epochMicroseconds },
-      now,
-    );
-  });
-
 /** What the partner took back is borne by nobody here, as `api/st4-reconciliation` will write it. */
 const lost = (world: PaymentWorld, debit: string | null) =>
   world.sql.begin(async (tx) => {
@@ -136,16 +65,6 @@ const lost = (world: PaymentWorld, debit: string | null) =>
     if (debit === null) throw new Error("no debit to settle");
     await post(tx, debit, { kind: "taken_back_lost" }, { id: randomId("los"), happenedAt: now.epochMicroseconds }, now);
   });
-
-/** An order paid, a minute after it was started. */
-async function paid(world: PaymentWorld, over: Partial<OrderTerms> = {}) {
-  const order = await world.order(over);
-  await world.start(order);
-  await world.pass(MINUTE);
-  const payment = await world.payment(order);
-  expect(payment).toMatchObject({ state: "confirmed", pays: true });
-  return { order, payment, buyer: await buyerOf(world, order), ...act(world, order) };
-}
 
 describe("a payment, for its buyer (B28)", () => {
   it(
@@ -205,17 +124,19 @@ describe("a payment, for its buyer (B28)", () => {
   );
   it(
     "says what goes back, what went back, and what's left to pay at the shop until it's handed over (spec §13; T36, T38)",
-    // The simulated partner never heard of what the test gives back.
-    scripted(async (world) => {
+    trial(async (world) => {
       const full = await paid(world);
       await full.price(10_000);
       expect(await mine(world, full.buyer, full.payment.id)).toMatchObject({
         ...{ final_price_xof: 10_000, pickup_balance_xof: 0, refunded_xof: 0, refund_owed_xof: 5_000, has_place: true },
       });
-      await givenBack(world, full.payment.debit, 3_000);
+      await world.pass(MINUTE);
+      expect(await mine(world, full.buyer, full.payment.id)).toMatchObject({ refunded_xof: 5_000, refund_owed_xof: 0 });
+      // The shop then can't supply it: the rest goes back too.
+      await full.end("not_supplied");
       expect(await mine(world, full.buyer, full.payment.id)).toMatchObject({
-        refunded_xof: 3_000,
-        refund_owed_xof: 2_000,
+        refunded_xof: 5_000,
+        refund_owed_xof: 10_000,
       });
 
       const deposit = await paid(world, { paymentModel: "deposit" });
@@ -258,7 +179,7 @@ describe("a payment, for its buyer (B28)", () => {
       await world.pass(HOUR);
       const page = items(await myList(world, await buyerOf(world, order)));
       // The second debit, a payment of its own, came after.
-      expect(page.map(({ state, has_place: place, refund_owed_xof: owed }) => [state, place, owed])).toEqual([
+      expect(page.map(({ state, has_place: place, refunded_xof: back }) => [state, place, back])).toEqual([
         ["confirmed", false, 15_000],
         ["confirmed", true, 0],
       ]);
@@ -276,7 +197,10 @@ describe("a payment, for its buyer (B28)", () => {
       expect(taken).not.toBe(15_000);
       expect(await mine(world, await buyerOf(world, order), id)).toMatchObject({
         ...{ state: "to_verify", amount_xof: 15_000, received_xof: taken, has_place: false, refund_owed_xof: 0 },
+        // The partner said what it took: asking it again can't settle that.
+        can_check: false,
       });
+      expect(await check(world, await buyerOf(world, order), id)).toMatchObject({ reply: "nothing_to_ask" });
     }),
   );
   it(
@@ -586,7 +510,7 @@ describe("a payment, for finance and administration (S09)", () => {
       const seen = await read(world, finance, unasked?.id ?? "");
       expect(seen).toMatchObject({
         ...{ state: "to_verify", received_xof: 15_000, has_place: false, refund_owed_xof: 0 },
-        check: { trouble: "not_asked", waits_for: "operator" },
+        ...{ check: { trouble: "not_asked", waits_for: "operator" }, can_check: false },
       });
       for (const absent of ["order", "account_reference", "kind", "amount_xof", "fees_xof", "started_at"])
         expect(seen).not.toHaveProperty(absent);
@@ -728,18 +652,19 @@ describe("À vérifier (listStudioPaymentsToCheck)", () => {
       const work = async (role: StudioRole) =>
         (await answered(world, await someone(world, role), "getStudioOverview", "/v1/studio/overview"))["finance"] as
           Json | undefined;
-      const before = (await work("finance"))?.["payments_to_check"] as number;
+      const before = await work("finance");
+      const payments = before?.["payments_to_check"] as number;
       const { payment, say } = await asked(world);
       world.clock.advance(HOUR);
-      expect(await work("finance")).toEqual({ payments_to_check: before, refunds_to_check: 0, simulated: true });
+      expect(await work("finance")).toEqual({ ...before, simulated: true });
       await world.tell(say({ amount: 9_000 }));
       await world.work();
       const [stored] = (await world.sql`SELECT trouble FROM app.payment WHERE id = ${payment.id}`) as [
         Pick<Seen, "trouble">,
       ];
       expect(stored.trouble).toBe("wrong_amount");
-      expect(await work("finance")).toEqual({ payments_to_check: before + 1, refunds_to_check: 0, simulated: true });
-      expect(await work("admin")).toMatchObject({ payments_to_check: before + 1 });
+      expect(await work("finance")).toEqual({ ...before, payments_to_check: payments + 1, simulated: true });
+      expect(await work("admin")).toMatchObject({ payments_to_check: payments + 1 });
       expect(await work("support")).toBeUndefined();
     }),
   );
@@ -878,7 +803,7 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
   );
   it(
     "is held while money of the same order is still to go back, and is none once all of it does",
-    scripted(async (world) => {
+    trial(async (world) => {
       const finance = await someone(world, "finance");
       const none = { amount_xof: 0, state: "none", reasons: [] };
       const unsupplied = await paid(world);
@@ -891,13 +816,12 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
       await acts.price(10_000);
       const held = { amount_xof: 10_000, state: "held" };
       expect(await share(world, finance, payment)).toEqual({ ...held, reasons: ["refund_open"] });
-      await givenBack(world, payment.debit, 4_000);
-      expect(await share(world, finance, payment)).toEqual({ ...held, reasons: ["refund_open"] });
       await acts.handOver();
+      // The worker did nothing meanwhile.
       world.clock.advance(48 * HOUR);
       const shops = ["account_not_verified", "shop_restricted"];
       expect(await share(world, finance, payment)).toEqual({ ...held, reasons: ["refund_open", ...shops] });
-      await givenBack(world, payment.debit, 1_000);
+      await world.pass(HOUR);
       expect(await share(world, finance, payment)).toEqual({ ...held, reasons: shops });
     }),
   );
@@ -906,14 +830,18 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
     scripted(async (world) => {
       const finance = await someone(world, "finance");
       const { order, say } = await asked(world);
+      world.holdRefunds();
       for (const each of ["1", "2"]) await world.tell(say({ providerReference: `SIM-S-${each}` }));
       await world.work();
-      await act(world, order).price(15_000);
+      await acts(world, order).price(15_000);
       const [first, second] = await world.payments(order);
       const sale = { amount_xof: 15_000, state: "held", reasons: ["refund_open"] };
       expect(await share(world, finance, first as Seen)).toEqual(sale);
       expect(await share(world, finance, second as Seen)).toEqual(sale);
-      await givenBack(world, second?.debit ?? null, 15_000);
+      const [refund] = await world.refunds(second?.debit ?? "");
+      if (refund === undefined) throw new Error("the second debit has no refund");
+      await world.tell(world.refundMovement(refund, await world.merchantOf(order)));
+      await world.work();
       expect(await share(world, finance, first as Seen)).toEqual({ ...sale, state: "waiting", reasons: [] });
     }),
   );
@@ -926,12 +854,13 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
       const done = say();
       await world.tell(done);
       await world.work();
-      await act(world, order).price(15_000);
+      await acts(world, order).price(15_000);
       await world.tell({ ...done, status: "failed" });
       world.record({ ...done, amount: 14_000 });
       await world.pass(HOUR);
       const now = await world.payment(order);
       expect(now.trouble).toBe("answers_disagree");
+      expect(await read(world, finance, now.id)).toMatchObject({ state: "to_verify", can_check: true });
       expect(await share(world, finance, now)).toMatchObject({
         ...{ amount_xof: 15_000, state: "held", reasons: ["partner_difference"] },
       });

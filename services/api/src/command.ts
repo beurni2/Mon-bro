@@ -495,7 +495,8 @@ export interface AuditEvent {
     | "ai_vocabulary_term"
     | "price_check"
     | "payment"
-    /** None only for a search of accounts or of payments, and the list of those to check: who and when, never what (0033, 0060; T13). */
+    | "refund"
+    /** None only for a search of accounts or of payments, and the lists of payments to check and of refunds: who and when, never what (0033, 0060, 0061; T13). */
     | null;
   readonly targetId: string | null;
   /**
@@ -507,7 +508,7 @@ export interface AuditEvent {
    * proposal and the shop's answer and withdrawal (0020), and with Studio's resolution of a buyer's
    * suggestion (0021), and with Studio's take, note, message and evidence read on a support case (0032), and with a case Studio
    * opens for an account and a search of accounts (0033), and with what a price check found (0056),
-   * and with a payment's reads and checks (0060).
+   * and with a payment's reads and checks (0060) and a refund's reads and follow-ups (0061).
    */
   readonly reason: string | null;
   readonly requestId: string;
@@ -584,7 +585,11 @@ export interface OutboxEvent {
     | "payment.confirmed"
     | "payment.failed"
     | "payment.to_verify"
-    | "payment.reversed";
+    | "payment.reversed"
+    | "refund.owed"
+    | "refund.confirmed"
+    | "refund.to_verify"
+    | "refund.cancelled";
   readonly aggregateType:
     | "locality"
     | "zone"
@@ -608,7 +613,8 @@ export interface OutboxEvent {
     | "retail_quote"
     | "price_inquiry"
     | "price_answer"
-    | "payment";
+    | "payment"
+    | "refund";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

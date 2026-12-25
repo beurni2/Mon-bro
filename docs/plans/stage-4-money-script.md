@@ -32,13 +32,13 @@ The workflow `ops` offers the script in the next pull request, a CI one of its o
 | Act | Takes | Does |
 |---|---|---|
 | `open` | `buyer` (the place of a number in `DEV_TEST_CODES`), `branch` (the public id in its page's address), `product` (a published product's id), `maximum`; also `deposit`, `condition` (`new` or `used`) | Opens an order between them. It doesn't ask whether this shop may sell this to this buyer: that's Stage 6's, at « Je participe » (T65) |
-| `pay` | `outcome` (one of the partner's 16 ways, `success` unless said) | Starts its payment, and decides what the partner will answer |
+| `pay` | `outcome` (one of the partner's 16 ways, `success` unless said); also `refund` (one of 15: a refund isn't debited twice) | Starts its payment, and decides what the partner will answer; with `refund`, what it will answer to the first refund that payment owes (slice 6) |
 | `price` | `amount` | Gives its final price, as a campaign's close will |
 | `end` | `because` | Ends it without a sale: `minimum_not_met`, `seller_cancelled`, `buyer_cancelled`, `no_place` or `not_supplied` |
 | `hand-over` | | The goods are handed over |
 | `take-back` | `payment` (our reference) | The partner takes a payment back |
 | `debit` | `branch`, `amount` | The partner debits money nobody asked for |
-| `show` | | Says where the order and its payments stand |
+| `show` | | Says where the order, its payments and their refunds stand |
 
 `pay`, `price`, `end`, `hand-over` and `show` take `order`, our reference, or mean the order just opened in the same run.
 

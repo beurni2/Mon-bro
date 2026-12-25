@@ -1,0 +1,60 @@
+// What a payment's and a refund's answers share (./payment-reads.ts, ./refund-reads.ts, ../studio-payments.ts,
+// ../studio-refunds.ts): their instants, the partner's last word and their history, each beside what we hold (ux §19).
+
+import type postgres from "postgres";
+import { operatorOf } from "../support-cases.ts";
+import { contractInstant, fromMicros } from "../time/instants.ts";
+import type { PartnerStatus } from "./payments.ts";
+
+type Tx = postgres.TransactionSql;
+export type Sql = postgres.PendingQuery<postgres.Row[]>;
+
+export const us = (tx: Tx, column: Sql) => tx`(extract(epoch FROM ${column}) * 1000000)::int8::text`;
+export const instantOf = (micros: string) => contractInstant(fromMicros(micros) ?? 0n);
+
+/** The last the partner said (the contract's PartnerWord), under the field that holds it. */
+export const wordOf = (row: {
+  readonly partner_status: PartnerStatus | null;
+  readonly partner_heard_us: string | null;
+  readonly partner_effective_us: string | null;
+}) =>
+  row.partner_status === null || row.partner_heard_us === null
+    ? {}
+    : {
+        partner: {
+          status: row.partner_status,
+          heard_at: instantOf(row.partner_heard_us),
+          ...(row.partner_effective_us === null ? {} : { effective_at: instantOf(row.partner_effective_us) }),
+        },
+      };
+
+/** The steps of a payment or a refund, the oldest first (the contract's MoneyEvent): what the partner said, never its message (T56). */
+export async function historyOf(tx: Tx, of: "payment" | "refund", id: string): Promise<Record<string, unknown>[]> {
+  const rows = await tx<
+    {
+      kind: string;
+      at_us: string;
+      said: string | null;
+      effective_us: string | null;
+      amount_xof: number | null;
+      by_operator: string | null;
+      operator_name: string | null;
+      note: string | null;
+    }[]
+  >`
+    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.said, ${us(tx, tx`e.effective_at`)} AS effective_us,
+           e.amount_xof::float8 AS amount_xof, e.by_operator, u.display_name AS operator_name,
+           ${of === "refund" ? tx`e.note` : tx`NULL`} AS note
+    FROM app.${tx(`${of}_event`)} e LEFT JOIN app.app_user u ON u.id = e.by_operator
+    WHERE e.${tx(`${of}_id`)} = ${id} ORDER BY e.seq
+  `;
+  return rows.map((row) => ({
+    kind: row.kind,
+    at: instantOf(row.at_us),
+    ...(row.said === null ? {} : { said: row.said }),
+    ...(row.effective_us === null ? {} : { effective_at: instantOf(row.effective_us) }),
+    ...(row.amount_xof === null ? {} : { amount_xof: row.amount_xof }),
+    ...(row.by_operator === null ? {} : { by: operatorOf(row.by_operator, row.operator_name) }),
+    ...(row.note === null ? {} : { note: row.note }),
+  }));
+}

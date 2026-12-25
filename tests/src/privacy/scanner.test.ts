@@ -57,13 +57,14 @@ describe("the leak scanner", () => {
     expect(await findings((app) => app.get("/v1/health", (_request, reply) => json(reply, OK)))).toEqual([]);
   });
 
-  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment (S09)", () => {
+  it("reads support's Studio answers as Studio's, less S01's AI spending line (FQ98) and everything of a payment or a refund (S09, S10)", () => {
     const { studio, "studio.support": support } = SCANNER_WHITELISTS;
     const FINANCES = ["ai_spending", "finance"];
     const OF_PAYMENTS = [
       ...["StudioFinanceWork", "StudioPaymentToCheckPage", "StudioPaymentToCheck", "StudioPaymentSearchResult"],
       ...["StudioPaymentFound", "StudioPaymentCheck", "StudioPayment", "StudioPayment.check", "PartnerWord"],
       ...["MoneyEvent", "StudioPaidOrder", "PaymentProduct", "ShopShare"],
+      ...["StudioRefundPage", "StudioRefundSummary", "StudioRefund", "StudioRefundCheck"],
     ];
     expect(Object.keys(support).sort()).toEqual(Object.keys(studio).sort());
     for (const [schema, fields] of Object.entries(studio)) {

@@ -11,6 +11,8 @@ import { pgInstant } from "../time/instants.ts";
 import type { InstructionKind, Movement, PartnerEvent } from "./partner.ts";
 import { applyWord, askRecord, hearUnasked, lockCase } from "./payment-word.ts";
 import { addStep, type Partner } from "./payments.ts";
+import { applyRefundWord, askRefundRecord, lockRefund } from "./refund-word.ts";
+import { addRefundStep } from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -72,7 +74,7 @@ export async function keepMessage(
 
 /**
  * What came of a message: `applied`; `unread`, for a person, since it can't be read or nothing here is what it's about;
- * `later`, about a refund, a payout or a shop's debt, which the slices that make them apply.
+ * `later`, about a payout or a shop's debt, which the slices that make them apply.
  */
 type Outcome = "applied" | "unread" | "later";
 
@@ -119,7 +121,9 @@ export async function applyMessage(deps: WorkerDeps, job: ClaimedJob): Promise<O
 
 async function hear(tx: Tx, clock: Clock, partner: Partner, { id, movement, about }: Message): Promise<Outcome> {
   if (movement === null && about === null) return "unread";
-  if ((movement?.kind ?? about?.kind) !== "collection") return "later";
+  const kind = movement?.kind ?? about?.kind;
+  if (kind === "refund") return hearRefund(tx, clock, partner, { id, movement, about });
+  if (kind !== "collection") return "later";
   const theirs = movement?.providerReference ?? null;
   const ours = movement === null ? about?.reference : movement.reference;
   // The payment asked for that has this debit; else the one of our reference; else the debit nobody asked for; else the
@@ -151,5 +155,28 @@ async function hear(tx: Tx, clock: Clock, partner: Partner, { id, movement, abou
   }
   if (found?.asked !== true) return (await hearUnasked(tx, clock, partner, movement, id)) ? "applied" : "unread";
   await applyWord(tx, await lockCase(tx, clock, partner, found.id), { from: "message", messageId: id, movement });
+  return "applied";
+}
+
+/**
+ * The same, about money going back: one of ours, found by our reference, else by a movement the partner once named for
+ * it. A refund nobody here asked for is for a person, and for the partner's statement (slice 9).
+ */
+async function hearRefund(tx: Tx, clock: Clock, partner: Partner, { id, movement, about }: Message): Promise<Outcome> {
+  const ours = movement === null ? about?.reference : movement.reference;
+  const theirs = movement?.providerReference ?? null;
+  const [found] = await tx<{ id: string }[]>`
+    SELECT id FROM app.refund
+    WHERE provider = ${partner.provider} AND environment = ${partner.environment} AND sent_at IS NOT NULL
+      AND (reference = ${ours ?? null}::text
+           OR id = ANY (ARRAY(SELECT refund_id FROM app.refund_event WHERE provider_reference = ${theirs}::text)))
+    ORDER BY reference = ${ours ?? null}::text DESC NULLS LAST, created_at, id LIMIT 1
+  `;
+  if (found === undefined) return "unread";
+  const held = await lockRefund(tx, clock, partner, found.id);
+  if (movement === null) {
+    await addRefundStep(tx, found.id, { kind: "heard", messageId: id }, held.now);
+    await askRefundRecord(tx, held.refund, held.now);
+  } else await applyRefundWord(tx, held, { from: "message", messageId: id, movement });
   return "applied";
 }

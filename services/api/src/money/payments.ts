@@ -103,9 +103,13 @@ export const waitsForPartner = ({ state, debitId, trouble, askSince }: Payment):
   state === "pending" ||
   (state === "to_verify" && (debitId === null || trouble === "answers_disagree")) ||
   askSince !== null;
+/** The same of `w`, a payment as it's stored. */
+export const partnerIsAskedOf = (tx: Tx) => tx`(
+  w.state = 'pending' OR (w.state = 'to_verify' AND (w.debit_id IS NULL OR w.trouble = 'answers_disagree'))
+  OR w.ask_since IS NOT NULL)`;
 
 /** What a payment's row is given. */
-export type Columns = Readonly<Record<string, string | number | null>>;
+export type Columns = Readonly<Record<string, string | number | boolean | null>>;
 
 /** Writes what changes on a payment as its lock found it, with its event when its state does. */
 export async function changePayment(tx: Tx, payment: Payment, now: ServerNow, columns: Columns): Promise<void> {
@@ -150,21 +154,21 @@ export interface Step {
   readonly providerReference?: string;
 }
 
+/** A step's columns, in a payment's history and in a refund's (./refunds.ts). */
+export const stepOf = (step: Omit<Step, "kind"> & { readonly kind: string }, now: ServerNow) => ({
+  kind: step.kind,
+  at: pgInstant(now.epochMicroseconds),
+  said: step.said ?? null,
+  effective_at: step.effectiveAt == null ? null : pgInstant(step.effectiveAt),
+  amount_xof: step.amountXof ?? null,
+  by_operator: step.byOperator ?? null,
+  message_id: step.messageId ?? null,
+  answer_id: step.answerId ?? null,
+  provider_reference: step.providerReference ?? null,
+});
+
 export async function addStep(tx: Tx, paymentId: string, step: Step, now: ServerNow): Promise<void> {
-  await tx`
-    INSERT INTO app.payment_event ${tx({
-      payment_id: paymentId,
-      kind: step.kind,
-      at: pgInstant(now.epochMicroseconds),
-      said: step.said ?? null,
-      effective_at: step.effectiveAt == null ? null : pgInstant(step.effectiveAt),
-      amount_xof: step.amountXof ?? null,
-      by_operator: step.byOperator ?? null,
-      message_id: step.messageId ?? null,
-      answer_id: step.answerId ?? null,
-      provider_reference: step.providerReference ?? null,
-    })}
-  `;
+  await tx`INSERT INTO app.payment_event ${tx({ payment_id: paymentId, ...stepOf(step, now) })}`;
 }
 
 /** Writes a payment under a reference of its own; its id. */
