@@ -182,16 +182,18 @@ export const pickToCheck = (value: unknown): ToCheckPage | null => pickPage(valu
 
 // ---- The search ----
 
-/** Ours as someone may type it: "p7qm-4txd". */
-const OURS_TYPED = /^[a-z0-9]{4}-[a-z0-9]{4}$/iu;
+/** Ours as someone may type it, read aloud or copied from a message: "p7qm-4txd", "P7QM 4TXD", "P7QM – 4TXD". Only in the
+ * letters and digits ours are made of (no 0, 1, I or O), and never without anything between its halves: such a text may be
+ * the partner's, so it goes as typed, and the API looks for it as both. */
+const OURS_TYPED = /^([2-9a-hj-np-z]{4})(?:\s+|\s*[-\u2010-\u2015]\s*)([2-9a-hj-np-z]{4})$/iu;
 
-/** What the search's field held: the reference to send, its ends trimmed, ours in capitals and the partner's
+/** What the search's field held: the reference to send, its ends trimmed, ours as it's written and the partner's
  * as typed; or what's wrong with it. A reference alone, never a name or a number (T13), nor a part of one. */
 export function referenceOf(typed: string): { readonly reference: string } | { readonly invalid: "empty" | "format" } {
   const reference = typed.trim();
   if (reference === "") return { invalid: "empty" };
   if (reference.length < REFERENCE_MIN || reference.length > REFERENCE_MAX) return { invalid: "format" };
-  return { reference: OURS_TYPED.test(reference) ? reference.toUpperCase() : reference };
+  return { reference: OURS_TYPED.test(reference) ? reference.replace(OURS_TYPED, "$1-$2").toUpperCase() : reference };
 }
 
 export interface FoundPayment {

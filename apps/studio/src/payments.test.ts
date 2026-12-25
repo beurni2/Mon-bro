@@ -179,6 +179,15 @@ describe("a search", () => {
     expect(referenceOf("  Q7MX-3KDP ")).toEqual({ reference: "Q7MX-3KDP" });
     // Ours in capitals, as they're written; the partner's as typed, since its own rules aren't ours.
     expect(referenceOf("p7qm-4txd")).toEqual({ reference: "P7QM-4TXD" });
+    // Read aloud, or pasted from a message that changed its hyphen: still ours.
+    for (const typed of ["P7QM 4TXD", "p7qm  4txd", "P7QM\u00a04TXD", "P7QM – 4TXD", "P7QM—4TXD", "P7QM\u20114TXD"]) {
+      expect(referenceOf(typed), typed).toEqual({ reference: "P7QM-4TXD" });
+    }
+    // It could be either: the API looks for both.
+    expect(referenceOf("p7qm4txd")).toEqual({ reference: "p7qm4txd" });
+    // No reference of ours holds these: the partner's, exactly as given.
+    for (const typed of ["SIM 000388 A", "ABCD 1234", "abc0-defg"])
+      expect(referenceOf(typed)).toEqual({ reference: typed });
     expect(referenceOf("sim-pay-000388")).toEqual({ reference: "sim-pay-000388" });
     expect(referenceOf("SIM-PAY-000388")).toEqual({ reference: "SIM-PAY-000388" });
     expect(referenceOf(" \t")).toEqual({ invalid: "empty" });

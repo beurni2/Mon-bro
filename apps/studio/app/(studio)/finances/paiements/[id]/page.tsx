@@ -135,7 +135,14 @@ export default async function PaymentPage({
       }
       history={
         <>
-          <MoneyHistory steps={payment.history} words={stepWords} when={when} />
+          <MoneyHistory
+            steps={payment.history}
+            // Mon Bro started no such payment: the partner's word is the first it knew of it (T35).
+            words={(step) =>
+              step.kind === "created" && unasked(payment) ? t("payments.page.unaskedStep") : stepWords(step)
+            }
+            when={when}
+          />
           <MoneyReferences
             references={[
               { label: t("payments.page.ours"), reference: payment.reference },
@@ -152,6 +159,8 @@ export default async function PaymentPage({
 
 /** A payment confirmed that serves no sale: it came too late, twice or unasked, and all of it goes back (T35). */
 const placeless = (payment: Payment) => payment.state === "confirmed" && !payment.hasPlace;
+/** A debit Mon Bro never asked for: no sale's, or a second one for the same instruction. */
+const unasked = ({ sale, repeats }: Payment) => sale === null || repeats !== null;
 const troubled = (payment: Payment) => payment.check !== null || payment.repeats !== null || placeless(payment);
 /** Whether the partner ever said this payment went through, whatever it says now. */
 const saidConfirmed = ({ partner, history }: Payment) =>
