@@ -139,7 +139,7 @@ Studio's administrators choose the packs Le Prix du Jour compares (cat §9.3), f
 - **The evidence is kept when the buyer reserves,** since a price is gone a day later: for a new item whose pack is followed, the lowest price that counted then at another merchant's shop, with its version, branch and time (FQ109's default). The zones are the request's for an offer, and Mes zones at that moment, with the branch's own, for a price or an answer. From any source, an offer included.
 - **The record is made at the handover** (T25): the reference and what was paid with its fees, for the units collected, and the version of the calculation (spec §20). A reference no higher than what was paid makes no saving, and nothing negative is shown.
 - A purchase without a reference is listed with what was paid, and stays out of the total (spec §20). A budget is never the reference (T45).
-- **A13's other half waits:** nothing in this stage undoes a purchase once collected (a case holds or cancels before the handover, 0032). The correction, once, comes with Stage 4's refunds, and A13 completes there; `docs/MILESTONES.md` lists it here.
+- **A13's other half waits:** nothing in this stage undoes a purchase once collected (a case holds or cancels before the handover, 0032). The correction, once, comes with Stage 6 (`docs/plans/stage-4-api.md` section 8; this plan put it in Stage 4), and A13 completes there; `docs/MILESTONES.md` lists it here.
 - **Tests first:** A13's first half (a saving counted once, whatever is repeated); spec §20's worked figures (15 000 F, 10 000 F and a fee of 200 F make 4 800 F).
 
 ## 12. Slice 10: Studio's checks

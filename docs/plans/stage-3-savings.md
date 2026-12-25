@@ -16,7 +16,7 @@ It builds the contract's `getMySavings` (`services/api/src/savings.ts`), and wha
 
 - **`app.price_reference`**, one for a reservation that has one: the price and the version its shop said, whose row says the amount and the confirmation for good (0050), and the shop's name and zone as its page gave them then. The database takes only another merchant's price of the same pack, in stock, confirmed less than 24 hours before the reservation, for an item reserved new; or, less than a minute after its time, one confirmed as it was being made (section 3).
 - **`app.saving`**, one for a collected purchase that has a reference: the two amounts, their difference, the time of the handover, and `calculation` 1, this rule's number. The database checks each against the evidence and the redemption.
-- **Neither ever changes** (T45, T59). A correction after a refund is Stage 4's, with money (A13's second half).
+- **Neither ever changes** (T45, T59). A correction after a refund is Stage 6's (A13's second half; `docs/plans/stage-4-api.md` section 8).
 - **A reservation made before this** has no reference, so its purchase stays out of the total: nothing is guessed afterwards.
 
 ## 3. The two commands
@@ -41,6 +41,6 @@ It builds the contract's `getMySavings` (`services/api/src/savings.ts`), and wha
 
 ## 6. Left for later
 
-- A refund's correction, which changes a total once (A13's second half): Stage 4.
+- A refund's correction, which changes a total once (A13's second half): Stage 6.
 - One shop's mistaken price can be the only one elsewhere, and so the reference. Studio's price checks (slice 10) take such a price down, for the reservations after it.
 - A price counts with one unit left, and is taken for every unit collected, as the contract says. FQ109's answer may bound it.

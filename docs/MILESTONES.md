@@ -343,7 +343,7 @@ The store switch (ADR-007). It needs from the founder: the domain (FQ15), the bu
     - Studio's campaign and stock inspection (S06).
     - Paid joins on in `dev` only (T44).
     - A Plan d'offre from a registered product, with its approved image and an immutable snapshot (T72; cat §10.2); its publication waits without an identity or image (FQ67). Guided terms with ai §10.1's deterministic checks; uniform factual cards and plan explanation keys (T73; ai §10.2, §10.3).
-    - Tests: F01 to F16, A09, A11 (inside Les bons plans, FQ51), P07, CAT-08 and CAT-11.
+    - Tests: F01 to F16, A09, A11 (inside Les bons plans, FQ51), A13's other half (a refund corrects a saving once), P07, CAT-08 and CAT-11.
 - **app:**
     - The Plans d'offre tab (B15); the campaign's detail, checkout review, the partner's page (simulated), payment status, my participation and the outcome (B16 to B21); pickup with a deposit or a prepayment (B23).
     - Espace Pro: the campaign editor (M13), its progress (M14), its close (M15) and fulfilment (M16), and deposit balances at the counter (M17).

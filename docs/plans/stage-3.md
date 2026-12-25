@@ -50,7 +50,7 @@ Gate B closes Stages 3 and 4 together. From this stage, the founder checks on `d
 | An alert and a favourite hold nothing and ask nobody | A12 | 7, 8 | B25, B26 |
 | A saving counts once, against dated evidence | A13's first half | 9 | B27 |
 
-A13's other half, a refund that corrects a saving once, comes with Stage 4's refunds: a departure from `docs/MILESTONES.md`, which lists A13 here. Nothing in Stage 3 undoes a purchase once it's collected.
+A13's other half, a refund that corrects a saving once, comes with Stage 6, where a purchase is first paid through the partner (`docs/plans/stage-4.md` section 5; this index put it in Stage 4). Nothing in Stage 3 undoes a purchase once it's collected.
 
 The report carries Stage 2A's evaluation too (`docs/plans/stage-2a.md` section 4).
 
