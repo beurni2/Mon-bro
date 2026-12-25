@@ -422,15 +422,16 @@ export function PhotoRecord({
             more
           ) : admin ? (
             <>
+              <div>
+                <ActionRow {...row("approve")}>{approval}</ActionRow>
+                <ActionRow {...row("reject")}>{shell("reject", reason("reject"))}</ActionRow>
+              </div>
+              {/* Under the actions: over them, its going as the photo comes would move them under a press. */}
               {shownOriginal === "shown" ? null : (
                 <p id="decision-waiting" className="secondary">
                   {t("photos.decision.waitingOriginal")}
                 </p>
               )}
-              <div>
-                <ActionRow {...row("approve")}>{approval}</ActionRow>
-                <ActionRow {...row("reject")}>{shell("reject", reason("reject"))}</ActionRow>
-              </div>
               <Form id={SEARCH} action={search} scroll={false} role="search" hidden>
                 {place.map(([name, value]) => (
                   <input key={name} type="hidden" name={name} value={value} />

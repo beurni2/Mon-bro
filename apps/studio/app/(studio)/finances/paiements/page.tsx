@@ -1,7 +1,8 @@
 // S09 / Recherche (spec §19, §24; ux §19; studio §9.1; T1, T6, T7, T9, T13, T34, T44): Finances' first page. A
-// search by one whole reference (./search.tsx), then the payments to check: what's wrong, who acts next, the
-// shop, what was asked and what the partner took, and since when; in the API's order, those someone here
-// must act on first, then the oldest. No total of money, and no list of every payment.
+// search by one whole reference (./search.tsx), what waits at the partner (../waiting.tsx), then the payments to
+// check: what's wrong, who acts next, the shop, what was asked and what the partner took, and since when; in the
+// API's order, those someone here must act on first, then the oldest. No total of money, and no list of every
+// payment.
 // Pages follow the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST
 // naming `cursor`) reads the first page. The payments to check that can't be read leave the search as it is.
 // Only the fields shown reach the page (src/payments.ts). A session the API no longer takes (401) is signed
@@ -23,6 +24,7 @@ import {
   type ToCheckPage,
   type Trouble,
 } from "../../../../src/payments.ts";
+import { waitsSimulated } from "../../../../src/money-health.ts";
 import { cursorIn } from "../../../../src/review-reports.ts";
 import { t } from "../../../../src/strings.ts";
 import { overview, viewerRoles } from "../../../../src/viewer.ts";
@@ -31,6 +33,7 @@ import { PagesOfList } from "../../pages-of-list.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { Simulation } from "../simulation.tsx";
+import { moneyHealth, Waiting } from "../waiting.tsx";
 import { PaymentSearch } from "./search.tsx";
 import { Sums } from "./sums.tsx";
 
@@ -44,7 +47,7 @@ export default async function PaymentsPage({
   const session = await sessionState();
   if (session === null) redirect("/connexion");
   const cursor = cursorIn(await searchParams);
-  const [result, roles, work] = await Promise.all([
+  const [result, roles, work, health] = await Promise.all([
     call<PaymentToCheckPageBody>("listStudioPaymentsToCheck", {
       method: "get",
       path: `/v1/studio/payments-to-check${toCheckQuery(cursor)}`,
@@ -53,6 +56,8 @@ export default async function PaymentsPage({
     }),
     viewerRoles(),
     overview(),
+    // On the first page alone: what waits is said once.
+    cursor === null ? moneyHealth(session.access_token) : null,
   ]);
   if (!result.ok && result.kind === "error") {
     if (result.error.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
@@ -80,7 +85,8 @@ export default async function PaymentsPage({
 
   const simulated =
     (page?.items.some((item) => item.simulated) ?? false) ||
-    (work?.ok === true && work.data.finance?.simulated === true);
+    (work?.ok === true && work.data.finance?.simulated === true) ||
+    waitsSimulated(health, "payments");
   return (
     <>
       <PageHead title={t("payments.title")}>
@@ -88,6 +94,7 @@ export default async function PaymentsPage({
         <Simulation on={simulated} />
       </PageHead>
       <PaymentSearch simulated={simulated}>
+        {cursor === null ? <Waiting health={health} page="payments" /> : null}
         {page === null ? (
           <StatusPanel tone="critical" title={t("payments.toCheck.unavailableTitle")} role="alert">
             {!result.ok && result.kind === "error" ? (

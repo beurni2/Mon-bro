@@ -4415,5 +4415,33 @@
       "record": "Le partenaire a repris {amount}.",
       "left": "Il reste {amount} à régler."
     }
+  },
+  "waiting": {
+    "label": "À savoir",
+    "payments": {
+      "one": "1 paiement n’a pas encore de résultat définitif, depuis le {when}.",
+      "many": "{n} paiements n’ont pas encore de résultat définitif, le plus ancien depuis le {when}.",
+      "see": "Voir ce paiement"
+    },
+    "messages": {
+      "one": "1 message du partenaire n’est pas encore traité, depuis le {when}.",
+      "many": "{n} messages du partenaire ne sont pas encore traités, le premier depuis le {when}."
+    },
+    "refunds": {
+      "one": "1 remboursement n’est pas encore terminé. Il est à rendre depuis le {when}.",
+      "many": "{n} remboursements ne sont pas encore terminés. Le plus ancien est à rendre depuis le {when}.",
+      "see": "Voir ce remboursement"
+    },
+    "payouts": {
+      "one": "1 versement envoyé n’a pas encore de résultat définitif, depuis le {when}.",
+      "many": "{n} versements envoyés n’ont pas encore de résultat définitif, le plus ancien depuis le {when}.",
+      "see": "Voir ce versement"
+    },
+    "held": {
+      "one": "L’argent d’un achat est bloqué.",
+      "many": "L’argent de {n} achats est bloqué."
+    },
+    "seeOldest": "Voir le plus ancien",
+    "unavailable": "Ce qui est en attente n’a pas pu être lu."
   }
 }

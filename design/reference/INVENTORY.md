@@ -1455,6 +1455,7 @@ ux §27, §19 · web lane · Stage 4. The spec's variants: Search an original or
 | S09 / Paiement / débit en double | `S09-paiement-en-double` | The partner took it twice for one payment | | | built | Built from the specification by `web/st4-payments` (`docs/plans/stage-4-web-payments.md`), no frame to wait for (ADR-066): says so, with the way to the first payment |
 | S09 / Paiement / non abouti | `S09-paiement-non-abouti` | Ended with no debit | | | built | Built from the specification by `web/st4-payments` (`docs/plans/stage-4-web-payments.md`), no frame to wait for (ADR-066): « Rien n’a été débité » on the partner's word alone; « Aucun débit connu » when it never had the request (T35) |
 | S09 / Paiement / repris | `S09-paiement-repris` | The partner took the money back | | | built | Built from the specification by `web/st4-payments` (`docs/plans/stage-4-web-payments.md`), no frame to wait for (ADR-066): the sum and the date it gives, and the shop's money held |
+| S09 / Paiements / en attente chez le partenaire | `S09-attente` | What waits, and the oldest |  |  | built | Built from the specification by `web/st4-measures` (`docs/plans/stage-4-web-measures.md`), no frame to wait for (ADR-066): the payments in progress or to check, and the partner's messages not handled |
 
 ### S10 · Refund exceptions (Remboursement)
 
@@ -1492,6 +1493,7 @@ ux §27, §19, §20 · web lane · Stage 4. The spec's variants: Inspect existin
 | S10 / Remboursement / suivi, date passée | `S10-remboursement-suivi-date-passee` | The date chosen is past |  |  | built | Built from the specification by `web/st4-refunds` (`docs/plans/stage-4-web-refunds.md`), no frame to wait for (ADR-066): asks for another, what was typed kept |
 | S10 / Remboursement / introuvable | `S10-remboursement-introuvable` | A missing refund |  |  | built | Built from the specification by `web/st4-refunds` (`docs/plans/stage-4-web-refunds.md`), no frame to wait for (ADR-066): reads like one the role can't see (T7) |
 | S10 / Remboursement / indisponible | `S10-remboursement-indisponible` | The refund couldn't be read |  |  | built | Built from the specification by `web/st4-refunds` (`docs/plans/stage-4-web-refunds.md`), no frame to wait for (ADR-066): with the way to try again |
+| S10 / Remboursements / en attente chez le partenaire | `S10-attente` | What waits, and the oldest |  |  | built | Built from the specification by `web/st4-measures` (`docs/plans/stage-4-web-measures.md`), no frame to wait for (ADR-066): the refunds the partner hasn't confirmed |
 
 ### S11 · Settlement (Règlements)
 
@@ -1528,6 +1530,7 @@ ux §27, §19 · web lane · Stage 4. The spec's variants: Review eligible proce
 | S11 / Argent en attente | `S11-argent-en-attente` | Waiting for the pickup, or the 48 hours after it |  |  | built | Built from the specification by `web/st4-payouts` (`docs/plans/stage-4-web-payouts.md`), no frame to wait for (ADR-066): from when it can be paid (FQ125) |
 | S11 / Argent bloqué / une boutique | `S11-argent-bloque-boutique` | One shop's held money |  |  | built | Built from the specification by `web/st4-payouts` (`docs/plans/stage-4-web-payouts.md`), no frame to wait for (ADR-066): what the partner holds for it, and until when a new account waits (FQ129) |
 | S11 / Argent bloqué / aucun | `S11-argent-bloque-aucun` | Nothing held |  |  | built | Built from the specification by `web/st4-payouts` (`docs/plans/stage-4-web-payouts.md`), no frame to wait for (ADR-066): in one line |
+| S11 / Versements / en attente chez le partenaire | `S11-attente` | What waits, and the oldest |  |  | built | Built from the specification by `web/st4-measures` (`docs/plans/stage-4-web-measures.md`), no frame to wait for (ADR-066): the payouts it hasn't confirmed, and the purchases whose money is held |
 
 ### S12 · Reconciliation (Rapprochement)
 
