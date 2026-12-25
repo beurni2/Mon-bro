@@ -37,7 +37,6 @@ import {
   ItemCondition,
   ShopTypeList,
   Variant,
-  VariantPage,
 } from "../schemas/catalog.ts";
 import { StockMovement, StockMovementCreate, StockMovementPage, StockPage } from "../schemas/stock.ts";
 
@@ -50,21 +49,6 @@ export const CATALOG_OPERATIONS: Operation[] = [
     description: "The shared catalog's active categories. Public.",
     public: true,
     ok: { status: 200, json: CategoryList },
-  },
-  {
-    id: "searchVariants",
-    method: "get",
-    path: "/v1/catalog/variants",
-    summary: "Search the catalog",
-    description:
-      "Active variants by text and category (ux §08; M07: search the exact pack). Accents don't matter. Public.",
-    public: true,
-    query: Type.Object({
-      q: opt(Type.String({ minLength: 1, maxLength: 100, description: 'Words of the label: "riz 25 kg".' })),
-      category_id: opt(id("Only this category and its subcategories.")),
-      ...pageQuery,
-    }),
-    ok: { status: 200, json: VariantPage },
   },
   {
     id: "getVariant",

@@ -195,7 +195,7 @@ function sizeWords(size: PackSize): string[] {
 }
 
 /**
- * What a search reads (searchVariants): the folded label, product, brand, a model, grade, container and
+ * What Studio's possible duplicates read of a variant (studio-catalog.ts): the folded label, product, brand, a model, grade, container and
  * specs, each number one word; then each number and unit written together, and the pack's size in
  * its other units ("25kg", "25000g"); each word once, in order.
  */
@@ -220,7 +220,7 @@ export function searchText(facts: VariantFacts, label: string): string {
 }
 
 /**
- * The words of a search (searchVariants' `q`), folded as the search text is, each number and the
+ * The words a proposal's name gives that search, folded as the search text is, each number and the
  * unit after it one word ("riz 25 kg" is "riz", "25kg"), each word once.
  */
 export function searchWords(query: string): string[] {

@@ -1,9 +1,9 @@
-// The shared catalog and a shop's proposals of a missing product (the contract's searchVariants,
+// The shared catalog and a shop's proposals of a missing product (the contract's
 // getVariant, proposeVariant and listCatalogProposals; spec §6, §9, §18, §26; ux §08; M07; cat §6.1,
 // §6.2; ADR-010; FQ54; T6, T7, T9, T13, T19, T20, T24, T54; docs/plans/stage-1-catalog.md,
 // docs/plans/stage-2-submissions.md).
 //
-// The catalog is public: anyone, a guest included, searches it and reads a variant (T19). A proposal
+// The catalog is public: anyone, a guest included, reads a variant (T19; its search is ./catalog-search.ts's). A proposal
 // comes from one branch, from someone whose tasks there name a variant (`decide`'s
 // `catalog.propose`), and is read back by the staff of that branch (the owner, every branch's). Its
 // photos are the proposer's own ready `catalog_photo` uploads, attached under the uploads' lock, read
@@ -20,7 +20,6 @@ import { decide } from "./authz/decide.ts";
 import {
   equivalenceKey,
   fold,
-  searchWords,
   variantLabel,
   type Pack,
   type PackSize,
@@ -114,78 +113,6 @@ export async function variantsById(
     WHERE v.id = ANY(${[...ids]})
   `;
   return new Map(rows.map((row) => [row.id, row]));
-}
-
-/**
- * The catalog's search (searchVariants; M07: search the exact pack): active variants in a category
- * that's offered (listCategories; with `category_id`, it or one under it), each word of `q` starting a word of the variant's folded text, in
- * any case and with or without accents ("parfum" finds "parfumé"); a number only as a whole number
- * ("5" finds "5 kg" and "5kg", never "25 kg"). More words matching a whole word first, then by label
- * in French order, then by id. The cursor is the last variant's id: its place is computed again for
- * the same words, whatever happened to it since, so a page never repeats or skips one that stays.
- */
-export async function searchVariants(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  const query = request.query as { q?: string; category_id?: string; cursor?: string; limit?: number };
-  const limit = query.limit ?? 20;
-  const words = query.q === undefined ? [] : searchWords(query.q);
-  // A search of nothing but punctuation has no word to find: nothing matches it.
-  if (query.q !== undefined && words.length === 0) return send(reply, 200, "everyone", "VariantPage", { items: [] });
-  const category = query.category_id ?? null;
-  const answer = await deps.sql.begin(async (tx) => {
-    let after: { rank: number; label: string; id: string } | null = null;
-    if (query.cursor !== undefined) {
-      if (!ID.test(query.cursor)) return { invalid: "cursor" };
-      const [from] = await tx<{ rank: number; label: string }[]>`
-        SELECT v.label,
-               (SELECT count(*)::int FROM unnest(${words}::text[]) w
-                WHERE pg_catalog.strpos(' ' || v.search_text || ' ', ' ' || w || ' ') > 0) AS rank
-        FROM app.variant v WHERE v.id = ${query.cursor}
-      `;
-      if (!from) return { invalid: "cursor" };
-      after = { rank: from.rank, label: from.label, id: query.cursor };
-    }
-    const rows = await tx<{ id: string }[]>`
-      SELECT q.id FROM (
-        SELECT v.id, v.label,
-               (SELECT count(*)::int FROM unnest(${words}::text[]) w
-                WHERE pg_catalog.strpos(' ' || v.search_text || ' ', ' ' || w || ' ') > 0) AS rank
-        FROM app.variant v
-        JOIN app.product p ON p.id = v.product_id
-        WHERE v.status = 'active'
-          AND p.category_id IN (
-            -- Offered categories; with one named, it and the categories under it, three deep at most.
-            SELECT c.id FROM app.category c LEFT JOIN app.category up ON up.id = c.parent_id
-            WHERE app.category_offered(c.id)
-              AND (${category}::text IS NULL OR ${category} IN (c.id, c.parent_id, up.parent_id)))
-          AND NOT EXISTS (
-            SELECT 1 FROM unnest(${words}::text[]) w WHERE NOT app.starts_a_word(v.search_text, w)
-          )
-      ) q
-      WHERE ${after === null}
-         OR q.rank < ${after?.rank ?? 0}
-         OR (q.rank = ${after?.rank ?? 0}
-             AND (q.label COLLATE app.fr > ${after?.label ?? ""}
-                  OR (q.label = ${after?.label ?? ""} AND q.id > ${after?.id ?? ""})))
-      ORDER BY q.rank DESC, q.label COLLATE app.fr, q.id
-      LIMIT ${limit + 1}
-    `;
-    const shown = rows.slice(0, limit);
-    const variants = await variantsById(
-      tx,
-      shown.map((row) => row.id),
-    );
-    return { shown, variants, more: rows.length > limit };
-  });
-  if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  const items = answer.shown.flatMap((row) => {
-    const variant = answer.variants.get(row.id);
-    return variant === undefined ? [] : [variantOf(variant)];
-  });
-  const last = answer.more ? answer.shown.at(-1) : undefined;
-  return send(reply, 200, "everyone", "VariantPage", {
-    items,
-    ...(last === undefined ? {} : { next_cursor: last.id }),
-  });
 }
 
 /** Any variant, merged or archived too, as the catalog has it now (getVariant). */

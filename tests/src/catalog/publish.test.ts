@@ -188,20 +188,26 @@ const archive = (previewId: string, key: string | null = randomUUID(), token = a
 const studioRead = (id: string) => call(kit, "GET", `/v1/studio/catalog-entries/${id}`, admin.access);
 const publicRead = (id: string) => call(kit, "GET", `/v1/catalog/entries/${id}`, undefined);
 const stageOneRead = (id: string) => call(kit, "GET", `/v1/catalog/variants/${id}`, shopper.access);
-const search = (q: string) =>
-  kit.app.inject({
-    method: "GET",
-    url: "/v1/catalog/variants",
-    query: { q, category_id: televisions },
-    headers: { authorization: `Bearer ${shopper.access}` },
-  });
+/** The variants the catalog's search finds for `q`. */
+const found = async (q: string) =>
+  (
+    await kit.app.inject({
+      method: "GET",
+      url: "/v1/catalog/entries",
+      query: { q, category_id: televisions, kind: "variant" },
+    })
+  )
+    .json<{ items: Json[] }>()
+    .items.map((item) => item["id"]);
 
-/** A word of letters alone, new each time, that Stage 1's search finds whole. */
+/** A word of letters alone, new each time, that a search finds whole. */
 const word = (start: string) => `${start}${randomUUID().replace(/[^a-f]/gu, "")}`;
 
-/** The variants Stage 1's search finds for `q`. */
-const found = async (q: string) =>
-  ((await search(q)).json<Json>()["items"] as Json[]).map((item) => item["id"] as string);
+/** A variant's Stage 1 search text, which Studio's possible duplicates read (studio-catalog.ts). */
+async function searchTextOf(id: string): Promise<string | undefined> {
+  const [row] = await kit.sql<{ search_text: string }[]>`SELECT search_text FROM app.variant WHERE id = ${id}`;
+  return row?.search_text;
+}
 
 const codeOf = (answer: LightMyRequestResponse) => answer.json<Json>()["code"];
 const paramOf = (answer: LightMyRequestResponse) => answer.json<Json>()["param"];
@@ -360,9 +366,8 @@ describe("publishing (publishCatalogEntry)", () => {
     expect(key).toHaveLength(7);
     expect(key.at(-1)).toBe("43ex1");
     expect(made["equivalence_key"]).toBe(row?.equivalence_key);
-    // Exact lookup and registration work at once (cat §3.2): Stage 1's search and read find it.
-    const found = await search(`Écranor 43EX1 ${tag}`);
-    expect((found.json<Json>()["items"] as Json[]).map((item) => item["id"])).toContain(variantId);
+    // Exact lookup and registration work at once (cat §3.2): the catalog's search and Stage 1's read find it.
+    expect(await found(`Écranor 43EX1 ${tag}`)).toContain(variantId);
     expect((await stageOneRead(variantId)).json<Json>()).toMatchObject({
       id: variantId,
       product_id: familyId,
@@ -412,6 +417,7 @@ describe("publishing (publishCatalogEntry)", () => {
     const old = word("ancien");
     const tv = await published(await variant(familyId, { title: `Écranor ${old} · 43 pouces ${tag}` }));
     const id = tv["id"] as string;
+    expect(await searchTextOf(id)).toContain(old);
     expect(await found(old)).toContain(id);
     // A correction that keeps the title touches no Stage 1 row.
     const kept = (await save(id, { aliases: ["télé du salon"] }, tv["version"] as number)).json<Json>();
@@ -422,6 +428,8 @@ describe("publishing (publishCatalogEntry)", () => {
     const saved = (await save(id, { title }, same["version"] as number)).json<Json>();
     await published(saved);
     expect(await stageOneVariant(id)).toMatchObject({ label: title, version: 2 });
+    expect(await searchTextOf(id)).toContain(fresh);
+    expect(await searchTextOf(id)).not.toContain(old);
     expect(await found(fresh)).toContain(id);
     expect(await found(old)).not.toContain(id);
     // Another variant renamed to that title: Stage 1's active label is taken, whatever the operator says.
@@ -665,7 +673,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     expect([twice.statusCode, codeOf(twice)]).toEqual([409, "PREVIEW_STALE"]);
   });
 
-  it("takes an archived variant out of Stage 1's search and receipts, its units still counted", async () => {
+  it("takes an archived variant out of the catalog's search and of receipts, its units still counted", async () => {
     const fam = await published(await family());
     const tv = await published(await variant(fam["id"] as string, { model: `AR${randomUUID().slice(0, 4)}` }));
     const id = tv["id"] as string;
@@ -680,8 +688,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     expect((await archive(shown["preview_id"] as string)).statusCode).toBe(201);
     expect(await stageOneVariant(id)).toMatchObject({ status: "archived", version: 2 });
     expect((await stageOneRead(id)).json<Json>()["status"]).toBe("archived");
-    const found = await search((tv["published"] as Json)["title"] as string);
-    expect((found.json<Json>()["items"] as Json[]).map((item) => item["id"])).not.toContain(id);
+    expect(await found((tv["published"] as Json)["title"] as string)).not.toContain(id);
     const late = await receive(1);
     expect([late.statusCode, codeOf(late)]).toEqual([409, "STATE_CONFLICT"]);
     const [line] = await kit.sql<{ on_hand: number }[]>`

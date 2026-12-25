@@ -51,7 +51,7 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop, w
 
 Slices 3 to 6 follow the app lane's order, so each screen moves to `dev` soon after it's built on the mock. 7 to 10 can change places if a lane needs one sooner. 11 comes last, and Gate B's checks on prices don't wait for it.
 
-**`searchVariants` is retired** in the first slice that touches the contract once nothing calls it, as Studio's two unused lists were (`docs/plans/stage-2-retire-studio-reads.md`). The app stopped with PR #322; Studio's merge page (S02) still searches with it, until the web lane's `web/st3-followed-packs`.
+**`searchVariants` is retired** in the first slice that touches the contract once nothing calls it, as Studio's two unused lists were (`docs/plans/stage-2-retire-studio-reads.md`). The app stopped with PR #322 and Studio's merge page (S02) with the web lane's PR #339, so it goes in `api/st3-studio-search` (`docs/plans/stage-3-studio-search.md`).
 
 ## 4. The contract (2a, 2b)
 
