@@ -2875,11 +2875,14 @@ export function paymentCase(about: FakePayment, problem: string, more: Partial<F
     ...more,
   });
 }
-/** The case a payment leads to: one that isn't resolved, or whose refund waits for the shop's money. */
-const caseOfPayment = (paymentId: string) =>
-  world.cases.find(
+/** The case a payment leads to: one that isn't resolved, or whose refund waits for the shop's money; the one about the
+ * shop, when there are two (FQ130). */
+const caseOfPayment = (paymentId: string) => {
+  const theirs = world.cases.filter(
     ({ payment, state }) => payment?.payment_id === paymentId && (state !== "resolved" || payment.awaiting_recovery),
   );
+  return theirs.find((one) => isWithShop(one.payment?.problem)) ?? theirs[0];
+};
 
 /** An evidence upload the case may take: the buyer's own, for a case, ready, in no other case. */
 function evidenceRefusal(ids: readonly string[]): Response | null {
@@ -4095,16 +4098,17 @@ function paymentBody(one: FakePayment) {
     ...planted,
   };
 }
-const ABOUT_SHOP = ["not_supplied", "asked_more", "defective", "different", "other"];
-/** What a case may be opened for now, the likeliest first: nothing while one stands. */
+const WITH_SHOP = ["not_supplied", "asked_more", "defective", "different"];
+const isWithShop = (problem: unknown) => typeof problem === "string" && WITH_SHOP.includes(problem);
+/** What a case may be opened for now, the likeliest first. While one stands: nothing, or, beside one about something
+ * else than the shop, a problem with the shop (FQ130). */
 function problemsOf(one: FakePayment): string[] {
-  if (caseOfPayment(one.id)) return [];
+  const placed = one.state === "confirmed" && (one.hasPlace ?? true);
+  const theirs = caseOfPayment(one.id);
+  if (theirs) return placed && !isWithShop(theirs.payment?.problem) ? WITH_SHOP : [];
   if (one.state === "to_verify" || one.state === "failed") return ["not_confirmed", "other"];
   const owed = one.refunds?.some(({ state }) => state !== "confirmed" && state !== "cancelled");
-  return [
-    ...(owed ? ["refund_missing"] : []),
-    ...(one.state === "confirmed" && (one.hasPlace ?? true) ? ABOUT_SHOP : ["other"]),
-  ];
+  return [...(owed ? ["refund_missing"] : []), ...(placed ? WITH_SHOP : []), "other"];
 }
 function paymentPage(one: FakePayment) {
   const theirs = caseOfPayment(one.id);

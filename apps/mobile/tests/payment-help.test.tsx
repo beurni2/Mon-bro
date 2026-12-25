@@ -1,7 +1,8 @@
 // Help from a payment (Stage 4, slice 3; B30 from B28; docs/plans/stage-4-app-payment-help.md), over Expo Router's
 // testing library and the fake API:
 // - « Obtenir de l’aide » opens B30's form about that payment, which asks what's wrong among what the server takes now;
-// - one case a payment: once it's open, the payment leads to it, and no form opens a second (T54);
+// - once a case is open, the payment leads to it, and no form opens a second about the same thing (T54); beside one
+//   about something else, a problem with the shop may still be reported (FQ130);
 // - a refund decided that waits for the shop's money is never said to be on its way, nor to be back (T34, T41; FQ128);
 // - the simulated partner's money says so wherever a case shows it (T44); another's payment reads like none (T7).
 import { onlineManager } from "@tanstack/react-query";
@@ -126,6 +127,7 @@ const state = (testID: string) =>
   screen.getByTestId(testID).props.accessibilityState as { disabled?: boolean; checked?: boolean } | undefined;
 const choices = () =>
   screen.getAllByRole("radio").map((one) => String(one.props.testID).replace("support-problem-", ""));
+const SHOP = ["not_supplied", "asked_more", "defective", "different"];
 const plain = (words: string) => new RegExp(words.replace(/[.?()]/gu, "\\$&").replace(/\s/gu, "\\s"), "u");
 const page = () => JSON.stringify(screen.toJSON());
 
@@ -225,7 +227,7 @@ describe("the form", () => {
 
   test("a payment with a case opens no second one: the form leads to it, and nothing is sent", async () => {
     const one = pays();
-    paymentCase(one, "refund_missing");
+    paymentCase(one, "defective");
     await open(FORM);
     expect(await screen.findByTestId("support-refused")).toHaveTextContent(plain(tb("support.already.payment")));
     expect(screen.queryByTestId("support-problem")).toBeNull();
@@ -241,7 +243,7 @@ describe("the form", () => {
     await open(FORM);
     await press("support-problem-other");
     await write(WORDS);
-    paymentCase(one, "other");
+    paymentCase(one, "defective");
     // The payment says it, whatever becomes of the list of cases.
     reply("GET /v1/support-cases", () => Promise.reject(new Error("network")));
     const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
@@ -296,6 +298,121 @@ describe("the form", () => {
     expect(screen.getByTestId("support-send-notice")).toHaveTextContent(plain(tb("support.paymentMoved")));
     expect(screen.getByTestId("support-text").props.value).toBe(WORDS);
     expect(world.cases).toHaveLength(0);
+  });
+
+  /** « Autre problème » sent, its case open, and its answer never come; then the buyer leaves the form. */
+  const lose = async (one: FakePayment) => {
+    reply(`POST ${CASES}`, () => {
+      paymentCase(one, "other");
+      return Promise.reject(new Error("network"));
+    });
+    await press("support-send");
+    expect(screen.getByTestId("support-send-notice")).toHaveTextContent(plain(tb("support.unconfirmed")));
+    await back();
+  };
+  /** The payment's page, as it is now. */
+  const again = async () => {
+    await screen.unmount();
+    await open("/paiements/pay_ventilateur");
+  };
+
+  test("the same problem, reported meanwhile from another phone, leads to its case: no other problem is asked for (FQ130)", async () => {
+    const one = pays();
+    await open(FORM);
+    await press("support-problem-refund_missing");
+    await write(WORDS);
+    paymentCase(one, "refund_missing");
+    await press("support-send");
+    expect(await screen.findByTestId("support-refused")).toHaveTextContent(plain(tb("support.already.payment")));
+    expect(screen.queryByTestId("support-send-notice")).toBeNull();
+    expect(screen.queryByTestId("support-problem")).toBeNull();
+    expect(screen.getByTestId("support-text").props.value).toBe(WORDS);
+    await press("support-follow");
+    expect(await screen.findByTestId("case")).toHaveTextContent(plain(tb("support.problems.refund_missing")));
+    expect(world.cases).toHaveLength(1);
+  });
+
+  test("a lost answer's case, found when the form opens again or refuses, is said to be open", async () => {
+    const one = pays();
+    await open("/paiements/pay_ventilateur");
+    await press("payment-help");
+    await press("support-problem-other");
+    await write(WORDS);
+    await lose(one);
+    await press("payment-help");
+    expect(await screen.findByTestId("support-refused")).toHaveTextContent(plain(tb("support.already.payment")));
+    // Its words are in that case: nothing says to add them.
+    expect(screen.getByTestId("support-refused")).not.toHaveTextContent(plain(tb("support.alreadyBody")));
+    expect(screen.queryByTestId("support-send")).toBeNull();
+    await press("support-follow");
+    expect(await screen.findByTestId("case")).toBeTruthy();
+    expect(sent("POST", CASES)).toHaveLength(1);
+  });
+
+  test("a problem with the shop, after a lost answer: nothing of the first case goes with it, its photo included", async () => {
+    // One thing to say, so nothing is chosen; then the payment is confirmed.
+    const one = pays({ ...checking, state: "pending" });
+    await open("/paiements/pay_ventilateur");
+    await press("payment-help");
+    await write(WORDS);
+    nextPhoto({ name: "preuve.jpg" });
+    await press("support-photo-add");
+    expect(await screen.findByTestId("support-photo-sent")).toBeTruthy();
+    await lose(one);
+    Object.assign(one, { state: "confirmed", confirmedAt: fan.confirmedAt });
+    await again();
+    await press("payment-shop");
+    expect(choices()).toEqual(SHOP);
+    expect(choices().filter((it) => state(`support-problem-${it}`)?.checked)).toEqual([]);
+    expect(screen.queryByTestId("support-text")).toBeNull();
+    await press("support-problem-defective");
+    expect(screen.getByTestId("support-text").props.value).toBe("");
+    await write("La grille est cassée.");
+    await press("support-send");
+    const calls = sent("POST", CASES);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.body).toMatchObject({ statement: WORDS, photo_upload_ids: ["upl_1"] });
+    expect(calls[1]?.body).toEqual({
+      kind: "payment_problem",
+      statement: "La grille est cassée.",
+      payment: { payment_id: "pay_ventilateur", problem: "defective" },
+    });
+    expect(calls[1]?.key).not.toBe(calls[0]?.key);
+  });
+
+  test("words that were never sent stay for the problem with the shop", async () => {
+    const one = pays();
+    await open("/paiements/pay_ventilateur");
+    await press("payment-help");
+    await press("support-problem-other");
+    await write(WORDS);
+    await back();
+    paymentCase(one, "other");
+    await again();
+    await press("payment-shop");
+    expect(choices()).toEqual(SHOP);
+    expect(choices().filter((it) => state(`support-problem-${it}`)?.checked)).toEqual([]);
+    expect(screen.getByTestId("support-text").props.value).toBe(WORDS);
+    await press("support-problem-defective");
+    expect(screen.getByTestId("support-text").props.value).toBe(WORDS);
+  });
+
+  test("a lost try that opened nothing keeps its words when the payment moves on with no case", async () => {
+    const one = pays();
+    await open("/paiements/pay_ventilateur");
+    await press("payment-help");
+    await press("support-problem-refund_missing");
+    await write(WORDS);
+    reply(`POST ${CASES}`, () => Promise.reject(new Error("network")));
+    await press("support-send");
+    await back();
+    one.refunds = [
+      { ...(fan.refunds?.[0] as never as object), state: "confirmed", confirmedAt: world.priceTime } as never,
+    ];
+    await press("payment-help");
+    expect(screen.queryByTestId("support-refused")).toBeNull();
+    expect(choices()).toEqual([...SHOP, "other"]);
+    expect(screen.getByTestId("support-text").props.value).toBe(WORDS);
   });
 
   test("a try refused for its pace, then another problem: another command (T54)", async () => {
@@ -401,6 +518,41 @@ describe("the payment's page", () => {
     expect(screen.getByRole("link", { name: tb("support.follow") })).toBeTruthy();
     await press("payment-help");
     expect(await screen.findByTestId("case")).toBeTruthy();
+  });
+
+  test("beside a case about its refund, a problem with the shop may still be reported; then the payment leads to that one, and nothing is left to report (FQ130)", async () => {
+    const one = pays();
+    paymentCase(one, "refund_missing");
+    await open("/paiements/pay_ventilateur");
+    expect(screen.getByRole("button", { name: tb("support.follow") })).toBeTruthy();
+    expect(screen.getByRole("link", { name: tb("payments.withShop") })).toBeTruthy();
+    await press("payment-shop");
+    expect(screen.queryByTestId("support-refused")).toBeNull();
+    expect(choices()).toEqual(SHOP);
+    await press("support-problem-defective");
+    await write(WORDS);
+    await press("support-send");
+    expect(sent("POST", CASES)[0]?.body).toMatchObject({
+      payment: { payment_id: "pay_ventilateur", problem: "defective" },
+    });
+    expect(await screen.findByTestId("case")).toHaveTextContent(plain(tb("support.problems.defective")));
+    await press("case-payment");
+    expect(screen.queryByTestId("payment-shop")).toBeNull();
+    await press("payment-help");
+    expect(await screen.findByTestId("case")).toHaveTextContent(plain(tb("support.problems.defective")));
+  });
+
+  test("with no case, or one that leaves nothing else to report, there's one way in", async () => {
+    const one = pays();
+    await open("/paiements/pay_ventilateur");
+    expect(screen.getByTestId("payment-help")).toHaveTextContent(tb("payments.help"));
+    expect(screen.queryByTestId("payment-shop")).toBeNull();
+    await screen.unmount();
+    queryClient.clear();
+    paymentCase(one, "defective");
+    await open("/paiements/pay_ventilateur");
+    expect(screen.getByTestId("payment-help")).toHaveTextContent(tb("support.follow"));
+    expect(screen.queryByTestId("payment-shop")).toBeNull();
   });
 
   test("a case that's resolved gives « Obtenir de l’aide » back, unless its refund still waits for the shop's money", async () => {

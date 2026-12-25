@@ -32,6 +32,7 @@ import { changeKept, retryable, type Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { staleOf, stoppedOf } from "../daily/read.ts";
 import { failureOf } from "../prefs/save.ts";
+import { startAnother } from "../requests/CaseFormFlow.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { PaymentPage, PaymentsPage, type PaymentCardProps } from "../screens/Payments.tsx";
@@ -205,6 +206,9 @@ export function PaymentScreen() {
   const retry = () => {
     readAgain(client, queryKey, paymentQuery(send, paymentId));
   };
+  const report = () => {
+    router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
+  };
   return (
     <PaymentPage
       onBack={() => {
@@ -218,10 +222,17 @@ export function PaymentScreen() {
           ? {
               follows: read.caseId !== null,
               onPress: () => {
-                if (read.caseId === null)
-                  router.push({ pathname: "/assistance/nouveau", params: { paiement: paymentId } });
+                if (read.caseId === null) report();
                 else router.push({ pathname: "/assistance/[id]", params: { id: read.caseId } });
               },
+              // The server says what may still be reported: beside a case about something else, the shop (FQ130).
+              onShop:
+                read.caseId !== null && read.problems.length > 0
+                  ? () => {
+                      startAnother(client, paymentId, read.problems);
+                      report();
+                    }
+                  : null,
             }
           : null
       }

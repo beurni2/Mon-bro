@@ -27,7 +27,7 @@ Branch `app/st4-payment-help`, from `main` once slice 2 (`docs/plans/stage-4-app
 
 ## The rules it keeps
 
-- **One case a payment.** The payment itself says which case it leads to (`case_id`), never the app's list. The form then says that one is open and leads there; one opened meanwhile from another phone is found the same way, once the server refuses. A lost answer sends the same command again, under its key, and the problem it said stays the one ticked, even if the payment has moved on since (T54). Another problem is another command.
+- **One case a payment,** and since FQ130 one more about the shop (the last section). The payment itself says which case it leads to (`case_id`), and what may still be reported (`problems`), never the app's list. With nothing left to report, the form says that a case is open and leads there; one opened meanwhile from another phone is found the same way, once the server refuses. A lost answer sends the same command again, under its key, and the problem it said stays the one ticked, even if the payment has moved on since (T54). Another problem is another command.
 - **No money in a case's words** (T34, T41). The case says what was decided. Whether it left, or came back, is on the payment's page alone, from the partner. So « Remboursement décidé », which stays true, and not « Remboursement dû », which wouldn't once the money is back. And a decision for the shop gives no sum at all: « Remboursement dû 0 F CFA » would be false for a payment another refund is still owed on.
 - **Nothing about the shop's money** (T42). Reporting a problem with the shop holds what the shop would be paid. That's the shop's and Studio's to read: the buyer isn't told.
 - **Simulated money says so** (T44) on the form, the wait for its photo, the case and the list.
@@ -69,3 +69,24 @@ A fresh reviewer read the draft against the sources and broke it on purpose: 43 
 7. **Without a connection,** the form says so before a problem is chosen too.
 8. **The label over Mes dossiers** stands for the whole list, as Mes paiements' does: simulated and real money never share an environment (T44).
 9. **Tests** for each of these, and for the eight faults that no test caught; two of them were code that did nothing, now gone.
+
+## A problem with the shop, beside another case (FQ130)
+
+Branch `app/st4-second-problem`, 25 December 2026, after the slice merged. The api lane builds the server's part with its disputes (`api/st4-disputes`, not on `main` yet). FQ130 is its question, with this default until the founder answers.
+
+**Why.** Only a problem with the shop holds what the shop would be paid (T42). A buyer whose open case is about something else, a refund that didn't come or « Autre problème », could then see the shop paid with no way to say that the goods were broken. So the server still takes the shop's four problems beside such a case. The payment then has `problems` and `case_id` together. `case_id` leads to the case about the shop once there is one.
+
+**What a buyer sees.** On the payment's page, « Suivre mon dossier » as before, and under the facts a link, « Signaler un problème avec la boutique ». It opens the same form, with only what the server still takes. Once that case is open, the link is gone.
+
+**The rules it keeps.**
+- The app decides nothing: the link is there when the server names both, and gone otherwise. While the server names nothing beside a case, as today, no page changes.
+- The form says « Un dossier est déjà ouvert pour ce paiement », and leads there, when nothing is left to report, or when the problem said is one the server no longer takes beside that case: reported from another phone, or by a try whose answer was lost. It doesn't ask for another problem instead: that would push a buyer whose refund is late to accuse the shop.
+- From the link, nothing is chosen. What a lost try kept, its photo included, was about something else, and goes. Words that were never sent stay.
+- A payment with one thing to say keeps what was said like a choice, so the two rules above hold for it too.
+- The buyer isn't told why the shop's problems stay open (T42).
+
+**A new word,** for the founder to read in the pull request: « Signaler un problème avec la boutique ». It holds because FQ130 leaves only the shop's problems beside a case.
+
+**Tests:** `tests/payment-help.test.tsx`, seven new ones. Two older ones now open the other case about the shop, because a case about something else no longer closes the form. The fake API follows the rule. **The Lab:** `B28-probleme-avec-la-boutique`.
+
+**After the independent review.** The first draft answered a second try about the same thing with « Rien n'a été envoyé… Choisis de nouveau le problème », and offered only the shop's: the buyer lost sight of a case that was open. It also guessed that a lost try's words were in a case, and could erase words that were in none. Both are gone, and the form is simpler for it. The link was « Signaler un autre problème », the form's own « Autre problème » said twice.

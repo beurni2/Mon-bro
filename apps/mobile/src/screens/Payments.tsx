@@ -107,8 +107,9 @@ export type PaymentPageProps = {
   view: PaymentView | null;
   /** What the phone keeps of it, until it's read (ux §26). */
   kept: { simulated: boolean; reference: PaymentRow } | null;
-  /** « Suivre mon dossier » while a case about it stands, « Obtenir de l’aide » otherwise. */
-  help: { follows: boolean; onPress: () => void } | null;
+  /** « Suivre mon dossier » while a case about it stands, « Obtenir de l’aide » otherwise. `onShop`: beside that
+   * case, a problem with the shop may still be reported (FQ130). */
+  help: { follows: boolean; onPress: () => void; onShop: (() => void) | null } | null;
   /** Not this buyer's, or not there: said alike (T7). */
   gone: boolean;
   stopped: DayStopped | null;
@@ -249,6 +250,7 @@ export function PaymentPage({ onBack, view, kept, help, gone, stopped, stale, ch
       ) : null}
       {view ? <Body view={view} /> : null}
       {help && !helpDocked ? <Link label={helpLabel} onPress={help.onPress} testID="payment-help" /> : null}
+      {help?.onShop ? <Link label={tb("payments.withShop")} onPress={help.onShop} testID="payment-shop" /> : null}
     </Screen>
   );
 }
