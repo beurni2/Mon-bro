@@ -88,6 +88,7 @@ export function ShopRecord({
   verification,
   categories,
   canRead,
+  naming,
   branches: places,
   when,
 }: {
@@ -97,11 +98,13 @@ export function ShopRecord({
   readonly categories: readonly string[];
   /** The viewer may open the documents. */
   readonly canRead: boolean;
+  /** The owner's verified name, for whoever may write it down; null for anyone else, told nothing of it. */
+  readonly naming: { readonly current: string | null } | null;
   /** Its branches (./branches.tsx). */
   readonly branches: ReactNode;
   readonly when: When;
 }) {
-  const { merchant, note, status } = verification;
+  const { merchant, note, status, verified_names: names } = verification;
   const [first, ...others] = shop.branches;
   const permitted = status === "approved" || status === "restricted" ? verification.permitted_activities : null;
   return (
@@ -118,6 +121,13 @@ export function ShopRecord({
             shop.owner.phone_suffix === undefined
               ? null
               : { label: t("shops.page.owner"), value: maskedPhone(shop.owner.phone_suffix) },
+            naming === null
+              ? null
+              : { label: t("verification.owner.verified"), value: naming.current ?? t("verification.owner.none") },
+            // The name the shop had when Studio let it in, which an account in its name must bear.
+            names === undefined || names.shop === merchant.business_name
+              ? null
+              : { label: t("verification.owner.shop"), value: names.shop },
             {
               label: t("verification.dossier.categories"),
               value: categories.length === 0 ? t("verification.dossier.noCategory") : categories.join(", "),
@@ -272,6 +282,9 @@ function answered(verification: VerificationBody): HistoryEvent | null {
 const wordsLabel = (status: VerificationStatus): StringKey =>
   status === "approved" ? "review.note" : status === "needs_information" ? "review.messageShop" : "review.reasonShop";
 
+/** The team's own words: an approval's, or the owner's name's, whatever was decided before it. */
+const isNote = (event: HistoryEvent) => event.status === "approved" || event.recorded !== undefined;
+
 export function VerificationHistory({
   verification,
   when,
@@ -288,7 +301,13 @@ export function VerificationHistory({
           // The history is kept whole and in order (ux §27); its steps have no id of their own.
           <li key={index}>
             <div className="history-head">
-              <h3>{t(`verification.dossier.step.${event.status}`)}</h3>
+              <h3>
+                {t(
+                  event.recorded === undefined
+                    ? `verification.dossier.step.${event.status}`
+                    : "verification.owner.step",
+                )}
+              </h3>
               <p className="secondary">
                 {t("verification.dossier.historyLine", {
                   who: t(`verification.dossier.by.${event.by}`),
@@ -297,8 +316,10 @@ export function VerificationHistory({
               </p>
             </div>
             {event.reason === undefined || event === shown ? null : (
-              <div className={event.status === "approved" ? "note" : undefined}>
-                {event.by === "studio" ? <p className="secondary">{t(wordsLabel(event.status))}</p> : null}
+              <div className={isNote(event) ? "note" : undefined}>
+                {event.by === "studio" ? (
+                  <p className="secondary">{t(isNote(event) ? "review.note" : wordsLabel(event.status))}</p>
+                ) : null}
                 <p className="kept-text">{event.reason}</p>
               </div>
             )}

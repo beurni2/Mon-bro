@@ -96,7 +96,11 @@ describe("a dossier's forms", () => {
   it("read the dossier again once a decision is recorded", async () => {
     called.mockResolvedValueOnce({ ok: true, status: 201, data: { status: "rejected" } });
     const sent = formData({ form: "reject", step: "confirm", reason: "Adresse introuvable." });
-    expect(await verificationStep(RECORD, sent)).toEqual({ view: "recorded", status: "rejected" });
+    expect(await verificationStep(RECORD, sent)).toEqual({
+      view: "recorded",
+      step: "reject",
+      status: "rejected",
+    });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

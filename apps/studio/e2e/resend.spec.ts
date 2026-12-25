@@ -209,6 +209,20 @@ const SENDS: readonly Send[] = [
     operation: "decideVerification",
   },
   {
+    name: "the owner's verified name",
+    path: "/boutiques/mer_maison_awa",
+    answers: { getStudioShop: "example=web-shop-awa-restricted", getStudioVerification: "example=web-awa-named" },
+    fill: async (page) => {
+      await page.locator("summary").filter({ hasText: "Corriger le nom du propriétaire" }).click();
+      await text(page, "Nom du propriétaire").fill("Awa Exemple");
+      await text(page, "Note interne").and(page.locator(":visible")).fill("Une lettre manquait.");
+      await button(page, "Vérifier le nom").click();
+      await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeFocused();
+    },
+    send: "Confirmer et enregistrer",
+    operation: "recordVerifiedOwnerName",
+  },
+  {
     name: "a case opened, then the account for it",
     path: "/assistance/comptes",
     answers: { searchStudioAccounts: "example=web-accounts-two", createStudioSupportCase: "example=web-case-k7mw" },

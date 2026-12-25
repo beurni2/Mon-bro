@@ -1,7 +1,8 @@
-// Studio's decisions on a shop's verification, and a document's reading, on Studio's server (spec §19;
-// ux §19, §27; studio §7.2, §14.1, §15; T6, T7, T13, T14, T54). The server actions (./actions.ts) run
-// them for the page's forms (./flow.tsx, ./document-read.tsx).
-// - A decision sends the body the contract takes (src/verification.ts decisionBody) with `If-Match`
+// Studio's decisions on a shop's verification, its owner's verified name, and a document's reading, on
+// Studio's server (spec §18, §19; ux §19, §27; studio §7.2, §14.1, §15; T6, T7, T13, T14, T54). The
+// server actions (./actions.ts) run them for the page's forms (./flow.tsx, ./document-read.tsx).
+// - A decision, or the owner's name written down once the shop is let in, which is no decision
+//   (recordVerifiedOwnerName), sends the body the contract takes (src/verification.ts stepBody) with `If-Match`
 //   the verification's version as the page read it, under an Idempotency-Key kept while the body and
 //   that version are the same (src/command.ts keyFor): a double press or a retry after a lost answer
 //   gets the first receipt, never a second decision. If an attempt had gone through and the operator
@@ -9,10 +10,10 @@
 // - An attempt that got no answer stays in doubt (`unanswered`, src/command.ts unansweredAfter) until
 //   its own key answers; a conflict answered to another key says the decision recorded may be the
 //   operator's own.
-// - A verification that changed since the page read it (VERSION_CONFLICT: the shop sent it again, or
-//   another decision was recorded; STATE_CONFLICT: it no longer waits for Studio) is read again, with
-//   what was typed kept in its own form: an approval's internal note never lands in a field the shop
-//   reads. Nothing is sent again.
+// - A verification that changed since the page read it (VERSION_CONFLICT: the shop sent it again,
+//   another decision was recorded, or its owner's name was; STATE_CONFLICT: it no longer waits for
+//   Studio) is read again, with what was typed kept in its own form: an approval's internal note never
+//   lands in a field the shop reads. Nothing is sent again.
 // - NOT_FOUND says the dossier is gone, without reading it again (the page's own missing state would
 //   take the message and the focus away). FORBIDDEN shows the refused state without signing out,
 //   alone on the page once the operator's roles no longer read the dossier.
@@ -47,12 +48,13 @@ import { allows, type StudioRole } from "../../../../src/roles.ts";
 import {
   ACTIVITIES,
   blankDraft,
-  decisionBody,
-  DECISIONS,
   isHttps,
   ITEMS,
-  type Decision,
+  stepBody,
+  STEPS,
   type Draft,
+  type Missing,
+  type Step,
 } from "../../../../src/verification.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 import type { DecisionProblem } from "../../decision-ending.tsx";
@@ -69,9 +71,9 @@ const KEPT_MAX = REASON_MAX + 100;
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null;
 
-/** A decision Studio takes on a shop, as its form names it, or null. */
-export function decisionOf(value: unknown): Decision | null {
-  return DECISIONS.find((decision) => decision === value) ?? null;
+/** What a form of the page sends, as it names itself, or null. */
+export function stepOf(value: unknown): Step | null {
+  return STEPS.find((step) => step === value) ?? null;
 }
 
 /** An id as the contract writes them ("ver_comptoir_issa"), or null. */
@@ -84,31 +86,38 @@ export function versionOf(value: unknown): number | null {
   return typeof value === "string" && /^[1-9][0-9]{0,8}$/u.test(value) ? Number(value) : null;
 }
 
-/** What a form sent, as a draft its decision makes: a field another decision takes is left empty, and
- * activities and items outside the contract's are dropped. */
+/** What a form sent, as the draft it makes: a field another form takes is left empty, and activities and
+ * items outside the contract's are dropped. */
 export function draftOf(
-  decision: Decision,
-  sent: { readonly activities: readonly unknown[]; readonly items: readonly unknown[]; readonly reason: unknown },
+  step: Step,
+  sent: {
+    readonly activities: readonly unknown[];
+    readonly items: readonly unknown[];
+    readonly owner: unknown;
+    readonly reason: unknown;
+  },
 ): Draft {
-  const permits = decision === "approve" || decision === "restrict";
+  const permits = step === "approve" || step === "restrict";
+  const text = (value: unknown) => (typeof value === "string" ? clip(value, KEPT_MAX) : "");
   return {
-    decision,
+    decision: step,
     activities: permits ? ACTIVITIES.filter((activity) => sent.activities.includes(activity)) : [],
-    items: decision === "request_information" ? ITEMS.filter((item) => sent.items.includes(item)) : [],
-    reason: typeof sent.reason === "string" ? clip(sent.reason, KEPT_MAX) : "",
+    items: step === "request_information" ? ITEMS.filter((item) => sent.items.includes(item)) : [],
+    owner: step === "approve" || step === "owner_name" ? text(sent.owner) : "",
+    reason: text(sent.reason),
   };
 }
 
 /**
  * The step a form was sent from, as the browser sent it back (`useActionState` keeps it in the page),
- * checked before it's used: the verification, the decision's key and the attempt in doubt; anything
+ * checked before it's used: the verification, the form's key and the attempt in doubt; anything
  * malformed is dropped, and a state that names no verification is the record's. What was typed comes
  * from the form, never from here, and what went wrong last time isn't kept. The API still decides what
  * a decision may do (T6), and checks the version (T54).
  */
 export function stateOf(value: unknown): VerificationState {
   if (!isRecord(value)) return RECORD;
-  const view = decisionOf(value["view"]);
+  const view = stepOf(value["view"]);
   const id = idOf(value["id"]);
   if (view === null || id === null) return RECORD;
   const command = commandOf(value["command"]);
@@ -117,10 +126,13 @@ export function stateOf(value: unknown): VerificationState {
     id,
     draft: blankDraft(view),
     ...(command === null ? {} : { command }),
-    ...otherKeysOf(value["others"], DECISIONS),
+    ...otherKeysOf(value["others"], STEPS),
     ...unansweredOf(value["unanswered"]),
   };
 }
+
+/** The texts the API may refuse, by the contract's names, and the field each is typed in. */
+const FIELDS: Readonly<Record<string, Missing>> = { reason: "reason", owner_name: "owner" };
 
 const next = (state: VerificationState, reread = false): Outcome => ({ ended: false, state, reread });
 
@@ -134,7 +146,7 @@ async function refusal(reference: string, unanswered: string | undefined): Promi
   return next({ view: "refused", roles, reference, ...doubt, ...(reads ? {} : { closed: true }) }, reads);
 }
 
-/** Sends a decision from its form, at the verification's version as the page showed it. */
+/** Sends a form, a decision's or the owner's name's, at the verification's version as the page showed it. */
 export async function decide(
   form: VerificationForm,
   version: number,
@@ -143,13 +155,17 @@ export async function decide(
   press: Press = pressOf(null),
 ): Promise<Outcome> {
   const { view, id, draft } = form;
-  const checked = decisionBody(draft);
+  const checked = stepBody(draft);
   if ("missing" in checked) return next({ ...form, missing: checked.missing });
   const { body } = checked;
   const command = await keyFor(form.command, await digestOf({ id, body, version }), press);
-  const result = await call<VerificationBody>("decideVerification", {
+  const [operation, at] =
+    view === "owner_name"
+      ? (["recordVerifiedOwnerName", "owner-name"] as const)
+      : (["decideVerification", "decisions"] as const);
+  const result = await call<VerificationBody>(operation, {
     method: "post",
-    path: `/v1/studio/verifications/${encodeURIComponent(id)}/decisions`,
+    path: `/v1/studio/verifications/${encodeURIComponent(id)}/${at}`,
     body,
     token,
     idempotencyKey: command.key,
@@ -157,7 +173,7 @@ export async function decide(
     mock,
   });
   // The page reads the dossier again: the answer gives only what was recorded.
-  if (result.ok) return next({ view: "recorded", status: result.data.status }, true);
+  if (result.ok) return next({ view: "recorded", step: view, status: result.data.status }, true);
   const unanswered = unansweredAfter(form.unanswered, command.key, answerOf(result), press);
   const doubt = unanswered === undefined ? {} : { unanswered };
   const others = form.others === undefined ? {} : { others: form.others };
@@ -182,9 +198,11 @@ export async function decide(
       // receipt only for a command it made, so a decision was made under this key: it stays in doubt,
       // the dossier is read again, and a new key is the way out.
       return next({ ...kept, command: { key: randomUUID(), sentFor: null }, problem: refused }, true);
-    default:
+    default: {
       // The API's own word on a text the page let through is said at its field.
-      return next({ ...kept, command, ...(param === "reason" ? { missing: ["reason"] } : {}), problem: refused });
+      const missing = FIELDS[param ?? ""];
+      return next({ ...kept, command, ...(missing === undefined ? {} : { missing: [missing] }), problem: refused });
+    }
   }
 }
 

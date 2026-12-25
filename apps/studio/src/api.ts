@@ -216,6 +216,7 @@ export type OperationId =
   | "getStudioVerification"
   | "createDocumentReadUrl"
   | "decideVerification"
+  | "recordVerifiedOwnerName"
   | "listCategories"
   | "listStudioCatalogSubmissions"
   | "getStudioCatalogSuggestion"
