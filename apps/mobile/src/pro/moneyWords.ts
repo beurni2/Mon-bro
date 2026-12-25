@@ -108,6 +108,8 @@ export type BlockedSaleView = {
   /** « Vente V5KD-8HWN ». */
   reference: Said;
   reasons: string[];
+  /** « Voir le dossier », when there's one this person may open. */
+  caseId: string | null;
 };
 
 const reasonOf = (reason: HoldReason) =>
@@ -129,6 +131,7 @@ const saleOf = (one: BlockedSale, now: string, said: readonly string[]): Blocked
         },
   reference: withReference("money.sale", one.reference),
   reasons: [...new Set(one.reasons.map(reasonOf))].filter((words) => !said.includes(words)),
+  caseId: one.caseId,
 });
 
 export type BlockedView = {

@@ -809,7 +809,10 @@ test("step 2 with a photo: the business, then the upload to the signed URL, then
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
 
   expect(
-    trail(before).filter((call) => !call.startsWith("GET /v1/me/pro") && !call.startsWith("GET /v1/merchants/")),
+    // Less what Boutique reads for itself once it's in front, its « Assistance » among it.
+    trail(before).filter(
+      (call) => !/^GET \/v1\/(?:me\/pro|merchants\/)/u.test(call) && !/^GET .*\/support-cases$/u.test(call),
+    ),
   ).toEqual([
     "POST /v1/merchants",
     "POST /v1/uploads",

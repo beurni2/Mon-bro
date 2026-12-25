@@ -14,6 +14,7 @@ import { AccessibilityInfo } from "react-native";
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
+import { ROOM } from "../src/ui/Txt.tsx";
 import {
   ACCOUNT_CODE,
   addMerchant,
@@ -129,7 +130,7 @@ test("the owner gives another number with the code sent to them, and reads that 
   expect(Object.keys(sent("POST", CODES)[0]?.body as object)).toEqual(["installation_id"]);
   expect(screen.getByTestId("account-code")).toHaveTextContent(/Code envoyé à votre numéro \+226 .*27/u);
   // On one line whatever the text's size: the number's spaces don't break.
-  expect(screen.getByTestId("account-new")).toHaveTextContent("Réseau B · 70\u00A000\u00A000\u00A017", {
+  expect(screen.getByTestId("account-new")).toHaveTextContent(`Réseau B · 70\u00A000\u00A000\u00A017${ROOM}`, {
     normalizer: (text) => text,
   });
   expect(screen.getByTestId("account-held")).toHaveTextContent("Au nom du propriétaire");

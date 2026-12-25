@@ -31,7 +31,9 @@
       "pricesOne": "{count} prix à confirmer",
       "prices": "{count} prix à confirmer",
       "askedOne": "{count} prix demandé",
-      "asked": "{count} prix demandés"
+      "asked": "{count} prix demandés",
+      "questionsOne": "{count} question de Mon Bro",
+      "questions": "{count} questions de Mon Bro"
     },
     "counter": {
       "title": "Réservations à remettre",
@@ -305,7 +307,9 @@
       "moneyTitle": "Accès à l’argent de la boutique refusé",
       "moneyBody": "L’argent de la boutique est suivi par les rôles qui peuvent voir les règlements.",
       "pricesTitle": "Accès aux prix refusé",
-      "pricesBody": "Les prix sont confirmés par les rôles qui en ont le droit dans cette boutique."
+      "pricesBody": "Les prix sont confirmés par les rôles qui en ont le droit dans cette boutique.",
+      "casesTitle": "Accès à l’assistance refusé",
+      "casesBody": "Les dossiers de la boutique sont suivis par le propriétaire, un responsable ou le rôle qui voit les règlements."
     }
   },
   "roles": {
@@ -1519,9 +1523,9 @@
     "notBefore": "Aucun versement avant le {when}.",
     "another": "Ce compte n’est pas au nom vérifié par Mon Bro. Vos versements attendent un autre numéro.",
     "change": "Changer de numéro",
-    "changeBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.",
+    "changeBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification du nouveau numéro, et au moins 72 heures.",
     "give": "Ajouter un numéro",
-    "giveBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification de ce numéro, et au moins 72 heures.",
+    "giveBody": "Nous vous enverrons un code par SMS. Vos versements attendront la vérification de ce numéro, et au moins 72 heures.",
     "several": "Un seul compte pour toutes les boutiques de l’entreprise.",
     "noNetwork": "Aucun réseau mobile money n’est disponible pour le moment.",
     "newTitle": "Nouveau numéro",
@@ -1566,6 +1570,92 @@
       "shop": "Votre boutique doit d’abord être vérifiée.",
       "refused": "Ce numéro n’a pas pu être enregistré. Vérifiez vos réponses."
     }
+  },
+  "cases": {
+    "title": "Assistance",
+    "failed": "Impossible d’afficher vos dossiers",
+    "oneFailed": "Impossible d’afficher ce dossier",
+    "none": "Aucun dossier pour le moment.",
+    "gone": "Ce dossier n’est plus disponible pour votre boutique.",
+    "see": "Voir le dossier",
+    "case": "Dossier {reference}",
+    "payout": "Versement de {amount}",
+    "payoutReference": "Versement {reference}",
+    "restriction": "Restriction de la boutique",
+    "titles": {
+      "dispute": "Un client a signalé un problème",
+      "payment_taken_back": "Le prestataire a repris un paiement",
+      "sale": "Votre question sur une vente",
+      "payout": "Votre question sur un versement",
+      "restriction": "Votre question sur la restriction",
+      "other": "Votre dossier avec Mon Bro"
+    },
+    "outcomes": {
+      "given_back": "L’argent sera rendu au client",
+      "supplied_as_agreed": "La vente est conforme",
+      "loss_to_shop": "Ce paiement reste à votre charge",
+      "loss_not_to_shop": "Ce paiement n’est pas à votre charge",
+      "closed": "Dossier terminé",
+      "other": "Dossier terminé"
+    },
+    "problems": {
+      "not_supplied": "L’article n’a pas été remis.",
+      "asked_more": "Un prix plus élevé que prévu a été demandé.",
+      "defective": "L’article reçu est abîmé.",
+      "different": "L’article reçu n’est pas celui prévu."
+    },
+    "held": "{amount} bloqués pendant l’examen",
+    "notPaid": "{amount} ne seront pas versés à la boutique.",
+    "freed": "Ce dossier ne bloque plus l’argent de cette vente.",
+    "toReturn": "{amount} à rendre au prestataire",
+    "returned": "{amount} rendus au prestataire le {date}",
+    "decidedOn": "Décision du {date}",
+    "endedOn": "Terminé le {date}",
+    "statuses": {
+      "open": "Mon Bro va examiner ce dossier.",
+      "in_review": "Mon Bro examine ce dossier.",
+      "again": "Mon Bro examine de nouveau ce dossier.",
+      "resolved": "Terminé"
+    },
+    "answerBy": "Répondez avant le {date}.",
+    "late": "Le délai est passé. Vous pouvez encore répondre tant que Mon Bro n’a pas décidé.",
+    "lateRow": "Délai de réponse passé",
+    "wrote": {
+      "opened": "Votre message · {date}",
+      "question": "Question de Mon Bro · {date}",
+      "message": "Message de Mon Bro · {date}",
+      "answer": "Votre réponse · {date}",
+      "decided": "Réponse précédente de Mon Bro · {date}"
+    },
+    "photosOne": "{count} photo jointe",
+    "photos": "{count} photos jointes",
+    "answer": {
+      "label": "Votre réponse",
+      "send": "Envoyer ma réponse",
+      "sending": "Envoi de votre réponse…",
+      "sent": "Votre réponse est envoyée."
+    },
+    "add": {
+      "open": "Ajouter une précision",
+      "label": "Votre précision",
+      "send": "Envoyer ma précision",
+      "sending": "Envoi de votre précision…",
+      "sent": "Votre précision est envoyée.",
+      "cancel": "Annuler"
+    },
+    "photo": {
+      "sending": "Envoi de la photo…",
+      "ready": "Photo prête à être envoyée.",
+      "failed": "Échec de l’envoi de la photo",
+      "again": "Renvoyer cette photo",
+      "gone": "Cette photo n’est plus disponible. Ajoutez-la de nouveau.",
+      "remove": "Retirer la photo"
+    },
+    "unconfirmed": "La réponse du service n’est pas arrivée. Réessayez : rien ne sera envoyé deux fois.",
+    "notSent": "Rien n’a été envoyé. Réessayez.",
+    "tooMany": "Trop d’essais. Réessayez dans {time}.",
+    "tooManyLater": "Trop d’essais. Réessayez plus tard.",
+    "moved": "Rien n’a été envoyé : ce dossier a changé entre-temps."
   },
   "counter": {
     "title": "Ventes",

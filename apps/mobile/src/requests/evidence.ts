@@ -1,4 +1,4 @@
-// One photo of evidence, as B30's form and « Ajouter une précision » hold it (T14): picked, sent at once
+// One photo of evidence, as B30's form and « Ajouter une précision » hold it, and a shop's answer on M19 (T14): picked, sent at once
 // (src/requests/photo.ts, purpose `case_evidence`), and its upload's id once the server has it. The id
 // is what a case is given; the photo itself is never drawn or kept.
 import { useEffect, useRef, useState } from "react";
@@ -17,9 +17,14 @@ export type Evidence = {
   lapse: () => void;
 };
 
-/** `first`: the upload a draft kept. `onUpload`: told, as of its latest render, of each change. */
-export function useEvidence(first: string | null, onUpload: (uploadId: string | null) => void): Evidence {
-  const mine = useReferencePhoto("case_evidence");
+/** `first`: the upload a draft kept. `onUpload`: told, as of its latest render, of each change. `merchantId`: the shop
+ * whose own photo it is. */
+export function useEvidence(
+  first: string | null,
+  onUpload: (uploadId: string | null) => void,
+  merchantId?: string,
+): Evidence {
+  const mine = useReferencePhoto("case_evidence", merchantId);
   const [uploadId, setUploadId] = useState(first);
   const [lapsed, setLapsed] = useState(false);
   const told = useRef(onUpload);

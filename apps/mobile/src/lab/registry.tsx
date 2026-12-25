@@ -73,6 +73,7 @@ import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
 import type { AccountView } from "../api/payoutAccount.ts";
+import type { ShopCase, ShopCaseSummary } from "../api/shopCases.ts";
 import type { BlockedMoney, ShopMoney } from "../api/shopMoney.ts";
 import {
   keptCardOf,
@@ -123,6 +124,7 @@ import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { todosOf } from "../pro/homeWords.ts";
 import { accountPageOf } from "../pro/accountWords.ts";
+import { caseListOf as shopCaseListOf, shopCaseViewOf } from "../pro/caseWords.ts";
 import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
   boardCardOf,
@@ -214,6 +216,7 @@ import {
 import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
+import { CasesPage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
 import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
 import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
@@ -266,6 +269,7 @@ import {
   labPaymentCases,
   labPayments,
   labSaved,
+  labShopCases,
   labAsk,
   labAsked,
   labDay,
@@ -1171,7 +1175,7 @@ const preview = (standing: "verified" | "restricted", published: boolean) => (
 );
 
 /** M02 for Maison Awa, as handoff 1's F24 to F29 draw it. */
-const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps) =>
+const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps, onCases?: () => void) =>
   shop(
     <Verification
       header={ownerHeader}
@@ -1181,6 +1185,7 @@ const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendP
       onSupport={noop}
       onOpenPro={noop}
       resend={resend}
+      onCases={onCases}
     />,
   );
 /** F25: Studio asks for a readable photo of the façade and the pickup address confirmed. */
@@ -1794,6 +1799,7 @@ const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<ty
       stale={null}
       refreshing={null}
       failed={null}
+      onCase={noop}
       {...more}
     />,
   );
@@ -1857,6 +1863,51 @@ const accountCode = (more: Partial<ComponentProps<typeof AccountCode>> = {}) =>
       resendHeld={false}
       onResend={noop}
       autoFocus={false}
+      {...more}
+    />,
+  );
+/** M19 · the shop's cases (Stage 4, slice 6a) for the same owner, as handoff 7's F11 and F12 draw them, in Boutique. */
+const shopCases = (read: readonly ShopCaseSummary[] | null, more: Partial<ComponentProps<typeof CasesPage>> = {}) =>
+  shop(
+    <CasesPage
+      header={moneyHeader}
+      view={read ? shopCaseListOf(read, ["manage_branches", "view_settlements"], labShopCases.now) : null}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      onOpen={noop}
+      {...more}
+    />,
+  );
+const caseAnswering = (more: Partial<AnsweringProps> = {}): AnsweringProps => ({
+  kind: "answer",
+  text: labShopCases.answer,
+  onText: noop,
+  photo: { kind: "none" },
+  onPick: noop,
+  onPhotoAgain: noop,
+  onPhotoRemove: noop,
+  notice: null,
+  held: false,
+  busy: false,
+  offline: false,
+  ready: true,
+  onSend: noop,
+  onCancel: null,
+  ...more,
+});
+const shopCasePage = (read: ShopCase | null, more: Partial<ComponentProps<typeof ShopCasePage>> = {}) =>
+  shop(
+    <ShopCasePage
+      header={moneyHeader}
+      view={read ? shopCaseViewOf(read, read.serverTime) : null}
+      stale={null}
+      refreshing={null}
+      failed={null}
+      gone={false}
+      told={null}
+      answering={null}
+      onAdd={noop}
       {...more}
     />,
   );
@@ -3266,6 +3317,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       all: false,
       onMoney: noop,
     }),
+  "M04-finance-question": () =>
+    dashboard(labDashboard.payoutQuestion, {
+      header: awaAs(rolesLine(["finance"])),
+      todos: todosOf(labDashboard.payoutQuestion, ["view_settlements"]),
+      all: false,
+      onMoney: noop,
+    }),
   "M04-caissier": () => counterHome(),
   // Built from components: more wait than the page names.
   "M04-caissier-bas": () =>
@@ -3836,6 +3894,49 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     accountCode({ code: "123456", tooMany: tp("account.rateLimited", { time: "09:58" }), held: true, resendIn: 0 }),
   "M18-code-du-compte-sans-reponse": () =>
     atEnd(accountCode({ code: "123456", stopped: { kind: "offline", retry: noop }, lost: true })),
+  "M19-assistance": () => shopCases(labShopCases.list),
+  "M19-assistance-aucun-dossier": () => shopCases([]),
+  "M19-assistance-chargement": () => shopCases(null),
+  "M19-assistance-erreur": () => shopCases(null, { failed: { offline: false, onRetry: noop } }),
+  "M19-assistance-hors-connexion": () => shopCases(labShopCases.list, { stale: moneyStale }),
+  "M19-preuves": () => shopCasePage(labShopCases.asked, { answering: caseAnswering() }),
+  "M19-preuves-photo-ajoutee": () =>
+    atEnd(shopCasePage(labShopCases.asked, { answering: caseAnswering({ photo: { kind: "sent" } }) })),
+  "M19-preuves-photo-en-echec": () =>
+    atEnd(shopCasePage(labShopCases.asked, { answering: caseAnswering({ photo: { kind: "failed" }, ready: false }) })),
+  "M19-preuves-delai-passe": () =>
+    atEnd(shopCasePage(labShopCases.late, { answering: caseAnswering({ text: "", ready: false }) })),
+  "M19-preuves-envoi": () => shopCasePage(labShopCases.asked, { answering: caseAnswering({ busy: true }) }),
+  "M19-preuves-sans-reponse": () =>
+    atEnd(
+      shopCasePage(labShopCases.asked, {
+        answering: caseAnswering({
+          photo: { kind: "sent" },
+          held: true,
+          notice: { text: tp("cases.unconfirmed"), wait: true },
+        }),
+      }),
+    ),
+  "M19-preuves-hors-connexion": () =>
+    shopCasePage(labShopCases.asked, { stale: moneyStale, answering: caseAnswering({ offline: true }) }),
+  "M19-reponse-envoyee": () => shopCasePage(labShopCases.answered, { told: tp("cases.answer.sent") }),
+  "M19-precision": () =>
+    atEnd(
+      shopCasePage(labShopCases.answered, {
+        answering: caseAnswering({ kind: "add", text: "", ready: false, onCancel: noop }),
+      }),
+    ),
+  "M19-decision": () => shopCasePage(labShopCases.givenBack),
+  "M19-decision-vente-conforme": () => shopCasePage(labShopCases.agreed),
+  "M19-decision-argent-a-rendre": () => shopCasePage(labShopCases.owes),
+  "M19-decision-argent-rendu": () => shopCasePage(labShopCases.returned),
+  "M19-de-nouveau-examine": () => shopCasePage(labShopCases.again),
+  "M19-paiement-repris": () => shopCasePage(labShopCases.takenBack),
+  "M19-dossier-indisponible": () => shopCasePage(null, { gone: true }),
+  "M19-dossier-chargement": () => shopCasePage(null),
+  "M19-dossier-erreur": () => shopCasePage(null, { failed: { offline: false, onRetry: noop } }),
+  "M03-acces-refuse-assistance": () =>
+    shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="cases" onBack={noop} />),
   "M03-acces-refuse-argent": () =>
     sales(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
   "M16-contestes": () => counterBoard("held"),
@@ -3983,6 +4084,17 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         permitted_activities: ["answer_requests", "confirm_daily_prices"],
         eligibility: "eligible",
       }),
+    ),
+  "M02-approuvee-avec-dossier": () =>
+    atEnd(
+      verification(
+        labMerchant("approved", {
+          permitted_activities: ["answer_requests", "confirm_daily_prices"],
+          eligibility: "eligible",
+        }),
+        undefined,
+        noop,
+      ),
     ),
   "M02-restreinte": () =>
     verification(

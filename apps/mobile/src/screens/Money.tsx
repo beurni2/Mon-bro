@@ -77,6 +77,7 @@ function Sum({ amount, testID }: { amount: Said; testID?: string }) {
       testID={testID}
     >
       {amount.text}
+      <Room />
     </Txt>
   );
 }
@@ -132,10 +133,12 @@ function Owes({ owes }: { owes: NonNullable<MoneyView["owes"]> }) {
           {debt.amount ? (
             <Txt variant="strong" accessibilityLabel={debt.amount.spoken}>
               {debt.amount.text}
+              <Room />
             </Txt>
           ) : null}
           <Txt variant="strong" accessibilityLabel={debt.reference.spoken}>
             {debt.reference.text}
+            <Room />
           </Txt>
         </View>
       ))}
@@ -199,10 +202,10 @@ export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked, 
   );
 }
 
-export type BlockedPageProps = Stops & { view: BlockedView | null };
+export type BlockedPageProps = Stops & { view: BlockedView | null; onCase: ((id: string) => void) | null };
 
 /** M18 · « Bloqué ». */
-export function BlockedPage({ header, stale, refreshing, failed, view }: BlockedPageProps) {
+export function BlockedPage({ header, stale, refreshing, failed, view, onCase }: BlockedPageProps) {
   return (
     <Screen testID={view ? "blocked" : "blocked-waiting"} tabbed header={header}>
       {view?.simulated ? <Simulated /> : null}
@@ -219,9 +222,13 @@ export function BlockedPage({ header, stale, refreshing, failed, view }: Blocked
           ))}
           {view.sales.map((sale) => (
             <View key={sale.id} style={styles.sale} testID={`blocked-${sale.id}`}>
-              <Txt variant="strong">{sale.title}</Txt>
+              <Txt variant="strong">
+                {sale.title}
+                <Room />
+              </Txt>
               <Txt variant="section" accessibilityRole="text" accessibilityLabel={sale.amount.spoken}>
                 {sale.amount.text}
+                <Room />
               </Txt>
               <Txt variant="sub" accessibilityLabel={sale.collected.spoken}>
                 {sale.collected.text}
@@ -232,6 +239,17 @@ export function BlockedPage({ header, stale, refreshing, failed, view }: Blocked
               {sale.reasons.map((reason) => (
                 <Txt key={reason}>{reason}</Txt>
               ))}
+              {onCase === null || sale.caseId === null ? null : (
+                <Link
+                  label={tp("cases.see")}
+                  accessibilityLabel={`${tp("cases.see")}, ${sale.reference.spoken}`}
+                  chevron
+                  onPress={() => {
+                    onCase(sale.caseId ?? "");
+                  }}
+                  testID={`blocked-case-${sale.id}`}
+                />
+              )}
             </View>
           ))}
         </>

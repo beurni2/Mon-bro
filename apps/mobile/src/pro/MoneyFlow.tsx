@@ -21,6 +21,7 @@ import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { blockedViewOf, moneyViewOf } from "./moneyWords.ts";
 import { stopOf, useGate, useLost } from "./ProductsFlow.tsx";
+import { mayReadCase } from "./caseWords.ts";
 import { hasCapability } from "./words.ts";
 
 export const MONEY = "/pro/ventes/argent";
@@ -30,19 +31,21 @@ export const BLOCKED = "/pro/ventes/bloque";
 export const readsMoney = (context: ProContextState) =>
   context.active !== null && hasCapability(context.active.capabilities, "view_settlements");
 
-/** What these pages share, « Compte de versement » (src/pro/AccountFlow.tsx) among them: whose it is, and where the read stands. */
+/** What these pages share, « Compte de versement » (src/pro/AccountFlow.tsx) and the shop's cases
+ * (src/pro/CasesFlow.tsx) among them: whose it is, and where the read stands. `id`: one thing read by it. */
 export function useMoney<T extends { serverTime: string }>(
-  what: "money" | "blocked" | "account",
-  query: UseQueryResult<Fetched<T>>,
+  what: "money" | "blocked" | "account" | "cases" | "case",
+  query: UseQueryResult<Fetched<T | null>>,
   branchId: string,
   allowed: boolean,
+  id = "",
 ) {
   const online = useOnline();
   useLost(query.error);
-  useReadOnReturn(branchId, what, allowed, true);
+  useReadOnReturn(branchId, what, allowed, true, id);
   const retry = () => void query.refetch();
   const kept = query.data;
-  const now = useServerNow(kept?.data.serverTime, query.dataUpdatedAt, []);
+  const now = useServerNow(kept?.data?.serverTime, query.dataUpdatedAt, []);
   const stopped = stopOf(query, retry);
   const stale = kept && (!online || query.isError) ? { refreshedAt: kept.at, failed: online, onRetry: retry } : null;
   return {
@@ -92,6 +95,7 @@ export function MoneyScreen() {
 /** M18 / Bloqué. */
 export function BlockedScreen() {
   const context = useProContext();
+  const router = useRouter();
   const header = useProHeader(context);
   const send = useApi();
   const branchId = context.active?.branch.id ?? "";
@@ -105,5 +109,19 @@ export function BlockedScreen() {
   const gate = useGate(context, "blocked-gate");
   if (gate) return gate;
   if (!allowed) return <Denied context={context} what="money" />;
-  return <BlockedPage header={header} view={read ? blockedViewOf(read, now) : null} {...stops} />;
+  return (
+    <BlockedPage
+      header={header}
+      view={read ? blockedViewOf(read, now) : null}
+      {...stops}
+      onCase={
+        // A sale's case, kept from before a role changed, isn't offered to whoever can't open it (T20).
+        context.active && mayReadCase("sale", context.active.capabilities)
+          ? (id) => {
+              router.push({ pathname: "/pro/ventes/dossier", params: { id } });
+            }
+          : null
+      }
+    />
+  );
 }

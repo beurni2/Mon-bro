@@ -66,7 +66,7 @@ export type DashboardProps = {
   refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
   onOpen: (kind: TodoKind) => void;
-  /** For someone who only follows the branch's money, the way to it, in place of what waits (M04 / Finance). */
+  /** For someone who only follows the branch's money, the way to it, whatever waits (M04 / Finance). */
   onMoney?: (() => void) | null;
   onBack: () => void;
 };
@@ -100,15 +100,16 @@ export function Dashboard(props: DashboardProps) {
             ))}
           </View>
         </Card>
-      ) : props.onMoney ? (
-        <Card testID="pro-home-money">
-          <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" />
-        </Card>
-      ) : (
+      ) : props.onMoney ? null : (
         <StatusCard icon="check" title={tp("empty.homeTitle")} testID="pro-home-none">
           {all ? <Txt>{tp("empty.homeBody")}</Txt> : null}
         </StatusCard>
       )}
+      {props.onMoney ? (
+        <Card testID="pro-home-money">
+          <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" />
+        </Card>
+      ) : null}
       <Refreshing since={props.refreshing} id="pro-home" />
       <Back onBack={onBack} />
     </Screen>

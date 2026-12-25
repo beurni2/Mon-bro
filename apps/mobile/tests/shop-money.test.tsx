@@ -439,7 +439,7 @@ test("nothing of it is kept on the phone, nor anywhere of a buyer, the partner o
   await open();
   await press("money-blocked");
   const kept = persisted();
-  for (const one of ["180000", "V5KD", "Q4LT", FAN]) expect(kept).not.toContain(one);
+  for (const one of ["180000", "V5KD", "Q4LT", FAN, "cas_shop_1"]) expect(kept).not.toContain(one);
   const read = JSON.stringify(
     queryClient
       .getQueryCache()
@@ -447,7 +447,7 @@ test("nothing of it is kept on the phone, nor anywhere of a buyer, the partner o
       .map(({ state }) => state.data),
   );
   expect(read).toContain("V5KD");
-  for (const one of [...Object.values(MONEY_SENTINELS), "cas_shop_1"]) {
+  for (const one of Object.values(MONEY_SENTINELS)) {
     expect(read).not.toContain(one);
     expect(JSON.stringify(screen.toJSON())).not.toContain(one);
   }

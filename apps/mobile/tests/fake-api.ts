@@ -256,6 +256,8 @@ export const world: {
   /** Stage 4, slice 4 (M18): a branch's money at the partner, by branch. */
   money: Map<string, FakeMoney>;
   accounts: Map<string, FakeAccount>;
+  /** Stage 4, slice 6a (M19): a branch's own cases, by branch, in the order the server gives them. */
+  shopCases: Map<string, FakeShopCase[]>;
   partner: { reply: "answered" | "unreachable" | "asked_recently" | "nothing_to_ask"; says?: Partial<FakePayment> };
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
@@ -386,6 +388,7 @@ export const world: {
   payments: [],
   money: new Map(),
   accounts: new Map(),
+  shopCases: new Map(),
   partner: { reply: "answered" },
   askers: new Map(),
   families: [],
@@ -593,9 +596,12 @@ function uploadAnswer(method: string, path: string, body: unknown): Response | n
     const may =
       sent.purpose === "verification_document"
         ? grants.some((one) => one.roles.includes("owner"))
-        : sent.purpose === "offer_photo"
+        : sent.purpose === "offer_photo" || sent.purpose === "case_evidence"
           ? grants.some(
-              (one) => one.capabilities.includes("manage_branches") || one.capabilities.includes("answer_requests"),
+              (one) =>
+                one.capabilities.includes("manage_branches") ||
+                // Slice 6a (M19): a case's photo, from whoever may write in one of the shop's.
+                one.capabilities.includes(sent.purpose === "offer_photo" ? "answer_requests" : "view_settlements"),
             )
           : grants.some((one) => one.capabilities.includes("manage_branches"));
     if (grants.length > 0 && !may) return refusal(403, "FORBIDDEN");
@@ -3459,6 +3465,9 @@ function dashboardAnswer(method: string, path: string): Response | null {
             .length,
         }
       : {}),
+    ...(readsShopCases(access.capabilities)
+      ? { case_questions: shopCasesOf(branchId, access.capabilities).filter((one) => one.question?.waits).length }
+      : {}),
     server_time: world.intentTime,
     ...planted,
   });
@@ -4342,6 +4351,111 @@ function moneyAnswer(method: string, path: string, query: URLSearchParams): Resp
     ...MONEY_SENTINELS,
   }));
   return json(200, { ...paged(items, query), server_time });
+}
+
+// Stage 4, slice 6a (M19): a branch's own cases, as the contract describes them (`listBranchCases`, `getBranchCase`,
+// `addBranchCaseMessage`): a payout's for whoever follows the money, any other for whoever manages the branch; the ones
+// whose question waits first; one that isn't the caller's to read, NOT_FOUND (T7).
+export type FakeShopStep = { kind: string; at: string; text?: string; photos?: number };
+export type FakeShopCase = {
+  id: string;
+  reference: string;
+  kind: string;
+  state: "open" | "in_review" | "resolved" | "appealed";
+  simulated: boolean;
+  problem?: string;
+  sale?: Record<string, unknown>;
+  payout?: Record<string, unknown>;
+  held_xof?: number;
+  debt?: Record<string, unknown>;
+  question?: { text: string; asked_at: string; answer_by: string; waits: boolean; answered_at?: string };
+  opened_at: string;
+  updated_at: string;
+  statement?: string;
+  evidence: string[];
+  history: FakeShopStep[];
+  decision?: Record<string, unknown>;
+  can_add: boolean;
+  can_appeal: boolean;
+};
+/** What a shop's case never says, planted beside each one: the customer's own words, photo, phone and refund, and what
+ * Studio notes for itself. The signed address of the shop's own photo is `EVIDENCE_SENTINEL`'s. */
+export const SHOP_CASE_SENTINELS = {
+  customer_statement: "sentinel-m19-words",
+  customer_evidence: [{ id: "upl_customer", url: `https://${STORAGE}/private/sentinel-m19-photo?token=signed` }],
+  customer_phone: "+22670000019",
+  refund_reference: "sentinel-m19-refund",
+  internal_note: "sentinel-m19-note",
+};
+const readsShopCases = (capabilities: readonly string[]) =>
+  capabilities.includes("manage_branches") || capabilities.includes("view_settlements");
+const shopCasesOf = (branchId: string, capabilities: readonly string[]) =>
+  (world.shopCases.get(branchId) ?? []).filter((one) =>
+    capabilities.includes(one.kind === "payout" ? "view_settlements" : "manage_branches"),
+  );
+const late = (one: FakeShopCase) =>
+  one.question
+    ? { question: { ...one.question, late: Date.parse(world.intentTime) >= Date.parse(one.question.answer_by) } }
+    : {};
+
+function shopCasesAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
+  const route = /^\/v1\/branches\/([^/]+)\/support-cases(?:\/([^/]+)(\/messages)?)?$/u.exec(path);
+  if (!route) return null;
+  const access = accessAt(route[1] ?? "");
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!readsShopCases(access.capabilities)) return refusal(403, "FORBIDDEN");
+  const mine = shopCasesOf(access.branch.id, access.capabilities);
+  const server_time = world.intentTime;
+  if (route[2] === undefined) {
+    if (method !== "GET") return null;
+    const items = [...mine]
+      .sort((one, other) => Number(other.question?.waits ?? false) - Number(one.question?.waits ?? false))
+      .map((one) => {
+        const line: Record<string, unknown> = { ...one, ...late(one), branch: access.branch, ...SHOP_CASE_SENTINELS };
+        // What a line of the list doesn't say.
+        for (const field of ["statement", "evidence", "history", "decision", "can_add", "can_appeal"])
+          Reflect.deleteProperty(line, field);
+        return line;
+      });
+    return json(200, { ...paged(items, query), server_time });
+  }
+  const one = mine.find((it) => it.id === route[2]);
+  if (!one) return refusal(404, "NOT_FOUND");
+  const served = () => ({
+    ...one,
+    ...late(one),
+    branch: access.branch,
+    evidence: one.evidence.map((id) => ({
+      id,
+      url: `https://${STORAGE}/object/sign/private/${id}?token=${EVIDENCE_SENTINEL}`,
+      url_expires_at: new Date(Date.parse(server_time) + 3_600_000).toISOString(),
+    })),
+    ...SHOP_CASE_SENTINELS,
+    server_time,
+  });
+  if (method === "GET" && route[3] === undefined) return json(200, served());
+  if (method !== "POST" || route[3] === undefined) return null;
+  const { text, photo_upload_ids: photos = [] } = body as { text?: string; photo_upload_ids?: string[] };
+  if (text === undefined && photos.length === 0) return refusal(422, "INVALID_REQUEST", { param: "text" });
+  for (const id of photos) {
+    const upload = world.uploads.get(id);
+    if (!upload) return refusal(404, "NOT_FOUND", { param: "photo_upload_ids" });
+    if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY");
+  }
+  if (!one.can_add) return refusal(409, "STATE_CONFLICT");
+  if (one.question?.waits) one.question = { ...one.question, waits: false, answered_at: server_time };
+  one.evidence = [...one.evidence, ...photos];
+  one.history = [
+    ...one.history,
+    {
+      kind: "answer",
+      at: server_time,
+      ...(text === undefined ? {} : { text }),
+      ...(photos.length > 0 ? { photos: photos.length } : {}),
+    },
+  ];
+  one.updated_at = server_time;
+  return json(201, served());
 }
 
 // Stage 3, slice 6 (M09): the prices asked of a branch, as the contract describes them
@@ -5494,6 +5608,7 @@ export function answer(
     dashboardAnswer(method, path) ??
     moneyAnswer(method, path, query) ??
     accountAnswer(path, body) ??
+    shopCasesAnswer(method, path, query, body) ??
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
@@ -5603,6 +5718,7 @@ export async function installFakeApi(): Promise<void> {
   world.payments = [];
   world.money = new Map();
   world.accounts = new Map();
+  world.shopCases = new Map();
   world.partner = { reply: "answered" };
   world.askers = new Map();
   world.priceTime = SERVER_TIME;

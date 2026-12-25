@@ -1,6 +1,7 @@
 // The buyer's own photo: the reference photo picked on B06 and in "Modifier ma recherche"
 // (docs/plans/stage-2-app-requests.md, parts 4b and 4f), and a support case's evidence on B30
-// (docs/plans/stage-2-app-support.md): picked (src/pro/picked.ts), sent at once to the URL the server signs
+// (docs/plans/stage-2-app-support.md), or a shop's own on M19 (`merchantId`; docs/plans/stage-4-app-shop-disputes.md):
+// picked (src/pro/picked.ts), sent at once to the URL the server signs
 // (`createMyUpload`, T14, T15), and handed over by its upload's id once the server has it; the picked
 // copy deleted then, after a refusal, a removal or leaving the screen (never left in the cache, T14).
 // A photo that arrives once the screen has gone, or once the session changed, is dropped: its
@@ -8,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { sendMyUpload, useProgress, type BuyerPurpose, type LocalFile } from "../api/uploads.ts";
+import { sendMyUpload, sendUpload, useProgress, type BuyerPurpose, type LocalFile } from "../api/uploads.ts";
 import { forgetPicked, pickPhoto } from "../pro/picked.ts";
 import type { PhotoState } from "../screens/Compose.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -16,8 +17,9 @@ import { useSession } from "../session/SessionProvider.tsx";
 /** Called with the upload's id once the server has the photo. */
 export type PhotoReady = (uploadId: string) => void;
 
-/** The photo's state on the screen (null: as the screen's fields say), and its actions. */
-export function useReferencePhoto(purpose: BuyerPurpose = "request_photo") {
+/** The photo's state on the screen (null: as the screen's fields say), and its actions. `merchantId`: the shop whose
+ * case it goes with; without one it's the buyer's own. */
+export function useReferencePhoto(purpose: BuyerPurpose = "request_photo", merchantId?: string) {
   const send = useApi();
   const { cacheTag } = useSession();
   const progressOf = useProgress();
@@ -42,7 +44,11 @@ export function useReferencePhoto(purpose: BuyerPurpose = "request_photo") {
     setPhoto({ kind: "sending" });
     const tag = latest.current.tag;
     try {
-      const sent = await sendMyUpload(send, picked, progressOf(picked.key), undefined, purpose);
+      const progress = progressOf(picked.key);
+      const sent =
+        merchantId === undefined
+          ? await sendMyUpload(send, picked, progress, undefined, purpose)
+          : await sendUpload(send, picked, "case_evidence", merchantId, progress);
       // Left, or another session: nothing of this screen is kept any more.
       if (!latest.current.mounted || latest.current.tag !== tag) {
         forgetPicked(picked);

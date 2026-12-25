@@ -343,12 +343,19 @@ test("purgeLostAccess removes Accueil's counts once none of their rights is held
   const client = newClient();
   const kept = () => client.getQueryData(keys.branch("b-1", "dashboard")) !== undefined;
   client.setQueryData(keys.branch("b-1", "dashboard"), fetched({}));
-  for (const one of ["confirm_pickups", "adjust_stock", "answer_requests", "confirm_prices"]) {
+  for (const one of [
+    "confirm_pickups",
+    "adjust_stock",
+    "answer_requests",
+    "confirm_prices",
+    // Mon Bro's question to the shop (M19).
+    "manage_branches",
+    "view_settlements",
+  ]) {
     purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: [one] }] });
     expect([one, kept()]).toEqual([one, true]);
   }
-  // An owner made Finance.
-  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["view_settlements"] }] });
+  purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["publish_offers"] }] });
   expect(kept()).toBe(false);
 });
 
@@ -385,6 +392,34 @@ test("purgeLostAccess removes the branch's money, its blocked sales and the payo
   expect(kept()).toEqual(reads);
   purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities: ["confirm_pickups"] }] });
   expect(kept()).toEqual(["dashboard"]);
+});
+
+test("purgeLostAccess removes the shop's cases, one of them and what's written about it, once the branch's money and its management are both gone, and nothing else (M19, T20)", () => {
+  const client = newClient();
+  const all = [
+    keys.branch("b-1", "cases"),
+    keys.branch("b-1", "case", "cas_1"),
+    keys.branch("b-1", "case-draft", "cas_1"),
+    keys.branch("b-1", "stock"),
+    keys.branch("b-2", "cases"),
+  ];
+  for (const key of all) client.setQueryData(key, fetched({}));
+  const kept = () => all.filter((key) => client.getQueryData(key) !== undefined);
+  const now = (capabilities: string[]) => {
+    purgeLostAccess(client, {
+      merchants: [],
+      branches: [
+        { branch: { id: "b-1" }, capabilities: ["adjust_stock", ...capabilities] },
+        { branch: { id: "b-2" }, capabilities: ["manage_branches"] },
+      ],
+    });
+  };
+  now(["manage_branches"]);
+  expect(kept()).toEqual(all);
+  now(["view_settlements"]);
+  expect(kept()).toEqual(all);
+  now([]);
+  expect(kept()).toEqual([keys.branch("b-1", "stock"), keys.branch("b-2", "cases")]);
 });
 
 test("purgeLostAccess removes a branch's reservations once confirm_pickups is no longer held there, and nothing else (T20)", () => {
