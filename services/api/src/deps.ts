@@ -6,6 +6,7 @@ import type { EmbeddingAdapter } from "./ai/embedding.ts";
 import type { LanguageAdapter } from "./ai/language.ts";
 import type { SpeechAdapter } from "./ai/speech.ts";
 import type { SmsAdapter } from "./auth/sms.ts";
+import type { PartnerAdapter } from "./money/partner.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
 import type { Clock, Environment } from "./time/clock.ts";
 
@@ -31,4 +32,6 @@ export interface Deps {
   readonly embedding: EmbeddingAdapter;
   /** The speech model's adapter (./ai/speech.ts; ADR-049), for a recording's transcription: the test adapter, `fake` (FQ93). */
   readonly speech: SpeechAdapter;
+  /** The payment partner whose messages this environment takes (./provider-events.ts; ADR-009); none until it has one (T44). */
+  readonly partner?: PartnerAdapter | undefined;
 }

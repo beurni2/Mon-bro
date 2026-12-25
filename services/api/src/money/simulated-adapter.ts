@@ -32,11 +32,17 @@ export const SIGNATURE_LIFE_US = 300_000_000n;
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+/** The most one debit may be here (db/migrations/0058_journal.sql): far past any, and exact in a number. */
+const MOST_XOF = 1_000_000_000_000;
+
 /** A reference, a code or a name: short, on one line, with nothing a database refuses in a text. */
-const isText = (value: unknown): value is string => typeof value === "string" && /^\P{Cc}{1,128}$/u.test(value);
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.isWellFormed() && /^\P{Cc}{1,128}$/u.test(value);
+/** The partner's reference for a movement: one word. */
+const isReference = (value: unknown): value is string => isText(value) && /^\S+$/u.test(value);
 const isTextOrNone = (value: unknown): value is string | null => value === null || isText(value);
 const isAmount = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= MOST_XOF;
 const isBalance = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
 
 function parsed(raw: string): unknown {
@@ -57,7 +63,7 @@ function movementOf(value: unknown): Movement | null {
   const { kind, transaction, client_reference: reference, code, amount, currency, merchant, network } = value;
   const known = KINDS.find((each) => each === kind);
   const [effectiveAt, reversedAt] = [instantOf(value["effective_at"]), instantOf(value["taken_back_at"])];
-  if (known === undefined || !isText(transaction) || !isTextOrNone(reference) || !isText(code)) return null;
+  if (known === undefined || !isReference(transaction) || !isTextOrNone(reference) || !isText(code)) return null;
   if (!isAmount(amount) || !isText(currency) || !isTextOrNone(merchant) || !isTextOrNone(network)) return null;
   if (effectiveAt === undefined || reversedAt === undefined) return null;
   const status = Object.hasOwn(WORDS, code) ? (WORDS[code] ?? "unknown") : "unknown";
@@ -84,7 +90,8 @@ function lineOf(value: unknown): StatementLine | null {
   const { kind, transaction, client_reference: reference, merchant, direction, amount } = value;
   const known = [...KINDS, "reversal" as const].find((each) => each === kind);
   const effectiveAt = instantOf(value["effective_at"]) ?? null;
-  if (known === undefined || !isText(transaction) || !isTextOrNone(reference) || !isTextOrNone(merchant)) return null;
+  if (known === undefined || !isReference(transaction) || !isTextOrNone(reference) || !isTextOrNone(merchant))
+    return null;
   if ((direction !== "in" && direction !== "out") || !isAmount(amount) || effectiveAt === null) return null;
   return {
     kind: known,

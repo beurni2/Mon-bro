@@ -1,6 +1,6 @@
 // Studio's payments and refunds (spec §17, §19, §30, §32; S09, S10; T7, T9, T13, T34, T39, T41, T43).
-// Declared in Stage 4's contract, part 1 (`docs/plans/stage-4-contract.md`), built in `api/st4-payments` (S09) and
-// `api/st4-refunds` (S10). Finance and administration alone; any other caller gets FORBIDDEN before anything
+// Declared in Stage 4's contract, part 1 (`docs/plans/stage-4-contract.md`), built in `api/st4-payment-reads` (S09)
+// and `api/st4-refunds` (S10). Finance and administration alone; any other caller gets FORBIDDEN before anything
 // is looked up (T7). Every read is audited with its operator and time (spec §19).
 import Type from "typebox";
 

@@ -63,6 +63,17 @@ function callerKind(op: Operation): Request {
   return { action: "app.call" };
 }
 
+/** The operations whose body is another's, signed over its bytes: their handler reads it, once the signature holds (T56). */
+const RAW_BODY: ReadonlySet<string> = new Set(["receiveProviderEvent"]);
+
+/** Hands a body over as its bytes, whatever media type it names, or none. */
+function handOverBytes(app: FastifyInstance): void {
+  app.removeAllContentTypeParsers();
+  app.addContentTypeParser("*", { parseAs: "buffer" }, (_request, body, done) => {
+    done(null, body);
+  });
+}
+
 /** The largest body the API reads (the contract's largest request is a few kilobytes). */
 export const BODY_LIMIT = 64 * 1024;
 
@@ -226,46 +237,55 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
     if (!handler) continue;
     // Each path parameter is an id, as the contract declares it (packages/contracts/src/document.ts).
     const params = pathParameters(op.path);
-    app.route({
-      method: op.method.toUpperCase(),
-      url: fastifyPath(op),
-      schema: {
-        ...(params.length > 0
-          ? {
-              params: Type.Object(
-                Object.fromEntries(params.map((name) => [name, Type.String({ pattern: ID_PATTERN })])),
-              ),
-            }
-          : {}),
-        ...(op.query ? { querystring: op.query } : {}),
-        ...(op.body ? { body: op.body } : {}),
-      },
-      // Every operation the contract doesn't mark public needs a session, checked as the request
-      // arrives, before its body is even read, so a caller without the right one learns nothing
-      // about what it sent (T7): no header, or a token that isn't a live access token, answers
-      // UNAUTHENTICATED alike; then the authorization module says whether this kind of session may
-      // call this kind of operation. The handler asks it again about the object.
-      ...(op.public
-        ? {}
-        : {
-            onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
-              const found = await authenticate(deps, request.headers.authorization);
-              if (!found) return problem(reply, "UNAUTHENTICATED");
-              const decision = decide(found.actor, callerKind(op), found.now);
-              if (!decision.allowed) return problem(reply, decision.refusal);
-              request.authenticated = found;
-              return undefined;
-            },
-          }),
-      handler: (request, reply) => handler(deps, request, reply),
-    });
+    const route = (served: FastifyInstance) =>
+      served.route({
+        method: op.method.toUpperCase(),
+        url: fastifyPath(op),
+        schema: {
+          ...(params.length > 0
+            ? {
+                params: Type.Object(
+                  Object.fromEntries(params.map((name) => [name, Type.String({ pattern: ID_PATTERN })])),
+                ),
+              }
+            : {}),
+          ...(op.query ? { querystring: op.query } : {}),
+          ...(op.body ? { body: op.body } : {}),
+        },
+        // Every operation the contract doesn't mark public needs a session, checked as the request
+        // arrives, before its body is even read, so a caller without the right one learns nothing
+        // about what it sent (T7): no header, or a token that isn't a live access token, answers
+        // UNAUTHENTICATED alike; then the authorization module says whether this kind of session may
+        // call this kind of operation. The handler asks it again about the object.
+        ...(op.public
+          ? {}
+          : {
+              onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
+                const found = await authenticate(deps, request.headers.authorization);
+                if (!found) return problem(reply, "UNAUTHENTICATED");
+                const decision = decide(found.actor, callerKind(op), found.now);
+                if (!decision.allowed) return problem(reply, decision.refusal);
+                request.authenticated = found;
+                return undefined;
+              },
+            }),
+        handler: (request, reply) => handler(deps, request, reply),
+      });
+    if (!RAW_BODY.has(op.id)) route(app);
+    else
+      void app.register((served, _options, done) => {
+        handOverBytes(served);
+        route(served);
+        done();
+      });
   }
   return app;
 }
 
 /** The top-level field of a parsed body or query holding U+0000 at any depth, if one does. */
 export function nulField(value: unknown): string | undefined {
-  if (value === null || typeof value !== "object") return undefined;
+  // A body handed over as bytes is its own handler's to read.
+  if (value === null || typeof value !== "object" || Buffer.isBuffer(value)) return undefined;
   for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
     if (key.includes("\u0000") || holdsNul(inner)) return key;
   }

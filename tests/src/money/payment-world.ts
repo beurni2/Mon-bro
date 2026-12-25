@@ -1,0 +1,369 @@
+// A buyer's payment from its start to its end, for the payments' tests (docs/plans/stage-4-payments.md section 6): the
+// API's route, the worker's jobs and the simulated partner, over one database and one clock that a test moves.
+import { createHmac, randomBytes } from "node:crypto";
+import { buildApp } from "@monbro/api";
+import {
+  askPartner,
+  fakeClock,
+  fakeEmbedding,
+  fakeLanguage,
+  fakeSpeech,
+  fakeStorage,
+  lockOrder,
+  openOrder,
+  PartnerUnreachable,
+  recordingSms,
+  SIGNATURE_HEADER,
+  simulatedAdapter,
+  simulatedPartner,
+  simulatedPlays,
+  startPayment,
+  testAuth,
+  workOnce,
+  type Heard,
+  type Movement,
+  type OrderTerms,
+  type PartnerAdapter,
+} from "@monbro/api/testing";
+import type { Sql } from "postgres";
+import { expect } from "vitest";
+import { holds, OPENED, terms, wrongInTheBooks } from "./orders.ts";
+
+export const SECOND = 1_000;
+export const MINUTE = 60 * SECOND;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+
+/** What a test hears of the partner: `messages` are the ones it sends, `answers` those to our questions. */
+export interface Hears {
+  readonly messages: boolean;
+  readonly answers: boolean;
+}
+
+/** A payment as a test reads it: where it stands, and what its money is. */
+export interface Seen {
+  readonly id: string;
+  readonly reference: string;
+  readonly state: string;
+  readonly trouble: string | null;
+  readonly repeats: string | null;
+  readonly debit: string | null;
+  readonly taken: number | null;
+  readonly theirs: string | null;
+  readonly said: string | null;
+  readonly pays: boolean;
+  /** Whether its record is to be asked about something heard since its last answer. */
+  readonly asks: boolean;
+}
+
+export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, answers: true }) {
+  // What it does is committed, as it is on `dev`, so the checks at each commit run. What earlier worlds left isn't its own.
+  await sql`DELETE FROM app.job`;
+  await sql`UPDATE app.simulated_message SET delivered_at = next_at WHERE delivered_at IS NULL`;
+  const before = await sql<{ id: string }[]>`
+    SELECT id FROM app.payment UNION ALL SELECT provider_reference FROM app.debit
+    UNION ALL SELECT provider_reference FROM app.simulated_movement`;
+  const earlier = before.map(({ id }) => id);
+  const clock = fakeClock(OPENED);
+  const signingKey = randomBytes(32);
+  const theirs = simulatedPartner({ sql, clock, signingKey });
+  const simulated = simulatedAdapter(theirs, signingKey);
+  const told = `SIM-PAY-${randomBytes(6).toString("hex").toUpperCase()}`;
+  const asked: string[] = [];
+  const script: { answer: Heard | Error | null } = { answer: null };
+  const partner: PartnerAdapter = {
+    ...simulated,
+    async startCollection(instruction) {
+      asked.push(`start ${instruction.reference}`);
+      return simulated.startCollection(instruction);
+    },
+    async lookupCollection(reference) {
+      asked.push(`lookup ${reference}`);
+      if (script.answer instanceof Error) throw script.answer;
+      if (script.answer !== null) return script.answer;
+      if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
+      return simulated.lookupCollection(reference);
+    },
+  };
+  const logs: string[] = [];
+  const log = { write: (line: string) => void logs.push(line) };
+  const auth = testAuth();
+  const storage = fakeStorage();
+  const embedding = fakeEmbedding();
+  const app = buildApp(
+    {
+      sql,
+      clock,
+      auth,
+      sms: recordingSms(auth),
+      environment: "dev",
+      storage,
+      language: fakeLanguage(),
+      embedding,
+      speech: fakeSpeech(),
+      partner,
+    },
+    { logStream: log },
+  );
+  const now = () => clock.peek();
+  const post = async (body: string, headers: Record<string, string>, provider = "simulated") =>
+    (await app.inject({ method: "POST", url: `/v1/provider-events/${provider}`, headers, payload: body })).statusCode;
+  const sign = (body: string, key = signingKey, at = now().epochMicroseconds) => {
+    const seconds = String(at / 1_000_000n);
+    return `t=${seconds},v1=${createHmac("sha256", key).update(`${seconds}.${body}`).digest("hex")}`;
+  };
+
+  const world = {
+    sql,
+    earlier,
+    clock,
+    partner,
+    app,
+    logs,
+    asked,
+    script,
+    post,
+    sign,
+    plays: simulatedPlays({ sql, clock }),
+    now,
+    /** The worker, until nothing is due, with the partner it knows. */
+    async work(knows: { readonly partner?: PartnerAdapter } = { partner }) {
+      for (let jobs = 0; jobs < 50; jobs += 1) {
+        const rest = (await workOnce({ sql, clock, storage, embedding, ...knows }, { log })) === "idle";
+        // A job that fails is tried again later, and only its log line says so: here it's a bug.
+        const failed = logs.find((line) => line.includes('"failure"'));
+        if (failed !== undefined) throw new Error(failed);
+        if (rest) return;
+      }
+      throw new Error("the worker never came to rest");
+    },
+    /** Lets time go by: each message and each job at its moment, in order. */
+    async pass(ms: number) {
+      const until = now().epochMicroseconds + BigInt(ms) * 1000n;
+      for (let steps = 0; steps < 2_000; steps += 1) {
+        const [next] = await sql<{ at: string | null }[]>`
+          SELECT (extract(epoch FROM min(at)) * 1000000)::int8::text AS at FROM (
+            SELECT run_at AS at FROM app.job WHERE state = 'queued'
+            UNION ALL SELECT next_at FROM app.simulated_message WHERE delivered_at IS NULL AND ${hears.messages}
+          ) due`;
+        const at = next?.at == null ? null : BigInt(next.at);
+        const here = now().epochMicroseconds;
+        const stop = at === null || at > until ? until : at;
+        // The clock is set to the millisecond: one more, so what's due at that moment is.
+        if (stop > here) clock.advance(Number((stop - here + 999n) / 1000n));
+        if (hears.messages)
+          await theirs.sendDue(async ({ headers, body }) => {
+            const sent = Buffer.from(body).toString("utf8");
+            return (await post(sent, headers as Record<string, string>)) === 204;
+          }, 100);
+        await world.work();
+        if (at === null || at > until) return;
+      }
+      throw new Error("time never came to its end");
+    },
+    /** An order of the spec's fan, open; its id. */
+    order: (over: Partial<OrderTerms> = {}) =>
+      sql.begin(async (tx) => openOrder(tx, await terms(tx, over), now())) as Promise<string>,
+    /** « Payer »: what came of it, and the payment's id when there's one. */
+    start: (orderId: string) =>
+      sql.begin(async (tx) => {
+        const started = await startPayment(tx, await lockOrder(tx, orderId), partner, now());
+        return { outcome: started.outcome, id: "paymentId" in started ? started.paymentId : "" };
+      }),
+    /** « Vérifier le statut ». */
+    check: (paymentId: string) => askPartner({ sql, clock }, partner, paymentId, "buyer"),
+    async payments(orderId: string | null): Promise<Seen[]> {
+      return [
+        ...(await sql<Seen[]>`
+          SELECT p.id, p.reference, p.state, p.trouble, p.repeats, p.debit_id AS debit, d.taken_xof::int AS taken,
+                 p.provider_reference AS theirs, p.partner_status AS said, o.paid_by IS NOT DISTINCT FROM p.debit_id AND p.debit_id IS NOT NULL AS pays,
+                 p.ask_since IS NOT NULL AS asks
+          FROM app.payment p LEFT JOIN app.debit d ON d.id = p.debit_id LEFT JOIN app.paid_order o ON o.id = p.order_id
+          WHERE p.order_id IS NOT DISTINCT FROM ${orderId} AND p.id <> ALL (${earlier}) ORDER BY p.started_at, p.repeats IS NOT NULL, p.id`),
+      ];
+    },
+    async payment(orderId: string): Promise<Seen> {
+      const [first, ...others] = await world.payments(orderId);
+      if (first === undefined || others.length > 0) throw new Error(`${String(others.length + 1)} payments`);
+      return first;
+    },
+    /** The steps of its history, with what the partner said in each. */
+    async steps(paymentId: string): Promise<string[]> {
+      const rows = await sql<{ step: string }[]>`
+        SELECT concat_ws(' ', kind, said) AS step FROM app.payment_event WHERE payment_id = ${paymentId} ORDER BY seq`;
+      return rows.map(({ step }) => step);
+    },
+    /** What a payment's debit is, account by account. */
+    async money(payment: Seen) {
+      const { debit } = payment;
+      return debit === null ? {} : sql.begin((tx) => holds(tx, debit));
+    },
+    /** The movement the partner holds for a payment, done now, but for what a test changes. */
+    movement(payment: Pick<Seen, "reference">, merchant: string, over: Partial<Movement> = {}): Movement {
+      return {
+        kind: "collection",
+        providerReference: told,
+        reference: payment.reference,
+        status: "confirmed",
+        code: "DONE",
+        amount: 15_000,
+        currency: "XOF",
+        merchant,
+        network: "Réseau A",
+        effectiveAt: now().epochMicroseconds,
+        reversedAt: null,
+        ...over,
+      };
+    },
+    /** A message of the partner's about `movement`, taken by our route, and applied. */
+    tell: (movement: Movement, id?: string) => world.send(transactionOf(movement), id),
+    /** A message that only says that something changed of one of our payments. */
+    hint: ({ reference }: Pick<Seen, "reference">) => world.send({ kind: "collection", client_reference: reference }),
+    /** A signed message about `transaction`, whatever it holds, taken by our route; its id. */
+    async send(transaction: Readonly<Record<string, unknown>>, id = `evt-${randomBytes(6).toString("hex")}`) {
+      const body = JSON.stringify({ simulation: true, id, transaction });
+      const status = await post(body, { "content-type": "application/json", [SIGNATURE_HEADER]: sign(body) });
+      if (status !== 204) throw new Error(`the route answered ${String(status)}`);
+      return id;
+    },
+    /** What came of messages, by their ids. */
+    async outcomes(ids: readonly string[]): Promise<(string | null)[]> {
+      const rows = await sql<{ outcome: string | null }[]>`
+        SELECT outcome FROM app.partner_message WHERE event_id = ANY (${[...ids]}) ORDER BY id`;
+      return rows.map(({ outcome }) => outcome);
+    },
+    /** What its record answers from now on; null for the simulated partner's own books. */
+    record(...movements: Movement[]): void {
+      script.answer = { movements, declined: null, raw: "a test's answer" };
+    },
+    async merchantOf(orderId: string): Promise<string> {
+      const [row] = await sql<[{ merchant_id: string }]>`
+        SELECT b.merchant_id FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.id = ${orderId}`;
+      return row.merchant_id;
+    },
+  };
+  return world;
+}
+export type PaymentWorld = Awaited<ReturnType<typeof paymentWorld>>;
+
+/** A movement in the simulated partner's words. */
+function transactionOf(movement: Movement): Record<string, unknown> {
+  const text = (at: bigint | null) => (at === null ? null : new Date(Number(at / 1000n)).toISOString());
+  const codes = {
+    pending: "IN_PROGRESS",
+    confirmed: "DONE",
+    failed: "REFUSED",
+    reversed: "TAKEN_BACK",
+    unknown: "X-1",
+  };
+  return {
+    kind: movement.kind,
+    transaction: movement.providerReference,
+    client_reference: movement.reference,
+    code: codes[movement.status],
+    amount: movement.amount,
+    currency: movement.currency,
+    merchant: movement.merchant,
+    network: movement.network,
+    effective_at: text(movement.effectiveAt),
+    taken_back_at: text(movement.reversedAt),
+  };
+}
+
+/**
+ * A test that runs `body` in a world of its own, then reads the books: ours add up, each debit has its payment, and
+ * something will ask about each payment that waits. Then, unless a test speaks for the partner (`told` false), what the
+ * simulated partner holds is what our journal says it holds.
+ */
+export const trialOn =
+  (sql: Sql) =>
+  (body: (world: PaymentWorld) => Promise<void>, hears?: Hears, told = true) =>
+  async () => {
+    const world = await paymentWorld(sql, hears);
+    await body(world);
+    expect(await wrongInTheBooks(sql)).toEqual([]);
+    expect(await wrongPayments(world)).toEqual([]);
+    if (told) expect(await wrongWithThePartner(world)).toEqual([]);
+  };
+
+/** Until `count` connections wait for a lock. */
+async function untilWaiting(sql: Sql, count: number) {
+  for (let look = 0; look < 250; look += 1) {
+    const [row] = await sql<[{ n: number }]>`
+      SELECT count(*)::int AS n FROM pg_catalog.pg_stat_activity
+      WHERE datname = pg_catalog.current_database() AND wait_event_type = 'Lock'`;
+    if (row.n >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`${String(count)} never waited`);
+}
+/**
+ * Starts each of `acts` while the order is another's, once the one before it waits for it, then lets go: they wait at
+ * once, and go in turn. `meanwhile` runs while they all wait.
+ */
+export async function inTurn(
+  { sql }: PaymentWorld,
+  orderId: string,
+  acts: readonly (() => Promise<unknown>)[],
+  meanwhile: () => void = () => undefined,
+): Promise<void> {
+  const all: Promise<unknown>[] = [];
+  await sql.begin(async (tx) => {
+    await lockOrder(tx, orderId);
+    for (const act of acts) {
+      all.push(act());
+      await untilWaiting(sql, all.length);
+    }
+    meanwhile();
+  });
+  await Promise.all(all);
+}
+
+/** An order whose payment the partner was asked for, and of which it says only what a test tells. */
+export async function asked(world: PaymentWorld) {
+  const order = await world.order();
+  await world.start(order);
+  await world.plays.play("collection", (await world.payment(order)).reference, "never_received");
+  world.script.answer = new PartnerUnreachable("a test that says nothing yet");
+  await world.pass(0);
+  const payment = await world.payment(order);
+  const merchant = await world.merchantOf(order);
+  return { order, payment, say: (over: Partial<Movement> = {}) => world.movement(payment, merchant, over) };
+}
+
+/** What's wrong between payments, debits and what the simulated partner holds: nothing, once we heard all it did. */
+async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise<string[]> {
+  const at = now().epochMicroseconds;
+  const rows = await sql<{ wrong: string }[]>`
+    WITH theirs AS (
+      SELECT provider_reference, amount_xof, taken_back_at IS NOT NULL AS back FROM app.simulated_movement
+      WHERE kind = 'collection' AND settles_as = 'confirmed' AND NOT code_unmapped
+        AND settles_at <= to_timestamp(${String(at)}::numeric / 1000000)
+    ), ours AS (
+      SELECT d.provider_reference, d.id,
+             sum(CASE l.side WHEN 'debit' THEN l.amount_xof ELSE -l.amount_xof END) AS amount_xof
+      FROM app.debit d JOIN app.journal_entry j ON j.debit_id = d.id
+      JOIN app.journal_line l ON l.entry_id = j.id AND l.account = 'partner_clearing' GROUP BY d.id
+    )
+    SELECT coalesce(o.id, t.provider_reference) || ': the partner and the journal disagree' AS wrong
+    FROM theirs t FULL JOIN ours o USING (provider_reference)
+    WHERE provider_reference <> ALL (${earlier}) AND o.amount_xof IS DISTINCT FROM CASE WHEN t.back THEN 0 ELSE t.amount_xof END`;
+  return rows.map(({ wrong }) => wrong);
+}
+
+/** What's wrong among the payments themselves, whatever was heard. */
+async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> {
+  const rows = await sql<{ wrong: string }[]>`
+    SELECT d.id || ': a debit without its payment' AS wrong FROM app.debit d
+    WHERE d.provider_reference <> ALL (${earlier}) AND NOT EXISTS (SELECT 1 FROM app.payment p WHERE p.debit_id = d.id)
+    UNION ALL
+    SELECT p.id || ': more than one confirmation' FROM app.payment p
+    WHERE (SELECT count(*) FROM app.payment_event e WHERE e.payment_id = p.id AND e.kind = 'confirmed') > 1
+    UNION ALL
+    SELECT p.id || ': it waits, and nothing will ask' FROM app.payment p
+    WHERE (p.state = 'pending' OR p.ask_since IS NOT NULL
+           OR (p.state = 'to_verify' AND (p.debit_id IS NULL OR p.trouble = 'answers_disagree')))
+      AND p.id <> ALL (${earlier})
+      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = coalesce(p.repeats, p.id) AND j.state IN ('queued', 'running'))`;
+  return rows.map(({ wrong }) => wrong);
+}

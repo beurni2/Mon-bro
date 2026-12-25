@@ -2,7 +2,8 @@
 // every route the API registers, as every role, in every state its object has, with the answer each
 // cell expects. matrix.test.ts fails on a registered route with no row, on a row for a route that
 // isn't registered, and on a row whose cells aren't exactly the roles the world can make now.
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { SIGNATURE_HEADER } from "@monbro/api/testing";
 import type { ErrorCodeName } from "@monbro/contracts";
 import type { LightMyRequestResponse } from "fastify";
 import { letters } from "../random.ts";
@@ -113,9 +114,11 @@ export interface Cell {
    * On a FORBIDDEN or RATE_LIMITED cell: the answer comes before the path's object is looked up, so a guessed
    * id must answer exactly as the cell does (T7), where it must otherwise answer NOT_FOUND: a branch's staff
    * without the capability, the body naming the branch, whose policy is asked first (T20); an account past a
-   * limit taken before anything is looked up (reportIntent's). Nothing else honours it.
+   * limit taken before anything is looked up (reportIntent's).
+   * On an UNAUTHENTICATED cell, which is always before any lookup: false says it isn't, so a guessed id must answer
+   * NOT_FOUND (receiveProviderEvent's, whose path names the partner that signs). Nothing else honours it.
    */
-  readonly beforeLookup?: true;
+  readonly beforeLookup?: boolean;
 }
 
 /**
@@ -4468,6 +4471,36 @@ function removing(preview: "own" | "unknown" | "other" | "stale" | "expired", ke
   };
 }
 
+/** The key the matrix's payment partner signs its messages with (./matrix-part.ts), made for the run. */
+export const PARTNER_KEY = randomBytes(32);
+
+/**
+ * A payment partner's message, signed with `key`, about a payment of nobody's: what it holds, a payer's number and the
+ * partner's reference among it, is for no caller and no log line (T13, T57).
+ */
+function partnerMessage(key: Buffer) {
+  return (): Promise<Prepared> => {
+    const [id, transaction] = [`evt-${randomBytes(12).toString("hex")}`, `SIM-${randomBytes(12).toString("hex")}`];
+    const payer = phoneSentinel("the payer's number");
+    const body = { simulation: true, id, transaction: { kind: "collection", transaction, payer: payer.e164 } };
+    const seconds = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", key)
+      .update(`${seconds}.${JSON.stringify(body)}`)
+      .digest("hex");
+    const secret = (label: string, form: string) => ({ label, forms: [form], visibleTo: [] });
+    return Promise.resolve({
+      body,
+      headers: { [SIGNATURE_HEADER]: `t=${seconds},v1=${signature}` },
+      sentinels: [
+        secret("the partner's message", id),
+        secret("the partner's reference", transaction),
+        payer,
+        secret("the partner's signature", signature),
+      ],
+    });
+  };
+}
+
 /** The rows: one per route the API registers (services/api/src/routes.ts, HANDLERS). */
 export const MATRIX: readonly Row[] = [
   {
@@ -4479,6 +4512,34 @@ export const MATRIX: readonly Row[] = [
         name: "the database is unreachable",
         database: "unreachable",
         cells: everyRole({ status: 503, audience: "everyone" }),
+      },
+    ],
+  },
+  {
+    // For the payment partner's servers alone: its signature is all that's checked, so every caller's session is
+    // nothing to it (spec §15; T34).
+    operationId: "receiveProviderEvent",
+    states: [
+      {
+        name: "the partner's message",
+        database: "answers",
+        params: () => ({ provider: "simulated" }),
+        request: partnerMessage(PARTNER_KEY),
+        cells: everyRole({ status: 204, audience: "everyone" }),
+      },
+      {
+        name: "a message signed by another",
+        database: "answers",
+        params: () => ({ provider: "simulated" }),
+        request: partnerMessage(randomBytes(32)),
+        cells: everyRole({ status: 401, code: "UNAUTHENTICATED", audience: "everyone", beforeLookup: false }),
+      },
+      {
+        name: "another partner's",
+        database: "answers",
+        params: () => ({ provider: "another" }),
+        request: partnerMessage(PARTNER_KEY),
+        cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
       },
     ],
   },

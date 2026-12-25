@@ -66,7 +66,7 @@ It stands for a company outside Mon Bro. **It keeps its own books,** which no ot
 
 ## 4. Never beside real money
 
-- **Its tables are only on `dev` and in the tests.** They're not a migration: the script `money` makes them on `dev`, in `api/st4-payments`. An API or a worker started outside `dev` beside any one of them stops at once (`simulatedPartnerPresent`), as it does beside the dev clock (T5).
+- **Its tables are only on `dev` and in the tests.** They're not a migration: the script `money` makes them on `dev`, in `api/st4-money-script`. An API or a worker started outside `dev` beside any one of them stops at once (`simulatedPartnerPresent`), as it does beside the dev clock (T5).
 - **They're closed like every table of the schema** (T15): owned by `monbro_app`, row-level security on, no policy, nothing granted. They hold no phone, name or account number, and a test lists every column.
 
 ## 5. Tests
@@ -83,4 +83,4 @@ It stands for a company outside Mon Bro. **It keeps its own books,** which no ot
 
 `prod`'s API doesn't start at all before FQ11's answer, so its own call to the guard is read, not run.
 
-**Not here:** anything of ours that listens. The route, the inbox, the evidence kept, the jobs that ask again and the script `money` are `api/st4-payments`. The real partner's adapter waits for its contract (FQ21), and passes this suite in its test environment before any real money (T44).
+**Not here:** anything of ours that listens. The route, the inbox, the evidence kept and the jobs that ask again are `api/st4-payments`; the script `money` is `api/st4-money-script`. The real partner's adapter waits for its contract (FQ21), and passes this suite in its test environment before any real money (T44).
