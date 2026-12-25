@@ -291,6 +291,21 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     expect((await open(undefined, pickup(idOf(reservation)))).statusCode).toBe(401);
   });
 
+  it("refuses a case about a payment until Stage 4 serves it, a stranger first, and writes nothing", async () => {
+    const { awa, reservation } = await counter.world();
+    const before = await untouched(awa.id, idOf(reservation));
+    const payment = { payment_id: `pay_${randomUUID().replaceAll("-", "")}`, problem: "refund_missing" };
+    const asked = { kind: "payment_problem", payment, statement: STATEMENT };
+    expect((await open(undefined, asked)).statusCode).toBe(401);
+    for (const body of [asked, { kind: "payment_problem", statement: STATEMENT }])
+      expect((await open(awa, body)).json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "kind" });
+    expect((await open(awa, pickup(idOf(reservation), { payment }))).json<Json>()).toMatchObject({
+      code: "INVALID_REQUEST",
+      param: "payment",
+    });
+    expect(await untouched(awa.id, idOf(reservation))).toEqual(before);
+  });
+
   it("reads the reservation by the server's clock (T1): reserved until its deadline, STATE_CONFLICT from it; one case not resolved per subject", async () => {
     const { awa, reservation } = await counter.world();
     const deadline = reservation["deadline"] as string;

@@ -6,11 +6,13 @@ import { COUNTER_OPERATIONS } from "./counter.ts";
 import { GEOGRAPHY_OPERATIONS } from "./geography.ts";
 import { IDENTITY_OPERATIONS } from "./identity.ts";
 import { INTENT_OPERATIONS } from "./intents.ts";
+import { PAYMENT_OPERATIONS, PROVIDER_OPERATIONS } from "./payments.ts";
 import { PRICE_INQUIRY_OPERATIONS } from "./price-inquiries.ts";
 import { PRICE_OPERATIONS } from "./prices.ts";
 import { PRO_OPERATIONS } from "./pro.ts";
 import { SAVED_OPERATIONS } from "./saved.ts";
 import { STUDIO_CATALOG_OPERATIONS } from "./studio-catalog.ts";
+import { STUDIO_PAYMENT_OPERATIONS } from "./studio-payments.ts";
 import { STUDIO_PRICE_OPERATIONS } from "./studio-prices.ts";
 import { STUDIO_OPERATIONS } from "./studio.ts";
 import { SUPPORT_OPERATIONS } from "./support.ts";
@@ -31,4 +33,7 @@ export const OPERATIONS: readonly Operation[] = [
   ...PRICE_INQUIRY_OPERATIONS,
   ...SAVED_OPERATIONS,
   ...STUDIO_PRICE_OPERATIONS,
+  ...PAYMENT_OPERATIONS,
+  ...PROVIDER_OPERATIONS,
+  ...STUDIO_PAYMENT_OPERATIONS,
 ];
