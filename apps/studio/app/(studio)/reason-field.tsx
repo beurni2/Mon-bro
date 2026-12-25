@@ -2,8 +2,8 @@
 // The reason's field of the decisions S02 and S03 take: its label, its help, and what it
 // lacks once the operator left it empty or sent it without one (F49's marked field), announced by
 // its alert. Its id is "field-reason", which a form focuses when a send lacked the reason; another
-// text a decision takes (S02's message to the shop) is the same field by another name
-// ("field-message"). Where a page has several forms, each names its own ("field-reject-reason").
+// text a decision takes (S02's message to the shop, S05's note on a check) is the same field by another
+// name ("field-message", "field-note"). Where a page has several forms, each names its own ("field-reject-reason").
 import { REASON_MAX } from "../../src/command.ts";
 
 /** The reason's field, with its help and what it lacks. */
@@ -22,7 +22,7 @@ export function ReasonField({
   onBlur,
 }: {
   /** The form's field: "reason" unless said. */
-  readonly name?: "reason" | "message";
+  readonly name?: "reason" | "message" | "note";
   /** The page's form it stands in, when the page has several. */
   readonly form?: string;
   readonly label: string;

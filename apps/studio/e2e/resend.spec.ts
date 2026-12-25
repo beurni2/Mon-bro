@@ -323,6 +323,17 @@ const SENDS: readonly Send[] = [
     operation: "decideStudioMessageReport",
   },
   {
+    name: "a price's check",
+    path: "/assistance/marche/prix-du-jour/chk_wend_riz_25kg",
+    answers: { getStudioPriceCheck: "example=web-check" },
+    fill: async (page) => {
+      await page.getByRole("radio", { name: /^Prix différent/u }).check();
+      await button(page, "Vérifier avant d’enregistrer").click();
+    },
+    send: "Confirmer et retirer le prix",
+    operation: "recordStudioPriceCheck",
+  },
+  {
     name: "a reported request removed",
     path: "/assistance/signalements/demandes/int_tv43_r",
     answers: { getStudioIntent: "example=web-intent", previewStudioIntentRemoval: "example=web-intent-preview" },

@@ -197,7 +197,7 @@ for (const shown of PAGES) {
 }
 
 /** Addresses that only lead to the first of their pages (src/areas.ts). */
-const LEAD_ON = ["/assistance", "/assistance/signalements", "/reglages"];
+const LEAD_ON = ["/assistance", "/assistance/marche", "/assistance/signalements", "/reglages"];
 
 test("every page of Studio is one of these", () => {
   const app = new URL("../app/", import.meta.url);

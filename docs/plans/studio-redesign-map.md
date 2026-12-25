@@ -248,7 +248,7 @@ One row per state of the inventory, in its order. A state keeps its name, its fi
 | S05 / Demande / support | `S05-demande-support` | `/demandes`, `/demandes/<id>` | `/assistance/signalements/demandes`, `/assistance/signalements/demandes/<id>` | FS-10 | 6 | built | `moderation.spec.ts` |
 | S05 / Demande / retirée | `S05-demande-retiree` | `/demandes`, `/demandes/<id>` | `/assistance/signalements/demandes`, `/assistance/signalements/demandes/<id>` | FS-10 | 6 | built | `moderation.spec.ts` |
 | S05 / Demande / rien à décider | `S05-demande-rien-a-decider` | `/demandes`, `/demandes/<id>` | `/assistance/signalements/demandes`, `/assistance/signalements/demandes/<id>` | FS-10 | 6 | built | `moderation.spec.ts` |
-| S05 / Prix du jour | `S05-prix-du-jour` | not built | Assistance → Activité du marché | FS-11 | Stage 3 | spec only | none |
+| S05 / Prix du jour | `S05-prix-du-jour` | none before | `/assistance/marche/prix-du-jour` | FS-11 | Stage 3 | built | `price-checks.spec.ts` |
 | S05 / Plans d'achat | `S05-plans-d-achat` | not built | Assistance → Signalements, « Plans » | FS-10 | Stage 7 | spec only | none |
 | S06 / Édition | `S06-edition` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
 | S06 / Liste de clôture | `S06-liste-de-cloture` | not built | Assistance → Activité du marché | FS-11 | Stage 6 | spec only | none |
