@@ -13,6 +13,7 @@ import { buildApp } from "./app.ts";
 import { readAuthConfig } from "./auth/config.ts";
 import { devTestNumbers } from "./auth/sms.ts";
 import { connect } from "./db/connection.ts";
+import { simulatedPartnerPresent } from "./money/simulated-partner.ts";
 import { readStorageConfig } from "./storage/config.ts";
 import { supabaseStorage } from "./storage/supabase.ts";
 import { prepareClock } from "./time/clock.ts";
@@ -26,6 +27,7 @@ const auth = readAuthConfig(environment, process.env);
 const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
+await simulatedPartnerPresent(environment, sql);
 // Every role is the test adapter: only the worker's evaluation reads a live model (./ai/models.ts; FQ93).
 const language = fakeLanguage();
 const embedding = fakeEmbedding();

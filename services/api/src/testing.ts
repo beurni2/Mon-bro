@@ -17,6 +17,17 @@ export {
   type LanguageCall,
   type Scripted,
 } from "./ai/language.ts";
+export * from "./money/partner.ts";
+export { simulatedAdapter, SIGNATURE_LIFE_US } from "./money/simulated-adapter.ts";
+export { OUTCOME_NAMES, type OutcomeName } from "./money/simulated-outcomes.ts";
+export {
+  SIGNATURE_HEADER,
+  simulatedPartner,
+  simulatedPartnerPresent,
+  simulatedPlays,
+  type SimulatedPartner,
+  type SimulatedPlays,
+} from "./money/simulated-partner.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";
