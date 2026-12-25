@@ -215,6 +215,15 @@ export async function removeMerchants(
       SELECT id FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users}))`;
   await tx`DELETE FROM app.upload WHERE merchant_id = ANY(${merchants}) OR uploader_id = ANY(${users})`;
   await tx`DELETE FROM app.verification WHERE merchant_id = ANY(${merchants})`;
+  // What 0065 keeps: their payout accounts, the codes that change them, and the names verified for them.
+  await tx`
+    DELETE FROM app.job WHERE kind = 'payout_account.check'
+      AND subject_id IN (SELECT id FROM app.payout_account WHERE merchant_id = ANY(${merchants}))`;
+  await tx`DELETE FROM app.payout_account_code WHERE merchant_id = ANY(${merchants}) OR user_id = ANY(${users})`;
+  await unkept(tx, ["payout_account", "verified_name"], async () => {
+    await tx`DELETE FROM app.payout_account WHERE merchant_id = ANY(${merchants})`;
+    await tx`DELETE FROM app.verified_name WHERE merchant_id = ANY(${merchants})`;
+  });
   await tx`DELETE FROM app.merchant_category WHERE merchant_id = ANY(${merchants})`;
   // What 0018, 0011 and 0028 keep: the merchants' registrations, their stock lines, their ledger and their
   // lines' exceptions.

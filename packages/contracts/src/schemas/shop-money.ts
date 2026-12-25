@@ -198,7 +198,7 @@ export const PayoutHolder = named(
 
 export const PayoutAccountState = named(
   "PayoutAccountState",
-  "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, so payouts wait for another account.",
+  "checking: the partner hasn't answered yet, so payouts wait; verified: it confirmed the account is in the owner's or the shop's verified name (FQ129); refused: it didn't, or Mon Bro has corrected the name it was in since, so payouts wait for another account.",
   Type.Enum(["checking", "verified", "refused"]),
 );
 

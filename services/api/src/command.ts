@@ -496,6 +496,7 @@ export interface AuditEvent {
     | "price_check"
     | "payment"
     | "refund"
+    | "payout_account"
     /** None only for a search of accounts or of payments, and the lists of payments to check and of refunds: who and when, never what (0033, 0060, 0061; T13). */
     | null;
   readonly targetId: string | null;
@@ -575,6 +576,8 @@ export interface OutboxEvent {
     | "branch_case.asked"
     | "branch_case.updated"
     | "branch_case.resolved"
+    | "payout_account.changed"
+    | "payout_account.checked"
     | "review.hidden"
     | "thread.message_hidden"
     | "intent.removed"
@@ -614,6 +617,7 @@ export interface OutboxEvent {
     | "review"
     | "support_case"
     | "branch_case"
+    | "payout_account"
     | "daily_pack"
     | "retail_quote"
     | "price_inquiry"

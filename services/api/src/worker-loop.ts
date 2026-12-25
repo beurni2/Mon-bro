@@ -24,6 +24,7 @@ import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./ca
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
 import { endRecovery } from "./money-recovery.ts";
+import { checkAccount } from "./money/account-check.ts";
 import { applyMessage } from "./money/partner-messages.ts";
 import { followPayment } from "./money/payment-jobs.ts";
 import { followRefund } from "./money/refund-jobs.ts";
@@ -59,6 +60,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "partner.message": applyMessage,
   "refund.follow": followRefund,
   "money_recovery.end": endRecovery,
+  "payout_account.check": checkAccount,
 };
 
 /** The wait between looks when no job is due. */
@@ -145,7 +147,7 @@ export function isTransient(kind: string): boolean {
  * storefront photo's no longer shown (ADR-056), whose death would leave it public, the voice sweep
  * (ADR-060), whose death would leave a recording past its day (T70), what follows a payment or a refund (T35, T41,
  * T56), whose death would leave a buyer's money unheard of, and what ends the case of a payment taken back, which nobody
- * can end by hand. Each failure waits the longest backoff
+ * can end by hand, and what asks about a payout account, whose shop waits to be paid (FQ129). Each failure waits the longest backoff
  * and tries again, logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
@@ -156,6 +158,7 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "partner.message",
   "refund.follow",
   "money_recovery.end",
+  "payout_account.check",
 ]);
 
 /**

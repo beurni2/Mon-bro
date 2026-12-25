@@ -8,6 +8,7 @@ import { sideHolds } from "../side-state.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant, fromMicros, later } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
+import { accountReady } from "./payout-accounts.ts";
 import { us } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
@@ -41,7 +42,7 @@ export async function heldForShop(tx: Tx, order: Pick<ShareOf, "order_state" | "
 /** The contract's ShopShare. */
 export interface Share {
   readonly amount_xof: number;
-  readonly state: "undecided" | "none" | "waiting" | "held";
+  readonly state: "undecided" | "none" | "waiting" | "held" | "payable";
   readonly reasons: readonly HoldReason[];
   readonly payable_from?: string;
 }
@@ -53,7 +54,9 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<S
   if (amount === 0) return { amount_xof: 0, state: "none", reasons: [] };
 
   const [facts] = await tx<
-    (Record<"disputed" | "disagrees" | "owes" | "restricted", boolean> & { readonly decided_us: string | null })[]
+    (Record<"disputed" | "disagrees" | "owes" | "restricted" | "account_ready", boolean> & {
+      readonly decided_us: string | null;
+    })[]
   >`
     SELECT EXISTS (SELECT 1 FROM app.branch_case b WHERE b.order_id = ${order.order_id} AND ${sideHolds(tx)}) AS disputed,
            (SELECT ${us(tx, tx`max(b.decided_at)`)} FROM app.branch_case b
@@ -67,7 +70,10 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<S
                    WHERE d.order_id = ${order.order_id} AND l.account = 'buyer_refund_payable'
                    HAVING sum(app.journal_change(l.account, l.side, l.amount_xof)) > 0) AS owes,
            NOT EXISTS (SELECT 1 FROM app.verification v
-                       WHERE v.merchant_id = ${order.merchant_id} AND v.status = 'approved') AS restricted
+                       WHERE v.merchant_id = ${order.merchant_id} AND v.status = 'approved') AS restricted,
+           EXISTS (SELECT 1 FROM app.payout_account a JOIN app.debit d
+                     ON d.id = ${order.paid_by} AND (d.provider, d.environment) = (a.provider, a.environment)
+                   WHERE a.merchant_id = ${order.merchant_id} AND ${accountReady(tx, now)}) AS account_ready
   `;
   /** What holds this order's share alone. A buyer's dispute does while it isn't decided, or is looked at again (T42). */
   const own: HoldReason[] = [
@@ -89,10 +95,14 @@ export async function shareOf(tx: Tx, order: ShareOf, now: ServerNow): Promise<S
       reasons: [],
       ...(waitsUntil === null ? {} : { payable_from: contractInstant(waitsUntil) }),
     };
-  // What holds every sale of the shop counts once this one's own time has come. No shop has a payout account until
-  // `api/st4-payout-account`.
+  // What holds every sale of the shop counts once this one's own time has come. An account is the partner's that holds
+  // the money: another's word on it, a simulated one's above all, is worth nothing here (T44).
   const shops: HoldReason[] = waits
     ? []
-    : ["account_not_verified", ...(facts?.restricted === true ? (["shop_restricted"] as const) : [])];
-  return { amount_xof: amount, state: "held", reasons: [...own, ...shops] };
+    : [
+        ...(facts?.account_ready === true ? [] : (["account_not_verified"] as const)),
+        ...(facts?.restricted === true ? (["shop_restricted"] as const) : []),
+      ];
+  const reasons = [...own, ...shops];
+  return { amount_xof: amount, state: reasons.length === 0 ? "payable" : "held", reasons };
 }

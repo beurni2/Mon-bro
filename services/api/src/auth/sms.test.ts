@@ -15,7 +15,7 @@ describe("dev's test numbers", () => {
 
   it("send nothing, to a listed number or any other", async () => {
     const sms = devTestNumbers(testAuth({ "+22600000042": "424242" }));
-    await expect(sms.send("+22600000042", "424242")).resolves.toBeUndefined();
-    await expect(sms.send("+22600000043", "123456")).resolves.toBeUndefined();
+    await expect(sms.send("+22600000042", "424242", "sign_in")).resolves.toBeUndefined();
+    await expect(sms.send("+22600000043", "123456", "payout_account")).resolves.toBeUndefined();
   });
 });

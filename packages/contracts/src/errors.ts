@@ -103,7 +103,7 @@ export const ERRORS = {
   ],
   CODE_INVALID: [
     422,
-    "The sign-in code is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21).",
+    "The code sent by SMS is wrong, or was sent from another installation than the one that asked for it. `attempts_left` says how many tries are left for this number: they're counted per number, across codes, and a new code replaces the last (T21). A sign-in's and a payout account's are counted apart.",
   ],
   CODE_EXPIRED: [
     422,

@@ -1,5 +1,5 @@
-// A shop's verification in Studio, S03 (the contract's getStudioVerification, createDocumentReadUrl and
-// decideVerification; spec §18, §19, §32; ux §19, §27; ADR-010; FQ37; T6, T9, T13, T14, T24, T54, T55;
+// A shop's verification in Studio, S03 (the contract's getStudioVerification, createDocumentReadUrl,
+// decideVerification and recordVerifiedOwnerName; spec §18, §19, §32; ux §19, §27; ADR-010; FQ37; T6, T9, T13, T14, T24, T54, T55;
 // docs/plans/stage-1-verification.md section 1). Those waiting are listed by ./studio-shops.ts.
 //
 // Admin and support read a dossier: the merchant (its number's last two digits, T13),
@@ -7,6 +7,10 @@
 // contents, through a signed read URL minutes long, served as an attachment, after the reason is
 // audited; only admin decides, and only a submitted verification, as one command (T54) whose write
 // carries the history, the audit and the outbox events together (T55).
+//
+// A shop decided on keeps the names Mon Bro verified, which its payout account must be in (FQ129;
+// docs/plans/stage-4-payout-account.md section 2): the business's, taken as it is then, and its owner's, which an
+// administrator writes down. The owner's is for administration alone (T9).
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -27,6 +31,7 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { verifiedNames, type Holder } from "./money/payout-accounts.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
 import { photoList, photosOf, signPhotos } from "./photos.ts";
 import { branchOf, branchRow, categoriesOf, NOT_STARTED } from "./pro.ts";
@@ -79,11 +84,19 @@ interface DossierRow {
   created_us: string;
 }
 
+/** Whether this operator reads the owner's verified name, and why it was corrected: administration alone (T9). */
+const readsOwner = (request: FastifyRequest, now: ServerNow): boolean =>
+  decide(request.authenticated?.actor ?? GUEST, { action: "studio.call", roles: ["admin"] }, now).allowed;
+
 /**
  * The verification as Studio examines it (the contract's StudioVerification), its branches' photos
  * without their URLs (signed after the transaction), or null when there's none.
  */
-async function dossierOf(tx: postgres.TransactionSql, verificationId: string): Promise<Record<string, unknown> | null> {
+async function dossierOf(
+  tx: postgres.TransactionSql,
+  verificationId: string,
+  withOwner: boolean,
+): Promise<Record<string, unknown> | null> {
   const [row] = await tx<DossierRow[]>`
     SELECT v.id, v.merchant_id, v.status, v.permitted_activities, v.requested_items, v.version,
            m.business_name, pg_catalog.right(m.business_phone_e164, 2) AS suffix,
@@ -134,16 +147,19 @@ async function dossierOf(tx: postgres.TransactionSql, verificationId: string): P
       reason: string | null;
       note: string | null;
       requested_items: string[];
+      recorded: string | null;
       at_us: string;
     }[]
   >`
-    SELECT status, by_party, reason, note, requested_items,
+    SELECT status, by_party, reason, note, requested_items, recorded,
            (EXTRACT(EPOCH FROM occurred_at) * 1000000)::int8::text AS at_us
     FROM app.verification_event WHERE verification_id = ${row.id}
     ORDER BY version
   `;
   const lastSubmission = events.findLast((event) => event.by_party === "merchant");
   const lastDecision = events.findLast((event) => event.by_party === "studio");
+  const names = await verifiedNames(tx, row.merchant_id);
+  const [shop, owner] = [names.get("shop"), withOwner ? names.get("owner") : undefined];
   // While it needs information, what Studio asked for; once resubmitted, the request it answers, so
   // the reviewer sees what was asked; otherwise nothing.
   const requested =
@@ -184,11 +200,16 @@ async function dossierOf(tx: postgres.TransactionSql, verificationId: string): P
     permitted_activities: row.permitted_activities,
     requested_items: inItemOrder(requested),
     campaign_eligibility: NOT_STARTED,
+    ...(shop === undefined
+      ? {}
+      : { verified_names: { shop: shop.name, ...(owner === undefined ? {} : { owner: owner.name }) } }),
     history: events.map((event) => ({
       status: event.status,
       at: contractInstant(fromMicros(event.at_us) ?? 0n),
       by: event.by_party,
-      ...(event.reason === null ? {} : { reason: event.reason }),
+      // Why a name was corrected may well say it.
+      ...(event.reason === null || (event.recorded !== null && !withOwner) ? {} : { reason: event.reason }),
+      ...(event.recorded === null ? {} : { recorded: event.recorded }),
     })),
     version: row.version,
   };
@@ -213,7 +234,7 @@ export async function getStudioVerification(
     const now = await deps.clock.sample(tx);
     const actor = studioActor(request, "getStudioVerification", now);
     if ("refusal" in actor) return actor;
-    const dossier = await dossierOf(tx, verificationId);
+    const dossier = await dossierOf(tx, verificationId, readsOwner(request, now));
     return dossier === null ? { refusal: "NOT_FOUND" as const } : { dossier };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
@@ -272,7 +293,12 @@ export async function createDocumentReadUrl(
 // ---- A decision.
 
 type DecisionBody =
-  | { readonly decision: "approve"; readonly permitted_activities: string[]; readonly reason?: string }
+  | {
+      readonly decision: "approve";
+      readonly permitted_activities: string[];
+      readonly reason?: string;
+      readonly owner_name?: string;
+    }
   | { readonly decision: "request_information"; readonly requested_items: string[]; readonly reason: string }
   | { readonly decision: "restrict"; readonly permitted_activities: string[]; readonly reason: string }
   | { readonly decision: "reject"; readonly reason: string };
@@ -284,6 +310,73 @@ const STATUS_AFTER = {
   restrict: "restricted",
   reject: "rejected",
 } as const;
+
+/** A verification under a command's lock, by an operator who may run it, at the version they read. */
+interface LockedVerification {
+  readonly merchant_id: string;
+  readonly status: string;
+  readonly version: number;
+  readonly operator: { readonly userId: string };
+  readonly now: ServerNow;
+}
+
+/**
+ * What the two commands on a verification share (T54): the header, refused after the policy and the verification; the
+ * receipt; and the locks, then the clock, the policy and the version. Null once it has answered itself.
+ */
+async function onVerification(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  operationId: "decideVerification" | "recordVerifiedOwnerName",
+) {
+  const { verification_id: verificationId } = request.params as { verification_id: string };
+  const expected = ifMatch(request.headers["if-match"]);
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  // The policy, then the verification, so a guessed id learns nothing from the header or from a key reused (T7).
+  const mayReplay = async (tx: postgres.TransactionSql): Promise<Refusing> => {
+    const operator = studioActor(request, operationId, await deps.clock.sample(tx));
+    if ("refusal" in operator) return operator;
+    const [found] = await tx`SELECT 1 FROM app.verification WHERE id = ${verificationId}`;
+    return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
+  };
+  if (key === undefined) {
+    const refused = await deps.sql.begin(mayReplay);
+    if (refused) problem(reply, refused.refusal);
+    else problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+    return null;
+  }
+  const actor = request.authenticated?.actor;
+  return {
+    receipt: {
+      callerId: actor?.kind === "studio" ? actor.userId : "",
+      operationId,
+      key,
+      hash: requestHash(request.method, request.url, request.body),
+      mayReplay,
+    },
+    async lock(tx: postgres.TransactionSql): Promise<LockedVerification | NonNullable<Refusing>> {
+      // The shop's row before its verification, as the shop's own commands take them (ADR-077): the names written below
+      // refer to it, and a rename that holds it waits for the verification.
+      await tx`
+        SELECT 1 FROM app.merchant
+        WHERE id = (SELECT merchant_id FROM app.verification WHERE id = ${verificationId}) FOR KEY SHARE
+      `;
+      const [locked] = await tx<{ merchant_id: string; status: string; version: number }[]>`
+        SELECT merchant_id, status, version FROM app.verification WHERE id = ${verificationId} FOR UPDATE
+      `;
+      const now = await deps.clock.sample(tx);
+      const operator = studioActor(request, operationId, now);
+      if ("refusal" in operator) return operator;
+      if (!locked) return { refusal: "NOT_FOUND" };
+      if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
+      if (locked.version !== expected) {
+        return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
+      }
+      return { ...locked, operator, now };
+    },
+  };
+}
 
 /**
  * Decides a submitted verification (decideVerification; S03; spec §19), for admin, under `If-Match`:
@@ -299,49 +392,16 @@ export async function decideVerification(
 ): Promise<FastifyReply> {
   const { verification_id: verificationId } = request.params as { verification_id: string };
   const body = request.body as DecisionBody;
-  const expected = ifMatch(request.headers["if-match"]);
-  const key = idempotencyKey(request.headers["idempotency-key"]);
-  if (key === undefined) {
-    // The policy, then the verification, so a guessed id learns nothing from the header (T7).
-    const refused = await deps.sql.begin(async (tx): Promise<Refusing> => {
-      const actor = studioActor(request, "decideVerification", await deps.clock.sample(tx));
-      if ("refusal" in actor) return actor;
-      const [found] = await tx`SELECT 1 FROM app.verification WHERE id = ${verificationId}`;
-      return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
-    });
-    if (refused) return problem(reply, refused.refusal);
-    return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
-  }
-  const actor = request.authenticated?.actor;
-  const receipt = {
-    callerId: actor?.kind === "studio" ? actor.userId : "",
-    operationId: "decideVerification",
-    key,
-    hash: requestHash(request.method, request.url, body),
-    // The key reused on a verification that doesn't exist answers as that verification does (T7).
-    mayReplay: async (tx: postgres.TransactionSql): Promise<Refusing> => {
-      const operator = studioActor(request, "decideVerification", await deps.clock.sample(tx));
-      if ("refusal" in operator) return operator;
-      const [found] = await tx`SELECT 1 FROM app.verification WHERE id = ${verificationId}`;
-      return found === undefined ? { refusal: "NOT_FOUND" } : undefined;
-    },
-  };
+  const command = await onVerification(deps, request, reply, "decideVerification");
+  if (command === null) return reply;
   return runCommand(
     deps,
     reply,
-    receipt,
+    command.receipt,
     async (tx): Promise<Outcome> => {
-      const [locked] = await tx<{ merchant_id: string; status: string; version: number }[]>`
-        SELECT merchant_id, status, version FROM app.verification WHERE id = ${verificationId} FOR UPDATE
-      `;
-      const now = await deps.clock.sample(tx);
-      const operator = studioActor(request, "decideVerification", now);
-      if ("refusal" in operator) return operator;
-      if (!locked) return { refusal: "NOT_FOUND" };
-      if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
-      if (locked.version !== expected) {
-        return { refusal: "VERSION_CONFLICT", facts: { current_version: locked.version } };
-      }
+      const locked = await command.lock(tx);
+      if ("refusal" in locked) return locked;
+      const { operator, now } = locked;
       if (locked.status !== "submitted") return { refusal: "STATE_CONFLICT" };
       const activities =
         body.decision === "approve" || body.decision === "restrict"
@@ -389,6 +449,19 @@ export async function decideVerification(
         now,
         payload: { merchant_id: locked.merchant_id, status },
       });
+      if (status === "approved" || status === "restricted") {
+        const [{ business_name: shop } = { business_name: "" }] = await tx<{ business_name: string }[]>`
+          SELECT business_name FROM app.merchant WHERE id = ${locked.merchant_id}
+        `;
+        const owner = body.decision === "approve" ? body.owner_name : undefined;
+        await keepNames(
+          tx,
+          locked.merchant_id,
+          { shop, ...(owner === undefined ? {} : { owner }) },
+          operator.userId,
+          now,
+        );
+      }
       if (activities.includes("answer_requests")) {
         // A merchant newly permitted to answer requests: each of its branches is told of the open
         // requests the predicate now admits it to (T46, T65; slice 3 part 2), in code-point order.
@@ -402,14 +475,90 @@ export async function decideVerification(
         // show gets its public copy queued for the worker (ADR-056; ./branch-photo-jobs.ts).
         await photosMoved(tx, { merchantId: locked.merchant_id }, now);
       }
-      const dossier = await dossierOf(tx, verificationId);
-      if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");
-      return { ok: { status: 201, audience: "studio", schema: "StudioVerification", value: dossier, now } };
+      return dossierAnswer(tx, verificationId, now);
     },
-    async (stored) => {
-      const out = structuredClone(stored) as Record<string, unknown>;
-      await signDossier(deps, out);
-      return out;
+    (stored) => signedAnswer(deps, stored),
+  );
+}
+
+/** What a command on a verification answers an administrator, once written. */
+async function dossierAnswer(tx: postgres.TransactionSql, verificationId: string, now: ServerNow): Promise<Outcome> {
+  const dossier = await dossierOf(tx, verificationId, true);
+  if (dossier === null) throw new Error("studio-verification: the verification went missing under its lock");
+  return { ok: { status: 201, audience: "studio", schema: "StudioVerification", value: dossier, now } };
+}
+async function signedAnswer(
+  deps: Pick<Deps, "storage">,
+  stored: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
+  const out = structuredClone(stored) as Record<string, unknown>;
+  await signDossier(deps, out);
+  return out;
+}
+
+/** Keeps the names verified for a shop; the last of each holder's stands (0065). */
+async function keepNames(
+  tx: postgres.TransactionSql,
+  merchantId: string,
+  names: Readonly<Partial<Record<Holder, string>>>,
+  operatorId: string,
+  now: ServerNow,
+): Promise<void> {
+  for (const [holder, name] of Object.entries(names))
+    await tx`
+      INSERT INTO app.verified_name (id, merchant_id, holder, name, recorded_by, recorded_at)
+      VALUES (${newId("vnm")}, ${merchantId}, ${holder}, ${name}, ${operatorId}, ${pgInstant(now.epochMicroseconds)})
+    `;
+}
+
+/**
+ * Writes down the owner's verified name, or corrects it with a reason (recordVerifiedOwnerName; S03; FQ129), for admin,
+ * under `If-Match`, for a shop approved or restricted. It decides nothing: the history has a step with the status the
+ * shop already had, and no name.
+ */
+export async function recordVerifiedOwnerName(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { verification_id: verificationId } = request.params as { verification_id: string };
+  const body = request.body as { owner_name: string; reason?: string };
+  const command = await onVerification(deps, request, reply, "recordVerifiedOwnerName");
+  if (command === null) return reply;
+  return runCommand(
+    deps,
+    reply,
+    command.receipt,
+    async (tx): Promise<Outcome> => {
+      const locked = await command.lock(tx);
+      if ("refusal" in locked) return locked;
+      const { operator, now } = locked;
+      if (locked.status !== "approved" && locked.status !== "restricted") return { refusal: "STATE_CONFLICT" };
+      const names = await verifiedNames(tx, locked.merchant_id);
+      const reason = body.reason ?? null;
+      if (names.has("owner") && reason === null) return { refusal: "INVALID_REQUEST", facts: { param: "reason" } };
+      const at = pgInstant(now.epochMicroseconds);
+      await keepNames(tx, locked.merchant_id, { owner: body.owner_name }, operator.userId, now);
+      await tx`UPDATE app.verification SET version = version + 1, updated_at = ${at} WHERE id = ${verificationId}`;
+      await tx`
+        INSERT INTO app.verification_event (id, verification_id, status, by_party, actor_id, note, reason,
+                                            requested_items, permitted_activities, request_id, occurred_at,
+                                            version, recorded)
+        SELECT ${newId("vev")}, id, status, 'studio', ${operator.userId}, NULL, ${reason}, '[]'::jsonb,
+               permitted_activities, ${request.id}, ${at}, version, 'owner_name'
+        FROM app.verification WHERE id = ${verificationId}
+      `;
+      await audit(tx, {
+        actorId: operator.userId,
+        action: "verification.record_owner_name",
+        targetType: "verification",
+        targetId: verificationId,
+        reason,
+        requestId: request.id,
+        now,
+      });
+      return dossierAnswer(tx, verificationId, now);
     },
+    (stored) => signedAnswer(deps, stored),
   );
 }

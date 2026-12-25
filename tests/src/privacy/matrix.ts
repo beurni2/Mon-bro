@@ -752,30 +752,99 @@ function submissionRequest(kind: "replay" | "again" | "incomplete" | "misplaced"
   };
 }
 
+/** A shop's payout account (M18; FQ129): the owner's shop that's paid, the world's, which Studio hasn't approved, or none. */
+const accountAt = (which: "paid" | "merchant" | "competitor" | "unknown") => (world: World) => ({
+  merchant_id: which === "unknown" ? unknownId("mer") : planted(world).shops[which],
+});
+/** The cells of the shop that's paid: its owner's, and the finance staff's at its branch; to anyone else it isn't there. */
+const paidCells = (owner: Cell, finance: Cell = FORBIDDEN_PRO) =>
+  shopCells({ "staff.owner": owner, "staff.finance": finance });
+
+/** The code that changes it, asked for by the cell's caller (requestPayoutAccountCode; T21): the first, or one too soon. */
+function accountCode(kind: "first" | "again") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const installation = w.installation();
+    const body = { installation_id: installation.id };
+    if (kind === "again" && role === "staff.owner" && credentials)
+      await inject({
+        method: "POST",
+        url: `/v1/merchants/${w.shops.paid}/payout-account/codes`,
+        headers: { authorization: `Bearer ${credentials.access}` },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+    return { body, sentinels: [installation] };
+  };
+}
+
+/**
+ * Another account, by the cell's caller (changePayoutAccount; T13, T54): with a code of the owner's, right, wrong or used
+ * already; under a key sent just before; on a network that isn't offered; or without a key. No answer or log line has the
+ * number or the code.
+ */
+function accountChange(kind: "right" | "replay" | "wrong" | "used" | "network" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const installation = w.installation();
+    const phone = phoneSentinel(`a payout account's number, given as ${role} (${kind})`);
+    const sent = await w.payoutCode(installation.id, kind === "used");
+    const body = {
+      challenge_id: sent.challenge_id,
+      code: kind === "wrong" ? wrongCode(sent.code) : sent.code,
+      installation_id: installation.id,
+      network_id: kind === "network" ? "reseau_b" : "reseau_a",
+      holder: "owner",
+      phone: phone.e164,
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && role === "staff.owner" && credentials)
+      await inject({
+        method: "POST",
+        url: `/v1/merchants/${w.shops.paid}/payout-account/changes`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "branch" },
+      });
+    return { body, headers, sentinels: [phone, installation, hidden("a payout account's code", sent.code)] };
+  };
+}
+
+/** Where an owner's verified name may be read: by administration alone, on the dossier's page and in what writes it (T9). */
+const OWNER_NAME_READERS = {
+  roles: ["studio.admin"],
+  onlyIn: ["decideVerification", "recordVerifiedOwnerName", "getStudioVerification"],
+} as const;
+
 /** A dossier's verification, for the path. */
-function dossierAt(which: "review" | "approve" | "replay") {
+function dossierAt(which: "review" | "approve" | "named" | "replay") {
   return (world: World) => ({ verification_id: planted(world).shops.dossiers[which].verification });
 }
 
 /**
  * A decision on a dossier (decideVerification; spec §19), at its current version unless `kind` says
- * otherwise: an approval, a rejection (of one already decided), a request for information sent
+ * otherwise: an approval, one with the owner's name, a rejection (of one already decided), a request for information sent
  * under a key the admin sent it under just before (a replay: the step decides, the cell's request
  * replays), at another version, a restriction of all three activities, without If-Match, or without
  * a key. The reason is in the history, which Studio's admin and support read.
  */
 function decisionRequest(
-  which: "review" | "approve" | "replay",
-  kind: "approve" | "reject" | "replay" | "stale" | "everything" | "unmatched" | "keyless",
+  which: "review" | "approve" | "named" | "replay",
+  kind: "approve" | "named" | "reject" | "replay" | "stale" | "everything" | "unmatched" | "keyless",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const id = w.shops.dossiers[which].verification;
     const reason = reasonSentinel(`a decision's reason (${kind})`);
+    const owner = {
+      ...nameSentinel(`an owner's verified name, given with a decision by ${role}`, []),
+      alsoTo: OWNER_NAME_READERS,
+    };
     const activities = ["answer_requests", "confirm_daily_prices", "offer_plans"];
+    const approval = { decision: "approve", permitted_activities: activities, reason: reason.name };
     const body =
-      kind === "approve"
-        ? { decision: "approve", permitted_activities: activities, reason: reason.name }
+      kind === "approve" || kind === "named"
+        ? { ...approval, ...(kind === "named" ? { owner_name: owner.name } : {}) }
         : kind === "replay"
           ? { decision: "request_information", requested_items: ["identity_document"], reason: reason.name }
           : kind === "everything"
@@ -793,7 +862,28 @@ function decisionRequest(
         as: AS_ADMIN,
       });
     }
-    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason] };
+    return { body, headers: { ...headers, ...ifMatch }, sentinels: [reason, ...(kind === "named" ? [owner] : [])] };
+  };
+}
+
+/**
+ * The owner's name Mon Bro verified, written down (recordVerifiedOwnerName; FQ129; T9) for the approved dossier or the one
+ * not decided yet: with a reason, without one, at another version, without If-Match, or without a key. The name, and why
+ * it was corrected, are administration's alone.
+ */
+function ownerNameRequest(
+  which: "review" | "approve" | "unknown",
+  kind: "first" | "corrected" | "stale" | "unmatched" | "keyless" = "first",
+) {
+  return async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const readers = { alsoTo: OWNER_NAME_READERS };
+    const name = { ...nameSentinel(`an owner's verified name, by ${role} (${kind})`, []), ...readers };
+    const reason = { ...nameSentinel(`why ${role} corrects an owner's name`, []), ...readers };
+    const body = { owner_name: name.name, ...(kind === "corrected" ? { reason: reason.name } : {}) };
+    const version = which === "unknown" ? 1 : await w.verificationVersion(w.shops.dossiers[which].verification);
+    const ifMatch = kind === "unmatched" ? {} : { "if-match": kind === "stale" ? another(version) : current(version) };
+    return { body, headers: { ...keyed(kind === "keyless").headers, ...ifMatch }, sentinels: [name, reason] };
   };
 }
 
@@ -5710,6 +5800,128 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // « Compte de versement » (M18; FQ129; T7, T9, T13, T20): the owner's, and whoever reads the payouts at a branch of the
+    // shop; its other staff FORBIDDEN. The number is its last two digits, and the name it's in is in no answer.
+    operationId: "getPayoutAccount",
+    states: [
+      {
+        name: "the shop that's paid",
+        database: "answers",
+        params: accountAt("paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "the world's merchant, which Studio hasn't approved",
+        database: "answers",
+        params: accountAt("merchant"),
+        cells: { ...ownerCells(ofBranch(200)), "staff.finance": ofBranch(200) },
+      },
+      {
+        name: "the competitor's",
+        database: "answers",
+        params: accountAt("competitor"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      { name: "an unknown merchant's", database: "answers", params: accountAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // The code that changes it (T21; spec §32), sent to the owner's own number: its last two digits, for them alone.
+    operationId: "requestPayoutAccountCode",
+    states: [
+      {
+        name: "the owner's, for the shop that's paid",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountCode("first"),
+        cells: paidCells(self(202)),
+      },
+      {
+        name: "another inside its resend timer",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountCode("again"),
+        cells: paidCells(self(429, "RATE_LIMITED")),
+      },
+      {
+        name: "the world's merchant, which Studio hasn't approved",
+        database: "answers",
+        params: accountAt("merchant"),
+        request: accountCode("first"),
+        cells: ownerCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown merchant",
+        database: "answers",
+        params: accountAt("unknown"),
+        request: accountCode("first"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Another account (M18; FQ129; T13, T54): the owner's alone, with their code.
+    operationId: "changePayoutAccount",
+    states: [
+      {
+        name: "with a right code",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("right"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "with a wrong code",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("wrong"),
+        cells: paidCells(ofBranch(422, "CODE_INVALID")),
+      },
+      {
+        name: "with a code already used",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("used"),
+        cells: paidCells(ofBranch(422, "CODE_EXPIRED")),
+      },
+      {
+        name: "on a network that isn't offered",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("network"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: accountAt("paid"),
+        request: accountChange("keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the world's merchant, which Studio hasn't approved",
+        database: "answers",
+        params: accountAt("merchant"),
+        request: accountChange("right"),
+        cells: ownerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown merchant",
+        database: "answers",
+        params: accountAt("unknown"),
+        request: accountChange("right"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
     // A signed upload URL for one file (ADR-010; T14): a photo from the owner or a manager there, a
     // verification document from the owner alone; the answer the caller's own (self).
     operationId: "createUpload",
@@ -6057,6 +6269,13 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(201)),
       },
       {
+        name: "an approval with the owner's verified name",
+        database: "answers",
+        params: dossierAt("named"),
+        request: decisionRequest("named", "named"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
         name: "a verification already decided",
         database: "answers",
         params: dossierAt("approve"),
@@ -6101,6 +6320,69 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The owner's verified name (S03; FQ129; T9, T54), admin's to write and to read. Before the dossier's reads, so
+    // support's answer is read once there's one, and the reason of its correction.
+    operationId: "recordVerifiedOwnerName",
+    states: [
+      {
+        name: "an approved shop's, the first time",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "a correction without its reason",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a correction with its reason",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve", "corrected"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "at another version",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve", "stale"),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "without If-Match",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve", "unmatched"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: dossierAt("approve"),
+        request: ownerNameRequest("approve", "keyless"),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a shop not decided on",
+        database: "answers",
+        params: dossierAt("review"),
+        request: ownerNameRequest("review"),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "an unknown verification",
+        database: "answers",
+        params: () => ({ verification_id: unknownId("ver") }),
+        request: ownerNameRequest("unknown"),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // A dossier (S03): the merchant, its branches with their photos' signed read URLs, its documents'
     // facts, the history, to admin and support.
     operationId: "getStudioVerification",
@@ -6115,6 +6397,12 @@ export const MATRIX: readonly Row[] = [
         name: "an approved dossier",
         database: "answers",
         params: dossierAt("approve"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a dossier approved with its owner's name",
+        database: "answers",
+        params: dossierAt("named"),
         cells: DOSSIER_CELLS(studio(200)),
       },
       {

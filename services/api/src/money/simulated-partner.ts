@@ -3,7 +3,7 @@
 // which nothing else of ours reads, and speaks as a partner would: a text for each answer, a signed message for each
 // event, a statement for each day. ./simulated-adapter.ts reads those texts as it would a real partner's.
 //
-// It holds no phone, name or account number, and no money: whoever shows what it says shows
+// It holds no phone, name or account number, not even of an account it checks, and no money: whoever shows what it says shows
 // « Simulation — aucun argent réel », from the record's `simulated` (T44).
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import type { Sql, TransactionSql } from "postgres";
@@ -15,6 +15,7 @@ import { contractInstant, dayOf, later, pgInstant } from "../time/instants.ts";
 import {
   PartnerReferenceReused,
   PartnerUnreachable,
+  type AccountQuestion,
   type CollectionInstruction,
   type Delivery,
   type InstructionKind,
@@ -46,6 +47,8 @@ export async function simulatedPartnerPresent(environment: Environment, sql: Sql
 
 /** The account's one network, and its one currency. */
 const NETWORK = "Réseau A";
+/** What it pays out to. */
+export const PAYOUT_NETWORK = { id: "reseau_a", name: NETWORK } as const;
 const CURRENCY = "XOF";
 
 /** Its own codes. The adapter maps them, and one of them is mapped by nobody. */
@@ -343,6 +346,24 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
     });
   }
 
+  /**
+   * Whether an account is in the name given. It keeps nothing of the question, so the number's last two digits decide,
+   * and the same question always has the same answer (docs/plans/stage-4-payout-account.md section 4).
+   */
+  function account({ reference, network, phone }: AccountQuestion): string {
+    if (network !== PAYOUT_NETWORK.id) throw new Error("simulated partner: it doesn't pay out to that network");
+    const said: Readonly<Record<string, string>> = {
+      "96": CODES.unmapped,
+      "97": "",
+      "98": CODES.pending,
+      "99": CODES.failed,
+    };
+    const code = said[phone.slice(-2)] ?? CODES.confirmed;
+    if (code === "") throw new PartnerUnreachable(`account ${reference}`);
+    const digest = createHmac("sha256", signingKey).update(`account ${reference}`).digest("hex");
+    return JSON.stringify({ simulation: true, check: `SIM-CPT-${digest.slice(0, 12).toUpperCase()}`, code });
+  }
+
   /** `t=<seconds>,v1=<hex>` over those seconds and the body. */
   function signature(body: string, now: bigint): string {
     const seconds = String(now / 1_000_000n);
@@ -411,6 +432,7 @@ export function simulatedPartner({ sql, clock, signingKey }: SimulatedPartnerDep
       payout: (asked: PayoutInstruction) => instruct("payout", asked, null),
     },
     lookup,
+    account,
     statement,
     sendDue,
   };

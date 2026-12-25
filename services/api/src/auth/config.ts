@@ -4,7 +4,8 @@
 // - SESSION_KEY: the key of every code's and token's keyed hash, 32 random bytes in base64url.
 // - TOTP_KEY: the key that seals Studio's TOTP secrets, 32 random bytes in base64url.
 // - PICKUP_KEY: the pickup codes' own key (slice 5; T13), 32 random bytes in base64url, apart from the
-//   other two so that a new sign-in key never voids a code: ../pickup-codes.ts derives its two subkeys.
+//   other two so that a new sign-in key never voids a code: ../pickup-codes.ts derives its two subkeys, and
+//   ../money/payout-number.ts two others, for a payout account's number while the partner checks it.
 // - DEV_TEST_CODES (`dev` only): the founder's test numbers and their fixed codes, as
 //   `+226XXXXXXXX:NNNNNN` pairs separated by commas. `prod` refuses to start with it set.
 // Slice 8b sets them on `dev` as Fly secrets, generated inside an `ops` run, never printed (T57).

@@ -114,6 +114,7 @@ import {
   openSide,
   reopenSide,
   pickupDigest,
+  codeHash,
   pickupKeys,
   plantSession,
   seal,
@@ -438,10 +439,15 @@ export interface PlantedWorld extends World {
     /** A second merchant of the owner's, its draft dossier complete: the owner may submit it once. */
     readonly ready: string;
     /**
+     * A third, which Studio approved, with its payout account (M18; FQ129): the owner's, and the finance staff's, who
+     * works at its branch too. To anyone else it isn't there.
+     */
+    readonly paid: string;
+    /**
      * Submitted dossiers of merchants whose people aren't roles, for Studio: one to read (and refuse
      * decisions on), one to approve, one to decide twice under one key.
      */
-    readonly dossiers: Readonly<Record<"review" | "approve" | "replay", Dossier>>;
+    readonly dossiers: Readonly<Record<"review" | "approve" | "named" | "replay", Dossier>>;
     /**
      * The branches' storefronts' public ids: unpublished, since the merchant's verification waits for
      * information and the competitor's is a draft, so each is missing to everyone (T7, T16).
@@ -461,6 +467,8 @@ export interface PlantedWorld extends World {
   freshPhoto(role: Role): Promise<string>;
   /** A verification's version now. */
   verificationVersion(verificationId: string): Promise<number>;
+  /** A fresh code of the owner's that changes `paid`'s payout account, sent to `installation`, used already or not. */
+  payoutCode(installation: string, used: boolean): Promise<{ readonly challenge_id: string; readonly code: string }>;
   /** A catalog proposal's status and version now (slice 2d). */
   proposalState(
     proposalId: string,
@@ -2126,7 +2134,8 @@ export async function plantWorld(
       const readers: Role[] = who.includes(".") ? [who as Role] : [];
       if (MERCHANT_STAFF.includes(who as Role) && who !== "staff.owner") readers.push("staff.owner");
       const name = nameSentinel(`${who}'s name`, readers);
-      const phone = phoneSentinel(`${who}'s number`);
+      // The owner's receives the codes that change a payout account, so its code is fixed and planted as a sign-in's is.
+      const phone = who === "staff.owner" ? signInNumber(`${who}'s number`) : phoneSentinel(`${who}'s number`);
       // An account's own id is in its own Me (getMe), and no one else's answer.
       sentinels.push(name, phone, shopSentinel(`${who}'s id`, [id], who.includes(".") ? [who as Role] : []));
       phones.push(phone.e164);
@@ -2310,11 +2319,43 @@ export async function plantWorld(
     status: "draft",
   });
 
+  // The owner's third merchant, approved, and paid on an account the partner checked (0065). Studio wrote its owner's
+  // name down, which no answer about the account says.
+  const paid = await plantShop({
+    label: "the owner's shop that's paid",
+    owner: staffUsers["staff.owner"],
+    readers: ["staff.owner", "staff.finance"],
+    status: "approved",
+  });
+  const verifiedOwner = nameSentinel("the name of the owner of the shop that's paid, as Studio verified it", []);
+  const account = random("pac");
+  sentinels.push(verifiedOwner, shopSentinel("the payout account's id", [account], []));
+  await sql.begin(async (tx) => {
+    await tx`
+      INSERT INTO app.staff_grant (id, merchant_id, branch_id, user_id, role, starts_at, created_at, updated_at)
+      VALUES (${random("grt")}, ${paid.merchant}, ${paid.branch}, ${staffUsers["staff.finance"]}, 'finance', ${AT}, ${AT}, ${AT})`;
+    const name = random("vnm");
+    await tx`
+      INSERT INTO app.verified_name (id, merchant_id, holder, name, recorded_at)
+      SELECT ${random("vnm")}, id, 'shop', business_name, ${AT}::timestamptz FROM app.merchant WHERE id = ${paid.merchant}
+      UNION ALL VALUES (${name}, ${paid.merchant}, 'owner', ${verifiedOwner.name}, ${AT}::timestamptz)`;
+    await tx`
+      INSERT INTO app.payout_account (id, merchant_id, provider, environment, simulated, network_id, network,
+                                      number_suffix, number_sealed, holder, verified_name_id, state, given_at, given_by,
+                                      version)
+      VALUES (${account}, ${paid.merchant}, 'simulated', 'simulation', true, 'reseau_a', 'Réseau A', '12',
+              ${Buffer.from("sealed")}, 'owner', ${name}, 'checking', ${AT}, ${staffUsers["staff.owner"]}, 1)`;
+    await tx`
+      UPDATE app.payout_account
+      SET state = 'verified', asked_at = ${AT}, settled_at = ${AT}, number_sealed = NULL, version = 2 WHERE id = ${account}`;
+  });
+
   // Dossiers waiting for Studio, of merchants whose owners aren't roles: Studio's admin and support
   // read them; no one else.
   const dossiers = {
     review: await plantShop({ label: "the dossier to read", readers: [], status: "submitted" }),
     approve: await plantShop({ label: "the dossier to approve", readers: [], status: "submitted" }),
+    named: await plantShop({ label: "the dossier to approve with its owner's name", readers: [], status: "submitted" }),
     replay: await plantShop({ label: "the dossier decided twice", readers: [], status: "submitted" }),
   };
 
@@ -2354,7 +2395,7 @@ export async function plantWorld(
     label: string;
     owner?: string;
     readers: readonly Role[];
-    status: "draft" | "submitted";
+    status: "draft" | "submitted" | "approved";
   }): Promise<Dossier> {
     const { label } = options;
     const seen: Role[] = [...options.readers, ...DOSSIER_READERS];
@@ -6919,6 +6960,7 @@ export async function plantWorld(
       archived,
       uploads,
       ready: ready.merchant,
+      paid: paid.merchant,
       dossiers,
       publicIds,
     },
@@ -7042,6 +7084,20 @@ export async function plantWorld(
     async verificationVersion(verificationId) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.verification WHERE id = ${verificationId}`;
       return row?.version ?? 0;
+    },
+    async payoutCode(installation, used) {
+      const [id, code, who] = [random("pcc"), plantedCode(), staffUsers["staff.owner"]];
+      await sql.begin(async (tx) => {
+        await tx`DELETE FROM app.payout_account_code WHERE user_id = ${who}`;
+        await tx`
+          INSERT INTO app.payout_account_code (id, user_id, merchant_id, installation_id, code_hash, created_at,
+                                               expires_at, ended_at, ended_because)
+          SELECT ${id}, ${who}, ${paid.merchant}, ${used ? null : installation},
+                 ${codeHash(auth.sessionKey, id, code)}, now, now + interval '10 minutes',
+                 CASE WHEN ${used} THEN now END, CASE WHEN ${used} THEN 'used' END
+          FROM (SELECT pg_catalog.clock_timestamp() AS now) t`;
+      });
+      return { challenge_id: id, code };
     },
     async proposalState(proposalId) {
       const [row] = await sql<{ status: string; version: number; branch: string }[]>`

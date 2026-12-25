@@ -140,6 +140,13 @@ FROM (VALUES ('ver_seed_awa', 'mer_seed_awa'),
              ('ver_seed_fatim', 'mer_seed_fatim')) AS s (id, merchant_id)
 ON CONFLICT (id) DO NOTHING;
 
+-- The name each was verified under, as an approval keeps it (FQ129), unless it has one already.
+INSERT INTO app.verified_name (id, merchant_id, holder, name, recorded_at)
+SELECT 'vnm_' || pg_catalog.md5(m.id), m.id, 'shop', m.business_name, '2026-12-13T00:00:00Z'
+FROM app.merchant m
+WHERE m.id IN ('mer_seed_awa', 'mer_seed_fanta', 'mer_seed_moussa', 'mer_seed_salif', 'mer_seed_fatim')
+  AND NOT EXISTS (SELECT 1 FROM app.verified_name n WHERE n.merchant_id = m.id AND n.holder = 'shop');
+
 -- Mes produits: each branch's registration, active and available, at version 1. One already made is
 -- passed over before its insert, whose rule (app.new_branch_product) runs ahead of ON CONFLICT and would
 -- refuse it once Studio has archived or merged its variant.

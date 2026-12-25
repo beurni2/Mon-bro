@@ -121,6 +121,10 @@ partnerSuite("the simulated partner", () => {
   return Promise.resolve({
     adapter: w.adapter,
     merchants: [SHOP, OTHER],
+    accounts: {
+      right: { network: "reseau_a", phone: "+22670000012", holderName: "Boutique Wend-Kuni" },
+      wrong: { network: "reseau_a", phone: "+22670000099", holderName: "Boutique Wend-Kuni" },
+    },
     act: (kind, reference, part) => w.plays.play(kind, reference, parts[part]),
     settle: () => {
       w.clock.advance(15 * MINUTE);
@@ -769,7 +773,12 @@ describe("an answer that can't be read", () => {
   const says = (raw: string) => {
     const answer = () => Promise.resolve(raw);
     return simulatedAdapter(
-      { instruct: { collection: answer, refund: answer, payout: answer }, lookup: answer, statement: answer },
+      {
+        instruct: { collection: answer, refund: answer, payout: answer },
+        lookup: answer,
+        account: () => raw,
+        statement: answer,
+      },
       randomBytes(32),
     );
   };
@@ -823,6 +832,38 @@ describe("an answer that can't be read", () => {
       movements: [{ status: "confirmed" }],
       raw: good,
     });
+  });
+
+  it("is never taken for a word on an account, and is said without its text (T13)", async () => {
+    const question = {
+      reference: "ours",
+      merchant: SHOP,
+      network: "reseau_a",
+      phone: "+22670000012",
+      holderName: "Awa",
+    };
+    const check = "SIM-CPT-000000000001";
+    for (const answer of [
+      "",
+      "<html>70000012</html>",
+      "null",
+      "{}",
+      JSON.stringify({ code: "DONE", phone: question.phone }),
+      JSON.stringify({ check, code: 7 }),
+      JSON.stringify({ check: "", code: "DONE" }),
+    ]) {
+      const error: unknown = await says(answer)
+        .checkAccount(question)
+        .catch((thrown: unknown) => thrown);
+      expect(error, answer).toBeInstanceOf(PartnerUnreadable);
+      expect((error as PartnerUnreadable).raw).toBe("");
+      expect(String(error)).not.toContain("70000012");
+    }
+    // A code nobody mapped isn't an answer it can't read: it's said as it is.
+    for (const code of ["X-1", "toString"])
+      expect(await says(JSON.stringify({ check, code })).checkAccount(question)).toEqual({
+        ...{ status: "unknown", providerReference: check, code },
+      });
   });
 
   it("is never taken for a day of the account", async () => {

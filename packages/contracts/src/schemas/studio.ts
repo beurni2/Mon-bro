@@ -8,6 +8,7 @@ import Type from "typebox";
 import {
   BranchRef,
   count,
+  displayText,
   noteText,
   id,
   input,
@@ -41,6 +42,11 @@ import { UploadContentType } from "./uploads.ts";
 
 const reason = (description = "The operator's reason, kept in the audit trail (spec §19).") =>
   noteText(500, description);
+const ownerName = (more = "") =>
+  displayText(
+    120,
+    `The owner's name, as their identity document gives it: the partner checks the payout account against it.${more}`,
+  );
 const previewId = () =>
   id(
     "From the preview, by the operator who made it: the change applies exactly what was previewed. Another operator's preview answers NOT_FOUND.",
@@ -392,7 +398,34 @@ export const VerificationEvent = named(
     status: VerificationStatus,
     at: instant("When."),
     by: Type.Enum(["merchant", "studio"]),
-    reason: opt(Type.String()),
+    reason: opt(
+      Type.String({
+        description:
+          "Why, when one was given. A `recorded` step's is for administration alone (T9), since it may say the name: absent for support, even when there is one.",
+      }),
+    ),
+    recorded: opt(
+      Type.Enum(["owner_name"], {
+        description:
+          "Present when this step decided nothing, and its `status` is the one the verification already had: owner_name, an administrator wrote down the owner's verified name, or corrected it (FQ129). The name itself isn't here.",
+      }),
+    ),
+  }),
+);
+
+export const VerifiedNames = named(
+  "VerifiedNames",
+  "The names Mon Bro verified for a shop, once it's approved or restricted: a payout account must be in one of them, and the shop never types one (FQ129).",
+  Type.Object({
+    shop: Type.String({
+      description: "The business's name as it was when Studio decided. A later change of the shop's doesn't change it.",
+    }),
+    owner: opt(
+      Type.String({
+        description:
+          "The owner's, as their identity document gives it. For administration alone (T9), and absent until an administrator has written it down.",
+      }),
+    ),
   }),
 );
 
@@ -415,6 +448,7 @@ export const StudioVerification = named(
     permitted_activities: Type.Array(Activity),
     requested_items: Type.Array(VerificationItem),
     campaign_eligibility: CampaignEligibility,
+    verified_names: opt(VerifiedNames),
     history: Type.Array(VerificationEvent),
     version: version(),
   }),
@@ -443,6 +477,23 @@ export const VerificationApprove = named(
     decision: Type.Literal("approve"),
     permitted_activities: Type.Array(Activity, { minItems: 1, uniqueItems: true }),
     reason: opt(reason()),
+    owner_name: opt(
+      ownerName(
+        " Without it, the shop can only be paid on an account in its own name, until `recordVerifiedOwnerName`.",
+      ),
+    ),
+  }),
+);
+export const VerifiedOwnerName = named(
+  "VerifiedOwnerName",
+  "Write down the owner's verified name, or correct it (FQ129).",
+  input({
+    owner_name: ownerName(),
+    reason: opt(
+      reason(
+        "Why, for the audit trail. Needed to correct a name already written down. Say what was wrong, without the name itself: the audit keeps these words.",
+      ),
+    ),
   }),
 );
 export const VerificationRequestInformation = named(

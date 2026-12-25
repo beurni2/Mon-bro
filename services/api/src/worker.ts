@@ -9,13 +9,16 @@
 // `ops ai-keys` has put CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN on Fly, never logged (T57); without
 // them a run stops and every other job goes on (T69). On `dev`, once `ops keys` has put SIMULATED_PARTNER_KEY on Fly,
 // it also speaks to the simulated payment partner, and sends that partner's own messages to our public route, at
-// MONBRO_API_URL (./money/dev-partner.ts, ./money/simulated-sender.ts; T44).
+// MONBRO_API_URL (./money/dev-partner.ts, ./money/simulated-sender.ts; T44); and PICKUP_KEY, the API's, opens the payout
+// accounts' numbers it asks that partner about (./money/payout-number.ts; T13).
 
 import { commitOfImage } from "./ai-evaluation.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
 import { evaluatedModels } from "./ai/workers-ai.ts";
+import { readKey } from "./auth/config.ts";
 import { connect } from "./db/connection.ts";
 import { devPartner } from "./money/dev-partner.ts";
+import { payoutKeys } from "./money/payout-number.ts";
 import { simulatedPartnerPresent } from "./money/simulated-partner.ts";
 import { routeOf, runSender } from "./money/simulated-sender.ts";
 import { readStorageConfig } from "./storage/config.ts";
@@ -46,7 +49,10 @@ const deps = { sql, clock, storage, embedding: fakeEmbedding(), evaluated, commi
 if (paying === undefined || route === undefined) await runWorker(deps, stop.signal);
 else {
   await Promise.all([
-    runWorker({ ...deps, partner: paying.partner }, stop.signal),
+    runWorker(
+      { ...deps, partner: paying.partner, payoutKeys: payoutKeys(readKey("PICKUP_KEY", process.env["PICKUP_KEY"])) },
+      stop.signal,
+    ),
     runSender({ sql, theirs: paying.theirs, route }, stop.signal),
   ]);
 }

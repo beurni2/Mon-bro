@@ -142,6 +142,7 @@ const paid7Page = {
 
 // The payout account (FQ129).
 
+// The second stands for a partner to come with several: the simulated one has the first alone.
 const networks = [
   { id: "net_a", name: "Réseau A" },
   { id: "net_b", name: "Réseau B" },
@@ -503,7 +504,7 @@ export const SHOP_MONEY_EXAMPLES: Record<string, Examples> = {
       value: {
         challenge_id: "chg_payout_1",
         phone_suffix: people.awaOwner.phone_suffix,
-        expires_at: "2026-12-08T10:05:00Z",
+        expires_at: "2026-12-08T10:10:00Z",
         resend_available_at: "2026-12-08T10:01:00Z",
         server_time: NOW,
       },

@@ -478,8 +478,8 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
   const body = request.body as { business_name?: string; business_phone?: string; category_ids?: string[] };
   const expected = ifMatch(request.headers["if-match"]);
   return runCommand(deps, reply, undefined, async (tx): Promise<Outcome> => {
-    const [locked] = await tx<{ version: number }[]>`
-      SELECT version FROM app.merchant WHERE id = ${merchantId} FOR UPDATE
+    const [locked] = await tx<{ version: number; business_name: string }[]>`
+      SELECT version, business_name FROM app.merchant WHERE id = ${merchantId} FOR UPDATE
     `;
     const who = await allowed(deps, tx, request, { action: "merchant.manage", merchantId });
     if ("refusal" in who) return who;
@@ -499,6 +499,12 @@ export async function updateMerchant(deps: Deps, request: FastifyRequest, reply:
           version = version + 1, updated_at = ${at}
       WHERE id = ${merchantId}
     `;
+    // Studio verifies the name it reads (FQ129): another one while it's deciding makes its page out of date.
+    if (body.business_name !== undefined && body.business_name !== locked.business_name)
+      await tx`
+        UPDATE app.verification SET version = version + 1, updated_at = ${at}
+        WHERE merchant_id = ${merchantId} AND status = 'submitted'
+      `;
     if (body.category_ids !== undefined) {
       await tx`DELETE FROM app.merchant_category WHERE merchant_id = ${merchantId}`;
       const categories = body.category_ids.map((id) => ({ merchant_id: merchantId, category_id: id }));

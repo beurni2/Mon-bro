@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { Deps } from "../deps.ts";
 import type { AuthConfig } from "./config.ts";
 import { openSession, type Client, type IssuedSession } from "./sessions.ts";
-import type { SmsAdapter } from "./sms.ts";
+import type { CodePurpose, SmsAdapter } from "./sms.ts";
 import { newCode } from "./tokens.ts";
 import { hotp, stepAt } from "./totp.ts";
 
@@ -25,18 +25,18 @@ export function testAuth(testCodes: Readonly<Record<string, string>> = {}): Auth
 
 export interface RecordingSms extends SmsAdapter {
   /** Every code sent, oldest first. */
-  readonly sent: { readonly phone: string; readonly code: string }[];
+  readonly sent: { readonly phone: string; readonly code: string; readonly purpose: CodePurpose }[];
   /** The last code sent to `phone`. */
   lastCode(phone: string): string | undefined;
 }
 
 export function recordingSms(config?: AuthConfig): RecordingSms {
-  const sent: { phone: string; code: string }[] = [];
+  const sent: { phone: string; code: string; purpose: CodePurpose }[] = [];
   return {
     sent,
     codeFor: (phone) => config?.testCodes.get(phone) ?? newCode(),
-    send(phone, code) {
-      sent.push({ phone, code });
+    send(phone, code, purpose) {
+      sent.push({ phone, code, purpose });
       return Promise.resolve();
     },
     lastCode: (phone) => sent.filter((entry) => entry.phone === phone).at(-1)?.code,

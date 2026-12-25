@@ -195,8 +195,13 @@ export type Request =
   | { readonly action: "upload.own"; readonly uploaderId: string; readonly purpose: string }
   /** The merchant's full record (getMerchant): its owner; its other staff see only its name elsewhere. */
   | { readonly action: "merchant.read"; readonly merchantId: string }
-  /** The merchant's owner's changes: updateMerchant, submitVerification, createBranch. */
+  /** The merchant's owner's changes: updateMerchant, submitVerification, createBranch, changePayoutAccount. */
   | { readonly action: "merchant.manage"; readonly merchantId: string }
+  /**
+   * The merchant's payout account (getPayoutAccount; FQ129), which is every branch's: its owner, and whoever holds
+   * `view_settlements` at one of them. Its owner alone changes it, by `merchant.manage`.
+   */
+  | { readonly action: "payout_account.read"; readonly merchantId: string }
   /**
    * The merchant's staff (listStaffGrants, inviteStaff): its owner. Its other staff can see the
    * merchant, so the contract answers them FORBIDDEN.
@@ -480,6 +485,9 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       if (owns(actor.grants, request.merchantId, now)) return ALLOW;
       // The merchant's other staff can see it (its name, in Espace Pro), so the action is refused;
       // to anyone else it doesn't exist (T7).
+      return worksAt(actor.grants, request.merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
+    case "payout_account.read":
+      if (capableSomewhere(actor.grants, request.merchantId, "view_settlements", now)) return ALLOW;
       return worksAt(actor.grants, request.merchantId, now) ? refuse("FORBIDDEN") : refuse("NOT_FOUND");
     case "grant.revoke":
       return owns(actor.grants, request.merchantId, now) ? ALLOW : refuse("NOT_FOUND");

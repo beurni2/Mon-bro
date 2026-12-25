@@ -570,6 +570,17 @@ describe("the authorization module", () => {
       expect(ask(ben, "answer_requests")).toEqual(NOT_FOUND);
     });
 
+    it("reads the shop's payout account wherever it reads payouts, and hides it from another shop (FQ129; T7)", () => {
+      const reads = (actor: Person) => decide(actor, { action: "payout_account.read", merchantId: BOUTIQUE }, NOW);
+      expect(reads(owner)).toEqual(ALLOW);
+      expect(reads(at("finance"))).toEqual(ALLOW);
+      expect(reads(at("finance", PISSY))).toEqual(ALLOW);
+      for (const role of ["manager", "sales_clerk", "cashier"] as const)
+        expect(reads(at(role)), role).toEqual(FORBIDDEN);
+      expect(reads(at("finance", GOUNGHIN, { endsAt: NOW_US }))).toEqual(NOT_FOUND);
+      for (const actor of [competitor, competitorStaff, ben]) expect(reads(actor)).toEqual(NOT_FOUND);
+    });
+
     it("ends with its grant: before its start, at its end, once revoked", () => {
       expect(ask(at("cashier", GOUNGHIN, { startsAt: NOW_US + 1n }), "confirm_pickups")).toEqual(NOT_FOUND);
       expect(ask(at("cashier", GOUNGHIN, { endsAt: NOW_US }), "confirm_pickups")).toEqual(NOT_FOUND);
