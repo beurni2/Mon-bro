@@ -58,6 +58,8 @@ import type {
   StudioSupportCasePage,
   StudioMessageReport,
   StudioMessageReportPage,
+  StudioPriceCheck,
+  StudioPriceCheckPage,
   StudioReviewReport,
   StudioReviewReportPage,
   StudioIntent,
@@ -135,6 +137,8 @@ export type IntentRemovalPreviewBody = Answer<typeof StudioIntentRemovalPreview>
 export type IntentDecisionBody = Answer<typeof StudioIntentDecision>;
 export type MessageReportBody = Answer<typeof StudioMessageReport>;
 export type MessageReportPageBody = Answer<typeof StudioMessageReportPage>;
+export type PriceCheckBody = Answer<typeof StudioPriceCheck>;
+export type PriceCheckPageBody = Answer<typeof StudioPriceCheckPage>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
@@ -232,6 +236,9 @@ export type OperationId =
   | "listStudioMessageReports"
   | "getStudioMessageReport"
   | "decideStudioMessageReport"
+  | "listStudioPriceChecks"
+  | "getStudioPriceCheck"
+  | "recordStudioPriceCheck"
   | "createStudioCatalogUpload"
   | "listStudioCatalogImages"
   | "getStudioCatalogImage"

@@ -101,6 +101,7 @@ test("an area's own address opens its first page", async ({ page, context }) => 
   for (const [asked, opened, area, tab] of [
     ["/assistance", "/assistance/dossiers", "Assistance", "Dossiers"],
     ["/assistance/signalements", "/assistance/signalements/demandes", "Assistance", "Signalements"],
+    ["/assistance/marche", "/assistance/marche/prix-du-jour", "Assistance", "Activité du marché"],
     ["/reglages", "/reglages/localites", "Réglages", "Localités et zones"],
   ] as const) {
     await page.goto(asked);
@@ -188,12 +189,18 @@ test("a decision is offered while the operator's roles are unknown, never said t
     getStudioReviewReport: "example=open",
     getStudioMessageReport: "example=open",
     getStudioIntent: "example=web-intent",
+    getStudioPriceCheck: "example=web-check",
   });
   for (const [path, heading, offered] of [
     ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
     ["/assistance/signalements/avis/rpt_rev_awa_b", "Examiner un avis signalé", "Vérifier la décision"],
     ["/assistance/signalements/messages/rpt_msg_awa_r", "Examiner un message signalé", "Vérifier la décision"],
     ["/assistance/signalements/demandes/int_tv43_r", "Examiner une demande signalée", "Préparer le retrait"],
+    [
+      "/assistance/marche/prix-du-jour/chk_wend_riz_25kg",
+      "Riz parfumé Marque du Marché · sac de 25 kg",
+      "Vérifier avant d’enregistrer",
+    ],
   ] as const) {
     await page.goto(path);
     await expect(title(page)).toHaveText(heading);
@@ -251,7 +258,12 @@ test("each role sees only the areas and the pages it may read", async ({ page, c
     "href",
     "/catalogue/recherches-sans-resultat",
   );
-  await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText(["Dossiers", "Signalements", "Comptes"]);
+  await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText([
+    "Dossiers",
+    "Signalements",
+    "Comptes",
+    "Activité du marché",
+  ]);
   await page.goto("/catalogue/recherches-sans-resultat");
   await standsIn(page, "Catalogue", null);
   await page.goto("/reglages");
@@ -357,7 +369,12 @@ test.describe("on a phone, before the page's scripts run", () => {
     await expect(shown).toHaveText("Assistance · Dossiers");
     expect((await box(shown)).height).toBeGreaterThanOrEqual(48);
     await shown.click();
-    await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText(["Dossiers", "Signalements", "Comptes"]);
+    await expect(pagesOf(page, "Assistance").getByRole("link")).toHaveText([
+      "Dossiers",
+      "Signalements",
+      "Comptes",
+      "Activité du marché",
+    ]);
     await expect(pagesOf(page, "Assistance").locator("[aria-current]")).toHaveText(["Dossiers"]);
     await accessible(page);
     await shoot(page, "S04-pages-de-l-assistance", ["390", "320", "390-200"]);

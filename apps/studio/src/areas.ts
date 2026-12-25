@@ -3,9 +3,9 @@
 // page names the operations it reads, and shows only to a role that may call one of them
 // (src/roles.ts; studio §3.1); while the roles aren't known, every page shows and its own answer
 // decides (T6). An address belongs to one page, so a record keeps its place in the menu.
-// Three pages hold pages of their own. "Signalements" is three lists, one per type, and opens on the
-// first the roles can read. "Recherches" and "Technique" open on a short list of
-// theirs, or on the only one the roles can read.
+// Four pages hold pages of their own. "Signalements" is three lists, one per type, and "Activité du
+// marché" the lists of what goes on in the shops: each opens on the first the roles can read. "Recherches"
+// and "Technique" open on a short list of theirs, or on the only one the roles can read.
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
 import type { StringKey } from "./strings.ts";
 
@@ -122,6 +122,24 @@ export const REPORT_PAGES: Group = {
       label: "nav.reported.messages",
       keeps: ["etat", "curseur"],
       operation: "listStudioMessageReports",
+    },
+  ],
+};
+
+/** Assistance → Activité du marché (studio §8.5): the day's prices to check; the buying plans join them in
+ * Stage 6. */
+export const MARKET_PAGES: Group = {
+  key: "market",
+  href: "/assistance/marche",
+  label: "nav.market",
+  opens: "first",
+  pages: [
+    {
+      key: "priceChecks",
+      href: "/assistance/marche/prix-du-jour",
+      label: "nav.priceChecks",
+      keeps: ["etat", "curseur"],
+      operation: "listStudioPriceChecks",
     },
   ],
 };
@@ -259,6 +277,7 @@ export const AREAS: readonly Area[] = [
         operation: "searchStudioAccounts",
         record: "nav.account",
       },
+      MARKET_PAGES,
     ],
   },
   {

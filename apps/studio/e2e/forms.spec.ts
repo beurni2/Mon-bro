@@ -291,6 +291,76 @@ test.describe("before the page's scripts run", () => {
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  test("a price's check goes to Studio's server with the key its page holds, never to the address (spec §35; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioPriceCheck: "example=web-check",
+      recordStudioPriceCheck: "example=web-check-recorded",
+    });
+    const here = "/assistance/marche/prix-du-jour/chk_wend_riz_25kg";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Riz parfumé Marque du Marché · sac de 25 kg");
+    expect(refused).toBeGreaterThan(0);
+    await page.getByRole("radio", { name: /^Prix différent/u }).check();
+    await page.getByRole("textbox", { name: "Note (facultative)" }).fill("14 800 F demandés à la caisse.");
+    // Checked first, by the server too: nothing is recorded until it's confirmed.
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
+    await checked;
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    await expect(page.getByText("Elles gardent leur prix.")).toBeVisible();
+    // The page's own key, there before its button is pressed: pressed twice, it sends one result.
+    const held = await page.content();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    // The page is read again with each press; once confirmed, its result is there.
+    await mock(context, {
+      getStudioPriceCheck: "example=web-check-withdrawn",
+      recordStudioPriceCheck: "example=web-check-recorded",
+    });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Confirmer et retirer le prix" }).click();
+    expect((await pressed).request().postData() ?? "").toContain("14 800 F");
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Résultat enregistré" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
+    const posts = (await seenByApi()).filter((r) => r.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      path: "/v1/studio/price-checks/chk_wend_riz_25kg/result",
+      ifMatch: null,
+      body: { outcome: "different_amount", note: "14 800 F demandés à la caisse." },
+    });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(held).toContain(posts[0]?.idempotencyKey);
+  });
+
+  test("a price's check with no answer, found recorded when the page is read again, isn't asked for again (spec §35; T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, { getStudioPriceCheck: "example=web-check", recordStudioPriceCheck: "code=502" });
+    const here = "/assistance/marche/prix-du-jour/chk_wend_riz_25kg";
+    await page.goto(here);
+    await page.getByRole("radio", { name: /^Prix différent/u }).check();
+    await page.getByRole("textbox", { name: "Note (facultative)" }).fill("Rayon vide.");
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
+    await checked;
+    await mock(context, { getStudioPriceCheck: "example=web-check-withdrawn", recordStudioPriceCheck: "code=502" });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Confirmer et retirer le prix" }).click();
+    await pressed;
+    await expect(page.getByRole("heading", { name: "Résultat peut-être enregistré" })).toBeVisible();
+    await expect(page.getByText(/ce contrôle a maintenant son résultat/u)).toBeVisible();
+    await expect(page.getByText(/sans rien modifier/u)).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: "Votre note, non enregistrée" })).toContainText(
+      "Rayon vide.",
+    );
+    await expect(page.getByRole("button", { name: /Vérifier|Confirmer/u })).toHaveCount(0);
+  });
+
   test("a new category's name goes to Studio's server, never to the address (cat §3.1; T13)", async ({
     page,
     context,

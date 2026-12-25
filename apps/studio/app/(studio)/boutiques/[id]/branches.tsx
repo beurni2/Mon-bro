@@ -22,10 +22,9 @@ import {
   type TeamMember,
 } from "../../../../src/shops.ts";
 import { t } from "../../../../src/strings.ts";
-import { maskedPhone, week, type SameDays } from "../../../../src/verification.ts";
-import { Facts, Lines } from "../../facts.tsx";
-
-type Branch = ShopBranch["branch"];
+import { maskedPhone } from "../../../../src/verification.ts";
+import { Facts } from "../../facts.tsx";
+import { Hours } from "../../hours.tsx";
 
 export function ShopBranches({
   shop,
@@ -112,7 +111,7 @@ export function ShopBranches({
                 branch.landmark === undefined
                   ? null
                   : { label: t("verification.dossier.landmark"), value: branch.landmark },
-                { label: t("verification.dossier.hours"), value: <Hours branch={branch} /> },
+                { label: t("verification.dossier.hours"), value: <Hours hours={branch.hours} /> },
                 {
                   label: t("shops.page.publicPage"),
                   // Of a shop Studio let in, only a branch added since isn't on line (FQ88).
@@ -162,35 +161,5 @@ function Member({ member, when }: { readonly member: TeamMember; readonly when: 
         <span className="secondary block">{t("shops.page.until", { time: when(member.expires_at) })}</span>
       )}
     </span>
-  );
-}
-
-/** Words inside a sentence keep no capital of their own. */
-const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
-
-/** "Dimanche", "Samedi et dimanche", "Lundi au samedi". */
-function daysWords([first, ...others]: SameDays["days"]): string {
-  const from = t(`verification.day.${first}`);
-  const last = others.at(-1);
-  if (last === undefined) return from;
-  const to = lower(t(`verification.day.${last}`));
-  return t(others.length === 1 ? "verification.dossier.twoDays" : "verification.dossier.days", { from, to });
-}
-
-/** "Lundi au samedi · 8 h – 18 h", then "Dimanche · Fermé". */
-function Hours({ branch }: { readonly branch: Branch }) {
-  if (branch.hours.length === 0) return t("verification.dossier.noHours");
-  return (
-    <Lines
-      lines={week(branch.hours).map(({ days, periods }) =>
-        t("verification.dossier.dayHours", {
-          days: daysWords(days),
-          hours:
-            periods.length === 0
-              ? t("verification.dossier.closed")
-              : periods.map(([opens, closes]) => t("verification.dossier.period", { opens, closes })).join(", "),
-        }),
-      )}
-    />
   );
 }

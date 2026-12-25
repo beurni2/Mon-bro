@@ -56,6 +56,9 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/comptes/x/suppression": "assistance/accounts",
   "/assistance/dossiers": "assistance/cases",
   "/assistance/dossiers/x": "assistance/cases",
+  "/assistance/marche": "assistance/market",
+  "/assistance/marche/prix-du-jour": "assistance/market/priceChecks",
+  "/assistance/marche/prix-du-jour/x": "assistance/market/priceChecks",
   "/assistance/signalements": "assistance/reports",
   "/assistance/signalements/avis": "assistance/reports/reviews",
   "/assistance/signalements/avis/x": "assistance/reports/reviews",
@@ -134,7 +137,7 @@ describe("Studio's areas", () => {
       "Photothèque",
       "Recherches",
     ]);
-    expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes"]);
+    expect(labels("assistance", ["admin"])).toEqual(["Dossiers", "Signalements", "Comptes", "Activité du marché"]);
     expect(labels("settings", ["admin"])).toEqual(["Localités et zones", "Équipe et accès", "Fonctions", "Technique"]);
     expect(groupPages(SEARCH_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
       "Mots des acheteurs",
@@ -231,6 +234,7 @@ describe("where a page stands", () => {
     expect(way("/boutiques/mer_1")).toBe("← Boutiques /boutiques");
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
+    expect(way("/assistance/marche/prix-du-jour/chk_1")).toBe("← Contrôle des prix /assistance/marche/prix-du-jour");
     expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
   });
 
@@ -256,6 +260,9 @@ describe("where a page stands", () => {
     expect(back("/assistance/dossiers/cas_1", "etat=&action=note")).toBe("/assistance/dossiers");
     expect(back("/assistance/signalements/messages/rpt_1", "etat=tous&boutique=b_1")).toBe(
       "/assistance/signalements/messages?etat=tous",
+    );
+    expect(back("/assistance/marche/prix-du-jour/chk_1", "etat=faits&curseur=page-2&boutique=b_1")).toBe(
+      "/assistance/marche/prix-du-jour?curseur=page-2&etat=faits",
     );
     expect(back("/assistance/signalements/avis/rpt_1", "etat=tous&boutique=b_1")).toBe(
       "/assistance/signalements/avis?boutique=b_1&etat=tous",
