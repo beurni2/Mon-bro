@@ -93,9 +93,11 @@ How the three threads start and stay in step (ADR-014):
     - A thread with one finishes it, or sets it aside: it closes the PR with a comment linking the workflow PR, and re-applies the slice on a fresh branch from `main` once the workflow has merged.
     - No thread makes a new branch until the workflow PR has merged (`docs/GITHUB.md`, "Workflow files").
 - **One merge at a time, each tested with the others' work.**
-    - The founder approves a PR in its own thread. That thread merges it at the approved head, checks `ci` on `main`'s new head, and tells the other threads.
-    - The next PR may merge once the one before it has passed `ci` on `main`, and its `migrate` and `deploy-api` jobs in `deploy-dev` have passed (ADR-074). So each merge's migrations and API reach `dev` before the next one's do (T59), and Studio's deploy, the site's and the Supabase probe go on meanwhile.
-    - If `ci` on `main`, a deploy or the probe fails, the thread that merged tells the coordinator at once, and no thread merges but to fix it. Nothing in `deploy-dev` asks how the run before it ended, so the coordinator has the run of a merge already waiting cancelled, unless that merge is harmless or the fix.
+    - The founder approves a PR in its own thread. That thread merges it at the approved head, follows `ci` and `deploy-dev` on `main`'s new head to their end, and tells the other threads when the next PR may merge.
+    - The next PR may merge once the one before it has passed `ci` on `main`, and its `migrate` and `deploy-api` jobs in `deploy-dev` have passed (ADR-074). So, while nothing fails, each merge's migrations and API reach `dev` before the next one's do (T59), and the next one doesn't wait for Studio's deploy, the site's or the Supabase probe.
+    - If `ci` on `main` or any job of `deploy-dev` fails or is cancelled, that thread tells the coordinator at once, and nothing merges but the fix, until that job has passed on `main`'s head. If the stopped merge's API isn't on `dev` yet, the fix brings its migrations there together with its own, so the fix removes nothing from the schema (T59).
+    - If another PR merged meanwhile, its deploy starts by itself once the failed run ends: nothing in `deploy-dev` asks how the run before it ended. The coordinator has it cancelled before its `migrate` starts (`gh api -X POST repos/beurni2/Mon-bro/actions/runs/<id>/cancel`), unless that merge is harmless or the fix. A run whose `migrate` has begun goes on to its end.
+    - If the cure isn't a merge (an `ops` script, a setting, a failure that passes by itself), run `deploy-dev` again after it for `main`'s head (`…/actions/runs/<id>/rerun`), never for an older merge: `check-commit` refuses that one, and it can cancel the run that waits.
     - `main` doesn't require a branch to be up to date. So each other thread then merges `main` into its open branch if it conflicts or a contract change has merged (the app's and web apps' types are generated from `openapi.json`).
     - It pushes once, waits for `ci` (and `app` or `web`) on that head, and asks for the founder's approval again.
 - **Numbers.**
@@ -105,6 +107,7 @@ How the three threads start and stay in step (ADR-014):
 - **One thread at a time on `dev`:** the `ops` scripts, the dev clock, the simulated partner's outcomes and the seeded accounts.
     - Before running any of them, a thread claims `dev` through the coordinator, which tells the other threads. It releases `dev` the same way when it's done.
     - Once `deploy-dev` exists, every merge to `main`, from any thread, migrates `dev`. So while one thread holds `dev`, the others run nothing on it and merge no PR, until it's released.
+    - An `ops` script starts only while no `deploy-dev` run is running or waiting. They share one group, `ops-dev`, where GitHub keeps one waiting run, and a newer one cancels it.
 - **`evidence`** is the one branch every thread and the `app` and `web` workflows push to.
     - A thread fetches it before adding files. If its push is refused, it merges `origin/evidence` into its copy and pushes again, never forcing.
     - The monthly reset needs the founder's yes, and the founder deletes the branch on GitHub (`docs/TECH-DESIGN.md` section 3). Before it, every thread pushes everything it has for `evidence`, and they agree through the coordinator to push nothing there, and nothing that starts an `app` or `web` run, until the fresh branch is up.
