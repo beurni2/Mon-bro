@@ -243,6 +243,19 @@ export async function endOrder(tx: Tx, order: PaidOrder, because: EndedBecause, 
   return true;
 }
 
+/**
+ * Ends an order whose payment the partner took back (spec §17), unless its product was handed over: the sale then took
+ * place. What it still held has already covered the taking back, so nothing goes back to its buyer (./refund-word.ts).
+ */
+export async function endTakenBack(tx: Tx, order: PaidOrder, now: ServerNow): Promise<void> {
+  if (!goesOn(order) || order.handedOver) return;
+  await change(tx, order, now, {
+    state: "cancelled",
+    ended_because: "payment_taken_back",
+    ended_at: pgInstant(now.epochMicroseconds),
+  });
+}
+
 /** Whether a sale is still to come of it, or came. */
 const goesOn = ({ state }: Pick<PaidOrder, "state">): boolean => state === "open" || state === "successful";
 

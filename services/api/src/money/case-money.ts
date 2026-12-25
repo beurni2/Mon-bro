@@ -33,10 +33,10 @@ export const problemsNow = async (tx: Tx, paymentId: string, now: ServerNow): Pr
 
 /**
  * The payment a case is about, as its buyer reads it (the contract's SupportCasePayment), and what the case's resolution
- * says of its money (SupportMoney). Null for a case about something else.
+ * says of its money (SupportMoney). Null for a case about something else, or that no buyer opened.
  */
 export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
-  if (about.payment_id === null) return null;
+  if (about.payment_id === null || about.problem === null) return null;
   const row = await paymentAt(tx, about.payment_id, now);
   if (row.order === null) throw new Error("case-money: a buyer's case is about a debit nobody asked for");
   return {

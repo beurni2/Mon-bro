@@ -23,6 +23,7 @@ import { CatalogImageFault, deriveCatalogImage, withdrawCatalogImage } from "./c
 import { embedCatalogVersion, ensureCatalogUpkeep, keepCatalogIndex } from "./catalog-index.ts";
 import { errorKind } from "./health.ts";
 import { claimJob, failJob, type ClaimedJob, type JobKind, type WorkerDeps } from "./jobs.ts";
+import { endRecovery } from "./money-recovery.ts";
 import { applyMessage } from "./money/partner-messages.ts";
 import { followPayment } from "./money/payment-jobs.ts";
 import { followRefund } from "./money/refund-jobs.ts";
@@ -57,6 +58,7 @@ const HANDLERS: Record<JobKind, (deps: WorkerDeps, job: ClaimedJob) => Promise<s
   "payment.follow": followPayment,
   "partner.message": applyMessage,
   "refund.follow": followRefund,
+  "money_recovery.end": endRecovery,
 };
 
 /** The wait between looks when no job is due. */
@@ -141,8 +143,9 @@ export function isTransient(kind: string): boolean {
 /**
  * The jobs that never die, whatever fails: a revoked photograph's withdrawal (ADR-046, T71) and a
  * storefront photo's no longer shown (ADR-056), whose death would leave it public, the voice sweep
- * (ADR-060), whose death would leave a recording past its day (T70), and what follows a payment or a refund (T35, T41,
- * T56), whose death would leave a buyer's money unheard of. Each failure waits the longest backoff
+ * (ADR-060), whose death would leave a recording past its day (T70), what follows a payment or a refund (T35, T41,
+ * T56), whose death would leave a buyer's money unheard of, and what ends the case of a payment taken back, which nobody
+ * can end by hand. Each failure waits the longest backoff
  * and tries again, logged each time, until it's done.
  */
 export const NEVER_DEAD: ReadonlySet<string> = new Set([
@@ -152,6 +155,7 @@ export const NEVER_DEAD: ReadonlySet<string> = new Set([
   "payment.follow",
   "partner.message",
   "refund.follow",
+  "money_recovery.end",
 ]);
 
 /**

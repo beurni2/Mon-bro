@@ -11,10 +11,11 @@
 import type postgres from "postgres";
 import { newId } from "../ids.ts";
 import { jobDue } from "../jobs.ts";
+import { openRecovery, recovered } from "../money-recovery.ts";
 import type { Clock, ServerNow } from "../time/clock.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import { heldOf, post } from "./journal.ts";
-import { lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
+import { endTakenBack, lockOrder, recordDebit, type PaidOrder } from "./paid-orders.ts";
 import { RECORD_LAG_MS, type Answer, type Word } from "./partner-talk.ts";
 import type { Movement } from "./partner.ts";
 import {
@@ -375,7 +376,8 @@ async function taken(tx: Tx, order: PaidOrder | null, payment: Payment, movement
 
 /**
  * The partner took a payment back (spec §17; F10): posted at once, whole, with what the debit still holds to cover it.
- * What's left waits for who bears it (`taken_back`). The buyer has their money again, so no more of it is refunded.
+ * What's left waits for who bears it (`taken_back`), in a case of its own (../money-recovery.ts). The buyer has their
+ * money again, so no more of it is refunded, and its order ends unless it was handed over.
  */
 async function takeBack(
   tx: Tx,
@@ -398,6 +400,9 @@ async function takeBack(
     ...(left > 0 ? { trouble: "taken_back", trouble_since: moment(now) } : {}),
   });
   await addStep(tx, payment.id, { kind: "reversed", effectiveAt: movement.reversedAt, amountXof: takenXof }, now);
+  const itsOrder = order?.paidBy === debitId ? order : null;
+  if (itsOrder !== null) await endTakenBack(tx, itsOrder, now);
+  await openRecovery(tx, { paymentId: payment.id, order: itsOrder, left }, now);
 }
 
 /**
@@ -411,7 +416,9 @@ export async function bornByShare(tx: Tx, debitId: string, now: ServerNow): Prom
   `;
   if (its === undefined) return;
   const payment = (await lockPayments(tx, its.id)).find((each) => each.debitId === debitId);
-  if (payment?.trouble === "taken_back") await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
+  if (payment?.trouble !== "taken_back") return;
+  await changePayment(tx, payment, now, { trouble: null, trouble_since: null });
+  await recovered(tx, payment.id, now);
 }
 
 const takenOf = ({ provider, environment, simulated }: Partner, movement: Movement) => {

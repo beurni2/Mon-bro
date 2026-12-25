@@ -621,7 +621,7 @@ async function removeReservations(tx: TransactionSql, which: PendingQuery<Row[]>
  */
 export async function removeIntents(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await tx`
-    LOCK TABLE app.ai_session, app.support_case_photo, app.support_case_event, app.support_case,
+    LOCK TABLE app.ai_session, app.support_case_proof, app.support_case_photo, app.support_case_event, app.support_case,
                app.review_report, app.review_response, app.review, app.pickup_attempt, app.redemption,
                app.pickup_credential, app.purchase, app.reservation,
                app.thread_message_report,
@@ -729,6 +729,9 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
     await tx`DELETE FROM app.branch_case_photo WHERE branch_case_id IN (${sides})`;
     await tx`DELETE FROM app.branch_case_event WHERE branch_case_id IN (${sides})`;
     await tx`DELETE FROM app.branch_case WHERE case_id = ANY(${ids})`;
+  });
+  await unkept(tx, ["support_case_proof"], async () => {
+    await tx`DELETE FROM app.support_case_proof WHERE case_id = ANY(${ids})`;
   });
   await tx`ALTER TABLE app.support_case_photo DISABLE TRIGGER support_case_photo_kept`;
   await tx`DELETE FROM app.support_case_photo WHERE case_id = ANY(${ids})`;

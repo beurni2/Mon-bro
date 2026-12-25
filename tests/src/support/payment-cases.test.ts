@@ -54,8 +54,9 @@ const counted = async (world: PaymentWorld, paymentId: string) => {
   const [row] = await world.sql<[Json]>`
     SELECT count(*)::int AS cases, count(b.id)::int AS sides,
            (SELECT count(*)::int FROM app.support_case_event e JOIN app.support_case x ON x.id = e.case_id
-            WHERE x.payment_id = ${paymentId}) AS steps
-    FROM app.support_case c LEFT JOIN app.branch_case b ON b.case_id = c.id WHERE c.payment_id = ${paymentId}`;
+            WHERE x.payment_id = ${paymentId} AND x.opened_by = 'buyer') AS steps
+    FROM app.support_case c LEFT JOIN app.branch_case b ON b.case_id = c.id
+    WHERE c.payment_id = ${paymentId} AND c.opened_by = 'buyer'`;
   return row;
 };
 /** What a payment says may be reported, once each other problem was refused, and nothing written of it. */
