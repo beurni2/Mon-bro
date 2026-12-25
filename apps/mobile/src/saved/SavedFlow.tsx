@@ -33,12 +33,11 @@ import {
 import type { Send } from "../api/session.ts";
 import { tb } from "../copy/index.ts";
 import { endsOfPacks, pastOf } from "../daily/dayWords.ts";
-import { cut, noneIsKnown, staleOf, unread, useReadAgain, type Read } from "../daily/read.ts";
+import { noneIsKnown, staleOf, stoppedOf, useReadAgain } from "../daily/read.ts";
 import type { Destination } from "../nav/destination.ts";
 import { failureOf } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { toShop } from "../requests/open.ts";
-import type { DayStopped } from "../screens/Daily.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage } from "../screens/Saved.tsx";
@@ -303,12 +302,6 @@ export function useHeart(what: Keepable, next: Destination, before?: () => void)
     notice: keeping.notice,
     onPress: () => void keeping.toggle(what, keptAs),
   };
-}
-
-function stoppedOf(query: Read<unknown>, online: boolean, retry: () => void): DayStopped | null {
-  if (query.data) return null;
-  if (cut(query, online)) return { kind: "offline", onRetry: retry };
-  return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 }
 
 function useBackToMoi() {

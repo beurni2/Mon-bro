@@ -1,6 +1,7 @@
 // A line that opens a page (handoff 6's F07, F08, F16): its title, a line or two under it when there's something to say,
 // the forward chevron, and a rule after it. The whole line is the target, less what stands beside it (`action`:
-// the heart of a favourite, F11).
+// the heart of a favourite, F11). Lines that aren't all alike are drawn by the page (`children`: a payment's,
+// handoff 7's F02).
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -13,6 +14,7 @@ export function RowLink({
   detail,
   line,
   more,
+  children,
   spoken,
   onPress,
   action,
@@ -23,6 +25,7 @@ export function RowLink({
   detail?: string | null | undefined;
   line?: string | null | undefined;
   more?: string | null | undefined;
+  children?: ReactNode;
   /** What a screen reader says, when the words shown leave something out. */
   spoken?: string | undefined;
   onPress: () => void;
@@ -47,6 +50,7 @@ export function RowLink({
             </Txt>
           ) : null,
         )}
+        {children}
       </View>
       <Icon name="forward" color={color.ink} />
     </Pressable>

@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32 } from "node:zlib";
 
 import { REGISTRY, STATES } from "../src/lab/registry.tsx";
 
@@ -31,6 +32,33 @@ test("ids, references and count are ones the app workflow accepts", () => {
       expect(existsSync(join(repo, reference))).toBe(true);
     }
   }
+});
+
+/** Whether a picture is whole: a PNG's every part as its own check says, to the last; a JPEG from its first mark to
+ * its last. The `app` workflow opens each one beside its screenshot, but a change to the frames alone doesn't start
+ * it (ADR-075). */
+function whole(bytes: Buffer): boolean {
+  if (bytes.readUInt16BE(0) === 0xffd8) return bytes.readUInt16BE(bytes.length - 2) === 0xffd9;
+  if (bytes.toString("latin1", 1, 4) !== "PNG") return false;
+  for (let at = 8; at + 12 <= bytes.length;) {
+    const end = at + 8 + bytes.readUInt32BE(at);
+    if (end + 4 > bytes.length || crc32(bytes.subarray(at + 4, end)) !== bytes.readUInt32BE(end)) return false;
+    if (bytes.toString("latin1", at + 4, at + 8) === "IEND") return end + 4 === bytes.length;
+    at = end + 4;
+  }
+  return false;
+}
+
+test("every frame a state sits beside opens: none is cut short or damaged", () => {
+  const frames = new Set(STATES.flatMap(({ reference }) => (reference === undefined ? [] : [reference])));
+  expect(frames.size).toBeGreaterThan(100);
+  expect([...frames].filter((frame) => !whole(readFileSync(join(repo, frame))))).toEqual([]);
+  // One byte changed, or the end missing, is seen.
+  const [first = ""] = frames;
+  const bytes = readFileSync(join(repo, first));
+  const damaged = Buffer.from(bytes);
+  damaged.writeUInt8(bytes.readUInt8(200) ^ 1, 200);
+  expect([whole(bytes), whole(damaged), whole(bytes.subarray(0, -20))]).toEqual([true, false, false]);
 });
 
 test("the states rebuilt from handoff 2's frames each sit beside their own frame (app/st1-frames)", () => {

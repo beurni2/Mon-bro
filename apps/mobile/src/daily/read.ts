@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import type { Fetched } from "../api/query.ts";
 import { failureOf } from "../prefs/save.ts";
 import { refreshedOf } from "../requests/pickupWords.ts";
-import type { DayStale } from "../screens/Daily.tsx";
+import type { DayStale, DayStopped } from "../screens/Daily.tsx";
 
 export type Read<T> = {
   data: Fetched<T> | undefined;
@@ -50,6 +50,13 @@ export function useReadAgain(client: QueryClient, queryKey: readonly unknown[], 
     if (focused) void readNow(client, key);
   }, [client, focused, key]);
   useReadAtEnd(client, queryKey, over, focused);
+}
+
+/** Why the page has nothing to show yet; null once it has. */
+export function stoppedOf(query: Read<unknown>, online: boolean, retry: () => void): DayStopped | null {
+  if (query.data) return null;
+  if (cut(query, online)) return { kind: "offline", onRetry: retry };
+  return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 }
 
 /** The page shown is an older read: the phone is offline, or the read again failed. */

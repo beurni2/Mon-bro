@@ -71,6 +71,16 @@ import { favouriteViewOf, savingViewOf, totalOf } from "../saved/savedWords.ts";
 import type { Favourite, Saving } from "../api/saved.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
+import type { PaymentLine, TheirPayment } from "../api/payments.ts";
+import {
+  keptCardOf,
+  paymentCardOf,
+  paymentLineOf,
+  paymentViewOf,
+  referenceRow,
+  type PaymentCardView,
+} from "../payments/paymentWords.ts";
+import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
 import { askedRowOf, askedViewOf, askWordsOf } from "../daily/askWords.ts";
 import { findPacks, homePackViewOf, packViewOf, pricesViewOf, zonesText } from "../daily/dayWords.ts";
 import { receiptViewOf } from "../requests/receiptWords.ts";
@@ -243,6 +253,7 @@ import {
   labCounter,
   labDashboard,
   labAlerts,
+  labPayments,
   labSaved,
   labAsk,
   labAsked,
@@ -2044,6 +2055,37 @@ const savings = (items: readonly Saving[], total: number | null = null) => (
     stale={null}
   />
 );
+/** B28 and Accueil's card (Stage 4, slice 2), as their flow draws them (src/payments/PaymentsFlow.tsx). */
+const payments = (items: readonly PaymentLine[], more: Partial<PaymentsPageProps> = {}) => (
+  <PaymentsPage
+    onBack={noop}
+    items={items.map((one) => paymentLineOf(one, labPayments.now))}
+    kept={[]}
+    simulated={items.some((one) => one.simulated)}
+    stopped={null}
+    stale={null}
+    onOpen={noop}
+    {...more}
+  />
+);
+const paymentsStopped = (stopped: PaymentsPageProps["stopped"]) => (
+  <PaymentsPage onBack={noop} items={null} kept={[]} simulated={false} stopped={stopped} stale={null} onOpen={noop} />
+);
+const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> = {}) => (
+  <PaymentPage
+    onBack={noop}
+    view={one && paymentViewOf(one, one.serverTime)}
+    kept={null}
+    gone={false}
+    stopped={null}
+    stale={null}
+    check={one?.canCheck ? { onPress: noop, busy: false, offline: false, said: null } : null}
+    {...more}
+  />
+);
+const paymentsStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPayments.now), onRetry: noop };
+const homePayment = (card: PaymentCardView, others = false) =>
+  home({ name: "Debby", zones: labDay.zones, payment: { card, onAll: others ? noop : null, onOpen: noop } });
 const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
   <WithTabs active="moi">
     <Me
@@ -2052,6 +2094,7 @@ const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
       phoneSuffix={fixtures.phoneSuffix}
       onPreferences={noop}
       onReservations={noop}
+      onPayments={null}
       onFavourites={null}
       savings={null}
       onSupport={noop}
@@ -2465,6 +2508,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       prices: { ...homePrices(), asked: { line: tb("ask.answersOne"), onOpen: noop } },
     }),
   "B04-peu-d-offres": () => home({ prices: homePrices({ kind: "none" }) }),
+  "B04-paiement-en-attente": () => homePayment(paymentCardOf(labPayments.checking)),
+  // Built from components (Stage 4, slice 2): another one being checked too; and without a connection, what the phone
+  // keeps of it (ux §26).
+  "B04-deux-paiements-en-attente": () => homePayment(paymentCardOf(labPayments.checking), true),
+  "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
   "B04-donnees-anciennes": () =>
     home({
       stale: { refreshedAt: labServerTime, onRetry: noop },
@@ -3041,9 +3089,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     </WithTabs>
   ),
   "B29-moi": () => moi(),
-  // Built from components (Stage 3, slice 9): once something is kept and something was bought.
+  // Built from components (Stage 3, slice 9): once something is kept and something was bought; Stage 4, slice 2:
+  // and paid.
   "B29-favoris-et-economies": () =>
-    moi({ onFavourites: noop, savings: { total: totalOf(labSaved.total), onOpen: noop } }),
+    moi({ onPayments: noop, onFavourites: noop, savings: { total: totalOf(labSaved.total), onOpen: noop } }),
   "B29-moi-invite": () => (
     <WithTabs active="moi">
       <Me signedIn={false} zones={{ city: ouagadougou.name, zones: fixtures.zones }} onSignIn={noop} onZones={noop} />
@@ -3427,6 +3476,51 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B27-achat-termine": () => savings(labSaved.savings, labSaved.total),
   "B27-sans-reference": () => savings(labSaved.savings.slice(1)),
   "B27-aucun-achat": () => savings([]),
+  "B28-mes-paiements": () => payments(labPayments.items),
+  "B28-en-attente": () => paymentPage(labPayments.checking),
+  "B28-confirme": () => paymentPage(labPayments.deposit),
+  "B28-remboursement-partiel": () => paymentPage(labPayments.partial),
+  "B28-remboursement-confirme": () => paymentPage(labPayments.returned),
+  "B28-contre-passe-ou-en-retard": () => paymentPage(labPayments.late),
+  // Built from those frames (Stage 4, slice 2): the other things that become of a payment; nothing paid yet; without
+  // a connection, as last read and never read; not there.
+  "B28-aucun-paiement": () => payments([]),
+  "B28-chargement": () => paymentsStopped({ kind: "loading" }),
+  "B28-erreur": () => paymentsStopped({ kind: "failed", onRetry: noop }),
+  "B28-mes-paiements-hors-connexion": () => payments(labPayments.items, { stale: paymentsStale }),
+  "B28-mes-paiements-jamais-lus": () => (
+    <PaymentsPage
+      onBack={noop}
+      items={null}
+      kept={[keptCardOf(labPayments.kept)]}
+      simulated
+      stopped={{ kind: "offline", onRetry: noop }}
+      stale={null}
+      onOpen={noop}
+    />
+  ),
+  "B28-verification-sans-reponse": () =>
+    paymentPage(labPayments.checking, {
+      check: { onPress: noop, busy: false, offline: false, said: tb("payments.unreachable") },
+    }),
+  "B28-autre-montant": () => paymentPage(labPayments.otherSum),
+  "B28-echoue": () => paymentPage(labPayments.failed),
+  "B28-paiement-integral": () => paymentPage(labPayments.full),
+  "B28-sans-place": () => paymentPage(labPayments.noPlace),
+  "B28-remboursement-a-venir": () => paymentPage(labPayments.due),
+  "B28-decision-en-ta-faveur": () => paymentPage(labPayments.waits),
+  "B28-annule-par-l-operateur": () => paymentPage(labPayments.reversed),
+  "B28-hors-connexion": () =>
+    paymentPage(labPayments.checking, {
+      stale: paymentsStale,
+      check: { onPress: noop, busy: false, offline: true, said: null },
+    }),
+  "B28-jamais-lu": () =>
+    paymentPage(null, {
+      kept: { simulated: true, reference: referenceRow(labPayments.kept.reference) },
+      stopped: { kind: "offline", onRetry: noop },
+    }),
+  "B28-introuvable": () => paymentPage(null, { gone: true }),
   // Built from components (slice 9): the pack just kept, from its page.
   "B11-ajoute-aux-favoris": () => dayPrices(labDay.several, { heart: heart(true, { added: true }) }),
   "M04-prix-a-confirmer": () =>

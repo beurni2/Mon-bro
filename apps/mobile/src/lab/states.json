@@ -114,6 +114,16 @@
     "reference": "design/reference/screens/B04-peu-d-offres.png"
   },
   {
+    "id": "B04-paiement-en-attente",
+    "reference": "design/reference/screens/B04-paiement-en-attente.png"
+  },
+  {
+    "id": "B04-deux-paiements-en-attente"
+  },
+  {
+    "id": "B04-paiement-hors-connexion"
+  },
+  {
     "id": "B04-donnees-anciennes",
     "reference": "design/reference/screens/B04-donnees-anciennes.png"
   },
@@ -1121,6 +1131,78 @@
   },
   {
     "id": "B27-aucun-achat"
+  },
+  {
+    "id": "B28-mes-paiements",
+    "reference": "design/reference/screens/B28-mes-paiements.png"
+  },
+  {
+    "id": "B28-en-attente",
+    "reference": "design/reference/screens/B28-en-attente.png"
+  },
+  {
+    "id": "B28-confirme",
+    "reference": "design/reference/screens/B28-confirme.png"
+  },
+  {
+    "id": "B28-remboursement-partiel",
+    "reference": "design/reference/screens/B28-remboursement-partiel.png"
+  },
+  {
+    "id": "B28-remboursement-confirme",
+    "reference": "design/reference/screens/B28-remboursement-confirme.png"
+  },
+  {
+    "id": "B28-contre-passe-ou-en-retard",
+    "reference": "design/reference/screens/B28-contre-passe-ou-en-retard.png"
+  },
+  {
+    "id": "B28-aucun-paiement"
+  },
+  {
+    "id": "B28-chargement"
+  },
+  {
+    "id": "B28-erreur"
+  },
+  {
+    "id": "B28-mes-paiements-hors-connexion"
+  },
+  {
+    "id": "B28-mes-paiements-jamais-lus"
+  },
+  {
+    "id": "B28-verification-sans-reponse"
+  },
+  {
+    "id": "B28-autre-montant"
+  },
+  {
+    "id": "B28-echoue"
+  },
+  {
+    "id": "B28-paiement-integral"
+  },
+  {
+    "id": "B28-sans-place"
+  },
+  {
+    "id": "B28-remboursement-a-venir"
+  },
+  {
+    "id": "B28-decision-en-ta-faveur"
+  },
+  {
+    "id": "B28-annule-par-l-operateur"
+  },
+  {
+    "id": "B28-hors-connexion"
+  },
+  {
+    "id": "B28-jamais-lu"
+  },
+  {
+    "id": "B28-introuvable"
   },
   {
     "id": "B30-joindre-une-preuve",

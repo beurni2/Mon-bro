@@ -65,6 +65,9 @@ import type {
   Merchant,
   OfferCreate,
   OfferRevise,
+  Payment,
+  PaymentCheck,
+  PaymentPage,
   PickupCode,
   PickupCodeReissue,
   PriceAnswerCreate,
@@ -239,6 +242,9 @@ export type PriceAlertResultBody = Static<typeof PriceAlertResult>;
 export type FavouritePageBody = Static<typeof FavouritePage>;
 export type FavouriteResultBody = Static<typeof FavouriteResult>;
 export type SavingsBody = Static<typeof Savings>;
+export type PaymentPageBody = Static<typeof PaymentPage>;
+export type PaymentBody = Static<typeof Payment>;
+export type PaymentCheckBody = Static<typeof PaymentCheck>;
 export type PriceInquiryCountBody = Static<typeof PriceInquiryCount>;
 /** Stage 3, slice 3 (M08): the branch's price list, its confirmation and its rows' results. */
 export type BranchPriceListBody = Static<typeof BranchPriceList>;
@@ -2040,6 +2046,86 @@ const isSaving = (value: unknown) =>
 /** `GET /v1/me/savings` (B27). */
 export const isSavings = (value: unknown): value is SavingsBody =>
   isPageOf(value, isSaving) && isObject(value) && isWhole(value.total_xof, 0) && isInstant(value.server_time);
+
+/** What became of a payment and of a refund, and why one goes back, as this version of the app knows them. One it
+ * doesn't know yet passes, and is read as still being checked, never as confirmed (src/api/payments.ts; T34). */
+export const PAYMENT_STATES = ["pending", "to_verify", "confirmed", "failed", "reversed"] as const;
+export const REFUND_STATES = ["due", "in_progress", "confirmed", "to_verify", "cancelled"] as const;
+export const REFUND_REASONS = [
+  "price_difference",
+  "minimum_not_met",
+  "seller_cancelled",
+  "buyer_cancelled",
+  "not_supplied",
+  "no_place",
+  "amount_mismatch",
+  "not_asked",
+  "dispute",
+] as const;
+
+/** The partner's own time: there in the `timed` states, and in no other the app knows. */
+const isTimed = (value: Fields, timed: readonly string[], known: readonly string[]) => {
+  const state = value.state as string;
+  if (timed.includes(state)) return isInstant(value.confirmed_at);
+  return known.includes(state) ? value.confirmed_at === undefined : isOptional(value.confirmed_at, isInstant);
+};
+
+/** What the list and the page both say of a payment. Money taken, or taken back since, has the partner's own time
+ * (T34); a place is only a confirmed payment's (T35). */
+const isPaymentCore = (value: unknown): value is Fields =>
+  isObject(value) &&
+  isText(value.id) &&
+  isText(value.reference) &&
+  oneOf("deposit", "full")(value.kind) &&
+  isText(value.state) &&
+  typeof value.simulated === "boolean" &&
+  value.currency === "XOF" &&
+  isObject(value.for) &&
+  isVariantSummary(value.for.variant) &&
+  isBranchRef(value.for.branch) &&
+  isOptional(value.network, isText) &&
+  isWhole(value.amount_xof, 1) &&
+  isWhole(value.fees_xof, 0) &&
+  typeof value.has_place === "boolean" &&
+  !(value.has_place && oneOf("pending", "to_verify", "failed", "reversed")(value.state)) &&
+  isInstant(value.started_at) &&
+  isTimed(value, ["confirmed", "reversed"], PAYMENT_STATES) &&
+  isWhole(value.refunded_xof, 0) &&
+  isWhole(value.refund_owed_xof, 0);
+
+/** « Remboursé » only with the partner's time (T34); one that waits for the shop's money hasn't left (FQ128). */
+const isPaymentRefund = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.amount_xof, 1) &&
+  isText(value.reason) &&
+  isText(value.state) &&
+  typeof value.late === "boolean" &&
+  typeof value.awaiting_recovery === "boolean" &&
+  (!value.awaiting_recovery || value.state === "due") &&
+  isTimed(value, ["confirmed"], REFUND_STATES);
+
+/** `GET /v1/me/payments` (B28). */
+export const isPaymentPage = (value: unknown): value is PaymentPageBody =>
+  isPageOf(value, (one) => isPaymentCore(one) && isOptional(one.refund_state, isText)) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/payment-attempts/{payment_id}` (B28). */
+export const isPayment = (value: unknown): value is PaymentBody =>
+  isPaymentCore(value) &&
+  isOptional(value.received_xof, (one) => isWhole(one, 0)) &&
+  isOptional(value.final_price_xof, (one) => isWhole(one, 1)) &&
+  isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0)) &&
+  isListOf(value.refunds, isPaymentRefund) &&
+  typeof value.can_check === "boolean" &&
+  isInstant(value.server_time);
+
+/** `POST /v1/payment-attempts/{payment_id}/checks` (« Vérifier le statut »). */
+export const isPaymentCheck = (value: unknown): value is PaymentCheckBody =>
+  isObject(value) &&
+  oneOf("answered", "unreachable", "asked_recently", "nothing_to_ask")(value.reply) &&
+  isPayment(value.payment);
 
 /** The branch's own answer to one buyer (M09). */
 const isBranchPriceAnswer = (value: unknown) =>
