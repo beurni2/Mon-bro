@@ -127,7 +127,7 @@ test("finance has no queue, and the page says so without a count", async ({ page
   await shoot(page, "S01-bureau-aucune-file", ["1280", "390"]);
 });
 
-test("finance's payments to check are a queue of their own, said to be simulated, for the roles that read them", async ({
+test("finance's payments and refunds to check are queues of their own, said to be simulated, for the roles that read them", async ({
   page,
   context,
 }) => {
@@ -142,10 +142,13 @@ test("finance's payments to check are a queue of their own, said to be simulated
   const finance = group(page, "Finances");
   await expect(finance.getByRole("listitem")).toHaveText([
     /^Paiements à vérifier\s*3 à traiter\s*Examiner\s:\sPaiements à vérifier$/u,
+    /^Remboursements à vérifier\s*2 à traiter\s*Examiner\s:\sRemboursements à vérifier$/u,
   ]);
   await expect(finance.getByText("Simulation — aucun argent réel", { exact: true })).toBeVisible();
   await expect(page.getByText(/Simulation/u)).toHaveCount(1);
-  await expect(finance.getByRole("link")).toHaveAttribute("href", "/finances/paiements");
+  for (const [at, href] of ["/finances/paiements", "/finances/remboursements"].entries()) {
+    await expect(finance.getByRole("link").nth(at)).toHaveAttribute("href", href);
+  }
   await accessible(page);
   await shoot(page, "S01-bureau-finances");
   // Finance alone reads its own group, and nothing waiting is one sentence.
@@ -159,7 +162,9 @@ test("finance's payments to check are a queue of their own, said to be simulated
   await mock(context, { getStudioOverview: "example=web-overview-finance-planted" });
   await page.reload();
   await expect(rows(page)).toHaveCount(5);
-  expect(await page.content()).not.toMatch(/payments_to_check|Paiements à vérifier|Simulation/u);
+  expect(await page.content()).not.toMatch(
+    /(?:payments|refunds)_to_check|(?:Paiements|Remboursements) à vérifier|Simulation/u,
+  );
 });
 
 test("the header says who is signed in, their roles and the environment, once", async ({ page, context }) => {

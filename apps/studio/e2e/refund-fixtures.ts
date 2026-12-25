@@ -1,0 +1,204 @@
+// S10's refunds for Studio's smoke tests, where the contract's examples don't give them (e2e/fixtures.ts says
+// how the test front serves them, and e2e/geography.spec.ts checks each against the contract). The story is the
+// contract's own (packages/contracts src/fixtures/studio-payments.ts), read here from its examples: Saturday
+// 5 December 2026 at 10:00, on the simulated partner (T44), so a sum or a time changed there changes here.
+import { messageOf, type ErrorCodeName } from "@monbro/contracts";
+
+import { contractExample } from "../src/contract-examples.ts";
+import type { WebFixture } from "./fixtures.ts";
+
+const list = { operation: "listStudioRefunds", method: "GET", path: "/v1/studio/refunds", status: 200 } as const;
+const one = { method: "GET", path: "/v1/studio/refunds/{refund_id}" } as const;
+const read = { operation: "getStudioRefund", ...one, status: 200 } as const;
+const step = (operation: string, path: string) =>
+  ({ operation, method: "POST", path: `/v1/studio/refunds/{refund_id}/${path}` }) as const;
+const reconcile = step("reconcileStudioRefund", "reconcile");
+const follow = step("followStudioRefund", "follow-ups");
+const relaunch = step("relaunchStudioRefund", "relaunches");
+
+const error = (code: ErrorCodeName, request_id: string, param?: string) => ({
+  code,
+  message: messageOf(code),
+  request_id,
+  ...(param === undefined ? {} : { param }),
+});
+const without = (value: Readonly<Record<string, unknown>>, ...fields: readonly string[]) =>
+  Object.fromEntries(Object.entries(value).filter(([name]) => !fields.includes(name)));
+
+const refund = (name: string) => contractExample("getStudioRefund", name);
+const [late, refused, confirmed] = [refund("late"), refund("refused"), refund("confirmed")];
+const all = contractExample("listStudioRefunds", "all");
+const [lateRow, goingRow, refusedRow] = all["items"] as [object, object, object];
+const ben = { user_id: "usr_founder", display_name: "Ben" };
+
+/** The two finished: one the partner confirmed, one closed for another in its place. */
+const over = {
+  ...all,
+  items: [
+    {
+      ...without(lateRow as Record<string, unknown>, "trouble", "assignee", "next_check_at"),
+      state: "confirmed",
+      late: false,
+      partner: confirmed["partner"],
+      updated_at: confirmed["updated_at"],
+    },
+    {
+      ...without(refusedRow as Record<string, unknown>, "trouble"),
+      state: "cancelled",
+      updated_at: "2026-12-05T09:55:00Z",
+    },
+  ],
+};
+const waiting = refund("awaiting_recovery");
+/** What's owed: one that waits for the shop's money, never late, after the two others. */
+const open = {
+  ...all,
+  items: [
+    { ...lateRow, assignee: ben },
+    goingRow,
+    {
+      ...goingRow,
+      id: waiting["id"],
+      reference: waiting["reference"],
+      amount_xof: waiting["amount_xof"],
+      reason: "dispute",
+      state: "due",
+      awaiting_recovery: true,
+      partner: undefined,
+      owed_since: "2026-12-05T09:00:00Z",
+    },
+  ],
+};
+
+/** Closed once another took its place. */
+const replaced = {
+  ...without(refused, "trouble"),
+  state: "cancelled",
+  replaced_by: "ref_ben_kit_2",
+  can_resend: false,
+  version: 3,
+  updated_at: "2026-12-05T10:05:00Z",
+  history: [
+    ...(refused["history"] as object[]),
+    { kind: "relaunched", at: "2026-12-05T10:05:00Z", by: ben, note: "Refusé par le partenaire, rien n’a été rendu." },
+  ],
+  refund_owed_xof: 5_000,
+  server_time: "2026-12-05T10:05:00Z",
+};
+/** Refused, and the payment it gives back from is itself to be looked at: no other can leave now. */
+const refusedStuck = { ...refused, can_resend: false };
+/** Closed, since the partner took the whole payment back by itself. */
+const takenBack = {
+  ...without(refused, "trouble"),
+  state: "cancelled",
+  can_resend: false,
+  version: 3,
+  updated_at: "2026-12-05T09:30:00Z",
+  history: [...(refused["history"] as object[]), { kind: "cancelled", at: "2026-12-05T09:30:00Z" }],
+  refund_owed_xof: 0,
+  taken_back_xof: refused["received_xof"],
+};
+/** Owed for more than a day, and it never left. */
+const unsent = {
+  ...contractExample("relaunchStudioRefund", "made"),
+  state: "to_verify",
+  late: true,
+  trouble: "late",
+  owed_since: "2026-12-03T18:00:00Z",
+};
+/** Its last word: the partner never had the instruction. */
+const notReceived = (value: Record<string, unknown>) => ({
+  ...value,
+  partner: { status: "not_received", heard_at: "2026-12-05T09:59:00Z" },
+});
+/** Followed by Ben, tomorrow morning. */
+const followed = {
+  ...late,
+  assignee: ben,
+  next_check_at: "2026-12-06T09:00:00Z",
+  version: 4,
+  history: [
+    ...(late["history"] as object[]),
+    { kind: "followed", at: "2026-12-05T10:01:00Z", by: ben, note: "Le partenaire rappelle demain." },
+  ],
+};
+
+export const REFUND_FIXTURES: Readonly<Record<string, WebFixture>> = {
+  "web-refunds-first-page": {
+    ...list,
+    body: { ...contractExample("listStudioRefunds", "to_check"), next_cursor: "page-2" },
+  },
+  "web-refunds-open": { ...list, body: open },
+  "web-refunds-over": { ...list, body: over },
+  // A page past the first whose refunds all moved on since, then the first page.
+  "web-refunds-page-emptied": {
+    ...list,
+    body: contractExample("listStudioRefunds", "to_check"),
+    inTurn: [contractExample("listStudioRefunds", "none"), contractExample("listStudioRefunds", "to_check")],
+  },
+  "web-refunds-bad-cursor": {
+    ...list,
+    status: 422,
+    body: error("INVALID_REQUEST", "req_web_refunds_cursor", "cursor"),
+  },
+  // One refund, and the same read again once something was done.
+  "web-refund-then-confirmed": { ...read, body: confirmed, inTurn: [late, confirmed] },
+  "web-refund-then-replaced": { ...read, body: replaced, inTurn: [refused, replaced] },
+  "web-refund-then-followed": { ...read, body: followed, inTurn: [late, followed] },
+  "web-refund-replaced": { ...read, body: replaced },
+  "web-refund-taken-back": { ...read, body: takenBack },
+  "web-refund-unsent": { ...read, body: unsent },
+  "web-refund-refused-stuck": { ...read, body: refusedStuck },
+  "web-refund-again": { ...read, body: contractExample("relaunchStudioRefund", "made") },
+  "web-refund-unknown-status": {
+    ...read,
+    body: { ...late, trouble: "unknown_status", partner: { status: "unknown", heard_at: "2026-12-05T09:58:00Z" } },
+  },
+  // Confirmed for another sum: its word, and nothing settled (T34).
+  "web-refund-mismatch": {
+    ...read,
+    body: { ...late, trouble: "mismatch", partner: { status: "confirmed", heard_at: "2026-12-05T09:58:00Z" } },
+  },
+  "web-refund-missing": { ...read, status: 404, body: error("NOT_FOUND", "req_web_refund_missing") },
+  // The partner never had the instruction: the server sends the same one again (T41).
+  "web-refund-check-not-received": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "answered", refund: notReceived(late) },
+  },
+  "web-refund-going-not-received": { ...read, body: notReceived(refund("in_progress")) },
+  "web-refund-then-not-received": { ...read, body: notReceived(late), inTurn: [late, notReceived(late)] },
+  "web-refund-check-asked-recently": { ...reconcile, status: 200, body: { reply: "asked_recently", refund: late } },
+  "web-refund-check-nothing-to-ask": {
+    ...reconcile,
+    status: 200,
+    body: { reply: "nothing_to_ask", refund: confirmed },
+  },
+  "web-refund-check-gone": { ...reconcile, status: 404, body: error("NOT_FOUND", "req_web_refund_gone") },
+  "web-refund-check-forbidden": {
+    ...reconcile,
+    status: 403,
+    body: error("FORBIDDEN", "req_web_refund_forbidden"),
+  },
+  "web-refund-followed": { ...follow, status: 200, body: followed },
+  "web-refund-follow-past": {
+    ...follow,
+    status: 422,
+    body: error("INVALID_REQUEST", "req_web_refund_past", "next_check_at"),
+  },
+  "web-refund-follow-changed": {
+    ...follow,
+    status: 409,
+    body: error("VERSION_CONFLICT", "req_web_refund_follow_changed"),
+  },
+  "web-refund-relaunch-changed": {
+    ...relaunch,
+    status: 409,
+    body: error("VERSION_CONFLICT", "req_web_refund_relaunch_changed"),
+  },
+  "web-refund-relaunch-state": {
+    ...relaunch,
+    status: 409,
+    body: error("STATE_CONFLICT", "req_web_refund_state"),
+  },
+};

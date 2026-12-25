@@ -10,7 +10,7 @@ import type { StringKey } from "./strings.ts";
 
 type Finance = NonNullable<OverviewBody["finance"]>;
 /** The queues that come in the overview's `finance`: finance's own counts, one a list. */
-const FINANCE_QUEUES = ["payments_to_check"] as const satisfies readonly (keyof Finance)[];
+const FINANCE_QUEUES = ["payments_to_check", "refunds_to_check"] as const satisfies readonly (keyof Finance)[];
 type QueueName = OverviewBody["queues"][number]["queue"] | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
@@ -52,6 +52,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     href: "/finances/paiements",
     action: "overview.examine",
     operation: "listStudioPaymentsToCheck",
+  },
+  refunds_to_check: {
+    href: "/finances/remboursements",
+    action: "overview.examine",
+    operation: "listStudioRefunds",
   },
 };
 

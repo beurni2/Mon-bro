@@ -1,0 +1,252 @@
+// S10's refunds (src/refunds.ts): the fields the lists and one refund pick from the contract's own examples,
+// nothing else (T9); an answer Studio can't read whole is refused, never half shown; every trouble and step the
+// contract names has its words, so one it adds fails here first; "Remboursé" with the partner's confirmation
+// alone (T34); another refund never offered while the partner can still be asked about this one (T41); the three
+// lists, whose queries leave no refund out; and the four dates of « Suivi », on the API's clock (T1).
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+import { describe, expect, it } from "vitest";
+
+import strings from "../strings/studio.json";
+import { REASON_MAX } from "./command.ts";
+import { contractExample, contractExamples } from "./contract-examples.ts";
+import { EVENT_KINDS, REFUND_STATES, type Step } from "./payments.ts";
+import {
+  followBody,
+  headWords,
+  isOver,
+  listOf,
+  listValue,
+  lookAt,
+  lookChoices,
+  LOOKS,
+  NOTHING_TYPED,
+  pickAskedRefund,
+  pickRefund,
+  pickRefundPage,
+  REFUND_LISTS,
+  REFUND_TROUBLES,
+  refundHref,
+  refundsHref,
+  refundsQuery,
+  refundStepWords,
+  typedOf,
+} from "./refunds.ts";
+
+const NBSP = "\u00a0";
+const example = (operation: string, name: string) => structuredClone(contractExample(operation, name));
+const refund = (name: string, more: object = {}) => pickRefund({ ...example("getStudioRefund", name), ...more });
+const doc = JSON.parse(
+  readFileSync(createRequire(import.meta.url).resolve("@monbro/contracts/openapi.json"), "utf8"),
+) as { readonly components: { readonly schemas: Readonly<Record<string, { readonly enum?: readonly string[] }>> } };
+
+describe("the contract's troubles and steps", () => {
+  it("are Studio's, value for value, each with its words", () => {
+    const troubles = [...REFUND_TROUBLES].sort();
+    expect([...(doc.components.schemas["RefundTrouble"]?.enum ?? [])].sort()).toEqual(troubles);
+    expect(Object.keys(strings.refunds.trouble).sort()).toEqual(troubles);
+    expect(Object.keys(strings.refunds.meaning).sort()).toEqual(troubles);
+    for (const kind of EVENT_KINDS) {
+      expect(refundStepWords({ kind, said: null } as Step), kind).not.toMatch(/paiement/iu);
+    }
+  });
+
+  it("say « remboursé » of one the partner confirmed, and of no other (T34)", () => {
+    const given = REFUND_STATES.flatMap((state) =>
+      [true, false].flatMap((awaitingRecovery) =>
+        [null, ...REFUND_TROUBLES].map((trouble) => ({ state, awaitingRecovery, trouble })),
+      ),
+    ).filter((one) => /remboursé|confirmé/iu.test(headWords(one)));
+    expect(given).toEqual([{ state: "confirmed", awaitingRecovery: false, trouble: null }]);
+    for (const kind of ["created", "sent", "asked", "no_answer", "followed", "failed", "relaunched"] as const) {
+      expect(refundStepWords({ kind, said: null } as Step)).not.toMatch(/remboursé|confirmé|versé|reçu/iu);
+    }
+  });
+});
+
+describe("a list of refunds", () => {
+  it("keeps what's wrong, the sum, the shop and who follows it, and nothing else (T9)", () => {
+    const page = pickRefundPage(example("listStudioRefunds", "all"));
+    expect(page?.items.length).toBeGreaterThan(1);
+    const late = page?.items.find((item) => item.trouble === "late");
+    expect(late).toEqual({
+      id: "ref_debby_huile",
+      reference: expect.stringMatching(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u) as string,
+      simulated: true,
+      amountXof: 6_000,
+      reason: expect.any(String) as string,
+      state: "to_verify",
+      awaitingRecovery: false,
+      trouble: "late",
+      product: expect.any(String) as string,
+      place: { shop: expect.any(String) as string, zone: expect.any(String) as string },
+      partner: { status: "pending", at: "2026-12-04T18:00:00Z" },
+      following: { by: expect.any(String) as string, nextLookAt: "2026-12-05T16:00:00Z" },
+      owedSince: expect.any(String) as string,
+      endedAt: null,
+    });
+    const planted = { phone: "+22670000027", buyer: "Debby", raw: { msisdn: "22670000027" } };
+    const first = example("listStudioRefunds", "to_check");
+    first["items"] = (first["items"] as object[]).map((item) => ({ ...item, ...planted }));
+    const text = JSON.stringify(pickRefundPage(first));
+    for (const secret of ["70000027", "Debby", "br_", "zone_", "pay_", "stf_"]) {
+      expect(text, secret).not.toContain(secret);
+    }
+  });
+
+  it("is refused whole when one can't be read", () => {
+    const first = (more: object) => {
+      const page = example("listStudioRefunds", "to_check");
+      const [item, ...others] = page["items"] as object[];
+      return pickRefundPage({ ...page, items: [{ ...item, ...more }, ...others] });
+    };
+    expect(first({})).not.toBeNull();
+    for (const more of [
+      { trouble: "lost" },
+      { state: "paid" },
+      { reason: "because" },
+      { amount_xof: 5_000.5 },
+      { awaiting_recovery: undefined },
+      { owed_since: "hier" },
+      { branch: { name: "Alimentation Wend" } },
+      { reference: "+22670000027" },
+    ]) {
+      expect(first(more), JSON.stringify(more)).toBeNull();
+    }
+    expect(pickRefundPage(example("listStudioRefunds", "none"))?.items).toEqual([]);
+  });
+
+  it("dates a finished one by the partner's word, or by when it was closed", () => {
+    const said = { status: "confirmed", heard_at: "2026-12-05T10:01:00Z", effective_at: "2026-12-05T09:58:00Z" };
+    const updated_at = "2026-12-05T10:05:00Z";
+    expect(refund("confirmed", { partner: said, updated_at })?.endedAt).toBe("2026-12-05T09:58:00Z");
+    expect(refund("refused", { state: "cancelled", updated_at })?.endedAt).toBe(updated_at);
+    expect(refund("late")?.endedAt).toBeNull();
+  });
+
+  it("is one of three, and every refund is in one: those finished, or all the others", () => {
+    expect(REFUND_LISTS.map((list) => listOf({ etat: listValue(list) }))).toEqual([...REFUND_LISTS]);
+    for (const etat of [undefined, "", "tous", ["en-cours", "termines"]]) {
+      expect(listOf(etat === undefined ? {} : { etat })).toBe("to_check");
+    }
+    expect(refundsQuery("to_check", null)).toBe("to_check=true");
+    expect(refundsQuery("to_check", "p 2")).toBe("to_check=true&cursor=p+2");
+    const states = (list: "open" | "over") => new URLSearchParams(refundsQuery(list, null)).getAll("state");
+    expect([...states("open"), ...states("over")].sort()).toEqual([...REFUND_STATES].sort());
+    for (const state of REFUND_STATES) expect(states("over").includes(state)).toBe(isOver({ state }));
+  });
+
+  it("keeps its place in its refunds' addresses, and never a reference (T13)", () => {
+    expect(refundsHref()).toBe("/finances/remboursements");
+    expect(refundsHref("open", "p 2")).toBe("/finances/remboursements?etat=en-cours&curseur=p+2");
+    expect(refundHref("ref_ben_kit")).toBe("/finances/remboursements/ref_ben_kit");
+    expect(refundHref("ref_ben_kit", "over")).toBe("/finances/remboursements/ref_ben_kit?etat=termines");
+  });
+});
+
+describe("one refund", () => {
+  it("reads each of the contract's examples", () => {
+    for (const [name, value] of Object.entries(contractExamples("getStudioRefund"))) {
+      expect(pickRefund(value), name).not.toBeNull();
+    }
+  });
+
+  it("keeps each sum as the API gives it, and works none out (T38)", () => {
+    expect(refund("in_progress")).toMatchObject({
+      amountXof: 5_000,
+      receivedXof: 15_000,
+      feesXof: 0,
+      finalXof: 10_000,
+      givenBackXof: 0,
+      owedBackXof: 5_000,
+      takenBackXof: 0,
+    });
+    expect(refund("in_progress", { refund_owed_xof: 1 })?.owedBackXof).toBe(1);
+    // What could still go back beyond all that limits the server, not a page.
+    expect(JSON.stringify(refund("in_progress"))).not.toMatch(/still|refundable/iu);
+  });
+
+  it("says whether the partner was ever asked for it, which the state doesn't: late, it may never have left", () => {
+    expect(refund("late")?.wasSent).toBe(true);
+    expect(refund("late", { sent_at: undefined })).toMatchObject({ wasSent: false, state: "to_verify" });
+  });
+
+  it("never offers another while the partner can still be asked about this one (T41)", () => {
+    expect(refund("late")).toMatchObject({ canCheck: true, canResend: false });
+    expect(refund("refused")).toMatchObject({ canCheck: false, canResend: true });
+    expect(refund("refused", { can_check: true })).toMatchObject({ canCheck: true, canResend: false });
+    expect(refund("awaiting_recovery")).toMatchObject({ canCheck: false, canResend: false, awaitingRecovery: true });
+  });
+
+  it("is refused whole when a field isn't one Studio reads", () => {
+    for (const more of [
+      { version: 0 },
+      { version: "3" },
+      { received_xof: undefined },
+      { can_resend: undefined },
+      { history: [{ kind: "guessed", at: "2026-12-05T10:00:00Z" }] },
+      { replaced_by: "../x" },
+    ]) {
+      expect(refund("late", more), JSON.stringify(more)).toBeNull();
+    }
+  });
+
+  it("keeps the reply to a question and what the partner said, apart from where the refund stands (T34)", () => {
+    expect(pickAskedRefund(example("reconcileStudioRefund", "confirmed"))).toEqual({
+      reply: "answered",
+      said: "confirmed",
+      state: "confirmed",
+    });
+    expect(pickAskedRefund(example("reconcileStudioRefund", "unreachable"))).toMatchObject({ reply: "unreachable" });
+    const elsewhere = { ...example("getStudioRefund", "confirmed"), state: "to_verify", trouble: "mismatch" };
+    expect(pickAskedRefund({ reply: "answered", refund: elsewhere })).toMatchObject({
+      said: "confirmed",
+      state: "to_verify",
+    });
+    expect(pickAskedRefund({ reply: "sent", refund: elsewhere })).toBeNull();
+    expect(pickAskedRefund({ reply: "answered" })).toBeNull();
+  });
+});
+
+describe("« Suivi »", () => {
+  it("counts its four dates from the API's time, in the branches' time (T1)", () => {
+    const at = (readAt: string) => LOOKS.map((look) => lookAt(look, readAt));
+    expect(at("2026-12-05T10:07:31.250Z")).toEqual([
+      "2026-12-05T14:07:00.000Z",
+      "2026-12-06T09:00:00.000Z",
+      "2026-12-07T09:00:00.000Z",
+      "2026-12-12T09:00:00.000Z",
+    ]);
+    // Over midnight, a month and a year.
+    expect(at("2026-12-31T23:30:00Z")).toEqual([
+      "2027-01-01T03:30:00.000Z",
+      "2027-01-01T09:00:00.000Z",
+      "2027-01-02T09:00:00.000Z",
+      "2027-01-07T09:00:00.000Z",
+    ]);
+    expect(lookChoices("2026-12-05T10:07:31Z").map(({ label, when }) => [label, when])).toEqual([
+      ["Dans 4 heures", `5${NBSP}décembre à 14:07`],
+      ["Demain", `6${NBSP}décembre à 9${NBSP}h`],
+      ["Dans 2 jours", `7${NBSP}décembre à 9${NBSP}h`],
+      ["Dans une semaine", `12${NBSP}décembre à 9${NBSP}h`],
+    ]);
+  });
+
+  it("sends the date and the note, trimmed, or says what it lacks", () => {
+    const readAt = "2026-12-05T10:00:00Z";
+    const next_check_at = "2026-12-06T09:00:00.000Z";
+    expect(followBody({ ...NOTHING_TYPED, look: "tomorrow" }, readAt)).toEqual({ body: { next_check_at } });
+    expect(followBody({ ...NOTHING_TYPED, look: "tomorrow", note: " Vu avec eux. " }, readAt)).toEqual({
+      body: { next_check_at, note: "Vu avec eux." },
+    });
+    expect(followBody({ ...NOTHING_TYPED, note: "x".repeat(REASON_MAX + 1) }, readAt)).toEqual({
+      missing: ["look", "note"],
+    });
+    expect(typedOf({ reason: "x".repeat(5_000), look: "never", note: "" })).toEqual({
+      reason: "x".repeat(REASON_MAX + 100),
+      look: null,
+      note: "",
+    });
+  });
+});
