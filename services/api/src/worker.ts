@@ -13,6 +13,7 @@ import { commitOfImage } from "./ai-evaluation.ts";
 import { fakeEmbedding } from "./ai/embedding.ts";
 import { evaluatedModels } from "./ai/workers-ai.ts";
 import { connect } from "./db/connection.ts";
+import { simulatedPartnerPresent } from "./money/simulated-partner.ts";
 import { readStorageConfig } from "./storage/config.ts";
 import { supabaseStorage } from "./storage/supabase.ts";
 import { prepareClock } from "./time/clock.ts";
@@ -25,6 +26,7 @@ if (environment !== "dev" && environment !== "prod") throw new Error("worker: MO
 const storage = supabaseStorage(readStorageConfig(process.env));
 const sql = connect(url);
 const clock = await prepareClock(environment, sql);
+await simulatedPartnerPresent(environment, sql);
 
 const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
