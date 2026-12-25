@@ -8,7 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Linking } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -64,6 +64,7 @@ const PAGE = "/pro/boutique/assistance/dossier?id=cas_1";
 const FAN = "Ventilateur sur pied 16 pouces";
 const QUESTION = "Avez-vous vérifié l’article avec le client avant la remise ?";
 const ANSWER = "Oui, nous l’avons branché ensemble au comptoir.";
+const WHY_ADD = "Nous avons aussi gardé le ticket.";
 const DECISION = "L’article a été remis avec une grille cassée.";
 const before = (minutes: number) => new Date(Date.parse(world.intentTime) - minutes * 60_000).toISOString();
 const after = (minutes: number) => before(-minutes);
@@ -687,6 +688,10 @@ describe("the answer", () => {
     expect(screen.getByTestId("shop-case-message")).toHaveTextContent(DECISION);
     expect(screen.queryByTestId("case-text")).toBeNull();
     expect(screen.queryByText(ANSWER)).toBeNull();
+    // Nothing more can be written there: the words don't wait anywhere, and never become the appeal's.
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "case-draft", "cas_1"))).toBeUndefined();
+    await press("case-contest");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
   });
 
   test("the time to answer passes while the page is open: it says so, and the answer still goes (T1, FQ128)", async () => {
@@ -750,6 +755,39 @@ describe("the answer", () => {
     expect(sent("POST", SEND)).toEqual([]);
   });
 
+  test("a colleague answered while it was being written: the words are there to add", async () => {
+    awa();
+    await open(PAGE);
+    await write(ANSWER);
+    const one = mine();
+    one.question = {
+      ...(one.question as NonNullable<FakeShopCase["question"]>),
+      waits: false,
+      answered_at: world.intentTime,
+    };
+    await readAgain();
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    await press("case-add");
+    expect(screen.getByTestId("case-text").props.value).toBe(ANSWER);
+  });
+
+  test("Mon Bro asks while a precision is being written: it isn't sent as the answer, and comes back after it", async () => {
+    awa();
+    const { question } = mine();
+    delete mine().question;
+    await open(PAGE);
+    await press("case-add");
+    await write(WHY_ADD);
+    if (question) mine().question = question;
+    await readAgain();
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma réponse");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+    await write(ANSWER);
+    await press("case-send");
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY_ADD);
+    expect(sent("POST", SEND).map(({ body }) => body)).toEqual([{ text: ANSWER }]);
+  });
+
   test("a case the shop can't add to has neither a field nor a way to one", async () => {
     awa([dispute(decided())]);
     await open(PAGE);
@@ -785,6 +823,716 @@ describe("the answer", () => {
     await readAgain();
     expect(screen.getByTestId("shop-case-money")).toHaveTextContent(/rendus au prestataire le/u);
     expect(screen.queryByTestId("shop-case-to-return")).toBeNull();
+  });
+});
+
+const APPEAL = `${READ}/appeal`;
+const WHY = "La grille était entière quand le client est parti.";
+const contested = () => ({
+  state: "appealed" as const,
+  can_appeal: false,
+  can_add: true,
+  history: [...mine().history, { kind: "appealed", at: world.intentTime, text: WHY }],
+});
+
+describe("contesting a decision", () => {
+  const OWING = { reference: "R6YB-2KVN", sale_reference: "V5KD-8HWN", owed_xof: 10_000 };
+
+  test("once, in words alone: what was sent, that Mon Bro reads it, and that the decision applies meanwhile (F12, FQ128)", async () => {
+    awa([dispute(decided())]);
+    await open(PAGE);
+    expect(screen.getByText(tp("cases.contest.note"))).toBeTruthy();
+    expect(screen.queryByTestId("case-add")).toBeNull();
+    await press("case-contest");
+    // The field's own words; no photo goes with an appeal; the way there leaves, its line stays once.
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer mon recours");
+    expect(screen.queryByTestId("case-photo-add")).toBeNull();
+    expect(screen.queryByTestId("case-contest")).toBeNull();
+    expect(screen.getAllByText(tp("cases.contest.note"))).toHaveLength(1);
+    expect(disabled("case-send")).toBe(true);
+    await write(`  ${WHY}  `);
+    await press("case-send");
+    expect(sent("POST", APPEAL).map(({ body }) => body)).toEqual([{ statement: WHY }]);
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.contest.sent"));
+    expect(screen.getByText(/^Votre recours ·/u)).toBeTruthy();
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(screen.getByTestId("shop-case-status")).toHaveTextContent("Mon Bro relit votre recours.");
+    expect(screen.getByTestId("shop-case-meanwhile")).toHaveTextContent("La décision s’applique en attendant.");
+    // What was decided stands, and it can't be contested twice; something can still be added.
+    expect(screen.getByTestId("shop-case-title")).toHaveTextContent("L’argent sera rendu au client");
+    expect(screen.getByTestId("shop-case-message")).toHaveTextContent(DECISION);
+    expect(screen.queryByTestId("case-contest")).toBeNull();
+    expect(screen.getByTestId("case-add")).toBeTruthy();
+  });
+
+  test("the answer to it is read under the decision, which nothing changes", async () => {
+    awa([dispute(decided())]);
+    Object.assign(mine(), contested());
+    Object.assign(mine(), {
+      state: "resolved",
+      can_add: false,
+      history: [
+        ...mine().history,
+        { kind: "appeal_answered", at: world.intentTime, text: "La décision est maintenue." },
+      ],
+    });
+    await open(PAGE);
+    expect(screen.getByText(/^Réponse à votre recours ·/u)).toBeTruthy();
+    expect(screen.getByText("La décision est maintenue.")).toBeTruthy();
+    expect(screen.getByTestId("shop-case-title")).toHaveTextContent("L’argent sera rendu au client");
+    for (const one of ["shop-case-status", "shop-case-meanwhile", "case-contest", "case-add"])
+      expect([one, screen.queryByTestId(one)]).toEqual([one, null]);
+  });
+
+  test("a decision for the shop has nothing to contest, nor one contested already", async () => {
+    awa([dispute(decided({ can_appeal: false }))]);
+    await open(PAGE);
+    expect(screen.queryByTestId("case-contest")).toBeNull();
+    expect(screen.queryByText(tp("cases.contest.note"))).toBeNull();
+  });
+
+  test("a kind this version doesn't know, open to Finance: it reads the decision and isn't offered to contest it (T20)", async () => {
+    awa([dispute({ ...decided(), kind: "payout" })], FINANCE);
+    await open(PAGE);
+    expect(screen.getByTestId("shop-case-title")).toHaveTextContent("L’argent sera rendu au client");
+    expect(screen.queryByTestId("case-contest")).toBeNull();
+  });
+
+  test("a lost answer goes again under the same key, once (T54), and is never mixed with a precision's", async () => {
+    awa([dispute(decided({ can_add: true, debt: OWING }))]);
+    await open(PAGE);
+    await press("case-contest");
+    await write(WHY);
+    reply(`POST ${APPEAL}`, lostOnTheWay);
+    await press("case-send");
+    expect(screen.getByTestId("case-notice")).toHaveTextContent(tp("cases.unconfirmed"));
+    // Held as it was, and never closed until its fate is known.
+    expect(screen.queryByTestId("case-cancel")).toBeNull();
+    await write("Autre chose.");
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+    await press("case-send");
+    const tries = sent("POST", APPEAL);
+    expect([tries.length, new Set(tries.map(({ key }) => key)).size]).toEqual([2, 1]);
+    expect(mine().history.filter(({ kind }) => kind === "appealed")).toHaveLength(1);
+    expect(sent("POST", SEND)).toHaveLength(0);
+    // The precision's field opens empty.
+    await press("case-add");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+  });
+
+  test("the page left while it's on its way: what was written is there again, and goes once (T54)", async () => {
+    awa([dispute(decided())]);
+    await open("/pro/boutique/assistance");
+    await press("case-row-cas_1");
+    await press("case-contest");
+    await write(WHY);
+    reply(`POST ${APPEAL}`, down);
+    await press("case-send");
+    await goBack();
+    await press("case-row-cas_1");
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer mon recours");
+    await press("case-send");
+    const tries = sent("POST", APPEAL);
+    expect([tries.length, new Set(tries.map(({ key }) => key)).size]).toEqual([2, 1]);
+  });
+
+  test("an answer and an appeal each keep their own words, the page left in between", async () => {
+    awa([dispute({ ...decided({ can_add: true, debt: OWING }), question: dispute().question as never })]);
+    await open("/pro/boutique/assistance");
+    await press("case-row-cas_1");
+    await write(ANSWER);
+    await goBack();
+    await press("case-row-cas_1");
+    await press("case-contest");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+    await write(WHY);
+    await goBack();
+    await press("case-row-cas_1");
+    expect(screen.getByTestId("case-text").props.value).toBe(ANSWER);
+    await press("case-contest");
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+  });
+
+  test("contested by someone else meanwhile: nothing is sent, the page says so and shows it", async () => {
+    awa([dispute(decided())]);
+    await open(PAGE);
+    await press("case-contest");
+    await write("Autre raison.");
+    Object.assign(mine(), contested());
+    await press("case-send");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.moved"));
+    expect(screen.getByText(WHY)).toBeTruthy();
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    expect(mine().history.filter(({ kind }) => kind === "appealed")).toHaveLength(1);
+    // The words of an appeal that can't go any more don't wait anywhere.
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "case-draft", "cas_1:appeal"))).toBeUndefined();
+  });
+
+  test("« Annuler » and Android's Back close it and keep its words; the precision has its own", async () => {
+    awa([dispute(decided({ can_add: true, debt: OWING }))]);
+    await open(PAGE);
+    await press("case-contest");
+    await write(WHY);
+    await press("case-cancel");
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    await press("case-add");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+    expect(screen.queryByTestId("case-contest")).toBeNull();
+    expect(await pressBack()).toBe(true);
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
+    await press("case-contest");
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+  });
+
+  test("sent while the other field is open: only its own closes, and what's typed in the other stays", async () => {
+    awa([dispute(decided({ can_add: true, debt: OWING }))]);
+    await open(PAGE);
+    await press("case-add");
+    await write(ANSWER);
+    const slow = held();
+    reply(`POST ${SEND}`, slow.reply);
+    await press("case-send");
+    // On its way, nothing closes it: neither « Annuler » nor Android's Back.
+    expect(disabled("case-cancel")).toBe(true);
+    expect(await pressBack()).toBe(true);
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
+    expect(screen.getByTestId("case-text").props.value).toBe(ANSWER);
+    await slow.release();
+    await settle();
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.add.sent"));
+  });
+
+  test("an answer that lands while the appeal is being written leaves its field as it is", async () => {
+    awa([dispute({ ...decided({ can_add: true, debt: OWING }), question: dispute().question as never })]);
+    await open(PAGE);
+    await write(ANSWER);
+    const slow = held();
+    reply(`POST ${SEND}`, slow.reply);
+    await press("case-send");
+    await press("case-contest");
+    // Mon Bro's question isn't read as the appeal's.
+    expect(screen.queryByTestId("shop-case-question")).toBeNull();
+    await write(WHY);
+    await slow.release();
+    await settle();
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.answer.sent"));
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+    await press("case-send");
+    expect(sent("POST", APPEAL).map(({ body }) => body)).toEqual([{ statement: WHY }]);
+  });
+
+  test("contested with a question still waiting: both are said, the appeal first", async () => {
+    awa([dispute({ ...decided({ can_add: true, debt: OWING }), question: dispute().question as never })]);
+    await open(PAGE);
+    await press("case-contest");
+    await write(WHY);
+    await press("case-send");
+    expect(screen.getByTestId("shop-case-status")).toHaveTextContent("Mon Bro relit votre recours.");
+    expect(screen.getByTestId("shop-case-meanwhile")).toBeTruthy();
+    expect(screen.getByTestId("shop-case-question")).toHaveTextContent(QUESTION);
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma réponse");
+  });
+
+  test("the focus goes to the field that opens, and back to « Contester cette décision »; a refusal leaves with the field", async () => {
+    awa([dispute(decided())]);
+    await open(PAGE);
+    const focused = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+    focused.mockClear();
+    await press("case-contest");
+    expect(focused.mock.calls.map(([, event]) => event)).toEqual(["focus"]);
+    await write(WHY);
+    reply(`POST ${APPEAL}`, refusing(422, "INVALID_REQUEST"));
+    await press("case-send");
+    expect(screen.getByTestId("case-notice")).toHaveTextContent(tp("cases.notSent"));
+    const before = focused.mock.calls.length;
+    await press("case-cancel");
+    expect(focused.mock.calls.slice(before).map(([, event]) => event)).toEqual(["focus"]);
+    await press("case-contest");
+    expect(screen.queryByTestId("case-notice")).toBeNull();
+    expect(screen.getByTestId("case-text").props.value).toBe(WHY);
+  });
+
+  test("Mon Bro asks about a decided case that may still be contested: one field at a time", async () => {
+    awa([dispute({ ...decided({ can_add: true, debt: OWING }), question: dispute().question as never })]);
+    await open(PAGE);
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma réponse");
+    await write(ANSWER);
+    await press("case-contest");
+    expect(screen.getAllByTestId("case-text")).toHaveLength(1);
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+    await press("case-cancel");
+    expect(screen.getByTestId("case-text").props.value).toBe(ANSWER);
+  });
+
+  test("the list says it's being read again", async () => {
+    awa([dispute(decided())]);
+    Object.assign(mine(), contested());
+    await open("/pro/boutique/assistance");
+    expect(screen.getByTestId("case-row-cas_1")).toHaveTextContent(/Mon Bro relit votre recours\.$/u);
+  });
+});
+
+const BLOCKED = "/pro/ventes/bloque";
+const PHOTO_SALE = { id: "ord_2", reference: "H6WN-2PQD", title: FAN, amount: 10_000 };
+function blocked(more: object = {}, role?: Role) {
+  awa([], role);
+  world.money.set(BRANCH, {
+    sums: { at_partner_xof: 20_000, blocked_xof: 10_000 },
+    sales: [{ ...PHOTO_SALE, reasons: ["partner_difference"], ...more }],
+  });
+}
+const opened = () => world.shopCases.get(BRANCH) ?? [];
+/** The business restricted by Mon Bro, its owner on Boutique. */
+function restricted(cases: FakeShopCase[] = []) {
+  awa(cases);
+  const merchant = [...world.merchants.values()][0];
+  if (!merchant) throw new Error("no merchant");
+  merchant.verification = { ...merchant.verification, status: "restricted", reason: "Une vérification est en cours." };
+}
+const ASK = "Pourquoi cette vente est-elle bloquée ?";
+
+describe("opening a case", () => {
+  test("from a blocked sale: its name, the message and a photo go once, then the case is there, over « Bloqué »", async () => {
+    blocked();
+    await open("/pro/ventes/argent");
+    await press("money-blocked");
+    expect(label("blocked-ask-ord_2")).toBe("Contacter l’assistance, Vente H 6 W N, 2 P Q D");
+    await press("blocked-ask-ord_2");
+    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen.getByTestId("new-case-about")).toHaveTextContent(FAN);
+    // Words are needed: a photo alone doesn't say what's asked.
+    nextPhoto({ name: "recu.jpg" });
+    await press("case-photo-add");
+    expect(disabled("case-send")).toBe(true);
+    await write(ASK);
+    await press("case-send");
+    const posts = sent("POST", LIST);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toEqual({
+      about: { type: "sale", sale_id: "ord_2" },
+      statement: ASK,
+      photo_upload_ids: [expect.any(String)],
+    });
+    expect(filesLeft()).toEqual([]);
+    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
+    expect(screen.getByTestId("shop-case-title")).toHaveTextContent("Votre question sur une vente");
+    expect(screen.getByText(ASK)).toBeTruthy();
+    expect(screen.getByText("1 photo jointe")).toBeTruthy();
+    // Back leads to « Bloqué », where the sale now has its case.
+    await goBack();
+    expect(screen).toHavePathname(BLOCKED);
+    expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
+    expect(screen.getByTestId("blocked-case-ord_2")).toBeTruthy();
+  });
+
+  test("who may: neither the finance role on « Bloqué », nor by its address; nor anyone who can't read the money (T20)", async () => {
+    blocked({}, FINANCE);
+    await open(BLOCKED);
+    expect(screen.getByTestId("blocked-ord_2")).toBeTruthy();
+    expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
+    await act(() => {
+      router.push("/pro/ventes/nouveau-dossier?id=ord_2");
+    });
+    await settle();
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    expect(screen.getByText("Accès à l’assistance refusé")).toBeTruthy();
+    await become(MANAGER);
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    await become(CASHIER);
+    expect(screen.queryByTestId("case-text")).toBeNull();
+  });
+
+  test("a sale held only by what holds them all has no way of its own", async () => {
+    blocked({ reasons: ["account_not_verified"] });
+    world.money.set(BRANCH, { ...world.money.get(BRANCH), wide: ["account_not_verified"] });
+    await open(BLOCKED);
+    expect(screen.getByTestId("blocked-ord_2")).toBeTruthy();
+    expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
+  });
+
+  test("a sale that isn't blocked, or another branch's: said, and nothing to send (T7)", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_9");
+    expect(screen.getByTestId("new-case-gone")).toHaveTextContent("Cette vente n’est plus bloquée.");
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    expect(screen.queryByTestId("case-send")).toBeNull();
+  });
+
+  test("the sale no longer blocked while it's written about: it stays named, and the message goes", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    const all = world.money.get(BRANCH);
+    world.money.set(BRANCH, { ...all, sales: [] });
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: keys.branch(BRANCH, "blocked"), exact: true });
+    });
+    await settle();
+    expect(screen.getByTestId("new-case-about")).toHaveTextContent(FAN);
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+    world.money.set(BRANCH, all ?? {});
+    await press("case-send");
+    expect(opened()).toHaveLength(1);
+  });
+
+  /** A case open about the same sale, a customer's or the shop's, found out by the server's refusal. */
+  const about = (one: { id: string; reference: string }) => ({
+    ...dispute().sale,
+    sale_id: one.id,
+    reference: one.reference,
+  });
+  async function askThen(cases: FakeShopCase[]) {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    world.shopCases.set(BRANCH, cases);
+    await press("case-send");
+  }
+
+  test("a case was open already: the page leads there, says the message didn't go, and has the words to send", async () => {
+    const one = dispute({ kind: "sale", sale: about(PHOTO_SALE) });
+    delete one.question;
+    await askThen([dispute({ id: "cas_9" }), one]);
+    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen.getByTestId("shop-case-line")).toHaveTextContent(/2PQD$/);
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.already"));
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma précision");
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+    await press("case-send");
+    expect(sent("POST", SEND).map(({ body }) => body)).toEqual([{ text: ASK }]);
+    await goBack();
+    expect(screen).toHavePathname(BLOCKED);
+  });
+
+  test("Mon Bro's question waits on that case: it's answered first, and the message is never sent as its answer", async () => {
+    await askThen([dispute({ sale: about(PHOTO_SALE) })]);
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.asked"));
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma réponse");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+    await write(ANSWER);
+    await press("case-send");
+    // Then the message, in its own field.
+    expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma précision");
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+    await press("case-send");
+    expect(sent("POST", SEND).map(({ body }) => body)).toEqual([{ text: ANSWER }, { text: ASK }]);
+  });
+
+  test("the case found is already contested: it says that the message didn't go too", async () => {
+    const one = dispute({ ...decided(), sale: about(PHOTO_SALE) });
+    world.shopCases.set(BRANCH, [one]);
+    Object.assign(one, { state: "appealed", can_appeal: false, can_add: true });
+    await askThen([one]);
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.already"));
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+  });
+
+  test("something already written to add there: the message goes under it", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    const one = dispute({ sale: about(PHOTO_SALE) });
+    delete one.question;
+    world.shopCases.set(BRANCH, [one]);
+    queryClient.setQueryData(keys.branch(BRANCH, "case-draft", "cas_1:add"), {
+      text: ANSWER,
+      uploadId: null,
+      lost: null,
+    });
+    await press("case-send");
+    expect(screen.getByTestId("case-text").props.value).toBe(`${ANSWER}\n\n${ASK}`);
+  });
+
+  test("both can't go together: the page stays, says that nothing was sent, and keeps the words", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    world.shopCases.set(BRANCH, [dispute({ sale: about(PHOTO_SALE) })]);
+    queryClient.setQueryData(keys.branch(BRANCH, "case-draft", "cas_1:add"), {
+      text: "a".repeat(990),
+      uploadId: null,
+      lost: null,
+    });
+    await press("case-send");
+    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.moved"));
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+  });
+
+  test("the open case is about something else, and this sale's is over: nobody is led to either, nor the words", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    reply(`POST ${LIST}`, refusing(409, "STATE_CONFLICT"));
+    world.shopCases.set(BRANCH, [dispute(), dispute({ ...decided(), id: "cas_2", sale: about(PHOTO_SALE) })]);
+    await press("case-send");
+    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "case-draft", "cas_1:add"))).toBeUndefined();
+  });
+
+  test("the page left before a refusal: nobody is led anywhere, and nothing is written on the open case", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    const slow = held();
+    reply(`POST ${LIST}`, slow.reply);
+    await press("case-send");
+    world.shopCases.set(BRANCH, [dispute({ sale: about(PHOTO_SALE) })]);
+    await goBack();
+    await slow.release();
+    await settle();
+    expect(screen).toHavePathname(BLOCKED);
+    expect(queryClient.getQueryData(keys.branch(BRANCH, "case-draft", "cas_1:add"))).toBeUndefined();
+  });
+
+  test("on another tab when the answer comes: nobody is pulled out of it; back there, the case is there, and Back leads to « Bloqué »", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    const slow = held();
+    reply(`POST ${LIST}`, slow.reply);
+    await press("case-send");
+    await press("tab-accueil");
+    expect(screen).toHavePathname("/pro/accueil");
+    await slow.release();
+    await settle();
+    expect(screen).toHavePathname("/pro/accueil");
+    await press("tab-ventes");
+    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
+    await goBack();
+    expect(screen).toHavePathname(BLOCKED);
+  });
+
+  test("« Votre message est envoyé. » is said once, and never by an address", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    await press("case-send");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
+    await act(() => {
+      router.push("/pro/ventes/dossier?id=cas_new_1&from=sent");
+    });
+    await settle();
+    expect(screen.getByTestId("shop-case-title")).toBeTruthy();
+    expect(screen.queryByTestId("shop-case-told")).toBeNull();
+  });
+
+  test("another sale at the same page starts from its own name and an empty field", async () => {
+    blocked();
+    const other = { ...PHOTO_SALE, id: "ord_3", reference: "K7TM-4WXC", title: "Mixeur", reasons: ["refund_open"] };
+    const all = world.money.get(BRANCH);
+    world.money.set(BRANCH, { ...all, sales: [...(all?.sales ?? []), other] });
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    await act(() => {
+      router.setParams({ id: "ord_3" });
+    });
+    await settle();
+    expect(screen.getByTestId("new-case-about")).toHaveTextContent("Mixeur");
+    expect(screen.getByTestId("case-text").props.value).toBe("");
+  });
+
+  test("refused with nothing to lead to: it says so, and the words stay", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    reply(`POST ${LIST}`, refusing(409, "STATE_CONFLICT"));
+    const announced = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+    announced.mockClear();
+    await press("case-send");
+    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.moved"));
+    expect(announced.mock.calls.flat().filter((words) => words === tp("cases.new.moved"))).toHaveLength(1);
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+    // Tried again, what the page said of the last try leaves with it.
+    reply(`POST ${LIST}`, refusing(422, "INVALID_REQUEST"));
+    await press("case-send");
+    expect(screen.queryByTestId("shop-case-told")).toBeNull();
+    expect(screen.getByTestId("case-notice")).toHaveTextContent(tp("cases.notSent"));
+    await press("case-send");
+    expect(opened()).toHaveLength(1);
+  });
+
+  test("a lost answer goes again under the same key: one case (T54)", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    reply(`POST ${LIST}`, down);
+    await press("case-send");
+    expect(screen.getByTestId("case-notice")).toHaveTextContent(tp("cases.unconfirmed"));
+    await press("case-send");
+    const tries = sent("POST", LIST);
+    expect([tries.length, new Set(tries.map(({ key }) => key)).size]).toEqual([2, 1]);
+    expect(opened()).toHaveLength(1);
+    expect(screen).toHavePathname("/pro/ventes/dossier");
+  });
+
+  test("the page left while it's on its way: nobody is taken anywhere, and « Bloqué » has the case", async () => {
+    blocked();
+    await open(BLOCKED);
+    await press("blocked-ask-ord_2");
+    await write(ASK);
+    const slow = held();
+    reply(`POST ${LIST}`, slow.reply);
+    await press("case-send");
+    await goBack();
+    await slow.release();
+    await settle();
+    expect(screen).toHavePathname(BLOCKED);
+    expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
+    // Opened later, the case shows the message itself: nothing was kept to say of a send.
+    await press("blocked-case-ord_2");
+    expect(screen.getByTestId("shop-case-title")).toBeTruthy();
+    expect(screen.queryByTestId("shop-case-told")).toBeNull();
+  });
+
+  test("offline: the button is off and says why; the words stay (T52)", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await settle();
+    expect(disabled("case-send")).toBe(true);
+    expect(screen.getByTestId("case-text").props.value).toBe(ASK);
+    expect(persisted()).not.toContain(ASK);
+  });
+
+  test("never read: the panel and « Réessayer »", async () => {
+    blocked();
+    reply(`GET /v1/branches/${BRANCH}/blocked-sales`, down, down, down);
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    expect(screen.queryByTestId("case-send")).toBeNull();
+    await settle(20_000);
+    expect(screen.getByTestId("new-case-failed")).toHaveTextContent(/Impossible d’afficher cette vente/u);
+    await press("new-case-retry");
+    expect(screen.getByTestId("new-case-about")).toHaveTextContent(FAN);
+  });
+
+  test("from the restriction: the case is about it, never another one that's open, and answered in « Assistance »", async () => {
+    restricted([dispute()]);
+    await open("/pro/boutique");
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique/assistance/nouveau");
+    expect(screen.getByTestId("new-case-about")).toHaveTextContent("Restriction de la boutique");
+    expect(screen.getByText(tp("cases.new.note"))).toBeTruthy();
+    await write("La restriction est-elle toujours en place ?");
+    await press("case-send");
+    expect(sent("POST", LIST).map(({ body }) => body)).toEqual([
+      { about: { type: "restriction" }, statement: "La restriction est-elle toujours en place ?" },
+    ]);
+    expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
+    expect(screen.getByTestId("shop-case-title")).toHaveTextContent("Votre question sur la restriction");
+    await goBack();
+    expect(screen).toHavePathname("/pro/boutique");
+    // One at a time: the same way now leads to it, and Boutique has « Assistance ».
+    expect(screen.getByTestId("verification-cases")).toBeTruthy();
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
+  });
+
+  test("the restriction's page by its address: neither Finance nor a cashier (T20)", async () => {
+    restricted();
+    const access = world.pro.branches[0];
+    if (access) world.pro.branches[0] = { ...access, ...FINANCE };
+    await open("/pro/boutique/assistance/nouveau");
+    expect(screen.getByText("Accès à l’assistance refusé")).toBeTruthy();
+    await become(CASHIER);
+    expect(screen.queryByTestId("case-text")).toBeNull();
+    expect(screen.queryByTestId("case-send")).toBeNull();
+  });
+
+  test("tapped before the cases are read: the page opens, and an open case about it is found by sending", async () => {
+    const mine = dispute({ kind: "restriction" });
+    for (const field of ["sale", "question", "problem", "held_xof"] as const) Reflect.deleteProperty(mine, field);
+    restricted([mine]);
+    const slow = held();
+    reply(`GET ${LIST}`, slow.reply);
+    await open("/pro/boutique");
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique/assistance/nouveau");
+    await slow.release();
+    await settle();
+    await write("Est-ce bientôt fini ?");
+    await press("case-send");
+    expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
+    expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.already"));
+  });
+
+  test("an earlier case about the restriction, decided: a new one may be opened", async () => {
+    const old = dispute({ ...decided(), kind: "restriction" });
+    delete old.sale;
+    restricted([old]);
+    await open("/pro/boutique");
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique/assistance/nouveau");
+  });
+
+  test("a server without the cases yet: « Contacter l'assistance » still leads to the site's help", async () => {
+    restricted();
+    reply(`GET ${LIST}`, refusing(404, "NOT_FOUND"), refusing(404, "NOT_FOUND"), refusing(404, "NOT_FOUND"));
+    const site = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await open("/pro/boutique");
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique");
+    expect(site).toHaveBeenCalledTimes(1);
+    site.mockRestore();
+  });
+
+  test("a shop still being checked: « Contacter l'assistance » is the site's help, not a case about a restriction", async () => {
+    restricted();
+    const merchant = [...world.merchants.values()][0];
+    if (merchant) merchant.verification = { ...merchant.verification, status: "submitted" };
+    const site = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await open("/pro/boutique");
+    await press("verification-support");
+    expect(screen).toHavePathname("/pro/boutique");
+    expect(site).toHaveBeenCalledTimes(1);
+    site.mockRestore();
+  });
+
+  test("a server without the cases yet: « Bloqué » offers no way to open one", async () => {
+    blocked();
+    reply(`GET ${LIST}`, refusing(404, "NOT_FOUND"), refusing(404, "NOT_FOUND"));
+    await open(BLOCKED);
+    expect(screen.getByTestId("blocked-ord_2")).toBeTruthy();
+    expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
+  });
+
+  test("signed out while it's on its way: nothing of the case comes back into the memory (T14)", async () => {
+    blocked();
+    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await write(ASK);
+    const slow = held();
+    reply(`POST ${LIST}`, slow.reply);
+    await press("case-send");
+    await act(() => {
+      router.replace("/moi");
+      queryClient.clear();
+    });
+    await slow.release();
+    await settle();
+    expect(
+      JSON.stringify(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .map(({ state }) => state.data),
+      ),
+    ).not.toContain(ASK);
   });
 });
 

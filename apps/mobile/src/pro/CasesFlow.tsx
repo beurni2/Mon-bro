@@ -1,67 +1,98 @@
-// A shop's cases as a person uses them (Stage 4, slice 6a; M19; ux §15, §26; spec §17, §18; T1, T6, T7, T9, T14, T20,
-// T52, T54; FQ128; docs/plans/stage-4-app-shop-disputes.md), for the branch's owner, its manager and its finance role;
-// each reads only the kinds its role allows (src/pro/caseWords.ts `mayReadCase`), and anyone else asks for nothing.
+// A shop's cases as a person uses them (Stage 4, slices 6a and 6b; M19; ux §15, §26; spec §17, §18; T1, T6, T7, T9, T14,
+// T20, T52, T54; FQ128; docs/plans/stage-4-app-shop-disputes.md, docs/plans/stage-4-app-shop-cases.md), for the branch's
+// owner, its manager and its finance role; each reads only the kinds its role allows (src/pro/caseWords.ts `mayReadCase`),
+// and anyone else asks for nothing.
 // - « Assistance » lists them; a case opens in Boutique, or over « Bloqué » in Ventes, so Back leads where it was opened.
 // - Each is read again when it shows, in memory only (T14); read, then offline or failed: as last read, with when.
-// - The answer goes under one key for every try, and what was sent stays as it was until its fate is known (T54).
-//   STATE_CONFLICT means the case moved on: it's read again and shown as it is, and what wasn't sent is said. An answer
-//   may be an earlier try's, replayed as it was then: the case is read again after each.
+// - What the shop writes goes by src/pro/writing.ts: once, whatever is lost on the way (T54). STATE_CONFLICT means the case
+//   moved on: it's read again and shown as it is, and what wasn't sent is said. An answer may be an earlier try's,
+//   replayed as it was then: the case is read again after each.
+// - A decision is contested once, by whoever manages the branch: a second field, apart from a precision's.
+// - A new case is about a blocked sale or the restriction, and leads to its page. When one is open already the page says
+//   so and leads there, what was written kept for it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState, type ComponentRef } from "react";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
-import { useOnline } from "../api/online.ts";
-import { retryable } from "../api/query.ts";
-import { answerShopCase, shopCaseQuery, shopCasesQuery, type ShopAnswer } from "../api/shopCases.ts";
+import type { Fetched } from "../api/query.ts";
+import {
+  answerShopCase,
+  contestShopCase,
+  openShopCase,
+  shopCaseQuery,
+  shopCasesQuery,
+  type CaseAbout,
+  type ShopCase,
+  type ShopCaseSummary,
+  type Written,
+} from "../api/shopCases.ts";
+import { blockedMoneyQuery } from "../api/shopMoney.ts";
 import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
-import { failureOf } from "../prefs/save.ts";
-import { JUDGED, photoRefused } from "../requests/CaseFormFlow.tsx";
-import { useEvidence } from "../requests/evidence.ts";
-import { waitText } from "../screens/failures.ts";
-import { CasesPage, ShopCasePage } from "../screens/ShopCases.tsx";
-import type { SendNotice } from "../screens/Support.tsx";
-import { useHere } from "../session/here.ts";
+import type { Stops } from "../screens/Money.tsx";
+import { CasesPage, NewCasePage, ShopCasePage } from "../screens/ShopCases.tsx";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
-import { caseListOf, mayReadCase, mayReadCases, shopCaseViewOf } from "./caseWords.ts";
+import {
+  caseListOf,
+  mayOpenCase,
+  mayReadCase,
+  mayReadCases,
+  newCaseOf,
+  shopCaseViewOf,
+  type NewCaseView,
+} from "./caseWords.ts";
+import { useOpensCases, useShopCases } from "./casesRead.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { useMoney } from "./MoneyFlow.tsx";
+import { readsMoney, useMoney } from "./MoneyFlow.tsx";
 import { useGate } from "./ProductsFlow.tsx";
+import { EMPTY, joined, useWriting, type Draft } from "./writing.ts";
 
 export const CASES = "/pro/boutique/assistance";
 const CASE = "/pro/boutique/assistance/dossier";
+/** A case opened from « Bloqué » stays over it, in Ventes. */
+const SALE_CASE = "/pro/ventes/dossier";
 
 /** Whether any of the active branch's cases is this person's to read (T20). */
 export const readsCases = (context: ProContextState) =>
   context.active !== null && mayReadCases(context.active.capabilities);
 
-function useShopCases(branchId: string, allowed: boolean) {
-  const send = useApi();
-  return useQuery({
-    queryKey: keys.branch(branchId, "cases"),
-    queryFn: shopCasesQuery(send, branchId),
-    enabled: allowed,
-  });
-}
+/** What's still open about the restriction, if anything. */
+const aboutRestriction = (one: ShopCaseSummary) => one.kind === "restriction" && one.state !== "resolved";
 
-/** The way to « Assistance » from Boutique, once the shop has a case this person may read; none until then. */
-export function useWayToCases(active: BranchAccess | null): (() => void) | undefined {
+/** The ways from Boutique: to « Assistance », once the shop has a case this person may read; and, for a restricted shop's
+ * « Contacter l'assistance », to the case about the restriction, the one that's open or a new one, unless the server has
+ * no cases yet. */
+export function useWaysToCases(active: BranchAccess | null): {
+  list: (() => void) | undefined;
+  restriction: (() => void) | undefined;
+} {
   const router = useRouter();
   const branchId = active?.branch.id ?? "";
   const capabilities = active?.capabilities ?? [];
   const allowed = active !== null && mayReadCases(capabilities);
   const query = useShopCases(branchId, allowed);
   useReadOnReturn(branchId, "cases", allowed, true);
-  if (!allowed || !query.data?.data?.items.some((one) => mayReadCase(one.kind, capabilities))) return undefined;
-  return () => {
-    router.push(CASES);
+  const opens = useOpensCases(active);
+  const cases = allowed ? query.data?.data?.items : undefined;
+  const open = cases?.find(aboutRestriction);
+  return {
+    list: cases?.some((one) => mayReadCase(one.kind, capabilities))
+      ? () => {
+          router.push(CASES);
+        }
+      : undefined,
+    restriction: opens
+      ? () => {
+          if (open) router.push({ pathname: CASE, params: { id: open.id } });
+          else router.push("/pro/boutique/assistance/nouveau");
+        }
+      : undefined,
   };
 }
 
@@ -111,31 +142,26 @@ export function ShopCaseScreen() {
   );
 }
 
-/** What became of a send that didn't succeed. `held`: an earlier try's answer is unknown, and only a refusal that
- * judged this one (`JUDGED`) settles it. */
-function noticeOf(error: unknown, held: boolean): SendNotice {
-  const failure = failureOf(error);
-  if (retryable(error) || (held && !JUDGED.includes(failure.kind)))
-    return { text: tp("cases.unconfirmed"), wait: true };
-  if (failure.kind === "rateLimited")
-    return {
-      text:
-        failure.waitSeconds === null
-          ? tp("cases.tooManyLater")
-          : tp("cases.tooMany", { time: waitText(failure.waitSeconds) }),
-      wait: true,
-    };
-  if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY")
-    return { text: tp("attach.errors.slow"), wait: true };
-  return { text: tp("cases.notSent"), wait: false };
+/** What an answer brought is kept, and read again: it may be an earlier try's. A read on its way would put the case back as
+ * it was: it's cancelled first. */
+function useLanding(branchId: string) {
+  const client = useQueryClient();
+  return async (answer: Fetched<ShopCase>, still: () => boolean) => {
+    const caseKey = keys.branch(branchId, "case", answer.data.id);
+    await client.cancelQueries({ queryKey: caseKey, exact: true });
+    if (still()) client.setQueryData(caseKey, answer);
+    for (const what of ["cases", "dashboard", "blocked"])
+      void client.invalidateQueries({ queryKey: keys.branch(branchId, what), exact: true });
+    void client.invalidateQueries({ queryKey: caseKey, exact: true });
+  };
 }
 
-/** What's written about a case, in this phone's memory alone until it's sent (T14): the page may close before a send's
- * answer comes. `lost`: what a send took with it, whose answer isn't known. It goes with the right to read the case
- * (src/api/cache.ts `NEEDS`). */
-type Draft = { text: string; uploadId: string | null; lost: (ShopAnswer & { key: string }) | null };
-const EMPTY: Draft = { text: "", uploadId: null, lost: null };
-const bodyOf = ({ text, photoId }: ShopAnswer) => JSON.stringify([text, photoId]);
+/** What « Contacter l'assistance » did, said once by the case it leads to: it was just opened, or was open already, Mon
+ * Bro's question waiting there or not. In memory alone, never in the address. */
+type News = { what: "sent" | "already" | "asked"; decided: boolean };
+const newsKey = (branchId: string, caseId: string) => keys.branch(branchId, "case-news", caseId);
+/** A precision's own words, apart from an answer's: what's added is never sent as the answer to a question. */
+const precisionKey = (branchId: string, caseId: string) => keys.branch(branchId, "case-draft", `${caseId}:add`);
 
 type CaseProps = { context: ProContextState; active: BranchAccess; caseId: string };
 
@@ -143,124 +169,101 @@ function ShopCaseOf({ context, active, caseId }: CaseProps) {
   const header = useProHeader(context);
   const send = useApi();
   const client = useQueryClient();
-  const online = useOnline();
-  const here = useHere();
   const branchId = active.branch.id;
   const caseKey = keys.branch(branchId, "case", caseId);
-  const draftKey = keys.branch(branchId, "case-draft", caseId);
   const query = useQuery({ queryKey: caseKey, queryFn: shopCaseQuery(send, branchId, caseId), enabled: caseId !== "" });
   const { read, now, stops } = useMoney("case", query, branchId, caseId !== "", caseId);
   const one = read && mayReadCase(read.kind, active.capabilities) ? read : null;
   const gone = caseId === "" || (query.data !== undefined && one === null);
   const view = one ? shopCaseViewOf(one, now) : null;
+  const mayContest = one !== null && one.canAppeal && mayOpenCase(active.capabilities);
 
-  const [kept] = useState(() => client.getQueryData<Draft>(draftKey) ?? EMPTY);
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState(kept.text);
-  /** What a try sent, held while its answer is unknown: it goes again as it was. */
-  const [lost, setLost] = useState<ShopAnswer | null>(kept.lost);
-  const [notice, setNotice] = useState<SendNotice | null>(null);
+  const [news] = useState(() => client.getQueryData<News>(newsKey(branchId, caseId)) ?? null);
+  useEffect(() => {
+    client.removeQueries({ queryKey: newsKey(branchId, caseId), exact: true });
+  }, [client, branchId, caseId]);
+  /** The field the person opened: Mon Bro's question opens its own. */
+  const [writing, setWriting] = useState<"add" | "contest" | null>(news && news.what !== "sent" ? "add" : null);
   /** What a send did, said until the case is decided, or no longer is: then it says so itself. */
-  const [told, setTold] = useState<{ text: string; decided: boolean } | null>(null);
-  const [tries, setTries] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const flying = useRef(false);
-  const command = useCommand(kept.lost && { key: kept.lost.key, body: bodyOf(kept.lost) });
-  const keep = (change: Partial<Draft>) => {
-    client.setQueryData<Draft>(draftKey, (was) => ({ ...(was ?? EMPTY), ...change }));
-  };
-  /** Changed by an answer that may come once the page is closed: never written anew, so nothing comes back into the
-   * memory that signing out, or a right taken away, emptied (T14, T20). */
-  const amend = (change: Partial<Draft>) => {
-    client.setQueryData<Draft>(draftKey, (was) => was && { ...was, ...change });
-  };
-  const evidence = useEvidence(
-    kept.uploadId,
-    (uploadId) => {
-      (uploadId === null ? amend : keep)({ uploadId });
-    },
-    active.branch.merchant_id,
+  const [told, setTold] = useState<{ text: string; decided: boolean } | null>(
+    news && { text: tp(`cases.new.${news.what}`), decided: news.decided },
   );
+  const landed = useLanding(branchId);
+  const asked = view?.question != null;
+  const common = {
+    merchantId: active.branch.merchant_id,
+    onTry: () => {
+      setTold(null);
+    },
+  };
+  /** Its own field closes; another one opened meanwhile stays. */
+  const sentAs = (words: string, mine: typeof writing) => async (answer: Fetched<ShopCase>, still: () => boolean) => {
+    await landed(answer, still);
+    setWriting((was) => (was === mine ? null : was));
+    setTold({ text: words, decided: answer.data.decision !== null });
+  };
+  const movedOn = (open: (one: ShopCase) => boolean) => async () => {
+    void client.invalidateQueries({ queryKey: keys.branch(branchId, "cases"), exact: true });
+    const is = (await query.refetch()).data?.data ?? null;
+    setTold({ text: tp("cases.moved"), decided: is !== null && is.decision !== null });
+    return is !== null && open(is);
+  };
+  const message = {
+    ...common,
+    post: (key: string, written: Written) => answerShopCase(send, key, branchId, caseId, written),
+    onMoved: movedOn((is) => is.canAdd),
+  };
+  const answer = useWriting({
+    ...message,
+    draftKey: keys.branch(branchId, "case-draft", caseId),
+    onSent: asked ? sentAs(tp("cases.answer.sent"), null) : sentAs(tp("cases.add.sent"), "add"),
+  });
+  const precision = useWriting({
+    ...message,
+    draftKey: precisionKey(branchId, caseId),
+    onSent: sentAs(tp("cases.add.sent"), "add"),
+  });
+  const appeal = useWriting({
+    ...common,
+    draftKey: keys.branch(branchId, "case-draft", `${caseId}:appeal`),
+    post: (key, { text }) => contestShopCase(send, key, branchId, caseId, text),
+    onSent: sentAs(tp("cases.contest.sent"), "contest"),
+    onMoved: movedOn((is) => is.canAppeal),
+  });
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
+  const contester = useRef<ComponentRef<typeof Pressable> | null>(null);
   const said = told && told.decided === (one !== null && one.decision !== null) ? told.text : null;
-  useAnnounce(notice ? `notice:${String(tries)}` : null, notice?.text ?? "");
+  const tries = answer.tries + precision.tries + appeal.tries;
   useAnnounce(said ? `told:${String(tries)}` : null, said ?? "");
 
-  const asked = view?.question != null;
-  const kind = !view?.mayAdd ? null : asked ? "answer" : adding || lost ? "add" : null;
+  // One field at a time. What was written for a question that no longer waits serves as a precision.
+  const adder = answer.blank ? precision : answer;
+  const kind =
+    mayContest && (writing === "contest" || appeal.field.held)
+      ? "contest"
+      : !view?.mayAdd
+        ? null
+        : asked
+          ? "answer"
+          : writing === "add" || adder.field.held
+            ? "add"
+            : null;
+  const { field, hush } = kind === "contest" ? appeal : kind === "add" ? adder : answer;
   useFocusOnClose(kind === "add", opener);
-  // A photo on its way, or that failed, is waited for or taken off: it never goes missing unsaid.
-  const settled = evidence.photo.kind === "none" || evidence.photo.kind === "sent" || evidence.photo.kind === "gone";
-  const written = lost?.text ?? text;
-  const ready = lost !== null || (settled && (text.trim() !== "" || evidence.uploadId !== null));
-
-  async function sendIt() {
-    if (flying.current || !online || kind === null || !ready) return;
-    const tried: ShopAnswer = lost ?? { text: text.trim(), photoId: evidence.uploadId };
-    const sent = tp(`cases.${kind}.sent`);
-    flying.current = true;
-    setBusy(true);
-    setNotice(null);
-    setTold(null);
-    setTries((was) => was + 1);
-    const still = here();
-    const key = command.key(bodyOf(tried));
-    keep({ lost: { ...tried, key } });
-    try {
-      const answer = await answerShopCase(send, key, branchId, caseId, tried);
-      command.settle();
-      client.removeQueries({ queryKey: draftKey, exact: true });
-      // A read on its way would put the case back as it was: it's cancelled first. Then it's read again.
-      await client.cancelQueries({ queryKey: caseKey, exact: true });
-      if (still()) client.setQueryData(caseKey, answer);
-      for (const what of ["cases", "dashboard"])
-        void client.invalidateQueries({ queryKey: keys.branch(branchId, what), exact: true });
-      void client.invalidateQueries({ queryKey: caseKey, exact: true });
-      setLost(null);
-      setAdding(false);
-      setText("");
-      evidence.remove();
-      setTold({ text: sent, decided: answer.data.decision !== null });
-    } catch (error) {
-      const failure = failureOf(error);
-      const judged = JUDGED.includes(failure.kind);
-      // A refusal that judged nothing leaves a lost try as unknown as it was: its key stays (T54).
-      if (lost === null || judged) command.settle(error);
-      if (retryable(error)) setLost(tried);
-      else if (judged || lost === null) {
-        setLost(null);
-        amend({ lost: null });
-      }
-      if (photoRefused(failure)) evidence.lapse();
-      else if (failure.kind === "stateConflict" || failure.kind === "missing") {
-        void client.invalidateQueries({ queryKey: keys.branch(branchId, "cases"), exact: true });
-        const now = (await query.refetch()).data?.data ?? null;
-        // Nothing more can be written: what was belongs to the case as it stood before.
-        if (!now?.canAdd) {
-          client.removeQueries({ queryKey: draftKey, exact: true });
-          setText("");
-          evidence.remove();
-        }
-        setTold({ text: tp("cases.moved"), decided: now !== null && now.decision !== null });
-      } else {
-        // The role changed meanwhile: what it may read is read again, and this page goes with it (T20).
-        if (failure.kind === "forbidden") void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-        setNotice(noticeOf(error, lost !== null));
-      }
-    } finally {
-      flying.current = false;
-      setBusy(false);
-    }
-  }
+  useFocusOnClose(kind === "contest", contester);
 
   const close = () => {
-    if (busy) return;
-    setAdding(false);
-    setNotice(null);
+    if (field.busy) return;
+    setWriting(null);
+    hush();
   };
   // Android's Back closes what's being added first; its words stay.
-  const closes = kind === "add" && lost === null;
+  const closes = kind !== null && kind !== "answer" && !field.held;
   useAndroidBack(closes ? close : null);
+  const opens = (what: "add" | "contest") => () => {
+    setTold(null);
+    setWriting(what);
+  };
 
   return (
     <ShopCasePage
@@ -268,39 +271,152 @@ function ShopCaseOf({ context, active, caseId }: CaseProps) {
       view={view}
       gone={gone}
       {...stops}
-      told={said}
+      told={gone ? null : said}
       answering={
-        kind === null
-          ? null
-          : {
-              kind,
-              text: written,
-              onText: (typed) => {
-                if (lost) return;
-                setText(typed);
-                keep({ text: typed });
-                setNotice(null);
-              },
-              photo: evidence.photo,
-              onPick: evidence.pick,
-              onPhotoAgain: evidence.retry,
-              onPhotoRemove: evidence.remove,
-              notice: notice ?? (lost ? { text: tp("cases.unconfirmed"), wait: true } : null),
-              held: lost !== null,
-              busy,
-              offline: !online,
-              ready,
-              onSend: () => {
-                void sendIt();
-              },
-              onCancel: closes ? close : null,
-            }
+        kind && { ...field, kind, photo: kind === "contest" ? null : field.photo, onCancel: closes ? close : null }
       }
-      onAdd={() => {
-        setTold(null);
-        setAdding(true);
-      }}
+      onAdd={opens("add")}
       openerRef={opener}
+      onContest={mayContest ? opens("contest") : null}
+      contesterRef={contester}
+    />
+  );
+}
+
+type NewCaseProps = { context: ProContextState; active: BranchAccess };
+
+/** M19 / Nouveau dossier, from the restriction's page (Boutique). */
+export function RestrictionCaseScreen() {
+  const context = useProContext();
+  const gate = useGate(context, "new-case-gate");
+  if (gate) return gate;
+  if (!context.active || !mayOpenCase(context.active.capabilities)) return <Denied context={context} what="cases" />;
+  return (
+    <NewCase
+      key={context.active.branch.id}
+      context={context}
+      active={context.active}
+      about={{ type: "restriction" }}
+      view={newCaseOf(null)}
+      isIt={aboutRestriction}
+      path={CASE}
+    />
+  );
+}
+
+/** M19 / Nouveau dossier, from a sale of « Bloqué » (Ventes): it's found there, and stays named while it's written about. */
+export function SaleCaseScreen() {
+  const context = useProContext();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const gate = useGate(context, "new-case-gate");
+  if (gate) return gate;
+  if (!context.active || !readsMoney(context) || !mayOpenCase(context.active.capabilities))
+    return <Denied context={context} what="cases" />;
+  const saleId = typeof id === "string" ? id : "";
+  return (
+    <SaleCase key={`${context.active.branch.id}:${saleId}`} context={context} active={context.active} saleId={saleId} />
+  );
+}
+
+function SaleCase({ context, active, saleId }: NewCaseProps & { saleId: string }) {
+  const send = useApi();
+  const branchId = active.branch.id;
+  const query = useQuery({ queryKey: keys.branch(branchId, "blocked"), queryFn: blockedMoneyQuery(send, branchId) });
+  const { read, stops } = useMoney("blocked", query, branchId, true);
+  const found = read?.sales.find((one) => one.id === saleId) ?? null;
+  const [seen, setSeen] = useState(found);
+  if (found && !seen) setSeen(found);
+  const sale = seen ?? found;
+  return (
+    <NewCase
+      context={context}
+      active={active}
+      about={{ type: "sale", sale_id: saleId }}
+      view={sale ? newCaseOf({ ...sale, simulated: read?.sums.simulated ?? false }) : null}
+      isIt={(one) => one.sale !== null && one.sale.reference === sale?.reference && one.state !== "resolved"}
+      path={SALE_CASE}
+      stops={stops}
+      gone={read !== undefined && read !== null && sale === null}
+    />
+  );
+}
+
+/** The first message of a case, then the case itself in its place, so that Back leads where it was opened. */
+function NewCase({
+  context,
+  active,
+  about,
+  view,
+  isIt,
+  path,
+  stops,
+  gone = false,
+}: NewCaseProps & {
+  about: CaseAbout;
+  view: NewCaseView | null;
+  /** Whether an open case is about the same thing: one at a time (the contract's STATE_CONFLICT). */
+  isIt: (one: ShopCaseSummary) => boolean;
+  path: typeof CASE | typeof SALE_CASE;
+  stops?: Omit<Stops, "header">;
+  gone?: boolean;
+}) {
+  const header = useProHeader(context);
+  const send = useApi();
+  const client = useQueryClient();
+  const router = useRouter();
+  const branchId = active.branch.id;
+  const landed = useLanding(branchId);
+  const [moved, setMoved] = useState(false);
+  /** The case that takes this page's place, once the person is on it: tabs stay open, and nothing pulls anyone out of
+   * another one, nor from under a page opened over this one. */
+  const [next, setNext] = useState<string | null>(null);
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (next !== null && focused) router.replace({ pathname: path, params: { id: next } });
+  }, [next, focused, path, router]);
+  const lead = (caseId: string, news: News) => {
+    client.setQueryData<News>(newsKey(branchId, caseId), news);
+    setNext(caseId);
+  };
+  const { field, tries } = useWriting({
+    draftKey: keys.branch(branchId, "case-draft", `new:${about.type === "sale" ? about.sale_id : about.type}`),
+    merchantId: active.branch.merchant_id,
+    wordy: true,
+    post: (key, written) => openShopCase(send, key, branchId, about, written),
+    onTry: () => {
+      setMoved(false);
+    },
+    onSent: async (answer, still) => {
+      await landed(answer, still);
+      if (still()) lead(answer.data.id, { what: "sent", decided: false });
+    },
+    onMoved: async (still, tried) => {
+      const cases = await client
+        .query({ queryKey: keys.branch(branchId, "cases"), queryFn: shopCasesQuery(send, branchId), staleTime: 0 })
+        .catch(() => null);
+      const open = still() ? cases?.data?.items.find(isIt) : undefined;
+      // What was written goes with the person to the case that's open, as something to add there.
+      const thereKey = precisionKey(branchId, open?.id ?? "");
+      const words = open ? joined(client.getQueryData<Draft>(thereKey) ?? EMPTY, tried) : null;
+      if (!open || !words) {
+        setMoved(true);
+        return true;
+      }
+      client.setQueryData<Draft>(thereKey, words);
+      lead(open.id, { what: open.question?.waits ? "asked" : "already", decided: open.state === "appealed" });
+      return false;
+    },
+  });
+  const told = moved ? tp("cases.new.moved") : null;
+  useAnnounce(told ? `moved:${String(tries)}` : null, told ?? "");
+  return (
+    <NewCasePage
+      header={header}
+      view={view}
+      gone={gone}
+      {...(stops ?? { stale: null, refreshing: null, failed: null })}
+      told={told}
+      answering={{ ...field, kind: "new", onCancel: null }}
     />
   );
 }

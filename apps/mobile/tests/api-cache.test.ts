@@ -400,6 +400,7 @@ test("purgeLostAccess removes the shop's cases, one of them and what's written a
     keys.branch("b-1", "cases"),
     keys.branch("b-1", "case", "cas_1"),
     keys.branch("b-1", "case-draft", "cas_1"),
+    keys.branch("b-1", "case-news", "cas_1"),
     keys.branch("b-1", "stock"),
     keys.branch("b-2", "cases"),
   ];

@@ -4,6 +4,8 @@ import { labShopCases } from "../fixtures/lab.ts";
 import type { ShopCase, ShopCaseSummary } from "../src/api/shopCases.ts";
 import * as words from "../src/pro/caseWords.ts";
 
+import { EMPTY, joined } from "../src/pro/writing.ts";
+
 const plain = (text: string) => text.replace(/\u2060/gu, "").replace(/\s+/gu, " ");
 const viewOf = (one: ShopCase, now = one.serverTime) => words.shopCaseViewOf(one, now);
 const OWNER = ["manage_branches", "view_settlements"];
@@ -50,7 +52,7 @@ test("« Assistance » says what each case is about and what it waits for, in th
   const row = (one: ShopCaseSummary, now?: string) => plain(listOf([one], OWNER, now).rows[0]?.status ?? "");
   expect(row(returned)).toBe("Terminé");
   expect(row(asked, asked.question.answerBy)).toBe("Délai de réponse passé");
-  expect(row({ ...asked, state: "appealed", question: null })).toBe("Mon Bro examine ce dossier.");
+  expect(row({ ...asked, state: "appealed", question: null })).toBe("Mon Bro relit votre recours.");
   // Neither a sale, a payout nor a restriction, from a later version: its own title, and no label of a simulation.
   const other = listOf([{ ...asked, kind: null, sale: null, question: null, simulated: false }]);
   expect([other.simulated, other.rows[0]?.title, other.rows[0]?.line]).toEqual([
@@ -235,4 +237,17 @@ test("each problem has its own sentence; for one a later version adds, the title
   );
   expect(new Set(said).size).toBe(5);
   expect(said[4]).toBeNull();
+});
+
+test("words brought to what's already written go under it, or stay where they were typed", () => {
+  const there = (more: object) => ({ ...EMPTY, ...more });
+  const brought = { text: "Bonjour", photoId: "upl_2" };
+  expect(joined(EMPTY, brought)).toEqual({ text: "Bonjour", uploadId: "upl_2", lost: null });
+  expect(joined(there({ text: " Déjà là \n" }), brought)?.text).toBe("Déjà là\n\nBonjour");
+  expect(joined(there({ uploadId: "upl_1" }), { ...brought, photoId: null })?.uploadId).toBe("upl_1");
+  // Never two photos, nor more than the contract takes, nor over a try whose answer isn't known.
+  expect(joined(there({ uploadId: "upl_1" }), brought)).toBeNull();
+  expect(joined(there({ text: "a".repeat(1000 - 9) }), brought)?.text).toHaveLength(1000);
+  expect(joined(there({ text: "a".repeat(1000 - 8) }), brought)).toBeNull();
+  expect(joined(there({ lost: { text: "Parti", photoId: null, key: "k" } }), brought)).toBeNull();
 });

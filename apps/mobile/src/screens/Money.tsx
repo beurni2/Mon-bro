@@ -202,10 +202,16 @@ export function MoneyPage({ header, stale, refreshing, failed, view, onBlocked, 
   );
 }
 
-export type BlockedPageProps = Stops & { view: BlockedView | null; onCase: ((id: string) => void) | null };
+/** `onCase`, `onAsk`: the sale's case, or the way to open one about it; null for whoever opens none. A sale held only by
+ * what holds them all, said once over them, has no way of its own: its answer isn't about that sale. */
+export type BlockedPageProps = Stops & {
+  view: BlockedView | null;
+  onCase: ((id: string) => void) | null;
+  onAsk: ((saleId: string) => void) | null;
+};
 
 /** M18 · « Bloqué ». */
-export function BlockedPage({ header, stale, refreshing, failed, view, onCase }: BlockedPageProps) {
+export function BlockedPage({ header, stale, refreshing, failed, view, onCase, onAsk }: BlockedPageProps) {
   return (
     <Screen testID={view ? "blocked" : "blocked-waiting"} tabbed header={header}>
       {view?.simulated ? <Simulated /> : null}
@@ -239,7 +245,7 @@ export function BlockedPage({ header, stale, refreshing, failed, view, onCase }:
               {sale.reasons.map((reason) => (
                 <Txt key={reason}>{reason}</Txt>
               ))}
-              {onCase === null || sale.caseId === null ? null : (
+              {onCase && sale.caseId !== null ? (
                 <Link
                   label={tp("cases.see")}
                   accessibilityLabel={`${tp("cases.see")}, ${sale.reference.spoken}`}
@@ -249,7 +255,17 @@ export function BlockedPage({ header, stale, refreshing, failed, view, onCase }:
                   }}
                   testID={`blocked-case-${sale.id}`}
                 />
-              )}
+              ) : onAsk && sale.reasons.length > 0 ? (
+                <Link
+                  label={tp("cases.new.title")}
+                  accessibilityLabel={`${tp("cases.new.title")}, ${sale.reference.spoken}`}
+                  chevron
+                  onPress={() => {
+                    onAsk(sale.id);
+                  }}
+                  testID={`blocked-ask-${sale.id}`}
+                />
+              ) : null}
             </View>
           ))}
         </>

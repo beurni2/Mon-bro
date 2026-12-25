@@ -1,5 +1,5 @@
-// A shop's cases in words (vous), as handoff 7's F11 and F12 draw M19 (Stage 4, slice 6a;
-// docs/plans/stage-4-app-shop-disputes.md). The screens only draw what these give.
+// A shop's cases in words (vous), as handoff 7's F11 and F12 draw M19 (Stage 4, slices 6a and 6b;
+// docs/plans/stage-4-app-shop-disputes.md, docs/plans/stage-4-app-shop-cases.md). The screens only draw what these give.
 // - A case shows only to someone who may still read it there (`mayReadCase`; T20): a copy kept from before a role changed
 //   never shows more than the role allows.
 // - What the customer reported is said in one of our own sentences, and nothing says that they wrote or sent more (T9).
@@ -38,6 +38,9 @@ export const mayReadCase = (kind: ShopCaseKind, capabilities: readonly string[])
 export const mayReadCases = (capabilities: readonly string[]) =>
   hasCapability(capabilities, "manage_branches") || hasCapability(capabilities, "view_settlements");
 
+/** Who opens a case about a sale or the restriction, and contests a decision: whoever manages the branch. */
+export const mayOpenCase = (capabilities: readonly string[]) => hasCapability(capabilities, "manage_branches");
+
 /** What it's about: the product and its sale, the payout, or the restriction. */
 function aboutOf({ sale, payout, kind }: ShopCaseSummary): { title: Said; line: Said | null } | null {
   if (sale) return { title: plain(sale.title), line: referred("money.sale", sale.reference) };
@@ -72,7 +75,7 @@ function rowOf(one: ShopCaseSummary, now: string): CaseRow {
       : dated("cases.answerBy", question.answerBy, now)
     : debt
       ? summed("cases.toReturn", debt.amount)
-      : plain(tp(`cases.statuses.${one.state === "appealed" ? "in_review" : one.state}`));
+      : plain(tp(`cases.statuses.${one.state}`));
   return {
     id: one.id,
     title: about.title.text,
@@ -112,8 +115,10 @@ export type ShopCaseView = {
   reason: string | null;
   /** What was written, the oldest first; once decided, only what came after. */
   written: WrittenView[];
-  /** Where it stands, while nothing waits for the shop. */
+  /** Where it stands, while nothing waits for the shop; and its own appeal, whatever else waits. */
   status: string | null;
+  /** While the shop's appeal waits: what the decision does meanwhile (FQ128). */
+  meanwhile: string | null;
   question: { text: string; by: Said; late: boolean } | null;
   mayAdd: boolean;
 };
@@ -193,9 +198,12 @@ export function shopCaseViewOf(one: ShopCase, now: string): ShopCaseView {
     reason: !decision && one.kind === "dispute" && one.problem ? tp(`cases.problems.${one.problem}`) : null,
     written: writtenOf(one, now),
     status:
-      decision || question
-        ? null
-        : tp(again ? "cases.statuses.again" : `cases.statuses.${one.state === "open" ? "open" : "in_review"}`),
+      one.state === "appealed"
+        ? tp("cases.statuses.appealed")
+        : decision || question
+          ? null
+          : tp(again ? "cases.statuses.again" : `cases.statuses.${one.state === "open" ? "open" : "in_review"}`),
+    meanwhile: one.state === "appealed" ? tp("cases.contest.meanwhile") : null,
     question: question
       ? {
           text: question.text,
@@ -206,3 +214,12 @@ export function shopCaseViewOf(one: ShopCase, now: string): ShopCaseView {
     mayAdd: one.canAdd,
   };
 }
+
+/** What a new case is about, over its field. */
+export type NewCaseView = { simulated: boolean; title: Said; line: Said | null };
+
+/** A sale of « Bloqué », or the restriction. */
+export const newCaseOf = (sale: { title: string; reference: string; simulated: boolean } | null): NewCaseView =>
+  sale
+    ? { simulated: sale.simulated, title: plain(sale.title), line: referred("money.sale", sale.reference) }
+    : { simulated: false, title: plain(tp("cases.restriction")), line: null };
