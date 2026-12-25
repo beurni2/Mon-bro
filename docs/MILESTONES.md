@@ -94,6 +94,8 @@ How the three threads start and stay in step (ADR-014):
     - No thread makes a new branch until the workflow PR has merged (`docs/GITHUB.md`, "Workflow files").
 - **One merge at a time, each tested with the others' work.**
     - The founder approves a PR in its own thread. That thread merges it at the approved head, checks `ci` on `main`'s new head, and tells the other threads.
+    - The next PR may merge once the one before it has passed `ci` on `main`, and its `migrate` and `deploy-api` jobs in `deploy-dev` have passed (ADR-074). So each merge's migrations and API reach `dev` before the next one's do (T59), and Studio's deploy, the site's and the Supabase probe go on meanwhile.
+    - If `ci` on `main`, a deploy or the probe fails, the thread that merged tells the coordinator at once, and no thread merges but to fix it. Nothing in `deploy-dev` asks how the run before it ended, so the coordinator has the run of a merge already waiting cancelled, unless that merge is harmless or the fix.
     - `main` doesn't require a branch to be up to date. So each other thread then merges `main` into its open branch if it conflicts or a contract change has merged (the app's and web apps' types are generated from `openapi.json`).
     - It pushes once, waits for `ci` (and `app` or `web`) on that head, and asks for the founder's approval again.
 - **Numbers.**
