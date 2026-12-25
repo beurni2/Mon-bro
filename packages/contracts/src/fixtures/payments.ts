@@ -410,9 +410,8 @@ const ventilateurCase = {
 };
 
 /**
- * Her two cases about a payment, checked against the contract (../payments.test.ts) and not served by the mock yet:
- * the app refuses a kind of case it doesn't know, so they join `getSupportCase`'s examples once it reads them
- * (docs/plans/stage-4-contract.md).
+ * Her two cases about a payment, which the mock serves with her others (./support.ts), and which ../payments.test.ts
+ * holds to the payments they're about.
  */
 export const PAYMENT_CASES = {
   opened: { ...huileCasePage, server_time: day5("09:20") },

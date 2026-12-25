@@ -632,6 +632,7 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       const resolution = ours.resolution as JsonObject | undefined;
       const decision = theirs.decision as JsonObject | undefined;
       expect([money.decision, resolution?.shop_message]).toEqual([decision?.outcome, decision?.message]);
+      expect(resolution?.decision).toBe(decision?.outcome);
       const share = order.share as JsonObject;
       expect(share.state === "held" ? share.amount_xof : undefined).toBe(theirs.held_xof);
       expect((money.debt as JsonObject | undefined)?.owed_xof).toBe((theirs.debt as JsonObject | undefined)?.owed_xof);
@@ -673,6 +674,7 @@ describe("the same case in Studio (S07; spec §17; FQ71, FQ128)", () => {
       expect(new Set(ends.map((end) => end.decision)).size, where).toBe(ends.length);
       for (const end of ends) {
         const taken = (end.shop_loses_xof as number) + (end.shop_owes_xof as number);
+        // Unless a loss was written off on that payment, which none of these has (stage-4-contract.md section 3).
         expect(taken, where).toBeLessThanOrEqual(end.refund_xof as number);
         if (end.decision === "supplied_as_agreed") expect([end.refund_xof, taken], where).toEqual([0, 0]);
         else expect([end.shop_loses_xof, end.shop_owes_xof], where).toContain(0);

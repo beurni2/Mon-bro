@@ -39,7 +39,7 @@ Thirteen operations:
 
 **A case about a payment** (B30; spec §17). `SupportCaseCreate` takes the kind `payment_problem` with `payment` (`payment_id`, `problem`) and no subject. `SupportCase` and its summary carry `payment`: our reference, the problem, the product, the shop, what was decided and whether the refund waits. It stands beside `subject`, whose closed type the app reads exhaustively; `resolution.outcome` stays `closed`.
 - Until `api/st4-disputes` serves it, the API answers INVALID_REQUEST naming `kind`, or `payment` with another kind, and writes nothing.
-- The app refuses a kind of case it doesn't know, so the mock has no example of one yet. Two are written and checked (`fixtures/payments.ts` `PAYMENT_CASES`); they join `getSupportCase`, `listMySupportCases` and `createSupportCase` once the app reads the kind.
+- The app refused a kind of case it didn't know, so the mock served no example of one until the app could read it (pull request 377). Now `getSupportCase`, `listMySupportCases` and `createSupportCase` each have one (`fixtures/payments.ts` `PAYMENT_CASES`).
 - Studio's side of it (S07) is part 2's.
 
 **Changed, all optional,** so no other lane's code breaks: `SupportCaseCreate.payment`, `SupportCase.payment`, `SupportCaseSummary.payment`, `StudioOverview.finance`; and one value more, `payment_problem`, in `SupportCaseKind`.
@@ -88,7 +88,7 @@ Twenty operations. The other half of what was part 2, Studio's payouts and state
 - **A decision about a shop's money** is previewed, then applied exactly as previewed, or refused as PREVIEW_STALE. The preview gives, for each end, what the buyer would be owed, what the shop would lose or owe, whether a payout is on its way, and what would still hold the money. No amount is typed (T43).
 - **Giving back has two conditions** (spec §17; FQ128): the shop answered the last question asked or had its two days (`given_back_waits_for` says what's missing; STATE_CONFLICT otherwise), and, for a sale handed over, `product` says it was returned or never received.
 - **While a payout with the sale is on its way,** giving back is recorded and waits (ADR-077). The case keeps its state, with `decision_waiting`, which Studio alone reads: the buyer and the shop learn the end once it applies, so nobody reads a refund that may wait for the shop's money (T34).
-- **A buyer's appeal upheld** gives a second resolution in place of the first, which stays in the history. Refused, it's answered as before (`resolveStudioSupportCase`), the money is released from the case again, and the shop reads its decision a second time.
+- **A buyer's appeal upheld** gives a second resolution in place of the first, which stays in the history. A resolution carries its own `decision`: the payment's last one, `money.decision`, may come from a later case. Refused, it's answered as before (`resolveStudioSupportCase`), the money is released from the case again, and the shop reads its decision a second time.
 - **`can_ask_shop` and `can_decide`** say what's open now (the web lane's ask), so Studio never works FQ128's rules out: the shop is written to only while it can answer, and once giving back is recorded and waits, nothing else decides the case. A payment_problem about the shop is always decided, never resolved by hand, even once its money is paid out.
 - **Two texts,** one for each side, and an internal reason.
 - **`money_recovery`** is a case the server opens for what a shop owes, or for a payment taken back that nobody bears yet. The decision closes the buyer's case; this one ends by itself, once the partner confirms the money is back, at once when what the sale still held at the partner covered all of a payment taken back, or once a correction settles it (part 3): the shop doesn't bear it, or it's taken from its share. When the correction leaves the shop a debt, it stays open until that money is back. No one can close it before.
@@ -106,13 +106,93 @@ The mock serves the new kinds of case (`fixtures/studio-cases.ts` `STUDIO_MONEY_
 
 ## 3. Part 3, `api/st4-contract-settlements`
 
-To come: Studio's payouts (S11), the partner's statements, differences and corrections (S12), and spec §33's measures (plan section 6).
+Eighteen operations, all Studio's, for finance and administration alone:
+
+| Operation | Method and path | Built by |
+|---|---|---|
+| `listStudioPayouts`, `getStudioPayout`, `reconcileStudioPayout` | `GET /v1/studio/payouts?state=…&branch_id=…`, `GET …/{payout_id}`, `POST …/reconcile` | `api/st4-settlements` |
+| `listStudioHeldSales` | `GET /v1/studio/held-sales?state=…&branch_id=…` | `api/st4-settlements` |
+| `previewStudioPayouts`, `sendStudioPayouts` | `POST /v1/studio/payout-sending-previews`, `POST /v1/studio/payout-sendings` | `api/st4-settlements` |
+| `listStudioStatements`, `getStudioStatement` | `GET /v1/studio/statements`, `GET …/{statement_id}` | `api/st4-reconciliation` |
+| `listStudioDifferences`, `getStudioDifference` | `GET /v1/studio/differences?state=…&statement_id=…`, `GET …/{difference_id}` | `api/st4-reconciliation` |
+| `reconcileStudioDifference`, `followStudioDifference`, `addStudioDifferenceProofs` | `POST /v1/studio/differences/{difference_id}/reconcile`, `/follow-ups`, `/proofs` | `api/st4-reconciliation` |
+| `giveBackStudioDifference` | `POST /v1/studio/differences/{difference_id}/returns` | `api/st4-reconciliation` |
+| `proposeStudioDifferenceCorrection`, `proposeStudioCaseCorrection` | `POST /v1/studio/differences/{difference_id}/corrections`, `POST /v1/studio/support-cases/{case_id}/corrections` | `api/st4-reconciliation` |
+| `decideStudioCorrection` | `POST /v1/studio/corrections/{correction_id}/decision` | `api/st4-reconciliation` |
+| `getStudioMoneyHealth` | `GET /v1/studio/money-health` | `api/st4-money-health` |
+
+**Payouts (S11; FQ124)**
+- **The server prepares, a person sends.** A payout `preparing` follows what's payable: a sale held since leaves it, so its page and its sum are what it would pay now.
+- **Previewed, then sent exactly so,** one or a hundred together, all or none. The preview asks every reason again and says who's left out and why. Anything that moved between the two, a payout sent, a sum, a sale or an account, answers PREVIEW_STALE and sends nothing; the operator reads it again. This is stricter than the api lane's plan said (section 9: a sale blocked meanwhile would have left on its own), so nobody sends a sum they haven't read.
+- **`sent` means settled:** the sales of a payout sent, or about to be, can't be held any more. So part 2's description of the state says « sent to the partner, or about to be ».
+- **One the partner never had is sent again by the server,** the same instruction with the same key (T41): it never ends as refused for that. One `to_verify` says why (`trouble`), and one `refused` too (`refusal`): when it's the account, the branch's payouts wait until it's checked again or changed, so the same sale isn't refused every day.
+- **The account** is its network, two digits, whose it is and when the partner checked it, on the list and the preview too. The number is nowhere (T13).
+- **What isn't payable yet** is a list of its own, `listStudioHeldSales`: every reason of each sale, and the page where it's followed. What holds a whole branch, an account not checked or its 72 hours (FQ129), a restriction, counts once the sale's own time has come, as the shop reads it. Nothing there releases one (T43).
+- **The branch's money** stands beside a payout, and beside one branch's held sales, in the four sums its shop reads. A payment taken back is in none: that money has left the partner.
+
+**Statements (S12; spec §16)**
+- **One a day,** fetched by the server. `missing_days` names those that should be here and aren't, until they come. Nobody uploads one.
+- **Two sides next to each other,** each opening, in, out, corrections and closing, with the gap each day opened and closed with. They stay what they were (T40): a correction counts on the day it's approved, and so does a movement we learn of once its day was compared. So the 7th keeps its gap and the 8th closes it. The statement's state says whether its differences are settled.
+- **`agrees`** means that nothing on either side lacks its equal, whatever gap earlier days left.
+- **`to_cover_xof`** adds up the partner's fees and the losses approved. The shop's sale is freed and no buyer pays them: they're Mon Bro's to put back at the partner. How and when, and whether the partner lets an account run short meanwhile, is for its contract (FQ21), before any real money (T44).
+
+**Differences (F13)**
+- **A difference is a record of its own,** with who follows it, when to look again, proofs and history, so no case is opened beside it. It names in `blocks` the sale it holds, and no other.
+- **One about a payout holds none,** since its sales are settled; except a payout the partner refused and then seems to have paid: each of its sales waits, so none is paid twice.
+- **Ours is what we recorded on the partner's word, or only what we asked for** (`recorded`). Money taken by mistake is recorded as it came (section 4 of the plan), so its difference shows no gap between the two accounts. An instruction refused or failed is nothing on our side.
+- **It may come before any statement:** another sum than asked, or a debit nobody asked for, opens one as soon as the partner says so. The day's statement, when it comes, joins that one: one movement has one difference not settled at a time.
+
+**How a difference ends.** Only the partner's evidence says that money moved or didn't (T34); a person never does. What each may offer:
+
+| The difference | The partner's own evidence | What a person may do |
+|---|---|---|
+| A debit nobody asked for | Recorded as it came | Give it back |
+| A payment for another sum than asked | Recorded as it came | Give it back; or, for more than asked and only while its order still waits for that payment, `match_payment`: the order is named, and the rest goes back |
+| A payment we recorded: the partner took more | The rest is recorded as it came | Give the rest back |
+| … it took it twice | The second is a payment of its own, given back by the rule (T35, F12): nothing waits for a person | |
+| … it has less, or doesn't have it | Its answer applies: taken back, whole or in part, whose case opens | `keep_ours` |
+| A payment taken back that we didn't know of, for more, or a second time | It applies, and its case opens | |
+| … that we recorded, and it doesn't have, or has for less | Its answer applies: that money is the order's again, or its buyer's if the order is over, and what the case or its correction did is undone by a new entry | `keep_ours` |
+| A refund or a payout without news, that its statement has | Its evidence applies: `confirmed` or `paid`, and no difference opens | |
+| … that it confirms for another sum than asked (`mismatch`): less | It sends the rest, or says it did | `keep_ours` |
+| … more | | `partner_fee`, `loss`, `keep_ours` |
+| A refund it had refused, that it made | It becomes `confirmed`, and the one that was to take its place is cancelled. If that one already left, it's `twice` | `keep_ours`; then `loss` for the second |
+| A payout it had refused, that it made | It applies sale by sale: not paid since, this payout settles it; paid again since, it's `twice` for that share alone; its money gone back to its buyer since, the shop owes it, with its case (FQ128). Until then, each sale not paid again waits | `keep_ours`; then `loss` for the shares paid twice |
+| A refund or a payout we recorded, that it doesn't have | Its answer applies: a refund that failed is made again from S10 (« Relancer »), a payout refused gives its sales back to a later one, and a debt about them ends | `keep_ours` |
+| … it has less | It sends the rest, or says it did | `keep_ours` |
+| … it has more | | `partner_fee`, `loss`, `keep_ours` |
+| … it sent it twice | | `loss`, `keep_ours` |
+| Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours` |
+| What a shop gave back: only the partner has it, or for more | Recorded as it came, up to the debt | |
+| … it has less, or doesn't have it | Its answer applies: the debt, and its case, open again for what's missing | `keep_ours` |
+
+- **Giving back** (`give_back_xof`) is a refund by section 8's rule of the plan, of what no order holds in that very debit and never more than it took (T39), so one person starts it, once they've looked into it.
+- **`keep_ours` always needs the partner's written answer, attached.** It's never offered for money received that matched nothing: that money is somebody's. The line by which the partner then puts its books right joins that difference: nothing opens, and nobody is given it.
+- **Afterwards,** a refund or a payout is `confirmed` or `paid`, with our sum after `keep_ours` and `partner_fee`. After `loss`, all that reached the buyer counts as given back to them; a payout keeps its sales, and the shop owes nothing for the partner's mistake.
+- **A dispute won after a loss** takes the shop's whole share, as the journal's rules do: what the loss already gave the buyer pays the loss back first, and the buyer is owed the rest (T39). So the shop may lose more than the refund.
+- **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way: `options_wait_for` names it (ADR-077).
+- **What stays open on purpose,** since only the partner can end it: money in that's no payment, what a shop gave back beyond its debt, a refund or a payout it won't complete, and a payout or a refund it sent to another account than ours (`to_verify`). The partner's contract may bring what's missing here (FQ21).
+
+**A payment taken back (spec §17)**
+- **Its `money_recovery` case** offers `shop_bears` and `loss`, alone, by two people too. The shop never bears more than it had: what's left (`left_xof`) keeps the case open for another correction.
+- **The shop reads the words written to it,** once approved. Support reads neither the options nor the corrections, whose reasons may quote the partner: the resolution it reads names the correction by its reference.
+- **A shop's debt never paid back stays open,** on purpose: FQ128 says who doesn't pay it, and what may be taken from a shop is for its terms (FQ21, FQ22).
+
+**Two people for a correction (FQ127).** `options` holds those possible now, each with its `effect`; no command takes a sum or an account (T43). Approving is for someone else than the author; refusing is open to both, so the founder alone can take back a mistake while a correction waits for a second person. What would change its effect makes it `outdated`, and another is proposed. The author is `by`, as every other operator's field in Studio, which takes operators down to a name (its `operators.test.ts`). It frees nothing by itself: a sale it stops holding joins a later payout (T43). What each kind posts in the journal is slice 9's, with new rules in `packages/domain` where section 4 of the plan has none, alone in their PR.
+
+**The measures (spec §33)** are counts and times, no sum: each sits on the page where someone acts on it, so there's no page of its own (the web lane's plan, section 3). The delay at a close joins in Stage 6, the notifications that wait in Stage 5.
+
+**Links between pages** are `{ id, reference }`, and `resolved` where the other record may be over, so a page can name what it leads to.
+
+**Changed in parts 1 and 2:** `StudioFinanceWork.payouts_to_send`, `payouts_to_check` and `differences_to_examine`, optional until their slices; `StudioPayment.recovery_case` and `difference`, and `StudioRefund.difference`, optional; `StudioCaseMoney.correction_options`, `options_wait_for` and `corrections`, on a payment taken back alone; `StudioSupportCaseSummary.correction_waits`, optional; `StudioCaseShop.simulated`, required (T44; the web lane's ask). `StudioSupportResolution.decision`, what that case itself decided, since the payment's last decision may come from a later one (the web lane's ask). `BranchBlockedSale.case_id` is there until the shop's case is resolved or while its appeal waits. In the examples, Ben's account has one reference everywhere, `B3KD-5RWU`: Studio's payments had another.
 
 ## 4. Tests first
 
-- `packages/contracts/src/contract.test.ts`: every endpoint's rules for each operation (254 with part 1, 274 with part 2); a case's new fields pinned for its buyer, and for Studio; which of support's operations finance has.
+- `packages/contracts/src/contract.test.ts`: every endpoint's rules for each operation (254 with part 1, 274 with part 2, 292 with part 3); a case's new fields pinned for its buyer, and for Studio; which of support's operations finance has.
 - `packages/contracts/src/payments.test.ts` (new): the operations and who may call them; no amount in any command; a buyer's payment and refund pinned field by field, with nothing of the partner's, the journal's or Studio's; the partner's references reach Studio's finance alone; `simulated` required on every record of money. The examples add up: what went back and what's owed are their refunds' sums and never pass what was taken; the balance at pickup; the difference; the shop's share; a refund's six sums. They agree with themselves: a sum in doubt is never `confirmed`, a confirmed payment has its time, one to be checked can be, a debit without a place is owed back whole, a refund is late 24 hours after it's owed and not before, waits only while due, and is offered again only once the partner said the first failed, for the same sum owed since the same moment. The commands refuse a phone number's field, another operator, an amount.
 - `packages/contracts/src/shop-money.test.ts` (part 2): the operations and who may call them; no amount in any command; everything a shop reads pinned field by field, and none of its customer's words, references or ids in its examples; the four sums, the payouts' lines, the blocked sales and « Montant réglé » add up; a payout, an account, a question and a case agree with their own states and times; each case says the same on the shop's page and in Studio, and the same sum as the buyer's; a preview takes from the shop, once, what it gives back; the commands refuse a payment's id, half a decision, an amount. `examples.testing.ts` holds what both files share.
+- `packages/contracts/src/studio-settlements.test.ts` (part 3): the operations and who may call them; no amount, account or sale in any command; nothing raw, no number and no buyer in any answer. The examples add up: a payout's sales, the four sums, a preview's total, each statement's two sides and its gaps, one day opening as the day before closed, each difference's, every franc of each correction's effect by its kind, the measures against the lists. They agree with themselves: `paid` only on the partner's word, a sale in one payout, a hold with its page, what holds a whole branch only once a sale's time has come, money given back only where it came in and no order holds it, the corrections the table above gives each case and no other, what still holds a sale they free, two people in an approved correction, one reference for one record on every page. A payout reads the same in Studio and at its shop; the held and waiting sales are the shop's own sums, a payment taken back apart.
+- **For slice 9, on the server:** support reads no correction and no option of a case; a movement with a difference not settled gets no second one from its statement; a money return or a correction sent twice at once makes one; a refund on its way empties the options; a payout refused and found paid takes its sales out of the one being prepared; a refund made again and its first one found made are never both sent; every row of the table above, each with its sums.
 - `tests/src/uploads/uploads.test.ts`: a photo for a shop's case is refused, to everyone alike, and nothing is written.
 - `tests/src/support/cases.test.ts`: a case about a payment is refused, a stranger first, and nothing is written.
 - `packages/contracts/src/mock.test.ts`, `services/api/src/app.test.ts`: the mock answers each; each is planned, none registered.
