@@ -737,7 +737,12 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
   await tx`DELETE FROM app.support_case_event WHERE case_id = ANY(${ids})`;
   await tx`ALTER TABLE app.support_case_event ENABLE TRIGGER support_case_event_kept`;
   await tx`ALTER TABLE app.support_case DISABLE TRIGGER support_case_kept`;
-  await tx`DELETE FROM app.support_case WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.case_decision_preview DISABLE TRIGGER case_decision_preview_kept`;
+  // A case and what was previewed of it name each other: they go in one statement.
+  await tx`
+    WITH previews AS (DELETE FROM app.case_decision_preview WHERE case_id = ANY(${ids}))
+    DELETE FROM app.support_case WHERE id = ANY(${ids})`;
+  await tx`ALTER TABLE app.case_decision_preview ENABLE TRIGGER case_decision_preview_kept`;
   await tx`ALTER TABLE app.support_case ENABLE TRIGGER support_case_kept`;
 }
 

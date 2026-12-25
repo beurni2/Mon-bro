@@ -73343,6 +73343,45 @@
                       "items": [],
                       "server_time": "2026-12-03T11:30:00Z"
                     }
+                  },
+                  "money": {
+                    "summary": "Ben's case about what he paid, whose shop was asked",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "cas_ben_ventilateur",
+                          "reference": "D4VS-7NKE",
+                          "kind": "payment_problem",
+                          "problem": "defective",
+                          "state": "in_review",
+                          "opened_by": "buyer",
+                          "account": {
+                            "account_id": "acc_ben",
+                            "reference": "B3KD-5RWU",
+                            "phone_suffix": "01"
+                          },
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "subject_title": "Ventilateur sur pied 16 pouces",
+                          "simulated": true,
+                          "waits_for_shop": true,
+                          "on_hold": false,
+                          "assignee": {
+                            "user_id": "usr_founder"
+                          },
+                          "opened_at": "2026-12-07T08:40:00Z",
+                          "updated_at": "2026-12-07T09:00:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-07T09:00:00Z"
+                    }
                   }
                 }
               }
@@ -74253,7 +74292,7 @@
       "post": {
         "operationId": "decideStudioCase",
         "summary": "Decide a case about a shop's money",
-        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back while a payout with this sale is on its way leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, or whose sums moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
+        "description": "S07 (spec §17; FQ71, FQ128), an administrator's, as previewed, with what each side reads and the internal reason, in one transaction. supplied_as_agreed: this case no longer holds the shop's money; the pickup, 48 hours from now and any other reason still do (FQ125). given_back, once the shop has answered the last question asked or had its two days, else STATE_CONFLICT: what's left of the buyer's payment is owed back, and leaves at once if the shop's share is still at the partner; if the shop was already paid, what it owes is recorded, and nothing is sent back before that money is. For a sale handed over, `product` says what became of it: without it, INVALID_REQUEST naming it. The case resolves; but given_back while a payout with this sale is on its way leaves it as it was, with `decision_waiting`, unread by the buyer and the shop, until the partner's word. On a buyer's appeal against supplied_as_agreed, only given_back: it answers the appeal, and its resolution takes the first one's place, which stays in the history. A preview that isn't the operator's own answers NOT_FOUND naming `preview_id`; one that expired, was used, or whose sums or `still_held_by` moved since, PREVIEW_STALE; a case with nothing left to decide, STATE_CONFLICT. A retry with the same key answers the case as that decision left it, and gives nothing back twice (T41). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -75373,7 +75412,7 @@
       "post": {
         "operationId": "previewStudioCaseDecision",
         "summary": "Preview a decision about a shop's money",
-        "description": "S07 (FQ128): what each decision open now would move, in the server's sums, owned by the administrator who made it, for 10 minutes. given_back is there only once the shop has answered the last question asked, or had its two days. A case about none of the four problems with a shop, or with nothing left to decide, a decision that waits included, answers STATE_CONFLICT. Changes nothing. Studio roles: admin.",
+        "description": "S07 (FQ128): what each decision open now would move, in the server's sums, owned by the administrator who made it, for 10 minutes. given_back is there only once the shop has answered the last question asked, or had its two days; asked before a decision that it hadn't answered, it's asked again. A case about none of the four problems with a shop, or with nothing left to decide, a decision that waits included, answers STATE_CONFLICT. Changes nothing. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -98048,7 +98087,7 @@
               "shop_question",
               "shop_answer"
             ],
-            "description": "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop was never asked; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are."
+            "description": "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are."
           },
           "expires_at": {
             "type": "string",
@@ -98369,7 +98408,7 @@
         "additionalProperties": false
       },
       "StudioCaseRef": {
-        "description": "A case, by its reference and kind.",
+        "description": "A case, by its reference and kind, as it stands for its account: resolved while only its shop's appeal waits, which is no reason to open the account (T13).",
         "type": "object",
         "required": [
           "id",
@@ -104524,7 +104563,7 @@
         }
       },
       "StudioSupportCaseSummary": {
-        "description": "A case in Studio's queue.",
+        "description": "A case in Studio's queue. A payment_problem says which `problem` its buyer reported, as the case itself does.",
         "type": "object",
         "required": [
           "id",
@@ -104549,6 +104588,9 @@
           },
           "kind": {
             "$ref": "#/components/schemas/StudioCaseKind"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/PaymentProblem"
           },
           "state": {
             "$ref": "#/components/schemas/SupportCaseState"

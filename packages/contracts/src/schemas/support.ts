@@ -335,7 +335,7 @@ export const StudioAccountSearch = tagged(
 
 export const StudioCaseRef = named(
   "StudioCaseRef",
-  "A case, by its reference and kind.",
+  "A case, by its reference and kind, as it stands for its account: resolved while only its shop's appeal waits, which is no reason to open the account (T13).",
   Type.Object({
     id: id(),
     reference: reference("The case's reference."),
@@ -680,11 +680,12 @@ export const StudioSupportCase = named(
 
 export const StudioSupportCaseSummary = named(
   "StudioSupportCaseSummary",
-  "A case in Studio's queue.",
+  "A case in Studio's queue. A payment_problem says which `problem` its buyer reported, as the case itself does.",
   Type.Object({
     id: id(),
     reference: reference("The case's reference."),
     kind: StudioCaseKind,
+    problem: opt(PaymentProblem),
     state: SupportCaseState,
     opened_by: Type.Enum(["buyer", "studio", "shop"], {
       description: "Who opened it: its buyer, Studio, or a shop.",
@@ -832,7 +833,7 @@ export const StudioCaseDecisionPreview = named(
     given_back_waits_for: opt(
       Type.Enum(["shop_question", "shop_answer"], {
         description:
-          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop was never asked; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are.",
+          "Why given_back isn't open yet (spec §17; FQ128): shop_question, the shop has to be asked: it never was, or a decision came before its answer and its two days; shop_answer, the last question asked waits for its answer, and its two days aren't over. Absent once it answered that one, or they are.",
       }),
     ),
     expires_at: instant("When it can no longer be applied: ten minutes after."),

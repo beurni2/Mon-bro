@@ -96,7 +96,7 @@ Twenty operations. The other half of what was part 2, Studio's payouts and state
 
 **A photo for a shop's case** is an upload like the others, with the purpose `case_evidence`. Until `api/st4-disputes`, the API refuses it to everyone alike (INVALID_REQUEST naming `purpose`) and writes nothing. **Studio's proof** has its own two operations: an operator has no merchant to name.
 
-**Changed, all optional or additional:** `BranchDashboard.case_questions`, `SupportCase.next_news_at`, `StudioFinanceWork.money_cases`, a case (`id`, `reference`, `resolved`) on `StudioPayment` and `StudioRefund`, `UploadPurpose`, `StudioSupportEventKind`. In `StudioSupportCase`, `account` and `statement` become optional: a shop's case has no buyer, and one the server opened has no statement.
+**Changed, all optional or additional:** `BranchDashboard.case_questions`, `SupportCase.next_news_at`, `StudioFinanceWork.money_cases`, a case (`id`, `reference`, `resolved`) on `StudioPayment` and `StudioRefund`, `UploadPurpose`, `StudioSupportEventKind`; and, with `api/st4-decisions`, `problem` on a case of Studio's queue. In `StudioSupportCase`, `account` and `statement` become optional: a shop's case has no buyer, and one the server opened has no statement.
 
 **For the web lane,** before `api/st4-disputes` reaches `dev`:
 - Studio must read a case of a kind it doesn't know, one a shop opened and one without an account. Today `apps/studio/src/cases.ts` refuses the whole page for one such row, so the first case about a payment would hide every held pickup from support.

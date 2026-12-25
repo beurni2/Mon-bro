@@ -14,6 +14,7 @@ import { drawReference, REFERENCE_DRAWS } from "./intents.ts";
 import { instantOf, us, type Sql } from "./money/reads.ts";
 import { heldForShop } from "./money/shares.ts";
 import { readBranchRef } from "./reservations.ts";
+import { sideHolds, sideWaits } from "./side-state.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
 
@@ -21,8 +22,14 @@ type Tx = postgres.TransactionSql;
 
 /** The contract's BranchCaseKind that a side can have now: a payment taken back and a payout come with their slices. */
 export type SideKind = "dispute" | "sale" | "restriction";
-export type SideState = "open" | "in_review" | "resolved";
-type StepKind = "opened" | "taken" | "question" | "message" | "answer" | "decided";
+export type SideState = "open" | "in_review" | "resolved" | "appealed";
+/** How it ended: what was decided about the shop's money (FQ128), or `closed` for one that decided nothing about it. */
+export type SideOutcome = "closed" | CaseDecision;
+type StepKind =
+  "opened" | "taken" | "question" | "message" | "answer" | "decided" | "reopened" | "appealed" | "appeal_answered";
+
+/** The two ends of a case about a problem with a shop (FQ128). */
+export type CaseDecision = "supplied_as_agreed" | "given_back";
 
 /** What a buyer may report about the shop: a case about one of these has its side, and holds its money (T42). */
 export const SHOP_PROBLEMS = ["not_supplied", "asked_more", "defective", "different"] as const;
@@ -49,9 +56,14 @@ export interface HeldSide {
   readonly id: string;
   readonly caseId: string;
   readonly merchantId: string;
+  /** The sale it's about; none for a restriction. */
+  readonly orderId: string | null;
   readonly state: SideState;
   readonly askedAt: bigint | null;
   readonly answeredAt: bigint | null;
+  /** What was decided last: kept while a case found supplied as agreed is looked at again. */
+  readonly outcome: SideOutcome | null;
+  readonly decidedAt: bigint | null;
   readonly version: number;
 }
 
@@ -61,14 +73,17 @@ export async function sideOf(tx: Tx, caseId: string): Promise<HeldSide | undefin
     {
       id: string;
       merchant_id: string;
+      order_id: string | null;
       state: SideState;
       asked_us: string | null;
       answered_us: string | null;
+      outcome: SideOutcome | null;
+      decided_us: string | null;
       version: number;
     }[]
   >`
-    SELECT id, merchant_id, state, ${us(tx, tx`asked_at`)} AS asked_us, ${us(tx, tx`answered_at`)} AS answered_us,
-           version
+    SELECT id, merchant_id, order_id, state, ${us(tx, tx`asked_at`)} AS asked_us, ${us(tx, tx`answered_at`)} AS answered_us,
+           outcome, ${us(tx, tx`decided_at`)} AS decided_us, version
     FROM app.branch_case WHERE case_id = ${caseId}
   `;
   return (
@@ -76,17 +91,36 @@ export async function sideOf(tx: Tx, caseId: string): Promise<HeldSide | undefin
       id: row.id,
       caseId,
       merchantId: row.merchant_id,
+      orderId: row.order_id,
       state: row.state,
       askedAt: fromMicros(row.asked_us),
       answeredAt: fromMicros(row.answered_us),
+      outcome: row.outcome,
+      decidedAt: fromMicros(row.decided_us),
       version: row.version,
     }
   );
 }
 
-/** Whether a question waits for the shop's answer: a decision ends the wait. */
-export const waitsForShop = (side: Pick<HeldSide, "state" | "askedAt" | "answeredAt">): boolean =>
-  side.state !== "resolved" && side.askedAt !== null && side.answeredAt === null;
+/** Whether a question waits for the shop's answer: a decision ends the wait, for good. */
+export const waitsForShop = (side: Pick<HeldSide, "state" | "askedAt" | "answeredAt" | "decidedAt">): boolean =>
+  side.state !== "resolved" &&
+  side.askedAt !== null &&
+  side.answeredAt === null &&
+  (side.decidedAt === null || side.askedAt > side.decidedAt);
+
+/**
+ * What giving the money back still waits for (spec §17; FQ128): the shop to be asked, or its answer to the last question,
+ * for two days at most. A question that a decision cut short is asked again.
+ */
+export function backWaitsFor(side: HeldSide, now: ServerNow): "shop_question" | "shop_answer" | null {
+  const { askedAt, answeredAt, decidedAt } = side;
+  if (askedAt === null) return "shop_question";
+  if (answeredAt !== null) return null;
+  const answerBy = later(askedAt, ANSWER_MS);
+  if (waitsForShop(side)) return now.epochMicroseconds < answerBy ? "shop_answer" : null;
+  return decidedAt !== null && decidedAt >= answerBy ? null : "shop_question";
+}
 
 /** One step of the shop's side; its place. `by` is the operator, or whoever acted at the shop. */
 async function addStep(
@@ -198,7 +232,12 @@ export async function openSide(tx: Tx, side: NewSide, requestId: string, now: Se
 }
 
 /** Writes what changes on a side as its case's lock found it; its version. */
-async function change(tx: Tx, side: HeldSide, columns: Record<string, string | null>, now: ServerNow): Promise<number> {
+async function change(
+  tx: Tx,
+  side: HeldSide,
+  columns: Record<string, string | number | null>,
+  now: ServerNow,
+): Promise<number> {
   const version = side.version + 1;
   const moved = await tx`
     UPDATE app.branch_case SET ${tx({ ...columns, version, updated_at: pgInstant(now.epochMicroseconds) })}
@@ -208,10 +247,10 @@ async function change(tx: Tx, side: HeldSide, columns: Record<string, string | n
   return version;
 }
 
-/** Someone at Mon Bro took the case. */
+/** Someone at Mon Bro took the case, or the shop's appeal, which waits still. */
 export async function takeSide(tx: Tx, side: HeldSide, operatorId: string, now: ServerNow): Promise<void> {
   await addStep(tx, side, { kind: "taken", text: null, operatorId }, now);
-  await change(tx, side, { state: "in_review" }, now);
+  await change(tx, side, side.state === "open" ? { state: "in_review" } : {}, now);
 }
 
 /** Mon Bro writes to the shop; a question starts its two days (FQ128). */
@@ -242,17 +281,72 @@ export async function answerFromSide(
   await change(tx, side, waitsForShop(side) ? { answered_at: at } : {}, now);
 }
 
-/** The case ended with nothing decided about the shop's money: what it reads of it. */
-export async function closeSide(
+/** What Mon Bro writes to the shop as it ends the case, and who. */
+interface Words {
+  readonly message: string;
+  readonly operatorId: string;
+  readonly requestId: string;
+}
+
+/** The case ended: how, what the shop reads of it, and the share it won't be paid, if it loses one. */
+export async function decideSide(
   tx: Tx,
   side: HeldSide,
-  words: { readonly message: string; readonly operatorId: string; readonly requestId: string },
+  { outcome, notPaidXof = 0 }: { readonly outcome: SideOutcome; readonly notPaidXof?: number },
+  words: Words,
   now: ServerNow,
 ): Promise<void> {
   await addStep(tx, side, { kind: "decided", text: words.message, operatorId: words.operatorId }, now);
-  const at = pgInstant(now.epochMicroseconds);
-  const version = await change(tx, side, { state: "resolved", outcome: "closed", decided_at: at }, now);
-  await told(tx, "resolved", side.id, version, words.requestId, now);
+  const decided = {
+    state: "resolved",
+    outcome,
+    decided_at: pgInstant(now.epochMicroseconds),
+    not_paid_xof: notPaidXof === 0 ? null : notPaidXof,
+  };
+  await told(tx, "resolved", side.id, await change(tx, side, decided, now), words.requestId, now);
+}
+
+/** Mon Bro looks again at a sale it decided for the shop, which isn't told why (T9): its money is held again (FQ128). */
+export async function reopenSide(tx: Tx, side: HeldSide, requestId: string, now: ServerNow): Promise<void> {
+  await addStep(tx, side, { kind: "reopened", text: null }, now);
+  await told(tx, "updated", side.id, await change(tx, side, { state: "in_review" }, now), requestId, now);
+}
+
+/** Looked at again, the decision stands: the shop reads it a second time, in the same words and of the same day. */
+export async function keepSide(tx: Tx, side: HeldSide, by: Omit<Words, "message">, now: ServerNow): Promise<void> {
+  const [last] = await tx<{ text: string }[]>`
+    SELECT text FROM app.branch_case_event WHERE branch_case_id = ${side.id} AND kind = 'decided'
+    ORDER BY position DESC LIMIT 1
+  `;
+  if (last === undefined) throw new Error("shop-side: a decision without its words");
+  await addStep(tx, side, { kind: "decided", text: last.text, operatorId: by.operatorId }, now);
+  await told(tx, "resolved", side.id, await change(tx, side, { state: "resolved" }, now), by.requestId, now);
+}
+
+/** Whether the shop may contest: a decision that gave its sale's money back, and once (FQ128). */
+const mayAppeal = (state: SideState, outcome: SideOutcome | null, appealed: boolean): boolean =>
+  state === "resolved" && outcome === "given_back" && !appealed;
+
+/** « Contester cette décision »: false when there's none to contest, or it was contested already. It moves no money. */
+export async function appealSide(
+  tx: Tx,
+  side: HeldSide,
+  words: { readonly statement: string; readonly staffId: string },
+  now: ServerNow,
+): Promise<boolean> {
+  const [before] = await tx`
+    SELECT 1 FROM app.branch_case_event WHERE branch_case_id = ${side.id} AND kind = 'appealed'
+  `;
+  if (!mayAppeal(side.state, side.outcome, before !== undefined)) return false;
+  await addStep(tx, side, { kind: "appealed", text: words.statement, staffId: words.staffId }, now);
+  await change(tx, side, { state: "appealed" }, now);
+  return true;
+}
+
+/** Mon Bro answers the shop's appeal, and its case reads resolved again, the decision unchanged (FQ128). */
+export async function answerSideAppeal(tx: Tx, side: HeldSide, words: Words, now: ServerNow): Promise<void> {
+  await addStep(tx, side, { kind: "appeal_answered", text: words.message, operatorId: words.operatorId }, now);
+  await told(tx, "updated", side.id, await change(tx, side, { state: "resolved" }, now), words.requestId, now);
 }
 
 // ---- What's read.
@@ -269,9 +363,19 @@ interface SideRow {
   readonly asked_us: string | null;
   readonly answered_us: string | null;
   readonly question: string | null;
-  readonly outcome: "closed" | null;
+  /** Whether it waits for its answer. */
+  readonly waits: boolean;
+  /** Whether it holds its sale's money. */
+  readonly holds: boolean;
+  readonly outcome: SideOutcome | null;
   readonly decided_us: string | null;
   readonly decision: string | null;
+  readonly not_paid_xof: number | null;
+  /** The shop's appeal and its answer, each with its time. */
+  readonly appeal: string | null;
+  readonly appealed_us: string | null;
+  readonly appeal_answer: string | null;
+  readonly appeal_answered_us: string | null;
   readonly statement: string | null;
   readonly opened_us: string;
   readonly updated_us: string;
@@ -292,6 +396,9 @@ interface SideRow {
 const lastWords = (tx: Tx, kind: StepKind) =>
   tx`(SELECT e.text FROM app.branch_case_event e WHERE e.branch_case_id = b.id AND e.kind = ${kind}
       ORDER BY e.position DESC LIMIT 1)`;
+/** And when it was. */
+const lastAt = (tx: Tx, kind: StepKind) =>
+  us(tx, tx`(SELECT max(e.at) FROM app.branch_case_event e WHERE e.branch_case_id = b.id AND e.kind = ${kind})`);
 
 /**
  * The sides `rest` selects (a fragment after `WHERE`, on `b`, with its order and limit). Of the support case it reads one
@@ -301,8 +408,11 @@ export function sideRows(tx: Tx, rest: Sql) {
   return tx<SideRow[]>`
     SELECT b.id, b.case_id, b.reference, b.kind, b.state, b.branch_id, b.merchant_id,
            c.problem, ${us(tx, tx`b.asked_at`)} AS asked_us, ${us(tx, tx`b.answered_at`)} AS answered_us,
-           ${lastWords(tx, "question")} AS question, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
-           ${lastWords(tx, "decided")} AS decision, ${lastWords(tx, "opened")} AS statement,
+           ${lastWords(tx, "question")} AS question, ${sideWaits(tx)} AS waits, ${sideHolds(tx)} AS holds, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
+           ${lastWords(tx, "decided")} AS decision, b.not_paid_xof::float8 AS not_paid_xof,
+           ${lastWords(tx, "opened")} AS statement,
+           ${lastWords(tx, "appealed")} AS appeal, ${lastAt(tx, "appealed")} AS appealed_us,
+           ${lastWords(tx, "appeal_answered")} AS appeal_answer, ${lastAt(tx, "appeal_answered")} AS appeal_answered_us,
            ${us(tx, tx`b.opened_at`)} AS opened_us, ${us(tx, tx`b.updated_at`)} AS updated_us,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state,
            (SELECT p.simulated FROM app.payment p WHERE p.order_id = o.id ORDER BY p.started_at, p.id LIMIT 1) AS simulated,
@@ -345,13 +455,12 @@ function questionOf(row: SideRow, now: ServerNow): Record<string, unknown> | nul
   if (asked === null) return null;
   const answered = fromMicros(row.answered_us);
   const answerBy = later(asked, ANSWER_MS);
-  const waits = waitsForShop({ state: row.state, askedAt: asked, answeredAt: answered });
   return {
     text: row.question,
     asked_at: contractInstant(asked),
     answer_by: contractInstant(answerBy),
-    waits,
-    late: waits && now.epochMicroseconds >= answerBy,
+    waits: row.waits,
+    late: row.waits && now.epochMicroseconds >= answerBy,
     ...(answered === null ? {} : { answered_at: contractInstant(answered) }),
   };
 }
@@ -366,8 +475,8 @@ export async function sideSummary(
 ): Promise<Record<string, unknown>> {
   const question = questionOf(row, now);
   const share = await shareAt(tx, row);
-  // What the case blocks now: its sale's share, while a customer's report isn't decided (T42).
-  const held = row.kind === "dispute" && row.state !== "resolved" ? share : 0;
+  // What the case blocks now: its sale's share, while a customer's report isn't decided, or is looked at again (T42).
+  const held = row.holds ? share : 0;
   return {
     id: row.id,
     reference: row.reference,
@@ -383,6 +492,33 @@ export async function sideSummary(
     updated_at: instantOf(row.updated_us),
   };
 }
+
+/** How it ended, for its shop: nothing while it's looked at again, since that decision may not stand (FQ128). */
+function decisionOf(row: SideRow): Record<string, unknown> {
+  if (row.decided_us === null || row.state === "in_review") return {};
+  return {
+    decision: {
+      outcome: row.outcome,
+      message: row.decision,
+      decided_at: instantOf(row.decided_us),
+      ...(row.not_paid_xof === null ? {} : { not_paid_xof: row.not_paid_xof }),
+    },
+  };
+}
+
+/** The shop's appeal, and its answer once given (the contract's BranchCaseAppealView). */
+const appealOf = (row: SideRow): Record<string, unknown> =>
+  row.appealed_us === null
+    ? {}
+    : {
+        appeal: {
+          statement: row.appeal,
+          sent_at: instantOf(row.appealed_us),
+          ...(row.appeal_answered_us === null
+            ? {}
+            : { answer: row.appeal_answer, answered_at: instantOf(row.appeal_answered_us) }),
+        },
+      };
 
 /** The shop's own photos, in order, as PrivatePhoto stubs: their URLs are signed after the commit (T14). */
 async function photosOf(tx: Tx, sideId: string): Promise<Record<string, unknown>[]> {
@@ -415,12 +551,10 @@ export async function branchCase(
       ...(step.text === null ? {} : { text: step.text }),
       ...(step.photos === 0 ? {} : { photos: step.photos }),
     })),
-    ...(row.decided_us === null
-      ? {}
-      : { decision: { outcome: row.outcome, message: row.decision, decided_at: instantOf(row.decided_us) } }),
+    ...decisionOf(row),
+    ...appealOf(row),
     can_add: row.state !== "resolved",
-    // Only a decision about the shop's money is contested: `api/st4-decisions`.
-    can_appeal: false,
+    can_appeal: mayAppeal(row.state, row.outcome, row.appealed_us !== null),
     server_time: contractInstant(now.epochMicroseconds),
   };
 }
@@ -443,5 +577,6 @@ export async function shopOfCase(
     ...(row.kind === "sale" ? { sale: saleOf(row, await shareAt(tx, row)) } : {}),
     ...(question === null ? {} : { question }),
     evidence: await photosOf(tx, row.id),
+    ...appealOf(row),
   };
 }

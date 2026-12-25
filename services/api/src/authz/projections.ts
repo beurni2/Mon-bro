@@ -756,6 +756,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "product_title",
       "branch:BranchRef",
       "simulated",
+      "decision",
       "awaiting_recovery",
     ],
     SupportEvent: ["kind", "at", "text", "photos"],
@@ -1191,6 +1192,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "evidence:PrivatePhoto[]",
       "history:BranchCaseEvent[]",
       "decision:BranchCaseDecision",
+      "appeal:BranchCaseAppealView",
       "can_add",
       "can_appeal",
       "server_time",
@@ -1199,7 +1201,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     BranchCaseEvent: ["kind", "at", "text", "photos"],
     PrivatePhoto: ["id", "url", "url_expires_at"],
-    BranchCaseDecision: ["outcome", "message", "decided_at"],
+    BranchCaseDecision: ["outcome", "message", "decided_at", "not_paid_xof"],
+    BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     OfferProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "alternative"],
     // A staff member's own Mes produits search session at the branch (M07; ai §3, §19; cat §5.2; T65 to
     // T68): its step by component, question key and ids; the filters by the catalog's words, each with its
@@ -2071,6 +2074,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "id",
       "reference",
       "kind",
+      "problem",
       "state",
       "opened_by",
       "account:StudioCaseAccount",
@@ -2137,6 +2141,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "refunds:Refund[]",
       "at_counter_xof",
       "order:StudioPaidOrder",
+      "decision",
     ],
     Refund: [
       "id",
@@ -2157,13 +2162,18 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "sale:BranchCaseSale",
       "question:BranchCaseQuestion",
       "evidence:PrivatePhoto[]",
+      "appeal:BranchCaseAppealView",
     ],
+    BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     BranchCaseSale: BRANCH_CASE_SALE,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     StudioSupportEvent: ["kind", "at", "text", "photos", "next_news_at", "by:Operator"],
     StudioSupportResolution: [
       "outcome",
+      "decision",
+      "product",
       "message",
+      "shop_message",
       "reason",
       "by:Operator",
       "decided_at",
@@ -2173,6 +2183,18 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     SupportMoney: ["paid_online_xof", "paid_at_counter_xof", "refund_due_xof"],
     SupportAppeal: ["statement", "sent_at", "answer", "answered_at"],
     PrivatePhoto: ["id", "url", "url_expires_at"],
+    // What each decision about a shop's money would move (S07; T32, T43; FQ128), in the server's sums, for the
+    // administrator who asked.
+    StudioCaseDecisionPreview: [
+      "preview_id",
+      "case_id",
+      "simulated",
+      "ends:StudioCaseEnd[]",
+      "given_back_waits_for",
+      "expires_at",
+      "server_time",
+    ],
+    StudioCaseEnd: ["decision", "refund_xof", "shop_loses_xof", "shop_owes_xof", "waits_for_payout", "still_held_by[]"],
     // S04's accounts (spec §19, §32; slice 8's part 2; T13): masked (the reference and the number's last two
     // digits) when found; opened only through a case with a reason, then still masked: its state, Mes zones,
     // its active app sessions and its cases, never its name, its whole number, a budget or a code (T8).

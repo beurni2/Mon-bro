@@ -4,6 +4,7 @@
 import type postgres from "postgres";
 import { operatorOf } from "../operators.ts";
 import { contractInstant, fromMicros } from "../time/instants.ts";
+import { shopAppeals } from "../side-state.ts";
 import type { PartnerStatus } from "./payments.ts";
 
 type Tx = postgres.TransactionSql;
@@ -16,11 +17,14 @@ export const instantOf = (micros: string) => contractInstant(fromMicros(micros) 
  * The buyer's case about a payment (a column): one that goes on, the one about its shop first (FQ130), else the last;
  * null for none.
  */
-export const caseAbout = (tx: Tx, payment: Sql) => tx`(
-  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', c.state = 'resolved', 'problem', c.problem)
+export const caseAbout = (tx: Tx, payment: Sql) => aboutUntil(tx, payment, tx`c.state = 'resolved'`);
+/** The same for Studio, for which one goes on too while its shop's appeal waits: never said to its buyer (T9). */
+export const caseAboutForStudio = (tx: Tx, payment: Sql) =>
+  aboutUntil(tx, payment, tx`(c.state = 'resolved' AND NOT ${shopAppeals(tx)})`);
+const aboutUntil = (tx: Tx, payment: Sql, resolved: Sql) => tx`(
+  SELECT json_build_object('id', c.id, 'reference', c.reference, 'resolved', ${resolved}, 'problem', c.problem)
   FROM app.support_case c WHERE c.payment_id = ${payment} AND c.kind = 'payment_problem'
-  ORDER BY c.state = 'resolved',
-           c.state <> 'resolved' AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
+  ORDER BY ${resolved}, NOT ${resolved} AND EXISTS (SELECT 1 FROM app.branch_case b WHERE b.case_id = c.id) DESC,
            c.opened_at DESC, c.id LIMIT 1)`;
 export interface CaseAbout {
   readonly id: string;

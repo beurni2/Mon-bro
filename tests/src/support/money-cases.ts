@@ -152,6 +152,8 @@ const STUDIO = {
   resolution: "resolveStudioSupportCase",
   "shop-messages": "writeToStudioCaseShop",
   "next-news": "promiseStudioCaseNews",
+  decision: "decideStudioCase",
+  "shop-appeal-answers": "answerStudioShopAppeal",
 } as const;
 /** An operator's step on a case, as it reads now. */
 export async function studioStep(
@@ -167,6 +169,18 @@ export async function studioStep(
 }
 export const resolution = (message = "Le partenaire confirme votre paiement."): Json => ({
   ...{ action: "resolve", outcome: "closed", message, reason: "Vérifié avec le partenaire." },
+});
+
+/** What each decision open now would move, as an administrator previews it. */
+export const previewed = async (world: PaymentWorld, admin: string, caseId: string) =>
+  readAs("previewStudioCaseDecision", await ask(world, admin, "POST", `${studioPath}/${caseId}/decision-previews`));
+/** What Studio writes to the buyer and to the shop when it decides, and why, for itself. */
+export const TO_BUYER = "La boutique vous a bien fourni le ventilateur demandé.";
+export const TO_SHOP = "Le dossier est clos : le ventilateur est conforme.";
+export const DECISIONS_REASON = "Photos vérifiées, et l'accord lu.";
+export const deciding = (preview: Json, decision: "supplied_as_agreed" | "given_back", more: Json = {}): Json => ({
+  ...{ preview_id: preview["preview_id"], decision, message: TO_BUYER, shop_message: TO_SHOP },
+  ...{ reason: DECISIONS_REASON, ...more },
 });
 
 /** What a test may not find in an answer: words, and ids. */

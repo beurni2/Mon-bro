@@ -21,17 +21,19 @@ const NEWS_WITHIN_MS = 30 * 24 * 3_600_000;
 
 interface Step {
   readonly operationId: string;
-  readonly action: "support_case.write_to_shop" | "support_case.promise_news";
+  /** What it did, for the audit trail, unless `run` writes it there. */
+  readonly action?: "support_case.write_to_shop" | "support_case.promise_news" | "support_case.answer_shop_appeal";
+  readonly reason?: string;
   /** What it does, under the case's lock: a refusal, or the case one version up. */
   readonly run: (tx: Tx, held: LockedCase, operatorId: string, now: ServerNow) => Promise<Refused | number>;
 }
 
 /** One step on a case, as one command (T54), for those who read its kind (FQ71): what it did is in the audit trail. */
-async function stepOnCase(
+export async function stepOnCase(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
-  { operationId, action, run }: Step,
+  { operationId, action, reason, run }: Step,
 ): Promise<FastifyReply> {
   const { case_id: caseId } = request.params as { case_id: string };
   const prepared = await studioReceipt(deps, request, reply, operationId, caseId);
@@ -53,15 +55,16 @@ async function stepOnCase(
       if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
       const version = await run(tx, held, operator.userId, now);
       if (typeof version !== "number") return version;
-      await audit(tx, {
-        actorId: operator.userId,
-        action,
-        targetType: "support_case",
-        targetId: caseId,
-        reason: null,
-        requestId: request.id,
-        now,
-      });
+      if (action !== undefined)
+        await audit(tx, {
+          actorId: operator.userId,
+          action,
+          targetType: "support_case",
+          targetId: caseId,
+          reason: reason ?? null,
+          requestId: request.id,
+          now,
+        });
       const value = await studioCase(tx, deps, request, caseId, now);
       return { ok: { status: 201, audience: "studio", schema: "StudioSupportCase", value, now } };
     },

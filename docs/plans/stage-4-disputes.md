@@ -1,6 +1,6 @@
 # Stage 4, api slice 7: cases about a payment
 
-Three pull requests, since one would be too much for a review. This file is the plan of the three; each writes its own section 3 to 5 as built.
+Three pull requests, since one would be too much for a review. This file is the plan of the three; sections 1 to 6 are 7a, as built, and 7 and 8 are 7b.
 
 | # | Branch | What | Migration |
 |---|---|---|---|
@@ -71,3 +71,37 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 - `tests/src/support/branch-cases.test.ts`: each role of the branch, another branch's, another shop's; a question, its two days, an answer before and after; a shop's own cases, a suspended branch's included; its share before the price and after the money went back; a write sent again once the grant ended; the photos.
 - `tests/src/db/disputes.test.ts`: what the database refuses by itself.
 - The privacy matrix and its scanner: the new routes for every role, with planted words, photos and references on each side.
+
+## 7. 7b: a decision, previewed then made
+
+| Piece | File |
+|---|---|
+| Previews, a case's decision, the shop's appeal | `db/migrations/0063_decisions.sql` |
+| The preview, the decision, the answer to a shop's appeal | `services/api/src/studio-decisions.ts` |
+| What a decision moves, in the journal | `wouldGiveBack` and `giveBack` in `services/api/src/money/paid-orders.ts`; `bornByShare` in `money/payment-word.ts` |
+| The shop's side of it: decided, looked at again, contested | `services/api/src/shop-side.ts`; its states in SQL, `side-state.ts` |
+| « Contester cette décision » (M19) | `appealBranchCase` in `services/api/src/branch-cases.ts` |
+
+**Two ends, an administrator's alone** (FQ71, FQ128). `supplied_as_agreed`: the case no longer holds the sale's money, and FQ125's 48 hours start again from the decision when it's later than the pickup. `given_back`: all that the payment still holds for the order is owed back to its buyer; the order ends (`dispute`), unless the product was handed over: that sale took place, and only its money goes back. The refund then leaves by itself (slice 6). Nobody types an amount.
+
+- **The preview** says what each end would move, from the journal, under the locks. It's its operator's, for ten minutes, and decides once. The decision reads everything again under the same locks: an amount, or what else would still hold the money, that isn't as previewed answers PREVIEW_STALE, and nothing is written. The database refuses by itself a decision without its own preview, and money said to be given back that's still kept for the shop.
+- **`still_held_by`** lists the sale's own reasons (`refund_open`, `partner_difference`, `payment_reversed`). What holds every sale of the shop, such as a restriction, isn't there: it counts once the 48 hours are over.
+- **Giving back is open once the shop was heard:** asked, and it answered or had its two days. A question that a decision cut short is asked again.
+- **A product handed over** has its fate said with it, `returned` or `never_received`; one that wasn't has none.
+- **The order of refusals:** the policy, `If-Match`, a preview that isn't one's own (NOT_FOUND naming `preview_id`), nothing to decide (STATE_CONFLICT), `product` (INVALID_REQUEST), then PREVIEW_STALE.
+
+**The buyer's appeal** against `supplied_as_agreed` opens the shop's side again, and it holds the money again. The shop reads that Mon Bro is looking at it again, and never why (T9). Its answer either keeps the decision, which the shop reads in the same words, or gives the money back, which answers the appeal and takes the first resolution's place.
+
+**The shop's appeal,** once, against `given_back`, moves nothing and is on its side alone: the buyer's case stays `resolved` with the time it had, and nothing they read or are told moves. Studio reads the case as `appealed` until it answers: `studioState`, in its queue, its count and the payment's link. S04's account pages keep the account's own state: a shop's appeal is no reason to open its customer's (T13).
+
+**Two cases about one sale** may each be contested at once: one found supplied as agreed that its buyer contests, one given back that its shop contests. So the rule of one open dispute for a sale counts `open` and `in_review` alone.
+
+**What waits for later:**
+- A decision while a payout is on its way, and one after it: slice 8b.
+- With a price below what was paid, whose difference already went back, a payment that the partner then takes back whole leaves that difference to settle: slice 9.
+
+## 8. 7b's tests
+
+- `tests/src/support/decisions.test.ts`: the preview at each step of a sale; both ends before the price, after it and after the handover, with the refund sent to its end; a payment taken back before and after; the shop asked, its two days; the preview another's, used, late, moved; the same key twice and two administrators; the handover at the same instant, in both orders; the clock read after the locks; both appeals, alone, at once and about two cases of one sale; what each side and each role reads, at every step.
+- `tests/src/db/disputes.test.ts`: what the database refuses by itself.
+- The privacy matrix: the four new operations for every role; a case decided, one contested by its shop while its buyer reads theirs, and one that its buyer contests while the shop reads its own.

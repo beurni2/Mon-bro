@@ -5,16 +5,20 @@
 import type postgres from "postgres";
 import type { Deps } from "../deps.ts";
 import { branchOf } from "../reservations.ts";
+import type { CaseDecision } from "../shop-side.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { paymentRows, problemsOf, studioOrder, type PaymentProblem, type PaymentRow } from "./payment-reads.ts";
 import { buyersRefund } from "./refund-reads.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** What a case is about, when it's a payment. */
+/** What a case is about, when it's a payment, and what it decided about the shop. */
 interface About {
   readonly payment_id: string | null;
   readonly problem: PaymentProblem | null;
+  readonly decision: CaseDecision | null;
+  /** What the decision gave back, as it was then. */
+  readonly given_back_xof: number | null;
 }
 
 async function paymentAt(tx: Tx, paymentId: string, now: ServerNow): Promise<PaymentRow> {
@@ -43,14 +47,14 @@ export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
       product_title: row.order.product.title,
       branch: branchOf(row.order),
       simulated: row.simulated,
+      ...(about.decision === null ? {} : { decision: about.decision }),
       // Nothing waits for a shop's money before a payout can have been sent (`api/st4-settlements`).
       awaiting_recovery: false,
     },
     money: {
       paid_online_xof: row.taken_xof ?? 0,
       paid_at_counter_xof: row.at_counter_xof ?? 0,
-      // Only a decision about the shop's money gives some back: `api/st4-decisions`.
-      refund_due_xof: 0,
+      refund_due_xof: about.given_back_xof ?? 0,
     },
   };
 }
@@ -59,6 +63,11 @@ export async function paymentOfCase(tx: Tx, about: About, now: ServerNow) {
 export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: About, now: ServerNow) {
   if (about.payment_id === null) return null;
   const row = await paymentAt(tx, about.payment_id, now);
+  // The payment's last, which a later case may have made (StudioCaseMoney.decision).
+  const [last] = await tx<{ decision: CaseDecision }[]>`
+    SELECT decision FROM app.support_case WHERE payment_id = ${about.payment_id} AND decision IS NOT NULL
+    ORDER BY resolved_at DESC, id LIMIT 1
+  `;
   return {
     payment_id: row.id,
     payment_reference: row.reference,
@@ -72,5 +81,6 @@ export async function caseMoney(tx: Tx, deps: Pick<Deps, "storage">, about: Abou
     refunds: row.refunds.map(buyersRefund),
     ...((row.at_counter_xof ?? 0) === 0 ? {} : { at_counter_xof: row.at_counter_xof }),
     ...(row.order === null ? {} : { order: await studioOrder(tx, deps, row.order, now) }),
+    ...(last === undefined ? {} : { decision: last.decision }),
   };
 }

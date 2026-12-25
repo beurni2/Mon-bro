@@ -35,6 +35,7 @@ export type { ServerNow } from "./time/clock.ts";
 export { heldOf, post, type DebitEvent, type Source } from "./money/journal.ts";
 export {
   endOrder,
+  giveBack,
   handOver,
   lockOrder,
   openOrder,
@@ -44,11 +45,22 @@ export {
   type OrderTerms,
   type PaidOrder,
   type Taken,
+  wouldGiveBack,
 } from "./money/paid-orders.ts";
 export { startPayment } from "./money/payments.ts";
 export { coverTakenBack } from "./money/refund-word.ts";
 export { applyMessage, keepMessage } from "./money/partner-messages.ts";
-export { answerFromSide, openSide, sideOf, takeSide, writeToSide } from "./shop-side.ts";
+export {
+  answerFromSide,
+  answerSideAppeal,
+  appealSide,
+  decideSide,
+  openSide,
+  reopenSide,
+  sideOf,
+  takeSide,
+  writeToSide,
+} from "./shop-side.ts";
 export { addEvent, attachEvidence, bumpCase, insertCase } from "./support-cases.ts";
 export { gapMs, PATIENCE_MS, type PartnerReply } from "./money/partner-talk.ts";
 export { askPartner } from "./money/payment-jobs.ts";

@@ -21,7 +21,7 @@ import type { PaidOrderState } from "./paid-orders.ts";
 import type { PartnerReply } from "./partner-talk.ts";
 import { askPartner, type Asker } from "./payment-jobs.ts";
 import { partnerIsAskedOf, type PartnerStatus, type PaymentState, type StoredTrouble } from "./payments.ts";
-import { caseAbout, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
+import { caseAbout, caseAboutForStudio, instantOf, us, type CaseAbout, type Sql } from "./reads.ts";
 import { buyersRefund, moneyOf, refundsOfDebit, refundStateOf, type BuyersRefund } from "./refund-reads.ts";
 import { shareOf } from "./shares.ts";
 
@@ -83,6 +83,8 @@ export interface PaymentRow {
   readonly has_place: boolean;
   /** Its order rests on what it took, which nobody has given back: also while the partner's answers about it disagree. */
   readonly pays_its_order: boolean;
+  /** A dispute about it was decided for its buyer: nothing's left to report about its shop (FQ128). */
+  readonly given_back: boolean;
   /** What the partner took, fees included, and when it says so. */
   readonly taken_xof: number | null;
   readonly taken_us: string | null;
@@ -103,6 +105,8 @@ export interface PaymentRow {
   readonly at_counter_xof: number | null;
   /** Its buyer's case about it. */
   readonly about: CaseAbout | null;
+  /** As Studio reads it: a shop's appeal waits there. */
+  readonly about_for_studio: CaseAbout | null;
   readonly updated_us: string;
   readonly order: OrderRow | null;
 }
@@ -122,6 +126,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            p.repeats, ${us(tx, tx`p.started_at`)} AS started_us, p.network,
            p.state = 'confirmed' AND o.paid_by IS NOT DISTINCT FROM p.debit_id AS has_place,
            coalesce(p.state IN ('confirmed', 'to_verify') AND o.paid_by = p.debit_id, false) AS pays_its_order,
+           EXISTS (SELECT 1 FROM app.support_case g WHERE g.payment_id = p.id AND g.decision = 'given_back') AS given_back,
            d.taken_xof::float8 AS taken_xof, ${us(tx, tx`d.taken_at`)} AS taken_us,
            ${us(tx, tx`p.reversed_at`)} AS reversed_us,
            held.back AS back_xof, held.owed AS owed_xof, held.taken_back AS taken_back_xof, given.refunds,
@@ -131,7 +136,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
                    AND coalesce(w.repeats, w.id) = coalesce(p.repeats, p.id) AND ${partnerIsAskedOf(tx)}) AS partner_asked,
            CASE WHEN o.handed_over_at IS NOT NULL AND o.paid_by = p.debit_id
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
-           ${caseAbout(tx, tx`p.id`)} AS about,
+           ${caseAbout(tx, tx`p.id`)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state, o.payment_model,
            o.maximum_xof::int4 AS maximum_xof, o.due_now_xof::int4 AS due_now_xof,
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
@@ -236,7 +241,7 @@ const openCase = ({ about }: PaymentRow) => (about === null || about.resolved ? 
  */
 export function problemsOf(row: PaymentRow): PaymentProblem[] {
   const goesOn = row.order?.order_state === "open" || row.order?.order_state === "successful";
-  const withShop = row.pays_its_order && goesOn ? SHOP_PROBLEMS : [];
+  const withShop = row.pays_its_order && goesOn && !row.given_back ? SHOP_PROBLEMS : [];
   const open = openCase(row);
   if (open !== null) return aboutShop(open.problem) ? [] : [...withShop];
   return [

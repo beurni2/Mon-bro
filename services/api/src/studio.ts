@@ -19,6 +19,7 @@ import { GUEST } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
+import { shopAppeals } from "./side-state.ts";
 import { spendingLine } from "./studio-ai.ts";
 import { financeWork } from "./studio-payments.ts";
 import { readsEveryCase } from "./studio-support.ts";
@@ -56,7 +57,7 @@ export async function getStudioOverview(
              (SELECT count(*)::int FROM app.verification WHERE status = 'submitted') AS verifications,
              (SELECT count(*)::int FROM app.catalog_proposal WHERE status = 'submitted')
                + (SELECT count(*)::int FROM app.catalog_suggestion WHERE status = 'submitted') AS proposals,
-             (SELECT count(*)::int FROM app.support_case WHERE state <> 'resolved') AS cases,
+             (SELECT count(*)::int FROM app.support_case c WHERE c.state <> 'resolved' OR ${shopAppeals(tx)}) AS cases,
              (SELECT count(DISTINCT intent_id)::int FROM app.intent_report WHERE decision_id IS NULL) AS intent_reports,
              (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
              (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports

@@ -417,7 +417,7 @@ describe("a case about a payment, in Studio (S07; FQ71; T7, T13, T34)", () => {
       const read = await studioCase(world, support, id as string);
       expect(read).toMatchObject({
         ...{ kind: "payment_problem", opened_by: "buyer", statement: BUYERS_WORDS, version: 1 },
-        ...{ can_ask_shop: true, can_decide: false, on_hold: false },
+        ...{ can_ask_shop: true, can_decide: true, on_hold: false },
         money: {
           ...{ payment_id: held.id, payment_reference: held.reference, payment_state: "confirmed", simulated: true },
           ...{ problem: "different", received_xof: 3_000, confirmed_back_xof: 0, refund_owed_xof: 0, refunds: [] },

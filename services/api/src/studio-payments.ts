@@ -27,6 +27,7 @@ import { refundRows, refundStateOf, refundSummary, refundToCheck } from "./money
 import { takeRead } from "./read-limits.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
+import { shopAppeals } from "./side-state.ts";
 import { studioActor } from "./studio-verification.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
@@ -97,7 +98,7 @@ async function studioPayment(tx: Tx, deps: Pick<Deps, "storage">, row: PaymentRo
     refund_owed_xof: row.owed_xof,
     ...(row.state === "reversed" ? { taken_back_xof: row.taken_back_xof } : {}),
     ...(check === null ? {} : { check }),
-    ...caseShown(row.about),
+    ...caseShown(row.about_for_studio),
     history: await historyOf(tx, "payment", row.id),
     can_check: canCheck(row),
     ...confirmedAt(row),
@@ -235,8 +236,8 @@ export async function financeWork(
     SELECT (SELECT count(*) FROM app.payment WHERE trouble IS NOT NULL)::int4 AS payments,
            (SELECT count(*) FROM app.refund r
             WHERE ${refundToCheck(tx, pgInstant(now.epochMicroseconds))})::int4 AS refunds,
-           (SELECT count(*) FROM app.support_case
-            WHERE state <> 'resolved' AND kind = ANY (${[...MONEY_CASES]}))::int4 AS cases
+           (SELECT count(*) FROM app.support_case c
+            WHERE (c.state <> 'resolved' OR ${shopAppeals(tx)}) AND c.kind = ANY (${[...MONEY_CASES]}))::int4 AS cases
   `;
   return {
     payments_to_check: counted?.payments ?? 0,

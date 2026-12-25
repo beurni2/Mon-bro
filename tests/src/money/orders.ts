@@ -268,7 +268,7 @@ export async function wrongInTheBooks(tx: Sql | TransactionSql): Promise<string[
     if (order.final !== null && Number(share?.amount) !== Math.min(Number(order.due), Number(order.final))) {
       wrong.push(`${order.id}: the shop's share isn't what was paid of the final price`);
     }
-    const ended = order.because === "not_supplied" ? "share_owed_back" : "pending_owed_back";
+    const ended = order.final === null ? "pending_owed_back" : "share_owed_back";
     // One whose payment the partner took back before it ended left nothing to owe: its buyer had their money already.
     if (order.because !== null && !did.has(ended) && !order.back)
       wrong.push(`${order.id}: it ended, and its money isn't owed back`);

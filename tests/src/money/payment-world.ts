@@ -391,7 +391,7 @@ export async function inTurn(
   { sql }: PaymentWorld,
   held: string | ((tx: TransactionSql) => Promise<unknown>),
   acts: readonly (() => Promise<unknown>)[],
-  meanwhile: () => void = () => undefined,
+  meanwhile: () => void | Promise<void> = () => undefined,
 ): Promise<void> {
   const all: Promise<unknown>[] = [];
   await sql.begin(async (tx) => {
@@ -400,7 +400,7 @@ export async function inTurn(
       all.push(act());
       await untilWaiting(sql, all.length);
     }
-    meanwhile();
+    await meanwhile();
   });
   await Promise.all(all);
 }
