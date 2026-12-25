@@ -180,7 +180,8 @@ function closedBy(c: SupportCase): Closed | null {
 }
 
 function askedOf(preview: Preview, c: SupportCase, contested: boolean, when: When): Asked {
-  const answerBy = c.shop?.question?.answerBy ?? null;
+  const question = c.shop?.question ?? null;
+  const answerBy = question?.answerBy ?? null;
   return {
     id: preview.id,
     offers: offersOf(preview, { sale: c.money?.sale ?? null }, contested ? c.resolution : null),
@@ -188,7 +189,7 @@ function askedOf(preview: Preview, c: SupportCase, contested: boolean, when: Whe
       preview.givenBackWaitsFor === null
         ? null
         : preview.givenBackWaitsFor === "shop_question"
-          ? t("cases.decide.askFirst")
+          ? t(question === null ? "cases.decide.askFirst" : "cases.decide.askAgain")
           : answerBy === null
             ? t("cases.decide.waitForShop")
             : t("cases.decide.waitForShopUntil", { when: when(answerBy) }),

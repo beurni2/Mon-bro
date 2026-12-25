@@ -173,6 +173,9 @@ export default async function CaseQueuePage({
               <tr key={item.id}>
                 <th scope="row">
                   <span className="strong block">{caseKindWords(item.kind)}</span>
+                  {item.problem === null ? null : (
+                    <span className="cell-line">{t(`cases.problem.${item.problem}`)}</span>
+                  )}
                   <span className="cell-line secondary">
                     <span className="reference">{item.reference}</span>
                     {item.subjectTitle === null ? null : ` · ${item.subjectTitle}`}

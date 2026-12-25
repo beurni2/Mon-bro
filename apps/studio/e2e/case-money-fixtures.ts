@@ -108,6 +108,20 @@ const appealed: Case = {
   updated_at: "2026-12-10T15:00:00Z",
   server_time: "2026-12-10T15:00:00Z",
 };
+/** The same, its shop never asked; and asked, but decided before it answered. */
+const appealedShop = appealed["shop"] as Case;
+const stepsBut = (...kinds: readonly string[]) =>
+  steps(appealed).filter((step) => !kinds.includes(String(step["kind"])));
+const unasked: Case = {
+  ...appealed,
+  shop: without(appealedShop, "question"),
+  history: stepsBut("shop_asked", "shop_answered"),
+};
+const unanswered: Case = {
+  ...appealed,
+  shop: { ...appealedShop, question: without(appealedShop["question"] as Case, "answered_at") },
+  history: stepsBut("shop_answered"),
+};
 /** Given back after all, while a payout with this sale is on its way: the first decision stands until then. */
 const appealWaiting: Case = {
   ...appealed,
@@ -474,6 +488,7 @@ const line = (c: Case, title?: string): Case => ({
   ...(title === undefined ? {} : { subject_title: title }),
   ...(c["shop"] === undefined ? {} : { branch: (c["shop"] as Case)["branch"] }),
   ...(c["money"] === undefined ? {} : { simulated: true }),
+  ...(c["kind"] === "payment_problem" ? { problem: (c["money"] as Case)["problem"] } : {}),
   on_hold: false,
   ...(c["assignee"] === undefined ? {} : { assignee: c["assignee"] }),
   opened_at: c["opened_at"],
@@ -507,6 +522,8 @@ export const CASE_MONEY_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-money-case-waiting": { ...read, body: waiting },
   "web-money-case-changed": { ...read, body: changed },
   "web-money-case-appealed": { ...read, body: appealed },
+  "web-money-case-appealed-unasked": { ...read, body: unasked },
+  "web-money-case-appealed-unanswered": { ...read, body: unanswered },
   "web-money-case-appeal-waiting": { ...read, body: appealWaiting },
   "web-money-case-shop-appealed": { ...read, body: shopAppealed },
   "web-money-case-decided": { ...read, body: decided },
