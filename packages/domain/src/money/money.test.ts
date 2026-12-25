@@ -292,7 +292,9 @@ describe("properties over random valid schedules", () => {
           } else if (amount > 0) {
             expect(() => reserveRefund(principal, held, amount)).toThrow(/still refundable/u);
           }
-          const holding = held.filter((r) => r.state !== "resolved_unpaid").reduce((sum, r) => sum + r.amount, 0);
+          const holding = held
+            .filter((r) => r.state !== "resolved_unpaid" && r.state !== "cancelled")
+            .reduce((sum, r) => sum + r.amount, 0);
           expect(principal.reversed + holding).toBeLessThanOrEqual(principal.captured);
           expect(refundable(principal, held)).toBe(principal.captured - principal.reversed - holding);
           expect(overRecovered(principal, held)).toBe(0);

@@ -305,7 +305,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 
     (spec §16)
 - **T41. A refund is an obligation first.**
-    - States run due → submitted → pending → confirmed, or exception → verified retry or resolution.
+    - States run due → submitted → pending → confirmed, or exception → verified retry or resolution. One not sent yet is cancelled if the partner takes the payment back first, since its buyer already has the money; taken back in part, it's made again for what remains.
     - Refundable principal is reserved atomically, and overlapping instructions are blocked.
     - A timeout queries the original instruction; a retry reuses its operation key.
     - A failed payment with no debit creates no refund; an unverified debit opens an investigation.
