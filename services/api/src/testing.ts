@@ -43,7 +43,8 @@ export {
   type Taken,
 } from "./money/paid-orders.ts";
 export { startPayment } from "./money/payments.ts";
-export { askPartner, gapMs, type PartnerReply } from "./money/payment-jobs.ts";
+export { applyMessage, keepMessage } from "./money/partner-messages.ts";
+export { askPartner, gapMs, PATIENCE_MS, type PartnerReply } from "./money/payment-jobs.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";
 export { categoriesNamed, lookedFor, meantProducts, namedProducts, vocabularyIn } from "./guidance-messages.ts";

@@ -8,7 +8,8 @@
 // count those Studio hasn't decided (none is decided before slice 8's part 3). An operator gets only the queues
 // their roles may list: another's count is left out, never given as 0 (T6, T9;
 // docs/plans/stage-2-overview-queues.md). From Stage 2A, the month's AI spending line once it crossed 50 %,
-// for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`).
+// for admin and finance alone (FQ98; ./studio-ai.ts `spendingLine`). From Stage 4, « Finances » for the same two
+// (./studio-payments.ts `financeWork`), once the environment has a payment partner.
 
 import { OPERATIONS } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -18,6 +19,7 @@ import { decide } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
 import { spendingLine } from "./studio-ai.ts";
+import { financeWork } from "./studio-payments.ts";
 import { contractInstant } from "./time/instants.ts";
 
 const rolesOf = (id: string) => OPERATIONS.find((op) => op.id === id)?.studioRoles ?? [];
@@ -76,6 +78,7 @@ export async function getStudioOverview(
         ] as const
       ).flatMap(([queue, list, open]) => (decided(list).allowed ? [{ queue, open: open ?? 0 }] : [])),
       aiSpending: await spendingLine(tx, actor, now),
+      finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps) : undefined,
       now,
     };
   });
@@ -88,6 +91,7 @@ export async function getStudioOverview(
     queues: answer.queues,
     environment: deps.environment,
     ai_spending: answer.aiSpending,
+    finance: answer.finance,
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }

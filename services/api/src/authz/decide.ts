@@ -153,6 +153,12 @@ export type Request =
    */
   | { readonly action: "reservation.own"; readonly buyerId: string }
   /**
+   * A buyer's payment (getPaymentAttempt, checkPaymentAttempt; B28; spec §27), with its order's buyer as the database
+   * has them. To anyone else, the shop's staff included, it's missing (T7), and so is a debit that nobody asked for,
+   * which has no buyer. Studio reads payments through its own operations.
+   */
+  | { readonly action: "payment.own"; readonly buyerId: string }
+  /**
    * A buyer's support case (getSupportCase, addSupportCaseMessage, appealSupportCase; B30; spec §17), with
    * its account and who opened it as the database has them: its buyer alone, and only a case the buyer
    * opened. A case Studio opened for the account (account recovery, spec §32) is Studio's alone, since a
@@ -407,6 +413,7 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "price_alert.own":
     case "favourite.own":
     case "reservation.own":
+    case "payment.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "guidance.own":
       return actor.userId === request.buyerId && request.mode === request.routeMode ? ALLOW : refuse("NOT_FOUND");

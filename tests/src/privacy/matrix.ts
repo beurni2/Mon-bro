@@ -41,6 +41,7 @@ import {
   type MessageOf,
   type OfferShop,
   type PersonRole,
+  type PaymentOf,
   type PlantedWorld,
   type Proposals,
   type Requests,
@@ -4471,6 +4472,29 @@ function removing(preview: "own" | "unknown" | "other" | "stale" | "expired", ke
   };
 }
 
+/** A payment of the world's, or one that never was, for the path (B28, S09). */
+const paymentAt = (which: PaymentOf | "unknown") => (world: World) => ({
+  payment_id: which === "unknown" ? unknownId("pay") : planted(world).payments[which].id,
+});
+/** The cells of finance's and administration's: support FORBIDDEN before anything is looked up. */
+const FINANCE_CELLS = (cell: Cell) => studioCells({ admin: cell, finance: cell, support: FORBIDDEN_STUDIO });
+/** A search of S09's, by a whole reference: a planted payment's, its order's, its buyer's account's or the partner's. */
+function paymentSearch(by: "payment" | "order" | "account" | "partner" | "unasked" | "unknown" | "short") {
+  return ({ world }: CellContext): Promise<Prepared> => {
+    const { payments, accounts } = planted(world);
+    const references = {
+      payment: payments.paid.reference,
+      order: payments.paid.order,
+      account: accounts.reference,
+      partner: payments.second.theirs,
+      unasked: payments.unasked.theirs,
+      unknown: referenceSentinel("a reference nothing has", []).reference,
+      short: "",
+    };
+    return Promise.resolve({ body: { reference: references[by] } });
+  };
+}
+
 /** The key the matrix's payment partner signs its messages with (./matrix-part.ts), made for the run. */
 export const PARTNER_KEY = randomBytes(32);
 
@@ -4540,6 +4564,155 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ provider: "another" }),
         request: partnerMessage(PARTNER_KEY),
         cells: everyRole({ status: 404, code: "NOT_FOUND", audience: "everyone" }),
+      },
+    ],
+  },
+  {
+    // Mes paiements (B28; spec §27; T7, T9): each account's own, never another's, with our references alone.
+    operationId: "listMyPayments",
+    states: [
+      { name: "the caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "those that wait or are to be verified",
+        database: "answers",
+        request: () => Promise.resolve({ query: { state: ["pending", "to_verify"] } }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that's no payment of the caller's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).payments.unasked.id } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // One payment (B28): its buyer's alone; to the shop's people, the other buyer and Studio's, as one that never was
+    // (T7), and so is a debit nobody asked for, to everyone.
+    operationId: "getPaymentAttempt",
+    states: [
+      ...(["paid", "second", "waiting", "wrong", "reversed"] as const).map((which) => ({
+        name: `the owning buyer's payment: ${which}`,
+        database: "answers" as const,
+        params: paymentAt(which),
+        cells: buyerCells(self(200)),
+      })),
+      {
+        name: "the other buyer's",
+        database: "answers",
+        params: paymentAt("others"),
+        cells: buyerCells(NOT_FOUND_SELF, self(200)),
+      },
+      {
+        name: "a debit nobody asked for",
+        database: "answers",
+        params: paymentAt("unasked"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "an unknown payment",
+        database: "answers",
+        params: paymentAt("unknown"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Vérifier le statut » (B28; T41): the payment's buyer alone; whoever may not read it asks the partner nothing.
+    operationId: "checkPaymentAttempt",
+    states: [
+      {
+        name: "one whose outcome is known",
+        database: "answers",
+        params: paymentAt("paid"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "one that waits, and the partner doesn't answer",
+        database: "answers",
+        params: paymentAt("waiting"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "a debit nobody asked for",
+        database: "answers",
+        params: paymentAt("unasked"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "an unknown payment",
+        database: "answers",
+        params: paymentAt("unknown"),
+        cells: buyerCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // S09 / À vérifier (spec §19, §27; T7, T13): finance's and administration's; the world's wrong one and the debit
+    // nobody asked for, and the other parts' worlds'. The app's sessions and support FORBIDDEN.
+    operationId: "listStudioPaymentsToCheck",
+    states: [
+      { name: "the payments to check", database: "answers", cells: FINANCE_CELLS(studio(200)) },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // S09 / Recherche (T13): by one whole reference, in the body, which no log line carries.
+    operationId: "searchStudioPayments",
+    states: [
+      ...(["payment", "order", "account", "partner", "unasked", "unknown"] as const).map((by) => ({
+        name: `by a reference: ${by}`,
+        database: "answers" as const,
+        request: paymentSearch(by),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "no reference",
+        database: "answers",
+        request: paymentSearch("short"),
+        cells: FINANCE_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One payment for finance and administration (S09; T7, T9, T56): the partner's word and reference beside ours, never
+    // its message; the buyer by their account's reference alone.
+    operationId: "getStudioPayment",
+    states: [
+      ...(["paid", "second", "waiting", "wrong", "reversed", "others", "unasked"] as const).map((which) => ({
+        name: `the payment: ${which}`,
+        database: "answers" as const,
+        params: paymentAt(which),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown payment",
+        database: "answers",
+        params: paymentAt("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Vérifier le statut » (S09; T41), under the operator's name in the payment's history.
+    operationId: "checkStudioPayment",
+    states: [
+      ...(["paid", "waiting", "unasked"] as const).map((which) => ({
+        name: `the payment: ${which}`,
+        database: "answers" as const,
+        params: paymentAt(which),
+        cells: FINANCE_CELLS(studio(200)),
+      })),
+      {
+        name: "an unknown payment",
+        database: "answers",
+        params: paymentAt("unknown"),
+        cells: FINANCE_CELLS(studio(404, "NOT_FOUND")),
       },
     ],
   },
@@ -5343,7 +5516,8 @@ export const MATRIX: readonly Row[] = [
     operationId: "getStudioOverview",
     states: [
       {
-        // With the world's month past 80 %: S01's AI spending line for admin and finance, never support (FQ98).
+        // With the world's month past 80 %: S01's AI spending line for admin and finance, never support (FQ98), and
+        // « Finances », with its payments to check, for the same two.
         name: "the overview",
         database: "answers",
         cells: {

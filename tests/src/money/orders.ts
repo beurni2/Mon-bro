@@ -12,7 +12,7 @@ import {
 } from "@monbro/api/testing";
 import { balances, type Account, type Line } from "@monbro/domain/money";
 import type { Sql, TransactionSql } from "postgres";
-import { removeCategories, removeMerchants } from "../accounts.ts";
+import { KEPT_MONEY, removeCategories, removeMerchants, unkept } from "../accounts.ts";
 import { AT, branch, variant } from "../db/pack-rows.ts";
 import { randomId } from "../random.ts";
 
@@ -85,38 +85,24 @@ export async function entriesOf(tx: TransactionSql, debit: string) {
   return entries;
 }
 
-/** What 0058 and 0059 keep: only a test takes it away, all of it at once. */
-const KEPT = [
-  "payment_event",
-  "payment",
-  "partner_message",
-  "partner_answer",
-  "journal_line",
-  "journal_entry",
-  "debit",
-  "paid_order",
-];
-
 /**
  * Takes away every order, payment and entry of the database, with the buyers, shops and products made for them
- * (`terms`): a test that commits leaves nothing behind for the next file, whose searches would find its products.
+ * (`terms`) and the accounts `others`: a test that commits leaves nothing behind for the next file, whose searches would
+ * find its products.
  */
-export async function removeOrders(sql: Sql): Promise<void> {
+export async function removeOrders(sql: Sql, others: readonly string[] = []): Promise<void> {
   await sql.begin(async (tx) => {
     const made = await tx<{ buyer: string; merchant: string; locality: string; category: string }[]>`
       SELECT o.user_id AS buyer, b.merchant_id AS merchant, b.locality_id AS locality, p.category_id AS category
       FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id
       JOIN app.variant v ON v.id = o.variant_id JOIN app.product p ON p.id = v.product_id`;
     const all = (one: (row: (typeof made)[number]) => string) => [...new Set(made.map(one))];
-    const tables = KEPT.map((table) => `app.${table}`);
-    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
-    await tx.unsafe(`TRUNCATE ${tables.join(", ")}`);
-    for (const table of tables) await tx.unsafe(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
-    const buyers = all(({ buyer }) => buyer);
+    await unkept(tx, KEPT_MONEY, () => tx.unsafe(`TRUNCATE ${KEPT_MONEY.map((table) => `app.${table}`).join(", ")}`));
+    const people = [...all(({ buyer }) => buyer), ...others];
     await removeMerchants(
       tx,
       all(({ merchant }) => merchant),
-      buyers,
+      people,
     );
     await removeCategories(
       tx,
@@ -125,7 +111,11 @@ export async function removeOrders(sql: Sql): Promise<void> {
     const localities = all(({ locality }) => locality);
     await tx`DELETE FROM app.zone WHERE locality_id = ANY(${localities})`;
     await tx`DELETE FROM app.locality WHERE id = ANY(${localities})`;
-    await tx`DELETE FROM app.app_user WHERE id = ANY(${buyers})`;
+    await tx`DELETE FROM app.session_token WHERE session_id IN (SELECT id FROM app.session WHERE user_id = ANY(${people}))`;
+    await tx`DELETE FROM app.session WHERE user_id = ANY(${people})`;
+    await tx`DELETE FROM app.studio_role WHERE user_id = ANY(${people})`;
+    await tx`DELETE FROM app.read_limit WHERE user_id = ANY(${people})`;
+    await tx`DELETE FROM app.app_user WHERE id = ANY(${people})`;
   });
 }
 

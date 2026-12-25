@@ -117,6 +117,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     sql,
     earlier,
     clock,
+    auth,
     partner,
     app,
     logs,

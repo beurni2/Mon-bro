@@ -8,7 +8,7 @@
 
 import type { Deps } from "../deps.ts";
 import { newId } from "../ids.ts";
-import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
+import { finishJob, jobAt, waitJob, type ClaimedJob, type WorkerDeps } from "../jobs.ts";
 import { later, pgInstant } from "../time/instants.ts";
 import {
   PartnerReferenceReused,
@@ -22,6 +22,9 @@ import { addStep, changePayment, waitsForPartner } from "./payments.ts";
 
 /** The partner is asked about one payment at most this often, whoever asks. */
 const ASKED_RECENTLY_MS = 15_000;
+
+/** How long a person waits for its answer. The worker, which then asks again soon, waits as long as its adapter does. */
+export const PATIENCE_MS = 5_000;
 
 /** The contract's PartnerReply. */
 export type PartnerReply = "answered" | "unreachable" | "asked_recently" | "nothing_to_ask";
@@ -39,6 +42,7 @@ export async function askPartner(
   partner: PartnerAdapter,
   paymentId: string,
   asker: Asker,
+  patienceMs = PATIENCE_MS,
 ): Promise<PartnerReply> {
   const byPerson = asker !== "worker";
   const question = await deps.sql.begin(async (tx) => {
@@ -79,7 +83,8 @@ export async function askPartner(
   const { instruction, send, askedAt, mark } = question;
   let heard: Heard | PartnerUnreadable | null;
   try {
-    heard = await (send ? partner.startCollection(instruction) : partner.lookupCollection(instruction.reference));
+    const answer = send ? partner.startCollection(instruction) : partner.lookupCollection(instruction.reference);
+    heard = await (byPerson ? within(patienceMs, answer) : answer);
   } catch (error) {
     // Another instruction under our reference says nothing of this one: its record will.
     if (error instanceof PartnerUnreachable || error instanceof PartnerReferenceReused) heard = null;
@@ -94,6 +99,8 @@ export async function askPartner(
         SELECT kind FROM app.payment_event WHERE payment_id = ${paymentId} ORDER BY seq DESC LIMIT 1
       `;
       if (last?.kind !== "no_answer") await addStep(tx, paymentId, { kind: "no_answer" }, now);
+      // The worker's own turn may be hours away, and it waits longer than a person does.
+      if (byPerson) await jobAt(tx, "payment.follow", paymentId, newId("job"), later(askedAt, ASKED_RECENTLY_MS), now);
     });
     return "unreachable";
   }
@@ -136,6 +143,21 @@ export async function askPartner(
     });
   });
   return "answered";
+}
+
+/** An answer that comes in time. One that comes later is let go. */
+async function within(ms: number, answer: Promise<Heard>): Promise<Heard> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new PartnerUnreachable("a person's question"));
+    }, ms);
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const MINUTE = 60_000;
