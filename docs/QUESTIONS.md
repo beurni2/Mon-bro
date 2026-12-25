@@ -687,3 +687,39 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** 5 reservations held at a time in all, at day's prices and private answers together. Offers aren't counted. One collected, cancelled or expired makes room.
     - The other readings: no limit, as Stage 2 has for offers; or 10, for a buyer who shops for many people.
     - Needed by: Stage 3.
+- **FQ124. Who sends a shop's payout.**
+    - Spec §16 says how a payout is calculated, and ux S11 names "permitted approvals", without saying who sends it. Raised by the api lane's Stage 4 plan, for all three lanes; reserved through the coordinator, 2026-12-25.
+    - **Default:** once a day the server prepares, for each shop, the list of sales to pay. A person with the finance or administration role reads it in Studio and sends it. A payout is one branch's, to its merchant's one account.
+    - The other readings: the server sends it by itself, as it does a refund; or two people, one who prepares and one who sends.
+    - Needed by: Stage 4.
+- **FQ125. When a shop's money becomes payable after a pickup.**
+    - Spec §16: "Handover and dispute conditions satisfied". It gives no time. Paid at once, a shop has the money before the buyer has tried the product; paid late, it lends to its customers. Raised by the api lane's Stage 4 plan.
+    - **Default:** 48 hours after the pickup, if no case is open. A buyer can open a case later too, but only one opened before the payout is sent holds the money. After a dispute decided for the shop, 48 hours from the decision, so the buyer can appeal. The time is written in each order's terms, so a change never touches an order already made.
+    - The other readings: at the pickup; 7 days.
+    - Needed by: Stage 4. The partner's contract may set it (FQ21).
+- **FQ126. When a refund is late.**
+    - Spec §17: "Surface the promised date to the buyer once available." No partner has promised one yet. Raised by the api lane's Stage 4 plan.
+    - **Default:** after 24 hours without the partner's confirmation, the refund joins Studio's list of refunds to check and the buyer reads « Remboursement à vérifier ». One that waits for a shop to give money back (FQ128) isn't late: it says what it waits for. The buyer is told no date until the partner's contract gives one.
+    - The other readings: 48 hours; or a date of Mon Bro's own, which nothing would back.
+    - Needed by: Stage 4.
+- **FQ127. Who approves a correction of the accounts.**
+    - Spec §16: "a reasoned adjustment with appropriate approval"; §19: "Finance operators may reconcile and propose adjustments." A correction is a line that fixes our accounts when they differ from the partner's. The founder is the one person in Studio today. Raised by the api lane's Stage 4 plan.
+    - **Default:** two different people, one who proposes and one who approves, both with the finance or administration role. While the founder is alone, a correction stays proposed and the payout it concerns stays blocked.
+    - The other reading: one person alone, up to a small amount.
+    - Needed by: Stage 4 on `dev`, with a second made-up operator; Gate E for the pilot.
+- **FQ128. What a dispute can decide about money.**
+    - Spec §17 closes one with "fulfilled at accepted terms or approved refund with evidence", and asks for a time for the shop to answer. FQ72 says an appeal undoes nothing: it was written before there was money, and this changes it for purchases paid through the partner, and for them alone. Raised by the api and web lanes' Stage 4 plans.
+    - **Default:** two ends, and no amount typed by hand.
+        - « Remis comme convenu »: the case stops holding the shop's money. The pickup and the 48 hours still apply (FQ125).
+        - « Pas fourni comme convenu », a defective or a different product included: the buyer gets back all that remains of what they paid through the partner. Money paid at the counter stays between them and the shop, and the case notes it. If they have the product, they bring it back to the shop first, and the administrator notes it before deciding. The refund leaves with the decision.
+        - The shop has 2 days to answer Studio's question; after that Studio may decide without it.
+        - A buyer's appeal made before the shop's payout is sent holds the money again, and its answer may turn the first end into the second. A shop's appeal is answered and kept, and moves no money.
+        - Once the payout is sent, a decision for the buyer, on an appeal too, is recorded with what the shop owes, and the refund goes out only when that money is back at the partner. **If the shop never gives it back, Mon Bro doesn't pay the buyer from its own money or from other buyers'.** Nothing is taken from the shop's next payouts unless its terms say so (FQ21, FQ22).
+        - Only an administrator decides (FQ71). Finance and support open, note and write.
+    - The other readings: a partial refund, by an amount the administrator types (a scratch, a missing accessory); or Mon Bro pays the buyer itself when a paid shop doesn't.
+    - Needed by: Stage 4; the terms of the pilot (FQ22).
+- **FQ129. Who can change the account a shop is paid on.**
+    - Spec §32: "Sensitive beneficiary changes require step-up verification and approved partner workflow." A stolen phone must not be enough to take a shop's money. Raised by the api lane's Stage 4 plan.
+    - **Default:** the owner alone, with a fresh code by SMS, to an account in the verified owner's or shop's name. Payouts wait until the partner has verified it, and 72 hours at least, since the code arrives on that same phone. Every owner of the shop sees the change in the app, and Studio too.
+    - The other readings: no 72 hours; or Studio's approval of each change.
+    - Needed by: Stage 4.

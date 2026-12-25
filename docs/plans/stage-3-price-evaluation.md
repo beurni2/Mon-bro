@@ -62,3 +62,22 @@ Writing the sentences found two faults, corrected here:
 ## 6. On `dev`, after the merge
 
 The founder opens `ai_price_guidance` in Studio's Fonctions, once the web lane's second part shows it there. Outside the evaluation the test adapter answers every buyer (FQ22, FQ93), so opening it sends nobody's words to a model. Then `ops ai-eval` runs all 825 sentences and the recordings, during a merge pause the coordinator calls: under half an hour and US$1, going by the 750 (`docs/plans/stage-2a-pack-sizes.md`: 25 minutes, US$0.60). The figures go to the founder with the report.
+
+## 7. The run of 25 December 2026
+
+`ai-eval` 51719247089 from `main` at `3b4ed7a`, 03:45 to 04:12 UTC, once the founder had turned `ai_price_guidance` on (03:44 UTC): 825 of 825 sentences and 60 recordings, US$0.66. The report: `gates/gate-b/ai/2026-12-25-aev_Wyuj1-l2Mvwo7_zeNvjKzw/` on `evidence`.
+
+| Le Prix du Jour's 75 sentences | Result |
+|---|---|
+| The pack asked for, among the first five | 94.1 % (64 of 68); the target is 95 % |
+| The pack asked for, first | 86.8 % (59 of 68) |
+| Each thing asked for (name, detail, brand, size) | 91.1 % (123 of 135) |
+| Read without one mistake | 61 of 75 |
+| A pack shown for a product nobody follows | 1 |
+
+- **« huile d'olive 5 litres » showed other oils** (`price_variants-032`). The model kept « huile » and left out « olive », and no check compares what it left out with the words. A buyer would read prices for another product, so it's corrected first.
+- **Three answers were refused for a grade** (`-008`, `-031`, `-035`: « riz parfumé », « huile vegetale », « ciment CPJ 45 »), and **two for a value without its category** (`-040`, `-060`: « Hisense 43 pouces avec Wi-Fi », « le Polarix de 200 litres »). The words' own search then found the pack in four of the five.
+- **The 750 other sentences** do as well as the day before, or a little better: valid answers 98.9 % (98.5 %), budget 96.4 % (95.9 %), what's asked for 96.2 % (95.9 %), recall at five 98.1 % (98.0 %), clear words read without a question 97.5 % (96.6 %).
+- **Times:** a sentence of this family is read in 1.3 seconds (median) and 2.0 (P95); the target is under 3 at P95.
+
+**Next:** a branch of its own corrects the first two causes, with those sentences as tests, and the 75 are read again. Until then nothing changes for a buyer: the test adapter answers outside the evaluation (FQ22, FQ93).
