@@ -220,7 +220,7 @@ describe("Studio's areas", () => {
       work: "/a-traiter",
       catalog: null,
       shops: null,
-      assistance: null,
+      assistance: "/assistance/dossiers",
       finance: "/finances/paiements",
       settings: "/reglages/ia",
     });

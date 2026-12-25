@@ -6,8 +6,8 @@
 // `server_time` (T52); an empty queue and choices that find nothing say different things. Pages follow
 // the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST naming
 // `cursor`) reads the first page. A case's link carries the choices and the page, so its way back
-// finds the queue as it was (./filter.ts). Only the fields shown reach the page (src/cases.ts
-// pickCasePage).
+// finds the queue as it was (./filter.ts). Finance reads the cases about money alone (FQ71), and chooses
+// among their kinds. Only the fields shown reach the page (src/cases.ts pickCasePage).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session.
 import { formatDateTime } from "@monbro/domain/format";
@@ -16,7 +16,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCasePageBody } from "../../../../src/api.ts";
-import { CASE_KINDS, CASE_STATES, newsDue, pickCasePage, type Operator } from "../../../../src/cases.ts";
+import { CASE_STATES, kindsFor, newsDue, pickCasePage, type Operator } from "../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../src/cookies.ts";
 import { isPast } from "../../../../src/instant.ts";
 import { t } from "../../../../src/strings.ts";
@@ -60,6 +60,7 @@ export default async function CaseQueuePage({
     viewerRoles(),
   ]);
   const title = t("cases.queue.title");
+  const kinds = kindsFor(roles);
 
   if (!result.ok && result.kind === "error" && result.error.code === "UNAUTHENTICATED") {
     redirect("/deconnexion?motif=session");
@@ -105,6 +106,9 @@ export default async function CaseQueuePage({
     );
   }
 
+  // A kind these roles don't read (a colleague's link): the choice isn't theirs to make, so the list opens without it.
+  if (filter.kind !== null && !kinds.includes(filter.kind)) redirect(queueHref({ ...filter, kind: null }));
+
   // A page past the first with nothing on it: what it held was handled since. The list goes on from
   // its first page, never saying there is nothing.
   if (cursor !== null && page.items.length === 0) redirect(queueHref(filter));
@@ -116,7 +120,10 @@ export default async function CaseQueuePage({
   return (
     <>
       <PageHead title={title}>
-        {page.items.length === 0 ? null : <p>{t("cases.queue.sub")}</p>}
+        {page.items.length === 0 ? null : (
+          // No case about money suspends a pickup.
+          <p>{t(kinds.includes("pickup_problem") ? "cases.queue.sub" : "cases.queue.subOldest")}</p>
+        )}
         <Simulation on={page.items.some((item) => item.simulated)} />
         <p className="secondary">{refreshed}</p>
       </PageHead>
@@ -139,7 +146,7 @@ export default async function CaseQueuePage({
             value: filter.kind ?? "",
             choices: [
               { value: "", label: t("cases.queue.all") },
-              ...CASE_KINDS.map((kind) => ({ value: kind, label: caseKindWords(kind) })),
+              ...kinds.map((kind) => ({ value: kind, label: caseKindWords(kind) })),
             ],
           },
         ]}

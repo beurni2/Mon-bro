@@ -14,23 +14,12 @@ import {
   type StudioRole,
 } from "./roles.ts";
 
-/** `api/st4-disputes` will open these to finance. Until Studio's map does too, the contract may name finance or not;
- * nothing else may differ. */
-const OPENING: Partial<Record<StudioOperation, StudioRole>> = {
-  listStudioSupportCases: "finance",
-  getStudioSupportCase: "finance",
-  updateStudioSupportCase: "finance",
-};
-
 describe("Studio's role map", () => {
   for (const [id, roles] of Object.entries(OPERATION_ROLES) as [StudioOperation, readonly StudioRole[]][]) {
     it(`names the contract's roles for ${id}`, () => {
       const operation = OPERATIONS.find((op) => op.id === id);
       expect(operation, `${id} is in the contract`).toBeDefined();
-      const opening = OPENING[id];
-      // Once the map names it, it leaves this list.
-      if (opening !== undefined) expect(roles).not.toContain(opening);
-      expect([...roles].sort()).toEqual((operation?.studioRoles ?? []).filter((role) => role !== opening).sort());
+      expect([...roles].sort()).toEqual([...(operation?.studioRoles ?? [])].sort());
     });
   }
 

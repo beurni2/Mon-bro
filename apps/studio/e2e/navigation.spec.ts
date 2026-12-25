@@ -238,22 +238,18 @@ test("Signalements is one page, with a choice between the three types", async ({
 });
 
 test("each role sees only the areas and the pages it may read", async ({ page, context }) => {
-  // Finance reads the payments, and the AI's budget and use, and nothing else of Réglages: no other page
-  // beside the two.
+  // Finance reads the payments, the dossiers about money, and the AI's budget and use: no other page of
+  // Assistance beside the first, nor of Réglages beside the two.
   await signedIn(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
-  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Finances", "Réglages"]);
+  await expect(menu(page).getByRole("link")).toHaveText(["À traiter", "Assistance", "Finances", "Réglages"]);
   await menu(page).getByRole("link", { name: "Réglages" }).click();
   await expect(page).toHaveURL(`${BASE}/reglages/ia`);
   await standsIn(page, "Réglages", null);
   await expect(page.locator("main").getByRole("link")).toHaveText(["Budget IA", "Usage IA"]);
   // A page it can't read: refused, with a way back of its own and nothing above the title.
-  await mock(context, {
-    getStudioOverview: "example=web-finance",
-    listStudioSupportCases: "code=403, example=FORBIDDEN",
-  });
-  await page.goto("/assistance/dossiers");
+  await page.goto("/assistance/comptes");
   await expect(title(page)).toHaveText("Accès refusé");
   await expect(page.getByRole("navigation", { name: /^Pages · /u })).toHaveCount(0);
   await expect(wayBack(page)).toHaveCount(0);

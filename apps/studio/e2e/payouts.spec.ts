@@ -759,15 +759,13 @@ test("S11 / roles and session: finance and administration alone, and a lapsed se
   await signedIn(context, { listStudioPayouts: TO_SEND, getStudioOverview: "example=web-finance" });
   await page.goto(LIST);
   await expect(menu(page).getByRole("link", { name: "Finances" })).toBeVisible();
-  // Finance opens no case yet: its reference stands without a link.
+  // The dossiers about its work are finance's to open (FQ71).
   await mock(context, { getStudioPayout: "example=to_verify", getStudioOverview: "example=web-finance" });
   await page.goto(KIT);
-  await expect(page.getByText(/^Dossier de la boutique en cours\s: /u)).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Dossier de la boutique/u })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Dossier de la boutique en cours\s: /u })).toBeVisible();
   await mock(context, { listStudioHeldSales: "example=held", getStudioOverview: "example=web-finance" });
   await page.goto(HELD);
-  await expect(page.getByText(/^Dossier [A-Z0-9]{4}-[A-Z0-9]{4}$/u).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Ouvrir le dossier/u })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Ouvrir le dossier/u }).first()).toBeVisible();
 
   for (const [path, operation] of [
     [LIST, "listStudioPayouts"],

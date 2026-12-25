@@ -79,6 +79,61 @@ test("S07 / Dossiers: cases about money stand with the others, each by what it i
   await expect(rows.nth(1)).toContainText(/Nouvelle promise à l’acheteur\s*:\s*9\s+décembre à 16\s+h(?!,)/u);
 });
 
+test("S07 / Dossiers: finance reads those about money, chooses among their kinds, and works them without the account's page (FQ71)", async ({
+  page,
+  context,
+}) => {
+  const finance = { getStudioOverview: "example=web-finance" };
+  await signedIn(context, { ...finance, listStudioSupportCases: "example=web-money-cases" });
+  await page.goto(LIST);
+  await expect(page.getByRole("table").locator("tbody").getByRole("row")).toHaveCount(4);
+  await expect(page.getByRole("combobox", { name: "Type" }).locator("option")).toHaveText([
+    "Tous",
+    "Problème sur un paiement",
+    "Argent à récupérer",
+    "Question d’une boutique sur une vente",
+    "Question d’une boutique sur un versement",
+  ]);
+  // None of them suspends a pickup.
+  await expect(page.locator(".page-head")).toContainText("Les plus anciens d’abord.");
+  await expect(page.locator(".page-head")).not.toContainText("retrait");
+  await accessible(page);
+  await shoot(page, "S07-dossiers-finances", ["1280", "390"]);
+  // A colleague's link to a kind finance doesn't read opens the list without that choice; one it reads stays.
+  await page.goto(`${LIST}?etat=open&objet=pickup_problem`);
+  await expect(page).toHaveURL(`${BASE}${LIST}?etat=open`);
+  await page.goto(`${LIST}?objet=shop_payout`);
+  await expect(page).toHaveURL(`${BASE}${LIST}?objet=shop_payout`);
+  await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("shop_payout");
+  // Refused by the service all the same: said so, with nothing of the list.
+  await signedIn(context, {
+    getStudioOverview: "example=web-overview-finance",
+    listStudioSupportCases: "code=403, example=FORBIDDEN",
+  });
+  await page.goto(LIST);
+  await expect(title(page)).toHaveText("Accès refusé");
+  await expect(page.locator("main")).toContainText("Le service a refusé l’ouverture de cet écran.");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await accessible(page);
+
+  await open(page, context, "web-money-case-promised", finance);
+  // The account's page isn't finance's; the payment's is.
+  await expect(fact(about(page), "Compte")).toContainText("B3KD-5RWU");
+  await expect(about(page).getByRole("link", { name: /compte/iu })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ouvrir le paiement" })).toBeVisible();
+  // The steps are the same as support's; the decision is an administrator's.
+  await expect(offered(page)).toHaveText([
+    "Ajouter une note interne",
+    "Écrire à l’acheteur",
+    "Donner une date à l’acheteur",
+  ]);
+  await expect(actions(page).getByRole("link", { name: "Décider", exact: true })).toHaveCount(0);
+  await expect(actions(page)).toContainText("administrateur");
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S07-dossier-finances", ["390", "1280"]);
+});
+
 test("S07 / Dossier: the report, the shop's side and the money, each sum the API's, and no way to close it", async ({
   page,
   context,
@@ -133,6 +188,22 @@ test("S07 / Dossier: the report, the shop's side and the money, each sum the API
   await nothingUnshown(page);
   await accessible(page);
   await shoot(page, "S07-dossier-question");
+});
+
+test("S07 / Dossier: another case on the same payment says that it isn't the one holding the shop's money (FQ130)", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, "web-money-case-beside");
+  await expect(fact(about(page), "Ce que l’acheteur signale")).toHaveText("Autre problème");
+  await expect(section(page, "La boutique")).toHaveCount(0);
+  await expect(fact(money(page), "Argent de la boutique")).toHaveText(
+    /^10\s000\sF\sCFA · Bloqué\s*Un autre dossier est ouvert sur cet achat\.$/u,
+  );
+  // It holds nothing: an administrator closes it as any other.
+  await expect(row(page, "Résoudre le dossier")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S07-dossier-a-cote", ["390"]);
 });
 
 test("S07 / Écrire à la boutique: a question by default, said once, with nothing of the buyer's", async ({

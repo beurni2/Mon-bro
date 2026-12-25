@@ -124,7 +124,7 @@ export default async function RefundPage({
             <Simulation on={refund.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(refund.serverTime) })}</p>
-          <CaseAboutIt about={refund.case} roles={roles} />
+          <CaseAboutIt about={refund.case} />
           <DifferenceAboutIt about={refund.difference} />
         </PageHead>
       }

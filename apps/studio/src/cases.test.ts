@@ -6,9 +6,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  aboutMoney,
   actionBody,
   allowedFor,
+  CASE_KINDS,
   eventWords,
+  holdsTheShare,
+  kindsFor,
   newsDue,
   outcomesFor,
   outcomeWords,
@@ -19,6 +23,7 @@ import {
   readerOf,
   reservationWords,
   shows,
+  takesProofs,
   textOf,
   TEXT_MAX,
   type SupportCase,
@@ -233,6 +238,29 @@ describe("one case", () => {
 });
 
 describe("what a case and a role allow", () => {
+  it("knows whether the shop's money is held by this case or by another beside it (FQ130)", () => {
+    const report = picked(example("promiseStudioCaseNews", "promised"));
+    expect(holdsTheShare(report)).toBe(true);
+    expect(holdsTheShare({ ...report, state: "appealed" })).toBe(true);
+    expect(holdsTheShare({ ...report, state: "resolved" })).toBe(false);
+    if (report.money === null) throw new Error("the example has its money");
+    for (const problem of ["other", "refund_missing", "not_confirmed"] as const) {
+      expect(holdsTheShare({ ...report, money: { ...report.money, problem } }), problem).toBe(false);
+    }
+    expect(holdsTheShare({ ...report, kind: "money_recovery" })).toBe(false);
+  });
+
+  it("reads every kind, but for finance alone: the ones of its work (FQ71)", () => {
+    const money = ["payment_problem", "money_recovery", "shop_sale", "shop_payout"];
+    expect(kindsFor(["finance"])).toEqual(money);
+    for (const roles of [["admin"], ["support"], ["finance", "support"], ["finance", "admin"], [], null] as const) {
+      expect(kindsFor(roles), String(roles)).toEqual(CASE_KINDS);
+    }
+    // The same kinds take proofs; a shop's question about its restriction doesn't, though it names no account.
+    expect(CASE_KINDS.filter((kind) => takesProofs({ kind }))).toEqual(money);
+    expect(CASE_KINDS.filter((kind) => aboutMoney({ kind }))).toEqual([...money, "shop_restriction"]);
+  });
+
   it("lets support take, note and write, never decide (FQ71)", () => {
     const c = picked(inReview());
     expect(allowedFor({ ...c, state: "open" }, ["support"])).toEqual({

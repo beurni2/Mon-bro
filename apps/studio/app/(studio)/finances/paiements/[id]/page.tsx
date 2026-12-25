@@ -120,7 +120,7 @@ export default async function PaymentPage({
             <Simulation on={payment.simulated} />
           </div>
           <p className="secondary">{t("common.refreshed", { time: when(payment.serverTime) })}</p>
-          <CaseAboutIt about={payment.case} roles={roles} />
+          <CaseAboutIt about={payment.case} />
           <DifferenceAboutIt about={payment.difference} />
         </PageHead>
       }

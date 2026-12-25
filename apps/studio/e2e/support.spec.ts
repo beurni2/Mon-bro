@@ -629,7 +629,7 @@ test("S04 / Récupération: a conflict reads the account again, and an access th
   await expect(page.getByRole("link", { name: "Chercher un compte" })).toBeVisible();
 });
 
-test("S04 is support's and admin's: finance sees no Assistance and its search is refused before asking", async ({
+test("S04's accounts are support's and admin's: finance finds the dossiers alone, and its search is refused before asking", async ({
   page,
   context,
 }) => {
@@ -639,7 +639,9 @@ test("S04 is support's and admin's: finance sees no Assistance and its search is
   await mock(context, { getStudioOverview: "example=web-finance" });
   await page.goto("/a-traiter");
   await expect(title(page)).toHaveText("À traiter");
-  await expect(menu(page).getByRole("link", { name: "Assistance" })).toHaveCount(0);
+  // Of Assistance, the dossiers alone (S07): the area opens on them, and shows no way to the accounts.
+  await expect(menu(page).getByRole("link", { name: "Assistance" })).toHaveAttribute("href", "/assistance/dossiers");
+  await expect(page.locator('a[href^="/assistance/comptes"]')).toHaveCount(0);
   await resetSeen();
   await page.goto("/assistance/comptes");
   await expect(title(page)).toHaveText("Accès refusé");

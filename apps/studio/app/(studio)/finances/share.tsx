@@ -9,17 +9,19 @@ import { Lines, type Fact } from "../facts.tsx";
 type When = (at: string) => string;
 
 /** Why the shop's share is where it is. */
-function shareWhy({ share, collectedAt }: Sale, when: When): readonly string[] {
+function shareWhy({ share, collectedAt }: Sale, when: When, otherCase: boolean): readonly string[] {
   if (share.state === "waiting") {
     if (share.payableFrom !== null) return [t("payments.shareFrom", { when: when(share.payableFrom) })];
     return collectedAt === null ? [t("payments.sharePickup")] : [];
   }
-  return share.reasons.map((reason) => t(`payments.hold.${reason}`));
+  return share.reasons.map((reason) =>
+    t(otherCase && reason === "dispute" ? "cases.money.otherCase" : `payments.hold.${reason}`),
+  );
 }
 
 /** `takenBack`: the partner took back what was paid, or some of it: nothing left then doesn't mean that all of it goes
- * back to the buyer. */
-export function shareFact(sale: Sale, when: When, takenBack: boolean): Fact {
+ * back to the buyer. `otherCase`: read from a case that isn't the one holding it (FQ130). */
+export function shareFact(sale: Sale, when: When, takenBack: boolean, otherCase = false): Fact {
   const { share } = sale;
   return {
     label: t("payments.page.share"),
@@ -30,7 +32,7 @@ export function shareFact(sale: Sale, when: When, takenBack: boolean): Fact {
             ? t(share.state === "none" && takenBack ? "payments.shareTakenBack" : `payments.share.${share.state}`)
             : `${formatAmount(share.amountXof)} · ${t(`payments.share.${share.state}`)}`}
         </span>
-        <Lines lines={shareWhy(sale, when)} />
+        <Lines lines={shareWhy(sale, when, otherCase)} />
       </>
     ),
   };

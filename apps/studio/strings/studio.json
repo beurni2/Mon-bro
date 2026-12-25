@@ -172,7 +172,8 @@
       "refunds_to_check": "Remboursements à vérifier",
       "payouts_to_send": "Versements à envoyer",
       "payouts_to_check": "Versements à vérifier",
-      "differences_to_examine": "Différences à régler"
+      "differences_to_examine": "Différences à régler",
+      "money_cases": "Dossiers à suivre"
     },
     "waiting": "{count} à traiter",
     "nothing": "Aucun dossier à traiter",
@@ -2124,6 +2125,7 @@
     "queue": {
       "title": "Dossiers d’assistance",
       "sub": "Les dossiers qui suspendent un retrait d’abord, puis les plus anciens.",
+      "subOldest": "Les plus anciens d’abord.",
       "byKind": "Type",
       "all": "Tous",
       "caption": "Dossiers d’assistance",
@@ -2359,6 +2361,7 @@
       "shopOwes": "À rendre par la boutique",
       "notReturned": "Pas encore revenu chez le partenaire.",
       "returned": "Revenu chez le partenaire le {when}.",
+      "otherCase": "Un autre dossier est ouvert sur cet achat.",
       "openRecovery": "Ouvrir le dossier de cette somme",
       "giveReference": "Référence à donner par la boutique",
       "shopReturned": "Rendu par la boutique",
@@ -4105,7 +4108,6 @@
       "account": "Le partenaire doit vérifier le compte donné dans Espace Pro. Si la boutique n’en a pas, son propriétaire l’ajoute.",
       "restriction": "Un administrateur en voit la raison dans « Boutiques ».",
       "openCase": "Ouvrir le dossier {reference}",
-      "case": "Dossier {reference}",
       "openRefund": "Ouvrir le remboursement {reference}",
       "openDifference": "Ouvrir la différence {reference}",
       "openPayment": "Ouvrir le paiement",

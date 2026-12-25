@@ -113,7 +113,7 @@ test("support sees the queues support may list, and no other queue's count", asy
   await page.reload();
   await expect(rows(page).getByRole("heading")).toHaveCount(5);
   await expect(page.getByText("2 à traiter")).toHaveCount(1);
-  expect(await page.content()).not.toMatch(/catalog_proposals|Catalogue à compléter/u);
+  expect(await page.content()).not.toMatch(/catalog_proposals|Catalogue à compléter|money_cases|Dossiers à suivre/u);
 });
 
 test("finance has no queue, and the page says so without a count", async ({ page, context }) => {
@@ -164,6 +164,14 @@ test("finance's payments, refunds, payouts and differences to see to are queues 
   await mock(context, { getStudioOverview: "example=web-overview-finance" });
   await page.reload();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Finances"]);
+  // The dossiers it reads are the last of its own (S07); an administrator's are under Assistance, above.
+  await expect(finance.getByRole("listitem")).toHaveCount(6);
+  await expect(finance.getByRole("listitem").last()).toHaveText(
+    /^Dossiers à suivre\s*2 à traiter\s*Ouvrir\s:\sDossiers à suivre$/u,
+  );
+  await expect(finance.getByRole("link").last()).toHaveAttribute("href", "/assistance/dossiers");
+  await accessible(page);
+  await shoot(page, "S01-bureau-finances-seules", ["1280", "390"]);
   await mock(context, { getStudioOverview: "example=web-overview-finance-none" });
   await page.reload();
   await expect(page.getByText("Rien à traiter pour le moment.")).toBeVisible();

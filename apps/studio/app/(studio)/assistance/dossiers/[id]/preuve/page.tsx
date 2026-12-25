@@ -9,7 +9,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type SupportCaseBody } from "../../../../../../src/api.ts";
-import { aboutMoney, pickCase, simulatedCase } from "../../../../../../src/cases.ts";
+import { pickCase, simulatedCase, takesProofs } from "../../../../../../src/cases.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import { allows, type StudioOperation } from "../../../../../../src/roles.ts";
@@ -111,7 +111,7 @@ export default async function ProofPage({
       />
     );
   }
-  if (!aboutMoney(c)) return <NotFound />;
+  if (!takesProofs(c)) return <NotFound />;
   return (
     <AttachProof
       // Another case's page starts anew: the state of one never stands on another.
