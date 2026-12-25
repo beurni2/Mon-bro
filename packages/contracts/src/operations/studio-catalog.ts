@@ -116,10 +116,12 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries",
     summary: "Search Studio's catalog",
     description:
-      "Every entry, drafts and archived ones included, by text (titles, brands, models, barcodes and aliases), kind, state, category and family (S02 / Catalogue).",
+      "Every entry, drafts and archived ones included, by text (titles, brands, models, grades, barcodes and aliases; a pack's container and size, in either of its units; the characteristics' names and values), kind, state, category and family (S02 / Catalogue).",
     studioRoles: ["admin"],
     query: Type.Object({
-      q: opt(Type.String({ minLength: 1, maxLength: 100, description: "Words, a model or a barcode." })),
+      q: opt(
+        Type.String({ minLength: 1, maxLength: 100, description: 'Words, a model, a barcode or a size: "riz 25 kg".' }),
+      ),
       kind: opt(CatalogEntryKind),
       state: opt(sc.CatalogState),
       category_id: opt(id("Only this category and its subcategories.")),

@@ -9,7 +9,15 @@ import { ACTIVE_ROLES, byKind, everyRole, type Cell, type Row } from "./matrix.t
 import { operationAt, pathMatches } from "./operations.ts";
 import type { Check, Finding } from "./scanner.ts";
 import { errorAnswer, fakeWorld, syntheticApp } from "./synthetic.ts";
-import { drawNumbersFrom, phoneSentinel, plantedCode, random, type Sentinel } from "./world.ts";
+import {
+  amountSentinel,
+  drawNumbersFrom,
+  phoneSentinel,
+  plantedCode,
+  priceSentinel,
+  random,
+  type Sentinel,
+} from "./world.ts";
 
 const HEALTH_ROW: Row = {
   operationId: "getHealth",
@@ -634,6 +642,51 @@ describe("the world's numbers", () => {
       codes.add(plantedCode());
     }
     expect([...codes].filter((code) => endings.has(code))).toEqual([]);
+  });
+});
+
+describe("the world's amounts", () => {
+  it("come from a part's own share, so no world's budget or price equals another's, holds it or sits in it", () => {
+    const drawn: string[][] = [];
+    try {
+      for (let part = 0; part < 3; part += 1) {
+        drawNumbersFrom(part, 3);
+        const amounts: string[] = [];
+        for (let draw = 0; draw < 400; draw += 1) {
+          amounts.push(
+            String(amountSentinel("a drawn budget", []).amount),
+            String(priceSentinel("a drawn price", []).amount),
+            String(priceSentinel("a drawn price above every budget", [], true).amount),
+          );
+        }
+        for (const amount of amounts) expect(amount).toMatch(/^(?:[1-9])?[1-5]{8}$/u);
+        drawn.push(amounts);
+      }
+    } finally {
+      drawNumbersFrom(0, 1);
+    }
+    // Two amounts that are equal, or one inside the other, share a run of eight digits of 1 to 5. The runs are
+    // compared, not the amounts: these three parts are one process here, which never draws one amount twice.
+    const runs = drawn.map(
+      (amounts) =>
+        new Set(
+          amounts.flatMap((digits) => [digits.slice(0, 8), digits.slice(-8)]).filter((run) => /^[1-5]{8}$/u.test(run)),
+        ),
+    );
+    for (const [part, own] of runs.entries()) {
+      for (const other of runs.slice(part + 1)) expect([...own].filter((run) => other.has(run))).toEqual([]);
+    }
+  });
+});
+
+describe("a part with no amount to draw", () => {
+  it("says so instead of drawing for ever", () => {
+    drawNumbersFrom(4, 7);
+    try {
+      expect(() => amountSentinel("a drawn budget", [])).toThrow("no amount left to draw in share 4 of 7");
+    } finally {
+      drawNumbersFrom(0, 1);
+    }
   });
 });
 
