@@ -24,52 +24,14 @@ import {
   studioSession,
   wayBack,
 } from "./helpers.ts";
-import { ORIGINAL, PIXEL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
+import { ORIGINAL, STORAGE, UPLOAD } from "./photo-fixtures.ts";
+import { storage, unreadableOnce } from "./storage.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
 const LIBRARY = "/v1/studio/catalog-images";
 const IMAGE = "/v1/studio/catalog-images/img_telesahel_43ts";
 const SHARED = "/v1/studio/catalog-images/img_smart_tv_43";
-
-/** What reached the storage host: each request, its method, headers and body. */
-interface StorageSeen {
-  readonly method: string;
-  readonly url: string;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly bytes: number;
-}
-
-/** Answers the storage host: a `PUT` with `putStatus` (200 unless said); an original signed for
- * review, the pixel (or 404 with `originals: 404`); anything else 404, so no picture is ever served. */
-async function storage(
-  context: BrowserContext,
-  putStatuses: number[] = [],
-  { originals = 200 }: { readonly originals?: 200 | 404 } = {},
-): Promise<StorageSeen[]> {
-  const seen: StorageSeen[] = [];
-  await context.route(`${STORAGE}/**`, async (route) => {
-    const request = route.request();
-    seen.push({
-      method: request.method(),
-      url: request.url(),
-      headers: await request.allHeaders(),
-      bytes: request.postDataBuffer()?.length ?? 0,
-    });
-    const signed = new URL(request.url()).pathname.startsWith("/storage/v1/object/sign/");
-    if (request.method() === "GET" && signed && originals === 200) {
-      await route.fulfill({ status: 200, headers: { "content-type": "image/png" }, body: PIXEL });
-      return;
-    }
-    const status = request.method() === "PUT" ? (putStatuses.shift() ?? 200) : 404;
-    await route.fulfill({
-      status,
-      headers: { "access-control-allow-origin": BASE, "content-type": "application/json" },
-      body: "{}",
-    });
-  });
-  return seen;
-}
 
 async function signedIn(context: BrowserContext, choices: Readonly<Record<string, string>> = {}): Promise<void> {
   await plant(context, "__Host-mb_session", studioSession());
@@ -449,6 +411,28 @@ test("S02 / Ajouter une photo / réponse perdue, puis un autre fichier refusé: 
   expect(keys).toHaveLength(2);
   expect(keys[1]).toMatch(UUID);
   expect(keys[1]).not.toBe(keys[0]);
+});
+
+test("S02 / Ajouter une photo / fichier illisible: one moved since it was chosen is said so, and nothing was asked", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, {
+    createStudioCatalogUpload: "example=web-photo-ticket",
+    getStudioCatalogImage: "example=web-photo-checking",
+  });
+  await page.goto("/catalogue/photos/nouvelle");
+  await expect(page.getByRole("button", { name: "Envoyer la photo" })).toBeEnabled();
+  await page.getByLabel(/^Photo/u).setInputFiles(JPEG);
+  await unreadableOnce(page);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(page.getByText("Ce fichier ne s’ouvre pas. Choisissez-en un autre.")).toBeVisible();
+  await expect(page.getByLabel(/^Photo/u)).toBeFocused();
+  await expect(result(page)).toHaveCount(0);
+  expect(await sent(LIBRARY, "POST")).toHaveLength(0);
+  await page.getByRole("button", { name: "Envoyer la photo" }).click();
+  await expect(page).toHaveURL(`${BASE}/catalogue/photos/img_web_new`);
 });
 
 test("S02 / Ajouter une photo / retour arrière: the page shown again from the history makes a new key, so the next file is never the last one's", async ({

@@ -10,6 +10,7 @@ export function TextField({
   help = null,
   missing,
   value,
+  readOnly = false,
   onChange,
 }: {
   readonly id: string;
@@ -20,6 +21,8 @@ export function TextField({
   /** What it lacks, after a send without it; null otherwise. */
   readonly missing: string | null;
   readonly value: string;
+  /** While it's being sent, or held as it was sent. */
+  readonly readOnly?: boolean;
   readonly onChange: (value: string) => void;
 }) {
   return (
@@ -37,6 +40,7 @@ export function TextField({
         aria-invalid={missing !== null}
         aria-describedby={help === null ? `${id}-error` : `${id}-help ${id}-error`}
         value={value}
+        readOnly={readOnly}
         onChange={(event) => {
           onChange(event.target.value);
         }}

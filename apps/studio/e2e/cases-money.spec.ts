@@ -356,10 +356,12 @@ test("S07 / Dossier: a refund that never came has no shop's side, and its proof 
   await shoot(page, "S07-dossier-remboursement");
 
   // Support reads that the proof is there, never the file (T14).
-  await open(page, context, "web-money-proof-closed");
+  await open(page, context, "web-money-proof-closed", { getStudioOverview: "example=support" });
   await expect(proofs).toContainText("Seules les finances et l’administration peuvent ouvrir ces fichiers.");
   await expect(proofs.getByRole("listitem")).toContainText("Document 1");
-  await expect(proofs.getByRole("link")).toHaveCount(0);
+  await expect(proofs.getByRole("listitem").getByRole("link")).toHaveCount(0);
+  // Support attaches one all the same (FQ71).
+  await expect(proofs.getByRole("link", { name: "Joindre une preuve" })).toBeVisible();
 });
 
 test("S07 / Dossier: a decision that waits for a payout is read by no one yet, and one changed after an appeal", async ({

@@ -1,11 +1,9 @@
 "use client";
 // S02 / Photothèque's upload (studio §6.4; cat §4.1, §4.2; ADR-046; T14, T15, T54): one file, JPEG, PNG or WebP, at most 10 MB, said before anything is sent (a hint: the worker
-// decides). The browser's own field lies, unseen, over a button in French, so its picker, its focus
-// and a file dropped on it stay the browser's.
+// decides; the field is ../../../file-field.tsx).
 // The page works out the file's SHA-256, asks Studio's server where to put it (./actions.ts, with the
 // type, the size and the digest only), then `PUT`s the bytes there itself, with exactly the ticket's
-// headers, no credentials and no referrer: the only call Studio makes to Supabase (T15), to the one
-// storage origin its CSP names. Once the file is there, the image's page follows its check.
+// headers (../../../send-file.ts), to the one storage origin its CSP names (T15). Once the file is there, the image's page follows its check.
 // A `PUT` that fails offers a retry, which asks again under the same key: a fresh URL for the same
 // image while its file hasn't arrived, or the image's page once it has (the contract's replay). Until
 // then the file is the one chosen, named and no longer offered to change: another one starts
@@ -17,15 +15,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
 
-import { unansweredAfter, unansweredOf } from "../../../../../src/command.ts";
-import { CONTENT_TYPES, fileProblem, type FileProblem, type Ticket } from "../../../../../src/photos.ts";
+import { CONTENT_TYPES } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/strings.ts";
+import { fileProblem } from "../../../../../src/upload.ts";
+import { FileField } from "../../../file-field.tsx";
 import { Leave } from "../../../leave.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { afterNoAnswer, factsFor, newCommand, putFile, stateToSend } from "../../../send-file.ts";
+import type { UploadState } from "../../../upload-steps.ts";
 import { ticketStep, type PageOutcome } from "./actions.ts";
-import type { UploadState } from "./steps.ts";
 
 type Phase =
   | { readonly kind: "idle" }
@@ -47,47 +47,14 @@ const PROBLEM_WORDS = {
   type: "photos.upload.badType",
   size: "photos.upload.tooLarge",
   empty: "photos.upload.empty",
+  unreadable: "photos.upload.unreadable",
 } as const;
-
-/** The file's SHA-256, in lowercase hexadecimal. */
-async function sha256Of(file: File): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-/** Puts the file at the ticket's URL with exactly its headers: whether storage took it, or null when no
- * answer came back. */
-async function put(ticket: Ticket, file: File): Promise<boolean | null> {
-  try {
-    const response = await fetch(ticket.url, {
-      method: "PUT",
-      headers: Object.fromEntries(ticket.headers.map((header) => [header.name, header.value])),
-      body: file,
-      cache: "no-store",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
-    });
-    return response.ok;
-  } catch {
-    return null;
-  }
-}
-
-/** The file's facts as Studio's server is told them. */
-interface SentFile {
-  readonly type: string;
-  readonly size: number;
-  readonly sha256: string;
-}
-
-const sameFile = (a: SentFile, b: SentFile) => a.type === b.type && a.size === b.size && a.sha256 === b.sha256;
 
 export function PhotoUpload() {
   const hydrated = useHydrated();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const [problem, setProblem] = useState<FileProblem | null>(null);
+  const [problem, setProblem] = useState<keyof typeof PROBLEM_WORDS | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   // The image whose file didn't reach storage, while its send can be taken up again.
   const [interrupted, setInterrupted] = useState<Interrupted | null>(null);
@@ -98,14 +65,13 @@ export function PhotoUpload() {
     const chosen = input.current?.files?.[0];
     if (chosen !== undefined) setFileName(chosen.name);
   }, []);
-  // The key and the image it made: kept for this page while the file is the same (./steps.ts). The
+  // The key and the image it made: kept for this page while the file is the same (../../../upload-steps.ts). The
   // page makes its first key itself, once each time it's shown (one shown again from the browser's
   // history starts over), so a send whose answer never came back goes again under the same key.
-  const [first] = useState<UploadState>(() => ({ command: { key: crypto.randomUUID(), sentFor: null } }));
+  const [first] = useState<UploadState>(newCommand);
   const command = useRef<UploadState>(first);
-  // The file last sent under that key. Another file takes a new key here: a send whose answer never
-  // came back leaves the key unmarked (Studio's server marks it only in its answer, keyFor).
-  const sentFile = useRef<SentFile | null>(null);
+  // The file last sent under that key.
+  const sentFile = useRef<string | null>(null);
   const busy = phase.kind === "preparing" || phase.kind === "sending";
 
   // A send that ended takes the focus to what it says; a file refused, to its field. Each request is
@@ -120,7 +86,7 @@ export function PhotoUpload() {
 
   async function send(): Promise<void> {
     const file = input.current?.files?.[0] ?? null;
-    const wrong = fileProblem(file);
+    const wrong = fileProblem(file, CONTENT_TYPES);
     if (wrong !== null || file === null) {
       setInterrupted(null);
       setProblem(wrong ?? "none");
@@ -129,27 +95,25 @@ export function PhotoUpload() {
     }
     setProblem(null);
     setPhase({ kind: "preparing" });
+    // Moved or changed on the computer since it was chosen, a file can't be read: nothing is asked.
+    const facts = await factsFor(file).catch(() => null);
+    if (facts === null) {
+      setInterrupted(null);
+      setPhase({ kind: "idle" });
+      setProblem("unreadable");
+      setFocusOn("file");
+      return;
+    }
+    const now = JSON.stringify(facts);
+    command.current = stateToSend(command.current, sentFile.current, now);
+    sentFile.current = now;
     let outcome: PageOutcome;
-    let sentWith: string | undefined;
     try {
-      const facts = { type: file.type, size: file.size, sha256: await sha256Of(file) };
-      if (sentFile.current !== null && !sameFile(sentFile.current, facts)) {
-        const { unanswered } = command.current;
-        command.current = {
-          command: { key: crypto.randomUUID(), sentFor: null },
-          ...(unanswered === undefined ? {} : { unanswered }),
-        };
-      }
-      sentFile.current = facts;
-      sentWith = command.current.command?.key;
       outcome = await ticketStep(command.current, facts);
     } catch {
       // Studio's own server didn't answer: the send may have made an image, and stays in doubt; the
       // same file sends the same key.
-      if (sentWith !== undefined) {
-        const doubt = unansweredAfter(command.current.unanswered, sentWith, false);
-        command.current = { ...command.current, ...unansweredOf(doubt) };
-      }
+      command.current = afterNoAnswer(command.current);
       setInterrupted(null);
       setPhase({ kind: "unknown", state: command.current });
       setFocusOn("result");
@@ -164,10 +128,10 @@ export function PhotoUpload() {
     switch (outcome.kind) {
       case "ticket": {
         setPhase({ kind: "sending" });
-        const image = outcome.ticket.imageId;
-        const took = await put(outcome.ticket, file);
+        const image = outcome.ticket.id;
+        const took = await putFile(outcome.ticket, file);
         if (took === true) {
-          router.push(`/catalogue/photos/${encodeURIComponent(image)}`);
+          router.push(imageHref(image));
           return;
         }
         setInterrupted({ image, maybe: took === null });
@@ -176,9 +140,7 @@ export function PhotoUpload() {
         return;
       }
       case "arrived":
-        router.push(
-          outcome.image === null ? "/catalogue/photos" : `/catalogue/photos/${encodeURIComponent(outcome.image)}`,
-        );
+        router.push(outcome.made === null ? "/catalogue/photos" : imageHref(outcome.made));
         return;
       case "file":
         setInterrupted(null);
@@ -212,46 +174,23 @@ export function PhotoUpload() {
     <>
       <ResultPanel phase={phase} interrupted={interrupted} />
       <form className="edit-form" onSubmit={onSubmit} noValidate aria-label={t("photos.upload.title")}>
-        <div className="fieldbox">
-          <label id="file-label" htmlFor="field-file">
-            {t("photos.upload.fileLabel")}
-          </label>
-          {interrupted === null ? null : <p className="code">{fileName}</p>}
-          {/* Kept while a send is taken up again: the file stays in the field. */}
-          <div className="field" hidden={interrupted !== null}>
-            <div className={problem === null ? "file-control" : "file-control invalid"}>
-              <input
-                id="field-file"
-                ref={input}
-                name="file"
-                type="file"
-                accept={CONTENT_TYPES.join(",")}
-                aria-labelledby="file-label file-button"
-                aria-invalid={problem !== null}
-                aria-describedby="file-name file-error file-help file-rights"
-                disabled={busy}
-                onChange={(event) => {
-                  setFileName(event.target.files?.[0]?.name ?? null);
-                  setProblem(null);
-                  if (!busy) setPhase({ kind: "idle" });
-                }}
-              />
-              <span id="file-button" className="secondary-button" aria-hidden="true">
-                {t("photos.upload.chooseFile")}
-              </span>
-              <span id="file-name" className="secondary code">
-                {fileName ?? t("photos.upload.noFile")}
-              </span>
-            </div>
-            <p id="file-error" className="field-error" role="alert">
-              {problem === null ? null : t(PROBLEM_WORDS[problem])}
-            </p>
-            <p id="file-help" className="secondary">
-              {t("photos.upload.fileHelp")}
-            </p>
-            <p id="file-rights">{t("photos.upload.rightsNote")}</p>
-          </div>
-        </div>
+        <FileField
+          label={t("photos.upload.fileLabel")}
+          field={input}
+          types={CONTENT_TYPES}
+          fileName={fileName}
+          held={interrupted !== null}
+          problem={problem === null ? null : t(PROBLEM_WORDS[problem])}
+          help={t("photos.upload.fileHelp")}
+          disabled={busy}
+          onChoose={(chosen) => {
+            setFileName(chosen?.name ?? null);
+            setProblem(null);
+            if (!busy) setPhase({ kind: "idle" });
+          }}
+        >
+          <p>{t("photos.upload.rightsNote")}</p>
+        </FileField>
         {hydrated ? null : (
           <p id="upload-waiting" className="secondary">
             {t("photos.upload.waiting")}
@@ -327,8 +266,8 @@ function ResultPanel({ phase, interrupted }: { readonly phase: Phase; readonly i
         <StatusPanel tone="critical" title={t("photos.upload.putFailedTitle")} role="alert" titleId="result-title">
           <p>{t("photos.upload.mismatch")}</p>
           <p className="secondary">{t("common.help")}</p>
-          {phase.image === null ? null : (
-            <Link className="secondary-button" href={imageHref(phase.image)} prefetch={false}>
+          {phase.made === null ? null : (
+            <Link className="secondary-button" href={imageHref(phase.made)} prefetch={false}>
               {t("photos.upload.seeImage")}
             </Link>
           )}

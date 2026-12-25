@@ -83,6 +83,7 @@ import type {
   Variant,
   VariantMerge,
   VariantMergePreview,
+  UploadTicket,
 } from "@monbro/contracts";
 
 import { apiUrl, mockMode } from "./config.ts";
@@ -158,6 +159,7 @@ export type RefundCheckBody = Answer<typeof StudioRefundCheck>;
 export type CatalogImageBody = Answer<typeof StudioCatalogImage>;
 export type CatalogImagePageBody = Answer<typeof StudioCatalogImagePage>;
 export type CatalogImageUploadBody = Answer<typeof CatalogImageUpload>;
+export type UploadTicketBody = Answer<typeof UploadTicket>;
 export type ImageReadUrlBody = Answer<typeof ImageReadUrl>;
 export type CatalogImageRevocationBody = Answer<typeof CatalogImageRevocation>;
 export type AccountViewBody = Answer<typeof StudioAccountView>;
@@ -246,6 +248,9 @@ export type OperationId =
   | "previewStudioCaseDecision"
   | "decideStudioCase"
   | "answerStudioShopAppeal"
+  | "createStudioProofUpload"
+  | "getStudioProofUpload"
+  | "addStudioCaseProofs"
   | "listStudioReviewReports"
   | "getStudioReviewReport"
   | "decideStudioReviewReport"
