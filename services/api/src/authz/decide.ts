@@ -99,6 +99,16 @@ export type Request =
    */
   | { readonly action: "case.studio"; readonly kind: string }
   /**
+   * An operator's own proof (getStudioProofUpload, addStudioCaseProofs; S07; T14), after `studio.call`, with whoever
+   * uploaded it as the database has it: theirs alone. Another's, or an upload that isn't a proof, is missing (T7).
+   */
+  | { readonly action: "proof.own"; readonly uploaderId: string; readonly purpose: string }
+  /**
+   * The file of a proof (StudioProof.url; S07, S12; spec §32): finance's and administration's, since it may name the
+   * partner's references or the payer. Support reads that it's there.
+   */
+  | { readonly action: "proof.read" }
+  /**
    * S04: an access to an account (getStudioAccount, revokeStudioAccountSessions, recordStudioAccountRequest,
    * and a replay of openStudioAccount), after `studio.call`, with its operator as the database has it: its
    * operator alone. Another operator's is missing, exactly as one that isn't there (T7). Whether it is still
@@ -263,16 +273,17 @@ export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence
 export type UploadPurpose =
   "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence";
 
-/** The cases about money, which finance reads (FQ71); money to get back and a payout's come with their slices. */
-export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale"];
+/** The cases about money, which finance reads (FQ71); a payout's comes with its slice. */
+export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale", "money_recovery"];
 
-/** What a shop's case is about (the contract's BranchCaseKind; a payment taken back comes with `api/st4-recovery`). */
-export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payout";
+/** What a shop's case is about (the contract's BranchCaseKind). */
+export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payment_taken_back" | "payout";
 /** What reading, and opening, each takes at its branch (M19). */
 const CASE_CAPABILITY: Readonly<Record<BranchCaseKind, Capability>> = {
   dispute: "manage_branches",
   sale: "manage_branches",
   restriction: "manage_branches",
+  payment_taken_back: "manage_branches",
   payout: "view_settlements",
 };
 
@@ -425,6 +436,14 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     if (actor.kind !== "studio") return refuse("FORBIDDEN");
     if (actor.roles.includes("support") || actor.roles.includes("admin")) return ALLOW;
     return actor.roles.includes("finance") && MONEY_CASES.includes(request.kind) ? ALLOW : refuse("NOT_FOUND");
+  }
+  if (request.action === "proof.own") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    return actor.userId === request.uploaderId && request.purpose === "studio_proof" ? ALLOW : refuse("NOT_FOUND");
+  }
+  if (request.action === "proof.read") {
+    if (actor.kind !== "studio") return refuse("FORBIDDEN");
+    return actor.roles.includes("finance") || actor.roles.includes("admin") ? ALLOW : refuse("FORBIDDEN");
   }
   if (request.action === "account.access") {
     if (actor.kind !== "studio") return refuse("FORBIDDEN");

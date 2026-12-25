@@ -86,11 +86,34 @@ interface UploadBody {
   readonly merchant_id: string;
 }
 
-interface Ticket {
+/** An upload just issued, before Storage signs its URL. */
+export interface Ticket {
   readonly uploadId: string;
   readonly contentType: string;
   readonly expiresUs: bigint;
   readonly now: ServerNow;
+}
+
+/** A new pending upload of `uploaderId`'s, the merchant's or nobody's but theirs, with its check due. */
+export async function issue(
+  tx: postgres.TransactionSql,
+  uploaderId: string,
+  merchantId: string | null,
+  file: { readonly purpose: string; readonly content_type: string; readonly byte_size: number },
+  now: ServerNow,
+): Promise<Prepared<Ticket>> {
+  const uploadId = newId("upl");
+  const at = pgInstant(now.epochMicroseconds);
+  const expiresUs = now.epochMicroseconds + URL_LIFE_US;
+  await tx`
+    INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+                            url_expires_at, created_at, updated_at)
+    VALUES (${uploadId}, ${merchantId}, ${uploaderId}, ${file.purpose}, ${file.content_type}, ${file.byte_size},
+            'pending', ${pgInstant(expiresUs)}, ${at}, ${at})
+  `;
+  await jobDue(tx, "upload.check", uploadId, newId("job"), now);
+  const value = { uploadId, contentType: file.content_type, expiresUs, now };
+  return { prepared: { kept: { upload_id: uploadId }, now, value } };
 }
 
 /**
@@ -130,23 +153,7 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
       if (body.content_type === "application/pdf" && body.purpose !== "verification_document") {
         return { refusal: "INVALID_REQUEST", facts: { param: "content_type" } };
       }
-      const uploadId = newId("upl");
-      const at = pgInstant(who.now.epochMicroseconds);
-      const expiresUs = who.now.epochMicroseconds + URL_LIFE_US;
-      await tx`
-        INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
-                                url_expires_at, created_at, updated_at)
-        VALUES (${uploadId}, ${body.merchant_id}, ${who.person.userId}, ${body.purpose}, ${body.content_type},
-                ${body.byte_size}, 'pending', ${pgInstant(expiresUs)}, ${at}, ${at})
-      `;
-      await jobDue(tx, "upload.check", uploadId, newId("job"), who.now);
-      return {
-        prepared: {
-          kept: { upload_id: uploadId },
-          now: who.now,
-          value: { uploadId, contentType: body.content_type, expiresUs, now: who.now },
-        },
-      };
+      return issue(tx, who.person.userId, body.merchant_id, body, who.now);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, callerId),
   );
@@ -155,11 +162,11 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
 }
 
 /**
- * A replay's ticket (createUpload, createMyUpload): the upload the receipt kept, the caller's own, with
+ * A replay's ticket (createUpload, createMyUpload, createStudioProofUpload): the upload the receipt kept, the caller's own, with
  * a fresh URL for the same object while its file hasn't arrived, its check due again; once the file
  * arrived, STATE_CONFLICT, since a new URL could only make a second object that nothing checks.
  */
-async function issuedAgain(
+export async function issuedAgain(
   deps: Deps,
   tx: postgres.TransactionSql,
   kept: Readonly<Record<string, unknown>>,
@@ -187,7 +194,12 @@ async function issuedAgain(
 }
 
 /** Signs the ticket's upload URL, after the commit with no lock held (T24), and answers it. */
-async function sendTicket(deps: Deps, reply: FastifyReply, ticket: Ticket): Promise<FastifyReply> {
+export async function sendTicket(
+  deps: Deps,
+  reply: FastifyReply,
+  ticket: Ticket,
+  audience: "self" | "studio" = "self",
+): Promise<FastifyReply> {
   let url: string;
   try {
     url = await deps.storage.signUpload(PRIVATE_BUCKET.id, pendingPath(ticket.uploadId));
@@ -197,7 +209,7 @@ async function sendTicket(deps: Deps, reply: FastifyReply, ticket: Ticket): Prom
     if (error instanceof StorageFault && error.kind === "exists") return problem(reply, "STATE_CONFLICT");
     throw error;
   }
-  return send(reply, 201, "self", "UploadTicket", {
+  return send(reply, 201, audience, "UploadTicket", {
     upload_id: ticket.uploadId,
     upload_url: url,
     headers: [
@@ -209,6 +221,7 @@ async function sendTicket(deps: Deps, reply: FastifyReply, ticket: Ticket): Prom
   });
 }
 
+/** An upload as the database has it. */
 interface UploadRow {
   merchant_id: string | null;
   uploader_id: string;
@@ -220,6 +233,16 @@ interface UploadRow {
   ready_us: string | null;
 }
 
+export async function uploadAt(tx: postgres.TransactionSql, uploadId: string): Promise<UploadRow | undefined> {
+  const [row] = await tx<UploadRow[]>`
+    SELECT merchant_id, uploader_id, purpose, content_type, status, rejection,
+           (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
+           (EXTRACT(EPOCH FROM ready_at) * 1000000)::int8::text AS ready_us
+    FROM app.upload WHERE id = ${uploadId}
+  `;
+  return row;
+}
+
 /**
  * An upload's state, for its uploader alone, while they may still make it (getUpload). Never a URL
  * (T14). A discarded one answers NOT_FOUND, as one that never was: the contract's statuses are four.
@@ -227,12 +250,7 @@ interface UploadRow {
 export async function getUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { upload_id: uploadId } = request.params as { upload_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const [row] = await tx<UploadRow[]>`
-      SELECT merchant_id, uploader_id, purpose, content_type, status, rejection,
-             (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
-             (EXTRACT(EPOCH FROM ready_at) * 1000000)::int8::text AS ready_us
-      FROM app.upload WHERE id = ${uploadId}
-    `;
+    const row = await uploadAt(tx, uploadId);
     // A missing upload is asked about as one of nobody's, so it answers as a hidden one does (T7).
     const who = await allowed(deps, tx, request, {
       action: "upload.read",
@@ -243,18 +261,17 @@ export async function getUpload(deps: Deps, request: FastifyRequest, reply: Fast
     if ("refusal" in who) return who;
     // A discarded upload is gone, for its uploader too (./upload-retention.ts; FQ40).
     if (!row || row.status === "discarded") return { refusal: "NOT_FOUND" as const };
-    return { upload: stateOf(uploadId, row) };
+    return { upload: { ...stateOf(uploadId, row), purpose: row.purpose } };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "Upload", answer.upload);
 }
 
-/** An upload's state, as the contract's Upload and BuyerUpload give it: never a URL or a path (T14). */
-function stateOf(uploadId: string, row: UploadRow): Record<string, unknown> {
+/** What the contract's Upload, BuyerUpload and StudioProofUpload all say of an upload: never a URL or a path (T14). */
+export function stateOf(uploadId: string, row: UploadRow): Record<string, unknown> {
   const ready = fromMicros(row.ready_us);
   return {
     id: uploadId,
-    purpose: row.purpose,
     content_type: row.content_type,
     status: row.status,
     ...(row.rejection === null ? {} : { rejection: row.rejection }),
@@ -304,23 +321,7 @@ export async function createMyUpload(deps: Deps, request: FastifyRequest, reply:
     async (tx): Promise<Prepared<Ticket>> => {
       const who = await allowed(deps, tx, request, asked, false);
       if ("refusal" in who) return who;
-      const uploadId = newId("upl");
-      const at = pgInstant(who.now.epochMicroseconds);
-      const expiresUs = who.now.epochMicroseconds + URL_LIFE_US;
-      await tx`
-        INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
-                                url_expires_at, created_at, updated_at)
-        VALUES (${uploadId}, NULL, ${who.person.userId}, ${body.purpose}, ${body.content_type}, ${body.byte_size},
-                'pending', ${pgInstant(expiresUs)}, ${at}, ${at})
-      `;
-      await jobDue(tx, "upload.check", uploadId, newId("job"), who.now);
-      return {
-        prepared: {
-          kept: { upload_id: uploadId },
-          now: who.now,
-          value: { uploadId, contentType: body.content_type, expiresUs, now: who.now },
-        },
-      };
+      return issue(tx, who.person.userId, null, body, who.now);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, callerId),
   );
@@ -336,12 +337,7 @@ export async function createMyUpload(deps: Deps, request: FastifyRequest, reply:
 export async function getMyUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { upload_id: uploadId } = request.params as { upload_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const [row] = await tx<UploadRow[]>`
-      SELECT merchant_id, uploader_id, purpose, content_type, status, rejection,
-             (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
-             (EXTRACT(EPOCH FROM ready_at) * 1000000)::int8::text AS ready_us
-      FROM app.upload WHERE id = ${uploadId}
-    `;
+    const row = await uploadAt(tx, uploadId);
     const who = await allowed(
       deps,
       tx,
@@ -355,7 +351,7 @@ export async function getMyUpload(deps: Deps, request: FastifyRequest, reply: Fa
     );
     if ("refusal" in who) return who;
     if (!row || row.status === "discarded") return { refusal: "NOT_FOUND" as const };
-    return { upload: stateOf(uploadId, row) };
+    return { upload: { ...stateOf(uploadId, row), purpose: row.purpose } };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "BuyerUpload", answer.upload);

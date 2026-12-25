@@ -162,24 +162,24 @@ describe("the authorization module", () => {
   });
 
   describe("a branch's own cases (spec §17, §18; M19; T7, T20)", () => {
-    const KINDS = ["dispute", "sale", "restriction", "payout"] as const;
+    const KINDS = ["dispute", "sale", "restriction", "payment_taken_back", "payout"] as const;
     const branch = { id: GOUNGHIN, merchantId: BOUTIQUE };
     /** The kinds `actor` may read and open there; each other's refusal. */
     const read = (actor: Person | StudioStaff, where = branch) =>
       KINDS.map((kind) => decide(actor, { action: "branch.case", branch: where, kind }, NOW));
 
     it("are its owner's; a manager's but for a payout; its finance's about a payout alone; and refused to its counter", () => {
-      expect(read(owner)).toEqual([ALLOW, ALLOW, ALLOW, ALLOW]);
-      expect(read(at("manager"))).toEqual([ALLOW, ALLOW, ALLOW, FORBIDDEN]);
-      expect(read(at("finance"))).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, ALLOW]);
+      expect(read(owner)).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, ALLOW]);
+      expect(read(at("manager"))).toEqual([ALLOW, ALLOW, ALLOW, ALLOW, FORBIDDEN]);
+      expect(read(at("finance"))).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN, ALLOW]);
       for (const role of ["cashier", "sales_clerk"] as const)
-        expect(read(at(role)), role).toEqual([FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN]);
+        expect(read(at(role)), role).toEqual(KINDS.map(() => FORBIDDEN));
     });
 
     it("are missing to anyone else, its own staff elsewhere and those who left included, and to Studio's session", () => {
       const left = at("manager", GOUNGHIN, { revokedAt: NOW_US });
       for (const actor of [competitor, competitorStaff, ben, at("manager", PISSY), left])
-        expect(read(actor), actor.userId).toEqual([NOT_FOUND, NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+        expect(read(actor), actor.userId).toEqual(KINDS.map(() => NOT_FOUND));
       expect(read(studio(["admin"]))).toEqual(KINDS.map(() => UNAUTHENTICATED));
     });
   });
@@ -187,7 +187,7 @@ describe("the authorization module", () => {
   describe("a case in Studio, by its kind (S04, S07; spec §32; FQ71; T7)", () => {
     const EVERY = [
       ...["pickup_problem", "purchase_problem", "payment_problem", "account_recovery", "deletion_request", "other"],
-      ...["shop_sale", "shop_restriction"],
+      ...["shop_sale", "shop_restriction", "money_recovery"],
     ];
     const read = (actor: Person | StudioStaff) =>
       EVERY.filter((kind) => decide(actor, { action: "case.studio", kind }, NOW).allowed);
@@ -195,7 +195,7 @@ describe("the authorization module", () => {
     it("is support's and administration's, whatever it's about; finance's about money alone, and any other missing to it", () => {
       expect(read(studio(["support"]))).toEqual(EVERY);
       expect(read(studio(["admin"]))).toEqual(EVERY);
-      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale"]);
+      expect(read(studio(["finance"]))).toEqual(["payment_problem", "shop_sale", "money_recovery"]);
       expect(read(studio(["finance", "support"]))).toEqual(EVERY);
       for (const kind of ["pickup_problem", "a kind that doesn't exist yet"])
         expect(decide(studio(["finance"]), { action: "case.studio", kind }, NOW), kind).toEqual(NOT_FOUND);
@@ -203,6 +203,35 @@ describe("the authorization module", () => {
 
     it("is nobody's from the app", () => {
       expect(decide(owner, { action: "case.studio", kind: "shop_sale" }, NOW)).toEqual(FORBIDDEN);
+    });
+  });
+
+  describe("a proof (S07; spec §32; T7, T14)", () => {
+    const own = (actor: Person | StudioStaff, uploaderId: string, purpose = "studio_proof") =>
+      decide(actor, { action: "proof.own", uploaderId, purpose }, NOW);
+    it("is the operator's who uploaded it, whatever their role; another's, or an upload that isn't one, is missing", () => {
+      for (const role of ["support", "finance", "admin"] as const) {
+        expect(own(studio([role]), "usr_staff"), role).toEqual(ALLOW);
+        for (const [uploader, purpose] of [
+          ["usr_other", "studio_proof"],
+          ["usr_staff", "catalog_image"],
+          ["", ""],
+        ] as const)
+          expect(own(studio([role]), uploader, purpose), `${role} ${uploader} ${purpose}`).toEqual(NOT_FOUND);
+      }
+    });
+    it("opens its file to finance and administration alone", () => {
+      const read = (actor: Person | StudioStaff) => decide(actor, { action: "proof.read" }, NOW);
+      expect([read(studio(["finance"])), read(studio(["admin"]))]).toEqual([ALLOW, ALLOW]);
+      expect(read(studio(["support"]))).toEqual(FORBIDDEN);
+      expect(read(studio(["support", "finance"]))).toEqual(ALLOW);
+    });
+    it("is nobody's from the app, whoever uploaded it", () => {
+      for (const actor of [owner, ben]) {
+        expect(own(actor, actor.userId), actor.userId).not.toEqual(ALLOW);
+        expect(decide(actor, { action: "proof.read" }, NOW), actor.userId).not.toEqual(ALLOW);
+      }
+      expect(decide(GUEST, { action: "proof.read" }, NOW)).toEqual(UNAUTHENTICATED);
     });
   });
 

@@ -59,8 +59,8 @@ export const DOCUMENT_URL_MARGIN_SECONDS = 30;
 
 const ACTIVITIES = ["answer_requests", "confirm_daily_prices", "offer_plans"] as const;
 
-/** The file's name Storage saves it as: the document's own id, which says nothing else. */
-function attachmentName(documentId: string, contentType: string): string {
+/** The file's name Storage saves it as: the upload's own id, which says nothing else. */
+export function attachmentName(documentId: string, contentType: string): string {
   const extension = contentType === "application/pdf" ? "pdf" : contentType === "image/png" ? "png" : "jpg";
   return `${documentId}.${extension}`;
 }

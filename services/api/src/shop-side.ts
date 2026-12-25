@@ -20,8 +20,8 @@ import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.t
 
 type Tx = postgres.TransactionSql;
 
-/** The contract's BranchCaseKind that a side can have now: a payment taken back and a payout come with their slices. */
-export type SideKind = "dispute" | "sale" | "restriction";
+/** The contract's BranchCaseKind that a side can have now: a payout comes with its slice. */
+export type SideKind = "dispute" | "sale" | "restriction" | "payment_taken_back";
 export type SideState = "open" | "in_review" | "resolved" | "appealed";
 /** How it ended: what was decided about the shop's money (FQ128), or `closed` for one that decided nothing about it. */
 export type SideOutcome = "closed" | CaseDecision;
@@ -130,7 +130,7 @@ async function addStep(
     readonly kind: StepKind;
     readonly text: string | null;
     readonly photos?: number;
-    readonly operatorId?: string;
+    readonly operatorId?: string | undefined;
     readonly staffId?: string;
   },
   now: ServerNow,
@@ -181,7 +181,7 @@ const told = (
     payload: { branch_case_id: sideId },
   });
 
-/** What a shop's side is opened about, and by whom: nobody it's told of, for one a buyer's case opens. */
+/** What a shop's side is opened about, and by whom: nobody it's told of, for one a buyer's case or the server opens. */
 export interface NewSide {
   readonly caseId: string;
   readonly branch: { readonly id: string; readonly merchantId: string };
@@ -281,10 +281,10 @@ export async function answerFromSide(
   await change(tx, side, waitsForShop(side) ? { answered_at: at } : {}, now);
 }
 
-/** What Mon Bro writes to the shop as it ends the case, and who. */
+/** What Mon Bro writes to the shop as it ends the case, and who: nobody, for one the server ends. */
 interface Words {
   readonly message: string;
-  readonly operatorId: string;
+  readonly operatorId?: string | undefined;
   readonly requestId: string;
 }
 
@@ -392,6 +392,14 @@ interface SideRow {
   readonly product: VersionJson;
 }
 
+/**
+ * What the case blocks of its sale: a dispute's, or a payment's taken back until it's settled who bears it; of the two at
+ * once, the dispute alone says so, since it's the same money (M19).
+ */
+const blocks = (tx: Tx) => tx`(${sideHolds(tx)} OR (b.kind = 'payment_taken_back' AND b.state <> 'resolved'
+  AND NOT EXISTS (SELECT 1 FROM app.branch_case d
+                  WHERE d.order_id = b.order_id AND d.kind = 'dispute' AND d.state IN ('open', 'in_review'))))`;
+
 /** The words of the side's last step of `kind`: only this side's own (T9). */
 const lastWords = (tx: Tx, kind: StepKind) =>
   tx`(SELECT e.text FROM app.branch_case_event e WHERE e.branch_case_id = b.id AND e.kind = ${kind}
@@ -408,7 +416,7 @@ export function sideRows(tx: Tx, rest: Sql) {
   return tx<SideRow[]>`
     SELECT b.id, b.case_id, b.reference, b.kind, b.state, b.branch_id, b.merchant_id,
            c.problem, ${us(tx, tx`b.asked_at`)} AS asked_us, ${us(tx, tx`b.answered_at`)} AS answered_us,
-           ${lastWords(tx, "question")} AS question, ${sideWaits(tx)} AS waits, ${sideHolds(tx)} AS holds, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
+           ${lastWords(tx, "question")} AS question, ${sideWaits(tx)} AS waits, ${blocks(tx)} AS holds, b.outcome, ${us(tx, tx`b.decided_at`)} AS decided_us,
            ${lastWords(tx, "decided")} AS decision, b.not_paid_xof::float8 AS not_paid_xof,
            ${lastWords(tx, "opened")} AS statement,
            ${lastWords(tx, "appealed")} AS appeal, ${lastAt(tx, "appealed")} AS appealed_us,
@@ -475,7 +483,7 @@ export async function sideSummary(
 ): Promise<Record<string, unknown>> {
   const question = questionOf(row, now);
   const share = await shareAt(tx, row);
-  // What the case blocks now: its sale's share, while a customer's report isn't decided, or is looked at again (T42).
+  // What the case blocks now: its sale's share, or what's left of it (T42).
   const held = row.holds ? share : 0;
   return {
     id: row.id,

@@ -14,7 +14,9 @@ import {
   lockOrder,
   openOrder,
   PartnerUnreachable,
+  post,
   recordingSms,
+  recovered,
   setFinalPrice,
   SIGNATURE_HEADER,
   simulatedAdapter,
@@ -33,6 +35,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { expect } from "vitest";
 import { buyerOf } from "./asks.ts";
 import { holds, OPENED, terms, wrongInTheBooks } from "./orders.ts";
+import { randomId } from "../random.ts";
 
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;
@@ -405,6 +408,19 @@ export async function inTurn(
   await Promise.all(all);
 }
 
+/**
+ * What the partner took back of a debit is borne by nobody, as `api/st4-reconciliation` will write it: the job that ends
+ * its case is due, and not run yet.
+ */
+export const lost = ({ sql, now }: PaymentWorld, debit: string | null) =>
+  sql.begin(async (tx) => {
+    const at = now();
+    if (debit === null) throw new Error("no debit to settle");
+    await post(tx, debit, { kind: "taken_back_lost" }, { id: randomId("los"), happenedAt: at.epochMicroseconds }, at);
+    const [its] = await tx<[{ id: string }]>`SELECT id FROM app.payment WHERE debit_id = ${debit}`;
+    await recovered(tx, its.id, at);
+  });
+
 /** An order whose payment the partner was asked for, and of which it says only what a test tells. */
 export async function asked(world: PaymentWorld, over: Partial<OrderTerms> = {}) {
   const order = await world.order(over);
@@ -478,6 +494,31 @@ async function wrongPayments({ sql, earlier }: PaymentWorld): Promise<string[]> 
     SELECT r.id || ': a refund waits, and nothing will ask' FROM app.refund r JOIN app.debit d ON d.id = r.debit_id
     WHERE (r.state IN ('due', 'submitted') OR r.trouble = 'unknown_status' OR r.ask_since IS NOT NULL)
       AND d.provider_reference <> ALL (${earlier})
-      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = r.id AND j.state IN ('queued', 'running'))`;
+      AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = r.id AND j.state IN ('queued', 'running'))
+    UNION ALL
+    -- Money taken back (0064): a case for each payment that paid its order and for whatever is left to bear, over once
+    -- nothing is, unless a job is still to end it, which then closes; and no order of a payment taken back goes on before
+    -- its handover.
+    SELECT j.subject_id || ': the job that ends its case never closed' FROM app.job j
+    WHERE j.kind = 'money_recovery.end' AND j.state NOT IN ('queued', 'done')
+    UNION ALL
+    SELECT p.id || ': ' || concat_ws(' ', 'taken back, with', p.left_xof, 'left and', coalesce(p.cases, 'no case')) FROM (
+      SELECT p.id, o.paid_by = p.debit_id AS paid,
+             coalesce((SELECT sum(app.journal_change(l.account, l.side, l.amount_xof))::int8
+                       FROM app.journal_entry e JOIN app.journal_line l ON l.entry_id = e.id
+                       WHERE e.debit_id = p.debit_id AND l.account = 'reversals_to_allocate'), 0) AS left_xof,
+             (SELECT string_agg(CASE WHEN c.state = 'resolved' THEN 'over' ELSE 'goes on' END, ', ')
+              FROM app.support_case c WHERE c.payment_id = p.id AND c.kind = 'money_recovery'
+                AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.subject_id = c.id AND j.state = 'queued')) AS cases,
+             EXISTS (SELECT 1 FROM app.job j JOIN app.support_case c ON c.id = j.subject_id
+                     WHERE c.payment_id = p.id AND j.state = 'queued') AS ending
+      FROM app.payment p LEFT JOIN app.paid_order o ON o.id = p.order_id
+      WHERE p.state = 'reversed' AND p.id <> ALL (${earlier})) p
+    WHERE NOT p.ending AND p.cases IS DISTINCT FROM CASE WHEN p.left_xof > 0 THEN 'goes on' WHEN p.paid THEN 'over' END
+      AND NOT (p.left_xof = 0 AND p.cases = 'over')
+    UNION ALL
+    SELECT p.id || ': taken back, and its order goes on' FROM app.payment p JOIN app.paid_order o ON o.paid_by = p.debit_id
+    WHERE p.state = 'reversed' AND o.state IN ('open', 'successful') AND o.handed_over_at IS NULL
+      AND p.id <> ALL (${earlier})`;
   return rows.map(({ wrong }) => wrong);
 }

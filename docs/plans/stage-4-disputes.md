@@ -1,6 +1,6 @@
 # Stage 4, api slice 7: cases about a payment
 
-Three pull requests, since one would be too much for a review. This file is the plan of the three; sections 1 to 6 are 7a, as built, and 7 and 8 are 7b.
+Three pull requests, since one would be too much for a review. This file is the plan of the three, as built: sections 1 to 6 are 7a, 7 and 8 are 7b, 9 to 11 are 7c.
 
 | # | Branch | What | Migration |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 - **The shop** (M19), at that branch alone (T20): an owner reads every case; a manager those about a sale, a dispute, a payment taken back or a restriction; a finance role those about a payout, of which there are none yet. A case of the branch that isn't theirs to read is missing; staff who may read none are refused.
 - **A question** gives the shop two days by the server's clock. An answer after that still counts until the decision.
 - **A shop's case** is about a sale whose final price is set, or the restriction in force. One open case for each, a dispute included.
-- **Studio:** finance joins the four operations of S04, for the cases about money alone (`payment_problem`, `shop_sale`; later `money_recovery`, `shop_payout`): another kind is missing to it. Support and administration read every kind. A case about one of the four problems isn't resolved by hand (7b decides it); any other is, by an administrator.
+- **Studio:** finance joins the four operations of S04, for the cases about money alone (`payment_problem`, `shop_sale`, `money_recovery`; later `shop_payout`): another kind is missing to it. Support and administration read every kind. A case about one of the four problems isn't resolved by hand (7b decides it); any other is, by an administrator.
 - **What was done through a buyer's account** (S04) is in the history of whoever may open an account, never in finance's.
 - **The shop's share** in its case is what the journal holds for it, and none once the money went back.
 - **The money of a case** (S07) is the payment's own, by our references: support reads it too, and not the partner's references.
@@ -105,3 +105,55 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 - `tests/src/support/decisions.test.ts`: the preview at each step of a sale; both ends before the price, after it and after the handover, with the refund sent to its end; a payment taken back before and after; the shop asked, its two days; the preview another's, used, late, moved; the same key twice and two administrators; the handover at the same instant, in both orders; the clock read after the locks; both appeals, alone, at once and about two cases of one sale; what each side and each role reads, at every step.
 - `tests/src/db/disputes.test.ts`: what the database refuses by itself.
 - The privacy matrix: the four new operations for every role; a case decided, one contested by its shop while its buyer reads theirs, and one that its buyer contests while the shop reads its own.
+
+## 9. 7c: a payment the partner took back
+
+| Piece | File |
+|---|---|
+| The case nobody opens, its end, the order's | `db/migrations/0064_recovery.sql` |
+| Opening it, ending it | `services/api/src/money-recovery.ts`; the job `money_recovery.end` |
+| The order that ends | `endTakenBack` in `services/api/src/money/paid-orders.ts` |
+| What the shop reads when it's over | `services/api/src/strings/pro.cases.json` |
+| Its link on the payment's page (S09) | `recoveryAbout` in `services/api/src/money/reads.ts` |
+
+When the partner takes back a payment that paid for a sale (F10's half), the same step that posts it:
+- **ends the order** (`payment_taken_back`), before its final price or after, unless the product was handed over: that sale took place;
+- **opens a case,** `money_recovery`, with the shop's side, `payment_taken_back`. Nobody wrote it: it has no words, no buyer and nobody who opened it.
+
+**It ends by itself, once nobody has any of the money to bear:**
+- at once, when what the sale still held covers all of it, which is every taking back before a refund or a handover;
+- later, when a refund on its way gave nothing back after all, or when a decision for the buyer takes the shop's share. That's settled under the order's lock, which comes after a case's (ADR-077), so the worker ends the case, a moment later.
+
+Until then, no operator can end it (STATE_CONFLICT) or decide it: who bears what's left is an approved correction's to say (slice 9). The database refuses by itself money taken back that nobody bears without a case that goes on, and a case that ends before.
+
+**A second debit, or one nobody asked for,** paid for no sale. Taken back, it has a case only for what's left to bear, and no shop's side. A payment that the partner had already taken back when it first told us of it never paid for the sale either: no case, and its buyer can pay again.
+
+**For slice 9:** the words the shop reads at the end say that the sale's own money covered the taking back. That's the only way it ends today; a loss that Mon Bro bears, or that a correction places, needs its own words. And a debit nobody asked for, once it can be given back, may have such a case with no sale at all: Studio's queue then has no line for it (`moneyLines`).
+
+**Who reads it:**
+- **Its buyer, nothing** (T9): not in their cases, nor on their payment, which says `reversed`. No one can write to them there.
+- **The shop** (M19), like any case of a sale: that the payment was taken back, the share that stays blocked while it isn't settled (said by the customer's dispute alone when there's one too, since it's the same money), a question from Mon Bro, and, when it's over, our own words, one text before the handover and one after. Nobody is named, since nobody decided.
+- **Studio,** its three roles, as a case about money; and the payment's page links it beside the buyer's own case.
+
+## 10. 7c: Studio's proofs
+
+| Piece | File |
+|---|---|
+| The table, an upload's new purpose | `db/migrations/0064_recovery.sql` |
+| The upload, what an operator may attach, the signed files | `services/api/src/studio-proofs.ts`; `services/api/src/uploads.ts`, shared with every upload |
+| Attaching them to a case | `addStudioCaseProofs` in `services/api/src/studio-cases.ts` |
+
+An operator attaches the partner's written answer, or another proof, to a case about money: a photo or a PDF, up to five at once, with a note saying what they show.
+- **The upload** is any other's: a signed URL for one file, its check by the worker, a photo without what it carried, a PDF kept byte for byte (FQ37), thrown away after a day if it's attached nowhere (FQ40). It's its operator's alone until then: another's is missing (T7).
+- **On a case,** it stays for good, resolved or not, and on one case only.
+- **Its file is for finance and administration alone** (`proof.read`): it may name the payer or the partner's references. Support reads that it's there, who added it and when, and never a link. A link lasts an hour, a PDF's saves the file and never shows it in a page, and the trail says who was given one (`support_case.proof_read`), before it's signed.
+- **Neither side reads anything of it,** nor is told that something moved.
+
+## 11. 7c's tests
+
+- `tests/src/support/recovery.test.ts`: a payment taken back before the price, after it, after a refund and after the handover; the end at once, by the worker and by a decision; what's left to bear while a refund is on its way; a customer's report decided after the payment was taken back; a second debit, a debit nobody asked for; the worker and an operator at once; what the buyer, the shop and each role of Studio read.
+- `tests/src/support/proofs.test.ts`: a real photo and a real PDF through the worker; the same key twice; another's, one not ready, one attached already, a buyer's photo; two cases at once; a resolved case, a case about something else; the links, by role, and to one who changed role; the trail, before a link is signed; both sides' pages, unchanged.
+- `tests/src/db/recovery.test.ts`: what the database refuses by itself.
+- `services/api/src/authz/decide.test.ts`: who opens a proof, and whose it is.
+- The privacy matrix: the three new operations for every role, two sales taken back, and the scanner's own rule for a proof's file.
+- The simulated partner's random runs (`tests/src/money/payment-world.ts` `wrongPayments`): every payment taken back that paid for a sale has its case, over or going on as its money is, and its order ended.

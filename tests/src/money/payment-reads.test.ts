@@ -3,7 +3,7 @@
 // read it, « Vérifier le statut », Studio's list, its search, its trail, and the shop's share. Each answer is checked against
 // the contract. The matrix's roles are ../privacy/matrix.ts.
 import { randomBytes } from "node:crypto";
-import { askPartner, PartnerUnreachable, PATIENCE_MS, post } from "@monbro/api/testing";
+import { askPartner, PartnerUnreachable, PATIENCE_MS } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
@@ -14,6 +14,7 @@ import {
   asked,
   HOUR,
   inTurn,
+  lost,
   MINUTE,
   paid,
   SECOND,
@@ -57,14 +58,6 @@ const items = (page: Json) => page["items"] as Json[];
 const ids = (page: Json) => items(page).map(({ id }) => id);
 /** The list's own of this world: what other tests left isn't its own. */
 const here = (world: PaymentWorld, page: Json) => items(page).filter(({ id }) => !world.earlier.includes(id as string));
-
-/** What the partner took back is borne by nobody here, as `api/st4-reconciliation` will write it. */
-const lost = (world: PaymentWorld, debit: string | null) =>
-  world.sql.begin(async (tx) => {
-    const now = world.now();
-    if (debit === null) throw new Error("no debit to settle");
-    await post(tx, debit, { kind: "taken_back_lost" }, { id: randomId("los"), happenedAt: now.epochMicroseconds }, now);
-  });
 
 describe("a payment, for its buyer (B28)", () => {
   it(
@@ -480,7 +473,7 @@ describe("a payment, for finance and administration (S09)", () => {
       const seen = await read(world, finance, payment.id);
       expect(seen).toMatchObject({
         ...{ state: "reversed", has_place: false, received_xof: 15_000, taken_back_xof: 15_000, refund_owed_xof: 0 },
-        ...{ partner: { status: "reversed" }, order: { share: { amount_xof: 0, state: "undecided" } } },
+        ...{ partner: { status: "reversed" }, order: { state: "cancelled", share: { amount_xof: 0, state: "none" } } },
       });
       expect(seen).toHaveProperty("reversed_at");
       expect(seen).toHaveProperty("confirmed_at");
@@ -885,6 +878,7 @@ describe("the shop's share, and what holds it (spec §16; T42, T43; FQ125)", () 
       });
       expect(here(world, await toCheck(world, finance))).toMatchObject([{ id: payment.id, trouble: "taken_back" }]);
       await lost(world, payment.debit);
+      await world.work();
       expect(await share(world, finance, payment)).toMatchObject({ amount_xof: 15_000, state: "waiting", reasons: [] });
     }),
   );

@@ -580,7 +580,8 @@ describe("the shop's steps and photos (0062; T9, T14)", () => {
       for (const kind of ["question", "message", "decided"]) {
         expect(await step(kind, { ...operator, text: "Bonjour." }), kind).toBe("none");
         expect(await step(kind, operator), kind).toBe(CHECK);
-        expect(await step(kind, { ...seller, text: "Bonjour." }), kind).toBe(CHECK);
+        // Its end alone may be nobody's, for a payment taken back (0064), and never the shop's.
+        expect(await step(kind, { ...seller, text: "Bonjour." }), kind).toBe(kind === "decided" ? REFUSED : CHECK);
       }
       expect(await step("answer", { ...seller, text: "Oui." })).toBe("none");
       expect(await step("answer", { ...seller, photos: 1 })).toBe("none");

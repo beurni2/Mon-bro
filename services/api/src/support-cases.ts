@@ -65,8 +65,12 @@ export type CaseKind =
   | "deletion_request"
   | "other"
   | "shop_sale"
-  | "shop_restriction";
-/** Who opened it: its buyer; Studio, for an account; or a shop (./branch-cases.ts), whose case has no account. */
+  | "shop_restriction"
+  | "money_recovery";
+/**
+ * Who opened it: its buyer; Studio, for an account, or by itself for money to get back (./money-recovery.ts); or a shop
+ * (./branch-cases.ts). The last two have no account.
+ */
 export type CaseOpener = "buyer" | "studio" | "shop";
 export type CaseState = "open" | "in_review" | "resolved" | "appealed";
 export type CaseOutcome = "hold_lifted" | "reservation_cancelled" | "closed";
@@ -75,7 +79,7 @@ export type CaseOutcome = "hold_lifted" | "reservation_cancelled" | "closed";
 export interface CaseRow {
   readonly id: string;
   readonly reference: string;
-  /** Null for a shop's, with the account's two facts below. */
+  /** Null for a shop's, and for money to get back, with the account's two facts below. */
   readonly user_id: string | null;
   readonly opened_by: CaseOpener;
   readonly kind: CaseKind;
@@ -87,7 +91,8 @@ export interface CaseRow {
   readonly intent_id: string | null;
   readonly payment_id: string | null;
   readonly problem: PaymentProblem | null;
-  readonly statement: string;
+  /** Null for money to get back alone: nobody wrote it. */
+  readonly statement: string | null;
   readonly assignee_id: string | null;
   readonly assignee_name: string | null;
   readonly outcome: CaseOutcome | null;
@@ -283,6 +288,7 @@ interface EventRow {
   readonly at_us: string;
   readonly text: string | null;
   readonly photos: number;
+  readonly proofs: number;
   readonly operator_id: string | null;
   readonly operator_name: string | null;
   readonly next_news_us: string | null;
@@ -315,7 +321,7 @@ export async function historyOf(
     ? tx`UNION ALL
          SELECT s.position, CASE s.kind WHEN 'question' THEN 'shop_asked' WHEN 'answer' THEN 'shop_answered'
                                         WHEN 'taken' THEN 'taken' ELSE 'shop_' || s.kind END,
-                s.at, s.text, s.photos, s.operator_id, NULL
+                s.at, s.text, s.photos, 0, s.operator_id, NULL
          FROM app.branch_case_event s JOIN app.branch_case b ON b.id = s.branch_case_id
          WHERE b.case_id = ${caseId}
            AND (s.kind IN ('question', 'message', 'answer', 'appealed', 'appeal_answered')
@@ -324,9 +330,9 @@ export async function historyOf(
                                                        AND t.position = s.position - 1 AND t.at = s.at)))`
     : tx``;
   const rows = await tx<EventRow[]>`
-    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.operator_id, o.display_name AS operator_name,
+    SELECT e.kind, ${us(tx, tx`e.at`)} AS at_us, e.text, e.photos, e.proofs, e.operator_id, o.display_name AS operator_name,
            ${us(tx, tx`e.next_news_at`)} AS next_news_us
-    FROM (SELECT position, kind, at, text, photos, operator_id, next_news_at FROM app.support_case_event
+    FROM (SELECT position, kind, at, text, photos, proofs, operator_id, next_news_at FROM app.support_case_event
           WHERE case_id = ${caseId} ${shops}) e
     LEFT JOIN app.app_user o ON o.id = e.operator_id
     ORDER BY e.position
@@ -338,6 +344,7 @@ export async function historyOf(
       at: instantOf(row.at_us),
       ...(row.text === null ? {} : { text: row.text }),
       ...(row.photos === 0 ? {} : { photos: row.photos }),
+      ...(row.proofs === 0 ? {} : { proofs: row.proofs }),
       ...(row.next_news_us === null ? {} : { next_news_at: instantOf(row.next_news_us) }),
       ...(studio && row.operator_id !== null ? { by: operatorOf(row.operator_id, row.operator_name) } : {}),
     }));
@@ -502,6 +509,8 @@ export async function addEvent(
     readonly kind: string;
     readonly text: string | null;
     readonly photos: number;
+    /** With a note: the proofs it attaches. */
+    readonly proofs?: number;
     readonly operatorId: string | null;
     /** With `news_promised`, as the database takes it. */
     readonly nextNewsAt?: string;
@@ -509,9 +518,9 @@ export async function addEvent(
   now: ServerNow,
 ): Promise<number> {
   const [row] = await tx<{ position: number }[]>`
-    INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, operator_id, next_news_at)
+    INSERT INTO app.support_case_event (case_id, position, kind, at, text, photos, proofs, operator_id, next_news_at)
     VALUES (${caseId}, ${nextStep(tx, caseId)}, ${event.kind}, ${pgInstant(now.epochMicroseconds)}, ${event.text},
-            ${event.photos}, ${event.operatorId}, ${event.nextNewsAt ?? null})
+            ${event.photos}, ${event.proofs ?? 0}, ${event.operatorId}, ${event.nextNewsAt ?? null})
     RETURNING position
   `;
   if (row === undefined) throw new Error("support-cases: a step wasn't added");
@@ -806,15 +815,15 @@ export async function insertCase(
     readonly id: string;
     readonly kind: CaseKind;
     readonly openedBy: CaseOpener;
-    /** The operator, or who acted at the shop; none for its buyer's. */
+    /** The operator, or who acted at the shop; none for its buyer's, or for money to get back. */
     readonly openerId?: string;
-    /** None for a shop's. */
+    /** None for a shop's, or for money to get back. */
     readonly userId?: string;
     readonly reservationId?: string | null;
     readonly purchaseId?: string | null;
     readonly intentId?: string | null;
-    readonly payment?: { readonly payment_id: string; readonly problem: PaymentProblem };
-    readonly statement: string;
+    readonly payment?: { readonly payment_id: string; readonly problem?: PaymentProblem };
+    readonly statement?: string;
     /** The time left on a held reservation, in whole microseconds. */
     readonly holdLeft?: string | null;
     readonly at: string;
@@ -832,7 +841,7 @@ export async function insertCase(
                                     updated_at)
       VALUES (${facts.id}, ${reference}, ${facts.userId ?? null}, ${facts.openedBy}, ${facts.openerId ?? null},
               ${facts.kind}, ${facts.reservationId ?? null}, ${facts.purchaseId ?? null}, ${facts.intentId ?? null},
-              ${facts.payment?.payment_id ?? null}, ${facts.payment?.problem ?? null}, ${facts.statement}, 'open',
+              ${facts.payment?.payment_id ?? null}, ${facts.payment?.problem ?? null}, ${facts.statement ?? null}, 'open',
               ${facts.holdLeft ?? null}::int8 * interval '1 microsecond', 1, ${facts.at}, ${facts.at})
     `;
     return;
@@ -1035,6 +1044,8 @@ const anotherGoesOn = (tx: postgres.TransactionSql) => {
   return tx`EXISTS (
     SELECT 1 FROM app.support_case other
     WHERE other.id <> c.id AND other.state <> 'resolved' AND c.kind <> 'pickup_problem'
+      -- The server's own, which its buyer never reads (T9): it takes the place of none of theirs.
+      AND other.kind <> 'money_recovery'
       AND (other.reservation_id = c.reservation_id OR other.purchase_id = c.purchase_id OR other.intent_id = c.intent_id
            OR (other.payment_id = c.payment_id AND ${withShop("other")} = ${withShop("c")})))`;
 };

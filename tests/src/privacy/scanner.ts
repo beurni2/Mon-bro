@@ -1774,6 +1774,7 @@ const AUDIENCES: Readonly<
       "can_decide",
       "statement",
       "evidence",
+      "proofs",
       "on_hold",
       "assignee",
       "history",
@@ -1829,7 +1830,10 @@ const AUDIENCES: Readonly<
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     BranchCaseSale: BRANCH_CASE_SALE,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
-    StudioSupportEvent: ["kind", "at", "text", "photos", "next_news_at", "by"],
+    StudioSupportEvent: ["kind", "at", "text", "photos", "proofs", "next_news_at", "by"],
+    // What an operator attached to a case about money (S07; T14): support reads that it's there, never its file.
+    StudioProof: ["id", "content_type", "url", "url_expires_at", "added_at", "by"],
+    StudioProofUpload: ["id", "content_type", "status", "rejection", "created_at", "ready_at"],
     StudioSupportResolution: [
       "outcome",
       "decision",
@@ -1953,6 +1957,7 @@ const AUDIENCES: Readonly<
     StudioPaymentCheck: ["reply", "payment"],
     StudioPayment: [
       "case",
+      "recovery_case",
       "id",
       "reference",
       "provider_reference",
@@ -1984,6 +1989,7 @@ const AUDIENCES: Readonly<
     ],
     "StudioPayment.check": ["trouble", "since", "waits_for"],
     "StudioPayment.case": ["id", "reference", "resolved"],
+    "StudioPayment.recovery_case": ["id", "reference", "resolved"],
     "StudioRefund.case": ["id", "reference", "resolved"],
     // Refunds (S10; T7, T9, T41): what the partner said, who follows each and why someone asked or made another.
     StudioRefundPage: ["items", "next_cursor", "server_time"],
@@ -2151,10 +2157,12 @@ const AUDIENCES: Readonly<
 
 /**
  * What Studio answers only to admin and finance: S01's AI spending line (FQ98), and all of a payment or a refund (FQ71),
- * but for the sale and its shop's share, which support reads in a case about it (S07).
+ * but for the sale and its shop's share, which support reads in a case about it (S07); and the file of a proof on such a
+ * case, which may name the payer: support reads that it's there.
  */
 const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioOverview: ["ai_spending", "finance"],
+  StudioProof: ["url", "url_expires_at"],
   StudioFinanceWork: ["payments_to_check", "refunds_to_check", "money_cases", "simulated"],
   StudioPaymentToCheckPage: ["items", "next_cursor", "server_time"],
   StudioPaymentToCheck: [
@@ -2188,6 +2196,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   StudioPaymentCheck: ["reply", "payment"],
   StudioPayment: [
     "case",
+    "recovery_case",
     "id",
     "reference",
     "provider_reference",
@@ -2219,6 +2228,7 @@ const NOT_FOR_SUPPORT: Readonly<Record<string, readonly string[]>> = {
   ],
   "StudioPayment.check": ["trouble", "since", "waits_for"],
   "StudioPayment.case": ["id", "reference", "resolved"],
+  "StudioPayment.recovery_case": ["id", "reference", "resolved"],
   "StudioRefund.case": ["id", "reference", "resolved"],
   StudioRefundPage: ["items", "next_cursor", "server_time"],
   StudioRefundSummary: [
@@ -2365,7 +2375,8 @@ function escaped(text: string): string {
 interface SignedPlace {
   readonly audience: ScannerAudience;
   readonly path: readonly string[];
-  readonly kind: keyof typeof SIGNED_FORMS;
+  /** `by type`: beside its `content_type`, a PDF as a document, saved and never shown (FQ37), and anything else as read. */
+  readonly kind: keyof typeof SIGNED_FORMS | "by type";
   readonly object: { readonly sibling: string } | { readonly param: string } | { readonly holder: string } | null;
 }
 const BRANCH_PHOTOS: SignedPlace = {
@@ -2411,8 +2422,17 @@ const caseEvidence = (audience: ScannerAudience): SignedPlace => ({
   kind: "read",
   object: { sibling: "id" },
 });
-/** A case's photos in Studio: its own and its shop's; and about a payment, its product at the version accepted (T72). */
+/**
+ * A case's photos in Studio: its own and its shop's; about a payment, its product at the version accepted (T72); and the
+ * proofs an operator attached, whose files support never reads (`NOT_FOR_SUPPORT`; S07; T14).
+ */
 const studioCaseUrls: SignedPlace[] = [
+  {
+    audience: "studio",
+    path: ["proofs", "[]", "url"],
+    kind: "by type",
+    object: { sibling: "id" },
+  },
   caseEvidence("studio"),
   { audience: "studio", path: ["shop", "evidence", "[]", "url"], kind: "read", object: { sibling: "id" } },
   squares("studio", "money", "order", "for", "variant", "image"),
@@ -2473,6 +2493,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   searchCatalog: cardSquares("everyone", "items", "[]"),
   getCatalogEntry: cardSquares("everyone"),
   previewCatalogPublish: cardSquares("studio", "card"),
+  createStudioProofUpload: [
+    { audience: "studio", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } },
+  ],
   createStudioCatalogUpload: [
     { audience: "studio", path: ["upload", "upload_url"], kind: "upload", object: { sibling: "upload_id" } },
   ],
@@ -2580,6 +2603,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   promiseStudioCaseNews: studioCaseUrls,
   decideStudioCase: studioCaseUrls,
   answerStudioShopAppeal: studioCaseUrls,
+  addStudioCaseProofs: studioCaseUrls,
   // Slice 8's part 4: a reported request's photos (each its own checked copy) and its product's squares, to
   // Studio's support and admin (T14).
   getStudioIntent: [
@@ -2604,10 +2628,12 @@ function withoutSigned(
     const [step, ...rest] = path;
     const parent = around.at(-1);
     if (step === undefined) {
-      const match = typeof value === "string" ? SIGNED_FORMS[place.kind].exec(value) : null;
+      const type = isObject(parent) ? parent["content_type"] : undefined;
+      const kind = place.kind !== "by type" ? place.kind : type === "application/pdf" ? "document" : "read";
+      const match = typeof value === "string" ? SIGNED_FORMS[kind].exec(value) : null;
       const named = match?.[1];
       if (named === undefined) {
-        wrong.push(`${at} isn't a signed ${place.kind} URL`);
+        wrong.push(`${at} isn't a signed ${kind} URL`);
         return value;
       }
       const holder =
@@ -2627,12 +2653,12 @@ function withoutSigned(
                 ? holder[object.holder]
                 : undefined;
       if (own !== named) {
-        wrong.push(`${at} is a signed ${place.kind} URL of another object than its own`);
+        wrong.push(`${at} is a signed ${kind} URL of another object than its own`);
         return value;
       }
       // A square is at the side its size says.
       const width = isObject(parent) ? parent["width"] : undefined;
-      if (place.kind === "square" && (typeof width !== "number" || String(width) !== match?.[2])) {
+      if (kind === "square" && (typeof width !== "number" || String(width) !== match?.[2])) {
         wrong.push(`${at} is a square of another side than its own`);
         return value;
       }

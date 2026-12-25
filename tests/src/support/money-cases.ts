@@ -154,6 +154,7 @@ const STUDIO = {
   "next-news": "promiseStudioCaseNews",
   decision: "decideStudioCase",
   "shop-appeal-answers": "answerStudioShopAppeal",
+  proofs: "addStudioCaseProofs",
 } as const;
 /** An operator's step on a case, as it reads now. */
 export async function studioStep(
