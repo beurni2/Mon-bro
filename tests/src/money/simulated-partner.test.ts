@@ -24,7 +24,7 @@ import {
   type MovementStatus,
   type OutcomeName,
 } from "@monbro/api/testing";
-import postgres, { type Sql, type TransactionSql } from "postgres";
+import postgres, { type Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   adminUrl,
@@ -37,6 +37,7 @@ import {
   sqlState,
 } from "../database.ts";
 import { newReference, partnerSuite } from "./partner-suite.ts";
+import { dropBooks, newBooks } from "./simulated-books.ts";
 
 const sql = appSql(8);
 const SECOND = 1_000;
@@ -46,15 +47,6 @@ const DAY = 24 * HOUR;
 const SHOP = "SIM-BTQ-KORAA0001";
 const OTHER = "SIM-BTQ-FASO00002";
 
-async function dropBooks(tx: Sql | TransactionSql): Promise<void> {
-  await tx`DROP TABLE IF EXISTS app.simulated_misstatement, app.simulated_message, app.simulated_movement, app.simulated_play`;
-  await tx`DROP FUNCTION IF EXISTS app.simulated_movement_kept()`;
-}
-/** New books, as the script `money` makes them on `dev`: what an earlier run left would be in every statement. */
-async function newBooks(tx: Sql | TransactionSql): Promise<void> {
-  await dropBooks(tx);
-  await tx.unsafe(readFileSync(SIMULATED_PARTNER_SQL, "utf8"));
-}
 beforeAll(() => newBooks(sql));
 afterAll(async () => {
   await dropBooks(sql);

@@ -93,7 +93,7 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop. E
 | 2c | `api/st4-contract-settlements` | The contract, part 3 (section 6): Studio's payouts, statements and measures | | The same |
 | 3 | `api/st4-partner` | The adapter's interface, the simulated partner, the adapter's suite | (dev's own tables) | Every outcome of section 3 plays in a test |
 | 4a | `api/st4-posting-rules` | The posting rules, and a refund's state `cancelled`, which frees its amount, in `packages/domain` | | The generated histories pass |
-| 4b | `api/st4-journal` | Paid orders and the journal | 0058 | The spec's worked example, franc for franc |
+| 4b | `api/st4-journal` | Paid orders, the partner's debits and the journal | 0058 | The spec's worked example, franc for franc |
 | 5 | `api/st4-payments` | Payment attempts, the callback's route and inbox, the follow-up, a payment taken back, Mes paiements and Studio's lookup (section 7); the script `money` itself | 0059 | F03, F04 (their money halves), in the tests |
 | 5b | `api/st4-ops-ci` | The `ops` workflow offers the script `money` (a CI-configuration pull request, under a freeze) | | The first simulated payment on `dev`, with the founder's yes: B28 and S09 there |
 | 6 | `api/st4-refunds` | Refunds, their follow-up and reconciliation (section 8) | 0060 | F12, F16, UX10; S10 on `dev` |
@@ -173,7 +173,7 @@ Names are settled in the slices. Every answer carries `server_time`; every sum i
 
 ## 10. Locks (ADR-077)
 
-After T24's order as it stands, the finance rows take theirs in this order: paid order, payment attempt, the partner's event, refund, payout account, batch, statement, a difference's item; the journal is only inserted, last. A support case stays first of all, and several of one kind go in code-point order. A batch reads the merchant's verification `FOR SHARE` just before its orders, so a restriction either comes first, and the sending sees it, or waits. No partner call holds a lock.
+After T24's order as it stands, the finance rows take theirs in this order: paid order, the partner's debit, payment attempt, the partner's event, refund, payout account, batch, statement, a difference's item; the journal is only inserted, last. A support case stays first of all, and several of one kind go in code-point order. A batch reads the merchant's verification `FOR SHARE` just before its orders, so a restriction either comes first, and the sending sees it, or waits. No partner call holds a lock.
 
 ## 11. Privacy and tests
 

@@ -119,7 +119,10 @@ export interface Statement {
 export interface PartnerAdapter {
   /** Its name in our records and in the route it calls, `/v1/provider-events/{provider}`. */
   readonly provider: string;
-  /** Which of its environments this is: evidence from one never confirms money of another. */
+  /**
+   * Which of its environments this is: evidence from one never confirms money of another. `live` is its real money's,
+   * and no other's: every other environment's money is made up, a contracted partner's tests included (0058).
+   */
   readonly environment: string;
   /** Whether its money is made up (T44): copied to every record, and every screen says so. */
   readonly simulated: boolean;

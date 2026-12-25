@@ -113,3 +113,32 @@ export async function sqlState(tx: TransactionSql, run: (sp: TransactionSql) => 
     return typeof code === "string" ? code : `not a database error: ${String(error)}`;
   }
 }
+
+/**
+ * Runs `first`, then `second` on another connection, and commits `first` once `second` waits for it; what `second`
+ * then came to: its error, or "done". It fails if `second` never waits, so a lock that's gone is seen.
+ */
+export async function onceWaiting(
+  sql: Sql,
+  first: (tx: TransactionSql) => Promise<unknown>,
+  second: (tx: TransactionSql) => Promise<unknown>,
+): Promise<unknown> {
+  let waited: Promise<unknown> = Promise.resolve("not started");
+  await sql.begin(async (tx) => {
+    await first(tx);
+    const [own] = await tx<[{ pid: number }]>`SELECT pg_catalog.pg_backend_pid() AS pid`;
+    waited = sql.begin(second).then(
+      () => "done",
+      (error: unknown) => error,
+    );
+    for (let look = 0; ; look += 1) {
+      const [row] = await sql<[{ n: number }]>`
+        SELECT count(*)::int AS n FROM pg_catalog.pg_stat_activity
+        WHERE ${own.pid} = ANY (pg_catalog.pg_blocking_pids(pid))`;
+      if (row.n > 0) return;
+      if (look === 250) throw new Error("the second never waited for the first");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  });
+  return waited;
+}
