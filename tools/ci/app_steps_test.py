@@ -64,6 +64,17 @@ def clean_env(home):
     return env
 
 
+TYPES_ALONE = re.compile(r"""\b(?:import|export)\s+type\s+(?!from\b|,)[^"'`;]*?\bfrom\s*(?:"[^"\n]*"|'[^'\n]*')""")
+
+
+def ships(code, package):
+    """What `code` takes from `package` (a folder of packages/), by its own name or by its path, once
+    `import type … from` and `export type … from` are taken out: those leave nothing in the build,
+    and any other import, export, `import()` or `require` may."""
+    return re.findall(rf"""\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*["'`]([^"'`\n]*(?:@monbro|packages)/{re.escape(package)}(?:/[^"'`\n]*)?)["'`]""",
+                      TYPES_ALONE.sub("", code))
+
+
 class Scratch(unittest.TestCase):
     """A scratch folder as the working directory, with git's environment cleaned."""
 
@@ -110,16 +121,70 @@ class Workflows(unittest.TestCase):
     def test_app_runs_on_every_path_the_script_reads_and_by_hand(self):
         text = self.read("app.yml")
         block = text[text.index("    paths:\n") + len("    paths:\n"):text.index("  workflow_dispatch:")]
-        self.assertEqual(sorted(line.strip()[2:] for line in block.splitlines()), sorted(app_steps.TRIGGERS))
+        # In the script's order: GitHub lets a "!" path take away only what a path above it gave.
+        self.assertEqual([line.strip()[2:].strip('"') for line in block.splitlines() if line.strip()[0] != "#"],
+                         list(app_steps.TRIGGERS))
+        self.assertLess(app_steps.TRIGGERS.index("design/reference/**"),
+                        app_steps.TRIGGERS.index("!design/reference/INVENTORY.md"))
         self.assertIn("    branches-ignore:\n      - evidence\n", text)
+
+    # ADR-075: a change to a shared package starts `app` only when the app ships that package. So the app
+    # and the packages it ships take nothing but types, which the build erases, from any other.
+    def test_the_app_ships_only_packages_that_start_its_run(self):
+        def manifest(folder):
+            with open(os.path.join(ROOT, folder, "package.json"), encoding="utf-8") as f:
+                return json.load(f)
+        packages = sorted(os.listdir(os.path.join(ROOT, "packages")))
+        self.assertEqual([manifest(f"packages/{name}")["name"] for name in packages], [f"@monbro/{name}" for name in packages])
+        shipped, left = set(), [app_steps.APP]
+        while left:  # the app's own dependencies, and theirs
+            for name in manifest(left.pop()).get("dependencies", {}):
+                package = name.removeprefix("@monbro/")
+                if package in packages and package not in shipped:
+                    shipped.add(package)
+                    left.append(f"packages/{package}")
+        self.assertEqual({f"packages/{package}/**" for package in shipped},
+                         {path for path in app_steps.TRIGGERS if path.startswith("packages/")})
+        others = [package for package in packages if package not in shipped]
+        self.assertIn("contracts", others)  # what the rule is about
+        for root in (app_steps.APP, *sorted(f"packages/{package}" for package in shipped)):
+            read = 0
+            for folder, inner, files in os.walk(os.path.join(ROOT, root)):
+                inner[:] = [name for name in inner if name not in ("node_modules", "tests", "android", "ios", "dist", ".expo")]
+                for name in files:
+                    if not re.search(r"\.[cm]?[jt]sx?$", name) or ".test." in name:
+                        continue
+                    with open(os.path.join(folder, name), encoding="utf-8") as f:
+                        code = f.read()
+                    read += 1
+                    for package in others:
+                        self.assertEqual(ships(code, package), [], f"{os.path.join(folder, name)}: import only its types, or "
+                                         f"add packages/{package} to the app's dependencies, to TRIGGERS and to app.yml's paths")
+            self.assertGreater(read, 0, root)
+
+    def test_what_counts_as_shipping_a_package(self):
+        for code in ('import type { A } from "@monbro/contracts";', "import type {\n  A,\n  B,\n} from '@monbro/contracts';",
+                     'export type { A } from "@monbro/contracts";', 'import type * as c from "@monbro/contracts";',
+                     'import type A from "../../../packages/contracts/src/index.ts";',
+                     "// the contract's own (`packages/contracts/src/common.ts`)", 'import { a } from "@monbro/domain";',
+                     'import { a } from "@monbro/contracts-kit";'):
+            self.assertEqual(ships(code, "contracts"), [], code)
+        for code in ('import { a } from "@monbro/contracts";', 'import { type A, b } from "@monbro/contracts";',
+                     'import type { A } from "x";\nimport { b } from "@monbro/contracts/src/fixtures";',
+                     'import {\n  // the client\'s own; see below\n  a,\n} from "@monbro/contracts";',
+                     'import type, { b } from "@monbro/contracts";', 'import type from "@monbro/contracts";',
+                     'import "@monbro/contracts";', 'export { a } from "@monbro/contracts";', "export * from '@monbro/contracts';",
+                     'import { a } from "../../../packages/contracts/src/index.ts";', "await import(`@monbro/contracts`);",
+                     'require("@monbro/contracts");', 'require.resolve("@monbro/contracts/openapi.json");'):
+            self.assertEqual(len(ships(code, "contracts")), 1, code)
 
     def test_the_emulator_step_has_time_for_the_largest_lab(self):
         text = self.read("app.yml")
         step = text[text.index("      - name: the Lab's states on the emulator\n"):]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
-        n = app_steps.MAX_STATES
+        n = max(len(app_steps.part_of(range(app_steps.MAX_STATES), part)) for part in range(1, app_steps.PARTS + 1))
         settle = app_steps.SETTLE_LIMIT + 2  # its last look gets at least 1 s, then a 1 s wait
-        # One display a job: the slowest display's.
+        # One part of one display a job: the slowest display's.
         worst = (2 * app_steps.TOOL_TIMEOUT + settle + app_steps.ADB_TIMEOUT + app_steps.INSTALL_TIMEOUT
                  + max((len(app_steps.display(v)) + 1) * app_steps.ADB_TIMEOUT + app_steps.DEMO_TIMEOUT
                        + app_steps.display_timeout(n) + 4 * app_steps.DIAGNOSE_TIMEOUT for v in app_steps.VARIANTS)
@@ -127,7 +192,7 @@ class Workflows(unittest.TestCase):
         boot = 5 * 60  # the emulator ready in about 1.3 minutes on GitHub (run 47933369346)
         self.assertLessEqual(worst + boot, minutes * 60)
         self.assertGreater(worst + boot, (minutes - 10) * 60)  # and not much more than it needs
-        # The first flow and MORE_FLOWS after it, 70 states apart at worst, cover the largest Lab.
+        # The first flow and MORE_FLOWS after it, 70 states apart at worst, cover the largest part.
         self.assertGreaterEqual((app_steps.MORE_FLOWS + 1) * 70, n)
         self.assertEqual(len(app_steps.ORDINALS), app_steps.MORE_FLOWS)
 
@@ -177,30 +242,40 @@ class Workflows(unittest.TestCase):
                 if "uses:" in line:
                     self.assertRegex(line, r"uses: [\w./-]+@[0-9a-f]{40}  # v\d", f"{name}: {line}")
 
-    def test_the_jobs_run_gate_shots_sheets_publish_and_their_steps_are_the_script(self):
+    def test_the_jobs_run_gate_build_shots_sheets_publish_and_their_steps_are_the_script(self):
         jobs = self.jobs(self.read("app.yml"))
-        self.assertEqual(list(jobs), ["gate", "shots", "sheets", "publish"])
-        self.assertIn("    needs: gate\n    if: needs.gate.outputs.run == 'true'\n", jobs["shots"])
+        self.assertEqual(list(jobs), ["gate", "build", "shots", "sheets", "publish"])
+        self.assertIn("    needs: gate\n    if: needs.gate.outputs.run == 'true'\n", jobs["build"])
+        self.assertIn("    needs: build\n", jobs["shots"])
         self.assertIn("    needs: shots\n", jobs["sheets"])
         self.assertIn("    needs: sheets\n", jobs["publish"])
-        # A display that failed skips the sheets and the publish: a partial run publishes nothing.
-        for job in ("sheets", "publish"):
+        # A job that failed skips the sheets and the publish: a partial run publishes nothing.
+        for job in ("shots", "sheets", "publish"):
             self.assertNotIn("\n    if:", jobs[job], job)
         self.assertIn("run: python3 tools/ci/app_steps.py gate", jobs["gate"])
-        shots, sheets = jobs["shots"], jobs["sheets"]
-        order = [shots.index(f"app_steps.py {step}") for step in ("kvm", "maestro", "build", "shoot")] + \
-            [shots.index("name: app-shots-")]
+        built, shots, sheets = jobs["build"], jobs["shots"], jobs["sheets"]
+        # One build, its APK handed to every emulator: uploaded alone, for as long as the screenshots so
+        # that one job can run again, and downloaded to the path `shoot` installs from.
+        self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror', built)
+        self.assertIn("name: app-apk\n          path: ${{ runner.temp }}/app/app.apk\n"
+                      "          if-no-files-found: error\n          retention-days: 7", built)
+        self.assertLess(built.index("app_steps.py build"), built.index("name: app-apk"))
+        order = [shots.index(step) for step in (
+            "app_steps.py kvm", "app_steps.py maestro",
+            "name: app-apk\n          path: ${{ runner.temp }}/app\n", "app_steps.py shoot", "name: app-shots-")]
         self.assertEqual(order, sorted(order))
         self.assertIn('script: python3 tools/ci/app_steps.py shoot --apk "$RUNNER_TEMP/app/app.apk" '
-                      '--out "$RUNNER_TEMP/app/evidence" --display "${{ matrix.display }}"', shots)
-        self.assertIn('run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror', shots)
-        # One job a display, each display once, its screenshots uploaded under its own name.
+                      '--out "$RUNNER_TEMP/app/evidence" --display "${{ matrix.display }}" --part "${{ matrix.part }}"', shots)
+        # One job for each part of each display, each once, its screenshots uploaded under its own name.
         self.assertIn("      fail-fast: false", shots)
-        matrix = re.search(r"\n        display: \[(.*)\]\n", shots).group(1)
-        self.assertEqual([d.strip().strip('"') for d in matrix.split(",")], list(app_steps.VARIANTS))
-        self.assertIn("name: app-shots-${{ matrix.display }}\n          path: ${{ runner.temp }}/app/evidence\n", shots)
-        self.assertIn("name: app-failure-${{ matrix.display }}\n", shots)
-        # The sheets job: ImageMagick, then the three displays' uploads in one folder, the sheets made
+        self.assertNotRegex(shots, r"\n        (include|exclude):")
+        matrix = re.search(r"\n        display: \[(.*)\]\n        part: \[(.*)\]", shots)
+        self.assertEqual([d.strip().strip('"') for d in matrix.group(1).split(",")], list(app_steps.VARIANTS))
+        self.assertEqual([int(p) for p in matrix.group(2).split(",")], list(range(1, app_steps.PARTS + 1)))
+        for name in ("app-shots", "app-failure"):
+            self.assertIn(f"name: {name}-${{{{ matrix.display }}}}-${{{{ matrix.part }}}}\n"
+                          "          path: ${{ runner.temp }}/app/evidence\n", shots)
+        # The sheets job: ImageMagick, then every emulator's upload in one folder, the sheets made
         # there, and that folder uploaded for the publish job.
         order = [sheets.index("apt-get install -q -y --no-install-recommends imagemagick fonts-dejavu-core"),
                  sheets.index("pattern: app-shots-*\n          merge-multiple: true\n"
@@ -209,14 +284,14 @@ class Workflows(unittest.TestCase):
                  sheets.index("name: app-shots\n          path: ${{ runner.temp }}/app/evidence\n")]
         self.assertEqual(order, sorted(order))
         self.assertIn("name: app-shots\n          path: ${{ runner.temp }}/app\n", jobs["publish"])
-        for job, step in (("shots", "Maestro"), ("shots", "the standalone Android build"),
+        for job, step in (("shots", "Maestro"), ("build", "the standalone Android build"),
                           ("shots", "the Lab's states on the emulator"), ("sheets", "contact sheets and side-by-sides")):
             block = jobs[job][jobs[job].index(f"name: {step}"):]
             self.assertRegex(block.split("\n      - ")[0], r"timeout-minutes: \d+", step)
 
     # ADR-034: the second try from Google's copy of Central is asked for in one place, the build
     # of the emulator's screenshot APK; no other workflow, job or script asks for it.
-    def test_only_the_shots_build_asks_for_the_mirror(self):
+    def test_only_the_screenshots_build_asks_for_the_mirror(self):
         found, builds = [], []
         paths = glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")) + \
             glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yaml"))
@@ -233,8 +308,8 @@ class Workflows(unittest.TestCase):
                         found.append((name, job))
                     if "app_steps.py build" in line:
                         builds.append((name, job, line.strip()))
-        self.assertEqual(found, [("app.yml", "shots")])
-        self.assertEqual(builds, [("app.yml", "shots",
+        self.assertEqual(found, [("app.yml", "build")])
+        self.assertEqual(builds, [("app.yml", "build",
                                    'run: python3 tools/ci/app_steps.py build --out "$RUNNER_TEMP/app" --retry-mirror')])
         for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
             if os.path.basename(path) == "app_steps.py" or path.endswith("_test.py"):
@@ -580,33 +655,79 @@ class Shoot(Scratch):
             with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
                 self.assertEqual([s["id"] for s in json.load(f)], ["B01-home", "B01-empty"])
 
-    def test_the_display_jobs_merged_make_the_sheets_the_publish_accepts_and_two_alone_do_not(self):
-        """app.yml's hand-off: each display's job uploads its folder; the sheets job downloads them into
-        one (merge-multiple), makes the sheets there, and the publish job checks what it gets."""
+    def test_the_parts_hold_every_state_once_in_the_labs_order(self):
+        for count in (0, 1, 2, 3, 7, 583, app_steps.MAX_STATES):
+            states = [{"id": f"B01-s{i}"} for i in range(count)]
+            parts = [app_steps.part_of(states, part) for part in range(1, app_steps.PARTS + 1)]
+            self.assertEqual([s for part in parts for s in part], states)
+            self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+        self.assertEqual([app_steps.part_of("abcdefg", part, 3) for part in (1, 2, 3)], ["ab", "cd", "efg"])
+        for part in (0, -1, app_steps.PARTS + 1):
+            with self.assertRaises(app_steps.StepError):
+                app_steps.part_of(states, part)
+
+    def test_a_job_shoots_its_own_part_and_lists_the_whole_lab(self):
+        states = [{"id": f"B01-s{i}"} for i in range(5)]
+        for part, own in ((1, ["B01-s0", "B01-s1"]), (2, ["B01-s2", "B01-s3", "B01-s4"])):
+            out = os.path.join(self.root, f"part-{part}")
+            device = FakeDevice(states)
+            app_steps.shoot("/tmp/app.apk", out, run=device, variants=("320",), part=part)
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "shots"))), [f"{state}-320.png" for state in own])
+            self.assertEqual(re.findall(r'takeScreenshot: "([^"]+)"', device.flows[0]), [f"{state}-320" for state in own])
+            self.assertEqual(device.timeouts, [app_steps.display_timeout(len(own))])
+            with open(os.path.join(out, "states.json"), encoding="utf-8") as f:
+                self.assertEqual([s["id"] for s in json.load(f)], [s["id"] for s in states])
+
+    def test_a_part_with_a_state_lost_fails_for_its_own_states_alone(self):
+        device = FakeDevice([{"id": f"B01-s{i}"} for i in range(4)], skip="B01-s1-320")
+        with self.assertRaises(app_steps.StepError) as failed:
+            app_steps.shoot("/tmp/app.apk", os.path.join(self.root, "lost"), run=device, variants=("320",), part=1)
+        self.assertRegex(str(failed.exception), r"screenshots missing \(1\): B01-s1-320\.png$")
+
+    def test_a_lab_of_fewer_states_than_parts_leaves_a_job_nothing_to_shoot(self):
+        out = os.path.join(self.root, "none")
+        device = FakeDevice([{"id": "B01-home"}])
+        app_steps.shoot("/tmp/app.apk", out, run=device, variants=("320",), part=1)
+        self.assertEqual(sorted(os.listdir(out)), ["shots", "states.json"])
+        self.assertEqual([c for c in device.commands if c[0] in ("adb", "maestro")], [])
+
+    def test_the_jobs_merged_make_the_sheets_the_publish_accepts_and_without_one_do_not(self):
+        """app.yml's hand-off: each part of each display uploads its folder; the sheets job downloads them
+        into one (merge-multiple), makes the sheets there, and the publish job checks what it gets."""
         def montage(args, **kwargs):
             write(args[-1][len("jpg:"):], JPEG)
 
-        def merged(displays):
-            folder = os.path.join(self.root, "merged-" + "-".join(displays))
-            for variant in displays:
-                job = os.path.join(self.root, f"job-{variant}")
+        def merged(name, jobs):
+            folder = os.path.join(self.root, name)
+            for variant, part in jobs:
+                job = os.path.join(self.root, f"job-{variant}-{part}")
                 if not os.path.isdir(job):
-                    app_steps.shoot("/tmp/app.apk", job, run=FakeDevice(self.STATES), variants=(variant,))
+                    app_steps.shoot("/tmp/app.apk", job, run=FakeDevice(self.STATES), variants=(variant,), part=part)
                 shutil.copytree(job, folder, dirs_exist_ok=True)
             return folder
-        folder = merged(list(app_steps.VARIANTS))
+        every = [(variant, part) for variant in app_steps.VARIANTS for part in range(1, app_steps.PARTS + 1)]
+        folder = merged("all", every)
         app_steps.sheets(folder, run=montage)
         shots, sheet_names, beside = app_steps.check(folder)
         self.assertEqual(sorted(shots), sorted(f"{s['id']}-{v}.png" for s in self.STATES for v in app_steps.VARIANTS))
         self.assertEqual(sorted(sheet_names), sorted(f"contact-B01-{v}.jpg" for v in app_steps.VARIANTS))
-        # Without one display's job, its sheet can't be made (the step fails: `main` reports an
-        # OSError as a line), and the publish job's check refuses what there is.
-        folder = merged(["390", "390-200"])
+        # Without one part at every display, or one job's, a sheet can't be made (the step fails: `main`
+        # reports an OSError as a line), and the publish job's check refuses one job's gap too.
+        with self.assertRaises(FileNotFoundError):
+            app_steps.sheets(merged("one-part", [job for job in every if job[1] != app_steps.PARTS]), run=montage)
+        folder = merged("one-short", [job for job in every if job != ("320", app_steps.PARTS)])
         with self.assertRaises(FileNotFoundError) as stopped:
             app_steps.sheets(folder, run=montage)
-        self.assertIn("-320.png", str(stopped.exception))
+        self.assertIn("B01-empty-320.png", str(stopped.exception))
         with self.assertRaisesRegex(ValueError, "screenshots missing: B01-empty-320.png"):
             app_steps.check(folder)
+
+    def test_unknown_parts_are_refused_before_anything_runs(self):
+        for part in (0, app_steps.PARTS + 1):
+            device = FakeDevice(self.STATES)
+            with self.assertRaisesRegex(app_steps.StepError, "no part"):
+                app_steps.shoot("/tmp/app.apk", os.path.join(self.root, "none"), run=device, part=part)
+            self.assertEqual(device.commands, [])
 
     def test_unknown_or_no_displays_are_refused_before_anything_runs(self):
         for variants in ((), ("1280",), ("390", "390,320")):
@@ -1660,12 +1781,15 @@ class Main(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("no evidence path", out)
 
-    def test_shoot_takes_one_display_named_in_full(self):
+    def test_shoot_takes_one_part_of_one_display_named_in_full(self):
         with mock.patch.object(app_steps, "shoot") as shoot:
-            self.assertEqual(self.quiet(["shoot", "--apk", "a.apk", "--out", "o", "--display", "390-200"], self.env())[0], 0)
+            self.assertEqual(self.quiet(["shoot", "--apk", "a.apk", "--out", "o", "--display", "390-200", "--part", "2"],
+                                        self.env())[0], 0)
         self.assertEqual(shoot.call_args.args, ("a.apk", "o"))
-        self.assertEqual(shoot.call_args.kwargs, {"variants": ("390-200",)})
-        for wrong in ([], ["--display", "1280"], ["--display", "390,320"]):
+        self.assertEqual(shoot.call_args.kwargs, {"variants": ("390-200",), "part": 2})
+        for wrong in ([], ["--part", "1"], ["--display", "390"], ["--display", "1280", "--part", "1"],
+                      ["--display", "390,320", "--part", "1"], ["--display", "390", "--part", "0"],
+                      ["--display", "390", "--part", str(app_steps.PARTS + 1)]):
             with self.subTest(argv=wrong):
                 with contextlib.redirect_stderr(io.StringIO()), mock.patch.object(app_steps, "shoot") as shoot:
                     with self.assertRaises(SystemExit):
