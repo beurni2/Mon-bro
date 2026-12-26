@@ -278,8 +278,8 @@ export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence
 export type UploadPurpose =
   "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence";
 
-/** The cases about money, which finance reads (FQ71); a payout's comes with its slice. */
-export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale", "money_recovery"];
+/** The cases about money, which finance reads (FQ71). */
+export const MONEY_CASES: readonly string[] = ["payment_problem", "shop_sale", "shop_payout", "money_recovery"];
 
 /** What a shop's case is about (the contract's BranchCaseKind). */
 export type BranchCaseKind = "dispute" | "sale" | "restriction" | "payment_taken_back" | "payout";

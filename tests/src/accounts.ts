@@ -65,10 +65,13 @@ export async function removePaidOrders(
   const payments = await tx<{ id: string; debit_id: string | null; reference: string }[]>`
     SELECT id, debit_id, reference FROM app.payment WHERE order_id = ANY(${orders}) OR id = ANY(${unasked as string[]})`;
   if (orders.length === 0 && payments.length === 0) return;
+  const payouts = await tx<{ id: string; reference: string }[]>`
+    SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
   await removeCases(
     tx,
     tx`SELECT id FROM app.support_case WHERE payment_id = ANY(${payments.map(({ id }) => id)})
-       UNION SELECT case_id FROM app.branch_case WHERE order_id = ANY(${orders})`,
+       UNION SELECT case_id FROM app.branch_case
+       WHERE order_id = ANY(${orders}) OR payout_id = ANY(${payouts.map(({ id }) => id)})`,
   );
   const debits = [
     ...payments.flatMap(({ debit_id: debit }) => (debit === null ? [] : [debit])),
@@ -76,8 +79,6 @@ export async function removePaidOrders(
   ];
   const refunds = await tx<{ id: string; reference: string }[]>`
     SELECT id, reference FROM app.refund WHERE debit_id = ANY(${debits})`;
-  const payouts = await tx<{ id: string; reference: string }[]>`
-    SELECT id, reference FROM app.payout WHERE id IN (SELECT payout_id FROM app.payout_line WHERE order_id = ANY(${orders}))`;
   const ids = [...payments, ...refunds, ...payouts].map(({ id }) => id);
   const references = [...payments, ...refunds, ...payouts].map(({ reference }) => reference);
   await tx`
@@ -115,7 +116,8 @@ export async function removePaidOrders(
  * delete triggers are set aside for this, in this transaction alone: on again before it commits,
  * and a failure rolls them back with the rest. Their tables are locked first, whole, the grants'
  * then the others', so two files cleaning up at once queue rather than deadlock: the API reads a
- * caller's grants before it touches the other three (services/api/src/verification.ts says so).
+ * caller's grants before it touches the other three (services/api/src/verification.ts says so), and the
+ * switches before it writes a payout (services/api/src/money/payouts.ts).
  */
 export async function removeMerchants(
   tx: TransactionSql,
@@ -125,6 +127,7 @@ export async function removeMerchants(
   const merchants = merchantIds as string[];
   const users = userIds as string[];
   await tx`LOCK TABLE app.staff_grant IN ACCESS EXCLUSIVE MODE`;
+  await tx`LOCK TABLE app.feature_switch IN ACCESS EXCLUSIVE MODE`;
   await removePaidOrders(
     tx,
     tx`SELECT o.id FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id

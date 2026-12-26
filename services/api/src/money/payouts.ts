@@ -32,6 +32,24 @@ export type StoredPayoutState = "preparing" | "submitted" | "confirmed" | "excep
 /** The contract's PayoutTrouble, but `no_answer`: the clock says that one, at each read (T55; FQ126). */
 export type StoredPayoutTrouble = "unknown_status" | "mismatch";
 
+/** The contract's PayoutState. */
+export type PayoutState = "preparing" | "sent" | "paid" | "to_verify" | "refused";
+
+/** How long after it was sent a payout that isn't settled has had no answer (FQ126, as a refund's). */
+const SETTLED_WITHIN = "24 hours";
+/**
+ * The state `p` reads as at `at` (T1). One paid or refused that the partner has contradicted since is to be verified too:
+ * how it ended is no longer sure, and someone has to look.
+ */
+export const payoutStateAt = (tx: Tx, at: Sql | string) => tx`(
+  CASE WHEN p.state = 'preparing' THEN 'preparing'
+       WHEN p.trouble IS NOT NULL
+            OR CASE WHEN p.state = 'submitted' THEN p.approved_at ELSE p.ask_since END + ${SETTLED_WITHIN}::interval <= ${at}
+         THEN 'to_verify'
+       WHEN p.state = 'confirmed' THEN 'paid'
+       WHEN p.state = 'refused' THEN 'refused'
+       ELSE 'sent' END)`;
+
 /** A payout as its lock found it. */
 export interface HeldPayout extends HeldInstruction {
   readonly state: StoredPayoutState;
@@ -73,6 +91,11 @@ export async function mayBePaidOut(tx: Tx, orderId: string): Promise<boolean> {
   const [row] = await tx<{ may: boolean }[]>`SELECT EXISTS (SELECT 1 FROM ${paidAfterAll(tx, tx`${orderId}`)}) AS may`;
   return row?.may === true;
 }
+
+/** The payout `p` that left with the order `order` (a column), after `FROM`: from then on nothing holds its money (F14). */
+export const leftWith = (tx: Tx, order: Sql) => tx`
+  app.payout_line l JOIN app.payout p ON p.id = l.payout_id
+  WHERE l.order_id = ${order} AND l.pays AND p.state IN ('submitted', 'exception', 'confirmed')`;
 
 /** Its events: what a shop or Studio may be told of. */
 const EVENTS: Partial<Record<StoredPayoutState, "sent" | "paid" | "to_verify" | "refused">> = {

@@ -104,7 +104,7 @@ export const MoneyEvent = named(
 
 export const HoldReason = named(
   "HoldReason",
-  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree; account_not_verified, no payout account the partner has verified; shop_restricted; refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
+  "Why a shop's money can't be paid out (T42): dispute, a case holds it; partner_difference, our record and the partner's disagree, or its answer is still to be asked; account_not_verified, no payout account the partner has verified; shop_restricted, the shop isn't approved or is restricted (S03), or the branch is suspended (S14); refund_open, a refund of the same order isn't settled; payment_reversed, the partner took the payment back.",
   Type.Enum([
     "dispute",
     "partner_difference",
@@ -117,7 +117,7 @@ export const HoldReason = named(
 
 export const ShareState = named(
   "ShareState",
-  "Where the shop's share of an order is: undecided, no final price yet; waiting, for the pickup or the time after it (FQ125); held, for the reasons beside it; payable; in_payout, sent and not answered yet; paid, on the partner's word (T34); none, all of it goes back to the buyer.",
+  "Where the shop's share of an order is: undecided, no final price yet; waiting, for the pickup or the time after it (FQ125); held, for the reasons beside it; payable; in_payout, in one that reads `sent` or `to_verify`; paid, on the partner's word (T34); none, all of it goes back to the buyer.",
   Type.Enum(["undecided", "waiting", "held", "payable", "in_payout", "paid", "none"]),
 );
 

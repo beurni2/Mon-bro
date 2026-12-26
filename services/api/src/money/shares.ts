@@ -10,7 +10,7 @@ import type { ServerNow } from "../time/clock.ts";
 import { pgInstant } from "../time/instants.ts";
 import { heldOf } from "./journal.ts";
 import { accountHold } from "./payout-accounts.ts";
-import { paidAfterAll } from "./payouts.ts";
+import { leftWith, paidAfterAll, payoutStateAt } from "./payouts.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
 
 type Tx = postgres.TransactionSql;
@@ -48,7 +48,8 @@ export interface Hold {
  * each, whose columns are `SaleMoney`'s. To be read in parentheses, as a table.
  *
  * A sale's own reasons hold it from the start. Those of its whole shop count once its own time has come (FQ125), and are
- * said before too. Nothing is held once a payout has left with it (F14).
+ * said before too. Nothing is held once a payout has left with it (F14). One received that the partner has contradicted
+ * since is no longer sure to be paid: it reads as on its way, as its payout reads « to be verified ».
  */
 export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
   const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
@@ -66,7 +67,7 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
            coalesce(own.holds, '[]'::json) AS own_holds, coalesce(shops.holds, '[]'::json) AS shop_holds,
            least(own.since, shops.since) AS held_since,
            CASE WHEN o.state = 'open' THEN 'undecided'
-                WHEN sent.payout_id IS NOT NULL THEN CASE WHEN sent.state = 'confirmed' THEN 'paid' ELSE 'in_payout' END
+                WHEN sent.payout_id IS NOT NULL THEN CASE WHEN sent.state = 'paid' THEN 'paid' ELSE 'in_payout' END
                 WHEN held.share = 0 THEN 'none'
                 WHEN own.holds IS NOT NULL THEN 'held'
                 WHEN waits.until IS NULL OR ${at} < waits.until THEN 'waiting'
@@ -83,8 +84,7 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
             WHERE j.debit_id = o.paid_by AND o.priced_at IS NOT NULL) l
     ) held
     LEFT JOIN LATERAL (
-      SELECT p.id AS payout_id, p.state, l.amount_xof FROM app.payout_line l JOIN app.payout p ON p.id = l.payout_id
-      WHERE l.order_id = o.id AND l.pays AND p.state IN ('submitted', 'exception', 'confirmed')
+      SELECT p.id AS payout_id, ${payoutStateAt(tx, at)} AS state, l.amount_xof FROM ${leftWith(tx, tx`o.id`)}
     ) sent ON true
     -- From the pickup, or from the day a dispute was found supplied as agreed when it's later (FQ125, FQ128).
     CROSS JOIN LATERAL (
@@ -94,7 +94,7 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
                + pg_catalog.make_interval(hours => o.share_waits_hours) END AS until
     ) waits
     LEFT JOIN LATERAL (${holds(ownHolds(tx))}) own ON held.share > 0 AND sent.payout_id IS NULL
-    LEFT JOIN LATERAL (${holds(shopHolds(tx, at))}) shops ON held.share > 0 AND sent.payout_id IS NULL
+    LEFT JOIN LATERAL (${holds(shopHolds(tx, ITS_SHOP(tx), at))}) shops ON held.share > 0 AND sent.payout_id IS NULL
     WHERE ${which}`;
 };
 
@@ -129,16 +129,34 @@ const ownHolds = (tx: Tx) => tx`
   (SELECT 'refund_open', r.owed_since, NULL, r.id, r.reference FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
    WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception') ORDER BY r.owed_since, r.id LIMIT 1)`;
 
+/** A shop at one of its branches, and the partner that holds the money of its sales. */
+type ShopAt = Readonly<Record<"merchant" | "branch" | "provider" | "environment", Sql>>;
+/** The shop of the order `o`, and the partner of the debit `d` that paid for it. */
+const ITS_SHOP = (tx: Tx): ShopAt => ({
+  merchant: tx`b.merchant_id`,
+  branch: tx`b.id`,
+  provider: tx`d.provider`,
+  environment: tx`d.environment`,
+});
 /**
- * What holds every sale of the shop of `o`. An account is the partner's that holds the money: another's word on it, a
- * simulated one's above all, is worth nothing here (T44).
+ * What holds every sale of a branch, in the five columns of a hold. An account is the partner's that holds the money:
+ * another's word on it, a simulated one's above all, is worth nothing here (T44). A shop is held while Studio hasn't
+ * approved it or has restricted it (S03), and a branch while it's suspended (S14), alone or with its shop: since the last
+ * of its features was switched off (T42), as the switches now off say it.
  */
-const shopHolds = (tx: Tx, at: Sql) => tx`
-  ${accountHold(tx, { merchant: tx`b.merchant_id`, provider: tx`d.provider`, environment: tx`d.environment` }, at)}
+export const shopHolds = (tx: Tx, of: ShopAt, at: Sql) => tx`
+  ${accountHold(tx, of, at)}
   UNION ALL
-  SELECT 'shop_restricted', CASE WHEN v.status = 'restricted' THEN v.decided_at ELSE v.updated_at END, NULL, NULL, NULL
-  FROM (SELECT) one LEFT JOIN app.verification v ON v.merchant_id = b.merchant_id
-  WHERE v.status IS DISTINCT FROM 'approved'`;
+  SELECT 'shop_restricted', min(its.since), NULL, NULL, NULL FROM (
+    SELECT CASE WHEN v.status = 'restricted' THEN v.decided_at ELSE v.updated_at END
+    FROM (SELECT) one LEFT JOIN app.verification v ON v.merchant_id = ${of.merchant}
+    WHERE v.status IS DISTINCT FROM 'approved'
+    UNION ALL
+    SELECT max(off.since) FROM (
+      SELECT min(s.changed_at) FROM app.feature_switch s
+      WHERE NOT s.enabled AND (s.merchant_id = ${of.merchant} OR s.branch_id = ${of.branch}) GROUP BY s.key) off (since)
+    HAVING app.branch_suspended(${of.branch})
+  ) its (since) HAVING count(*) > 0`;
 
 /** A row of `salesMoney`, with its instants as they're read. */
 export interface SaleMoney {

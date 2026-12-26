@@ -101,8 +101,8 @@ export const StudioFinanceWork = named(
   Type.Object({
     payments_to_check: count("The payments `listStudioPaymentsToCheck` says wait for an operator (S09)."),
     refunds_to_check: count("The refunds with a `trouble`: `listStudioRefunds` with `to_check=true` (S10)."),
-    payouts_to_send: opt(count("The payouts `preparing`: `listStudioPayouts` with that state (S11).")),
-    payouts_to_check: opt(count("The payouts `to_verify`: each one's `trouble` says why (S11).")),
+    payouts_to_send: count("The payouts `preparing`: `listStudioPayouts` with that state (S11)."),
+    payouts_to_check: count("The payouts `to_verify`: each one's `trouble` says why (S11)."),
     differences_to_examine: opt(
       count(
         "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent until `api/st4-reconciliation`.",

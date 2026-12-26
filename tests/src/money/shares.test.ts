@@ -6,7 +6,17 @@ import { saleMoney, salesMoney, shareOf, type Hold, type SaleMoney } from "@monb
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { randomId } from "../random.ts";
-import { deciding, onlyCase, previewed, report, send, staff, studioStep } from "../support/money-cases.ts";
+import {
+  deciding,
+  onlyCase,
+  previewed,
+  report,
+  send,
+  staff,
+  studioStep,
+  suspended,
+  switched,
+} from "../support/money-cases.ts";
 import { people, someone } from "./asks.ts";
 import { removeOrders } from "./orders.ts";
 import { acts, asked, DAY, HOUR, lost, MINUTE, paid, trialOn, type PaymentWorld } from "./payment-world.ts";
@@ -310,6 +320,62 @@ describe("what holds it (T42), since when, and where it's followed", () => {
         WHERE merchant_id = ${shop.merchant}`;
         expect(await share(world, order, 48n * HOUR_US)).toMatchObject({ state: "held", reasons: ["shop_restricted"] });
       })(),
+  );
+  it(
+    "its branch's suspension from S14, since it began, and no other branch's; with a restriction, the reason once (T42)",
+    trial(async (world) => {
+      const admin = await someone(world, "admin");
+      const shop = await paidShop(world);
+      const beside = await paidShop(world, { of: shop });
+      const [here, there] = [await sold(world, shop), await sold(world, beside)];
+      await world.pass(HOUR);
+      await suspended(world, shop, admin);
+      const early = await holds(world, here.order);
+      // One of the five on again: it's no longer suspended; off once more, it is, since then.
+      await switched(world, shop, admin, true, ["requests"]);
+      expect(await holds(world, here.order)).toEqual([]);
+      await world.pass(HOUR);
+      const since = String(nowUs(world));
+      await switched(world, shop, admin, false, ["requests"]);
+      const hold = { reason: "shop_restricted", since_us: since, until_us: null, id: null, reference: null };
+      expect(early).toEqual([{ ...hold, since_us: String(BigInt(since) - HOUR_US) }]);
+      expect(await share(world, here.order)).toMatchObject({ state: "waiting", reasons: [] });
+      expect(await share(world, here.order, 48n * HOUR_US)).toMatchObject({ state: "held", reasons: [hold.reason] });
+      expect(await holds(world, here.order)).toEqual([hold]);
+      expect(await holds(world, there.order)).toEqual([]);
+      await world.pass(HOUR);
+      await world.sql`UPDATE app.verification SET status = 'restricted' WHERE merchant_id = ${shop.merchant}`;
+      for (const { order } of [here, there]) expect(await holds(world, order)).toMatchObject([{ reason: hold.reason }]);
+      await suspended(world, shop, admin, false);
+      await world.sql`UPDATE app.verification SET status = 'approved' WHERE merchant_id = ${shop.merchant}`;
+      expect(await share(world, here.order, 48n * HOUR_US)).toMatchObject({ state: "payable", reasons: [] });
+    }),
+  );
+  it(
+    "its suspension with its shop's switches and its own: since the last of the five went off, and its shop's other branch once they're all off there (T42)",
+    trial(async (world) => {
+      const admin = await someone(world, "admin");
+      const shop = await paidShop(world);
+      const beside = await paidShop(world, { of: shop });
+      const [here, there] = [await sold(world, shop), await sold(world, beside)];
+      const start = nowUs(world);
+      const since = (hours: bigint) => [{ reason: "shop_restricted", since_us: String(start + hours * HOUR_US) }];
+      await switched(world, shop, admin, false, ["requests", "daily_prices"], "merchant");
+      await world.pass(HOUR);
+      await switched(world, shop, admin, false, ["buying_plans", "offer_plans"]);
+      expect(await holds(world, here.order)).toEqual([]);
+      await world.pass(HOUR);
+      // Off at the branch, then at its shop too: the fifth went off the first time.
+      await switched(world, shop, admin, false, ["paid_joins"]);
+      await world.pass(HOUR);
+      await switched(world, shop, admin, false, ["paid_joins"], "merchant");
+      expect(await holds(world, here.order)).toMatchObject(since(2n));
+      expect(await holds(world, there.order)).toEqual([]);
+      await world.pass(HOUR);
+      await switched(world, shop, admin, false, ["buying_plans", "offer_plans"], "merchant");
+      expect(await holds(world, here.order)).toMatchObject(since(2n));
+      expect(await holds(world, there.order)).toMatchObject(since(4n));
+    }),
   );
   it(
     "nothing at all once a payout has left with it (F14)",

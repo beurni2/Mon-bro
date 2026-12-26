@@ -91,6 +91,7 @@ const KINDS: readonly CaseKind[] = [
   "deletion_request",
   "other",
   "shop_sale",
+  "shop_payout",
   "shop_restriction",
   "money_recovery",
 ];
@@ -295,9 +296,10 @@ async function moneyLines(tx: postgres.TransactionSql, ids: readonly string[]) {
     SELECT c.id, accepted.title, coalesce(b.branch_id, o.branch_id) AS branch_id,
            CASE WHEN b.id IS NOT NULL THEN ${sideWaits(tx)} END AS waits,
            coalesce(p.simulated, (SELECT first.simulated FROM app.payment first WHERE first.order_id = o.id
-                                  ORDER BY first.started_at, first.id LIMIT 1)) AS simulated
+                                  ORDER BY first.started_at, first.id LIMIT 1), y.simulated) AS simulated
     FROM app.support_case c
     LEFT JOIN app.branch_case b ON b.case_id = c.id
+    LEFT JOIN app.payout y ON y.id = b.payout_id
     LEFT JOIN app.payment p ON p.id = c.payment_id
     LEFT JOIN app.paid_order o ON o.id = coalesce(b.order_id, p.order_id)
     LEFT JOIN app.catalog_version accepted ON accepted.entry_id = o.variant_id AND accepted.number = o.catalog_version

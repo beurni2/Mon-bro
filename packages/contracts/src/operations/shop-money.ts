@@ -109,7 +109,7 @@ export const SHOP_MONEY_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/support-cases",
     summary: "Open a case for the shop",
     description:
-      "M19 / Nouveau dossier (spec §17): a case about a sale or the restriction in force, for an owner or a manager; about a payout, for an owner or a finance role; anyone else at the branch gets FORBIDDEN. It holds no money and moves none. A sale, a payout or an upload that isn't this branch's or the caller's answers NOT_FOUND naming it (T7); a photo not ready, MEDIA_NOT_READY; no restriction in force, or a subject that already has a case of this branch's not resolved, a dispute included, STATE_CONFLICT: add to that one. A retry with the same key answers the case it opened.",
+      "M19 / Nouveau dossier (spec §17): a case about a sale or the restriction in force, for an owner or a manager; about a payout, for an owner or a finance role; anyone else at the branch gets FORBIDDEN. It holds no money and moves none. A sale, a payout or an upload that isn't this branch's or the caller's answers NOT_FOUND naming it (T7); a photo not ready, MEDIA_NOT_READY; no restriction in force, a payout still `preparing`, or a subject that already has a case of this branch's not resolved, a dispute included, STATE_CONFLICT: add to that one. A retry with the same key answers the case it opened.",
     idempotent: true,
     body: c.BranchCaseCreate,
     ok: { status: 201, json: c.BranchCase },

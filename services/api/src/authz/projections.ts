@@ -172,7 +172,22 @@ export const UNIONS: Readonly<
   },
 };
 
-/** The sale a shop's case is about, as that shop sold it, and Mon Bro's question to it: the same for Studio. */
+/** A payout as its shop reads it (the contract's BranchPayoutSummary): its account by two digits (T13). */
+const BRANCH_PAYOUT: readonly string[] = [
+  "id",
+  "reference",
+  "simulated",
+  "state",
+  "amount_xof",
+  "fees_xof",
+  "sales",
+  "network",
+  "number_suffix",
+  "prepared_at",
+  "sent_at",
+  "paid_at",
+];
+/** What a shop's case is about, its sale as that shop sold it or its payout, and Mon Bro's question to it: the same for Studio. */
 const BRANCH_CASE_SALE: readonly string[] = [
   "sale_id",
   "reference",
@@ -183,6 +198,7 @@ const BRANCH_CASE_SALE: readonly string[] = [
   "at_counter_xof",
   "collected_at",
 ];
+const BRANCH_CASE_PAYOUT: readonly string[] = ["payout_id", "reference", "state", "amount_xof"];
 const BRANCH_CASE_QUESTION: readonly string[] = ["text", "asked_at", "answer_by", "waits", "late", "answered_at"];
 
 /**
@@ -1158,6 +1174,41 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "case_questions",
       "server_time",
     ],
+    // The branch's money, for its owner and its finance role (M18; T9, T13, T20, T42): sums, sales and payouts of this
+    // branch alone. Never a customer, their payment, the partner's references or word, nor who at Mon Bro acted.
+    BranchFinances: [
+      "branch:BranchRef",
+      "simulated",
+      "currency",
+      "at_partner_xof",
+      "ready_xof",
+      "on_its_way_xof",
+      "waiting_xof",
+      "blocked_xof",
+      "blocked_for_all[]",
+      "paid_out_xof",
+      "undecided_xof",
+      "to_give_back_xof",
+      "to_return_xof",
+      "debts[]",
+      "server_time",
+    ],
+    BranchBlockedSalePage: ["items:BranchBlockedSale[]", "next_cursor", "server_time"],
+    BranchBlockedSale: [
+      "sale_id",
+      "reference",
+      "simulated",
+      "product_title",
+      "amount_xof",
+      "collected_at",
+      "reasons[]",
+      "blocked_since",
+      "case_id",
+    ],
+    BranchPayoutPage: ["items:BranchPayoutSummary[]", "next_cursor", "server_time"],
+    BranchPayoutSummary: BRANCH_PAYOUT,
+    BranchPayout: [...BRANCH_PAYOUT, "currency", "lines:BranchPayoutSale[]", "case_id", "server_time"],
+    BranchPayoutSale: ["sale_id", "reference", "product_title", "amount_xof", "collected_at"],
     // The shop's cases, for whoever may read them at that branch (M19; T9, T14, T20, T42): the problem in our words, its
     // own sale and photos, what Mon Bro wrote to it, and what the case holds. Never that a customer wrote, their words,
     // photos, name, number, payment or case, nor which operator or colleague acted.
@@ -1171,6 +1222,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "simulated",
       "problem",
       "sale:BranchCaseSale",
+      "payout:BranchCasePayout",
       "held_xof",
       "question:BranchCaseQuestion",
       "opened_at",
@@ -1189,6 +1241,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "simulated",
       "problem",
       "sale:BranchCaseSale",
+      "payout:BranchCasePayout",
       "held_xof",
       "question:BranchCaseQuestion",
       "opened_at",
@@ -1203,6 +1256,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     BranchCaseSale: BRANCH_CASE_SALE,
+    BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     BranchCaseEvent: ["kind", "at", "text", "photos"],
     PrivatePhoto: ["id", "url", "url_expires_at"],
@@ -2169,12 +2223,14 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "simulated",
       "reference",
       "sale:BranchCaseSale",
+      "payout:BranchCasePayout",
       "question:BranchCaseQuestion",
       "evidence:PrivatePhoto[]",
       "appeal:BranchCaseAppealView",
     ],
     BranchCaseAppealView: ["statement", "sent_at", "answer", "answered_at"],
     BranchCaseSale: BRANCH_CASE_SALE,
+    BranchCasePayout: BRANCH_CASE_PAYOUT,
     BranchCaseQuestion: BRANCH_CASE_QUESTION,
     StudioSupportEvent: ["kind", "at", "text", "photos", "proofs", "next_news_at", "by:Operator"],
     // The file for finance and administration alone (../studio-support.ts): it may name the payer (S07; T14).

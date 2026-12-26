@@ -65,6 +65,7 @@ export type CaseKind =
   | "deletion_request"
   | "other"
   | "shop_sale"
+  | "shop_payout"
   | "shop_restriction"
   | "money_recovery";
 /**

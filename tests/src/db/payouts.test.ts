@@ -1,7 +1,7 @@
 // A payout, its sales, its history and its preview hold the shape db/migrations/0066_payouts.sql gives them, whatever the
 // API sends (spec §16; T34, T38, T40 to T44, T54, T55; F14; FQ124; ADR-077; docs/plans/stage-4-settlements.md section 3).
 // Each test writes its own rows, with random ids, in a transaction that is rolled back. What an order and a refund made
-// before the slice gained is ./upgrade.test.ts's.
+// before the slice gained is ./upgrade.test.ts's. And a shop's question about one, as 0067_payout_cases.sql has it.
 import { fakeClock, handOver, lockOrder, openOrder, post, recordDebit, setFinalPrice } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
@@ -479,6 +479,66 @@ describe("its history, and what an operator previewed", () => {
         (sp: TransactionSql) => sp`TRUNCATE app.payout_sending_preview`,
       ])
         expect(await sqlState(tx, wrong)).toBe(REFUSED);
+    }),
+  );
+});
+
+describe("a shop's question about one (0067; M19; spec §17)", () => {
+  const OPEN = { state: "open", version: 1, opened_at: LATER, updated_at: LATER };
+  /** The shop's case, and its side of it. */
+  const asks = (shop: Shop, payout: string | null, over: { theCase?: Row; side?: Row } = {}) => {
+    const [caseId, side] = [id("cas"), id("bca")];
+    const theCase = {
+      ...{ id: caseId, reference: reference(), opened_by: "shop", opener_id: "usr_finance", kind: "shop_payout" },
+      ...{ statement: "Nous n'avons rien reçu.", ...OPEN, ...over.theCase },
+    };
+    const its = {
+      ...{ id: side, reference: reference(), case_id: caseId, merchant_id: shop.merchant, branch_id: shop.id },
+      ...{ kind: "payout", payout_id: payout, ...OPEN, ...over.side },
+    };
+    const opens = all(
+      (sp) => sp`INSERT INTO app.app_user (id, version, created_at, updated_at)
+                 VALUES ('usr_finance', 1, ${OPENED}, ${OPENED}) ON CONFLICT DO NOTHING`,
+      (sp) => sp`INSERT INTO app.support_case ${sp(theCase)}`,
+      (sp) => sp`INSERT INTO app.branch_case ${sp(its)}`,
+    );
+    return { caseId, side, opens };
+  };
+  it(
+    "is about one of its branch's own, once it was sent, and names nothing else",
+    trial(async (tx) => {
+      const { shop, payout, order, leaves } = await world(tx);
+      expect(await undone(tx, asks(shop, payout).opens)).toBe(REFUSED);
+      expect(await atCommit(tx, leaves)).toBe("none");
+      expect(await undone(tx, asks(shop, payout).opens)).toBe("none");
+      const elsewhere = await branch(tx, AT, shop.merchant);
+      const bad: Record<string, [Body, string]> = {
+        "another branch's": [asks(elsewhere, payout).opens, REFUSED],
+        none: [asks(shop, null).opens, REFUSED],
+        "a sale too": [asks(shop, payout, { side: { order_id: order } }).opens, CHECK],
+        "a restriction with a payout": [
+          asks(shop, payout, { theCase: { kind: "shop_restriction" }, side: { kind: "restriction" } }).opens,
+          CHECK,
+        ],
+        "a case about a sale": [asks(shop, payout, { theCase: { kind: "shop_sale" } }).opens, REFUSED],
+        "a side about a sale": [asks(shop, null, { side: { kind: "sale", order_id: order } }).opens, REFUSED],
+        "Studio's own": [asks(shop, payout, { theCase: { opened_by: "studio", opener_id: null } }).opens, CHECK],
+      };
+      for (const [name, [opens, code]] of Object.entries(bad))
+        expect([name, await undone(tx, opens)]).toEqual([name, code]);
+    }),
+  );
+  it(
+    "is one at a time for a payout, and stays about it",
+    trial(async (tx) => {
+      const { shop, payout, leaves } = await world(tx);
+      expect(await atCommit(tx, leaves)).toBe("none");
+      const { side, opens } = asks(shop, payout);
+      expect(await atCommit(tx, opens)).toBe("none");
+      expect(await undone(tx, asks(shop, payout).opens)).toBe(UNIQUE);
+      const about: Body = (sp) =>
+        sp`UPDATE app.branch_case SET payout_id = NULL, version = version + 1, updated_at = ${LAST} WHERE id = ${side}`;
+      expect(await undone(tx, about)).toBe(REFUSED);
     }),
   );
 });

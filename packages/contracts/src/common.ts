@@ -78,6 +78,13 @@ export function amountXof(description: string, minimum = 0) {
   return Type.Integer({ minimum, maximum: 1_000_000_000, description: `${description} In whole F CFA.` });
 }
 
+/** The most money anything adds up to. */
+export const MOST_XOF = 1_000_000_000_000;
+/** What several orders come to together, which may be more than one may ever be. */
+export function totalXof(description: string, minimum = 0) {
+  return Type.Integer({ minimum, maximum: MOST_XOF, description: `${description} In whole F CFA.` });
+}
+
 /** A count of whole things, never negative. */
 export function count(description: string) {
   return Type.Integer({ minimum: 0, description });

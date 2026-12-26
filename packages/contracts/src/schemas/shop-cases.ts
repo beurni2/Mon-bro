@@ -5,7 +5,18 @@
 // never reads what the shop answered.
 import Type from "typebox";
 
-import { amountXof, BranchRef, count, id, input, instant, noteText, serverTime, timedPage } from "../common.ts";
+import {
+  amountXof,
+  BranchRef,
+  count,
+  id,
+  input,
+  instant,
+  noteText,
+  serverTime,
+  timedPage,
+  totalXof,
+} from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { ItemCondition } from "./catalog.ts";
 import { PrivatePhoto } from "./intents.ts";
@@ -68,7 +79,7 @@ export const BranchCasePayout = named(
     payout_id: id(),
     reference: moneyReference("The payout's reference."),
     state: PayoutState,
-    amount_xof: amountXof("Its sum.", 1),
+    amount_xof: totalXof("Its sum.", 1),
   }),
 );
 
@@ -136,7 +147,12 @@ const caseFields = {
   problem: opt(BranchCaseProblem),
   sale: opt(BranchCaseSale),
   payout: opt(BranchCasePayout),
-  held_xof: opt(amountXof("What this case blocks now of the shop's money. Absent when it blocks nothing.", 1)),
+  held_xof: opt(
+    amountXof(
+      "What this case blocks now of the shop's money. Absent when it blocks nothing, as once a payout was sent with it.",
+      1,
+    ),
+  ),
   debt: opt(BranchDebt),
   question: opt(BranchCaseQuestion),
   opened_at: instant("When it was opened."),
@@ -188,7 +204,7 @@ export const BranchCaseAbout = tagged(
     ),
     named(
       "BranchCaseAboutPayout",
-      "A payout of the branch's: an owner's or a finance role's to ask about.",
+      "A payout of the branch's, once sent: an owner's or a finance role's to ask about.",
       input({ type: Type.Literal("payout"), payout_id: id() }),
     ),
     named(

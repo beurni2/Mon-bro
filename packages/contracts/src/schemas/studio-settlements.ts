@@ -14,10 +14,12 @@ import {
   id,
   input,
   instant,
+  MOST_XOF,
   noteText,
   phoneSuffix,
   serverTime,
   timedPage,
+  totalXof,
   version,
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
@@ -35,13 +37,13 @@ const partnerReference = (description: string) =>
     description: `${description} The partner's own: never in a buyer's or a shop's answer (T9).`,
   });
 
-const MOST = 1_000_000_000_000;
-/** What moved for every shop together: more than one order may ever be. */
-const totalXof = (description: string) =>
-  Type.Integer({ minimum: 0, maximum: MOST, description: `${description} In whole F CFA.` });
 /** A balance, or the gap between two. */
 const signedXof = (description: string) =>
-  Type.Integer({ minimum: -MOST, maximum: MOST, description: `${description} In whole F CFA; it can be below 0.` });
+  Type.Integer({
+    minimum: -MOST_XOF,
+    maximum: MOST_XOF,
+    description: `${description} In whole F CFA; it can be below 0.`,
+  });
 
 const day = (description: string) =>
   Type.String({
@@ -73,8 +75,8 @@ const payoutFields = {
   simulated: simulated(),
   state: PayoutState,
   branch: BranchRef,
-  amount_xof: amountXof("What the shop's account receives: its sales, less `fees_xof`.", 1),
-  fees_xof: amountXof("The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40)."),
+  amount_xof: totalXof("What the shop's account receives: its sales, less `fees_xof`.", 1),
+  fees_xof: totalXof("The shop's fees taken out of it: 0 until the partner's contract sets one (spec §40)."),
   sales: count("How many sales it pays."),
   network: Type.String({ description: "The network of the account it goes to, by its name." }),
   number_suffix: phoneSuffix("The last two digits of the account it goes to: the whole number is in no answer (T13)."),
@@ -115,15 +117,15 @@ export const StudioPayoutSale = named(
 
 export const StudioBranchMoney = named(
   "StudioBranchMoney",
-  "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none: that money is no longer there.",
+  "What the partner holds for the branch now, as its shop reads it (`getBranchFinances`): the four sums after the first add up to it. A payment the partner took back is in none, unless a payout had left with its share: that money is no longer there.",
   Type.Object({
-    at_partner_xof: amountXof("The shop's share the partner still holds."),
-    ready_xof: amountXof("Ready to pay out, a payout still `preparing` included."),
-    on_its_way_xof: amountXof("In a payout sent, which the partner hasn't confirmed yet."),
-    waiting_xof: amountXof(
+    at_partner_xof: totalXof("The shop's share the partner still holds."),
+    ready_xof: totalXof("Ready to pay out, a payout still `preparing` included."),
+    on_its_way_xof: totalXof("In a payout that reads `sent` or `to_verify`."),
+    waiting_xof: totalXof(
       "Waiting for the pickup, or for the 48 hours after it, or after a case was decided for the shop (FQ125).",
     ),
-    blocked_xof: amountXof("What the partner still holds of the sales `held`: `listStudioHeldSales` says why, each."),
+    blocked_xof: totalXof("What the partner still holds of the sales `held`: `listStudioHeldSales` says why, each."),
   }),
 );
 

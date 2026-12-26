@@ -179,7 +179,7 @@ Names are settled in the slices. Every answer carries `server_time`; every sum i
 
 ## 10. Locks (ADR-077)
 
-After T24's order as it stands, the finance rows take theirs in this order: paid order, the partner's debit, payment attempt, the partner's event, refund, payout account, batch, statement, a difference's item; the journal is only inserted, last. A support case stays first of all, and several of one kind go in code-point order. A batch reads the merchant's verification `FOR SHARE` just before its orders, so a restriction either comes first, and the sending sees it, or waits. No partner call holds a lock.
+After T24's order as it stands, the finance rows take theirs in this order: paid order, the partner's debit, payment attempt, the partner's event, refund, payout account, batch, statement, a difference's item; the journal is only inserted, last. A support case stays first of all, and several of one kind go in code-point order. A batch reads the merchant's verification `FOR SHARE` just before its orders, so a restriction either comes first, and the sending sees it, or waits. So does a suspension from S14, by the switches' own lock, which a sending takes shared before any row. No partner call holds a lock.
 
 ## 11. Privacy and tests
 
