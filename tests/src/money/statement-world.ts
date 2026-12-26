@@ -51,6 +51,9 @@ export function withLines(its: Statement, change: (lines: readonly StatementLine
   );
   return statementOf({ ...its, lines, closing, raw: `${its.raw} as a test changed it` });
 }
+/** A statement with more lines than its books', after days whose own brought `before` more into the account. */
+export const withMore = (its: Statement, before: number, more: readonly StatementLine[]): Statement =>
+  withLines({ ...its, opening: its.opening + before }, (lines) => [...lines, ...more]);
 /** Has the statement of `day` changed so; the others are its books'. */
 export function amend(
   world: PaymentWorld,

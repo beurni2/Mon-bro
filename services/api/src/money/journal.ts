@@ -13,8 +13,10 @@ import { makeRefund, type RefundReason } from "./refunds.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** The events of one debit's money. The partner's own fee and money out that nothing explains come with slice 9. */
+/** The events of one debit's money. */
 export type DebitEvent = Exclude<MoneyEvent, { readonly kind: "partner_fee" | "money_out_unexplained" }>;
+/** Those of money that left what the partner holds, and that no debit is about. */
+export type OutsideEvent = Extract<MoneyEvent, { readonly kind: "partner_fee" | "money_out_lost" }>;
 
 /** What says that a thing happened, and when: the partner's moment for money it moved, ours for a decision. */
 export interface Source {
@@ -65,6 +67,51 @@ export interface Posting {
 export const post = (tx: Tx, debitId: string, event: DebitEvent, source: Source, now: ServerNow): Promise<void> =>
   postEach(tx, [{ debitId, event, source }], now);
 
+/**
+ * Posts money that left the partner by no debit of ours: its own fee, or what it sent by mistake to someone else than a
+ * buyer. Its caller holds the locks of what says so (./corrections.ts).
+ */
+export async function postOutside(
+  tx: Tx,
+  { provider, environment }: { readonly provider: string; readonly environment: string },
+  event: OutsideEvent,
+  source: Source,
+  now: ServerNow,
+): Promise<void> {
+  const entry = { id: newId("jre"), debitId: null, event, source, lines: posting({}, event), provider, environment };
+  await write(tx, [entry], now);
+}
+
+/** An entry to write, with its lines. */
+interface Entry {
+  readonly id: string;
+  readonly debitId: string | null;
+  readonly event: MoneyEvent;
+  readonly source: Source;
+  readonly lines: readonly Line[];
+  readonly provider: string;
+  readonly environment: string;
+}
+async function write(tx: Tx, entries: readonly Entry[], now: ServerNow): Promise<void> {
+  const rows = entries.map(({ id, debitId, event, source, lines, provider, environment }) => ({
+    id,
+    kind: event.kind,
+    source_id: source.id,
+    debit_id: debitId,
+    provider,
+    environment,
+    amount_xof: lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0),
+    currency: "XOF",
+    happened_at: pgInstant(source.happenedAt),
+    posted_at: pgInstant(now.epochMicroseconds),
+  }));
+  await tx`INSERT INTO app.journal_entry ${tx(rows)}`;
+  const moved = entries.flatMap(({ id, lines }) =>
+    lines.map(({ account, side, amount }) => ({ entry_id: id, account, side, amount_xof: amount })),
+  );
+  await tx`INSERT INTO app.journal_line ${tx(moved)}`;
+}
+
 /** The same for several debits at once, each named once: a payout's sales (./payout-word.ts). */
 export async function postEach(tx: Tx, postings: readonly Posting[], now: ServerNow): Promise<void> {
   const ids = [...new Set(postings.map(({ debitId }) => debitId))].sort();
@@ -91,24 +138,10 @@ export async function postEach(tx: Tx, postings: readonly Posting[], now: Server
       event,
       source,
       lines: posting(held.get(debitId) ?? {}, event),
+      provider: by.get(debitId)?.provider ?? "",
+      environment: by.get(debitId)?.environment ?? "",
     }));
-  const rows = entries.map(({ id, debitId, event, source, lines }) => ({
-    id,
-    kind: event.kind,
-    source_id: source.id,
-    debit_id: debitId,
-    provider: by.get(debitId)?.provider ?? "",
-    environment: by.get(debitId)?.environment ?? "",
-    amount_xof: lines.reduce((sum, { side, amount }) => (side === "debit" ? sum + amount : sum), 0),
-    currency: "XOF",
-    happened_at: pgInstant(source.happenedAt),
-    posted_at: pgInstant(now.epochMicroseconds),
-  }));
-  await tx`INSERT INTO app.journal_entry ${tx(rows)}`;
-  const moved = entries.flatMap(({ id, lines }) =>
-    lines.map(({ account, side, amount }) => ({ entry_id: id, account, side, amount_xof: amount })),
-  );
-  await tx`INSERT INTO app.journal_line ${tx(moved)}`;
+  await write(tx, entries, now);
 
   for (const { debitId, event, source, lines } of entries) {
     const owed = lines.find(({ account, side }) => account === "buyer_refund_payable" && side === "credit");

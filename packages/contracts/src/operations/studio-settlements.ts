@@ -233,7 +233,7 @@ export const STUDIO_SETTLEMENT_OPERATIONS: Operation[] = [
     path: "/v1/studio/corrections/{correction_id}/decision",
     summary: "Approve or refuse a correction",
     description:
-      "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment and its shop reads it, and it resolves, unless the shop then owes money, which it waits for, or `left_xof` waits for another correction. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or whose effect isn't exactly what was shown, answers PREVIEW_STALE and moves nothing; one already decided, STATE_CONFLICT. A retry with the same key answers the same decision.",
+      "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment and its shop reads it, and it resolves, unless the shop then owes money, which it waits for, or `left_xof` waits for another correction. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there, STATE_CONFLICT. A retry with the same key answers the same decision.",
     studioRoles: FINANCE,
     idempotent: true,
     versioned: true,

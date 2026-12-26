@@ -116,9 +116,9 @@ Eighteen operations, all Studio's, for finance and administration alone:
 | `listStudioStatements`, `getStudioStatement` | `GET /v1/studio/statements`, `GET …/{statement_id}` | `api/st4-reconciliation` |
 | `listStudioDifferences`, `getStudioDifference` | `GET /v1/studio/differences?state=…&statement_id=…`, `GET …/{difference_id}` | `api/st4-reconciliation` |
 | `reconcileStudioDifference`, `followStudioDifference`, `addStudioDifferenceProofs` | `POST /v1/studio/differences/{difference_id}/reconcile`, `/follow-ups`, `/proofs` | `api/st4-reconciliation` |
-| `giveBackStudioDifference` | `POST /v1/studio/differences/{difference_id}/returns` | `api/st4-reconciliation` |
-| `proposeStudioDifferenceCorrection`, `proposeStudioCaseCorrection` | `POST /v1/studio/differences/{difference_id}/corrections`, `POST /v1/studio/support-cases/{case_id}/corrections` | `api/st4-reconciliation` |
-| `decideStudioCorrection` | `POST /v1/studio/corrections/{correction_id}/decision` | `api/st4-reconciliation` |
+| `giveBackStudioDifference` | `POST /v1/studio/differences/{difference_id}/returns` | `api/st4-give-back` |
+| `proposeStudioDifferenceCorrection`, `proposeStudioCaseCorrection` | `POST /v1/studio/differences/{difference_id}/corrections`, `POST /v1/studio/support-cases/{case_id}/corrections` | `api/st4-corrections`, `api/st4-case-corrections` |
+| `decideStudioCorrection` | `POST /v1/studio/corrections/{correction_id}/decision` | `api/st4-corrections` |
 | `getStudioMoneyHealth` | `GET /v1/studio/money-health` | `api/st4-money-health` |
 
 **Payouts (S11; FQ124)**
@@ -155,19 +155,20 @@ Eighteen operations, all Studio's, for finance and administration alone:
 | … that we recorded, and it doesn't have, or has for less | Its answer applies: that money is the order's again, or its buyer's if the order is over, and what the case or its correction did is undone by a new entry | `keep_ours` |
 | A refund or a payout without news, that its statement has | Its evidence applies: `confirmed` or `paid`, and no difference opens | |
 | … that it confirms for another sum than asked (`mismatch`): less | It sends the rest, or says it did | `keep_ours` |
-| … more | | `partner_fee`, `loss`, `keep_ours` |
+| … more | | `keep_ours`, and once a statement has it `partner_fee` or `loss`: any of them confirms it at our sum |
 | A refund it had refused, that it made | It becomes `confirmed`, and the one that was to take its place is cancelled. If that one already left, it's `twice` | `keep_ours`; then `loss` for the second |
 | A payout it had refused, that it made | It applies sale by sale: not paid since, this payout settles it; paid again since, it's `twice` for that share alone; its money gone back to its buyer since, the shop owes it, with its case (FQ128). Until then, each sale not paid again waits | `keep_ours`; then `loss` for the shares paid twice |
 | A refund or a payout we recorded, that it doesn't have | Its answer applies: a refund that failed is made again from S10 (« Relancer »), a payout refused gives its sales back to a later one, and a debt about them ends | `keep_ours` |
 | … it has less | It sends the rest, or says it did | `keep_ours` |
 | … it has more | | `partner_fee`, `loss`, `keep_ours` |
 | … it sent it twice | | `loss`, `keep_ours` |
-| Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours` |
+| Its own fee, or money out that nothing of ours explains | | `partner_fee`, `loss`, `keep_ours`, the first two once a statement has it |
 | What a shop gave back: only the partner has it, or for more | Recorded as it came, up to the debt | |
 | … it has less, or doesn't have it | Its answer applies: the debt, and its case, open again for what's missing | `keep_ours` |
 
 - **Giving back** (`give_back_xof`) is a refund by section 8's rule of the plan, of what no order holds in that very debit and never more than it took (T39), so one person starts it, once they've looked into it.
-- **`keep_ours` always needs the partner's written answer, attached.** It's never offered for money received that matched nothing: that money is somebody's. The line by which the partner then puts its books right joins that difference: nothing opens, and nobody is given it.
+- **Nothing but `match_payment` and giving back is offered before the statement of the difference's day has been compared:** until then the partner may still say otherwise.
+- **`keep_ours` always needs the partner's written answer, attached.** Of money received that matched nothing, it's offered only when the statement of its day lacks it, and settles that it's there: whose it is stays to settle, since that money is somebody's. When the partner then puts its books right under the same reference, nothing opens; when a later statement still says otherwise, its day reads as settled. A line under another reference is a difference of its own.
 - **Afterwards,** a refund or a payout is `confirmed` or `paid`, with our sum after `keep_ours` and `partner_fee`. After `loss`, all that reached the buyer counts as given back to them; a payout keeps its sales, and the shop owes nothing for the partner's mistake.
 - **A dispute won after a loss** takes the shop's whole share, as the journal's rules do: what the loss already gave the buyer pays the loss back first, and the buyer is owed the rest (T39). So the shop may lose more than the refund.
 - **Before anything is corrected,** the partner's word on another refund or payout of the same sale, on its way: `options_wait_for` names it (ADR-077).

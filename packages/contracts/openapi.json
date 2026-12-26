@@ -53316,7 +53316,7 @@
       "post": {
         "operationId": "decideStudioCorrection",
         "summary": "Approve or refuse a correction",
-        "description": "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment and its shop reads it, and it resolves, unless the shop then owes money, which it waits for, or `left_xof` waits for another correction. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or whose effect isn't exactly what was shown, answers PREVIEW_STALE and moves nothing; one already decided, STATE_CONFLICT. A retry with the same key answers the same decision. Studio roles: finance, admin.",
+        "description": "S12 (FQ127). Approving is another person's than whoever proposed it, else FORBIDDEN naming `decision`, where a role's refusal names nothing: our accounts change by exactly its `effect`, once; the difference is settled; or the case says who bears the payment and its shop reads it, and it resolves, unless the shop then owes money, which it waits for, or `left_xof` waits for another correction. What was held is freed only for a later payout (T43). Refusing is open to its author too: nothing moves, and another may be proposed. One `outdated`, or that would no longer do what was shown, answers PREVIEW_STALE and moves nothing; one already decided, or approved while `options_wait_for` is there, STATE_CONFLICT. A retry with the same key answers the same decision. Studio roles: finance, admin.",
         "x-studio-roles": [
           "finance",
           "admin"
@@ -54368,7 +54368,7 @@
                           "gap_xof": 45000,
                           "blocks": [],
                           "opened_at": "2026-11-25T06:00:00Z",
-                          "updated_at": "2026-11-25T09:00:00Z"
+                          "updated_at": "2026-11-26T06:00:00Z"
                         }
                       ],
                       "server_time": "2026-12-08T10:00:00Z"
@@ -56299,7 +56299,7 @@
                     }
                   },
                   "settled_by_partner": {
-                    "summary": "A payout the partner didn't have at first: by its own word, the two sides now agree",
+                    "summary": "A payout one statement left out and the next one has: the two sides agree again",
                     "value": {
                       "id": "dif_versement",
                       "reference": "G5MF-2WZP",
@@ -56320,7 +56320,7 @@
                       "gap_xof": 45000,
                       "blocks": [],
                       "opened_at": "2026-11-25T06:00:00Z",
-                      "updated_at": "2026-11-25T09:00:00Z",
+                      "updated_at": "2026-11-26T06:00:00Z",
                       "currency": "XOF",
                       "proofs": [],
                       "corrections": [],
@@ -56333,7 +56333,7 @@
                         "reference": "T9CD-3WXK"
                       },
                       "settled_by": "partner",
-                      "settled_at": "2026-11-25T09:00:00Z",
+                      "settled_at": "2026-11-26T06:00:00Z",
                       "history": [
                         {
                           "kind": "found",
@@ -56355,7 +56355,7 @@
                         },
                         {
                           "kind": "settled",
-                          "at": "2026-11-25T09:00:00Z"
+                          "at": "2026-11-26T06:00:00Z"
                         }
                       ]
                     }
@@ -87341,7 +87341,7 @@
           "amount_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "The sum it's about; 0 with keep_ours. In whole F CFA."
           },
           "refund_xof": {
@@ -87365,7 +87365,7 @@
           "lost_xof": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 1000000000,
+            "maximum": 1000000000000,
             "description": "What would be written off as lost. In whole F CFA."
           },
           "left_xof": {
@@ -87376,6 +87376,12 @@
           },
           "order": {
             "$ref": "#/components/schemas/CorrectionOrder"
+          },
+          "confirms_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "With a refund or a payout that still waits for the partner's word: it's then confirmed (S10, S11), at our sum, this one, and at the partner's moment. Whoever approves it says that it moved. Absent when it was confirmed already, was refused, or there's none. In whole F CFA."
           },
           "frees": {
             "type": "array",
@@ -87419,12 +87425,12 @@
               }
             },
             "maxItems": 200,
-            "description": "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left."
+            "description": "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left. Of a correction that waits, as it is now; once decided, as it was proposed."
           }
         }
       },
       "CorrectionKind": {
-        "description": "What a correction says happened. keep_ours: our record is right, the partner writes it, and nothing moves. match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
+        "description": "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
         "type": "string",
         "enum": [
           "keep_ours",
@@ -87476,7 +87482,7 @@
         }
       },
       "CorrectionWait": {
-        "description": "What the partner still has to answer before anything can be corrected (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected.",
+        "description": "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected, nor one it answered already and that waits for a person too. Nothing has to come before the correction of a payout.",
         "type": "object",
         "required": [
           "kind",
@@ -88464,7 +88470,7 @@
         }
       },
       "DifferenceKind": {
-        "description": "How the partner's books and ours differ (F13): ours_only, only we have it; partner_only, only the partner does; twice, the partner has it more than once; amount, the two sums differ.",
+        "description": "How the partner's books and ours differ (F13): ours_only, only we have it; partner_only, only the partner does; twice, the partner has it more than once; amount, the two sums differ, or the partner has in parts a refund or a payout that still waits.",
         "type": "string",
         "enum": [
           "ours_only",
@@ -100073,7 +100079,7 @@
           },
           "can_approve": {
             "type": "boolean",
-            "description": "This operator may approve it now: it's `proposed`, by someone else (FQ127). While it's `proposed`, anyone with the role may refuse it, its author included."
+            "description": "This operator may approve it now: it's `proposed`, by someone else (FQ127), and nothing has to come first. While `options_wait_for` is there it's false for everyone, and approving answers STATE_CONFLICT; so false alone doesn't say who proposed it (`by`). While it's `proposed`, anyone with the role may refuse it, its author included."
           },
           "version": {
             "type": "integer",
@@ -100364,7 +100370,7 @@
               "correction",
               "given_back"
             ],
-            "description": "With `settled`: partner, its answer or a later statement was applied, and the two agree; correction, an approved one; given_back, its money is owed back to whoever paid it, and the refund follows its own way."
+            "description": "With `settled`: partner, its answer or a later statement was applied, and nothing differs any more under this reference and in this direction; correction, an approved one, so the partner may still say what it said; given_back, its money is owed back to whoever paid it, and the refund follows its own way."
           },
           "settled_at": {
             "type": "string",
@@ -100391,7 +100397,7 @@
             "items": {
               "$ref": "#/components/schemas/CorrectionOption"
             },
-            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it."
+            "description": "What may be proposed now. Empty while a correction waits, once settled, while `options_wait_for` is there, and when only the partner can explain it. Until the statement of its day has been compared, match_payment alone may be there: the partner may still say otherwise. partner_fee and loss are for money that its statements have, all of it, and that its last word doesn't deny."
           },
           "options_wait_for": {
             "$ref": "#/components/schemas/CorrectionWait"
@@ -100691,6 +100697,7 @@
           "refunds_to_check",
           "payouts_to_send",
           "payouts_to_check",
+          "differences_to_examine",
           "simulated"
         ],
         "properties": {
@@ -100717,7 +100724,7 @@
           "differences_to_examine": {
             "type": "integer",
             "minimum": 0,
-            "description": "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent only from an older server."
+            "description": "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12)."
           },
           "money_cases": {
             "type": "integer",

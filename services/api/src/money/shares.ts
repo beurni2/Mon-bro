@@ -43,15 +43,26 @@ export interface Hold {
   readonly reference: string | null;
 }
 
+/** A difference taken for settled by a correction: what then no longer holds a sale (./corrections.ts). */
+export interface Corrected {
+  readonly id: string;
+  /** The refund or the payout it's about; whether nothing of it is in doubt then, and whether it's then confirmed. */
+  readonly refund_id: string | null;
+  readonly payout_id: string | null;
+  readonly clears: boolean;
+  readonly confirms: boolean;
+}
+
 /**
  * Where the money of each order that `which` chooses (a condition on `o`, of `app.paid_order`) is at `now`: one row for
  * each, whose columns are `SaleMoney`'s. To be read in parentheses, as a table.
  *
  * A sale's own reasons hold it from the start. Those of its whole shop count once its own time has come (FQ125), and are
  * said before too. Nothing is held once a payout has left with it (F14). One received that the partner has contradicted
- * since is no longer sure to be paid: it reads as on its way, as its payout reads « to be verified ».
+ * since is no longer sure to be paid: it reads as on its way, as its payout reads « to be verified ». With `corrected`, as
+ * it would be once that difference is.
  */
-export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
+export const salesMoney = (tx: Tx, which: Sql, now: ServerNow, corrected: Corrected | null = null) => {
   const at = tx`${pgInstant(now.epochMicroseconds)}::timestamptz`;
   /** The reasons `rows` gives, the oldest first; none before the final price, when nothing was the shop's yet. */
   const holds = (rows: Sql) => tx`
@@ -93,13 +104,16 @@ export const salesMoney = (tx: Tx, which: Sql, now: ServerNow) => {
                                            WHERE s.order_id = o.id AND s.outcome = 'supplied_as_agreed'))
                + pg_catalog.make_interval(hours => o.share_waits_hours) END AS until
     ) waits
-    LEFT JOIN LATERAL (${holds(ownHolds(tx))}) own ON held.share > 0 AND sent.payout_id IS NULL
+    LEFT JOIN LATERAL (${holds(ownHolds(tx, corrected))}) own ON held.share > 0 AND sent.payout_id IS NULL
     LEFT JOIN LATERAL (${holds(shopHolds(tx, ITS_SHOP(tx), at))}) shops ON held.share > 0 AND sent.payout_id IS NULL
     WHERE ${which}`;
 };
 
 /** What holds the sale of `o` alone, each once: a reason, since when, until when, and what it's followed in. */
-const ownHolds = (tx: Tx) => tx`
+const ownHolds = (tx: Tx, corrected: Corrected | null) => {
+  const but = (column: Sql, id: string | null | undefined) => (id == null ? tx`true` : tx`${column} <> ${id}`);
+  const cleared = corrected?.clears === true ? corrected : null;
+  return tx`
   -- A buyer's dispute does while it isn't decided, or is looked at again (T42).
   SELECT 'dispute', CASE WHEN b.decided_at IS NULL THEN b.opened_at ELSE c.appealed_at END, NULL::timestamptz, c.id::text,
          c.reference
@@ -122,23 +136,29 @@ const ownHolds = (tx: Tx) => tx`
            FILTER (WHERE differs.id IS NOT NULL))[1]
   FROM (
     SELECT coalesce(p.trouble_since, p.ask_since), NULL, NULL FROM app.payment p
-    WHERE p.order_id = o.id AND (p.trouble = 'answers_disagree' OR p.ask_since IS NOT NULL)
+    WHERE p.order_id = o.id
+      AND (p.trouble = 'answers_disagree' OR p.ask_since IS NOT NULL)
     UNION ALL
     SELECT coalesce(r.trouble_since, r.ask_since), NULL, NULL FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
-    WHERE x.order_id = o.id AND (r.trouble = 'mismatch' OR r.ask_since IS NOT NULL)
+    WHERE x.order_id = o.id
+      AND ((r.trouble = 'mismatch' AND ${but(tx`r.id`, cleared?.refund_id)}) OR r.ask_since IS NOT NULL)
     UNION ALL
     SELECT coalesce(p.trouble_since, p.ask_since), NULL, NULL FROM ${paidAfterAll(tx, tx`o.id`)}
+      AND (p.ask_since IS NOT NULL OR ${but(tx`p.id`, cleared?.payout_id)})
     UNION ALL
     SELECT f.opened_at, f.id::text, f.reference FROM app.payment p JOIN app.difference f ON f.payment_id = p.id
-    WHERE p.order_id = o.id AND f.settled_at IS NULL
+    WHERE p.order_id = o.id AND f.settled_at IS NULL AND ${but(tx`f.id`, corrected?.id)}
     UNION ALL
     SELECT f.opened_at, f.id::text, f.reference
     FROM app.payout_line l JOIN app.difference f ON f.payout_id = l.payout_id
-    WHERE l.order_id = o.id AND f.settled_at IS NULL
+    WHERE l.order_id = o.id AND f.settled_at IS NULL AND ${but(tx`f.id`, corrected?.id)}
   ) differs (since, id, reference) HAVING count(*) > 0
   UNION ALL
   (SELECT 'refund_open', r.owed_since, NULL, r.id, r.reference FROM app.debit x JOIN app.refund r ON r.debit_id = x.id
-   WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception') ORDER BY r.owed_since, r.id LIMIT 1)`;
+   WHERE x.order_id = o.id AND r.state IN ('due', 'submitted', 'exception')
+     AND ${but(tx`r.id`, corrected?.confirms === true ? corrected.refund_id : null)}
+   ORDER BY r.owed_since, r.id LIMIT 1)`;
+};
 
 /** A shop at one of its branches, and the partner that holds the money of its sales. */
 type ShopAt = Readonly<Record<"merchant" | "branch" | "provider" | "environment", Sql>>;

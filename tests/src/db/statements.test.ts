@@ -306,6 +306,7 @@ describe("a difference (F13; T34, T38)", () => {
   });
   const THEIRS = { partner_xof: 15_000, partner_times: 1, partner_at: OPENED };
   const NOT_OURS = { ours_xof: null, ours_at: null, ours_recorded: null };
+  const PAYOUT = { movement: "payout", direction: "out" };
   it(
     "says which side has what",
     trial(async (tx, of) => {
@@ -316,6 +317,7 @@ describe("a difference (F13; T34, T38)", () => {
         twice: { kind: "twice", ...THEIRS, partner_times: 2 },
         "another sum": { kind: "amount", ...THEIRS, partner_xof: 14_500 },
         "another sum than one only asked for": { kind: "amount", ...THEIRS, partner_xof: 14_500, ours_recorded: false },
+        "a payout that waits, in parts that add up": { ...PAYOUT, kind: "amount", ...THEIRS, ours_recorded: false },
       };
       for (const [what, over] of Object.entries(good)) expect([what, await says(over)]).toEqual([what, "none"]);
       const bad: Record<string, Row> = {
@@ -326,12 +328,14 @@ describe("a difference (F13; T34, T38)", () => {
         "twice, once": { kind: "twice", ...THEIRS },
         "twice, of another sum": { kind: "twice", ...THEIRS, partner_times: 2, partner_xof: 14_500 },
         "another sum, the same": { kind: "amount", ...THEIRS },
+        "another sum, the same as one only asked for": { kind: "amount", ...THEIRS, ours_recorded: false },
+        "another sum, the same as a payout's that left": { ...PAYOUT, kind: "amount", ...THEIRS },
         "a sum with no time": { ours_at: null },
         "a refund that comes in": { movement: "refund" },
         "a fee about a payout": { movement: "fee", direction: "out", payout_id: id("pyo") },
         "looked at again by nobody": { next_check_at: LAST },
         "settled by nobody": { settled_at: LATER },
-        "settled by an operator": { settled_at: LATER, settled_by: "correction" },
+        "settled by itself": { settled_at: LATER, settled_by: "nobody" },
         "settled before it was found": { settled_at: OPENED, settled_by: "partner" },
         "of a kind we don't know": { kind: "lost" },
       };

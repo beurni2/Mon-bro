@@ -137,6 +137,33 @@ describe("what else happens to a payment", () => {
     });
   });
 
+  it("writes off money the partner sent by mistake, and never owes its buyer again what they had of it (T39)", () => {
+    // A refund of 5 000 that left twice: the second is lost, and the shop still has its 10 000.
+    const fan = books(...FAN);
+    expect(fan.post({ kind: "money_out_lost", amount: 5_000 })).toEqual([
+      debit("losses_allocated", 5_000),
+      credit("partner_clearing", 5_000),
+    ]);
+    expect(fan.left).toEqual({
+      partner_clearing: 5_000,
+      conditional_merchant_payable: 10_000,
+      losses_allocated: 5_000,
+    });
+    // The shop then can't supply: its buyer is owed the 5 000 they haven't had, and nothing is lost any more.
+    expect(fan.post({ kind: "share_owed_back" })).toEqual([
+      debit("conditional_merchant_payable", 10_000),
+      credit("buyer_refund_payable", 5_000),
+      credit("losses_allocated", 5_000),
+    ]);
+    fan.post({ kind: "refund_confirmed", amount: 5_000 });
+    expect(fan.left).toEqual({});
+    // No buyer had it: it's lost, whole.
+    expect(books({ kind: "money_out_lost", amount: 400 }).left).toEqual({
+      partner_clearing: -400,
+      losses_allocated: 400,
+    });
+  });
+
   it("writes what a paid shop owes beside what its buyer waits for, and settles both (FQ128)", () => {
     const upheld = books(...PAID, { kind: "paid_share_owed_back", kept: 10_000 });
     expect(upheld.left).toEqual({ merchant_receivable: 10_000, buyer_refund_payable: 10_000 });
@@ -292,6 +319,7 @@ describe("refusals", () => {
       refused({}, { kind: "payment_unexplained", taken: amount }, /whole|above zero/u);
       refused({}, { kind: "partner_fee", amount }, /whole|above zero/u);
       refused({}, { kind: "money_out_unexplained", amount }, /whole|above zero/u);
+      refused({}, { kind: "money_out_lost", amount }, /whole|above zero/u);
       refused(books(...PAID).held, { kind: "payment_taken_back", amount }, /whole|above zero/u);
     }
     refused({}, confirmed(1, -1), /whole/u);
@@ -360,6 +388,7 @@ const KINDS = [
   "taken_back_lost",
   "partner_fee",
   "money_out_unexplained",
+  "money_out_lost",
 ] as const satisfies readonly MoneyEvent["kind"][];
 type Kind = (typeof KINDS)[number];
 /** Every kind is in the list: a new one that isn't fails the typecheck. */
@@ -444,6 +473,8 @@ class Facts {
   shopReturned = 0;
   partnerFees = 0;
   unexplainedOut = 0;
+  /** What left again, or for too much, and its buyer had. */
+  givenByMistake = 0;
   finalPrice: number | undefined;
   get partnerHolds(): number {
     return (
@@ -454,7 +485,8 @@ class Facts {
       this.takenBack -
       (this.paidShop - this.shopFees) -
       this.partnerFees -
-      this.unexplainedOut
+      this.unexplainedOut -
+      this.givenByMistake
     );
   }
   get kept(): number {
@@ -537,6 +569,8 @@ function asEvent({ kind, part, flag }: Step, held: Balances, facts: Facts): { ev
       return { event: { kind, amount: between(part, 1, 500) }, possible: true };
     case "money_out_unexplained":
       return { event: { kind, amount: between(part, 1, 500) }, possible: true };
+    case "money_out_lost":
+      return { event: { kind, amount: between(part, 1, flag ? 500 : 30_000) }, possible: true };
   }
 }
 
@@ -556,6 +590,7 @@ function happened(event: MoneyEvent, lines: readonly Line[], facts: Facts): void
   else if (event.kind === "payment_taken_back") facts.takenBack += event.amount;
   else if (event.kind === "partner_fee") facts.partnerFees += event.amount;
   else if (event.kind === "money_out_unexplained") facts.unexplainedOut += event.amount;
+  else if (event.kind === "money_out_lost") facts.givenByMistake += event.amount;
 }
 
 /** Plays the steps, checking each entry as it's posted. */
@@ -604,11 +639,13 @@ function checkDebit(held: Balances, facts: Facts, lines: readonly Line[]): void 
   for (const account of ACCOUNTS)
     if (account !== "partner_clearing" && account !== "unexplained_funds")
       expect(of(account), account).toBeGreaterThanOrEqual(0);
-  // Whenever something more is owed to the buyer, it, what they were given and all that they took
-  // back come to no more than they paid (T39). They can have more only by taking back a payment
-  // already refunded: then nothing more is owed to them.
+  // Whenever something more is owed to the buyer, it, what they were given, by mistake too, and all
+  // that they took back come to no more than they paid (T39). They can have more only by taking back
+  // a payment already refunded, or by the partner's mistake: then nothing more is owed to them.
   if (lines.some(({ account, side }) => account === "buyer_refund_payable" && side === "credit"))
-    expect(facts.refunded + facts.takenBack + of("buyer_refund_payable")).toBeLessThanOrEqual(facts.taken);
+    expect(facts.refunded + facts.givenByMistake + facts.takenBack + of("buyer_refund_payable")).toBeLessThanOrEqual(
+      facts.taken,
+    );
   expect(facts.refunded + of("buyer_refund_payable")).toBeLessThanOrEqual(facts.taken);
   // The shop never has more than the final price, nor owes more than it kept.
   const share = of("conditional_merchant_payable") + of("merchant_eligible") + facts.paidShop;

@@ -217,16 +217,18 @@ export function handedOut(answer: Answer): Sentinel[] {
 /**
  * An answer the contract gives before looking anything up, so the same for every id (T7): UNAUTHENTICATED
  * without a session, unless the cell says otherwise (`beforeLookup: false`: a payment partner's bad signature, checked by
- * the partner the path names); FORBIDDEN on Studio's routes without its session; a FORBIDDEN cell the matrix marks
- * `beforeLookup` (a branch's staff without the capability, where the body names the branch and its policy is
- * asked before the path's object, T20); and a RATE_LIMITED cell it marks so (an account's limit taken before
- * the path's object is looked up, as reportIntent's).
+ * the partner the path names); FORBIDDEN on Studio's routes without its session or its role, unless the cell says
+ * otherwise (`beforeLookup: false`: a correction's own author, who reads it and may not approve it; the answer then names
+ * the field it's about, as no refusal of a role does, and the route lets that role in elsewhere); a FORBIDDEN cell the
+ * matrix marks `beforeLookup` (a branch's staff without the capability, where the body names the branch and its policy is
+ * asked before the path's object, T20); and a RATE_LIMITED cell it marks so (an account's limit taken before the path's
+ * object is looked up, as reportIntent's).
  */
 function beforeLookup(op: DocOperation, cell: Cell): boolean {
   if (cell.code === "UNAUTHENTICATED") return cell.beforeLookup !== false;
   if (cell.code === "RATE_LIMITED") return cell.beforeLookup === true;
   if (cell.code !== "FORBIDDEN") return false;
-  return op.path.startsWith("/v1/studio/") || cell.beforeLookup === true;
+  return op.path.startsWith("/v1/studio/") ? cell.beforeLookup !== false : cell.beforeLookup === true;
 }
 
 /** The text of a malformed id as a handler might echo it, decoded where it decodes. */
@@ -274,10 +276,12 @@ function comparable(answer: Answer): string {
 }
 
 /** The error's code in a body, or "" if it has none. */
-function errorCode(body: string): string {
+const errorCode = (body: string): string => textOf(body, "code");
+/** What an answer says in one of its fields; nothing when it isn't a text there. */
+function textOf(body: string, field: "code" | "param"): string {
   try {
-    const code = (JSON.parse(body) as Record<string, unknown> | null)?.["code"];
-    return typeof code === "string" ? code : "";
+    const its = (JSON.parse(body) as Record<string, unknown> | null)?.[field];
+    return typeof its === "string" ? its : "";
   } catch {
     return "";
   }
@@ -422,6 +426,13 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             });
           }
           findings.push(...scanAnswer(answer, op, cell.audience, sentinels(), whitelists));
+          if (cell.code === "FORBIDDEN" && cell.beforeLookup === false) {
+            const its = (detail: string) => void findings.push({ check: "t7", where, detail });
+            if (textOf(answer.body, "param") === "") its("refuses this object alone, and doesn't name what it refuses");
+            // A role the route never lets in would learn that the object exists.
+            if (row.states.every(({ cells }) => (cells[role] as Cell | undefined)?.code === "FORBIDDEN"))
+              its("says that an object exists to a role the route never lets in");
+          }
           if (names.length === 0) continue;
 
           // T7: a guessed id is NOT_FOUND, and a hidden object answers exactly as one; an answer

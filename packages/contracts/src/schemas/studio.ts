@@ -103,10 +103,8 @@ export const StudioFinanceWork = named(
     refunds_to_check: count("The refunds with a `trouble`: `listStudioRefunds` with `to_check=true` (S10)."),
     payouts_to_send: count("The payouts `preparing`: `listStudioPayouts` with that state (S11)."),
     payouts_to_check: count("The payouts `to_verify`: each one's `trouble` says why (S11)."),
-    differences_to_examine: opt(
-      count(
-        "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12). Absent only from an older server.",
-      ),
+    differences_to_examine: count(
+      "The differences not settled: `listStudioDifferences` with `open` and `correction_proposed` (S12).",
     ),
     money_cases: opt(
       count(

@@ -89,7 +89,7 @@ export async function removePaidOrders(
     SELECT id FROM app.difference
     WHERE payment_id = ANY(${ids}) OR refund_id = ANY(${ids}) OR payout_id = ANY(${ids})
       OR debt_id = ANY(${debts.map(({ id }) => id)})`;
-  const aboutThem = ["difference_proof", "difference_event", "statement_difference"] as const;
+  const aboutThem = ["correction", "difference_proof", "difference_event", "statement_difference"] as const;
   await unkept(tx, [...aboutThem, "difference"], async () => {
     for (const table of aboutThem) await tx`DELETE FROM app.${tx(table)} WHERE difference_id IN (${differences})`;
     await tx`DELETE FROM app.difference WHERE id IN (${differences})`;
@@ -873,6 +873,12 @@ export async function removeAccounts(
       tx,
       owned.map((row) => row.merchant_id),
       users,
+    );
+    // What 0072 keeps: the corrections these operators proposed or decided, of a difference about nothing here.
+    await unkept(
+      tx,
+      ["correction"],
+      () => tx`DELETE FROM app.correction WHERE by_operator = ANY(${users}) OR decided_by = ANY(${users})`,
     );
     // What 0033 keeps: the accesses to these accounts, and those their operators opened.
     await removeAccesses(

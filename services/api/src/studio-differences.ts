@@ -1,15 +1,18 @@
 // The partner's statements and the differences with it (the contract's listStudioStatements, getStudioStatement,
-// listStudioDifferences, getStudioDifference, reconcileStudioDifference, followStudioDifference, addStudioDifferenceProofs
-// and giveBackStudioDifference; S12; spec §16, §17, §19, §32; F13; T1, T7, T9, T14, T24, T34, T39, T54, T56;
-// docs/plans/stage-4-reconciliation.md sections 3 to 6, stage-4-corrections.md section 2). For finance and administration
-// alone. Every read, question and step is in the audit trail: who, when and, but for the lists, about which one.
+// listStudioDifferences, getStudioDifference, reconcileStudioDifference, followStudioDifference, addStudioDifferenceProofs,
+// giveBackStudioDifference, proposeStudioDifferenceCorrection and decideStudioCorrection; S12; spec §16, §17, §19, §32;
+// F13; T1, T7, T9, T14, T24, T34, T39, T40, T43, T54, T56; FQ127; docs/plans/stage-4-reconciliation.md sections 3 to 6,
+// stage-4-corrections.md). For finance and administration alone. Every read, question and step is in the audit trail: who,
+// when and, but for the lists, about which one.
 //
 // Nobody uploads a statement, writes what the partner says, or says that a difference is settled: they ask the partner
-// about it, follow it and attach what it wrote, or give back money that nobody asked for.
+// about it, follow it and attach what it wrote, give back money that nobody asked for, or propose a correction of our
+// accounts, which another person approves.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { GUEST, type Actor } from "./authz/actor.ts";
 import {
   audit,
   idempotencyKey,
@@ -22,6 +25,17 @@ import {
 } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import {
+  approve,
+  correctedDifference,
+  correcting,
+  correctionsOf,
+  lockCorrection,
+  mayApprove,
+  propose,
+  refuse,
+  type CorrectionKind,
+} from "./money/corrections.ts";
+import {
   differenceKept,
   lockDifference,
   lockSubject,
@@ -30,8 +44,11 @@ import {
   type Subject,
 } from "./money/difference-subjects.ts";
 import {
+  correctionWaits,
+  differenceRow,
   differenceRows,
   differenceSummary,
+  mayGiveBack,
   statementRows,
   statementSummary,
   studioDifference,
@@ -71,7 +88,10 @@ const record = (
     | "difference.follow"
     | "difference.add_proofs"
     | "difference.give_back"
-    | "difference.proof_read",
+    | "difference.proof_read"
+    | "difference.propose_correction"
+    | "correction.approve"
+    | "correction.refuse",
   targetId: string | null,
   reason: string | null,
   now: ServerNow,
@@ -79,7 +99,14 @@ const record = (
   audit(tx, {
     actorId: operatorId,
     action,
-    targetType: targetId === null ? null : action === "statement.read" ? "statement" : "difference",
+    targetType:
+      targetId === null
+        ? null
+        : action === "statement.read"
+          ? "statement"
+          : action === "correction.approve" || action === "correction.refuse"
+            ? "correction"
+            : "difference",
     targetId,
     reason,
     requestId: request.id,
@@ -177,11 +204,14 @@ export async function listStudioDifferences(
         ? tx`true`
         : tx`EXISTS (SELECT 1 FROM app.statement_difference d
                      WHERE d.statement_id = ${query.statement_id} AND d.difference_id = f.id)`;
-    // Chosen first, in their order, then read by their ids: none waits for a correction before slice 9c.
+    // Those a correction waits about are few, and whether one still does what was shown is worked out (./money/corrections.ts).
+    const waiting = await correctionWaits(tx, now);
+    const states = tx`CASE WHEN f.id = ANY (${waiting}) THEN ${wants("correction_proposed")}::boolean ELSE ${wants("open")}::boolean END`;
+    // Chosen first, in their order, then read by their ids.
     const chosen = await tx<{ id: string; open: boolean; place_us: string }[]>`
       (SELECT f.id, true AS open, (extract(epoch FROM f.opened_at) * 1000000)::int8::text AS place_us
        FROM app.difference f
-       WHERE f.settled_at IS NULL AND ${wants("open") && mark !== "s"} AND ${shownBy}
+       WHERE f.settled_at IS NULL AND ${mark !== "s"} AND ${states} AND ${shownBy}
          AND ${mark === "o" ? tx`(f.opened_at, f.id COLLATE "C") > ${place}` : tx`true`}
        ORDER BY f.opened_at, f.id COLLATE "C" LIMIT ${limit + 1})
       UNION ALL
@@ -198,7 +228,9 @@ export async function listStudioDifferences(
     const last = chosen.length > limit ? shown.at(-1) : undefined;
     return {
       page: {
-        items: shown.flatMap(({ id }) => rows.filter((row) => row.id === id).map(differenceSummary)),
+        items: shown.flatMap(({ id }) =>
+          rows.filter((row) => row.id === id).map((row) => differenceSummary(row, waiting.includes(id))),
+        ),
         ...(last === undefined ? {} : { next_cursor: `${last.open ? "o" : "s"}.${last.place_us}.${last.id}` }),
         server_time: contractInstant(now.epochMicroseconds),
       },
@@ -209,12 +241,15 @@ export async function listStudioDifferences(
   return send(reply, 200, "studio", "StudioDifferencePage", answer.page);
 }
 
+/** Whoever asks, as the authorization module knows them. */
+const viewerOf = (request: FastifyRequest): Actor => request.authenticated?.actor ?? GUEST;
+
 /** One at one instant, held still while its rows are read one after the other, the clock after (T1). */
-async function readOne(tx: Tx, deps: Pick<Deps, "clock">, id: string) {
+async function readOne(tx: Tx, deps: Pick<Deps, "clock">, id: string, viewer: Actor) {
   const [its] = await tx`SELECT 1 FROM app.difference WHERE id = ${id} FOR SHARE`;
   if (its === undefined) return undefined;
   const now = await deps.clock.sample(tx);
-  return { value: await studioDifference(tx, id, await differenceProofsOf(tx, id), now), now };
+  return { value: await studioDifference(tx, id, await differenceProofsOf(tx, id), viewer, now), now };
 }
 
 /**
@@ -249,7 +284,7 @@ export async function getStudioDifference(
   const answer = await deps.sql.begin(async (tx) => {
     const operator = studioActor(request, "getStudioDifference", await deps.clock.sample(tx));
     if ("refusal" in operator) return operator;
-    const read = await readOne(tx, deps, id);
+    const read = await readOne(tx, deps, id, viewerOf(request));
     if (read === undefined) return { refusal: "NOT_FOUND" as const };
     await record(tx, request, operator.userId, "difference.read", id, null, read.now);
     return { value: read.value };
@@ -300,19 +335,20 @@ export async function reconcileStudioDifference(
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
     await record(tx, request, operator.userId, "difference.check", id, reason, now);
-    if (held === undefined || held.settled || asked === null) return { said: "nothing_to_ask" as const };
+    const operatorId = operator.userId;
+    if (held === undefined || held.settled || asked === null) return { said: "nothing_to_ask" as const, operatorId };
     if (asked.askedAt !== null && now.epochMicroseconds < later(asked.askedAt, ASKED_RECENTLY_MS))
-      return { said: "asked_recently" as const };
+      return { said: "asked_recently" as const, operatorId };
     await asked.ask(ASKED_RECENTLY_MS);
-    await addDifferenceStep(tx, id, { kind: "asked", byOperator: operator.userId, note: reason }, now);
+    await addDifferenceStep(tx, id, { kind: "asked", byOperator: operatorId, note: reason }, now);
     await changeDifference(tx, held, now, {});
-    return { its, subject, operatorId: operator.userId };
+    return { its, subject, operatorId };
   });
   if ("refusal" in may) return problem(reply, may.refusal);
   const heard: PartnerReply = "said" in may ? may.said : await askAbout(deps, may.its, may.subject, { ...may, reason });
   const { said, read } = await deps.sql.begin(async (tx) => {
     const none = "said" in may ? false : await unanswered(tx, deps, id, heard);
-    return { said: none ? "unreachable" : heard, read: await readOne(tx, deps, id) };
+    return { said: none ? "unreachable" : heard, read: await readOne(tx, deps, id, viewerOf(request)) };
   });
   if (read === undefined) throw new Error("studio-differences: a difference went missing");
   const difference = await finish(deps, request, operationId, id)(read.value);
@@ -411,8 +447,33 @@ export async function giveBackStudioDifference(
     operationId: "giveBackStudioDifference",
     movesMoney: true,
     run: async (tx, held, operatorId, now) => {
+      const row = await differenceRow(tx, id, now);
+      if (mayGiveBack(row, await correcting(tx, row, now)) === null) return { refusal: "STATE_CONFLICT" };
       if (!(await giveBack(tx, held, { operatorId, reason }, now))) return { refusal: "STATE_CONFLICT" };
       await record(tx, request, operatorId, "difference.give_back", id, reason, now);
+      return undefined;
+    },
+  });
+}
+
+/**
+ * « Proposer un ajustement » (proposeStudioDifferenceCorrection; spec §16; FQ127; T43): one of its options, with why. It
+ * moves nothing until another person approves it.
+ */
+export async function proposeStudioDifferenceCorrection(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { difference_id: id } = request.params as { difference_id: string };
+  const { kind, reason } = request.body as { readonly kind: CorrectionKind; readonly reason: string };
+  return keyedStep(deps, request, reply, {
+    operationId: "proposeStudioDifferenceCorrection",
+    movesMoney: true,
+    run: async (tx, _held, operatorId, now) => {
+      const made = await propose(tx, await differenceRow(tx, id, now), kind, { operatorId, reason }, now);
+      if (made === null) return { refusal: "STATE_CONFLICT" };
+      await record(tx, request, operatorId, "difference.propose_correction", id, reason, now);
       return undefined;
     },
   });
@@ -482,11 +543,87 @@ async function step(
       if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
       const refused = await run(tx, held, operator.userId, now);
       if (refused !== undefined) return refused;
-      const value = await studioDifference(tx, id, await differenceProofsOf(tx, id), now);
+      const value = await studioDifference(tx, id, await differenceProofsOf(tx, id), viewerOf(request), now);
       return {
         ok: { status: receipt === undefined ? 200 : 201, audience: "studio", schema: "StudioDifference", value, now },
       };
     },
     finish(deps, request, operationId, id),
   );
+}
+
+// ---- Corrections.
+
+/**
+ * « Approuver » or « Refuser » (decideStudioCorrection; spec §16; FQ127; T40, T43): one correction, once. Approving is
+ * another person's than its author, and does exactly what was shown, or nothing. Refusing is open to its author too.
+ */
+export async function decideStudioCorrection(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const operationId = "decideStudioCorrection";
+  const { correction_id: id } = request.params as { correction_id: string };
+  const { decision, note } = request.body as { readonly decision: "approve" | "refuse"; readonly note: string };
+  const mayReplay = async (tx: Tx): Promise<Refusing> => {
+    const operator = studioActor(request, operationId, await deps.clock.sample(tx));
+    if ("refusal" in operator) return operator;
+    return (await correctedDifference(tx, id)) === undefined ? { refusal: "NOT_FOUND" } : undefined;
+  };
+  const key = idempotencyKey(request.headers["idempotency-key"]);
+  if (key === undefined) {
+    const refused = await deps.sql.begin(mayReplay);
+    if (refused) return problem(reply, refused.refusal);
+    return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
+  }
+  const actor = request.authenticated?.actor;
+  const callerId = actor?.kind === "studio" ? actor.userId : "";
+  const hash = requestHash(request.method, request.url, request.body);
+  return runCommand(deps, reply, { callerId, operationId, key, hash, mayReplay }, async (tx): Promise<Outcome> => {
+    const first = studioActor(request, operationId, await deps.clock.sample(tx));
+    if ("refusal" in first) return first;
+    const differenceId = await correctedDifference(tx, id);
+    const before = differenceId === undefined ? undefined : await differenceKept(tx, differenceId);
+    if (before === undefined) return { refusal: "NOT_FOUND" };
+    // What it's about, then the difference, then the correction (ADR-077).
+    const subject = await lockSubject(tx, deps.clock, before, await subjectOfDifference(tx, before));
+    const difference = await lockDifference(tx, before.id);
+    const held = await lockCorrection(tx, id);
+    if (difference === undefined || held === undefined)
+      throw new Error("studio-differences: a correction went missing");
+    const now = await deps.clock.sample(tx);
+    const operator = studioActor(request, operationId, now);
+    if ("refusal" in operator) return operator;
+    const expected = ifMatch(request.headers["if-match"]);
+    if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
+    if (held.version !== expected) return { refusal: "VERSION_CONFLICT", facts: { current_version: held.version } };
+    if (held.state === "outdated") return { refusal: "PREVIEW_STALE" };
+    if (held.state !== "proposed") return { refusal: "STATE_CONFLICT" };
+    const said = { operatorId: operator.userId, reason: note };
+    // A role's refusal names nothing: this one says that it's the decision, of whoever proposed it.
+    if (decision === "approve" && !mayApprove(viewerOf(request), held.by_operator, now))
+      return { refusal: "FORBIDDEN", facts: { param: "decision" } };
+    const row = await differenceRow(tx, difference.id, now);
+    const may = await correcting(tx, row, now);
+    if (may.proposed?.id !== id) return { refusal: "PREVIEW_STALE" };
+    if (decision === "refuse") await refuse(tx, held, difference, said, now);
+    else if (may.waitsFor !== null) return { refusal: "STATE_CONFLICT" };
+    else await approve(tx, held, row, { difference, subject }, said, now);
+    await record(
+      tx,
+      request,
+      operator.userId,
+      decision === "approve" ? "correction.approve" : "correction.refuse",
+      id,
+      note,
+      now,
+    );
+    const nothingWaits = { offers: [], waitsFor: null, proposed: null };
+    const value = (await correctionsOf(tx, difference.id, nothingWaits, viewerOf(request), now)).find(
+      (each) => each["id"] === id,
+    );
+    if (value === undefined) throw new Error("studio-differences: a correction went missing");
+    return { ok: { status: 201, audience: "studio", schema: "StudioCorrection", value, now } };
+  });
 }

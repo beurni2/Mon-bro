@@ -5,7 +5,7 @@
 // approves it: nobody types an amount or an account.
 import Type from "typebox";
 
-import { amountXof, BranchRef, id, input, instant, noteText, version } from "../common.ts";
+import { amountXof, BranchRef, id, input, instant, noteText, totalXof, version } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { moneyReference, simulated } from "./payments.ts";
 import { saleReference } from "./shop-money.ts";
@@ -16,7 +16,7 @@ const reason = () => noteText(500, "Why, kept in the audit trail (spec §19).");
 
 export const CorrectionKind = named(
   "CorrectionKind",
-  "What a correction says happened. keep_ours: our record is right, the partner writes it, and nothing moves. match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
+  "What a correction says happened. keep_ours: our record is right, whatever the partner's says, and it wrote so: nothing moves, and the same words of its open nothing again, unless they're then about money that a statement has at last or that's still to give back; but for a refund or a payout still waiting, then confirmed at our sum (`effect.confirms_xof`). match_payment: a payment of more than was asked is its order's after all (`effect.order`), while that order still waits for it, and what's above the sum asked goes back. partner_fee: the partner kept it as its fee. loss: nobody can be made to bear it, so it's written off, and neither the shop nor the buyer pays it; what a buyer received by it counts as given back to them (T39). shop_bears, for a payment taken back alone: the shop bears it, out of its share while the partner holds it, else as a debt, and never for more than it had. None says that the partner did or didn't move money: only its own evidence does (T34).",
   Type.Enum(["keep_ours", "match_payment", "partner_fee", "loss", "shop_bears"]),
 );
 
@@ -30,13 +30,19 @@ export const CorrectionEffect = named(
   "CorrectionEffect",
   "What a correction would do, each sum worked out by the server (T43); with match_payment alone, the `order` it would pay for. It changes our accounts alone: a refund it owes leaves by the usual way, and money it frees with a later payout.",
   Type.Object({
-    amount_xof: amountXof("The sum it's about; 0 with keep_ours."),
+    amount_xof: totalXof("The sum it's about; 0 with keep_ours."),
     refund_xof: amountXof("With match_payment: what's above the sum asked, owed back to its buyer."),
     shop_loses_xof: amountXof("What would come off the shop's share, not paid out yet."),
     shop_owes_xof: amountXof("What the shop would have to give back, because it was already paid."),
-    lost_xof: amountXof("What would be written off as lost."),
+    lost_xof: totalXof("What would be written off as lost."),
     left_xof: amountXof("With shop_bears: what nobody would bear yet. It stays open for another correction."),
     order: opt(CorrectionOrder),
+    confirms_xof: opt(
+      amountXof(
+        "With a refund or a payout that still waits for the partner's word: it's then confirmed (S10, S11), at our sum, this one, and at the partner's moment. Whoever approves it says that it moved. Absent when it was confirmed already, was refused, or there's none.",
+        1,
+      ),
+    ),
     frees: Type.Array(
       Type.Object({
         sale_id: id(),
@@ -50,7 +56,8 @@ export const CorrectionEffect = named(
       }),
       {
         maxItems: 200,
-        description: "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left.",
+        description:
+          "Each sale it would stop holding. Empty when it holds none, or when nothing of it would be left. Of a correction that waits, as it is now; once decided, as it was proposed.",
       },
     ),
   }),
@@ -71,7 +78,7 @@ export const CorrectionOption = named(
 
 export const CorrectionWait = named(
   "CorrectionWait",
-  "What the partner still has to answer before anything can be corrected (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected.",
+  "What the partner still has to answer before anything can be corrected about a payment or one of its refunds (ADR-077): another refund (S10) or payout (S11) of the same sale, on its way. Never the one that's to be corrected, nor one it answered already and that waits for a person too. Nothing has to come before the correction of a payout.",
   Type.Object({
     kind: Type.Enum(["refund", "payout"]),
     id: id(),
@@ -103,7 +110,7 @@ export const StudioCorrection = named(
     decision_note: opt(Type.String({ description: "What whoever decided wrote." })),
     can_approve: Type.Boolean({
       description:
-        "This operator may approve it now: it's `proposed`, by someone else (FQ127). While it's `proposed`, anyone with the role may refuse it, its author included.",
+        "This operator may approve it now: it's `proposed`, by someone else (FQ127), and nothing has to come first. While `options_wait_for` is there it's false for everyone, and approving answers STATE_CONFLICT; so false alone doesn't say who proposed it (`by`). While it's `proposed`, anyone with the role may refuse it, its author included.",
     }),
     version: version(),
   }),

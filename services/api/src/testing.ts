@@ -32,7 +32,7 @@ export {
   type SimulatedPlays,
 } from "./money/simulated-partner.ts";
 export type { ServerNow } from "./time/clock.ts";
-export { heldOf, post, type DebitEvent, type Source } from "./money/journal.ts";
+export { heldOf, post, postOutside, type DebitEvent, type Source } from "./money/journal.ts";
 export {
   endOrder,
   giveBack,
@@ -70,10 +70,12 @@ export { askPartner } from "./money/payment-jobs.ts";
 export { askRefund } from "./money/refund-jobs.ts";
 export { askPayout, ensurePayouts } from "./money/payout-jobs.ts";
 export { addDifferenceStep, changeDifference } from "./money/differences.ts";
+export { differenceRow } from "./money/difference-reads.ts";
+export { propose as proposeCorrection } from "./money/corrections.ts";
 export { compareStatement, daysToAsk, ensureStatements, keepStatement, missingDays } from "./money/statements.ts";
 export { attachDifferenceProofs } from "./studio-proofs.ts";
 export { addPayoutStep, lockPayouts, makePayout } from "./money/payouts.ts";
-export { saleMoney, salesMoney, shareOf, type Hold, type SaleMoney } from "./money/shares.ts";
+export { reasonsOf, saleMoney, salesMoney, shareOf, type Hold, type SaleMoney } from "./money/shares.ts";
 export { openNumber, payoutKeys, sealNumber } from "./money/payout-number.ts";
 export { numbersIn } from "./ai/amounts.ts";
 export { carriedAt, HOWS as FACT_HOWS, numberSaid, wordsOf } from "./ai/facts.ts";

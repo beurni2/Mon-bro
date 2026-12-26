@@ -5,7 +5,8 @@
 // date what's open, and settles what no longer differs. It posts nothing, and doing it twice changes nothing.
 //
 // - Ours is what we recorded on the partner's word, or only what we asked for while that isn't settled.
-// - Theirs is what a statement has; of a movement no statement has yet, what the partner last told us of it.
+// - Theirs is what a statement has; of a movement no statement has yet, what the partner last told us of it. That it says
+//   what we have doesn't stand for the statement of the day our own movement was on: it has it, or the two differ.
 // - What a statement shows, the partner's own answer doesn't settle: it then contradicts itself. A later statement does,
 //   or our side taking what it says.
 //
@@ -52,6 +53,8 @@ interface Ours {
   readonly recorded: boolean;
   /** Whether it said otherwise of it since, in a message. */
   readonly denied?: boolean;
+  /** What else left there and two people wrote off, a fee or a loss (FQ127): our books hold it as gone too. */
+  readonly offXof?: number;
 }
 /** A movement as the partner has it. */
 interface Told {
@@ -60,11 +63,15 @@ interface Told {
   /** Its sum, each time. */
   readonly amountXof: number;
   readonly times: number;
+  /** The sum of each line of its statements that has it, less than nothing for one the other way; none in its word alone. */
+  readonly parts: readonly number[];
   readonly at: bigint;
   /** The last statement that has it. */
   readonly statementId: string | null;
   /** Whether that statement names another shop than ours: it's then another movement than ours, under its reference. */
   readonly elsewhere: boolean;
+  /** Of one a statement has: whether the partner's last word of it is that it didn't leave, came back, or was another sum. */
+  readonly denied?: boolean;
 }
 
 /** What a difference is about: what's here of its movement, and nothing for one that nothing here is about. */
@@ -83,11 +90,27 @@ interface Gap {
   readonly ours: Ours | null;
   readonly told: Told | null;
   readonly statementId: string | null;
+  /**
+   * Whether what left there may be written off: statements have all of it, and the partner's last word doesn't deny it, since
+   * what a message or its record says alone may be taken back. Of a refund or a payout, they have our own movement too,
+   * whole, since another may be that very money, or the rest of it.
+   */
+  readonly stated: boolean;
 }
 /** What differs of a payment, a refund, a payout or a debt, and the partner's references for each movement it has. */
 interface Looked {
   readonly gaps: readonly Gap[];
   readonly names: readonly string[];
+}
+/** The same of a refund or a payout, with all that the partner has of it. */
+interface LookedInstruction extends Looked {
+  readonly theirs: readonly Told[];
+  /** Whether two people corrected something of it. */
+  readonly corrected: boolean;
+  /** Our own movement, once it's confirmed: the partner's reference for it, and all that our books say left by it. */
+  readonly own: { readonly reference: string | null; readonly amountXof: number } | null;
+  /** Whether it still waits for its money to leave. */
+  readonly waits: boolean;
 }
 
 /** An open difference `f` whose movement was nothing here. */
@@ -141,6 +164,7 @@ async function inStatements(
       direction: Way;
       each_xof: number;
       times: number;
+      parts: number[];
       at_us: string;
       statement_id: string;
       elsewhere: boolean;
@@ -151,10 +175,12 @@ async function inStatements(
            -- what went. One that came and went back whole moved nothing.
            CASE WHEN m.alike THEN m.each ELSE abs(m.moved) END::float8 AS each_xof,
            CASE WHEN m.alike THEN m.lines ELSE 1 END::int4 AS times,
+           array(SELECT part * sign(m.moved) FROM unnest(m.parts) part)::float8[] AS parts,
            ${us(tx, tx`m.at`)} AS at_us, m.statement_id, m.elsewhere
     FROM (
       SELECT l.provider_reference AS reference, min(l.amount_xof) AS each, count(*) AS lines, min(l.effective_at) AS at,
              sum(CASE l.direction WHEN 'in' THEN l.amount_xof ELSE -l.amount_xof END) AS moved,
+             array_agg(CASE l.direction WHEN 'in' THEN l.amount_xof ELSE -l.amount_xof END) AS parts,
              min(l.amount_xof) = max(l.amount_xof) AND min(l.direction) = max(l.direction)
                AND count(*) <= ${MOST_TIMES} AS alike,
              (array_agg(s.id ORDER BY s.day DESC))[1] AS statement_id,
@@ -170,23 +196,26 @@ async function inStatements(
     direction: row.direction,
     amountXof: row.each_xof,
     times: row.times,
+    parts: row.parts,
     at: fromMicros(row.at_us) ?? 0n,
     statementId: row.statement_id,
     elsewhere: row.elsewhere,
   }));
 }
 
+/** What the partner said of a movement, by its own reference. */
+interface Said {
+  readonly reference: string;
+  readonly status: string;
+  readonly amount_xof: number;
+  readonly at_us: string | null;
+}
 /**
- * What the partner's messages last told for certain of the movements of `kind` that `which` chooses (a condition on `m`),
- * by its own reference: one in progress, or in a code nobody mapped, says nothing of what moved.
+ * What the partner's messages last said for certain of the movements of `kind` that `which` chooses (a condition on `m`):
+ * one in progress, or in a code nobody mapped, says nothing of what moved.
  */
-async function inMessages(
-  tx: Tx,
-  { provider, environment }: Partner,
-  kind: Movement["kind"],
-  which: Sql,
-): Promise<Told[]> {
-  const rows = await tx<{ reference: string; status: string; amount_xof: number; at_us: string | null }[]>`
+const inMessages = (tx: Tx, { provider, environment }: Partner, kind: Movement["kind"], which: Sql) =>
+  tx<Said[]>`
     SELECT DISTINCT ON (m.said ->> 'providerReference') m.said ->> 'providerReference' AS reference,
            m.said ->> 'status' AS status, (m.said ->> 'amount')::float8 AS amount_xof, m.said ->> 'effectiveAt' AS at_us
     FROM app.partner_message m
@@ -194,24 +223,33 @@ async function inMessages(
       AND m.said ->> 'currency' = 'XOF' AND m.said ->> 'status' NOT IN ('pending', 'unknown') AND (${which})
     ORDER BY m.said ->> 'providerReference', m.received_at DESC, m.id DESC
   `;
-  return rows.flatMap((row) => told(kind, row));
-}
 /** A movement that moved, as the partner said it; nothing for one it said didn't, or no longer. */
-function told(
-  kind: Movement["kind"],
-  row: { readonly reference: string; status: string; amount_xof: number; at_us: string | null },
-): Told[] {
+function told(kind: Movement["kind"], row: Said): Told[] {
   const at = fromMicros(row.at_us);
   if (row.status !== "confirmed" || at === null) return [];
   const direction = kind === "collection" || kind === "repayment" ? "in" : "out";
   const { reference, amount_xof: amountXof } = row;
-  return [{ reference, direction, amountXof, times: 1, at, statementId: null, elsewhere: false }];
+  return [{ reference, direction, amountXof, times: 1, parts: [], at, statementId: null, elsewhere: false }];
 }
 /** What statements have, and of the movements they don't, what the partner said. */
 const withWords = (lines: readonly Told[], words: readonly Told[]): Told[] => [
   ...lines,
   ...words.filter(({ reference }) => !lines.some((line) => line.reference === reference)),
 ];
+/** All that moved of one there; and, when it went in parts, each of them: the partner's word of it may say any. */
+const sums = ({ amountXof, times, parts }: Told): readonly number[] => [
+  amountXof * times,
+  ...(parts.every((part) => part > 0) ? parts : []),
+];
+const isStated = ({ statementId, denied }: Told): boolean => statementId !== null && denied !== true;
+/** Each of `lines`, with whether what the partner last said of it denies it. */
+const denying = (lines: readonly Told[], words: readonly Said[]): Told[] =>
+  lines.map((line) => {
+    const last = words.find(({ reference }) => reference === line.reference);
+    return last === undefined || (last.status === "confirmed" && sums(line).includes(last.amount_xof))
+      ? line
+      : { ...line, denied: true };
+  });
 
 /** The statement of each day `ours` moved on, among those that are here, by its day. */
 async function statementsOf(
@@ -232,9 +270,10 @@ async function statementsOf(
 
 /**
  * What differs between what we have of a payment, a refund, a payout or a debt, and what the partner has. An instruction
- * of ours carried out again, for the same sum, is one movement there `times`; for another sum, a movement we don't have.
+ * of ours carried out again, for the same sum, is one movement there `times`, on the day of the last; for another sum, a
+ * movement we don't have. What we wait for, and that its statements have in parts, isn't it yet, even when they add up.
  * One we recorded is missing there once the statement of its day is here, and not before, unless the partner denied it; or
- * when a statement has it for another shop.
+ * when a statement has it for another shop. Where something was written off, all that moved there is compared.
  */
 async function gapsOf(
   tx: Tx,
@@ -246,32 +285,63 @@ async function gapsOf(
   const statements = await statementsOf(tx, partner, ours);
   const left = [...theirs];
   const gaps: Gap[] = [];
-  for (const mine of ours) {
-    const own = left.findIndex(({ reference }) => reference === mine.reference);
+  /** Whether what's not our own movement of a refund or a payout may be written off, for all that this one says. */
+  const besides =
+    (about.refund_id === undefined && about.payout_id === undefined) ||
+    ours.some(
+      ({ reference, amountXof, recorded }) =>
+        recorded &&
+        amountXof > 0 &&
+        theirs.some(
+          (its) =>
+            its.reference === reference && isStated(its) && !its.elsewhere && its.amountXof * its.times >= amountXof,
+        ),
+    );
+  for (const { offXof: off = 0, ...own } of ours) {
+    const mine = { ...own, amountXof: own.amountXof + off };
+    const named = left.findIndex(({ reference }) => reference === mine.reference);
     // What we only asked for may have moved under a reference it never named.
-    const place = own === -1 && !mine.recorded ? left.findIndex(({ elsewhere }) => !elsewhere) : own;
+    const place = named === -1 && !mine.recorded ? left.findIndex(({ elsewhere }) => !elsewhere) : named;
     const [its] = place === -1 ? [] : left.splice(place, 1);
-    if (its === undefined || its.elsewhere) {
+    if (its === undefined || (its.elsewhere && own.amountXof > 0)) {
       const statementId = its?.statementId ?? statements.get(dayOf(mine.at)) ?? null;
       if (mine.recorded && (statementId !== null || mine.denied === true))
-        gaps.push({ about, kind: "ours_only", ours: mine, told: null, statementId });
+        gaps.push({ about, kind: "ours_only", ours: mine, told: null, statementId, stated: true });
       continue;
     }
     const instructed = about.movement === "refund" || about.movement === "payout";
     const again = left.filter(
       ({ amountXof, elsewhere }) =>
-        instructed && !elsewhere && mine.recorded && amountXof === mine.amountXof && amountXof === its.amountXof,
+        instructed && !elsewhere && mine.recorded && amountXof === own.amountXof && amountXof === its.amountXof,
     );
     for (const one of again) left.splice(left.indexOf(one), 1);
     const times = again.reduce((sum, one) => sum + one.times, its.times);
     const statementId = again.reduce((id, one) => one.statementId ?? id, its.statementId);
-    if (its.amountXof !== mine.amountXof || (times > 1 && mine.recorded)) {
-      const kind = its.amountXof === mine.amountXof ? "twice" : "amount";
-      gaps.push({ about, kind, ours: mine, told: { ...its, times }, statementId });
-    } else if (mine.denied === true) gaps.push({ about, kind: "ours_only", ours: mine, told: null, statementId: null });
+    const stated = [its, ...again].every(isStated) && (own.amountXof > 0 || besides);
+    const all = its.amountXof * times;
+    if (off > 0) {
+      if (all !== mine.amountXof)
+        gaps.push({
+          about,
+          kind: "amount",
+          ours: mine,
+          told: { ...its, amountXof: all, times: 1 },
+          statementId,
+          stated,
+        });
+    } else if (
+      mine.recorded ? all !== mine.amountXof : its.amountXof !== mine.amountXof || its.parts.length > its.times
+    ) {
+      const kind = mine.recorded && its.amountXof === mine.amountXof ? "twice" : "amount";
+      const at = again.reduce((last, one) => (one.at > last ? one.at : last), its.at);
+      gaps.push({ about, kind, ours: mine, told: { ...its, times, at }, statementId, stated });
+    } else if (mine.denied === true)
+      gaps.push({ about, kind: "ours_only", ours: mine, told: null, statementId: null, stated: true });
   }
-  for (const one of left)
-    gaps.push({ about, kind: "partner_only", ours: null, told: one, statementId: one.statementId });
+  for (const one of left) {
+    const { statementId } = one;
+    gaps.push({ about, kind: "partner_only", ours: null, told: one, statementId, stated: isStated(one) && besides });
+  }
   return gaps;
 }
 
@@ -333,27 +403,40 @@ async function gapsOfPayments(tx: Tx, partner: Partner, payments: readonly [Paym
     const recorded = { reference, amountXof, at, recorded: true };
     // One nobody asked for that its day's statement doesn't have, or has for another shop, is in our books alone.
     const lacks = line.every(({ elsewhere }) => elsewhere) && (await statementsOf(tx, partner, [recorded])).size > 0;
-    if (lacks || (held.get(debitId)?.unexplained_funds ?? 0) === 0)
-      gaps.push(...(await gapsOf(tx, partner, about, [recorded], line)));
+    const explained = (held.get(debitId)?.unexplained_funds ?? 0) === 0;
+    const own = lacks || explained ? await gapsOf(tx, partner, about, [recorded], line) : [];
+    // Once two people settled that it's there all the same, nobody has said yet whose it is.
+    if (explained || (lacks && (await kept(tx, partner, own)).size === 0)) gaps.push(...own);
     else {
       // Recorded as it came, and nobody has said yet whose it is: it differs from what we asked for, if we did.
       const { asked_xof: asked } = row;
       const askedAt = fromMicros(row.asked_us) ?? at;
       const [has] = line;
       const statementId = has?.statementId ?? null;
+      const stated = statementId !== null;
       const its =
         has !== undefined && has.amountXof !== asked
           ? has
-          : ({ reference, direction: "in", amountXof, times: 1, at, statementId, elsewhere: false } as const);
+          : ({
+              reference,
+              direction: "in",
+              amountXof,
+              times: 1,
+              parts: [],
+              at,
+              statementId,
+              elsewhere: false,
+            } as const);
       gaps.push(
         asked === null || asked === amountXof
-          ? { about, kind: "partner_only", ours: null, told: its, statementId }
+          ? { about, kind: "partner_only", ours: null, told: its, statementId, stated }
           : {
               about,
               kind: "amount",
               ours: { reference, amountXof: asked, at: askedAt, recorded: false },
               told: its,
               statementId,
+              stated,
             },
       );
     }
@@ -369,14 +452,54 @@ async function gapsOfPayments(tx: Tx, partner: Partner, payments: readonly [Paym
   return { gaps, names: names.filter(isTheirs) };
 }
 
+/**
+ * What two people wrote off of the movements of a kind that `which` chooses (a condition on `f`, of `app.difference`): what
+ * left there and nothing of ours asked for, by the partner's references.
+ */
+async function writtenOff(
+  tx: Tx,
+  { provider, environment }: Partner,
+  movement: DifferenceMovement,
+  which: Sql,
+): Promise<readonly { readonly reference: string; readonly amountXof: number; readonly at: bigint }[]> {
+  const rows = await tx<{ reference: string; amount_xof: number; at_us: string | null }[]>`
+    SELECT f.provider_reference AS reference, sum(c.amount_xof)::float8 AS amount_xof, ${us(tx, tx`min(f.partner_at)`)} AS at_us
+    FROM app.difference f JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
+    WHERE f.provider = ${provider} AND f.environment = ${environment} AND f.movement = ${movement}
+      AND c.kind IN ('partner_fee', 'loss') AND (${which})
+    GROUP BY f.provider_reference ORDER BY 1
+  `;
+  return rows.map(({ reference, amount_xof: amountXof, at_us: at }) => ({
+    reference,
+    amountXof,
+    at: fromMicros(at) ?? 0n,
+  }));
+}
+/** What we have, with what was written off: of a movement of ours, or of one that's nothing else here. */
+const withWrittenOff = (ours: readonly Ours[], off: Awaited<ReturnType<typeof writtenOff>>): Ours[] => [
+  ...off
+    .filter(({ reference }) => !ours.some((its) => its.reference === reference))
+    .map(({ reference, amountXof: offXof, at }) => ({ reference, amountXof: 0, offXof, at, recorded: true })),
+  ...ours.map((its) => {
+    const more = off.find(({ reference }) => reference === its.reference);
+    return more === undefined ? its : { ...its, offXof: more.amountXof };
+  }),
+];
+
 /** Those of a refund or a payout: once refused, or closed, what the partner has of it is a movement we don't. */
-async function gapsOfInstruction(tx: Tx, partner: Partner, table: InstructionTable, id: string): Promise<Looked> {
+async function gapsOfInstruction(
+  tx: Tx,
+  partner: Partner,
+  table: InstructionTable,
+  id: string,
+): Promise<LookedInstruction> {
   const [its] = await tx<
     {
       reference: string;
       amount_xof: number;
       state: string;
       doubted: boolean;
+      corrected: boolean;
       failed: boolean;
       provider_reference: string | null;
       confirmed_us: string | null;
@@ -387,6 +510,8 @@ async function gapsOfInstruction(tx: Tx, partner: Partner, table: InstructionTab
   >`
     SELECT i.reference, i.amount_xof::float8 AS amount_xof, i.state, i.provider_reference,
            coalesce(i.trouble IN ('mismatch', 'unknown_status'), false) AS doubted,
+           EXISTS (SELECT 1 FROM app.difference f JOIN app.correction c ON c.difference_id = f.id
+                   WHERE f.${tx(`${table}_id`)} = i.id AND c.state = 'approved') AS corrected,
            EXISTS (SELECT 1 FROM app.${tx(`${table}_event`)} e
                    WHERE e.${tx(`${table}_id`)} = i.id AND e.kind = 'failed') AS failed,
            ${us(tx, tx`i.confirmed_at`)} AS confirmed_us, ${us(tx, tx`i.sent_at`)} AS sent_us,
@@ -401,26 +526,27 @@ async function gapsOfInstruction(tx: Tx, partner: Partner, table: InstructionTab
   `;
   if (its === undefined) throw new Error(`differences: no such ${table}`);
   const sentAt = fromMicros(its.sent_us);
-  if (sentAt === null) return { gaps: [], names: [] };
+  if (sentAt === null) return { gaps: [], names: [], theirs: [], corrected: false, own: null, waits: true };
   // What it last said for certain of each movement of this instruction: one in progress may be an older word come late.
-  const words = await tx<{ reference: string; status: string; amount_xof: number; at_us: string | null }[]>`
+  const words = await tx<Said[]>`
     SELECT DISTINCT ON (provider_reference) provider_reference AS reference, said AS status,
            amount_xof::float8 AS amount_xof, ${us(tx, tx`effective_at`)} AS at_us
     FROM app.${tx(`${table}_event`)}
     WHERE ${tx(`${table}_id`)} = ${id} AND provider_reference IS NOT NULL AND said NOT IN ('pending', 'unknown')
     ORDER BY provider_reference, seq DESC
   `;
-  const names = [...words.map(({ reference }) => reference), its.provider_reference].filter((name) => name !== null);
+  // Every movement it named of this instruction, in progress too.
+  const named = await tx<{ reference: string }[]>`
+    SELECT DISTINCT provider_reference AS reference FROM app.${tx(`${table}_event`)}
+    WHERE ${tx(`${table}_id`)} = ${id} AND provider_reference IS NOT NULL ORDER BY 1
+  `;
+  const names = [...named.map(({ reference }) => reference), its.provider_reference].filter((name) => name !== null);
   const others = await tx<{ named: string }[]>`
     SELECT provider_reference AS named FROM app.${tx(table)}
     WHERE provider = ${partner.provider} AND environment = ${partner.environment} AND state = 'confirmed' AND id <> ${id}
       AND provider_reference = ANY (${names})
   `;
   const isIts = (reference: string) => !others.some(({ named }) => named === reference);
-  const theirs = withWords(
-    await inStatements(tx, partner, table, names, its.reference, its.merchant_id),
-    its.doubted ? words.flatMap((word) => told(table, word)) : [],
-  ).filter(({ reference }) => isIts(reference));
   const confirmedAt = its.state === "confirmed" ? fromMicros(its.confirmed_us) : null;
   const waits = (its.state === "submitted" || its.state === "exception") && !its.failed;
   const { amount_xof: amountXof } = its;
@@ -430,13 +556,131 @@ async function gapsOfInstruction(tx: Tx, partner: Partner, table: InstructionTab
       : waits
         ? [{ reference: null, amountXof, at: sentAt, recorded: false }]
         : [];
+  const due = confirmedAt !== null && (await statementsOf(tx, partner, ours)).size > 0;
+  const theirs = withWords(
+    denying(await inStatements(tx, partner, table, names, its.reference, its.merchant_id), words),
+    // What was corrected stands against what it says, statement or not; but that it says what we have of our own movement
+    // doesn't stand for the statement of its day, only that it says another sum.
+    (its.doubted || its.corrected ? words : [])
+      .flatMap((word) => told(table, word))
+      .filter((word) => !due || word.reference !== its.provider_reference || word.amountXof !== amountXof),
+  ).filter(({ reference }) => isIts(reference));
   const about: About = {
     movement: table,
     direction: "out",
     ...(table === "refund" ? { refund_id: id } : { payout_id: id }),
     ...(its.payment_id === null ? {} : { payment_id: its.payment_id }),
   };
-  return { gaps: await gapsOf(tx, partner, about, ours, theirs), names: names.filter(isIts) };
+  // Of its own movements, and of those that were nothing here before.
+  const which = tx`f.${tx(`${table}_id`)} = ${id}
+    OR (${ofNothing(tx)} AND f.provider_reference = ANY (${theirs.map(({ reference }) => reference)}))`;
+  const all = withWrittenOff(ours, await writtenOff(tx, partner, table, which));
+  const own = confirmedAt === null ? undefined : all.find(({ reference }) => reference === its.provider_reference);
+  return {
+    gaps: await gapsOf(tx, partner, about, all, theirs),
+    names: names.filter(isIts),
+    theirs,
+    corrected: its.corrected,
+    own: own === undefined ? null : { reference: own.reference, amountXof: own.amountXof + (own.offXof ?? 0) },
+    waits,
+  };
+}
+
+/** A movement of a refund or a payout that the partner's last word leaves in doubt. */
+interface Doubt {
+  readonly reference: string;
+  /** What the partner has of it all the same, by its statements or an earlier word: 0 for nothing. */
+  readonly amountXof: number;
+  /** Whether that word is certain: our side kept, on the partner's written answer, then settles it (`keptAsSaid`). */
+  readonly certain: boolean;
+}
+/** The words that say whether the money moved. One that came back did, and nobody has said yet what becomes of it. */
+const CERTAIN: readonly string[] = ["confirmed", "failed", "not_received"];
+/**
+ * The movements of a refund or a payout that the partner's last word leaves in doubt: in progress, in a code nobody mapped,
+ * or with another sum than its statements have; than ours, for our own movement that they don't have yet. Our own is in
+ * doubt too once it came back, and any other then left nothing. Not one for which two people settled that our side is right,
+ * as long as it says of it what it said then, or what we say (FQ127).
+ */
+export async function inDoubt(
+  tx: Tx,
+  partner: Partner,
+  table: InstructionTable,
+  id: string,
+  looked?: LookedInstruction,
+): Promise<readonly Doubt[]> {
+  const { names, theirs, own, waits } = looked ?? (await gapsOfInstruction(tx, partner, table, id));
+  const events = tx`app.${tx(`${table}_event`)} e WHERE e.${tx(`${table}_id`)} = ${id}`;
+  const words = await tx<{ reference: string; said: string; amount_xof: number | null }[]>`
+    SELECT named.reference, last.said, last.amount_xof::float8 AS amount_xof
+    FROM (SELECT DISTINCT e.provider_reference AS reference FROM ${events} AND e.provider_reference = ANY (${[...names]})) named
+    CROSS JOIN LATERAL (
+      -- One in progress may be an older word come late.
+      SELECT e.said, e.amount_xof FROM ${events} AND ${stillSaid(tx, table)}
+        AND (e.provider_reference IS NULL OR e.provider_reference = named.reference)
+      ORDER BY e.said = 'pending', e.seq DESC LIMIT 1) last
+  `;
+  const doubted: Doubt[] = [];
+  for (const { reference, ...word } of words) {
+    const its = theirs.find((one) => one.reference === reference);
+    const has = its === undefined ? [0] : sums(its);
+    const ours = own?.reference === reference;
+    const certain = CERTAIN.includes(word.said);
+    const left =
+      word.said === "confirmed" ? word.amount_xof : certain || (word.said === "reversed" && !ours && !waits) ? 0 : null;
+    if (left !== null && (ours && its?.statementId == null ? [own.amountXof] : has).includes(left)) continue;
+    if (!(await keptAsSaid(tx, partner, table, id, reference)))
+      doubted.push({ reference, amountXof: its?.amountXof ?? 0, certain });
+  }
+  return doubted;
+}
+
+/** Of the steps `e` of one: those that say something of it, but an answer nobody could read, once another came. */
+const stillSaid = (tx: Tx, table: "payment" | InstructionTable) => tx`
+  (e.said IS NOT NULL AND NOT (e.said = 'unknown' AND e.provider_reference IS NULL AND EXISTS (
+     SELECT 1 FROM app.${tx(`${table}_event`)} x
+     WHERE x.${tx(`${table}_id`)} = e.${tx(`${table}_id`)} AND x.kind = 'answered' AND x.seq > e.seq)))`;
+/**
+ * Whether two people settled that our side of a movement is right, on the partner's written word (FQ127), and it says of it
+ * since, for certain, what it said then, or what either side of the difference they settled says. Anything else is in doubt,
+ * and so is money that came back: what they settled was about the money that moved, and not about its return.
+ */
+export async function keptAsSaid(
+  tx: Tx,
+  { provider, environment }: Partner,
+  table: "payment" | InstructionTable,
+  id: string,
+  reference: string,
+): Promise<boolean> {
+  const last = (until: Sql) => tx`(
+    SELECT e.said, e.amount_xof FROM app.${tx(`${table}_event`)} e
+    WHERE e.${tx(`${table}_id`)} = ${id} AND e.said <> 'pending' AND ${stillSaid(tx, table)}
+      AND (e.provider_reference IS NULL OR e.provider_reference = ${reference}) AND ${until}
+    ORDER BY e.seq DESC LIMIT 1)`;
+  const [row] = await tx<[{ kept: boolean }]>`
+    SELECT EXISTS (
+      SELECT 1 FROM app.difference f JOIN app.correction c ON c.difference_id = f.id
+      CROSS JOIN LATERAL ${last(tx`true`)} now
+      LEFT JOIN LATERAL ${last(tx`e.at <= c.decided_at`)} before ON true
+      WHERE f.provider = ${provider} AND f.environment = ${environment} AND f.movement = ${table}
+        AND c.state = 'approved' AND c.kind = 'keep_ours'
+        -- One carried out again, for the same sum, is another movement of the same difference.
+        AND (f.provider_reference = ${reference} ${
+          table === "payment"
+            ? tx``
+            : tx`OR (f.kind = 'twice' AND f.${tx(`${table}_id`)} = ${id} AND EXISTS (
+                   SELECT 1 FROM app.${tx(`${table}_event`)} e
+                   WHERE e.${tx(`${table}_id`)} = ${id} AND e.provider_reference = ${reference}
+                     AND e.amount_xof = f.partner_xof))`
+        })
+        AND ((now.said = ANY (${[...CERTAIN]})
+              AND ROW (now.said, now.amount_xof) IS NOT DISTINCT FROM ROW (before.said, before.amount_xof))
+             OR CASE WHEN now.said = 'confirmed' THEN now.amount_xof WHEN now.said IN ('failed', 'not_received') THEN 0 END
+                IN (coalesce(f.partner_xof * f.partner_times, 0),
+                    CASE WHEN f.kind = 'twice' THEN f.partner_xof ELSE coalesce(f.partner_xof * f.partner_times, 0) END,
+                    CASE WHEN f.provider_reference = ${reference} THEN coalesce(f.ours_xof, 0) ELSE 0 END))) AS kept
+  `;
+  return row.kept;
 }
 
 /** Those of what a shop gave back of a debt: what was counted, and what the partner told of and couldn't be. */
@@ -470,7 +714,9 @@ async function gapsOfDebt(tx: Tx, partner: Partner, debtId: string): Promise<Loo
   const theirs = withWords(
     await inStatements(tx, partner, "repayment", names, debt.reference, debt.merchant_id),
     // The word we counted it on doesn't stand for the statement that lacks it: only one of another sum, or not counted.
-    words.filter((word) => !ours.some((its) => its.reference === word.reference && its.amountXof === word.amountXof)),
+    words
+      .flatMap((word) => told("repayment", word))
+      .filter((word) => !ours.some((its) => its.reference === word.reference && its.amountXof === word.amountXof)),
   );
   const others = await tx<{ named: string }[]>`
     SELECT provider_reference AS named FROM app.shop_debt_return
@@ -487,10 +733,20 @@ async function gapOfStray(tx: Tx, partner: Partner, kind: StatementLine["kind"],
   const lines = await inStatements(tx, partner, kind, [reference], null, null);
   const words =
     kind === "reversal" ? [] : await inMessages(tx, partner, kind, tx`m.said ->> 'providerReference' = ${reference}`);
-  const [its] = withWords(lines, words);
-  if (its === undefined) return { gaps: [], names: [] };
-  const about = { movement: MOVEMENT_OF[kind], direction: its.direction };
-  return { gaps: await gapsOf(tx, partner, about, [], [its]), names: [] };
+  const [its] = withWords(
+    denying(lines, words),
+    words.flatMap((word) => told(kind === "reversal" ? "collection" : kind, word)),
+  );
+  const movement = MOVEMENT_OF[kind];
+  const off = await writtenOff(tx, partner, movement, tx`${ofNothing(tx)} AND f.provider_reference = ${reference}`);
+  const direction = its?.direction ?? "out";
+  // More came back than left: all that came is money in that nothing of ours asked for, what we wrote off as gone too.
+  const back = off.reduce((sum, { amountXof }) => sum + amountXof, 0);
+  const theirs =
+    its?.direction === "in" && back > 0 ? { ...its, amountXof: its.amountXof * its.times + back, times: 1 } : its;
+  const ours = direction === "in" ? [] : withWrittenOff([], off);
+  const gaps = await gapsOf(tx, partner, { movement, direction }, ours, theirs === undefined ? [] : [theirs]);
+  return { gaps, names: [] };
 }
 
 // ---- Kept.
@@ -500,6 +756,7 @@ interface Row {
   kind: DifferenceKind;
   movement: DifferenceMovement;
   provider_reference: string;
+  direction: Way;
   payment_id: string | null;
   refund_id: string | null;
   payout_id: string | null;
@@ -559,7 +816,9 @@ const saysSo = (row: Row, gap: Gap, now: ServerNow): boolean => {
 
 /** One step of a difference's history (the contract's DifferenceEvent). */
 export interface DifferenceStep {
-  readonly kind: "found" | "asked" | "answered" | "no_answer" | "followed" | "proof_added" | "given_back" | "settled";
+  readonly kind:
+    | ("found" | "asked" | "answered" | "no_answer" | "followed" | "proof_added" | "given_back" | "settled")
+    | ("proposed" | "approved" | "refused" | "outdated");
   readonly amountXof?: number;
   readonly times?: number;
   readonly proofs?: number;
@@ -601,18 +860,86 @@ export async function changeDifference(
   if (moved.count !== 1) throw new Error("differences: the difference moved since it was read");
 }
 
-/** What settles one: the partner's word, or a later statement; or its money going back to whoever paid it (./give-back.ts). */
-export type SettledBy = "partner" | "given_back";
-/** Settles one, as its lock found it. */
+/**
+ * What was proposed about one, by nobody else decided yet, no longer holds: something else came first (FQ127). Gives how
+ * many versions the difference moved.
+ */
+export async function outdateProposed(
+  tx: Tx,
+  its: { readonly id: string; readonly version: number },
+  now: ServerNow,
+): Promise<number> {
+  const gone = await tx`
+    UPDATE app.correction SET state = 'outdated', version = version + 1,
+           updated_at = greatest(updated_at, ${pgInstant(now.epochMicroseconds)}::timestamptz)
+    WHERE difference_id = ${its.id} AND state = 'proposed'
+  `;
+  if (gone.count === 0) return 0;
+  await addDifferenceStep(tx, its.id, { kind: "outdated" }, now);
+  await changeDifference(tx, its, now, {});
+  return 1;
+}
+
+/**
+ * What settles one: the partner's word, or a later statement; its money going back to whoever paid it (./give-back.ts); or
+ * an approved correction (./corrections.ts).
+ */
+export type SettledBy = "partner" | "given_back" | "correction";
+/** Settles one, as its lock found it. What was proposed about it ends with it. */
 export async function settleDifference(
   tx: Tx,
   its: { readonly id: string; readonly version: number },
   by: SettledBy,
   now: ServerNow,
 ): Promise<void> {
-  await changeDifference(tx, its, now, { settled_at: pgInstant(now.epochMicroseconds), settled_by: by });
+  const version = its.version + (await outdateProposed(tx, its, now));
+  await changeDifference(tx, { id: its.id, version }, now, {
+    settled_at: pgInstant(now.epochMicroseconds),
+    settled_by: by,
+  });
   await addDifferenceStep(tx, its.id, { kind: "settled" }, now);
-  await said(tx, its.id, "settled", its.version + 1, now);
+  await said(tx, its.id, "settled", version + 1, now);
+}
+
+/**
+ * Those of `gaps` for which two people settled that our side is right (FQ127), each with the difference they settled: the
+ * same movement, with what each side had of it then. Anything else it says of that movement since is another difference.
+ * So is money a shop gave back that a message denies again, and more that left than ours once it may be written off, when it
+ * couldn't as it was approved (`stated`).
+ */
+async function kept(
+  tx: Tx,
+  { provider, environment }: Partner,
+  gaps: readonly Gap[],
+): Promise<ReadonlyMap<Gap, string>> {
+  if (gaps.length === 0) return new Map();
+  const rows = await tx<
+    (Pick<Row, "id" | "movement" | "provider_reference" | "direction" | "kind" | "ours_xof" | "partner_xof"> &
+      Pick<Row, "partner_times"> & { stated: boolean })[]
+  >`
+    SELECT f.id, f.movement, f.provider_reference, f.direction, f.kind, f.ours_xof::float8 AS ours_xof,
+           f.partner_xof::float8 AS partner_xof, f.partner_times, c.stated
+    FROM app.difference f JOIN app.correction c ON c.difference_id = f.id AND c.state = 'approved'
+    WHERE f.provider = ${provider} AND f.environment = ${environment} AND c.kind = 'keep_ours'
+      AND f.provider_reference = ANY (${gaps.map(referenceOf)})
+    ORDER BY f.settled_at DESC, f.id COLLATE "C"
+  `;
+  const before = (gap: Gap) => (row: (typeof rows)[number]) =>
+    keyOf(row.movement, row.provider_reference) === keyOf(gap.about.movement, referenceOf(gap)) &&
+    row.direction === gap.about.direction &&
+    row.kind === gap.kind &&
+    row.ours_xof === (gap.ours?.amountXof ?? null) &&
+    row.partner_xof === (gap.told?.amountXof ?? null) &&
+    row.partner_times === (gap.told?.times ?? null);
+  const found = new Map<Gap, string>();
+  for (const gap of gaps) {
+    if (gap.ours?.denied === true) continue;
+    const { told: theirs, ours } = gap;
+    const more = theirs !== null && theirs.amountXof * theirs.times > (ours?.amountXof ?? 0);
+    const its = rows.filter(before(gap)).find(({ stated }) => stated || !more || !gap.stated);
+    if (its !== undefined) found.set(gap, its.id);
+  }
+  return found;
 }
 
 const said = (tx: Tx, id: string, event: "opened" | "settled", version: number, now: ServerNow) =>
@@ -679,21 +1006,26 @@ function answered(row: Row, movements: readonly Movement[]): DifferenceStep {
 /**
  * Brings the differences that `which` chooses (a condition on `f`, of `app.difference`) to what differs now; and one that
  * was about nothing here, whose movement is one of these by now. The answer that was asked for is written in the history of
- * each. The first statement that showed one stays the one that did.
+ * each. The first statement that showed one stays the one that did. Gives whether nothing differs any more, but for what two
+ * people settled.
  */
 async function bring(
   tx: Tx,
   partner: Partner,
   which: Sql,
   movements: readonly DifferenceMovement[],
-  { gaps, names }: Looked,
+  { gaps: all, names }: Looked,
   now: ServerNow,
   word: Word | null,
-): Promise<void> {
+): Promise<boolean> {
+  const settled = await kept(tx, partner, all);
+  const gaps = all.filter((gap) => !settled.has(gap));
+  // A statement that comes after still shows it: its day doesn't agree, and what differs is settled.
+  for (const [gap, id] of settled) await shownIn(tx, gap, id);
   const byKey = new Map(gaps.map((gap) => [keyOf(gap.about.movement, referenceOf(gap)), gap]));
   const known = movements.flatMap((movement) => names.map((name) => keyOf(movement, name)));
   const rows = await tx<Row[]>`
-    SELECT f.id, f.kind, f.movement, f.provider_reference, f.payment_id, f.refund_id, f.payout_id, f.debt_id,
+    SELECT f.id, f.kind, f.movement, f.provider_reference, f.direction, f.payment_id, f.refund_id, f.payout_id, f.debt_id,
            f.statement_id, f.day::text AS day, f.ours_reference, f.ours_xof::float8 AS ours_xof,
            ${us(tx, tx`f.ours_at`)} AS ours_us, f.ours_recorded, f.partner_xof::float8 AS partner_xof, f.partner_times,
            ${us(tx, tx`f.partner_at`)} AS partner_us, f.version,
@@ -719,16 +1051,23 @@ async function bring(
     }
     const key = keyOf(row.movement, row.provider_reference);
     const gap = byKey.get(key);
-    byKey.delete(key);
-    if (gap === undefined) {
+    // One whose money now went the other way is another difference.
+    if (gap === undefined || gap.about.direction !== row.direction) {
       await settleDifference(tx, { id: row.id, version }, "partner", now);
       continue;
     }
-    if (!saysSo(row, gap, now))
-      await change({ ...columnsOf(gap, now), statement_id: row.statement_id ?? gap.statementId });
+    byKey.delete(key);
+    if (!saysSo(row, gap, now)) {
+      // What someone proposed was about what it said before: another sum, or another movement.
+      const next = columnsOf(gap, now);
+      if (SAME.some((name) => name !== "day" && row[name] !== next[name]))
+        version += await outdateProposed(tx, { id: row.id, version }, now);
+      await change({ ...next, statement_id: row.statement_id ?? gap.statementId });
+    }
     await shownIn(tx, gap, row.id);
   }
   for (const gap of byKey.values()) await open(tx, partner, gap, now);
+  return gaps.length === 0;
 }
 
 // ---- Each subject (./difference-subjects.ts finds and locks them).
@@ -740,7 +1079,7 @@ export const examinePayments = async (
   payments: readonly [Payment, ...Payment[]],
   now: ServerNow,
   word: Word | null = null,
-): Promise<void> =>
+): Promise<boolean> =>
   bring(
     tx,
     partner,
@@ -751,27 +1090,25 @@ export const examinePayments = async (
     word,
   );
 
-/** A refund or a payout. */
-export const examineInstruction = async (
+/**
+ * A refund or a payout. Gives whether two people corrected what differed of it, and nothing of it is in doubt since: no
+ * difference, and no word of the partner's.
+ */
+export async function examineInstruction(
   tx: Tx,
   partner: Partner,
   table: InstructionTable,
   id: string,
   now: ServerNow,
   word: Word | null = null,
-): Promise<void> =>
-  bring(
-    tx,
-    partner,
-    tx`f.${tx(`${table}_id`)} = ${id}`,
-    [table],
-    await gapsOfInstruction(tx, partner, table, id),
-    now,
-    word,
-  );
+): Promise<boolean> {
+  const looked = await gapsOfInstruction(tx, partner, table, id);
+  const agrees = await bring(tx, partner, tx`f.${tx(`${table}_id`)} = ${id}`, [table], looked, now, word);
+  return agrees && looked.corrected && (await inDoubt(tx, partner, table, id, looked)).length === 0;
+}
 
 /** What a shop gave back of a debt. */
-export const examineDebt = async (tx: Tx, partner: Partner, debtId: string, now: ServerNow): Promise<void> =>
+export const examineDebt = async (tx: Tx, partner: Partner, debtId: string, now: ServerNow): Promise<boolean> =>
   bring(tx, partner, tx`f.debt_id = ${debtId}`, ["shop_return"], await gapsOfDebt(tx, partner, debtId), now, null);
 
 /** The lock of a movement nothing here is about, or not yet: two words of it come one after the other. */
@@ -781,6 +1118,22 @@ export const strayLock = (tx: Tx, { provider, environment }: Partner, reference:
 export const lockStray = (tx: Tx, { provider, environment }: Partner, kind: StatementLine["kind"], reference: string) =>
   tx`SELECT 1 FROM app.difference WHERE provider = ${provider} AND environment = ${environment}
        AND movement = ${MOVEMENT_OF[kind]} AND provider_reference = ${reference} AND settled_at IS NULL FOR UPDATE`;
+/** Whether what left by the movement of an open difference may be written off, as it's compared now (`Gap.stated`). */
+export async function hasStated(
+  tx: Tx,
+  partner: Partner,
+  its: Pick<Row, "movement" | "provider_reference">,
+  kind: StatementLine["kind"],
+  about: { readonly kind: InstructionTable; readonly id: string } | null,
+): Promise<boolean> {
+  const { gaps } =
+    about === null
+      ? await gapOfStray(tx, partner, kind, its.provider_reference)
+      : await gapsOfInstruction(tx, partner, about.kind, about.id);
+  const key = keyOf(its.movement, its.provider_reference);
+  return gaps.some((gap) => gap.stated && keyOf(gap.about.movement, referenceOf(gap)) === key);
+}
+
 /** A movement nothing here is about. */
 export const examineStray = async (
   tx: Tx,
@@ -788,7 +1141,7 @@ export const examineStray = async (
   kind: StatementLine["kind"],
   reference: string,
   now: ServerNow,
-): Promise<void> =>
+): Promise<boolean> =>
   bring(
     tx,
     partner,

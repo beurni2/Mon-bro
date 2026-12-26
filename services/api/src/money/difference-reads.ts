@@ -3,10 +3,12 @@
 // given, and none is left to work out. A statement's bytes, its lines and the shops' references in them never are (T56).
 
 import type postgres from "postgres";
+import type { Actor } from "../authz/actor.ts";
 import { operatorOf } from "../operators.ts";
 import { branchOf } from "../reservations.ts";
 import type { ServerNow } from "../time/clock.ts";
 import { contractInstant } from "../time/instants.ts";
+import { correcting, correctionsOf, type Correcting } from "./corrections.ts";
 import type { DifferenceKind, DifferenceMovement, SettledBy } from "./differences.ts";
 import { givesBackXof } from "./give-back.ts";
 import { instantOf, us, type Sql } from "./reads.ts";
@@ -227,14 +229,23 @@ const signed = (row: DifferenceRow) => {
   return (theirs - (row.ours_xof ?? 0)) * (row.direction === "in" ? 1 : -1);
 };
 
-/** One in S12's list (the contract's StudioDifferenceSummary). */
-export const differenceSummary = (row: DifferenceRead) => ({
+/** Those not settled about which a correction someone proposed still does what was shown, and waits for another person. */
+export async function correctionWaits(tx: Tx, now: ServerNow): Promise<readonly string[]> {
+  const asked = tx`f.settled_at IS NULL AND f.id IN (SELECT c.difference_id FROM app.correction c WHERE c.state = 'proposed')`;
+  const waiting: string[] = [];
+  for (const row of await differenceRows(tx, asked, now))
+    if ((await correcting(tx, row, now)).proposed !== null) waiting.push(row.id);
+  return waiting;
+}
+
+/** One in S12's list (the contract's StudioDifferenceSummary); `waits` when a correction does. */
+export const differenceSummary = (row: DifferenceRead, waits: boolean) => ({
   id: row.id,
   reference: row.reference,
   simulated: row.simulated,
   kind: row.kind,
   movement: row.movement,
-  state: row.settled_us === null ? "open" : "settled",
+  state: row.settled_us !== null ? "settled" : waits ? "correction_proposed" : "open",
   ...(row.statement_id === null ? {} : { statement_id: row.statement_id }),
   day: row.day,
   ...(row.ours_xof === null || row.ours_us === null || row.ours_recorded === null
@@ -303,17 +314,32 @@ async function stepsOf(tx: Tx, id: string): Promise<Record<string, unknown>[]> {
   }));
 }
 
-/** One difference (the contract's StudioDifference), with its proofs as they're kept: their files are signed after. */
+/** One difference as it reads at `now`. */
+export async function differenceRow(tx: Tx, id: string, now: ServerNow): Promise<DifferenceRead> {
+  const [row] = await differenceRows(tx, tx`f.id = ${id}`, now);
+  if (row === undefined) throw new Error("difference-reads: a difference went missing");
+  return row;
+}
+/** What may go back now of one to whoever paid it: nothing while a correction waits. */
+export const mayGiveBack = (row: DifferenceRead, { proposed }: Correcting): number | null =>
+  proposed === null ? row.give_back_xof : null;
+
+/**
+ * One difference (the contract's StudioDifference) as the operator `viewer` reads it, with its proofs as they're kept: their
+ * files are signed after.
+ */
 export async function studioDifference(
   tx: Tx,
   id: string,
   proofs: readonly Record<string, unknown>[],
+  viewer: Actor,
   now: ServerNow,
 ): Promise<Record<string, unknown>> {
-  const [row] = await differenceRows(tx, tx`f.id = ${id}`, now);
-  if (row === undefined) throw new Error("difference-reads: a difference went missing");
+  const row = await differenceRow(tx, id, now);
+  const may = await correcting(tx, row, now);
+  const back = mayGiveBack(row, may);
   return {
-    ...differenceSummary(row),
+    ...differenceSummary(row, may.proposed !== null),
     currency: "XOF",
     ...(row.payment === null ? {} : { payment: row.payment }),
     ...(row.refund === null ? {} : { refund: row.refund }),
@@ -322,10 +348,10 @@ export async function studioDifference(
       ? {}
       : { settled_by: row.settled_by, settled_at: instantOf(row.settled_us) }),
     proofs,
-    ...(row.give_back_xof === null ? {} : { give_back_xof: row.give_back_xof }),
-    // What two people may correct comes next (docs/plans/stage-4-corrections.md section 3).
-    corrections: [],
-    options: [],
+    ...(back === null ? {} : { give_back_xof: back }),
+    corrections: await correctionsOf(tx, id, may, viewer, now),
+    options: may.proposed === null && may.waitsFor === null ? may.offers : [],
+    ...(may.waitsFor === null ? {} : { options_wait_for: may.waitsFor }),
     history: await stepsOf(tx, id),
     can_check: row.settled_us === null && row.asked_for,
     version: row.version,

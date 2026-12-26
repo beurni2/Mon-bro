@@ -3,16 +3,32 @@
 // side, the lists' order and their filters, the commands, and the trail. Each answer is checked against the contract.
 // ./statements.test.ts has what's found, and when; the matrix's roles are ../privacy/matrix.ts.
 import { randomUUID } from "node:crypto";
-import { PartnerUnreachable, PartnerUnreadable, PLANTED_PDF, type StatementLine } from "@monbro/api/testing";
+import {
+  ensureStatements,
+  PartnerUnreachable,
+  PartnerUnreadable,
+  PLANTED_PDF,
+  type StatementLine,
+} from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
 import { report, send, studioStep } from "../support/money-cases.ts";
 import { answered, ask, people, readAs, refusal, someone, type Json } from "./asks.ts";
 import { removeOrders } from "./orders.ts";
-import { DAY, HOUR, inTurn, MINUTE, paid, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
+import { asked, DAY, HOUR, inTurn, MINUTE, paid, SECOND, trialOn, type PaymentWorld } from "./payment-world.ts";
 import { HELD_FOR, onlyPayout, paidShop, prepare, sendNow, sold } from "./payout-world.ts";
 import { dropBooks, newBooks } from "./simulated-books.ts";
-import { amend, holdBack, lookIsDue, lookNow, nextDay, onlyDifference, today, turn } from "./statement-world.ts";
+import {
+  amend,
+  differencesOf,
+  holdBack,
+  lookIsDue,
+  lookNow,
+  nextDay,
+  onlyDifference,
+  today,
+  turn,
+} from "./statement-world.ts";
 
 const sql = appSql(8);
 // A statement has everything its partner did: what another file left would be in it, and each test starts its clock again.
@@ -310,7 +326,9 @@ describe("the differences (listStudioDifferences, getStudioDifference; S12 / Éc
           },
         ],
         payment: expect.objectContaining({ id: sale.payment.id, reference: sale.payment.reference }) as Json,
-        ...{ proofs: [], corrections: [], options: [], can_check: true, version: its["version"] },
+        ...{ proofs: [], corrections: [], can_check: true, version: its["version"] },
+        // What our side kept would do (./corrections.test.ts).
+        options: [{ kind: "keep_ours", needs_proof: true, effect: expect.any(Object) as Json }],
         ...{ opened_at: at, updated_at: its["updated_at"], server_time: its["server_time"] },
         history: [
           { kind: "found", at },
@@ -328,6 +346,40 @@ describe("the differences (listStudioDifferences, getStudioDifference; S12 / Éc
       expect(await refusal(ask(world, finance, "GET", `${DIFFERENCES}/dif_none`))).toEqual([404, "NOT_FOUND"]);
       expect(await trail(world, finance, "difference.read")).toEqual([`difference.read difference ${id}`]);
     }),
+  );
+  it(
+    "with another movement under its payment's reference, it's its own money's that the payment leads to",
+    trialOn(sql)(
+      async (world) => {
+        await ensureStatements(world);
+        const finance = await someone(world, "finance");
+        const its = await asked(world);
+        const said = its.say({ amount: 16_000 });
+        world.record(said);
+        await world.tell(said);
+        await world.pass(10 * MINUTE);
+        const own = await onlyDifference(world);
+        const effectiveAt = said.effectiveAt ?? 0n;
+        const line = { kind: "collection", direction: "in", currency: "XOF", reference: said.reference } as const;
+        const both = [said, { ...said, providerReference: "SIM-COL-OTHER", amount: 500 }];
+        amend(world, today(world), (lines) => [
+          ...lines,
+          ...both.map(({ merchant, amount, providerReference }) => ({
+            ...line,
+            ...{ merchant, amount, providerReference, effectiveAt },
+          })),
+        ]);
+        await nextDay(world);
+        expect((await differencesOf(world)).map(({ theirs, settled }) => [theirs, settled]).sort()).toEqual([
+          [16_000, false],
+          [500, false],
+        ]);
+        const page = await answered(world, finance, "getStudioPayment", `/v1/studio/payments/${its.payment.id}`);
+        expect(page["difference"]).toMatchObject({ id: own.id, resolved: false });
+      },
+      undefined,
+      false,
+    ),
   );
   it(
     "are read whole, after whatever was changing them: nothing of one is from before (T1)",

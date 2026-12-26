@@ -109,9 +109,10 @@ One branch and one pull request each, from `main`, through `CLAUDE.md`'s loop. E
 | 8e | `api/st4-waiting-decisions` | A decision taken while the payout is on its way, applied on the partner's word (section 8; the same plan, section 8) | 0069 | The rest of F14 on `dev` |
 | 9a | `api/st4-reconciliation` | Statements and differences (section 9; `docs/plans/stage-4-reconciliation.md`) | 0070 | F13; S12 on `dev` |
 | 9b | `api/st4-give-back` | Giving back a debit nobody asked for, or of another sum than asked, and ending the payment that later named it (`stage-4-payments.md`, section 3) | 0071 | F13, T39; S12 on `dev` |
-| 9c | `api/st4-corrections` | Corrections approved by a second person | 0072 | F13, T43; S12 on `dev` |
-| 9d | `api/st4-late-evidence` | The partner's word that comes after ours was settled; what a shop gives back that no one could apply (`stage-4-paid-decisions.md`, section 4) | 0073 | F12, F13, F16 |
-| 10 | `api/st4-money-health` | The incident dashboard's measures, the daily jobs, the races and load of the whole | 0074 | Spec §33's measures in Studio; Gate B's money checks rehearsed |
+| 9c | `api/st4-corrections` | A difference settled by two people: our side kept, a payment matched, a fee, a loss (`stage-4-corrections.md`, sections 3 and 4) | 0072 | F13, T43; S12 on `dev` |
+| 9d | `api/st4-case-corrections` | Who bears a payment the partner took back, its shop or Mon Bro, settled on its case by two people (`stage-4-contract.md`, section 3) | 0073 | F10, F14, T43; S07 on `dev` |
+| 9e | `api/st4-late-evidence` | The partner's word that comes after ours was settled (`stage-4-corrections.md`, section 3, the known limits); what a shop gives back that no one could apply (`stage-4-paid-decisions.md`, section 4) | 0074 | F12, F13, F16 |
+| 10 | `api/st4-money-health` | The incident dashboard's measures, the daily jobs, the races and load of the whole | 0075 | Spec §33's measures in Studio; Gate B's money checks rehearsed |
 | 11 | `api/st4-gate-b` | Gate B's report, both stages, with the other lanes' parts | | The founder's answer |
 
 3 and 4a need no contract and start while the app and web lanes read 2a and 2b. 2c was 2b's second half: some forty operations were too many for one review, and only the web lane's last two pages wait for it. 7 is three pull requests, since one would be too much for a review. 7c and 8a can change places.

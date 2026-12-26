@@ -109,7 +109,8 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
   const script: {
     /** What it says of a payment, or does while it's asked. */
     answer: Heard | Error | (() => Promise<Heard>) | null;
-    refund: Heard | Error | null;
+    /** What it says of a refund: the same of each, or by its reference. */
+    refund: Heard | Error | ((reference: string) => Heard) | null;
     /** What it says of a payout, later when it's a promise; or what comes of what it would say. */
     payout: Heard | Promise<Heard> | Error | ((its: () => Promise<Heard>) => Promise<Heard>) | null;
     /** What it says of an account, or does while it's asked. */
@@ -138,6 +139,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     async requestRefund(instruction) {
       askedBack.push(`send ${instruction.reference}`);
       if (script.refund instanceof Error) throw script.refund;
+      if (typeof script.refund === "function") return script.refund(instruction.reference);
       if (script.refund !== null) return script.refund;
       // A debit that only a test spoke of: turned down, as a partner would one it doesn't hold.
       const [known] = await sql`
@@ -148,6 +150,7 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     async lookupRefund(reference) {
       askedBack.push(`lookup ${reference}`);
       if (script.refund instanceof Error) throw script.refund;
+      if (typeof script.refund === "function") return script.refund(reference);
       if (script.refund !== null) return script.refund;
       if (!hears.answers) throw new PartnerUnreachable("a question of a test that hears no answer");
       return simulated.lookupRefund(reference);
@@ -385,6 +388,16 @@ export async function paymentWorld(sql: Sql, hears: Hears = { messages: true, an
     recordRefund(...movements: Movement[]): void {
       script.refund = { movements, declined: null, raw: "a test's answer" };
     },
+    /** What its record then says of each refund: its own movements. */
+    recordRefunds(...movements: Movement[]): void {
+      script.refund = (asked) => ({
+        ...{
+          movements: movements.filter(({ reference }) => reference === asked),
+          declined: null,
+          raw: "a test's answer",
+        },
+      });
+    },
     async merchantOf(orderId: string): Promise<string> {
       const [row] = await sql<[{ merchant_id: string }]>`
         SELECT b.merchant_id FROM app.paid_order o JOIN app.branch b ON b.id = o.branch_id WHERE o.id = ${orderId}`;
@@ -528,7 +541,8 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
                WHERE d.provider_reference = c.provider_reference AND x.line = c.kind AND x.amount_xof = d.taken_xof
                  AND (p.trouble = 'answers_disagree' OR EXISTS (
                         SELECT 1 FROM app.difference f
-                        WHERE f.payment_id = p.id AND (f.settled_at IS NULL OR f.settled_by = 'given_back')))
+                        WHERE f.payment_id = p.id AND f.movement = 'payment' AND f.provider_reference = c.provider_reference
+                          AND (f.settled_at IS NULL OR f.settled_by IN ('correction', 'given_back'))))
              ), c.amount_xof) ELSE 0 END
                - coalesce((SELECT sum(r.amount_xof) FROM done r WHERE r.kind = 'refund' AND r.collection = c.provider_reference), 0)
                - coalesce((SELECT sum(l.amount_xof) FROM done v JOIN app.payout p ON p.reference = v.reference
@@ -541,7 +555,13 @@ async function wrongWithThePartner({ sql, now, earlier }: PaymentWorld): Promise
       FROM done c WHERE c.kind = 'collection'
     ), ours AS (
       SELECT d.provider_reference, d.id,
-             sum(CASE l.side WHEN 'debit' THEN l.amount_xof ELSE -l.amount_xof END) AS amount_xof
+             sum(CASE l.side WHEN 'debit' THEN l.amount_xof ELSE -l.amount_xof END)
+               -- What two people said was lost left by a line a test added to a statement: these books don't have it, and
+               -- ours lost exactly what they said.
+               + coalesce((SELECT sum(c.amount_xof) FROM app.correction c JOIN app.difference f ON f.id = c.difference_id
+                           JOIN app.payment p ON p.id = f.payment_id
+                           WHERE p.debit_id = d.id AND f.movement = 'refund' AND c.kind = 'loss' AND c.state = 'approved'), 0)
+               AS amount_xof
       FROM app.debit d JOIN app.journal_entry j ON j.debit_id = d.id
       JOIN app.journal_line l ON l.entry_id = j.id AND l.account = 'partner_clearing' GROUP BY d.id
     )
